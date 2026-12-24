@@ -93,6 +93,7 @@ pub enum Act {
     /// The log that's the value.
     Log,
     FindInLog,
+    ReadLogAgain,
     /// What the dialog that's open is about.
     Allow,
     Send,
@@ -114,7 +115,9 @@ pub enum Act {
     Command(String),
     // Of a server's backups. What's chosen is the value
     BackUp(String),
-    KeptIn(String),
+    /// What's chosen in the dialog.
+    KeptIn,
+    PickPlace,
     Routine(String),
     Every(String),
     Keep(String),
@@ -219,6 +222,12 @@ pub enum Dialog {
         names: Vec<String>,
         offer: Option<String>,
     },
+    /// Where backups go from now on, by its ID, and what waits for that.
+    KeepAt {
+        server: String,
+        at: String,
+        then: Option<To>,
+    },
     /// Puts one back, or removes it.
     Backup {
         server: String,
@@ -262,6 +271,16 @@ impl Tab {
     }
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub enum Notice {
+    BackedUp,
+    /// One that was made at this time.
+    Restored(u64),
+    Deleted,
+    /// It's kept at this place from now on, by its name. Whether there was another one.
+    KeptAt(String, bool),
+}
+
 /// What to do in a window once something is done.
 pub enum Then {
     Nothing,
@@ -282,8 +301,8 @@ pub enum Then {
     Taken(String),
     /// This file is ready to be saved.
     Save(String),
-    /// Says that it worked, in these words.
-    Tell(&'static str),
+    /// Says that it worked.
+    Say(Notice),
     Files(After),
 }
 
@@ -373,6 +392,10 @@ pub struct Window {
     pub files: Browsing,
     /// No name is the last there is.
     pub log: WantedLog,
+    /// How often it was asked to read it again.
+    pub log_reads: u32,
+    /// What was just done with the backups of the server that's shown.
+    pub notice: Option<Notice>,
 }
 
 pub fn icon(symbol: &str) -> PaperIcon {
@@ -465,6 +488,7 @@ impl Window {
         if matches!(self.page, Page::Server(_)) && self.shown(computers).is_none() {
             self.page = Page::All;
         }
+        self.notice.take_if(|_| self.tab != Tab::Backups);
         if self.tab != Tab::Worlds || self.dialog.is_some() {
             self.added = None;
         } else if let Some((server, name)) = self.added.take_if(|(server, name)| Self::world_of(computers, server, name).is_some()) {
@@ -496,6 +520,7 @@ impl Window {
                 | Dialog::Allow { server, .. }
                 | Dialog::Send { server, .. }
                 | Dialog::Backup { server, .. }
+                | Dialog::KeepAt { server, .. }
                 | Dialog::NewWorld(worlds::Draft { server, .. })
                 | Dialog::AddWorld { server, .. }
                 | Dialog::RemoveWorld { server, .. }
@@ -543,7 +568,7 @@ impl Window {
             }
             if let Some(why) = &computer.state.unreadable {
                 let title = WORDS.get(&self.lang, "servers.unreadableOn", &[("computer", &computer.info.name)]);
-                children.extend(nodes![PaperQuote { variant: Some(PaperRole::Danger), icon: "error".into(), title, children: nodes![why.as_str()] }]);
+                children.extend(nodes![PaperError { title, error: why.clone(), ..Default::default() }]);
             }
         }
         let cards: Vec<Node> = computers
@@ -730,7 +755,6 @@ impl Window {
     fn overview(&self, id: &str, computer: &Computer, server: &Server, art: &Art) -> Node {
         let mut above = nodes![self.address(id, computer, server, art), self.controls(id, computer, server)];
         above.extend(self.setup(id, server, computer.away.is_some()));
-        above.extend(self.backing(id, server, computer.away.is_some()));
         if is_online(computer, server) {
             above.extend(nodes![self.stats(server)]);
         }
@@ -738,7 +762,7 @@ impl Window {
         if away.is_some() {
             above.extend(away);
         } else if let Some(trouble) = self.trouble(server) {
-            above.extend(nodes![PaperQuote { variant: Some(PaperRole::Danger), icon: "error".into(), title: trouble, ..Default::default() }]);
+            above.extend(nodes![PaperError { title: trouble, ..Default::default() }]);
         }
         above.extend(self.shut(server));
         if let Some(moved) = server.live.moved {
@@ -767,6 +791,7 @@ impl Window {
             prompt: "chevron_right".into(),
             on_command: Action::new(Act::Command(id.into())),
             empty: nodes![empty],
+            ..Default::default()
         };
         let children = nodes![
             PaperFlex { key: "above".into(), gap: PaperSpacing::Full, scrollable: true, children: above, ..Default::default() },
@@ -845,7 +870,7 @@ impl Window {
         };
         let why = if let Some(Setup::Failed { why, .. }) = &server.setup { why.as_str() } else { "" };
         nodes![
-            PaperQuote { variant: Some(PaperRole::Danger), icon: "error".into(), title: self.say("errors.restore"), children: nodes![why] },
+            PaperError { title: self.say("errors.restore"), error: why.into(), ..Default::default() },
             PaperFlex { justify: Justify::End, ..row(PaperSpacing::Half, nodes![remove]) }
         ]
     }
@@ -1127,13 +1152,15 @@ impl Window {
                 let (_, server) = find(computers, id)?;
                 self.change_dialog(id, server, choice)?
             }
+            Dialog::KeepAt { server, at, .. } => return self.places_dialog(computers, server, at),
             Dialog::Backup { server, at, made, restore } => {
-                let act = |to| Act::Do(server.clone(), to);
+                let place = find(computers, server)?.0.state.keeps.iter().find(|own| own.id == at.place).map(|own| own.name.clone()).unwrap_or_default();
                 let (title, body, sure, to) = match restore {
                     true => ("backups.restoreTitle", "backups.restoreBody", "backups.restore", To::Restore(at.clone())),
-                    false => ("backups.removeTitle", "backups.removeBody", "common.remove", To::RemoveBackup(at.clone())),
+                    false => ("backups.removeTitle", "backups.removeBody", "common.delete", To::RemoveBackup(at.clone())),
                 };
-                (self.say(title), vec![text(lang::when(*made)), text(self.say(body))], sure, PaperButtonVariant::Danger, act(to))
+                let say = |words: &str| WORDS.get(&self.lang, words, &[("date", &lang::date(*made)), ("location", &place)]);
+                (say(title), vec![text(say(body))], sure, PaperButtonVariant::Danger, Act::Do(server.clone(), to))
             }
             Dialog::Message { server, message } => {
                 let input = self.message_input(find(computers, server)?.1, message.clone())?;

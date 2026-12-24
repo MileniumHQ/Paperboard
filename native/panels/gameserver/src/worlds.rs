@@ -91,7 +91,7 @@ impl Window {
             Some(Seen::Worlds { all, trouble }) => {
                 if let Some(why) = trouble {
                     let title = self.say("worlds.unreadable");
-                    children.extend(nodes![PaperQuote { variant: Some(PaperRole::Danger), icon: "error".into(), title, children: nodes![why.as_str()] }]);
+                    children.extend(nodes![PaperError { title, error: why.clone(), ..Default::default() }]);
                 }
                 let (deleted, here): (Vec<_>, Vec<_>) = all.iter().partition(|own| own.deleted.is_some());
                 let cards = here.into_iter().map(|own| self.world_card(id, own)).collect();
@@ -227,7 +227,7 @@ impl Window {
         let mut children = Vec::new();
         if let Some(why) = &world.trouble {
             let title = say("worlds.damaged");
-            children.extend(nodes![PaperQuote { variant: Some(PaperRole::Danger), icon: "error".into(), title, children: nodes![why.as_str()] }]);
+            children.extend(nodes![PaperError { title, error: why.clone(), ..Default::default() }]);
         }
         if !world.version.is_empty() && runs.is_older(&server.facts.version, &world.version) {
             let words = WORDS.get(&self.lang, "worlds.newer", &[("world", &world.version), ("server", &server.facts.version)]);

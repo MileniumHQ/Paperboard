@@ -12,7 +12,6 @@
         "forge-maven": { "name": "Minecraft Forge Maven", "url": "https://maven.minecraftforge.net" },
         "neoforge": { "name": "NeoForged Maven", "url": "https://maven.neoforged.net" },
         "minecraft-versions": { "name": "Minecraft versions", "url": "https://piston-meta.mojang.com" },
-        "minecraft-assets": { "name": "Minecraft translations", "url": "https://resources.download.minecraft.net" },
         "modrinth": { "name": "Modrinth", "url": "https://api.modrinth.com/v2" },
         "modrinth-files": { "name": "Modrinth files", "url": "https://cdn.modrinth.com" },
         "mojang-accounts": { "name": "Mojang accounts", "url": "https://api.mojang.com" },

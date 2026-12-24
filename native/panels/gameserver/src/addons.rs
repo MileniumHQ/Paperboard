@@ -217,7 +217,7 @@ impl Window {
         }
         if let Some(why) = &shelf.trouble {
             let title = self.say("addons.unreadable");
-            children.extend(nodes![PaperQuote { variant: Some(PaperRole::Danger), icon: "error".into(), title, children: nodes![why.as_str()] }]);
+            children.extend(nodes![PaperError { title, error: why.clone(), ..Default::default() }]);
         }
         if let Some(why) = &shelf.unsure {
             let title = self.say("addons.unsure");
@@ -322,7 +322,7 @@ impl Window {
         let found = self.look_at_library(server).and_then(|look| computer.seen(&look));
         if let Some(Seen::Library { trouble: Some(why), .. }) = found {
             let title = WORDS.get(&self.lang, "addons.unfound", &words);
-            children.extend(nodes![PaperQuote { variant: Some(PaperRole::Danger), icon: "cloud_off".into(), title, children: nodes![why.as_str()] }]);
+            children.extend(nodes![PaperError { title, error: why.clone(), ..Default::default() }]);
         } else if !library.last.is_empty() {
             let shelf = self.shelf_of(computer, server);
             let cards = library.last.iter().map(|own| self.offer(id, &library.kind, symbol, own, shelf)).collect();
@@ -406,7 +406,7 @@ impl Window {
         }
         if has.is_some_and(|own| own.damaged) {
             let title = self.say("addons.damaged");
-            children.extend(nodes![PaperQuote { variant: Some(PaperRole::Danger), icon: "error".into(), title, ..Default::default() }]);
+            children.extend(nodes![PaperError { title, ..Default::default() }]);
         }
         if let Some(title) = known.and_then(|known| self.only_for(known)) {
             let why = project.and_then(|own| own.trouble.as_ref()).map(|why| why.as_str().into()).into_iter().collect();
@@ -417,7 +417,7 @@ impl Window {
                 None if !away => children.extend(nodes![PaperLoader { centered: true, ..Default::default() }]),
                 Some(Seen::Project(Err(why))) => {
                     let title = WORDS.get(&self.lang, "addons.unfound", &[("library", &addons.library())]);
-                    children.extend(nodes![PaperQuote { variant: Some(PaperRole::Danger), icon: "cloud_off".into(), title, children: nodes![why.as_str()] }]);
+                    children.extend(nodes![PaperError { title, error: why.clone(), ..Default::default() }]);
                 }
                 _ => {}
             }
@@ -476,7 +476,7 @@ impl Window {
         let mut children = Vec::new();
         if let Some(why) = &own.trouble {
             let title = self.say("addons.cant");
-            children.extend(nodes![PaperQuote { variant: Some(PaperRole::Danger), icon: "error".into(), title, children: nodes![why.as_str()] }]);
+            children.extend(nodes![PaperError { title, error: why.clone(), ..Default::default() }]);
         }
         if !own.clashes.is_empty() {
             let title = WORDS.get(&self.lang, "addons.clashes", &[("names", &own.clashes.join(", "))]);

@@ -152,6 +152,7 @@ impl Own {
             servers: self.servers.iter().map(Server::state).collect(),
             unreadable: self.unreadable.clone(),
             address: panel.own().address.clone(),
+            time_zone: jiff::tz::TimeZone::system().iana_name().unwrap_or("UTC").into(),
             keeps: panel.backup_places().into(),
             kept_at: panel.backups_at().clone(),
         }
@@ -332,9 +333,7 @@ impl Own {
         for server in &mut self.servers {
             let own: Vec<&Look> = looks.iter().filter(|look| look.server() == server.saved.id && !matches!(look, Look::Backups { .. })).collect();
             let options = if own.iter().any(|look| matches!(look, Look::Options { .. })) { server.watch_options() } else { None };
-            let langs = own.iter().filter_map(|look| if let Look::Rules { lang, .. } = look { Some(lang) } else { None }).collect();
-            server.unwatch_rules(&langs);
-            let rules = server.watch_rules(panel, &langs);
+            let rules = if own.iter().any(|look| matches!(look, Look::Rules { .. })) { server.watch_rules() } else { None };
             let worlds = if own.iter().any(|look| matches!(look, Look::Worlds { .. })) { server.watch_worlds() } else { None };
             let shelf: Vec<&Look> =
                 own.iter().copied().filter(|look| matches!(look, Look::Addons { .. } | Look::Library { .. } | Look::Project { .. })).collect();

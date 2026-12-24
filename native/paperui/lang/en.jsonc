@@ -46,6 +46,8 @@
         "dateOfYear": "{month} {day}, {year}",
         // {date} is one of the two above
         "dateAt": "{date} at {time}",
+        "dateAndTime": "{date}, {time}",
+        "dateAndClock": "{date} · {time}",
         // a file over the page
         "preview": {
             // why comes under it

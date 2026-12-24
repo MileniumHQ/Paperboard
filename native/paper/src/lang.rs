@@ -60,6 +60,16 @@ pub fn when(time: u64) -> String {
     format!("{WHEN}{time}{WHEN_ENDS}")
 }
 
+/// The same with its whole date, such as "Dec 11, 2026, 8:00 AM".
+pub fn date(time: u64) -> String {
+    format!("{WHEN}!{time}{WHEN_ENDS}")
+}
+
+/// The same the way logs have it, such as "Dec 11, 2026 · 16:05".
+pub fn stamp(time: u64) -> String {
+    format!("{WHEN}#{time}{WHEN_ENDS}")
+}
+
 /// The same for a time that a clock showed somewhere, in milliseconds since 1970 as if that were UTC. It's
 /// the same in every time zone, such as "Jul 19, 2024 at 6:04 PM".
 pub fn clock(time: i64) -> String {

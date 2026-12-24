@@ -164,12 +164,7 @@ impl Window {
         match computer.seen(&look) {
             Some(Seen::Players { all, trouble }) => {
                 if let Some(trouble) = trouble {
-                    children.extend(nodes![PaperQuote {
-                        variant: Some(PaperRole::Danger),
-                        icon: "error".into(),
-                        title: self.say("players.unreadable"),
-                        children: nodes![trouble.as_str()]
-                    }]);
+                    children.extend(nodes![self.trouble_with("players.unreadable", trouble)]);
                 }
                 if !all.is_empty() {
                     children.push(self.beside(id, computer, server, all));

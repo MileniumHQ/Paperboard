@@ -84,18 +84,24 @@
         // {name} is a place online that this computer can't use yet
         "keptLater": "{name}, not ready yet",
         "keptHere": "If this computer breaks, these backups go with it. A USB drive or another computer is safer.",
-        "howOften": "How often",
+        "howOften": "How Often",
         "everyHour": "Every hour",
-        "everyHours": {
-            "other": "Every {count} hours"
-        },
         "everyDay": "Every day",
         "everyWeek": "Every week",
         "keep": "Keep",
-        "keepNote": "Older ones are removed, except for those made with Back Up Now.",
+        "keepNote": "Older routine backups are deleted. Backups made with Back Up Now are kept.",
         "newest": {
-            "other": "The newest {count}"
-        }
+            "other": "The newest {count}",
+            "one": "The newest"
+        },
+        "everyDays": "Every {days} days",
+        "everyHours": "Every {hours} hours",
+        "where": "Where should {name} backups go?",
+        "whereBody": "What it backs up is copied here from {computer}. A backup kept on {computer} itself is lost with it.",
+        "whereHint": "Every computer you add is a location too. Add a storage device or cloud storage in Settings › Backups.",
+        "use": "Use this location",
+        "cancel": "Cancel",
+        "later": "Not ready yet"
     },
     "sizes": {
         "bytes": {

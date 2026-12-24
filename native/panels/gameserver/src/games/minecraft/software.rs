@@ -194,17 +194,6 @@ fn manifest(endpoints: &Endpoints) -> Result<String> {
     Ok(format!("{}/mc/game/version_manifest_v2.json", at(endpoints, "minecraft-versions")?))
 }
 
-/// The game's own words in one of the languages it's translated into, such as `es_mx`. It has none for the oldest versions.
-pub async fn words(version: &str, lang: &str, endpoints: &Endpoints) -> Result<BTreeMap<String, String>> {
-    let found: Manifest = fetch::json(&manifest(endpoints)?).await?;
-    let own = found.versions.into_iter().find(|own| own.id == version).with_context(|| format!("no version {version}"))?;
-    let own: Value = fetch::json(&own.url).await?;
-    let assets: Value = fetch::json(own["assetIndex"]["url"].as_str().context("no list of its files")?).await?;
-    let Some(hash) = assets["objects"][format!("minecraft/lang/{lang}.json")]["hash"].as_str() else { return Ok(BTreeMap::new()) };
-    let folder = hash.get(..2).context("a file without a name")?;
-    Ok(fetch::json(&format!("{}/{folder}/{hash}", at(endpoints, "minecraft-assets")?)).await?)
-}
-
 /// The checksum beside a file, in one of its own.
 async fn beside(url: &str) -> Result<Option<Check>> {
     let found = fetch::text(&format!("{url}.sha256")).await?;

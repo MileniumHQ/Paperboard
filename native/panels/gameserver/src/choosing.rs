@@ -7,7 +7,7 @@ use serde_json::{Map, Value};
 use crate::{
     WORDS,
     games::options::{Field, Kind, Page, text},
-    window::{Act, Computer, Tab, Then, Window, find},
+    window::{Act, Computer, Tab, Then, Window, find, row},
     words::{Look, Rule, Seen, Server, Status, To},
 };
 
@@ -63,7 +63,12 @@ impl Choosing {
 impl Window {
     /// The words of an option.
     fn of_option(&self, server: &Server, id: &str, part: &str) -> Option<String> {
-        WORDS.find(&self.lang, &format!("options.{}.{id}.{part}", server.game), &[])
+        let limits = match fields(server).iter().find(|own| own.id == id).map(|own| own.kind) {
+            Some(Kind::Slider { least, most, step, .. }) => (least, most, step),
+            _ => (0., 0., 0.),
+        };
+        let values: [(&str, &dyn std::fmt::Display); 3] = [("min", &limits.0), ("max", &limits.1), ("step", &limits.2)];
+        WORDS.find(&self.lang, &format!("options.{}.{id}.{part}", server.game), &values)
     }
 
     fn name_of(&self, server: &Server, field: &Field) -> String {
@@ -88,46 +93,54 @@ impl Window {
     }
 
     pub fn looks_at_rules(&self, server: &Server) -> Look {
-        Look::Rules { server: server.id.clone(), lang: self.lang.clone() }
+        Look::Rules { server: server.id.clone() }
     }
 
     pub fn rules_page(&self, id: &str, computer: &Computer, server: &Server) -> Node {
         let mut children = nodes![PaperPageHeader { icon: "list_alt_check".into(), title: self.say("rules.title"), ..Default::default() }];
         children.extend(self.away(computer));
         match computer.seen(&self.looks_at_rules(server)) {
-            Some(Seen::Rules { all, trouble, untranslated }) => {
-                let quote = |title, why: &String, variant| PaperQuote {
-                    variant: Some(variant),
-                    icon: "error".into(),
-                    title: self.say(title),
-                    children: nodes![why.as_str()],
+            Some(Seen::Rules { all, trouble }) => {
+                children.extend(trouble.iter().flat_map(|why| nodes![self.trouble_with("rules.unreadable", why)]));
+                let online = server.live.status == Status::Online;
+                let row = |rule: &Rule| Row {
+                    id: rule.id.clone(),
+                    title: rule.name.clone(),
+                    about: rule.about.clone(),
+                    kind: kind(rule),
+                    value: rule.value.clone(),
+                    format: String::new(),
+                    picks: Vec::new(),
+                    act: Act::SetRule(id.into(), rule.id.clone()),
                 };
-                children.extend(trouble.iter().flat_map(|why| nodes![quote("rules.unreadable", why, PaperRole::Danger)]));
-                children.extend(untranslated.iter().flat_map(|why| nodes![quote("rules.untranslated", why, PaperRole::Warning)]));
                 if !all.is_empty() {
-                    if server.live.status != Status::Online && computer.away.is_none() {
-                        children.extend(nodes![PaperQuote { icon: "info".into(), title: self.say("options.nextStart"), ..Default::default() }]);
-                    }
-                    let row = |rule: &Rule| Row {
-                        id: rule.id.clone(),
-                        title: rule.name.clone(),
-                        about: rule.about.clone(),
-                        kind: kind(rule),
-                        value: rule.value.clone(),
-                        format: String::new(),
-                        picks: Vec::new(),
-                        act: Act::SetRule(id.into(), rule.id.clone()),
+                    children.push(self.search("rules.search"));
+                    let quote = PaperQuote {
+                        variant: Some(PaperRole::Warning),
+                        icon: "info".into(),
+                        title: self.say("rules.offlineTitle"),
+                        children: nodes![self.say("rules.offline")],
                     };
-                    children.extend(self.rows(computer, all.iter().map(row).collect(), "rules.search"));
-                } else if trouble.is_none() {
-                    let (title, description) = (self.say("rules.noneTitle"), self.say("rules.noneDescription"));
-                    children.extend(nodes![PaperEmptyState { icon: "public".into(), title, description, ..Default::default() }]);
+                    children.extend((!online && computer.away.is_none()).then(|| quote.into()));
+                    children.push(self.rows(computer, all.iter().map(row).collect()));
+                    children.push(self.credit(online));
                 }
             }
             _ if computer.away.is_some() => {}
-            _ => children.extend(nodes![PaperLoader { centered: true, ..Default::default() }]),
+            _ => children.push(self.quiet("options.loading")),
         }
         PaperPage { key: "rules".into(), children, ..Default::default() }.into()
+    }
+
+    /// Whose words those of the rules are.
+    fn credit(&self, online: bool) -> Node {
+        let credit = self.say("rules.credit");
+        let (before, after) = credit.split_once("{link}").unwrap_or((&credit, ""));
+        let live = if online { self.say("rules.live") + " " } else { String::new() };
+        let text = |words: String| PaperText { size: Some(2), color: Some(PaperColor::TextSubtle), children: words, ..Default::default() };
+        let link = PaperLink { href: "https://minecraft.wiki/w/Game_rule".into(), children: "Minecraft Wiki".into() };
+        let before = (live + before).trim_end().to_string() + "\u{a0}";
+        PaperFlex { wrap: true, ..row(PaperSpacing::None, nodes![text(before), link, text(after.into())]) }.into()
     }
 
     pub fn options_page(&self, id: &str, computer: &Computer, server: &Server) -> Node {
@@ -138,27 +151,41 @@ impl Window {
         let fields: Vec<Field> = fields(server).into_iter().filter(|field| field.page == if advanced { Page::Advanced } else { Page::Options }).collect();
         match computer.seen(&Look::Options { server: server.id.clone() }) {
             Some(Seen::Options { all, trouble }) => {
-                if let Some(trouble) = trouble {
-                    let title = self.say("options.unreadable");
-                    children.extend(nodes![PaperQuote { variant: Some(PaperRole::Danger), icon: "error".into(), title, children: nodes![trouble.as_str()] }]);
-                }
+                children.extend(trouble.iter().flat_map(|why| nodes![self.trouble_with("options.unreadable", why)]));
                 if !all.is_empty() {
-                    children.extend(self.when(server, &fields));
-                    children.extend(self.fields(id, computer, server, &fields, all));
+                    if fields.len() > MANY {
+                        children.push(self.search("options.search"));
+                    }
+                    children.push(self.when(server, &fields));
+                    // A computer that's behind may not know it
+                    let row = |field: &Field| Some(self.row_of(server, field, all.get(field.id)?.clone(), Act::Set(id.into(), field.id.into())));
+                    children.push(self.rows(computer, fields.iter().filter_map(row).collect()));
                 }
             }
             _ if computer.away.is_some() => {}
-            _ => children.extend(nodes![PaperLoader { centered: true, ..Default::default() }]),
+            _ => children.push(self.quiet("options.loading")),
         }
         PaperPage { key: title.into(), children, ..Default::default() }.into()
     }
 
-    /// A server that runs only takes some things in at once.
-    fn when(&self, server: &Server, fields: &[Field]) -> Option<Node> {
-        let runs = Self::game(server)?.runs.filter(|_| server.live.status != Status::Offline)?;
+    /// Small words where something isn't there yet, or never will be.
+    pub fn quiet(&self, words: &str) -> Node {
+        PaperText { size: Some(2), color: Some(PaperColor::TextSubtle), children: self.say(words), ..Default::default() }.into()
+    }
+
+    /// What went wrong, and why.
+    pub fn trouble_with(&self, title: &str, why: &str) -> PaperError {
+        PaperError { title: self.say(title), error: why.into(), ..Default::default() }
+    }
+
+    /// What a server that runs takes in at once.
+    fn when(&self, server: &Server, fields: &[Field]) -> Node {
+        let runs = Self::game(server).and_then(|game| game.runs).filter(|_| server.live.status != Status::Offline);
         let at_once = |field: &&Field| {
             let usual = field.kind.usual();
-            runs.order(field.id, &usual).is_some() || !runs.commands(field.id, &Map::from_iter([(field.id.into(), usual)])).is_empty()
+            runs.is_some_and(|runs| {
+                runs.order(field.id, &usual).is_some() || !runs.commands(field.id, &Map::from_iter([(field.id.into(), usual.clone())])).is_empty()
+            })
         };
         let mut names: Vec<String> = fields.iter().filter(at_once).map(|field| self.name_of(server, field)).collect();
         let last = names.pop();
@@ -170,21 +197,7 @@ impl Window {
                 WORDS.get(&self.lang, "options.liveMany", &[("names", &names)])
             }
         };
-        Some(PaperQuote { icon: "info".into(), title: words, ..Default::default() }.into())
-    }
-
-    fn fields(&self, id: &str, computer: &Computer, server: &Server, fields: &[Field], all: &Map<String, Value>) -> Vec<Node> {
-        let mut children = Vec::new();
-        for field in fields {
-            if let Some(value) = all.get(field.id).filter(|value| field.kind.fit(value).is_none()) {
-                let title = WORDS.get(&self.lang, "options.wrong", &[("name", &self.name_of(server, field)), ("value", &text(value))]);
-                children.extend(nodes![PaperQuote { variant: Some(PaperRole::Danger), icon: "error".into(), title, ..Default::default() }]);
-            }
-        }
-        // A computer that's behind may not know it
-        let row = |field: &Field| Some(self.row_of(server, field, all.get(field.id)?.clone(), Act::Set(id.into(), field.id.into())));
-        children.extend(self.rows(computer, fields.iter().filter_map(row).collect(), "options.search"));
-        children
+        PaperQuote { variant: Some(PaperRole::Warning), icon: "info".into(), title: self.say("options.when"), children: nodes![words] }.into()
     }
 
     /// An option, that's set to this.
@@ -207,26 +220,28 @@ impl Window {
         PaperSettingItem { key, title, description, children: vec![self.control(computer, own)] }.into()
     }
 
-    fn rows(&self, computer: &Computer, mut all: Vec<Row>, search: &str) -> Vec<Node> {
-        let mut children = Vec::new();
-        if all.len() > MANY {
-            children.extend(nodes![PaperInput {
-                key: "search".into(),
-                icon: "search".into(),
-                placeholder: self.say(search),
-                value: self.choosing.search.clone(),
-                full_width: true,
-                on_input: Action::new(Act::Find),
-                ..Default::default()
-            }]);
-        }
+    /// Where someone says which ones they look for.
+    fn search(&self, words: &str) -> Node {
+        let input = PaperInput {
+            key: "search".into(),
+            icon: "search".into(),
+            placeholder: self.say(words),
+            value: self.choosing.search.clone(),
+            full_width: true,
+            on_input: Action::new(Act::Find),
+            ..Default::default()
+        };
+        PaperCard { key: "search".into(), padding: Some(PaperSpacing::Full), children: nodes![input], ..Default::default() }.into()
+    }
+
+    /// Those that someone looks for.
+    pub fn rows(&self, computer: &Computer, mut all: Vec<Row>) -> Node {
         let wanted = self.choosing.search.trim().to_lowercase();
         all.retain(|own| [&own.title, &own.about, &own.id].iter().any(|words| words.to_lowercase().contains(&wanted)));
-        children.push(match all.is_empty() {
+        match all.is_empty() {
             true => PaperEmptyState { icon: "search".into(), title: self.say("options.noMatches"), ..Default::default() }.into(),
             false => PaperSettingList { key: "options".into(), children: all.into_iter().map(|own| self.setting(computer, own)).collect() }.into(),
-        });
-        children
+        }
     }
 
     fn control(&self, computer: &Computer, own: Row) -> Node {

@@ -148,9 +148,9 @@
     "automation": {
         "title": "Automatisation",
         "crash": "Redémarrer après un plantage",
-        "aboutCrash": "Aussi quand son ordinateur était éteint. Après 3 plantages en 10 minutes, il reste arrêté.",
+        "aboutCrash": "Redémarre le serveur quelques secondes après un plantage, ou au démarrage de Paperboard si le serveur s’était arrêté pendant que Paperboard était fermé. S’il plante 3 fois en 10 minutes, il reste arrêté jusqu’à ce que vous le démarriez.",
         "daily": "Redémarrage quotidien",
-        "aboutDaily": "Selon l’horloge de {computer}. Les joueurs sont avertis 5 minutes et 1 minute avant.",
+        "aboutDaily": "Redémarre le serveur en cours d’exécution une fois par jour, selon l’horloge de {computer} ({timeZone}). Les joueurs sont avertis 5 minutes et 1 minute avant.",
         "never": "Désactivé",
         "warning": {
             "one": "Le serveur redémarre dans {count} minute.",
@@ -160,42 +160,70 @@
     "backups": {
         "title": "Sauvegardes",
         "now": "Sauvegarder maintenant",
-        "going": {
-            "waiting": "En attente de la sauvegarde",
-            "pausing": "Enregistrement du monde",
-            "copying": "Copie des fichiers",
-            "saving": "Enregistrement de la sauvegarde",
-            "loading": "Récupération de la sauvegarde",
-            "stopping": "Arrêt du serveur",
-            "replacing": "Remise en place des fichiers"
-        },
         "routine": "Sauvegardes périodiques",
-        "aboutRoutine": "Selon un horaire, même quand Paperboard est fermé.",
-        "next": "Prochaine : {when}",
-        "waits": "Prochaine : dès que {place} sera de retour",
-        "lastFailed": "La sauvegarde périodique a échoué ({when})",
+        "aboutRoutine": "Sauvegarde le serveur selon un horaire, même quand Paperboard est fermé. Un serveur en cours d’exécution continue de fonctionner; l’enregistrement est mis en pause pendant la copie.",
+        "next": "Prochaine sauvegarde périodique : {date}",
+        "waits": "Prochaine sauvegarde périodique : dès que {location} est branché",
+        "lastFailed": "La sauvegarde périodique du {date} a échoué : {reason}",
         "saved": "Sauvegardes enregistrées",
         "looking": "Recherche de sauvegardes",
-        "none": "Aucune sauvegarde pour l’instant",
+        "none": "Aucune sauvegarde ici pour l’instant.",
         "unread": "Impossible de lire {place}",
         "damaged": "Endommagée",
         "byHand": "Faite manuellement",
         "sizeNew": "{size}, dont {added} de nouveau",
-        "sizeNothingNew": "{size}, rien de nouveau",
         "restore": "Restaurer",
         "remove": "Supprimer la sauvegarde",
-        "restoreTitle": "Restaurer cette sauvegarde?",
-        "restoreBody": "Tout le dossier du serveur est remplacé : mondes, paramètres, plugins et mods. Tout ce qui a suivi est perdu.",
-        "removeTitle": "Supprimer cette sauvegarde?",
-        "removeBody": "Ce qui ne se trouve que dans cette sauvegarde est perdu. Cette action est irréversible.",
-        "restored": "Sauvegarde restaurée",
+        "restoreTitle": "Restaurer la sauvegarde du {date}?",
+        "restoreBody": "Le serveur s’arrête et tout son dossier (mondes, paramètres, plugins et mods) est remplacé par cette sauvegarde, faite le {date}. Tout ce qui a suivi est perdu. Un serveur en cours d’exécution redémarre avec elle.",
+        "removeTitle": "Supprimer la sauvegarde du {date}?",
+        "removeBody": "Elle est supprimée de {location}.",
         "busy": "Une autre opération est en cours sur ce serveur. Réessayez quand elle sera terminée.",
         "unwritten": "Le serveur n’a pas fini d’enregistrer son monde à temps.",
         "notPruned": "La sauvegarde a été faite, mais les plus anciennes n’ont pas pu être supprimées : {error}",
         "noServer": "Ce n’est pas la sauvegarde d’un serveur.",
         "otherGame": "C’est la sauvegarde du serveur d’un autre jeu.",
         "tooOld": "Cette sauvegarde est trop ancienne pour créer un serveur. Elle peut seulement être restaurée sur son propre serveur.",
-        "unfinished": "Une sauvegarde était en cours de restauration, et l’opération n’a pas pu se terminer : {error}"
+        "unfinished": "Une sauvegarde était en cours de restauration, et l’opération n’a pas pu se terminer : {error}",
+        "last": "Dernière sauvegarde périodique : {date}",
+        "noReason": "aucun motif fourni",
+        "keptIn": "Conservées dans",
+        "location": "{label} : {detail}",
+        "chooseWhere": "Choisissez où vont les sauvegardes de ce serveur.",
+        "choose": "Choisir",
+        "change": "Modifier",
+        "loading": "Chargement des sauvegardes…",
+        "noneChosen": "Choisissez où vont les sauvegardes, puis sauvegardez le serveur.",
+        "nothingNew": "rien",
+        "backedUp": {
+            "title": "Sauvegarde faite",
+            "message": "Le serveur a été sauvegardé ({size})."
+        },
+        "deleted": {
+            "title": "Supprimée",
+            "message": "La sauvegarde a été supprimée."
+        },
+        "locationChosen": {
+            "title": "Emplacement choisi",
+            "message": "Les sauvegardes de ce serveur vont dans {location}."
+        },
+        "locationChanged": {
+            "title": "Emplacement modifié",
+            "message": "Les nouvelles sauvegardes de ce serveur vont dans {location}. Les précédentes restent où elles sont."
+        },
+        "restored": {
+            "title": "Restaurée",
+            "message": "La sauvegarde du {date} a été restaurée."
+        },
+        "byItself": "Périodique",
+        "steps": {
+            "preparing": "Préparation",
+            "packing": "Compression",
+            "saving": "Enregistrement",
+            "downloading": "Téléchargement",
+            "unpacking": "Décompression",
+            "restoring": "Restauration des fichiers"
+        }
     },
     "fromBackup": {
         "button": "À partir d’une sauvegarde",
@@ -551,36 +579,34 @@
     },
     "logs": {
         "title": "Journaux",
-        "which": "Journal",
-        "latest": "Dernière session",
-        "find": "Rechercher",
-        "none": "Aucun journal pour l’instant",
-        "noneNote": "Le serveur en écrit un chaque fois qu’il s’exécute.",
-        "unreadable": "Impossible de lire les journaux",
-        "empty": "Ce journal est vide",
-        "notFound": "Aucune ligne avec « {words} »"
+        "latest": "Session en cours",
+        "find": "Texte",
+        "none": "Aucun fichier journal pour l’instant.",
+        "unreadable": "Impossible de lister les journaux",
+        "loading": "Chargement des journaux...",
+        "refresh": "Actualiser"
     },
     "rules": {
         "title": "Règles du jeu",
-        "search": "Rechercher des règles du jeu",
+        "search": "Règle du jeu",
         "unreadable": "Impossible de lire les règles du jeu",
-        "untranslated": "Impossible d’obtenir les noms des règles du jeu en français",
-        "noneTitle": "Aucun monde pour l’instant",
-        "noneDescription": "Démarrez le serveur une fois pour créer son monde. Ses règles du jeu apparaîtront ici.",
-        "wholeNumber": "{label} doit être un nombre entier"
+        "wholeNumber": "{label} doit être un nombre entier",
+        "offlineTitle": "Serveur hors ligne",
+        "offline": "Les modifications sont enregistrées et appliquées au prochain démarrage du serveur. Les valeurs se chargent en direct une fois le serveur en ligne.",
+        "live": "Les valeurs sont lues en direct sur le serveur en cours d’exécution.",
+        "credit": "Descriptions fournies par {link}."
     },
     "options": {
         "title": "Options",
         "advanced": "Avancé",
         "server": "Serveur",
-        "search": "Rechercher des paramètres",
-        "noMatches": "Aucun paramètre ne correspond à votre recherche",
+        "search": "Paramètre",
+        "noMatches": "Aucun paramètre ne correspond à votre recherche.",
         "nextStart": "Les changements s’appliquent au prochain démarrage du serveur.",
         "liveOne": "{name} s’applique maintenant. Les autres changements s’appliquent au prochain démarrage du serveur.",
         "liveMany": "{names} s’appliquent maintenant. Les autres changements s’appliquent au prochain démarrage du serveur.",
         "nameList": "{first} et {last}",
         "unreadable": "Impossible de charger les options",
-        "wrong": "{name} vaut « {value} » dans les fichiers du serveur, ce qui ne fonctionne pas",
         "wholeNumber": "{label} doit être un nombre entier de {min} à {max}",
         "minecraft": {
             "level-seed": {
@@ -640,15 +666,15 @@
             },
             "require-resource-pack": {
                 "name": "Exiger le paquet de ressources",
-                "about": "Les joueurs qui le refusent ne peuvent pas se connecter."
+                "about": "Les joueurs doivent accepter le pack pour se joindre."
             },
             "resource-pack-prompt": {
-                "name": "Message du paquet de ressources",
-                "about": "Ce que voient les joueurs quand on leur demande de le télécharger."
+                "name": "Message",
+                "about": "Le message que voient les joueurs quand on leur demande d’accepter le pack. Laissez vide pour le message par défaut."
             },
             "ramGB": {
                 "name": "Allocation de mémoire",
-                "about": "Mémoire que le serveur se réserve pendant son exécution.",
+                "about": "Mémoire que le serveur se réserve pendant son exécution, de {min} Go à {max} Go par pas de {step} Go.",
                 "format": "{value} Go"
             },
             "view-distance": {
@@ -678,7 +704,7 @@
             },
             "allow-flight": {
                 "name": "Autoriser le vol",
-                "about": "Les joueurs en survie qui volent, par exemple avec un mod, ne sont pas expulsés."
+                "about": "Les joueurs en survie peuvent voler. Le désactiver n’expulse que les joueurs qui volent."
             },
             "op-permission-level": {
                 "name": "Niveau de permission des opérateurs",
@@ -710,13 +736,19 @@
             },
             "accepts-transfers": {
                 "name": "Accepter les transferts",
-                "about": "D’autres serveurs peuvent envoyer leurs joueurs ici."
+                "about": "Permet au serveur de transférer des joueurs vers d’autres serveurs."
             },
             "log-ips": {
                 "name": "Journaliser les IP des joueurs",
                 "about": "Inclut les adresses IP des joueurs dans le journal du serveur."
+            },
+            "resource-pack-id": {
+                "name": "ID du pack",
+                "about": "Un UUID que les clients utilisent pour distinguer ce pack des autres. Laissez vide pour laisser le jeu choisir."
             }
-        }
+        },
+        "when": "Quand les changements s’appliquent",
+        "loading": "Chargement des paramètres…"
     },
     "tabs": {
         "overview": "Aperçu",

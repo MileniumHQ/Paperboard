@@ -13,14 +13,15 @@ use serde_json::Value;
 use tokio::sync::mpsc;
 
 use crate::{
-    Action, BackupAt, BackupFile, BackupInfo, BackupNews, BackupPlace, BackupPlaceKind, BackupWant, Control, Frame, FrameKind, NewPlace, Node, PaperSelectMenu,
-    PaperSelectMenuItem, PaperSettingItem, link::Sender, message::WORDS, nodes,
+    Action, BackupAt, BackupFile, BackupInfo, BackupNews, BackupPlace, BackupPlaceKind, BackupWant, Control, Direction, Frame, FrameKind, ModalSize, NewPlace,
+    Node, PaperButton, PaperButtonVariant, PaperColor, PaperFlex, PaperIcon, PaperModal, PaperSelectMenu, PaperSelectMenuItem, PaperSelector,
+    PaperSelectorItem, PaperSettingItem, PaperSpacing, PaperText, PaperTextPreset, link::Sender, message::WORDS, nodes,
 };
 
 /// How often something can be backed up by itself, in hours.
-pub const HOURS: [u32; 6] = [1, 3, 6, 12, 24, 168];
+pub const HOURS: [u32; 7] = [1, 3, 6, 12, 24, 48, 168];
 /// How many can be kept, to choose from, and the most that can.
-const KEEPS: [u32; 6] = [3, 7, 14, 30, 60, 100];
+const KEEPS: [u32; 8] = [1, 2, 3, 5, 7, 10, 14, 30];
 pub const MOST: u32 = 100;
 
 /// It can be sent wherever it's needed. The panel has to read its events meanwhile.
@@ -299,12 +300,49 @@ impl Routine<'_> {
         setting(lang, "backups.keptIn", if on_itself { "backups.keptHere" } else { "" }, self.at.into(), on_choose, places.collect())
     }
 
+    /// What the backups of `panel` on `computer` are kept at, by the ID of what's chosen in it.
+    pub fn chooser(&self, lang: &str, panel: &str, computer: &str, on_choose: Action, on_use: Action, on_close: Action) -> PaperModal {
+        let say = |words: &str| WORDS.get(lang, words, &[("name", &panel), ("computer", &computer)]);
+        let place = |own: &BackupPlace| {
+            let away = match own.kind {
+                _ if own.here => own.at.clone(),
+                BackupPlaceKind::Service => say("backups.later"),
+                _ => own.at.clone(),
+            };
+            let front = nodes![PaperIcon { symbol: own.icon.clone(), color: Some(PaperColor::Primary), ..Default::default() }];
+            PaperSelectorItem { value: own.id.clone(), icon: front, description: away, children: own.name.clone(), ..Default::default() }.into()
+        };
+        let places = PaperSelector {
+            key: "place".into(),
+            direction: Direction::Vertical,
+            value: self.at.into(),
+            on_value_change: on_choose,
+            children: self.places.iter().map(place).collect(),
+        };
+        let words = |preset, words: &str| PaperText { preset, children: say(words), ..Default::default() };
+        let inside = nodes![words(PaperTextPreset::Text, "backups.whereBody"), places, words(PaperTextPreset::Hint, "backups.whereHint")];
+        let cancel =
+            PaperButton { variant: PaperButtonVariant::Text, on_click: on_close.clone(), children: nodes![say("backups.cancel")], ..Default::default() };
+        let sure =
+            PaperButton { key: "sure".into(), disabled: self.at.is_empty(), on_click: on_use, children: nodes![say("backups.use")], ..Default::default() };
+        PaperModal {
+            key: "where".into(),
+            title: say("backups.where"),
+            size: ModalSize::Small,
+            on_close,
+            children: nodes![PaperFlex { gap: PaperSpacing::Half, children: inside, ..Default::default() }],
+            footer: nodes![cancel, sure],
+            ..Default::default()
+        }
+    }
+
     pub fn how_often(&self, lang: &str, on_choose: Action) -> Node {
         let every = |hours: &u32| match hours {
             1 => WORDS.get(lang, "backups.everyHour", &[]),
             24 => WORDS.get(lang, "backups.everyDay", &[]),
             168 => WORDS.get(lang, "backups.everyWeek", &[]),
-            _ => WORDS.get(lang, "backups.everyHours", &[("count", hours)]),
+            _ if hours.is_multiple_of(24) => WORDS.get(lang, "backups.everyDays", &[("days", &(hours / 24))]),
+            _ => WORDS.get(lang, "backups.everyHours", &[("hours", hours)]),
         };
         let all = with(&HOURS, self.every_hours);
         let all = all.iter().map(|own| option(&own.to_string(), "", every(own))).collect();

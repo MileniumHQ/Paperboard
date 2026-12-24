@@ -269,7 +269,7 @@ impl Server {
             Look::Options { .. } => self.seen_options(),
             Look::Worlds { .. } => self.seen_worlds(),
             Look::Logs { .. } => self.seen_logs(),
-            Look::Rules { lang, .. } => self.seen_rules(lang),
+            Look::Rules { .. } => self.seen_rules(),
             Look::Addons { .. } | Look::Library { .. } | Look::Project { .. } => self.seen_addons(look, face),
             // `Own` looks these up, as they aren't only of servers that are here
             Look::Backups { .. } | Look::AllBackups { .. } => None,

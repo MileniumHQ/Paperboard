@@ -325,6 +325,7 @@ impl Pen<'_, '_> {
             Node::PaperBadge(badge) => self.badge(badge),
             Node::PaperLoader(own) => self.loader(own, at),
             Node::PaperQuote(quote) => self.quote(quote, at),
+            Node::PaperError(own) => self.error(own, at),
             Node::PaperPage(page) => self.page(page, at),
             Node::PaperSectionHeader(header) => self.section_header(header, at),
             Node::PaperEmptyState(state) => self.empty_state(state, at),
@@ -405,6 +406,8 @@ impl Pen<'_, '_> {
             .when_some(flex.width, |own, width| own.w(length(width)).flex_none())
             .when(flex.wrap, |own| own.flex_wrap())
             .when(flex.grow, |own| own.flex_1().min_w_0().min_h_0())
+            .when_some(flex.share, |own, share| own.flex_grow(f32::from(share)).flex_shrink(1.).min_w_0())
+            .when_some(flex.min_width, |own, width| own.min_w(length(width)))
             .when_some(scroll, |own, scroll| match flex.direction {
                 // What it's in goes on scrolling under it
                 FlexDirection::Row => own.track_scroll(&scroll).overflow_x_scroll().restrict_scroll_to_axis(),
@@ -449,7 +452,9 @@ impl Pen<'_, '_> {
             .pl(px(t::UIGAP))
             .text_color(theme.text_subtle)
             .when(!header.icon.is_empty(), |own| own.child(icon(header.icon.clone(), t::ICON_SIZE_MEDIUM)))
-            .child(div().flex_1().min_w_0().flex().child(title.child(SharedString::from(&header.title))))
+            .child(div().flex_1().min_w_0().flex().items_center().gap(px(t::UIGAP_HALF)).child(title.child(SharedString::from(&header.title))).children(
+                header.count.map(|count| self.badge(&PaperBadge { variant: PaperBadgeVariant::Monochrome, children: count.to_string(), ..Default::default() })),
+            ))
             .children(actions)
             .into_any_element()
     }
@@ -994,6 +999,69 @@ impl Pen<'_, '_> {
             .child(words.child(div().text_size(px(t::TEXT_SIZE_2)).font_weight(FontWeight::MEDIUM).children(children)));
         // The accent is what's left of the shape that the background doesn't cover
         div().flex_none().rounded(px(t::BORDER_RADIUS)).bg(accent).child(div().ml(px(t::THICKEST_BORDER_WIDTH)).child(inside)).into_any_element()
+    }
+
+    fn error(&mut self, own: &PaperError, at: Place) -> AnyElement {
+        let theme = self.theme;
+        let (first, rest) = own.error.split_once('\n').unwrap_or((&own.error, ""));
+        let button = PaperButton {
+            key: "act".into(),
+            size: if own.fill { ControlSize::Medium } else { ControlSize::Small },
+            disabled: own.busy,
+            on_click: own.on_action.clone(),
+            children: vec![Node::Text(own.action.clone())],
+            ..Default::default()
+        };
+        let button = (!own.action.is_empty()).then(|| self.button(&button, at.child("act")));
+        let details = (!rest.trim().is_empty()).then(|| {
+            div()
+                .w_full()
+                .p(px(t::UIGAP_HALF))
+                .rounded(px(t::BORDER_RADIUS))
+                .bg(theme.surface_sunken)
+                .font_family(FONT_CODE)
+                .text_left()
+                .child(SharedString::from(rest))
+        });
+        let words = |preset, words: &str| self.text(&PaperText { preset, children: words.into(), ..Default::default() });
+        let gap = if own.fill { t::UIGAP_HALF } else { t::UIGAP_ONEFOURTH };
+        let body = div()
+            .flex()
+            .flex_col()
+            .min_w_0()
+            .gap(px(t::UIGAP_ONEFOURTH))
+            .child(words(PaperTextPreset::Label, &own.title))
+            .when(!first.is_empty(), |own| own.child(words(PaperTextPreset::Hint, first)))
+            .when_some(button, |own, button| own.child(div().flex().pt(px(gap)).child(button)))
+            .children(details);
+        let symbol = |size| icon("error", size).text_color(theme.danger_ink);
+        let whole = div().flex().w_full();
+        match own.fill {
+            true => whole
+                .flex_grow(1.)
+                .flex_shrink_0()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .gap(px(t::UIGAP_HALF))
+                .px(px(t::UIGAP))
+                .py(px(t::UIGAP_DOUBLE))
+                .text_center()
+                .child(symbol(t::ICON_SIZE_HUGE))
+                .child(body.w_full().max_w(px(t::SIZE_MENU_MAX)).items_center()),
+            false => whole
+                .flex_none()
+                .items_start()
+                .gap(px(t::UIGAP_HALF))
+                .px(px(t::UIGAP))
+                .py(px(t::UIGAP_THREEFOURTHS))
+                .border(px(t::BORDER_WIDTH))
+                .border_color(theme.border)
+                .rounded(px(t::BORDER_RADIUS))
+                .child(symbol(t::ICON_SIZE_SMALL).pt(px(t::UIGAP_SIXTH)))
+                .child(body.flex_1()),
+        }
+        .into_any_element()
     }
 
     fn empty_state(&mut self, state: &PaperEmptyState, at: Place) -> AnyElement {

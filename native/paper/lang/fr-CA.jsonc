@@ -82,20 +82,23 @@
         "keptHere": "Si cet ordinateur tombe en panne, ces sauvegardes sont perdues avec lui. Une clé USB ou un autre ordinateur est plus sûr.",
         "howOften": "Fréquence",
         "everyHour": "Toutes les heures",
-        "everyHours": {
-            "one": "Toutes les {count} heure",
-            "many": "Toutes les {count} d’heures",
-            "other": "Toutes les {count} heures"
-        },
         "everyDay": "Tous les jours",
         "everyWeek": "Toutes les semaines",
         "keep": "Conserver",
-        "keepNote": "Les plus anciennes sont supprimées, sauf celles faites avec Sauvegarder maintenant.",
+        "keepNote": "Les sauvegardes périodiques plus anciennes sont supprimées. Les sauvegardes faites avec Sauvegarder maintenant sont conservées.",
         "newest": {
             "one": "La plus récente",
             "many": "Les {count} plus récentes",
             "other": "Les {count} plus récentes"
-        }
+        },
+        "everyDays": "Tous les {days} jours",
+        "everyHours": "Toutes les {hours} heures",
+        "where": "Où doivent aller les sauvegardes de {name}?",
+        "whereBody": "Ce qu’il sauvegarde est copié ici depuis {computer}. Une sauvegarde conservée sur {computer} même est perdue avec lui.",
+        "whereHint": "Chaque ordinateur que vous ajoutez est aussi un emplacement. Ajoutez un périphérique de stockage ou un stockage infonuagique dans Paramètres › Sauvegardes.",
+        "use": "Utiliser cet emplacement",
+        "cancel": "Annuler",
+        "later": "Pas encore prêt"
     },
     "sizes": {
         "bytes": {

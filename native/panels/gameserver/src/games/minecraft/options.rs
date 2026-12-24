@@ -20,6 +20,7 @@ pub const MESSAGE: &str = "motd";
 pub const PACK: &str = "resource-pack";
 pub const PACK_SUM: &str = "resource-pack-sha1";
 pub const PACK_ID: &str = "resource-pack-id";
+const PACK_REQUIRED: &str = "require-resource-pack";
 const PACK_PROMPT: &str = "resource-pack-prompt";
 /// The first where a new server lets in only those on its whitelist.
 pub const SHUT_SINCE: [u32; 3] = [26, 3, 0];
@@ -46,7 +47,7 @@ const TEXT: Kind = Kind::Text { usual: "", optional: true };
 const CHUNKS: Kind = Kind::Slider { least: 2., most: 32., step: 1., marks: &[], usual: 10. };
 
 /// Each with the first version that has it, and the first that doesn't anymore.
-const PLAIN: [(&str, Kind, [u32; 3], [u32; 3]); 11] = [
+const PLAIN: [(&str, Kind, [u32; 3], [u32; 3]); 9] = [
     (MESSAGE, Kind::Message, ALWAYS, STILL),
     (PORT_OPTION, number(1, 65535, PORT as i64), ALWAYS, STILL),
     ("difficulty", Kind::Pick { of: DIFFICULTIES, usual: "easy" }, ALWAYS, STILL),
@@ -56,8 +57,6 @@ const PLAIN: [(&str, Kind, [u32; 3], [u32; 3]); 11] = [
     ("pvp", switch(true), ALWAYS, RULES),
     ("force-gamemode", switch(false), ALWAYS, STILL),
     (WHITELIST, switch(false), ALWAYS, STILL),
-    ("require-resource-pack", switch(false), [1, 17, 0], STILL),
-    (PACK_PROMPT, TEXT, [1, 17, 0], STILL),
 ];
 
 const ADVANCED: [(&str, Kind, [u32; 3], [u32; 3]); 17] = [
@@ -94,7 +93,13 @@ const NEW_WORLD: [(&str, Kind, [u32; 3], [u32; 3]); 6] = [
     ("hardcore", switch(false), ALWAYS, STILL),
 ];
 
-const LINKED: [(&str, Kind, [u32; 3], [u32; 3]); 3] = [(PACK, TEXT, ALWAYS, STILL), (PACK_SUM, TEXT, ALWAYS, STILL), (PACK_ID, TEXT, [1, 20, 3], STILL)];
+const LINKED: [(&str, Kind, [u32; 3], [u32; 3]); 5] = [
+    (PACK, TEXT, ALWAYS, STILL),
+    (PACK_SUM, TEXT, ALWAYS, STILL),
+    (PACK_REQUIRED, switch(false), [1, 17, 0], STILL),
+    (PACK_PROMPT, TEXT, [1, 17, 0], STILL),
+    (PACK_ID, TEXT, [1, 20, 3], STILL),
+];
 
 /// Those that a version has.
 pub fn fields(version: &str) -> Vec<Field> {

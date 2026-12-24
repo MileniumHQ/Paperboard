@@ -1,25 +1,118 @@
-//! The game rules, which a world has and the game itself names.
+//! The game rules, which a world has. They go by the names they have since 1.21.11, as in v0.5.
 use std::{
-    collections::BTreeMap,
-    fs,
-    io::Read,
     path::{Path, PathBuf},
+    sync::LazyLock,
 };
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use zip::ZipArchive;
 
 use super::{
     launch,
     nbt::{self, Tag},
-    output, software,
+    output,
 };
 use crate::{
-    games::{Endpoints, Names, Pending, Rules, options::text},
+    games::{Rules, options::text},
     list::Saved,
+    words::Rule,
 };
+
+/// What the Minecraft Wiki says of each, in its order.
+static KNOWN: LazyLock<Vec<Known>> = LazyLock::new(|| serde_json::from_str(include_str!("rules.json")).expect("rules.json is what it should be"));
+/// From here on they have those names.
+const RENAMED: [u32; 3] = [1, 21, 11];
+/// Those whose names before that aren't the same words.
+const OLD: [(&str, &str); 25] = [
+    ("announceAdvancements", "show_advancement_messages"),
+    ("commandBlocksEnabled", "command_blocks_work"),
+    ("disableElytraMovementCheck", "elytra_movement_check"),
+    ("disablePlayerMovementCheck", "player_movement_check"),
+    ("disableRaids", "raids"),
+    ("doDaylightCycle", "advance_time"),
+    ("doEntityDrops", "entity_drops"),
+    ("doImmediateRespawn", "immediate_respawn"),
+    ("doInsomnia", "spawn_phantoms"),
+    ("doLimitedCrafting", "limited_crafting"),
+    ("doMobLoot", "mob_drops"),
+    ("doMobSpawning", "spawn_mobs"),
+    ("doPatrolSpawning", "spawn_patrols"),
+    ("doTileDrops", "block_drops"),
+    ("doTraderSpawning", "spawn_wandering_traders"),
+    ("doVinesSpread", "spread_vines"),
+    ("doWardenSpawning", "spawn_wardens"),
+    ("doWeatherCycle", "advance_weather"),
+    ("maxCommandChainLength", "max_command_sequence_length"),
+    ("maxCommandForkCount", "max_command_forks"),
+    ("minecartMaxSpeed", "max_minecart_speed"),
+    ("naturalRegeneration", "natural_health_regeneration"),
+    ("snowAccumulationHeight", "max_snow_accumulation_height"),
+    ("spawnRadius", "respawn_radius"),
+    ("spawnerBlocksEnabled", "spawner_blocks_work"),
+];
+/// These said the opposite.
+const OPPOSITE: [&str; 3] = ["elytra_movement_check", "player_movement_check", "raids"];
+
+#[derive(Deserialize)]
+struct Known {
+    id: String,
+    /// The first version that has it.
+    #[serde(default)]
+    since: String,
+    /// It's only there with an experiment that a world was made with.
+    #[serde(default)]
+    experiment: bool,
+    usual: Value,
+    about: String,
+}
+
+/// A rule as a world or the server has it.
+fn renamed(id: &str, value: Value) -> (String, Value) {
+    let id = id.strip_prefix("minecraft:").unwrap_or(id);
+    let Some((_, new)) = OLD.iter().find(|(old, _)| *old == id) else { return (snake(id), value) };
+    let value = value.as_bool().filter(|_| OPPOSITE.contains(new)).map_or(value, |on| json!(!on));
+    ((*new).into(), value)
+}
+
+/// The same for a server of this version.
+fn as_before(version: Option<[u32; 3]>, id: &str, value: &Value) -> (String, Value) {
+    if version.is_none_or(|version| version >= RENAMED) {
+        return (id.into(), value.clone());
+    }
+    let value = value.as_bool().filter(|_| OPPOSITE.contains(&id)).map_or_else(|| value.clone(), |on| json!(!on));
+    (OLD.iter().find(|(_, new)| *new == id).map_or_else(|| camel(id), |(old, _)| (*old).into()), value)
+}
+
+/// `keepInventory` as `keep_inventory`.
+fn snake(id: &str) -> String {
+    let mut own = String::new();
+    let mut last = '_';
+    for letter in id.chars() {
+        if letter.is_ascii_uppercase() && last.is_ascii_alphanumeric() && !last.is_ascii_uppercase() {
+            own.push('_');
+        }
+        own.push(letter.to_ascii_lowercase());
+        last = letter;
+    }
+    own
+}
+
+fn camel(id: &str) -> String {
+    let mut parts = id.split('_');
+    let first = parts.next().unwrap_or_default().to_string();
+    parts.fold(first, |own, part| own + &capital(part))
+}
+
+fn capital(word: &str) -> String {
+    let mut letters = word.chars();
+    letters.next().map(|first| first.to_uppercase().chain(letters).collect()).unwrap_or_default()
+}
+
+/// `keep_inventory` or `some_mod:keep_inventory` as "Keep Inventory".
+fn spelled(id: &str) -> String {
+    id.rsplit(':').next().unwrap_or(id).split(['_', '.', '-']).filter(|word| !word.is_empty()).map(capital).collect::<Vec<_>>().join(" ")
+}
 
 /// Where a world has them since 26.1. Before that they were in its `level.dat`.
 const FILE: &str = "data/minecraft/game_rules.dat";
@@ -45,46 +138,44 @@ fn values(tag: &Tag) -> Vec<(String, Value)> {
         Tag::Text(text) => Some(serde_json::from_str(text).ok().filter(|own: &Value| own.is_boolean() || own.is_i64()).unwrap_or_else(|| json!(text))),
         _ => None,
     };
-    all.iter().filter_map(|(id, own)| Some((id.strip_prefix("minecraft:").unwrap_or(id).into(), value(own)?))).collect()
+    all.iter().filter_map(|(id, own)| Some((id.clone(), value(own)?))).collect()
+}
+
+/// How they're set in a world's files.
+fn found(folder: &Path, world: &str) -> Result<Vec<(String, Value)>> {
+    let world = folder.join(world);
+    for file in [world.join(FILE), dimension(&world, "overworld")] {
+        if let Some(own) = nbt::load(&file)? {
+            return Ok(own.get("data").map(values).unwrap_or_default());
+        }
+    }
+    let own = nbt::load(&world.join("level.dat"))?;
+    Ok(own.as_ref().and_then(|own| own.get("Data")?.get("GameRules")).map(values).unwrap_or_default())
 }
 
 impl Rules for Minecraft {
-    fn read(&self, folder: &Path, world: &str) -> Result<Vec<(String, Value)>> {
-        let world = folder.join(world);
-        for file in [world.join(FILE), dimension(&world, "overworld")] {
-            if let Some(own) = nbt::load(&file)? {
-                return Ok(own.get("data").map(values).unwrap_or_default());
+    fn read(&self, saved: &Saved, folder: &Path, world: &str) -> Result<Vec<Rule>> {
+        let version = launch::numbers(&launch::version(saved));
+        let mut found: Vec<_> = found(folder, world)?.into_iter().map(|(id, value)| renamed(&id, value)).collect();
+        let mut all = Vec::new();
+        for known in KNOWN.iter() {
+            let own = found.iter().position(|(id, _)| *id == known.id).map(|place| found.remove(place).1);
+            let is_there = own.is_some() || version.is_none_or(|version| launch::numbers(&known.since).is_none_or(|since| since <= version));
+            if is_there && !known.experiment {
+                let value = own.unwrap_or_else(|| known.usual.clone());
+                all.push(Rule { id: known.id.clone(), name: spelled(&known.id), about: known.about.clone(), value });
             }
         }
-        let own = nbt::load(&world.join("level.dat"))?;
-        Ok(own.as_ref().and_then(|own| own.get("Data")?.get("GameRules")).map(values).unwrap_or_default())
-    }
-
-    fn names(&self, saved: &Saved, folder: &Path, lang: &str, endpoints: &Endpoints) -> Pending<(Names, Option<String>)> {
-        let (version, folder, lang, endpoints) = (launch::version(saved), folder.to_path_buf(), lang.to_string(), endpoints.clone());
-        Box::pin(async move {
-            let own = version.clone();
-            let (mut all, renamed) = tokio::task::spawn_blocking(move || english(&folder, &own)).await??;
-            let mut why = None;
-            if let Some(theirs) = translation(&lang) {
-                match software::words(&version, theirs, &endpoints).await {
-                    Ok(words) => all.extend(words),
-                    Err(error) => why = Some(crate::server::explain(&error, &lang)),
-                }
-            }
-            // The game's words are kept by the names they had at first
-            for (old, new) in renamed {
-                if let Some(own) = all.remove(&old) {
-                    all.insert(new, own);
-                }
-            }
-            Ok((names(&all), why))
-        })
+        // Those of mods, and any that nobody wrote about
+        all.extend(found.into_iter().map(|(id, value)| Rule { name: spelled(&id), id, about: String::new(), value }));
+        Ok(all)
     }
 
     fn commands(&self, saved: &Saved, folder: &Path, world: &str, id: &str, value: &Value) -> Vec<String> {
-        let own = format!("gamerule {id} {}", text(value));
-        let elsewhere = launch::numbers(&launch::version(saved)).is_none_or(|version| version >= EXECUTE_IN);
+        let version = launch::numbers(&launch::version(saved));
+        let (id, value) = as_before(version, id, value);
+        let own = format!("gamerule {id} {}", text(&value));
+        let elsewhere = version.is_none_or(|version| version >= EXECUTE_IN);
         let has = |(name, folders): &(&str, &str)| {
             elsewhere && (dimension(&folder.join(world), name).exists() || folder.join(format!("{world}{folders}/level.dat")).exists())
         };
@@ -100,60 +191,8 @@ impl Rules for Minecraft {
         let rest = message.strip_prefix("Gamerule ").or_else(|| message.strip_prefix("Game rule "))?;
         let (id, value) = [" is now set to", " is already set to", " has been successfully updated to"].iter().find_map(|said| rest.split_once(said))?;
         let value = value.trim_start_matches([':', ' ']);
-        let id = id.strip_prefix("minecraft:").unwrap_or(id);
-        Some((id.into(), serde_json::from_str(value).unwrap_or_else(|_| json!(value))))
+        Some(renamed(id, serde_json::from_str(value).unwrap_or_else(|_| json!(value))))
     }
-}
-
-/// What the game calls its translation into one of the app's languages.
-fn translation(lang: &str) -> Option<&'static str> {
-    match lang.split('-').next()? {
-        "es" => Some("es_mx"),
-        "fr" => Some("fr_ca"),
-        _ => None,
-    }
-}
-
-/// `gamerule.keepInventory`, or since 26.1 also `gamerule.minecraft.keep_inventory`.
-fn names(words: &Words) -> Names {
-    let own = words.iter().filter_map(|(key, name)| {
-        let id = key.strip_prefix("gamerule.")?;
-        let about = words.get(&format!("{key}.description")).cloned().unwrap_or_default();
-        (!id.ends_with(".description") && !id.starts_with("category.")).then(|| (id.strip_prefix("minecraft.").unwrap_or(id).into(), (name.clone(), about)))
-    });
-    own.collect()
-}
-
-type Words = BTreeMap<String, String>;
-
-/// The server has all of the game's words in English, for its own console, and what those are called by now.
-fn english(folder: &Path, version: &str) -> Result<(Words, Words)> {
-    let mut jars = Vec::new();
-    for place in [folder.join("versions").join(version), folder.join("libraries/net/minecraft/server").join(version)] {
-        // quiet: which of these there is depends on the software, and what's missing is found below
-        let found = fs::read_dir(place).into_iter().flatten().flatten().map(|entry| entry.path());
-        jars.extend(found.filter(|path| path.extension().is_some_and(|own| own == "jar")));
-    }
-    jars.push(folder.join("server.jar"));
-    for jar in jars {
-        let Ok(file) = fs::File::open(&jar) else { continue };
-        let mut zip = ZipArchive::new(file).with_context(|| jar.display().to_string())?;
-        let mut text = |name: &str| -> Result<Option<String>> {
-            let Ok(mut entry) = zip.by_name(&format!("assets/minecraft/lang/{name}.json")) else { return Ok(None) };
-            let mut text = String::new();
-            entry.read_to_string(&mut text)?;
-            Ok(Some(text))
-        };
-        let Some(words) = text("en_us")? else { continue };
-        #[derive(Default, Deserialize)]
-        struct Old {
-            renamed: Words,
-        }
-        let old: Old = text("deprecated")?.map(|text| serde_json::from_str(&text)).transpose()?.unwrap_or_default();
-        return Ok((serde_json::from_str(&words)?, old.renamed));
-    }
-    // Versions before 1.13 have none
-    Ok(Default::default())
 }
 
 #[cfg(test)]
@@ -164,11 +203,11 @@ mod tests {
     fn a_change_is_heard_from_every_version_and_not_from_a_player_who_says_so() {
         let heard = |message: &str| Minecraft.heard(&format!("[12:00:00] [Server thread/INFO]: {message}"));
         for (said, id, value) in [
-            ("Gamerule keepInventory is now set to: true", "keepInventory", json!(true)),
-            ("[Ash: Gamerule maxEntityCramming is now set to: 24]", "maxEntityCramming", json!(24)),
+            ("Gamerule keepInventory is now set to: true", "keep_inventory", json!(true)),
+            ("[Ash: Gamerule maxEntityCramming is now set to: 24]", "max_entity_cramming", json!(24)),
             ("Game rule minecraft:pvp is now set to false", "pvp", json!(false)),
             ("Game rule keep_inventory is already set to true", "keep_inventory", json!(true)),
-            ("Game rule doFireTick has been successfully updated to false", "doFireTick", json!(false)),
+            ("Game rule doFireTick has been successfully updated to false", "do_fire_tick", json!(false)),
         ] {
             assert_eq!(heard(said), Some((id.into(), value)), "{said}");
         }
@@ -176,18 +215,26 @@ mod tests {
     }
 
     #[test]
-    fn rules_have_the_names_the_game_gives_them() {
-        let words = [
-            ("gamerule.keepInventory", "Keep inventory"),
-            ("gamerule.category.mobs", "Mobs"),
-            ("gamerule.minecraft.raids", "Raids"),
-            ("gamerule.minecraft.raids.description", "They come"),
-            ("gui.ok", "OK"),
-        ];
-        let own = names(&words.map(|(key, name)| (key.into(), name.into())).into());
+    fn rules_are_those_of_the_version_and_go_by_the_names_they_have_since() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut list = crate::list::List::default();
+        let mut of = |version: &str| {
+            let settings = serde_json::Map::from_iter([("version".into(), json!(version))]);
+            list.make(&folder.path().join(format!("{version}.json")), (version, "One", "minecraft"), settings).unwrap()
+        };
+        let (old, new) = (of("1.21.4"), of("26.3"));
+        let all = Minecraft.read(&old, folder.path(), "world").unwrap();
+        assert_eq!((all[0].name.as_str(), &all[0].value), ("Command Block Output", &json!(true)));
+        let has = |all: &[Rule], id: &str| all.iter().any(|own| own.id == id);
+        assert!(!has(&all, "pvp") && !has(&all, "max_minecart_speed") && has(&all, "raids"));
+        assert!(has(&Minecraft.read(&new, folder.path(), "world").unwrap(), "pvp"));
+
+        let tell = |saved: &Saved, id: &str, value: Value| Minecraft.commands(saved, folder.path(), "world", id, &value).remove(0);
         assert_eq!(
-            own,
-            Names::from([("keepInventory".into(), ("Keep inventory".into(), String::new())), ("raids".into(), ("Raids".into(), "They come".into()))])
+            [tell(&old, "raids", json!(false)), tell(&old, "keep_inventory", json!(true))],
+            ["gamerule disableRaids true", "gamerule keepInventory true"]
         );
+        assert_eq!(tell(&new, "raids", json!(false)), "gamerule raids false");
+        assert_eq!(renamed("disableRaids", json!(true)), ("raids".into(), json!(false)));
     }
 }

@@ -549,7 +549,7 @@ async fn options_are_set_from_another_computer_and_kept_from_a_server_that_runs(
     show(&at_a, "Server b");
     at_a.until(|own| has(own, "\"options\"")).await;
     choose(&at_a, "pages", "options");
-    at_a.until(|own| has(own, "Max Players is set to “many”")).await;
+    at_a.until(|own| own.all("PaperInput").iter().any(|own| own["key"] == "max-players" && own["value"] == "many")).await;
     let set = |window: &Window, kind: &str, option: &str, value: Value| {
         window.act(kind, |own| own["key"] == option, if kind == "PaperSelectMenu" { "onValueChange" } else { "onChange" }, value);
     };
@@ -560,7 +560,7 @@ async fn options_are_set_from_another_computer_and_kept_from_a_server_that_runs(
     assert!(properties().contains("max-players=many"));
     set(&at_a, "PaperInput", "max-players", "30".into());
     at_a.until(|own| !has(own, "many") && !has(own, "from 1 to")).await;
-    assert!(properties().starts_with("#Mine\n") && properties().contains("max-players=30\n"));
+    soon(|| properties().starts_with("#Mine\n") && properties().contains("max-players=30\n")).await;
     // A world keeps this to itself, so the server is told too once it runs
     set(&at_a, "PaperSelectMenu", "difficulty", "hard".into());
     soon(|| properties().contains("difficulty=hard\n")).await;
@@ -606,11 +606,6 @@ fn level(rules: &[(&str, &str)]) -> Vec<u8> {
 #[tokio::test]
 async fn the_rules_of_a_world_are_set_from_another_computer_in_all_of_its_dimensions() {
     let (a, b) = (host("a"), host("b"));
-    let words = json!({"gamerule.keepInventory": "Keep inventory after death", "gamerule.keepInventory.description": "Nothing is lost"});
-    let mut jar = zip::ZipWriter::new(fs::File::create(b.server.join("server.jar")).unwrap());
-    jar.start_file("assets/minecraft/lang/en_us.json", zip::write::SimpleFileOptions::default()).unwrap();
-    jar.write_all(words.to_string().as_bytes()).unwrap();
-    jar.finish().unwrap();
     let told = || fs::read_to_string(b.server.join("rules")).unwrap_or_default();
     let (mut at_a, mut at_b) = (a.computer.window().await, b.computer.window().await);
     pair(&mut at_a, &mut at_b, &b.computer).await;
@@ -618,25 +613,26 @@ async fn the_rules_of_a_world_are_set_from_another_computer_in_all_of_its_dimens
     show_soon(&mut at_a, "Server b").await;
     at_a.until(|own| has(own, "\"gamerules\"")).await;
     choose(&at_a, "pages", "gamerules");
-    at_a.until(|own| has(own, "No world yet")).await;
+    // Until there's a world, they're as in a new one
+    let is = |window: &Window, kind: &str, rule: &str, value: Value| {
+        window.all(kind).iter().any(|own| own["key"] == rule && own[if kind == "PaperToggle" { "checked" } else { "value" }] == value)
+    };
+    at_a.until(|own| is(own, "PaperToggle", "advance_time", true.into()) && is(own, "PaperToggle", "keep_inventory", false.into())).await;
 
     // Paper has rules for each dimension
     for world in ["world", "world_nether"] {
         fs::create_dir_all(b.server.join(world)).unwrap();
-        fs::write(b.server.join(world).join("level.dat"), level(&[("keepInventory", "false"), ("maxEntityCramming", "24")])).unwrap();
+        fs::write(b.server.join(world).join("level.dat"), level(&[("keepInventory", "false"), ("maxEntityCramming", "20")])).unwrap();
     }
     choose(&at_a, "pages", "overview");
     at_a.until(|own| own.all("PaperButton").iter().any(|own| own["children"].to_string().contains("\"Start\""))).await;
     choose(&at_a, "pages", "gamerules");
-    at_a.until(|own| has(own, "Keep inventory after death") && has(own, "Nothing is lost") && has(own, "Max entity cramming")).await;
-    let is = |window: &Window, kind: &str, rule: &str, value: Value| {
-        window.all(kind).iter().any(|own| own["key"] == rule && own[if kind == "PaperToggle" { "checked" } else { "value" }] == value)
-    };
+    at_a.until(|own| has(own, "Keep Inventory") && is(own, "PaperInput", "max_entity_cramming", "20".into())).await;
     let set = |window: &Window, kind: &str, rule: &str, value: Value| window.act(kind, |own| own["key"] == rule, "onChange", value);
 
     // Stopped, it's told once it runs
-    set(&at_a, "PaperToggle", "keepInventory", true.into());
-    at_a.until(|own| is(own, "PaperToggle", "keepInventory", true.into())).await;
+    set(&at_a, "PaperToggle", "keep_inventory", true.into());
+    at_a.until(|own| is(own, "PaperToggle", "keep_inventory", true.into())).await;
     choose(&at_a, "pages", "overview");
     press_soon(&mut at_a, "Start").await;
     press_soon(&mut at_a, "Accept & Start").await;
@@ -645,24 +641,24 @@ async fn the_rules_of_a_world_are_set_from_another_computer_in_all_of_its_dimens
 
     // While it runs, what it says counts, whoever changed it
     choose(&at_a, "pages", "gamerules");
-    at_a.until(|own| is(own, "PaperToggle", "keepInventory", true.into())).await;
-    set(&at_a, "PaperInput", "maxEntityCramming", "many".into());
+    at_a.until(|own| is(own, "PaperToggle", "keep_inventory", true.into())).await;
+    set(&at_a, "PaperInput", "max_entity_cramming", "many".into());
     at_a.until(|own| has(own, "must be a whole number")).await;
-    set(&at_a, "PaperInput", "maxEntityCramming", "8".into());
-    at_a.until(|own| is(own, "PaperInput", "maxEntityCramming", "8".into())).await;
+    set(&at_a, "PaperInput", "max_entity_cramming", "8".into());
+    at_a.until(|own| is(own, "PaperInput", "max_entity_cramming", "8".into())).await;
     soon(|| told().ends_with("gamerule maxEntityCramming 8\nexecute in minecraft:the_nether run gamerule maxEntityCramming 8\n")).await;
     choose(&at_a, "pages", "overview");
     console(&mut at_a).await;
     type_in(&at_a, "gamerule keepInventory false");
     choose(&at_a, "pages", "gamerules");
-    at_a.until(|own| is(own, "PaperToggle", "keepInventory", false.into())).await;
+    at_a.until(|own| is(own, "PaperToggle", "keep_inventory", false.into())).await;
     assert!(at_a.toasts.is_empty(), "{:?}", at_a.toasts);
 }
 
 /// The backups that are listed.
 fn saved(window: &Window) -> Vec<Value> {
-    let list = window.all("PaperList").into_iter().find(|list| list["key"] == "saved").unwrap_or_default();
-    list["children"].as_array().into_iter().flatten().map(|item| item["PaperListItem"].clone()).collect()
+    let list = window.all("PaperSettingList").into_iter().find(|list| list["key"] == "saved").unwrap_or_default();
+    list["children"].as_array().into_iter().flatten().map(|item| item["PaperSettingItem"].clone()).collect()
 }
 
 #[tokio::test]
@@ -682,23 +678,24 @@ async fn a_server_is_backed_up_while_it_runs_and_comes_back_here_or_elsewhere() 
 
     // What it writes after it was copied isn't in it
     choose(&at_a, "pages", "backups");
-    at_a.until(|own| has(own, "No backups yet")).await;
+    at_a.until(|own| has(own, "Choose where backups go, then back up the server.")).await;
     press(&at_a, "Back Up Now");
-    at_a.until(|own| saved(own).len() == 1).await;
-    assert!(saved(&at_a)[0]["description"].as_str().unwrap().ends_with("Made by hand"));
+    at_a.until(|own| has(own, "Where should Game Server backups go?")).await;
+    press(&at_a, "Use this location");
+    at_a.until(|own| saved(own).len() == 1 && has(own, "Backed up the server (")).await;
+    assert!(saved(&at_a)[0]["description"].as_str().unwrap().starts_with("Made by hand · "));
     soon(|| content() == "first\nflushed\nlater\n").await;
-    assert!(!has(&at_a, "\"backing\""));
     press(&at_a, "Restore");
-    at_a.until(|own| has(own, "The server's whole folder is replaced")).await;
+    at_a.until(|own| has(own, "The server stops, and its whole folder")).await;
     at_a.act("PaperButton", |button| button["key"] == "sure", "onClick", Value::Null);
-    at_a.until(|own| own.toasts.iter().any(|toast| format!("{toast:?}").contains("Backup restored"))).await;
+    at_a.until(|own| has(own, "Restored the backup from ")).await;
     assert_eq!(content(), "first\nflushed\n");
     // It started again. The file with that is as it was, too
     soon(|| fs::read_to_string(b.server.join("args")).unwrap_or_default().lines().count() == 2).await;
 
     // One that's due is made without anyone looking
     at_a.act("PaperToggle", |own| own["key"] == "routine", "onChange", true.into());
-    at_a.until(|own| saved(own).len() == 2 && has(own, "Next one")).await;
+    at_a.until(|own| saved(own).len() == 2 && has(own, "Next routine backup: ")).await;
     assert!(!saved(&at_a)[0]["description"].as_str().unwrap().contains("Made by hand"));
     at_a.act("PaperSelectMenu", |own| own["key"] == "backups.keep", "onValueChange", "1".into());
     let settings = b.computer.dir.path().join("configs").join(format!("{ID}.json"));

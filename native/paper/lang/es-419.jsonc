@@ -82,20 +82,23 @@
         "keptHere": "Si esta computadora se daña, estas copias se pierden con ella. Una unidad USB u otra computadora es más segura.",
         "howOften": "Frecuencia",
         "everyHour": "Cada hora",
-        "everyHours": {
-            "one": "Cada {count} hora",
-            "many": "Cada {count} de horas",
-            "other": "Cada {count} horas"
-        },
         "everyDay": "Cada día",
         "everyWeek": "Cada semana",
         "keep": "Conservar",
-        "keepNote": "Las más antiguas se eliminan, excepto las hechas con Hacer copia ahora.",
+        "keepNote": "Las copias periódicas más antiguas se eliminan. Las copias hechas con Hacer copia ahora se conservan.",
         "newest": {
             "one": "La más reciente",
             "many": "Las {count} más recientes",
             "other": "Las {count} más recientes"
-        }
+        },
+        "everyDays": "Cada {days} días",
+        "everyHours": "Cada {hours} horas",
+        "where": "¿Dónde deben guardarse las copias de seguridad de {name}?",
+        "whereBody": "Lo que respalda se copia aquí desde {computer}. Una copia de seguridad que se queda en {computer} se pierde junto con ella.",
+        "whereHint": "Cada computadora que agregues también es una ubicación. Agrega un dispositivo de almacenamiento o almacenamiento en la nube en Configuración › Copias de seguridad.",
+        "use": "Usar esta ubicación",
+        "cancel": "Cancelar",
+        "later": "Aún no está lista"
     },
     "sizes": {
         "bytes": {

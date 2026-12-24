@@ -42,7 +42,7 @@ use crate::{
     own::{OfBackups, Own},
     server::CALLED_OFF,
     setup::{Catalog, Draft, Found},
-    window::{Act, Art, Dialog, Page, Tab, Then, Window},
+    window::{Act, Art, Dialog, Notice, Page, Tab, Then, Window},
     words::{Change, Deed, Errand, NewIcon, Order, State, To, Who},
 };
 
@@ -264,6 +264,7 @@ impl GameServer {
             }
             Act::Log => window.log.name = text(),
             Act::FindInLog => window.log.find = text(),
+            Act::ReadLogAgain => window.log_reads += 1,
             Act::Find => window.choosing.search = text(),
             Act::Set(server, id) => {
                 if let Some((to, then)) = window.set(self.all.computers(), &server, id, value) {
@@ -400,7 +401,6 @@ impl GameServer {
                 if let (To::Change(choice), Some(game)) = (&to, games::find(&window.draft.game)) {
                     window.draft = Draft::of(game, choice);
                 }
-                window.dialog = None;
                 let title = match to {
                     To::Save => "errors.save",
                     To::Command(_) => "errors.command",
@@ -423,14 +423,36 @@ impl GameServer {
                     To::KeepAt(_) | To::Routine { .. } => "errors.schedule",
                     To::Start { .. } | To::Stop | To::Restart => "errors.start",
                 };
-                let then = if matches!(to, To::Restore(_)) { Then::Tell("backups.restored") } else { Then::Nothing };
+                let then = match (&to, &window.dialog) {
+                    (To::Restore(_), Some(Dialog::Backup { made, .. })) => Then::Say(Notice::Restored(*made)),
+                    (To::RemoveBackup(_), _) => Then::Say(Notice::Deleted),
+                    _ => Then::Nothing,
+                };
+                window.dialog = None;
                 self.change(view, &server, title, to, then);
             }
             Act::BackUp(server) => {
                 let Some(to) = window.back_up_now(self.all.computers(), &server) else { return };
-                self.change(view, &server, "errors.backUp", to, Then::Nothing);
+                self.back_up(view, server, to, false);
             }
-            Act::KeptIn(server) => self.change(view, &server, "errors.schedule", To::KeepAt(text()), Then::Nothing),
+            Act::PickPlace => {
+                if let Some(Dialog::KeepAt { at, .. }) = &mut window.dialog {
+                    *at = text();
+                }
+            }
+            Act::KeptIn => {
+                let Some(Dialog::KeepAt { server, at, then }) = window.dialog.take() else { return };
+                match then {
+                    Some(To::BackUp { .. }) => return self.back_up(view, server, To::BackUp { place: Some(at) }, true),
+                    Some(To::Routine { on, .. }) => return self.back_up(view, server, To::Routine { on, place: Some(at) }, true),
+                    _ => {}
+                }
+                let Some((computer, own)) = window::find(self.all.computers(), &server) else { return };
+                let first = Window::place_of(computer, own).1.is_some();
+                let name = computer.state.keeps.iter().find(|own| own.id == at).map(|own| own.name.clone()).unwrap_or_default();
+                window.notice = None;
+                self.change(view, &server, "errors.schedule", To::KeepAt(at), Then::Say(Notice::KeptAt(name, !first)));
+            }
             Act::Routine(ref server) | Act::Every(ref server) | Act::Keep(ref server) => {
                 let number = text().parse().ok();
                 let how = |(hours, keep)| match act {
@@ -439,7 +461,7 @@ impl GameServer {
                     _ => Some((hours, number.unwrap_or(keep))),
                 };
                 let Some(to) = window.routine(self.all.computers(), server, how) else { return };
-                self.change(view, server, "errors.schedule", to, Then::Nothing);
+                self.back_up(view, server.clone(), to, false);
             }
             Act::AfterCrash(server) => self.change(view, &server, "errors.automation", To::RestartAfterCrash(value == true), Then::Nothing),
             Act::Daily(server) => self.change(view, &server, "errors.automation", To::DailyRestart(text().parse().ok()), Then::Nothing),
@@ -456,6 +478,20 @@ impl GameServer {
             Act::Command(server) => {
                 self.change(view, &server, "errors.command", To::Command(text()), Then::Nothing);
             }
+        }
+    }
+
+    /// Backs a server up, now or from now on. The first time, someone chooses where to.
+    fn back_up(&mut self, view: u64, server: String, to: To, chosen: bool) {
+        let Some(window) = self.windows.get_mut(&view) else { return };
+        window.notice = None;
+        if let (To::BackUp { place: Some(at) } | To::Routine { place: Some(at), .. }, false) = (&to, chosen) {
+            window.dialog = Some(Dialog::KeepAt { server, at: at.clone(), then: Some(to) });
+            return;
+        }
+        match to {
+            To::BackUp { .. } => self.change(view, &server, "errors.backUp", to, Then::Say(Notice::BackedUp)),
+            _ => self.change(view, &server, "errors.schedule", to, Then::Nothing),
         }
     }
 
@@ -540,7 +576,7 @@ impl GameServer {
             }
             (Then::Files(after), _) => self.filed(view, after, said),
             (Then::Taken(offer), _) => self.let_go(view, Some(offer), false),
-            (Then::Save(_) | Then::Tell(_), _) if called_off => {}
+            (Then::Save(_) | Then::Say(_), _) if called_off => {}
             (Then::Save(file), _) => self.panel.say(view, &ViewMessage::Save { file }),
             // Whoever closed it may have opened another by now
             (Then::CloseDialog, Some(window)) => window.dialog = window.dialog.take().filter(|_| !window.waits),
@@ -549,10 +585,7 @@ impl GameServer {
                 window.tab = Tab::Players;
             }
             (Then::Set(id, number), Some(window)) => window.choosing.over(&id, number),
-            (Then::Tell(words), Some(window)) => {
-                let toast = ViewMessage::Toast { title: window.say(words), message: String::new(), variant: ToastVariant::Success };
-                self.panel.say(view, &toast);
-            }
+            (Then::Say(notice), Some(window)) => window.notice = Some(notice),
             (Then::Show(server), Some(window)) if window.is_new() => window.open(self.all.computers(), server),
             (Then::Nothing | Then::Show(_), _) | (_, None) => {}
         }

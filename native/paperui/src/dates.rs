@@ -59,6 +59,15 @@ pub fn moment(time: DateTime, lang: &str) -> String {
     WORDS.get(lang, "files.dateAt", &[("date", &day(time, true, lang)), ("time", &clock(time, lang))])
 }
 
+/// "Dec 11, 2026, 8:00 AM", or with `stamped` "Dec 11, 2026 · 08:00".
+fn whole(time: DateTime, stamped: bool, lang: &str) -> String {
+    let date = day(time, true, lang);
+    match stamped {
+        true => WORDS.get(lang, "files.dateAndClock", &[("date", &date), ("time", &format!("{:02}:{:02}", time.hour(), time.minute()))]),
+        false => WORDS.get(lang, "files.dateAndTime", &[("date", &date), ("time", &clock(time, lang))]),
+    }
+}
+
 fn clock(time: DateTime, lang: &str) -> String {
     let (hour, minute) = (time.hour(), format!("{:02}", time.minute()));
     let clock = if hour < 12 { "files.morning" } else { "files.afternoon" };
@@ -93,6 +102,7 @@ pub fn read<T: DeserializeOwned>(text: &[u8], lang: &str) -> serde_json::Result<
     let mut value = serde_json::from_slice(text)?;
     let clock = |time: &str| Some(Timestamp::from_millisecond(time.parse().ok()?).ok()?.to_zoned(TimeZone::UTC).datetime());
     fill(&mut value, &|time| match (time.strip_prefix('='), time.split_once('~')) {
+        _ if time.starts_with(['!', '#']) => Some(whole(local(time[1..].parse().ok()?)?.datetime(), time.starts_with('#'), lang)),
         _ if time.starts_with('@') => Some(self::clock(Date::MIN.at(time[1..].parse().ok()?, 0, 0, 0), lang)),
         (Some(time), _) => Some(moment(clock(time)?, lang)),
         (_, Some(("", day))) => Some(day_name(clock(day)?.date(), Zoned::now().date(), lang)),
@@ -132,7 +142,7 @@ mod tests {
     use jiff::civil::date;
     use paper::lang::{clock, when};
 
-    use super::{TimeZone, Zoned, capital, date_from, day_name, days, filled, moment, month, read};
+    use super::{TimeZone, Zoned, capital, date_from, day_name, days, filled, moment, month, read, whole};
 
     fn at(year: i16, month: i8, day: i8, hour: i8, minute: i8) -> Zoned {
         date(year, month, day).at(hour, minute, 0, 0).to_zoned(TimeZone::UTC).unwrap()
@@ -157,6 +167,8 @@ mod tests {
         let said = |day, lang| day_name(day, today, lang);
         assert_eq!([said(today, "en"), said(date(2026, 12, 23), "fr"), said(date(2026, 12, 18), "es")], ["today", "hier", "viernes"]);
         assert_eq!([said(date(2026, 12, 17), "en"), said(date(2024, 7, 19), "fr")], ["Thu, Dec 17", "ven. 19 juill. 2024"]);
+        let made = date(2026, 12, 11).at(16, 5, 0, 0);
+        assert_eq!([whole(made, false, "en"), whole(made, true, "en")], ["Dec 11, 2026, 4:05 PM", "Dec 11, 2026 · 16:05"]);
         let spans = [((2024, 7, 3), (2024, 7, 10)), ((2024, 6, 28), (2024, 7, 4)), ((2023, 12, 28), (2024, 1, 4)), ((2024, 7, 3), (2024, 7, 3))];
         let said = spans.map(|(from, to)| days(date(from.0, from.1, from.2), date(to.0, to.1, to.2), "en"));
         assert_eq!(said, ["Jul 3 – 10, 2024", "Jun 28 – Jul 4, 2024", "Dec 28, 2023 – Jan 4, 2024", "Jul 3, 2024"]);

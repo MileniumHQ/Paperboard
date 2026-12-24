@@ -40,6 +40,8 @@
         "date": "{day} {month}",
         "dateOfYear": "{day} {month} {year}",
         "dateAt": "{date} à {time}",
+        "dateAndTime": "{date}, {time}",
+        "dateAndClock": "{date} · {time}",
         "preview": {
             "failed": "Impossible d’ouvrir {name}",
             "damaged": "Il est peut-être endommagé.",

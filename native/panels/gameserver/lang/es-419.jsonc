@@ -148,9 +148,9 @@
     "automation": {
         "title": "Automatización",
         "crash": "Reiniciar tras una falla",
-        "aboutCrash": "También si su computadora estuvo apagada. Tras 3 fallas en 10 minutos, queda detenido.",
+        "aboutCrash": "Vuelve a iniciar el servidor unos segundos después de una falla, o cuando Paperboard arranca si el servidor se detuvo mientras Paperboard no estaba abierto. Si falla 3 veces en 10 minutos, queda detenido hasta que lo inicies.",
         "daily": "Reinicio diario",
-        "aboutDaily": "Según el reloj de {computer}. Se avisa a los jugadores 5 minutos y 1 minuto antes.",
+        "aboutDaily": "Reinicia el servidor en ejecución una vez al día, según el reloj de {computer} ({timeZone}). Se avisa a los jugadores 5 minutos y 1 minuto antes.",
         "never": "Desactivado",
         "warning": {
             "one": "El servidor se reinicia en {count} minuto.",
@@ -160,42 +160,70 @@
     "backups": {
         "title": "Copias de seguridad",
         "now": "Hacer copia ahora",
-        "going": {
-            "waiting": "Esperando para hacer la copia",
-            "pausing": "Guardando el mundo",
-            "copying": "Copiando archivos",
-            "saving": "Guardando la copia",
-            "loading": "Obteniendo la copia",
-            "stopping": "Deteniendo el servidor",
-            "replacing": "Restaurando archivos"
-        },
         "routine": "Copias de seguridad periódicas",
-        "aboutRoutine": "Según una programación, incluso con Paperboard cerrado.",
-        "next": "Próxima: {when}",
-        "waits": "Próxima: cuando {place} esté disponible",
-        "lastFailed": "La copia periódica falló ({when})",
+        "aboutRoutine": "Hace copias de seguridad del servidor según una programación, incluso con Paperboard cerrado. Un servidor en ejecución sigue funcionando; el guardado se pausa durante la copia.",
+        "next": "Próxima copia periódica: {date}",
+        "waits": "Próxima copia periódica: cuando se conecte {location}",
+        "lastFailed": "La copia periódica del {date} falló: {reason}",
         "saved": "Copias guardadas",
         "looking": "Buscando copias de seguridad",
-        "none": "Aún no hay copias de seguridad",
+        "none": "Aún no hay copias de seguridad aquí.",
         "unread": "No se puede leer {place}",
         "damaged": "Dañada",
         "byHand": "Hecha manualmente",
         "sizeNew": "{size}, {added} nuevos",
-        "sizeNothingNew": "{size}, nada nuevo",
         "restore": "Restaurar",
         "remove": "Eliminar copia",
-        "restoreTitle": "¿Restaurar esta copia?",
-        "restoreBody": "Se reemplaza toda la carpeta del servidor: mundos, configuración, plugins y mods. Se pierde todo lo posterior.",
-        "removeTitle": "¿Eliminar esta copia?",
-        "removeBody": "Se pierde lo que solo está en ella. Esto no se puede deshacer.",
-        "restored": "Copia restaurada",
+        "restoreTitle": "¿Restaurar la copia del {date}?",
+        "restoreBody": "El servidor se detiene y toda su carpeta (mundos, configuración, plugins y mods) se reemplaza con esta copia, hecha el {date}. Se pierde todo lo posterior. Un servidor en ejecución se vuelve a iniciar con ella.",
+        "removeTitle": "¿Eliminar la copia del {date}?",
+        "removeBody": "Se elimina de {location}.",
         "busy": "Se está haciendo otra cosa con este servidor. Inténtalo de nuevo cuando termine.",
         "unwritten": "El servidor no terminó de guardar su mundo a tiempo.",
         "notPruned": "Se hizo la copia de seguridad, pero no se pudieron eliminar las más antiguas: {error}",
         "noServer": "Esta no es una copia de seguridad de un servidor.",
         "otherGame": "Esta es una copia de seguridad del servidor de otro juego.",
         "tooOld": "Esta copia de seguridad es demasiado antigua para crear un servidor con ella. Solo se puede restaurar en su propio servidor.",
-        "unfinished": "Se estaba restaurando una copia de seguridad y no se pudo terminar: {error}"
+        "unfinished": "Se estaba restaurando una copia de seguridad y no se pudo terminar: {error}",
+        "last": "Última copia periódica: {date}",
+        "noReason": "sin motivo indicado",
+        "keptIn": "Guardadas en",
+        "location": "{label}: {detail}",
+        "chooseWhere": "Elige dónde se guardan las copias de seguridad de este servidor.",
+        "choose": "Elegir",
+        "change": "Cambiar",
+        "loading": "Cargando copias de seguridad…",
+        "noneChosen": "Elige dónde se guardan las copias y luego haz una del servidor.",
+        "nothingNew": "nada",
+        "backedUp": {
+            "title": "Copia hecha",
+            "message": "Se hizo una copia de seguridad del servidor ({size})."
+        },
+        "deleted": {
+            "title": "Eliminada",
+            "message": "Se eliminó la copia de seguridad."
+        },
+        "locationChosen": {
+            "title": "Ubicación elegida",
+            "message": "Las copias de seguridad de este servidor se guardan en {location}."
+        },
+        "locationChanged": {
+            "title": "Ubicación cambiada",
+            "message": "Las nuevas copias de seguridad de este servidor se guardan en {location}. Las anteriores se quedan donde están."
+        },
+        "restored": {
+            "title": "Restaurada",
+            "message": "Se restauró la copia del {date}."
+        },
+        "byItself": "Periódica",
+        "steps": {
+            "preparing": "Preparando",
+            "packing": "Comprimiendo",
+            "saving": "Guardando",
+            "downloading": "Descargando",
+            "unpacking": "Descomprimiendo",
+            "restoring": "Restaurando archivos"
+        }
     },
     "fromBackup": {
         "button": "Desde una copia",
@@ -551,36 +579,34 @@
     },
     "logs": {
         "title": "Registros",
-        "which": "Registro",
-        "latest": "Última sesión",
-        "find": "Buscar",
-        "none": "Aún no hay registros",
-        "noneNote": "El servidor escribe uno cada vez que se ejecuta.",
-        "unreadable": "No se pudieron leer los registros",
-        "empty": "Este registro está vacío",
-        "notFound": "No hay líneas con “{words}”"
+        "latest": "Sesión actual",
+        "find": "Texto",
+        "none": "Aún no hay archivos de registro.",
+        "unreadable": "No se pudieron listar los registros",
+        "loading": "Cargando registros...",
+        "refresh": "Actualizar"
     },
     "rules": {
         "title": "Reglas del juego",
-        "search": "Buscar reglas del juego",
+        "search": "Regla del juego",
         "unreadable": "No se pudieron leer las reglas del juego",
-        "untranslated": "No se pudieron obtener los nombres de las reglas del juego en español",
-        "noneTitle": "Todavía no hay mundo",
-        "noneDescription": "Inicia el servidor una vez para crear su mundo. Sus reglas del juego aparecerán aquí.",
-        "wholeNumber": "{label} debe ser un número entero"
+        "wholeNumber": "{label} debe ser un número entero",
+        "offlineTitle": "Servidor sin conexión",
+        "offline": "Los cambios se guardan y se aplican la próxima vez que inicie el servidor. Los valores se cargan en vivo cuando está en línea.",
+        "live": "Los valores se leen en vivo del servidor en ejecución.",
+        "credit": "Descripciones proporcionadas por {link}."
     },
     "options": {
         "title": "Opciones",
         "advanced": "Avanzado",
         "server": "Servidor",
-        "search": "Buscar ajustes",
-        "noMatches": "Ningún ajuste coincide con tu búsqueda",
+        "search": "Ajuste",
+        "noMatches": "Ningún ajuste coincide con tu búsqueda.",
         "nextStart": "Los cambios se aplican la próxima vez que inicie el servidor.",
         "liveOne": "{name} se aplica ahora. Los demás cambios se aplican la próxima vez que inicie el servidor.",
         "liveMany": "{names} se aplican ahora. Los demás cambios se aplican la próxima vez que inicie el servidor.",
         "nameList": "{first} y {last}",
         "unreadable": "No se pudieron cargar las opciones",
-        "wrong": "{name} tiene el valor “{value}” en los archivos del servidor, y eso no funciona",
         "wholeNumber": "{label} debe ser un número entero de {min} a {max}",
         "minecraft": {
             "level-seed": {
@@ -640,15 +666,15 @@
             },
             "require-resource-pack": {
                 "name": "Exigir el paquete de recursos",
-                "about": "Quienes lo rechacen no pueden entrar."
+                "about": "Los jugadores deben aceptar el paquete para entrar."
             },
             "resource-pack-prompt": {
-                "name": "Mensaje del paquete de recursos",
-                "about": "Lo que ven los jugadores cuando se les pide descargarlo."
+                "name": "Mensaje",
+                "about": "El mensaje que ven los jugadores cuando se les pide aceptar el paquete. Déjalo vacío para usar el predeterminado."
             },
             "ramGB": {
                 "name": "Asignación de memoria",
-                "about": "Memoria que el servidor se reserva mientras se ejecuta.",
+                "about": "Memoria que el servidor se reserva mientras se ejecuta, de {min} GB a {max} GB en pasos de {step} GB.",
                 "format": "{value} GB"
             },
             "view-distance": {
@@ -678,7 +704,7 @@
             },
             "allow-flight": {
                 "name": "Permitir volar",
-                "about": "No se expulsa a los jugadores en supervivencia que vuelan, por ejemplo con un mod."
+                "about": "Los jugadores en supervivencia pueden volar. Si lo desactivas, solo se expulsa a quienes vuelan."
             },
             "op-permission-level": {
                 "name": "Nivel de permiso de operadores",
@@ -710,13 +736,19 @@
             },
             "accepts-transfers": {
                 "name": "Aceptar transferencias",
-                "about": "Otros servidores pueden enviar aquí a sus jugadores."
+                "about": "Permite que el servidor transfiera jugadores a otros servidores."
             },
             "log-ips": {
                 "name": "Registrar IP de jugadores",
                 "about": "Incluye las direcciones IP de los jugadores en el registro del servidor."
+            },
+            "resource-pack-id": {
+                "name": "ID del paquete",
+                "about": "Un UUID que los clientes usan para distinguir este paquete de otros. Déjalo vacío para que el juego elija."
             }
-        }
+        },
+        "when": "Cuándo se aplican los cambios",
+        "loading": "Cargando configuración…"
     },
     "tabs": {
         "overview": "Resumen",

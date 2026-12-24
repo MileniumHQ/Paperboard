@@ -40,6 +40,9 @@ struct Line {
     written: Option<String>,
 }
 
+/// How high a line of a file is, which is as the font has it.
+const PLAIN_LINE: f32 = 15.;
+
 pub struct Console {
     own: PaperConsole,
     lang: SharedString,
@@ -379,6 +382,9 @@ impl Console {
         if self.is_text {
             // One without anything in it is as high
             return div().w_full().min_h(self.line()).text_color(theme.text).child(words).into_any_element();
+        }
+        if self.own.plain {
+            return div().w_full().line_height(px(PLAIN_LINE)).min_h(px(PLAIN_LINE)).text_color(theme.text).child(words).into_any_element();
         }
         let (symbol, ink, bar) = match kind {
             ConsoleLineType::Command => (Some("chevron_right"), theme.text, None),

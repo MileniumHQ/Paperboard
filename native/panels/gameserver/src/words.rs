@@ -17,6 +17,8 @@ pub struct State {
     pub unreadable: Option<String>,
     /// Where others on its network reach it.
     pub address: String,
+    /// Such as `America/Los_Angeles`.
+    pub time_zone: String,
     /// Where backups can be kept, and where they are: a place's ID, by that of the server.
     pub keeps: Vec<BackupPlace>,
     pub kept_at: BTreeMap<String, String>,
@@ -303,10 +305,9 @@ pub enum Look {
     Options {
         server: String,
     },
-    /// The rules of its world, by the names they have in `lang`.
+    /// The rules of its world.
     Rules {
         server: String,
-        lang: String,
     },
     Worlds {
         server: String,
@@ -362,7 +363,7 @@ impl Look {
             | Self::Options { server }
             | Self::Worlds { server }
             | Self::Logs { server }
-            | Self::Rules { server, .. }
+            | Self::Rules { server }
             | Self::Addons { server, .. }
             | Self::Library { server, .. }
             | Self::Project { server, .. }
@@ -388,12 +389,9 @@ pub enum Seen {
         trouble: Option<String>,
     },
     Rules {
-        /// None until it has a world.
         all: Vec<Rule>,
         /// Why they couldn't be read.
         trouble: Option<String>,
-        /// Why their names aren't in this language.
-        untranslated: Option<String>,
     },
     Worlds {
         /// The one it runs, the others, and then those that were deleted.

@@ -41,7 +41,7 @@ impl Window {
             PaperSettingItem {
                 key: "daily".into(),
                 title: self.say("automation.daily"),
-                description: WORDS.get(&self.lang, "automation.aboutDaily", &[("computer", &computer.info.name)]),
+                description: WORDS.get(&self.lang, "automation.aboutDaily", &[("computer", &computer.info.name), ("timeZone", &computer.state.time_zone)]),
                 children: nodes![daily]
             },
         ];

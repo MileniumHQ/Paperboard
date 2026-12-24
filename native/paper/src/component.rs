@@ -51,7 +51,7 @@ components! {
     PaperMediaCard, PaperAvatar, PaperStatTile, PaperCopyButton, PaperConsole, PaperLink, PaperSelector,
     PaperSelectorItem, PaperSelectMenu, PaperSelectMenuItem, PaperProgress, PaperPanel, PaperSplit,
     PaperChip, PaperSettingList, PaperSettingItem, PaperRange, PaperBreadcrumbs, PaperFileView,
-    PaperPlaces, PaperCheckbox,
+    PaperPlaces, PaperCheckbox, PaperError,
 }
 
 impl Node {
@@ -146,6 +146,9 @@ props! {
         wrap: bool,
         /// Takes the room its siblings leave.
         grow: bool,
+        /// It grows from what's in it, this many times as much as a sibling with one, and has at least `min_width`.
+        share: Option<u8>,
+        min_width: Option<PaperSize>,
         /// Down, or across when it's a row.
         scrollable: bool,
         children: Vec<Node>,
@@ -209,6 +212,8 @@ props! {
     PaperSectionHeader {
         icon: String,
         title: String,
+        /// How many there are of what's under it.
+        count: Option<u32>,
         children: Vec<Node>,
     }
     PaperCard {
@@ -321,6 +326,19 @@ props! {
         icon: String,
         title: String,
         children: Vec<Node>,
+    }
+    /// Something that went wrong, where it did. One that's over is a toast.
+    PaperError {
+        /// What went wrong.
+        title: String,
+        /// Why. What's after its first line is folded under it.
+        error: String,
+        /// It has the room its siblings leave, and its words are in the middle of that.
+        fill: bool,
+        /// The words of its button. Without them it has none.
+        action: String,
+        busy: bool,
+        on_action: Action,
     }
     PaperEmptyState {
         icon: String,
@@ -701,6 +719,8 @@ props! {
         /// With the same key, another file's lines take the place of these once they're there.
         key: String,
         file: String,
+        /// It's a text from a file: its lines are close together, without marks or colors for what they are.
+        plain: bool,
         show_input: bool,
         placeholder: String,
         /// The icon before what's typed.

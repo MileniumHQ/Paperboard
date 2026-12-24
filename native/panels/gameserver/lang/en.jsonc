@@ -148,9 +148,9 @@
     "automation": {
         "title": "Automation",
         "crash": "Restart after a crash",
-        "aboutCrash": "Also when its computer was off. After 3 crashes in 10 minutes, it stays stopped.",
+        "aboutCrash": "Starts the server again a few seconds after it crashes, or as Paperboard starts if the server stopped while Paperboard was not running. If it crashes 3 times in 10 minutes, it stays stopped until you start it.",
         "daily": "Daily restart",
-        "aboutDaily": "On {computer}'s clock. Players are warned 5 minutes and 1 minute before.",
+        "aboutDaily": "Restarts the running server once a day, on {computer}'s clock ({timeZone}). Players are warned 5 minutes and 1 minute before.",
         "never": "Off",
         // said to players in the game
         "warning": {
@@ -161,45 +161,73 @@
     "backups": {
         "title": "Backups",
         "now": "Back Up Now",
-        "going": {
-            "waiting": "Waiting to be backed up",
-            "pausing": "Saving the world",
-            "copying": "Copying files",
-            "saving": "Saving the backup",
-            "loading": "Getting the backup",
-            "stopping": "Stopping the server",
-            "replacing": "Putting files back"
-        },
         "routine": "Routine Backups",
-        "aboutRoutine": "On a schedule, even when Paperboard is closed.",
-        "next": "Next one: {when}",
+        "aboutRoutine": "Backs up the server on a schedule, even with Paperboard closed. A running server keeps going; saving pauses during the copy.",
+        "next": "Next routine backup: {date}",
         // {place} is a disk or another computer
-        "waits": "Next one: once {place} is back",
+        "waits": "Next routine backup: once {location} is plugged in",
         // {when} is a time, such as "today at 9:41 AM"
-        "lastFailed": "The routine backup didn't work ({when})",
+        "lastFailed": "The routine backup at {date} failed: {reason}",
         "saved": "Saved Backups",
         "looking": "Looking for backups",
-        "none": "No backups yet",
+        "none": "No backups here yet.",
         "unread": "{place} can't be read",
         "damaged": "Damaged",
         "byHand": "Made by hand",
         // {size} is how big it is, {added} how much of that earlier ones didn't have
         "sizeNew": "{size}, {added} new",
-        "sizeNothingNew": "{size}, nothing new",
         "restore": "Restore",
         "remove": "Delete backup",
-        "restoreTitle": "Restore this backup?",
-        "restoreBody": "The server's whole folder is replaced: worlds, settings, plugins and mods. Anything since then is lost.",
-        "removeTitle": "Delete this backup?",
-        "removeBody": "Anything that's only in this backup is lost. This can't be undone.",
-        "restored": "Backup restored",
+        "restoreTitle": "Restore the backup from {date}?",
+        "restoreBody": "The server stops, and its whole folder (worlds, settings, plugins and mods) is replaced with this backup, made {date}. Anything since then is lost. A running server starts again on it.",
+        "removeTitle": "Delete the backup from {date}?",
+        "removeBody": "It is deleted from {location}.",
         "busy": "Something else is being done with this server. Try again when it's finished.",
         "unwritten": "The server didn't finish saving its world in time.",
         "notPruned": "The backup was made, but older ones couldn't be deleted: {error}",
         "noServer": "This isn't a backup of a server.",
         "otherGame": "This is a backup of another game's server.",
         "tooOld": "This backup is too old to make a server from. It can only be restored to the server it's of.",
-        "unfinished": "A backup was being restored, and that couldn't be finished: {error}"
+        "unfinished": "A backup was being restored, and that couldn't be finished: {error}",
+        "last": "Last routine backup: {date}",
+        "noReason": "no reason given",
+        "keptIn": "Kept in",
+        "location": "{label}: {detail}",
+        "chooseWhere": "Choose where this server's backups go.",
+        "choose": "Choose",
+        "change": "Change",
+        "loading": "Loading backups…",
+        "noneChosen": "Choose where backups go, then back up the server.",
+        "nothingNew": "nothing",
+        "backedUp": {
+            "title": "Backed up",
+            "message": "Backed up the server ({size})."
+        },
+        "deleted": {
+            "title": "Deleted",
+            "message": "Deleted the backup."
+        },
+        "locationChosen": {
+            "title": "Location chosen",
+            "message": "Backups of this server go to {location}."
+        },
+        "locationChanged": {
+            "title": "Location changed",
+            "message": "New backups of this server go to {location}. Earlier ones stay where they are."
+        },
+        "restored": {
+            "title": "Restored",
+            "message": "Restored the backup from {date}."
+        },
+        "byItself": "Routine",
+        "steps": {
+            "preparing": "Getting ready",
+            "packing": "Compressing",
+            "saving": "Saving",
+            "downloading": "Downloading",
+            "unpacking": "Unpacking",
+            "restoring": "Restoring files"
+        }
     },
     "fromBackup": {
         "button": "From a Backup",
@@ -557,36 +585,34 @@
     },
     "logs": {
         "title": "Logs",
-        "which": "Log",
-        "latest": "Latest session",
-        "find": "Search",
-        "none": "No logs yet",
-        "noneNote": "The server writes one each time it runs.",
-        "unreadable": "Couldn't read the logs",
-        "empty": "This log is empty",
-        "notFound": "No lines with “{words}”"
+        "latest": "Current session",
+        "find": "Text",
+        "none": "No log files yet.",
+        "unreadable": "Couldn't list the logs",
+        "loading": "Loading logs...",
+        "refresh": "Refresh"
     },
     "rules": {
         "title": "Game Rules",
-        "search": "Search game rules",
+        "search": "Game rule",
         "unreadable": "Couldn't read the game rules",
-        "untranslated": "Couldn't get the names of the game rules in English",
-        "noneTitle": "No world yet",
-        "noneDescription": "Start the server once to make its world. Its game rules show up here.",
-        "wholeNumber": "{label} must be a whole number"
+        "wholeNumber": "{label} must be a whole number",
+        "offlineTitle": "Server offline",
+        "offline": "Edits are saved and applied the next time the server starts. Values load live once it is online.",
+        "live": "Values are read live from the running server.",
+        "credit": "Descriptions provided by {link}."
     },
     "options": {
         "title": "Options",
         "advanced": "Advanced",
         "server": "Server",
-        "search": "Search settings",
-        "noMatches": "No settings match your search",
+        "search": "Setting",
+        "noMatches": "No settings match your search.",
         "nextStart": "Changes apply the next time the server starts.",
         "liveOne": "{name} applies now. Other changes apply the next time the server starts.",
         "liveMany": "{names} apply now. Other changes apply the next time the server starts.",
         "nameList": "{first} and {last}",
         "unreadable": "Couldn't load the options",
-        "wrong": "{name} is set to “{value}” in the server's files, which doesn't work",
         "wholeNumber": "{label} must be a whole number from {min} to {max}",
         "minecraft": {
             "level-seed": {
@@ -646,15 +672,15 @@
             },
             "require-resource-pack": {
                 "name": "Require Resource Pack",
-                "about": "Players who decline it can't join."
+                "about": "Players must accept the pack to join."
             },
             "resource-pack-prompt": {
-                "name": "Resource Pack Message",
-                "about": "What players see when they're asked to download it."
+                "name": "Prompt",
+                "about": "The message players see when asked to accept the pack. Leave empty for the default."
             },
             "ramGB": {
                 "name": "Memory Allocation",
-                "about": "Memory the server keeps for itself while it runs.",
+                "about": "Memory the server keeps for itself while it runs, from {min} GB to {max} GB in steps of {step} GB.",
                 "format": "{value} GB"
             },
             "view-distance": {
@@ -684,7 +710,7 @@
             },
             "allow-flight": {
                 "name": "Allow Flight",
-                "about": "Survival players who fly, such as with a mod, aren't kicked."
+                "about": "Survival players may fly. Disabling only kicks flying players."
             },
             "op-permission-level": {
                 "name": "OP Permission Level",
@@ -716,13 +742,19 @@
             },
             "accepts-transfers": {
                 "name": "Accept Transfers",
-                "about": "Other servers may send their players here."
+                "about": "Allow the server to transfer players to other servers."
             },
             "log-ips": {
                 "name": "Log Player IPs",
                 "about": "Include player IP addresses in the server log."
+            },
+            "resource-pack-id": {
+                "name": "Pack ID",
+                "about": "A UUID clients use to tell this pack from others. Leave empty to let the game choose."
             }
-        }
+        },
+        "when": "When changes apply",
+        "loading": "Loading settings…"
     },
     "tabs": {
         "overview": "Overview",

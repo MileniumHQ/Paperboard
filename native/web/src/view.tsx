@@ -14,6 +14,7 @@ import {
     PaperCopyButton,
     PaperEffect,
     PaperEmptyState,
+    PaperError,
     PaperFlex,
     PaperGrid,
     PaperIcon,
@@ -337,7 +338,8 @@ const PARTS: Record<string, Part> = {
             paddingY={some(props.node.paddingY)}
             width={some(props.node.width)}
             flex={props.node.grow || undefined}
-            minWidth={0}
+            grow={props.node.share ?? undefined}
+            minWidth={props.node.minWidth ?? 0}
             minHeight={0}
             wrap={props.node.wrap}
             scrollable={props.node.scrollable}
@@ -412,6 +414,11 @@ const PARTS: Record<string, Part> = {
             <Children of={props.node.children} />
         </PaperQuote>
     ),
+    PaperError: (props) => {
+        const view = useView();
+        const action = () => (props.node.action ? { label: props.node.action, disabled: props.node.busy, onClick: () => view.act(props.node.onAction) } : undefined);
+        return <PaperError title={props.node.title} error={some(props.node.error)} fill={props.node.fill} action={action()} />;
+    },
     PaperPage: (props) => {
         const phone = createPaperCompact();
         const fills = () => props.node.fill === "always" || (props.node.fill === "wide" && !phone());
@@ -564,7 +571,8 @@ const PARTS: Record<string, Part> = {
         onCleanup(() => lines.dispose());
         return (
             <PaperConsole
-                entries={lines.entries()}
+                entries={props.node.plain ? undefined : lines.entries()}
+                text={props.node.plain ? lines.entries().map((line) => line.content).join("\n") : undefined}
                 showInput={props.node.showInput}
                 placeholder={some(props.node.placeholder)}
                 prompt={props.node.prompt ? <PaperIcon symbol={props.node.prompt} /> : undefined}
@@ -574,7 +582,7 @@ const PARTS: Record<string, Part> = {
         );
     },
     PaperSectionHeader: (props) => (
-        <PaperSectionHeader icon={some(props.node.icon)} title={props.node.title}>
+        <PaperSectionHeader icon={some(props.node.icon)} title={props.node.title} count={props.node.count ?? undefined}>
             <Children of={props.node.children} />
         </PaperSectionHeader>
     ),

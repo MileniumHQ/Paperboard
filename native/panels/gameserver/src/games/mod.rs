@@ -22,7 +22,7 @@ use self::options::Field;
 use crate::{
     WORDS,
     list::Saved,
-    words::{Choice, Facts, Known, Moved, Offer, Order, Player, Project, Setup, Step, Wanted, Who, World},
+    words::{Choice, Facts, Known, Moved, Offer, Order, Player, Project, Rule, Setup, Step, Wanted, Who, World},
 };
 
 pub type Pending<T> = Pin<Box<dyn Future<Output = Result<T>> + Send>>;
@@ -205,15 +205,10 @@ pub trait Players: Sync {
     fn face(&self, id: &str, endpoints: &Endpoints) -> Option<Pending<Option<Vec<u8>>>>;
 }
 
-/// By the ID of a rule: what it's called, and what it's about where that needs saying.
-pub type Names = BTreeMap<String, (String, String)>;
-
-/// Rules that a game has for its worlds, and names itself.
+/// Rules that a game has for its worlds.
 pub trait Rules: Sync {
-    /// How they're set in this world's files. None until there's a world.
-    fn read(&self, folder: &Path, world: &str) -> Result<Vec<(String, Value)>>;
-    /// What they're called, and why that isn't in this language when it can't be.
-    fn names(&self, saved: &Saved, folder: &Path, lang: &str, endpoints: &Endpoints) -> Pending<(Names, Option<String>)>;
+    /// Those that the server's version has, as they're set in this world's files, or usually are.
+    fn read(&self, saved: &Saved, folder: &Path, world: &str) -> Result<Vec<Rule>>;
     /// What sets one in a running server.
     fn commands(&self, saved: &Saved, folder: &Path, world: &str, id: &str, value: &Value) -> Vec<String>;
     /// The rule that a line says was set, and to what.
