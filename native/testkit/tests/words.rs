@@ -9,7 +9,7 @@ use serde_json::Value;
 
 type Gaps = BTreeSet<String>;
 
-/// The `{gaps}` of each string by its key, in which an hour of 24 is one of 12. Plural forms are one string.
+/// The `{gaps}` of each string by its key, in which one that ends in digits, such as an hour of 24, is another way to write the same. Plural forms are one string.
 fn strings(tree: &Value, key: String, all: &mut BTreeMap<String, Gaps>) {
     match tree {
         Value::Object(own) if !own.contains_key("other") => own.iter().for_each(|(name, own)| {
@@ -17,7 +17,10 @@ fn strings(tree: &Value, key: String, all: &mut BTreeMap<String, Gaps>) {
         }),
         own => {
             let text = own.get("other").unwrap_or(own).as_str().unwrap_or_else(|| panic!("{key} is no text"));
-            all.insert(key, text.split('{').skip(1).filter_map(|own| Some(own.split_once('}')?.0.trim_end_matches("24").into())).collect());
+            all.insert(
+                key,
+                text.split('{').skip(1).filter_map(|own| Some(own.split_once('}')?.0.trim_end_matches(|own: char| own.is_ascii_digit()).into())).collect(),
+            );
         }
     }
 }

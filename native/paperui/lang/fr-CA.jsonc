@@ -1,6 +1,7 @@
 {
     "close": "Fermer",
     "back": "Retour",
+    "copied": "Copié",
     "terminal": {
         "copy": "Copier",
         "paste": "Coller",
@@ -42,6 +43,7 @@
         "dateAt": "{date} à {time}",
         "dateAndTime": "{date}, {time}",
         "dateAndClock": "{date} · {time}",
+        "plainDate": "{year}-{month2}-{day2}",
         "preview": {
             "failed": "Impossible d’ouvrir {name}",
             "damaged": "Il est peut-être endommagé.",

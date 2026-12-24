@@ -65,6 +65,7 @@ import {
     pasteText,
     readAnsi,
     showError,
+    usePaper,
     usePaperPanel,
     type MarkdownImage,
 } from "@mileniumhq/paperui";
@@ -281,6 +282,19 @@ function Unknown(props: { node: Node }) {
     return null;
 }
 
+/** Escape leaves a step, unless something open on it took the key first. */
+function StepLeft(props: { on: unknown }) {
+    const view = useView();
+    const onKey = (event: KeyboardEvent) => {
+        if (event.key !== "Escape" || event.defaultPrevented || props.on === null) return;
+        event.preventDefault();
+        view.act(props.on);
+    };
+    document.addEventListener("keydown", onKey);
+    onCleanup(() => document.removeEventListener("keydown", onKey));
+    return null;
+}
+
 /** The title of the setting that a control is in, which PaperUI's gives it no other way. */
 const Setting = createContext<() => string>(() => "");
 
@@ -395,7 +409,8 @@ const PARTS: Record<string, Part> = {
             minHeight={props.node.grow || props.node.share !== null || props.node.scrollable ? 0 : undefined}
             wrap={props.node.wrap}
             scrollable={props.node.scrollable}
-            class={[props.node.scrollable && "scrolls", props.node.upTo && "up-to"].filter(Boolean).join(" ") || undefined}
+            inert={props.node.inert || undefined}
+            class={[props.node.scrollable && "scrolls", props.node.upTo && "up-to", props.node.inert && "away"].filter(Boolean).join(" ") || undefined}
             style={props.node.upTo ? { "--up-to": getVarCss(`size-${props.node.upTo as "field"}`) } : undefined}
             data-key={some(props.node.key)}
         >
@@ -493,8 +508,12 @@ const PARTS: Record<string, Part> = {
     PaperWizardStep: (props) => (
         // PaperUI's wizard goes from step to step by itself. Here the panel does that, so this only looks like it
         <div class="view">
+            <StepLeft on={props.node.onEscape} />
             <div class="step">
-                <PaperCenteredInterface width={getVarCss(`size-${props.node.width as "panel"}`)} height={props.node.fill ? "100%" : "auto"}>
+                <PaperCenteredInterface
+                    width={getVarCss(`size-${props.node.width as "panel"}`)}
+                    height={props.node.fill ? "100%" : props.node.height ? getVarCss(`size-${props.node.height as "panel"}`) : "auto"}
+                >
                     <Show when={props.node.fill} fallback={<Children of={props.node.children} />}>
                         <div class="fills">
                             <Children of={props.node.children} />
@@ -504,7 +523,19 @@ const PARTS: Record<string, Part> = {
             </div>
             <Show when={props.node.footer.length}>
                 <div class="way-on">
-                    <Children of={props.node.footer} />
+                    <div>
+                        <Children of={props.node.back} />
+                    </div>
+                    <Show when={props.node.steps}>
+                        <div class="dots">
+                            <Index each={Array.from({ length: props.node.steps })}>
+                                {(_, place) => <span classList={{ done: place < props.node.step, now: place === props.node.step }} />}
+                            </Index>
+                        </div>
+                    </Show>
+                    <div>
+                        <Children of={props.node.footer} />
+                    </div>
                 </div>
             </Show>
         </div>
@@ -651,7 +682,7 @@ const PARTS: Record<string, Part> = {
             <PaperMediaCard
                 banner={props.node.tiles.length ? <Tiles names={props.node.tiles} /> : view.picture(props.node.banner)}
                 bannerAlt={props.node.bannerAlt}
-                icon={held("icon")}
+                icon={held("icon") ?? view.picture(props.node.picture) ?? some(props.node.symbol)}
                 overline={some(props.node.overline)}
                 overlineIcon={some(props.node.overlineIcon)}
                 title={props.node.tiles.length ? <PaperText size={3} weight={700}>{props.node.title}</PaperText> : props.node.title}
@@ -695,8 +726,30 @@ const PARTS: Record<string, Part> = {
             meter={props.node.meter ? { value: props.node.meter.value ?? 0, max: 100, variant: some(props.node.meter.variant) } : undefined}
         />
     ),
-    PaperSwatch: (props) => <PaperSwatch color={props.node.color} size={props.node.size} />,
-    PaperCopyButton: (props) => <PaperCopyButton text={props.node.text} title={some(props.node.title)} />,
+    PaperSwatch: (props) => <PaperSwatch color={props.node.own || props.node.color} size={props.node.size} />,
+    PaperImage: (props) => {
+        const view = useView();
+        const paper = usePaper();
+        // Its width goes by its pixels, which are known once it's here
+        const [width, setWidth] = createSignal<number>();
+        const name = () => (paper?.resolvedTheme() === "dark" && props.node.dark) || props.node.src;
+        return (
+            <Show when={view.picture(name())}>
+                {(address) => (
+                    <img
+                        class="shot"
+                        src={address()}
+                        alt={props.node.alt}
+                        style={{ width: width() === undefined ? undefined : `${width()}px` }}
+                        onLoad={(event) => setWidth(event.currentTarget.naturalWidth / (props.node.scale || 1))}
+                    />
+                )}
+            </Show>
+        );
+    },
+    PaperCopyButton: (props) => (
+        <PaperCopyButton text={props.node.text} title={some(props.node.title)} label={some(props.node.label)} variant={props.node.variant} disabled={props.node.disabled} />
+    ),
     PaperConsole: (props) => {
         const view = useView();
         const lines = new Lines(view.files);
@@ -761,7 +814,10 @@ const PARTS: Record<string, Part> = {
                 onMouseDown={(event) => event.preventDefault()}
                 aria-pressed={props.node.pressed ?? undefined}
                 autofocus={props.node.autoFocus || undefined}
-                onClick={press}
+                href={props.node.href.startsWith("https:") ? props.node.href : undefined}
+                target={props.node.href ? "_blank" : undefined}
+                rel={props.node.href ? "noreferrer" : undefined}
+                onClick={props.node.href ? undefined : press}
             >
                 <For each={props.node.children as Node[]}>
                     {(child) => (
@@ -934,7 +990,11 @@ const PARTS: Record<string, Part> = {
                     tell(props.node.onSubmit, text());
                     done();
                 }}
-                onBlur={done}
+                maxLength={some(props.node.maxLength)}
+                onBlur={() => {
+                    done();
+                    if (props.node.onBlur !== null) view.act(props.node.onBlur);
+                }}
             />
         );
     },
@@ -944,7 +1004,7 @@ const PARTS: Record<string, Part> = {
         </PaperSettingList>
     ),
     PaperSettingItem: (props) => (
-        <PaperSettingItem title={props.node.title} description={some(props.node.description)}>
+        <PaperSettingItem title={props.node.family === "code" ? <PaperText as="span" preset="label" family="code">{props.node.title}</PaperText> : props.node.title} description={some(props.node.description)}>
             <Setting.Provider value={() => props.node.title}>
                 <For each={props.node.children as Node[]}>
                     {(child) =>

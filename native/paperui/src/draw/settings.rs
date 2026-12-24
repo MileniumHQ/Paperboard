@@ -61,6 +61,7 @@ impl Pen<'_, '_> {
         self.setting = before;
         let (size, weight) = preset(PaperTextPreset::Label);
         let title = div().text_size(px(TEXT_SIZES[usize::from(size)])).font_weight(FontWeight(weight)).child(SharedString::from(&own.title));
+        let title = title.when(own.family == TextFamily::Code, |title| title.font_family(FONT_CODE));
         let about = (!own.description.is_empty())
             .then(|| div().text_size(px(t::TEXT_SIZE_2)).text_color(self.theme.text_subtle).child(SharedString::from(&own.description)));
         let control = div().flex().items_center().justify_end().max_w_full().children(controls);

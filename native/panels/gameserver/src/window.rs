@@ -924,7 +924,7 @@ impl Window {
             PaperSpacing::Half,
             nodes![
                 PaperText { size: Some(4), weight: Some(700), children: address.clone(), ..Default::default() },
-                PaperCopyButton { text: address, title: self.say("server.copyAddress") }
+                PaperCopyButton { text: address, title: self.say("server.copyAddress"), ..Default::default() }
             ],
         );
         let mut words = nodes![place];

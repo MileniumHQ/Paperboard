@@ -222,7 +222,7 @@ impl Window {
 
     pub fn setting(&self, computer: &Computer, own: Row) -> Node {
         let (key, title, description) = (own.id.clone(), own.title.clone(), own.about.clone());
-        PaperSettingItem { key, title, description, children: vec![self.control(computer, own)] }.into()
+        PaperSettingItem { key, title, description, children: vec![self.control(computer, own)], ..Default::default() }.into()
     }
 
     /// Where someone says which ones they look for.

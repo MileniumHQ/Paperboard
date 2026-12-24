@@ -277,7 +277,7 @@ impl Window {
             (_, true) => PaperColor::Success,
             _ => PaperColor::BorderEmphasis,
         };
-        actions.extend(nodes![PaperSwatch { color, size: AvatarSize::Small }]);
+        actions.extend(nodes![PaperSwatch { color, size: AvatarSize::Small, ..Default::default() }]);
         PaperListItem {
             value: player.who.key(),
             front: vec![Self::face(player, AvatarSize::Medium)],
@@ -345,7 +345,7 @@ impl Window {
         let setting = |words: &str, about: &str, checked, order| {
             let toggle = PaperToggle { key: words.into(), checked, disabled: !able, on_change: does(order), ..Default::default() };
             let (title, description) = (self.say(words), self.say(about));
-            Node::from(PaperSettingItem { key: words.into(), title, description, children: nodes![toggle] })
+            Node::from(PaperSettingItem { key: words.into(), title, description, children: nodes![toggle], ..Default::default() })
         };
         let rights = PaperSettingList {
             key: format!("rights {}", who.key()),

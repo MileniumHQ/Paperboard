@@ -197,12 +197,13 @@ impl Window {
             None => self.say("backups.chooseWhere"),
         };
         let mut settings = nodes![
-            PaperSettingItem { key: "where".into(), title: self.say("backups.keptIn"), description: kept_in, children: nodes![choose] },
+            PaperSettingItem { key: "where".into(), title: self.say("backups.keptIn"), description: kept_in, children: nodes![choose], ..Default::default() },
             PaperSettingItem {
                 key: "routine".into(),
                 title: self.say("backups.routine"),
                 description: self.say("backups.aboutRoutine"),
-                children: nodes![toggle]
+                children: nodes![toggle],
+                ..Default::default()
             }
         ];
         if let Some(schedule) = schedule {
@@ -274,6 +275,7 @@ impl Window {
                 title: date(info.made),
                 description: [Some(by), Some(what), place].into_iter().flatten().collect::<Vec<_>>().join(" · "),
                 children: nodes![row(PaperSpacing::Half, nodes![restore, remove])],
+                ..Default::default()
             })
         };
         children.extend(nodes![PaperSettingList { key: "saved".into(), children: versions.all.iter().map(item).collect() }]);

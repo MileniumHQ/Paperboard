@@ -325,11 +325,61 @@
 
 .way-on {
     display: flex;
-    justify-content: flex-end;
     align-items: center;
-    gap: var(--paper-uigap-half);
     padding: var(--paper-uigap);
     border-top: var(--paper-border-width) solid var(--paper-border);
+}
+
+/* Both ends have as much room, so the dots are in the middle */
+.way-on > div:not(.dots) {
+    flex: 1;
+    display: flex;
+    gap: var(--paper-uigap-half);
+}
+
+.way-on > div:last-child {
+    justify-content: flex-end;
+}
+
+.dots {
+    display: flex;
+    align-items: center;
+    gap: var(--paper-uigap-half);
+}
+
+.dots > span {
+    width: var(--paper-uigap-half);
+    height: var(--paper-uigap-half);
+    border-radius: var(--paper-border-radius-pill);
+    background: var(--paper-border-strong);
+    transition:
+        width var(--paper-medium-transition) var(--paper-ease-emphasized),
+        background-color var(--paper-medium-transition);
+}
+
+.dots > .done {
+    background: var(--paper-primary);
+    opacity: var(--paper-opacity-muted);
+}
+
+.dots > .now {
+    width: var(--paper-uigap-sixfourths);
+    background: var(--paper-primary);
+}
+
+/* Something that can't be used until its computer answers */
+.away {
+    opacity: var(--paper-opacity-disabled);
+}
+
+/* A screenshot */
+.shot {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    object-fit: contain;
+    border-radius: var(--paper-border-radius);
+    border: var(--paper-border-width) solid var(--paper-border);
 }
 
 /* A file view, and the way to its folder */

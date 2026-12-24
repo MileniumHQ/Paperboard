@@ -161,6 +161,8 @@ pub enum Typed {
     Submitted,
     /// It isn't what it was, and that's how it's to stay.
     Done,
+    /// The keyboard went somewhere else.
+    Left,
 }
 
 /// The words of a `PaperStyledInput`.
@@ -529,8 +531,15 @@ impl Input {
     /// As much of it as may take the place of what's there.
     fn fitting(&self, range: Range<usize>, with: &str) -> String {
         let with = with.replace("\r\n", "\n").replace('\r', "\n");
-        let Some(looks) = &self.looks else { return if self.code.is_some() { with } else { with.replace('\n', " ") } };
-        let (stays, breaks) = (self.text.chars().count() - self.text[range.clone()].chars().count(), self.text.matches('\n').count());
+        if self.code.is_some() {
+            return with;
+        }
+        let stays = self.text.chars().count() - self.text[range.clone()].chars().count();
+        let Some(looks) = &self.looks else {
+            let room = self.own.max_length.map_or(usize::MAX, |most| most as usize).saturating_sub(stays);
+            return with.replace('\n', " ").chars().take(room).collect();
+        };
+        let breaks = self.text.matches('\n').count();
         let gone = self.text[range].matches('\n').count();
         let mut lines = looks.own.lines.map_or(usize::MAX, |most| most.max(1) as usize - 1).saturating_sub(breaks - gone);
         let mut room = looks.own.max_length.map_or(usize::MAX, |most| most as usize).saturating_sub(stays - (breaks - gone));
@@ -958,6 +967,7 @@ impl Render for Input {
         let focused = self.focus.is_focused(window);
         if std::mem::replace(&mut self.used, focused) && !focused {
             self.done(cx);
+            cx.emit(Typed::Left);
         }
         let field = match &self.code {
             Some(code) => self.draw_code(code, theme, cx),

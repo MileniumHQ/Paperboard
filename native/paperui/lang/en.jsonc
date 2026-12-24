@@ -1,6 +1,7 @@
 {
     "close": "Close",
     "back": "Back",
+    "copied": "Copied",
     "terminal": {
         "copy": "Copy",
         "paste": "Paste",
@@ -48,6 +49,7 @@
         "dateAt": "{date} at {time}",
         "dateAndTime": "{date}, {time}",
         "dateAndClock": "{date} · {time}",
+        "plainDate": "{month}/{day}/{year}",
         // a file over the page
         "preview": {
             // why comes under it

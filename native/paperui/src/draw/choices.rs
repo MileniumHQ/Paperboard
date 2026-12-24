@@ -51,7 +51,7 @@ impl Select {
                     cx.notify();
                 }
                 Typed::Submitted => own.choose(own.picked, window, cx),
-                Typed::Done => {}
+                Typed::Done | Typed::Left => {}
             })
             .detach();
             field

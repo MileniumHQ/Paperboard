@@ -147,6 +147,7 @@ impl Window {
                 title: self.say("guard.keptIn"),
                 description: chosen.map_or_else(|| self.say("guard.chooseLocation"), Self::keep_name),
                 children: nodes![choose],
+                ..Default::default()
             },
             routine.how_often(&self.lang, Action::new(Act::Every)),
             how_many

@@ -248,6 +248,13 @@ const MENU_ROW: &str = "menu-row";
 
 /// A symbol someone may have picked: a glyph of the icon font by its name, in the color of the text
 /// around it, or `emoji:` or `monogram:` with what to show.
+/// Opens a page in the browser.
+fn browse(address: &str, cx: &mut App) {
+    if address.starts_with("https:") {
+        cx.open_url(address);
+    }
+}
+
 pub fn icon(symbol: impl Into<SharedString>, size: f32) -> Div {
     let symbol: SharedString = symbol.into();
     let own = div().flex_none().line_height(px(size));
@@ -397,6 +404,7 @@ impl Pen<'_, '_> {
             }
             Node::PaperWizardStep(own) => self.wizard_step(own, at),
             Node::PaperMarkdown(own) => self.markdown(own, at),
+            Node::PaperImage(own) => self.image(own, at),
             Node::PaperTable(own) => self.table(own),
             Node::PaperQuote(quote) => self.quote(quote, at),
             Node::PaperError(own) => self.error(own, at),
@@ -471,7 +479,12 @@ impl Pen<'_, '_> {
 
     fn flex(&mut self, flex: &PaperFlex, at: Place) -> AnyElement {
         let scroll = flex.scrollable.then(|| self.scroll(at));
+        let before = (self.tabs, self.hints);
+        if flex.inert {
+            (self.tabs, self.hints) = (false, false);
+        }
         let children = self.within(scroll.as_ref(), |own| own.nodes(&flex.children, at));
+        (self.tabs, self.hints) = before;
         let background = flex.background.map(|surface| match surface {
             PaperBackgroundSurface::SurfaceRaised => self.theme.surface_raised,
             PaperBackgroundSurface::Surface => self.theme.surface,
@@ -489,6 +502,7 @@ impl Pen<'_, '_> {
                 Align::Start => own.items_start(),
                 Align::Center => own.items_center(),
                 Align::End => own.items_end(),
+                Align::Baseline => own.items_baseline(),
             })
             .map(|own| match flex.justify {
                 Justify::Start => own.justify_start(),
@@ -513,6 +527,8 @@ impl Pen<'_, '_> {
                 _ => own.track_scroll(&scroll).overflow_y_scroll(),
             })
             .children(children)
+            // What covers it has every press
+            .when(flex.inert, |own| own.relative().opacity(t::OPACITY_DISABLED).child(div().absolute().inset_0().occlude()))
             .into_any_element()
     }
 
@@ -731,6 +747,11 @@ impl Pen<'_, '_> {
                 node => self.node(node, at.child("icon")),
             })
             .collect();
+        let of_card = match self.view.picture_of(&card.picture, self.cx) {
+            Some(own) => Some(div().flex_none().size(px(ICON)).child(own.cover(Corners::all(px(t::BORDER_RADIUS)))).into_any_element()),
+            None => (!card.symbol.is_empty()).then(|| icon(card.symbol.clone(), t::ICON_SIZE_HUGE).into_any_element()),
+        };
+        let icon_of: Vec<AnyElement> = icon_of.into_iter().chain(of_card).collect();
         let (over, first) = if has_banner { (icon_of, Vec::new()) } else { (Vec::new(), icon_of) };
         let badge = self.nodes(&card.badge, at.child("badge"));
         let (left, right) = (self.nodes(&card.footer_left, at.child("left")), self.nodes(&card.footer_right, at.child("right")));
@@ -882,14 +903,22 @@ impl Pen<'_, '_> {
 
     fn copy_button(&mut self, own: &PaperCopyButton, at: Place) -> AnyElement {
         let copied = self.window.use_keyed_state(at.child("copied").id(), self.cx, |_, _| 0_u32);
-        let symbol = if *copied.read(self.cx) > 0 { "check" } else { "content_copy" };
-        let button = PaperButton {
+        let is_copied = *copied.read(self.cx) > 0;
+        let symbol = if is_copied { "check" } else { "content_copy" };
+        let mut button = PaperButton {
             size: ControlSize::Tiny,
+            variant: own.variant,
             icon: true,
+            disabled: own.disabled,
             title: own.title.clone(),
             children: nodes![PaperIcon { symbol: symbol.into(), ..Default::default() }],
             ..Default::default()
         };
+        if !own.label.is_empty() {
+            let words = if is_copied { self.view.say("copied") } else { own.label.clone() };
+            (button.size, button.icon) = (ControlSize::Medium, false);
+            button.children.push(Node::Text(words));
+        }
         let text = own.text.clone();
         self.button_that(&button, at, move |_, cx| {
             cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
@@ -923,6 +952,25 @@ impl Pen<'_, '_> {
         let at = format!("{}", at.0);
         let own = document::stack(read.read(self.cx), &at, &look, self.window);
         own.text_size(px(t::TEXT_SIZE_3)).line_height(relative(1.45)).into_any_element()
+    }
+
+    fn image(&mut self, own: &PaperImage, at: Place) -> AnyElement {
+        let name = if self.theme.dark && !own.dark.is_empty() { &own.dark } else { &own.src };
+        let Some(picture) = self.view.picture_of(name, self.cx) else { return div().into_any_element() };
+        let (whole, line) = (picture.size() / f32::from(own.scale.unwrap_or(1).max(1)), px(t::BORDER_WIDTH));
+        let mut shown = div()
+            .id(at.id())
+            .role(Role::Image)
+            .aria_label(own.alt.clone())
+            .flex_none()
+            .w(whole.width + line * 2.)
+            .max_w_full()
+            .rounded(px(t::BORDER_RADIUS))
+            .border(line)
+            .border_color(self.theme.border)
+            .child(picture.cover(Corners::all(px(t::BORDER_RADIUS) - line)));
+        shown.style().aspect_ratio = Some(whole.width / whole.height);
+        shown.into_any_element()
     }
 
     fn table(&self, own: &PaperTable) -> AnyElement {
@@ -983,9 +1031,7 @@ impl Pen<'_, '_> {
             .hover(move |style| style.text_color(theme.primary_ink).underline())
             .on_click(move |_, _, cx| {
                 cx.stop_propagation();
-                if href.starts_with("https:") {
-                    cx.open_url(&href);
-                }
+                browse(&href, cx);
             })
             .child(SharedString::from(own.children.clone()))
             .child(mark)
@@ -1013,21 +1059,54 @@ impl Pen<'_, '_> {
         let scroll = self.scroll(at);
         let children = self.within((!step.fill).then_some(&scroll), |own| own.nodes(&step.children, at));
         let footer = self.nodes(&step.footer, at.child("footer"));
+        let back = self.nodes(&step.back, at.child("back"));
         let middle = div().id(at.child("middle").id()).flex().flex_col().w_full().max_w(length(step.width)).max_h_full().p(px(t::UIGAP));
         let middle = match step.fill {
             true => middle.h_full(),
-            false => middle.track_scroll(&scroll).overflow_y_scroll(),
+            false => middle.when_some(step.height, |own, height| own.h(length(height))).track_scroll(&scroll).overflow_y_scroll(),
         };
+        // Without the keyboard it wouldn't hear Escape
+        let focus = (!step.on_escape.is_none()).then(|| {
+            let focus = self.window.use_keyed_state(at.child("focus").id(), self.cx, |window, cx| {
+                let focus = cx.focus_handle();
+                window.focus(&focus, cx);
+                focus
+            });
+            focus.read(self.cx).clone()
+        });
+        let theme = self.theme;
+        let dots = (step.steps > 0).then(|| {
+            let dot = |place: u8| {
+                let dot = div().h(px(t::UIGAP_HALF)).w(px(if place == step.step { t::UIGAP_SIXFOURTHS } else { t::UIGAP_HALF })).rounded_full();
+                match place.cmp(&step.step) {
+                    std::cmp::Ordering::Less => dot.bg(theme.primary).opacity(t::OPACITY_MUTED),
+                    std::cmp::Ordering::Equal => dot.bg(theme.primary),
+                    std::cmp::Ordering::Greater => dot.bg(theme.border_strong),
+                }
+            };
+            div().flex().flex_none().items_center().gap(px(t::UIGAP_HALF)).children((0..step.steps).map(dot))
+        });
+        let (act, on) = (self.act.clone(), step.on_escape.clone());
         div()
             .id(at.id())
+            .when_some(focus, |own, focus| {
+                own.track_focus(&focus).on_key_down(move |event, _, cx| {
+                    if event.keystroke.key == "escape" {
+                        cx.stop_propagation();
+                        act.send(&on, Value::Null, cx);
+                    }
+                })
+            })
             .flex()
             .flex_col()
             .flex_1()
             .min_h_0()
             .child(div().flex().flex_1().min_h_0().items_center().justify_center().child(middle.children(children)))
             .when(!footer.is_empty(), |own| {
-                let bar = div().flex().flex_none().items_center().justify_end().gap(px(t::UIGAP_HALF)).p(px(t::UIGAP));
-                own.child(bar.border_t_1().border_color(self.theme.border).children(footer))
+                // Both ends have as much room, so the dots are in the middle
+                let end = || div().flex().flex_1().items_center().gap(px(t::UIGAP_HALF));
+                let bar = div().flex().flex_none().items_center().p(px(t::UIGAP)).border_t_1().border_color(theme.border);
+                own.child(bar.child(end().children(back)).children(dots).child(end().justify_end().children(footer)))
             })
             .into_any_element()
     }
@@ -1072,7 +1151,8 @@ impl Pen<'_, '_> {
             AvatarSize::Medium => t::SWATCH_SIZE_MEDIUM,
             AvatarSize::Large | AvatarSize::Xlarge => t::SWATCH_SIZE_LARGE,
         };
-        div().flex_none().size(px(size)).rounded_full().bg(self.theme.color(swatch.color)).into_any_element()
+        let own = u32::from_str_radix(swatch.own.trim_start_matches('#'), 16).ok().map(rgb);
+        div().flex_none().size(px(size)).rounded_full().bg(own.unwrap_or_else(|| self.theme.color(swatch.color))).into_any_element()
     }
 
     fn separator(&self, separator: &PaperSeparator) -> AnyElement {
@@ -1110,7 +1190,7 @@ impl Pen<'_, '_> {
             .map(|own| match text.align {
                 Align::Center => own.text_center(),
                 Align::End => own.text_right(),
-                Align::Start | Align::Stretch => own,
+                Align::Start | Align::Stretch | Align::Baseline => own,
             })
             .map(|own| match looks.is_empty() {
                 true => own.child(words),
@@ -1310,6 +1390,10 @@ impl Pen<'_, '_> {
     }
 
     fn button(&mut self, button: &PaperButton, at: Place) -> AnyElement {
+        if !button.href.is_empty() {
+            let href = button.href.clone();
+            return self.button_that(button, at, move |_, cx| browse(&href, cx));
+        }
         let (act, on, picks, of) = (self.act.clone(), button.on_click.clone(), button.picks, button.of.clone());
         if of.is_empty() {
             return self.button_that(button, at, move |_, cx| act.press(&on, picks, cx));
@@ -1344,8 +1428,8 @@ impl Pen<'_, '_> {
         for (place, node) in button.children.iter().enumerate() {
             match node {
                 Node::PaperIcon(_) if marked => {}
-                // Set in a little, as a glyph has room of its own around it
-                Node::PaperIcon(own) if !button.icon => {
+                // Set in a little, as a glyph has room of its own around it. PaperUI does that to no link's
+                Node::PaperIcon(own) if !button.icon && button.href.is_empty() => {
                     children.push(div().mx(px(-t::UIGAP_ONEFOURTH)).child(self.icon(own, glyph, at.child(place))).into_any_element())
                 }
                 Node::PaperIcon(own) => children.push(self.icon(own, glyph, at.child(place))),
@@ -1359,7 +1443,7 @@ impl Pen<'_, '_> {
         let places = (!button.key.is_empty()).then(|| (self.view.places.clone(), button.key.clone()));
         div()
             .id(at.id())
-            .role(Role::Button)
+            .role(if button.href.is_empty() { Role::Button } else { Role::Link })
             .aria_label(if words.is_empty() { button.title.clone() } else { words })
             .when_some(button.pressed, |own, pressed| own.aria_toggled(if pressed { Toggled::True } else { Toggled::False }))
             .relative()
@@ -1485,6 +1569,7 @@ impl Pen<'_, '_> {
                             Typed::Changed => &own.on_input,
                             Typed::Submitted => &own.on_submit,
                             Typed::Done => &own.on_change,
+                            Typed::Left => &own.on_blur,
                         };
                         if !on.is_none() {
                             let (on, text) = (on.clone(), input.update(cx, |input, _| input.tell()));

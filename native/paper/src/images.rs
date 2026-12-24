@@ -25,6 +25,8 @@ pub type Looking = Pin<Box<dyn Future<Output = Result<Option<Vec<u8>>, String>> 
 struct Image {
     /// Its name, or nothing for one that isn't there.
     picture: String,
+    /// There may be one, and it couldn't be had.
+    lost: bool,
     /// When to look it up again. Never while that's going on.
     again: Option<Instant>,
 }
@@ -49,13 +51,18 @@ impl Images {
         self.known.get(id).map(|own| own.picture.clone()).unwrap_or_default()
     }
 
+    /// It couldn't be had, and none that was here before is shown.
+    pub fn is_lost(&self, id: &str) -> bool {
+        self.known.get(id).is_some_and(|own| own.lost && own.picture.is_empty())
+    }
+
     /// Looks one up, unless that's known. `look` says how, when there's something to look up.
     pub fn want(&mut self, id: &str, look: impl FnOnce() -> Option<Looking>) {
         if self.known.get(id).is_some_and(|own| own.again.is_none_or(|again| again > Instant::now())) {
             return;
         }
         let Some(looking) = look() else { return };
-        self.known.entry(id.into()).or_insert_with(|| Image { picture: String::new(), again: None }).again = None;
+        self.known.entry(id.into()).or_insert_with(|| Image { picture: String::new(), lost: false, again: None }).again = None;
         let (news, turns, id) = (self.news.clone(), self.turns.clone(), id.to_string());
         tokio::spawn(async move {
             let _turn = turns.acquire().await;
@@ -78,6 +85,7 @@ impl Images {
     pub fn hear(&mut self, panel: &mut Panel, Found(id, went): Found) {
         let Some(own) = self.known.get_mut(&id) else { return };
         own.again = Some(Instant::now() + if went.is_ok() { FRESH } else { TROUBLE });
+        own.lost = went.is_err();
         match went {
             Ok(file) => own.picture = file.map(|file| panel.picture(file)).unwrap_or_default(),
             // What stands for those without a picture stands for this one

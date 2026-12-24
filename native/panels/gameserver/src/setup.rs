@@ -207,6 +207,7 @@ impl Window {
                     description: if own.away.is_some() { self.say("status.unreachable") } else { String::new() },
                     disabled: own.away.is_some(),
                     children: own.info.name.clone(),
+                    ..Default::default()
                 }
                 .into()
             };
@@ -271,6 +272,7 @@ impl Window {
             fill: self.draft.at == At::Version,
             children,
             footer: if waits { Vec::new() } else { nodes![on] },
+            ..Default::default()
         }
         .into()
     }

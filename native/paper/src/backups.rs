@@ -360,5 +360,5 @@ fn setting(lang: &str, words: &str, note: &str, value: String, on_choose: Action
     let title = WORDS.get(lang, words, &[]);
     let control = PaperSelectMenu { key: words.into(), value, on_value_change: on_choose, children, ..Default::default() };
     let description = if note.is_empty() { String::new() } else { WORDS.get(lang, note, &[]) };
-    PaperSettingItem { key: words.into(), title, description, children: nodes![control] }.into()
+    PaperSettingItem { key: words.into(), title, description, children: nodes![control], ..Default::default() }.into()
 }

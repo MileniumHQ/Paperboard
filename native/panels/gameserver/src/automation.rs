@@ -36,13 +36,15 @@ impl Window {
                 key: "crash".into(),
                 title: self.say("automation.crash"),
                 description: self.say("automation.aboutCrash"),
-                children: nodes![crash]
+                children: nodes![crash],
+                ..Default::default()
             },
             PaperSettingItem {
                 key: "daily".into(),
                 title: self.say("automation.daily"),
                 description: WORDS.get(&self.lang, "automation.aboutDaily", &[("computer", &computer.info.name), ("timeZone", &computer.state.time_zone)]),
-                children: nodes![daily]
+                children: nodes![daily],
+                ..Default::default()
             },
         ];
         let mut children = nodes![PaperPageHeader { icon: "schedule".into(), title: self.say("automation.title"), ..Default::default() }];

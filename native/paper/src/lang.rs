@@ -32,9 +32,14 @@ impl Strings {
     }
 
     /// The string at `key` in the language closest to `lang`, with its `{gaps}` filled. A number
-    /// named `count` picks between its plural forms.
+    /// named `count` picks between its plural forms. One that isn't there is a mistake that ends a test, but
+    /// nobody's servers or bots end for a word: it's told on stderr, and its key stands for it.
     pub fn get(&self, lang: &str, key: &str, values: &[(&str, &dyn Display)]) -> String {
-        self.find(lang, key, values).unwrap_or_else(|| panic!("no string {key}"))
+        self.find(lang, key, values).unwrap_or_else(|| {
+            debug_assert!(false, "no string {key}");
+            eprintln!("no string {key}");
+            key.into()
+        })
     }
 
     /// The same for one that there may not be.
@@ -49,7 +54,7 @@ impl Strings {
                 let count = values.iter().find(|(name, _)| *name == "count").map(|(_, count)| count.to_string());
                 let one = count.as_deref() == Some("1") || count.as_deref() == Some("0") && base(tag) == "fr";
                 let form = if one { forms.get("one") } else { None };
-                form.or(forms.get("other")).and_then(Value::as_str).unwrap_or_else(|| panic!("{key} is a group of strings"))
+                form.or(forms.get("other")).and_then(Value::as_str)?
             }
         };
         Some(values.iter().fold(text.to_string(), |text, (name, value)| text.replace(&format!("{{{name}}}"), &value.to_string())))
@@ -70,7 +75,7 @@ pub fn date(time: u64) -> String {
     format!("{WHEN}!{time}{WHEN_ENDS}")
 }
 
-/// Only the day of that, such as "Dec 11, 2026".
+/// Only the day of that, such as "12/11/2026".
 pub fn date_only(time: u64) -> String {
     format!("{WHEN}%{time}{WHEN_ENDS}")
 }

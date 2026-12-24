@@ -10,7 +10,7 @@ export interface Node {
     [prop: string]: any;
 }
 
-const HOLDERS = ["children", "footer", "actions", "menu", "side", "front", "icon", "badge", "footerLeft", "footerRight", "empty", "fileMenu", "folderMenu", "severalMenu", "spaceMenu", "fileTools", "aside"];
+const HOLDERS = ["children", "footer", "actions", "menu", "side", "front", "icon", "badge", "footerLeft", "footerRight", "back", "empty", "fileMenu", "folderMenu", "severalMenu", "spaceMenu", "fileTools", "aside"];
 
 /** They go by what they stand for. */
 const CHOICES = new Set(["PaperListItem", "PaperSelectorItem", "PaperSelectMenuItem"]);

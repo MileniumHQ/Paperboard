@@ -54,7 +54,7 @@ components! {
     PaperSelectorItem, PaperSelectMenu, PaperSelectMenuItem, PaperProgress, PaperPanel, PaperSplit,
     PaperChip, PaperSettingList, PaperSettingItem, PaperRange, PaperFileBar, PaperFileView,
     PaperPlaces, PaperCheckbox, PaperError, PaperLoaderGroup, PaperWizardStep,
-    PaperMarkdown, PaperTable, PaperSwatch, PaperFileBrowser, PaperPageBar, PaperButtonGroup, PaperAside,
+    PaperMarkdown, PaperImage, PaperTable, PaperSwatch, PaperFileBrowser, PaperPageBar, PaperButtonGroup, PaperAside,
 }
 
 impl Node {
@@ -115,7 +115,7 @@ macro_rules! choices {
 // The first one is the default
 choices! {
     FlexDirection { Column, Row }
-    Align { Stretch, Start, Center, End }
+    Align { Stretch, Start, Center, End, Baseline }
     Justify { Start, Center, End, SpaceBetween }
     Direction { Vertical, Horizontal }
     ControlSize { Medium, Tiny, Small, Large }
@@ -161,6 +161,8 @@ props! {
         min_width: Option<PaperSize>,
         /// Down, or across when it's a row.
         scrollable: bool,
+        /// Nothing in it can be used, and it's faint.
+        inert: bool,
         children: Vec<Node>,
     }
     /// What a view holds that's read from top to bottom: a column in its middle, which scrolls. For `Photos` it's
@@ -268,6 +270,9 @@ props! {
         /// What the banner shows.
         banner_alt: String,
         icon: Vec<Node>,
+        /// Instead of that, a picture by its name, or a symbol until there's one.
+        picture: String,
+        symbol: String,
         /// A short line over the title.
         overline: String,
         overline_icon: String,
@@ -363,6 +368,16 @@ props! {
         /// The names of the pictures in it, by their address. The others aren't shown.
         pictures: BTreeMap<String, String>,
     }
+    /// A picture as large as it is, or as wide as the room there is. New in this version: v0.5's Bot Creator had its own.
+    PaperImage {
+        /// By its name, and another one for the dark theme.
+        src: String,
+        dark: String,
+        /// How many of its pixels are one here, as for a screenshot of a sharp screen.
+        scale: Option<u8>,
+        /// What it shows.
+        alt: String,
+    }
     /// All folders of something as a tree, and beside it the file that's open, in which text is written. The window
     /// keeps which ones are open, and asks before what someone wrote is lost.
     PaperFileBrowser {
@@ -384,6 +399,8 @@ props! {
     /// A dot in a color that means something, such as that someone is online.
     PaperSwatch {
         color: PaperColor,
+        /// Or one that someone chose, as `#55ff55`.
+        own: String,
         size: AvatarSize,
     }
     /// What there is to know of something: what each line is about, and what that is.
@@ -398,9 +415,18 @@ props! {
     PaperWizardStep {
         key: String,
         width: PaperSize,
+        /// It's as tall as what's in it unless this says otherwise.
+        height: Option<PaperSize>,
         /// What's in it is just as tall as the view, and scrolls by itself.
         fill: bool,
+        /// Which of the steps it is, for the dots in the middle of the bar. Without `steps` there are none.
+        step: u8,
+        steps: u8,
+        /// At Escape, unless something in it has a use for that.
+        on_escape: Action,
         children: Vec<Node>,
+        /// At the start of the bar.
+        back: Vec<Node>,
         footer: Vec<Node>,
     }
     /// A notice among what it's about.
@@ -455,6 +481,8 @@ props! {
         picks: Option<FileKind>,
         /// The key of a file view. It's sent with the `FileRef`s that are chosen there.
         of: String,
+        /// It's a link: a page with `https:` that opens in the browser, instead of `on_click`.
+        href: String,
         on_click: Action,
         children: Vec<Node>,
     }
@@ -469,6 +497,10 @@ props! {
     PaperCopyButton {
         text: String,
         title: String,
+        /// Words beside its icon. Then it's as large as other buttons.
+        label: String,
+        variant: PaperButtonVariant,
+        disabled: bool,
     }
     /// Opens a page in the browser. Only `https:` ones.
     PaperLink {
@@ -515,6 +547,10 @@ props! {
         on_escape: Action,
         /// Sent with the text, at Enter or when it's left, if that's something else than before.
         on_change: Action,
+        /// Sent when it's left, whatever is in it.
+        on_blur: Action,
+        /// The most characters.
+        max_length: Option<u32>,
     }
     /// Words that look different in parts, with what gives them their looks above.
     PaperStyledInput {
@@ -547,6 +583,8 @@ props! {
     PaperSettingItem {
         key: String,
         title: String,
+        /// Of that, such as for a command.
+        family: TextFamily,
         description: String,
         children: Vec<Node>,
     }
