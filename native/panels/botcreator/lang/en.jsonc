@@ -1,0 +1,54 @@
+{
+    "platforms": {
+        "botName": "{platform} bot"
+    },
+    "errors": {
+        "slack": {
+            "damaged": "The saved Slack tokens are damaged.",
+            "notAppToken": "That isn't a Slack app-level token. It starts with xapp-.",
+            "notBotToken": "That isn't a Slack bot token. It starts with xoxb-."
+        },
+        "command": {
+            "optionNameRequired": "A parameter name is required.",
+            "optionNameShape": "Parameter names are 1–32 lowercase characters: letters, numbers, hyphens and underscores.",
+            "optionNameUnique": "Parameter names must be unique.",
+            "optionDescriptionRequired": "A parameter description is required.",
+            "descriptionTooLong": "Descriptions are {max} characters or fewer.",
+            "requiredFirst": "Required parameters must come before optional ones.",
+            "nameRequired": "A command name is required.",
+            "nameShapeTelegram": "Names are 1–32 lowercase characters: letters, numbers and underscores.",
+            "nameShape": "Names are 1–32 lowercase characters: letters, numbers, hyphens and underscores.",
+            "descriptionRequired": "A description is required."
+        },
+        "stored": {
+            "optionsNotList": "its options are not a list",
+            "tooManyOptions": "it has more than Discord's {max} options",
+            "optionNoId": "option {number} has no id",
+            "optionUnknownType": "option {number} has the unknown type \"{type}\"",
+            "optionProblem": "option {number} ({name}): {problem}",
+            "optionUnnamed": "unnamed",
+            "commandsNotList": "its commands are not a list",
+            "commandLabel": "saved command {number}",
+            "commandLabelNamed": "saved command {number} (/{name})",
+            "damaged": "{label} is damaged: {why}",
+            "noId": "it has no id",
+            "noNameOrDescription": "it has no name or description",
+            "notServer": "\"{scope}\" is not a server",
+            "noServerFeatures": "{platform} commands have no server, parameters or user install",
+            "savedTwiceScope": "/{name} is saved twice for the same scope",
+            "savedTwiceServer": "/{name} is saved twice for the same server",
+            "pastLimit": "it is past Discord's {max}-command limit",
+            "userInstallGlobalOnly": "only global commands can be installed by users"
+        },
+        "saved": {
+            "damagedBot": "bot {number} in the saved list is damaged",
+            "unknownPlatform": "bot {number} in the saved list is for \"{platform}\", which this Bot Creator doesn't know",
+            "listDamaged": "the saved bots are damaged",
+            "newerVersion": "they were saved by a newer version of Bot Creator (bots version {version}); update Bot Creator to open them",
+            "beforeV03": "they were saved by Bot Creator from before v0.3, which this version can't read",
+            "whoseBot": "bot {number} in the saved list",
+            "whose": "{whose}: {error}",
+            "couldNotSave": "Could not save the bots: {error}"
+        }
+    }
+}

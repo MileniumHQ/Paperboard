@@ -869,6 +869,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "botcreator"
+version = "0.6.0-exp"
+dependencies = [
+ "base64 0.22.1",
+ "paper",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "brotli"
 version = "8.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"

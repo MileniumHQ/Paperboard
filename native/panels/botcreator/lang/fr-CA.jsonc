@@ -1,0 +1,54 @@
+{
+    "platforms": {
+        "botName": "Bot {platform}"
+    },
+    "errors": {
+        "slack": {
+            "damaged": "Les jetons Slack enregistrés sont endommagés.",
+            "notAppToken": "Ce n’est pas un jeton de niveau application Slack. Il commence par xapp-.",
+            "notBotToken": "Ce n’est pas un jeton de bot Slack. Il commence par xoxb-."
+        },
+        "command": {
+            "optionNameRequired": "Un nom de paramètre est requis.",
+            "optionNameShape": "Les noms de paramètre comptent de 1 à 32 caractères minuscules : lettres, chiffres, traits d’union et traits de soulignement.",
+            "optionNameUnique": "Les noms de paramètre doivent être uniques.",
+            "optionDescriptionRequired": "Une description du paramètre est requise.",
+            "descriptionTooLong": "Les descriptions comptent au plus {max} caractères.",
+            "requiredFirst": "Les paramètres obligatoires doivent précéder les paramètres facultatifs.",
+            "nameRequired": "Un nom de commande est requis.",
+            "nameShapeTelegram": "Les noms comptent de 1 à 32 caractères minuscules : lettres, chiffres et traits de soulignement.",
+            "nameShape": "Les noms comptent de 1 à 32 caractères minuscules : lettres, chiffres, traits d’union et traits de soulignement.",
+            "descriptionRequired": "Une description est requise."
+        },
+        "stored": {
+            "optionsNotList": "ses options ne forment pas une liste",
+            "tooManyOptions": "elle compte plus des {max} options permises par Discord",
+            "optionNoId": "l’option {number} n’a pas d’ID",
+            "optionUnknownType": "l’option {number} est de type inconnu « {type} »",
+            "optionProblem": "option {number} ({name}) : {problem}",
+            "optionUnnamed": "sans nom",
+            "commandsNotList": "ses commandes ne forment pas une liste",
+            "commandLabel": "commande enregistrée {number}",
+            "commandLabelNamed": "commande enregistrée {number} (/{name})",
+            "damaged": "{label} est endommagée : {why}",
+            "noId": "elle n’a pas d’ID",
+            "noNameOrDescription": "elle n’a ni nom ni description",
+            "notServer": "« {scope} » n’est pas un serveur",
+            "noServerFeatures": "Les commandes {platform} n’ont ni serveur, ni paramètres, ni installation par l’utilisateur",
+            "savedTwiceScope": "/{name} est enregistrée deux fois pour la même portée",
+            "savedTwiceServer": "/{name} est enregistrée deux fois pour le même serveur",
+            "pastLimit": "elle dépasse la limite de {max} commandes de Discord",
+            "userInstallGlobalOnly": "seules les commandes globales peuvent être installées par les utilisateurs"
+        },
+        "saved": {
+            "damagedBot": "le bot {number} de la liste enregistrée est endommagé",
+            "unknownPlatform": "le bot {number} de la liste enregistrée est pour « {platform} », que ce Créateur de bots ne connaît pas",
+            "listDamaged": "les bots enregistrés sont endommagés",
+            "newerVersion": "ils ont été enregistrés par une version plus récente du Créateur de bots (version {version} des bots); mettez le Créateur de bots à jour pour les ouvrir",
+            "beforeV03": "ils ont été enregistrés par une version du Créateur de bots antérieure à la v0.3, que cette version ne peut pas lire",
+            "whoseBot": "le bot {number} de la liste enregistrée",
+            "whose": "{whose} : {error}",
+            "couldNotSave": "Impossible d’enregistrer les bots : {error}"
+        }
+    }
+}

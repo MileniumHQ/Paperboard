@@ -1,0 +1,54 @@
+{
+    "platforms": {
+        "botName": "Bot de {platform}"
+    },
+    "errors": {
+        "slack": {
+            "damaged": "Los tokens de Slack guardados están dañados.",
+            "notAppToken": "Ese no es un token de nivel de aplicación de Slack. Empieza con xapp-.",
+            "notBotToken": "Ese no es un token de bot de Slack. Empieza con xoxb-."
+        },
+        "command": {
+            "optionNameRequired": "Se requiere un nombre de parámetro.",
+            "optionNameShape": "Los nombres de parámetro tienen de 1 a 32 caracteres en minúscula: letras, números, guiones y guiones bajos.",
+            "optionNameUnique": "Los nombres de parámetro deben ser únicos.",
+            "optionDescriptionRequired": "Se requiere una descripción del parámetro.",
+            "descriptionTooLong": "Las descripciones tienen un máximo de {max} caracteres.",
+            "requiredFirst": "Los parámetros obligatorios deben ir antes que los opcionales.",
+            "nameRequired": "Se requiere un nombre de comando.",
+            "nameShapeTelegram": "Los nombres tienen de 1 a 32 caracteres en minúscula: letras, números y guiones bajos.",
+            "nameShape": "Los nombres tienen de 1 a 32 caracteres en minúscula: letras, números, guiones y guiones bajos.",
+            "descriptionRequired": "Se requiere una descripción."
+        },
+        "stored": {
+            "optionsNotList": "sus opciones no son una lista",
+            "tooManyOptions": "tiene más de las {max} opciones que permite Discord",
+            "optionNoId": "la opción {number} no tiene ID",
+            "optionUnknownType": "la opción {number} tiene el tipo desconocido “{type}”",
+            "optionProblem": "opción {number} ({name}): {problem}",
+            "optionUnnamed": "sin nombre",
+            "commandsNotList": "sus comandos no son una lista",
+            "commandLabel": "comando guardado {number}",
+            "commandLabelNamed": "comando guardado {number} (/{name})",
+            "damaged": "{label} está dañado: {why}",
+            "noId": "no tiene ID",
+            "noNameOrDescription": "no tiene nombre ni descripción",
+            "notServer": "“{scope}” no es un servidor",
+            "noServerFeatures": "Los comandos de {platform} no tienen servidor, parámetros ni instalación de usuario",
+            "savedTwiceScope": "/{name} está guardado dos veces para el mismo ámbito",
+            "savedTwiceServer": "/{name} está guardado dos veces para el mismo servidor",
+            "pastLimit": "supera el límite de {max} comandos de Discord",
+            "userInstallGlobalOnly": "los usuarios solo pueden instalar comandos globales"
+        },
+        "saved": {
+            "damagedBot": "el bot {number} de la lista guardada está dañado",
+            "unknownPlatform": "el bot {number} de la lista guardada es de “{platform}”, que este Creador de bots no reconoce",
+            "listDamaged": "los bots guardados están dañados",
+            "newerVersion": "los guardó una versión más reciente del Creador de bots (versión {version} de los bots); actualiza el Creador de bots para abrirlos",
+            "beforeV03": "los guardó una versión del Creador de bots anterior a la v0.3, que esta versión no puede leer",
+            "whoseBot": "el bot {number} de la lista guardada",
+            "whose": "{whose}: {error}",
+            "couldNotSave": "No se pudieron guardar los bots: {error}"
+        }
+    }
+}
