@@ -24,6 +24,18 @@
     flex-shrink: 0;
 }
 
+/* the end rows are rounded too: on a fractional pixel the list's clip alone
+   lets their square corners paint over its border */
+.PaperSettingList:not(.flat) > .PaperSettingItem:first-child {
+    border-top-left-radius: calc(var(--paper-border-radius) - var(--paper-border-width));
+    border-top-right-radius: calc(var(--paper-border-radius) - var(--paper-border-width));
+}
+
+.PaperSettingList:not(.flat) > .PaperSettingItem:last-child {
+    border-bottom-left-radius: calc(var(--paper-border-radius) - var(--paper-border-width));
+    border-bottom-right-radius: calc(var(--paper-border-radius) - var(--paper-border-width));
+}
+
 /* full-bleed pane usage: no card edge to clip, so no border or rounding */
 .PaperSettingList.flat {
     border: none;
