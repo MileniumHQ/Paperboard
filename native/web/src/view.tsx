@@ -76,6 +76,8 @@ export class View {
     pointer = { x: 0, y: 0 };
     readonly files: Files;
     private readonly smalls = new Map<string, Blob | null>();
+    /** What's chosen in each file view, by its key. */
+    readonly chosen = new Map<string, () => Ref[]>();
     /** What of a file view is being dragged. */
     dragged: Ref[] = [];
 
@@ -461,6 +463,11 @@ const PARTS: Record<string, Part> = {
     ),
     PaperButton: (props) => {
         const view = useView();
+        const press = () => {
+            const { picks, of, onClick } = props.node;
+            if (picks) pick(view, picks, onClick);
+            else view.act(onClick, of ? (view.chosen.get(of)?.() ?? []) : null);
+        };
         return (
             <PaperButton
                 size={props.node.size}
@@ -476,7 +483,7 @@ const PARTS: Record<string, Part> = {
                 // The keyboard stays with the shell or field that has it
                 onMouseDown={(event) => event.preventDefault()}
                 aria-pressed={props.node.pressed ?? undefined}
-                onClick={() => (props.node.picks ? pick(view, props.node.picks, props.node.onClick) : view.act(props.node.onClick))}
+                onClick={press}
             >
                 <Children of={props.node.children} />
             </PaperButton>

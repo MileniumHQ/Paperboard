@@ -40,6 +40,12 @@ impl Picture {
         }
     }
 
+    /// Lets go of what's larger than it takes to be sharp at this size.
+    pub fn at_most(self, side: Pixels) -> Self {
+        let large = self.0.iter().skip(1).take_while(|own| px(own.size(0).width.0.min(own.size(0).height.0) as f32) >= side).count();
+        if large == 0 { self } else { Self(self.0[large..].into()) }
+    }
+
     /// Only its shape, in this color.
     pub fn shape(&self, color: Rgba) -> Self {
         let color = [color.b, color.g, color.r].map(|part| (part * 255.).round() as u8);

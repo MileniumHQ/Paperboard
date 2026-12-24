@@ -4,7 +4,9 @@ import {
     formatBytes,
     PaperButton,
     PaperContextMenu,
+    PaperEmptyState,
     PaperFileView,
+    PaperFlex,
     PaperIcon,
     PaperLoader,
     PaperPreviewModal,
@@ -16,12 +18,13 @@ import {
     type PaperFileViewEntry,
     type PaperFileViewRef,
 } from "@mileniumhq/paperui";
-import { createEffect, createMemo, createSignal, For, Index, on, onCleanup, onMount, Show, type JSX } from "solid-js";
+import { batch, createEffect, createMemo, createSignal, For, Index, on, onCleanup, onMount, Show, type JSX } from "solid-js";
 import { lend, whole } from "./files";
-import { Listing, type Ref } from "./listing";
+import { Listing, type Entry, type Ref } from "./listing";
+import { inOrder, Photos, type PhotosRef } from "./photos";
 import type { Node } from "./tree";
 import type { View } from "./view";
-import { lang, say } from "./words";
+import { lang, readPanel, say } from "./words";
 
 const mac = /Mac|iPhone|iPad/.test(navigator.platform);
 const mod = (event: KeyboardEvent) => (mac ? event.metaKey : event.ctrlKey);
@@ -38,8 +41,11 @@ const SHOWN = 500 * 1024 * 1024;
 function Look(props: {
     view: View;
     entry?: PaperFileViewEntry;
-    /** What to get it by. */
+    /** What to get it by, and whether that's a JPEG in place of the file. */
     file?: string;
+    isDrawn: boolean;
+    /** What to get by that's known of it, besides what the list says. */
+    facts?: string;
     where: string;
     onStep: (delta: 1 | -1) => void;
     onClose: () => void;
@@ -49,6 +55,7 @@ function Look(props: {
     const [error, setError] = createSignal<string>();
     const kind = (entry: PaperFileViewEntry) => {
         if (entry.size === 0) return null;
+        if (props.isDrawn) return "image";
         const own = previewKind(entry.name);
         return own === "video" || own === "audio" || (entry.size ?? 0) <= SHOWN ? own : null;
     };
@@ -71,7 +78,7 @@ function Look(props: {
                 const got =
                     own === "video" || own === "audio"
                         ? lend(props.view.files, file, false)
-                        : whole(props.view.files, file, previewMediaType(name), stop.signal).then((blob) => {
+                        : whole(props.view.files, file, props.isDrawn ? "image/jpeg" : previewMediaType(name), stop.signal).then((blob) => {
                               const address = URL.createObjectURL(blob);
                               return [address, () => URL.revokeObjectURL(address)] as const;
                           });
@@ -87,8 +94,25 @@ function Look(props: {
         ),
     );
     onCleanup(() => letGo());
+    const [facts, setFacts] = createSignal<{ label: string; value: string }[]>([]);
+    createEffect(
+        on(
+            () => props.facts,
+            (file) => {
+                setFacts([]);
+                if (!file) return;
+                const gone = new AbortController();
+                onCleanup(() => gone.abort());
+                whole(props.view.files, file, "", gone.signal)
+                    .then((blob) => blob.text())
+                    // quiet: the file is shown, and why it can't be read is said there
+                    .then((text) => gone.signal.aborted || setFacts(readPanel(text)), (error) => gone.signal.aborted || console.error("what's known of a file can't be read:", error));
+            },
+        ),
+    );
     const say_ = (key: string) => say("paperui", `files.${key}`);
     const details = (entry: PaperFileViewEntry) => [
+        ...facts(),
         { label: say_("kind"), value: paperFileViewKind(entry).label },
         ...(entry.size === undefined ? [] : [{ label: say_("size"), value: formatBytes(entry.size) }]),
         ...(entry.modified === undefined ? [] : [{ label: say_("modified"), value: new Date(entry.modified).toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" }) }]),
@@ -134,7 +158,8 @@ export function FileView(props: { view: View; node: Node; draw: (nodes: Node[], 
     const { view } = props;
     const [selection, setSelection] = createSignal<string[]>([]);
     const [menu, setMenu] = createSignal<{ x: number; y: number; items: () => Node[] }>();
-    let own: PaperFileViewRef | undefined;
+    let own: Pick<PaperFileViewRef, "reload" | "rename" | "entry" | "focus" | "step"> | undefined;
+    const isPhotos = () => props.node.mode === "photos";
     let root!: HTMLDivElement;
 
     const names = createMemo(() => props.node.lists.join("\n"));
@@ -178,7 +203,7 @@ export function FileView(props: { view: View; node: Node; draw: (nodes: Node[], 
     );
     const [about, setAbout] = createSignal<ReturnType<Listing["about"]>>({ looking: false, notes: [] });
     const list = async (folder: string) => {
-        let [from, entries] = [listing(), [] as PaperFileViewEntry[]];
+        let [from, entries] = [listing(), [] as Entry[]];
         // Other lists may be shown by the time it's known what's in these
         while ((entries = await from.list(folder)) && from !== listing()) from = listing();
         if (folder === props.node.folder) setAbout(from.about(folder));
@@ -188,6 +213,52 @@ export function FileView(props: { view: View; node: Node; draw: (nodes: Node[], 
 
     const ref = (path: string) => listing().ref(path);
     const chosen = () => selection().map(ref).filter((file) => file !== undefined);
+    if (props.node.key) {
+        view.chosen.set(props.node.key, chosen);
+        onCleanup(() => view.chosen.get(props.node.key) === chosen && view.chosen.delete(props.node.key));
+    }
+    createEffect(on(() => selection().length, (count) => view.act(props.node.onCount, count), { defer: true }));
+    createEffect(on(() => props.node.choosing, (now) => now || setSelection([]), { defer: true }));
+
+    // ---------- photos ----------
+    const [photos, setPhotos] = createSignal<Entry[]>();
+    const [why, setWhy] = createSignal("");
+    let grid: PhotosRef | undefined;
+    const loadPhotos = async () => {
+        try {
+            const all = inOrder(await list(props.node.folder));
+            // What went isn't chosen anymore
+            const there = new Set(all.map(({ path }) => path));
+            batch(() => {
+                setWhy("");
+                setPhotos(all);
+                if (selection().some((path) => !there.has(path))) setSelection((paths) => paths.filter((path) => there.has(path)));
+            });
+        } catch (error) {
+            setWhy((error as Error).message);
+        }
+    };
+    createEffect(
+        on(isPhotos, (is) => {
+            if (!is) return;
+            own = { reload: loadPhotos, rename: () => {}, entry: (path) => photos()?.find((own) => own.path === path), focus: () => grid?.focus(), step: () => {} };
+            void loadPhotos();
+        }),
+    );
+    createEffect(
+        on(
+            () => props.node.chosenTag,
+            (tag) => tag && setSelection((photos() ?? []).map(({ path }) => path).filter((path) => listing().tags(path).includes(tag))),
+            { defer: true },
+        ),
+    );
+    /** The one that the menu is about, when it isn't those that are chosen. */
+    const [aimed, setAimed] = createSignal<string>();
+    const aimedAt = () => (aimed() === undefined ? selection() : [aimed()!]);
+    const small = (entry: Entry, signal: AbortSignal) => {
+        const { list, path } = ref(entry.path) ?? {};
+        return list ? view.small(`${props.node.squares[props.node.lists.indexOf(list)]}/${path}`, `${entry.modified} ${entry.size}`, signal) : Promise.resolve(null);
+    };
     createEffect(on(() => (props.node.onChoose === null ? "" : JSON.stringify(chosen())), (files) => files && view.act(props.node.onChoose, JSON.parse(files)), { defer: true }));
     const source = () => props.node.lists[0] ?? "";
     /** Its path in the view, if it's in it. */
@@ -196,11 +267,12 @@ export function FileView(props: { view: View; node: Node; draw: (nodes: Node[], 
         return at < 0 ? [] : [props.node.lists.length > 1 ? `${at}/${file.path}` : file.path];
     };
 
-    /** What can be done with what's chosen. */
+    /** What can be done with what's chosen, or what the menu is about. */
+    const about_ = () => aimedAt().map(ref).filter((file) => file !== undefined);
     const menuOfChosen = (): Node[] => {
-        const [first, second] = chosen();
+        const [first, second] = about_();
         const slot = !first ? "spaceMenu" : second ? "severalMenu" : first.kind === "folder" ? "folderMenu" : "fileMenu";
-        const all = (tag: string) => selection().every((path) => listing().tags(path).includes(tag));
+        const all = (tag: string) => aimedAt().every((path) => listing().tags(path).includes(tag));
         return props.node[slot].filter((item: Node) => !item.tag || all(item.tag) !== item.untagged);
     };
     /** Does what a menu says that these keys do. The browser has a cut, a copy and a paste of its own. */
@@ -215,6 +287,7 @@ export function FileView(props: { view: View; node: Node; draw: (nodes: Node[], 
     };
 
     const openMenu = (event: MouseEvent, entry: PaperFileViewEntry | null) => {
+        setAimed(isPhotos() && entry && !selection().includes(entry.path) ? entry.path : undefined);
         const items = () => (entry ? menuOfChosen() : props.node.spaceMenu);
         if (items().length) setMenu({ x: event.clientX, y: event.clientY, items });
     };
@@ -271,44 +344,86 @@ export function FileView(props: { view: View; node: Node; draw: (nodes: Node[], 
         }),
     );
     const place = (entry?: PaperFileViewEntry) => entry?.where ?? entry?.path.split("/").slice(props.node.lists.length > 1 ? 1 : 0, -1).join("/") ?? "";
-    const address = (entry: PaperFileViewEntry) => {
+    const address = (entry: PaperFileViewEntry, of: "sources" | "facts") => {
         const file = ref(entry.path);
-        return file && `${props.node.sources[props.node.lists.indexOf(file.list)]}/${file.path}`;
+        const from = file && props.node[of][props.node.lists.indexOf(file.list)];
+        return from && `${from}/${file.path}`;
     };
+    const drawn = () => (look() ? listing().drawn(look()!.path) : undefined);
+    const step = (by: 1 | -1) => {
+        if (!isPhotos()) return own?.step(by);
+        const next = grid?.step(by);
+        if (next && next.path !== look()?.path) open(next);
+    };
+    const shown = () => [ref(look()?.path ?? "")].filter((file) => file !== undefined);
+    const empty = () => (about().looking ? <PaperLoader loaderStatus="indeterminate" label={isPhotos() ? about().notes[0] : undefined} /> : props.node.empty.length ? props.draw(props.node.empty) : undefined);
 
-    return (
-        <div ref={root} class="files" onDragStart={() => (view.dragged = chosen())}>
-            <PaperFileView
-                ref={(made) => (own = made)}
-                aria-label={props.node.label}
-                source={source()}
-                folder={props.node.folder}
-                list={list}
-                mode={props.node.mode}
-                sort={{ key: props.node.sort.by, dir: props.node.sort.down ? -1 : 1 }}
-                onSortChange={({ key, dir }) => view.act(props.node.onSort, { by: key, down: dir < 0 })}
-                flat={props.node.flat}
-                dateLabel={props.node.dateLabel || undefined}
-                faded={props.node.faded.flatMap(pathOf)}
-                selection={selection()}
-                onSelectionChange={(paths) => {
-                    waiting = undefined;
+    const PhotosHere = () => (
+        <Show
+            when={photos()?.length}
+            fallback={
+                <PaperFlex flex align="center" justify="center">
+                    <Show when={!why()} fallback={<PaperEmptyState icon="error" title={say("paperui", "files.openFailed")} description={why()} />}>
+                        {photos() && empty()}
+                    </Show>
+                </PaperFlex>
+            }
+        >
+            <Photos
+                ref={(made) => (grid = made)}
+                label={props.node.label}
+                photos={photos()!}
+                headings={props.node.headings}
+                choosing={props.node.choosing || selection().length > 0}
+                chosen={selection()}
+                onChoose={(paths) => {
+                    // The panel lets go of choosing when it hears that none are
+                    if (!paths.length && !selection().length) view.act(props.node.onCount, 0);
                     setSelection(paths);
                 }}
                 onOpen={open}
-                onQuickLook={open}
-                thumbnail={async (entry, { signal }) => {
-                    const name = listing().picture(entry.path);
-                    return name ? view.small(`${name}`, `${entry.modified} ${entry.size}`, signal) : null;
-                }}
-                onRename={props.node.onRename === null ? undefined : (entry, name) => view.act(props.node.onRename, { file: ref(entry.path), name })}
-                onDelete={on_("onDelete", (entries: PaperFileViewEntry[]) => entries.map((entry) => ref(entry.path)))}
-                onDrop={on_("onPut", (drop: PaperFileViewDrop) => put(view, drop))}
-                dropRule={(drag, _folder, asked) => asked ?? (drag.from === source() ? "move" : "copy")}
-                onContextMenu={openMenu}
-                empty={about().looking ? <PaperLoader loaderStatus="indeterminate" /> : props.node.empty.length ? props.draw(props.node.empty) : undefined}
+                onDelete={() => view.act(props.node.onDelete, chosen())}
+                onMenu={openMenu}
+                small={small}
             />
-            <Show when={about().notes.length}>
+        </Show>
+    );
+
+    return (
+        <div ref={root} class="files" onDragStart={() => (view.dragged = chosen())}>
+            <Show when={!isPhotos()} fallback={<PhotosHere />}>
+                <PaperFileView
+                    ref={(made) => (own = made)}
+                    aria-label={props.node.label}
+                    source={source()}
+                    folder={props.node.folder}
+                    list={list}
+                    mode={props.node.mode}
+                    sort={{ key: props.node.sort.by, dir: props.node.sort.down ? -1 : 1 }}
+                    onSortChange={({ key, dir }) => view.act(props.node.onSort, { by: key, down: dir < 0 })}
+                    flat={props.node.flat}
+                    dateLabel={props.node.dateLabel || undefined}
+                    faded={props.node.faded.flatMap(pathOf)}
+                    selection={selection()}
+                    onSelectionChange={(paths) => {
+                        waiting = undefined;
+                        setSelection(paths);
+                    }}
+                    onOpen={open}
+                    onQuickLook={open}
+                    thumbnail={async (entry, { signal }) => {
+                        const name = listing().picture(entry.path);
+                        return name ? view.small(`${name}`, `${entry.modified} ${entry.size}`, signal) : null;
+                    }}
+                    onRename={props.node.onRename === null ? undefined : (entry, name) => view.act(props.node.onRename, { file: ref(entry.path), name })}
+                    onDelete={on_("onDelete", (entries: PaperFileViewEntry[]) => entries.map((entry) => ref(entry.path)))}
+                    onDrop={on_("onPut", (drop: PaperFileViewDrop) => put(view, drop))}
+                    dropRule={(drag, _folder, asked) => asked ?? (drag.from === source() ? "move" : "copy")}
+                    onContextMenu={openMenu}
+                    empty={empty()}
+                />
+            </Show>
+            <Show when={about().notes.length && !(isPhotos() && !photos()?.length)}>
                 <div class="notes" role="status">
                     <For each={about().notes}>{(note) => <PaperText preset="caption">{note}</PaperText>}</For>
                 </div>
@@ -316,18 +431,24 @@ export function FileView(props: { view: View; node: Node; draw: (nodes: Node[], 
             <Look
                 view={view}
                 entry={look()}
-                file={look() && address(look()!)}
+                file={drawn() ?? (look() && address(look()!, "sources"))}
+                isDrawn={!!drawn()}
+                facts={look() && address(look()!, "facts")}
                 where={place(look())}
-                onStep={(delta) => own?.step(delta)}
+                onStep={step}
                 onClose={() => {
                     setLook();
                     own?.focus();
                 }}
             >
-                {props.draw(props.node.fileTools, chosen)}
+                {props.draw(props.node.fileTools, shown)}
             </Look>
-            <PaperContextMenu open={!!menu()} target={menu() ?? null} onClose={() => setMenu()}>
-                <Show when={menu()}>{(menu) => props.draw(menu().items(), chosen)}</Show>
+            <PaperContextMenu open={!!menu()} target={menu() ?? null} onClose={() => {
+                    setMenu();
+                    // What was pressed in it is still about that one
+                    setTimeout(() => setAimed());
+                }}>
+                <Show when={menu()}>{(menu) => props.draw(menu().items(), about_)}</Show>
             </PaperContextMenu>
         </div>
     );

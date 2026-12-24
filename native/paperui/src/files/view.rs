@@ -1,6 +1,5 @@
-//! What a folder holds, as icons or as a list whose folders open in place. It owns choosing, the keys
-//! that move through files, renaming, and dragging. Every one takes the same room, so where each is
-//! follows from its place alone, and only those in view are drawn.
+//! What a folder holds, as icons or as a list whose folders open in place, or photos. It owns choosing,
+//! the keys that move through files, renaming, and dragging.
 use std::{
     collections::{HashMap, HashSet},
     ops::Range,
@@ -9,7 +8,7 @@ use std::{
 
 use gpui::{prelude::FluentBuilder, *};
 use paper::{
-    Action, ControlSize, FileKind, FileNamed, FileRef, FileRow, FileSort, FileSortKey, FileViewMode, FilesPut, Node, PaperContextMenu, PaperContextMenuItem,
+    Action, ControlSize, FileKind, FileNamed, FileRef, FileSort, FileSortKey, FileViewMode, FilesPut, Node, PaperContextMenu, PaperContextMenuItem,
     PaperFileView, PaperFlex, PaperInput, ViewMessage, nodes,
 };
 use serde::{Deserialize, Serialize};
@@ -20,8 +19,10 @@ use super::{
     fetch::Fetches,
     glyph::glyph,
     kind::{amount, extension, kind},
-    listing::{Key, Listed, Listing},
+    listing::{By, Key, Listed, Listing},
+    photos::Photos,
     preview::{Does, Preview},
+    shape::{LIST_ICON, NARROW, Shape, name_height},
 };
 use crate::{
     Out, PaperView, Picture, WORDS,
@@ -33,11 +34,6 @@ use crate::{
     view::{Act, Send},
 };
 
-/// Narrower than this, a list keeps only its names, and icons are smaller.
-const NARROW: f32 = 560.;
-const ICON: f32 = 72.;
-const NARROW_ICON: f32 = 56.;
-const LIST_ICON: f32 = 28.;
 /// Letters typed within this of each other find a name together.
 const TYPING: Duration = Duration::from_millis(900);
 /// A second click on the name of one that's chosen, this long after, renames it.
@@ -46,6 +42,8 @@ const SLOW: Duration = Duration::from_millis(550);
 const PATIENCE: Duration = Duration::from_millis(250);
 /// How many small pictures are kept of files that aren't in view.
 const SMALLS: usize = 300;
+/// How many more photos are got than those in view, in parts of its height.
+const MORE: f32 = 0.5;
 /// How close to the top or bottom something dragged scrolls it.
 const EDGE: f32 = 36.;
 const FRAME: Duration = Duration::from_millis(16);
@@ -56,6 +54,8 @@ enum Own {
     Close,
     /// One of the panel's.
     Theirs(Action),
+    /// Goes to the photos of a year.
+    Year(i16),
 }
 
 /// What's there when there are no files to show.
@@ -80,70 +80,6 @@ struct Renaming {
     _heard: [Subscription; 2],
 }
 
-/// Where things are, in what's scrolled.
-#[derive(Clone, Copy)]
-struct Shape {
-    columns: usize,
-    cell: Size<Pixels>,
-    gap: Pixels,
-    around: Pixels,
-    icon: f32,
-}
-
-impl Shape {
-    fn of(mode: FileViewMode, width: Pixels) -> Self {
-        let narrow = width < px(NARROW);
-        if mode == FileViewMode::List {
-            let height = t::CONTROL_SIZE_MEDIUM + if narrow { t::UIGAP } else { t::UIGAP_HALF };
-            return Self { columns: 1, cell: size(width, px(height)), gap: px(0.), around: px(0.), icon: LIST_ICON };
-        }
-        let icon = if narrow { NARROW_ICON } else { ICON };
-        let (gap, around) = (px(t::UIGAP_HALF), px(t::UIGAP));
-        let room = (width - around * 2.).max(px(1.));
-        let columns = (((room + gap) / (px(icon + t::UIGAP * 5.) + gap)).floor() as usize).max(1);
-        let across = (room - gap * (columns - 1) as f32) / columns as f32;
-        let height = t::UIGAP_HALF * 2. + icon + t::UIGAP + t::UIGAP_HALF + name_height(2.);
-        Self { columns, cell: size(across, px(height)), gap, around, icon }
-    }
-
-    fn at(&self, place: usize) -> Bounds<Pixels> {
-        let (row, column) = ((place / self.columns) as f32, (place % self.columns) as f32);
-        let origin = point((self.cell.width + self.gap) * column, (self.cell.height + self.gap) * row) + point(self.around, self.around);
-        Bounds::new(origin, self.cell)
-    }
-
-    fn rows(&self, upto: Pixels) -> f32 {
-        ((upto - self.around) / (self.cell.height + self.gap)).max(0.)
-    }
-
-    fn place(&self, at: Point<Pixels>) -> Option<usize> {
-        let column = ((at.x - self.around) / (self.cell.width + self.gap)).floor();
-        let place = self.rows(at.y).floor() as usize * self.columns + (0. ..self.columns as f32).contains(&column).then_some(column as usize)?;
-        self.at(place).contains(&at).then_some(place)
-    }
-
-    /// Those between two heights.
-    fn between(&self, top: Pixels, bottom: Pixels, count: usize) -> Range<usize> {
-        let (first, last) = (self.rows(top).floor() as usize, self.rows(bottom).ceil() as usize);
-        (first * self.columns).min(count)..(last * self.columns).min(count)
-    }
-
-    fn height(&self, count: usize) -> Pixels {
-        let below = if self.around > px(0.) { self.around } else { px(t::UIGAP) };
-        count.checked_sub(1).map_or(px(0.), |last| self.at(last).bottom() + below)
-    }
-}
-
-/// What the small picture of a file is known by, as the file is now.
-fn small_of(row: &FileRow) -> String {
-    format!("{} {:?} {:?}", row.picture, row.modified, row.size)
-}
-
-/// A name's own height, with so many lines of it.
-fn name_height(lines: f32) -> f32 {
-    (lines * t::TEXT_SIZE_3 * t::LEADING_SNUG).ceil() + t::UIGAP_SIXTH * 2.
-}
-
 /// Has all of a name shown under the pointer where it had to be cut short.
 fn whole(own: Stateful<Div>, name: &str, shown: SharedString, may: bool) -> Stateful<Div> {
     let text = StyledText::new(shown.clone());
@@ -160,29 +96,34 @@ enum Small {
 }
 
 pub struct FileView {
-    own: PaperFileView,
-    lang: SharedString,
+    pub(super) own: PaperFileView,
+    pub(super) lang: SharedString,
     act: Act,
     send: Send,
     fetches: Fetches,
-    shown: Listing,
+    pub(super) shown: Listing,
     /// The folder that's shown once it's known what's in it, so that nothing flashes by.
     next: Option<Listing>,
     since: Instant,
     /// Everything that's listed, in order.
-    items: Vec<Listed>,
+    pub(super) items: Vec<Listed>,
+    pub(super) photos: Photos,
+    shape: Shape,
     /// They aren't what the listing says anymore.
     stale: bool,
-    chosen: HashSet<Key>,
+    pub(super) chosen: HashSet<Key>,
+    /// The one that the menu is about, when it isn't those that are chosen.
+    aimed: Option<Key>,
     /// Those that the panel knows of.
     said: Vec<FileRef>,
+    counted: usize,
     /// The one that the keys go on from, and the other end of what Shift chooses.
-    lead: Option<Key>,
+    pub(super) lead: Option<Key>,
     anchor: Option<Key>,
     /// What the panel has chosen, until it's listed, and whether it's to be renamed.
     waiting: Option<(Vec<String>, bool)>,
     pub focus: FocusHandle,
-    scroll: ScrollHandle,
+    pub(super) scroll: ScrollHandle,
     width: Pixels,
     typed: (String, Instant),
     /// The one the pointer went down on, and whether it was chosen then.
@@ -235,9 +176,13 @@ impl FileView {
             next: None,
             since: Instant::now(),
             items: Vec::new(),
+            photos: Photos::default(),
+            shape: Shape::new(own.mode, px(0.), &[], 0),
             stale: true,
             chosen: HashSet::new(),
+            aimed: None,
             said: Vec::new(),
+            counted: 0,
             lead: None,
             anchor: None,
             waiting: (!own.chosen.is_empty()).then(|| (own.chosen.clone(), own.renaming)),
@@ -278,7 +223,13 @@ impl FileView {
         if (&own.chosen, own.renaming, &own.folder) != (&self.own.chosen, self.own.renaming, &self.own.folder) {
             self.waiting = (!own.chosen.is_empty()).then(|| (own.chosen.clone(), own.renaming));
         }
-        self.stale |= (own.sort, own.mode, own.flat) != (self.own.sort, self.own.mode, self.own.flat);
+        self.stale |= (own.sort, own.mode, own.flat, own.headings) != (self.own.sort, self.own.mode, self.own.flat, self.own.headings);
+        if self.own.choosing && !own.choosing {
+            self.chosen.clear();
+        }
+        if own.chosen_tag != self.own.chosen_tag && !own.chosen_tag.is_empty() {
+            self.chosen = self.items.iter().filter(|item| item.row.tags.contains(&own.chosen_tag)).map(|item| item.key.clone()).collect();
+        }
         if own.mode != self.own.mode {
             self.scroll.set_offset(Point::default());
         }
@@ -357,6 +308,11 @@ impl FileView {
     /// Takes in what changed. The order is only worked out here, once a frame at most.
     pub fn settle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.take_in(window, cx);
+        if self.counted != self.chosen.len() {
+            self.counted = self.chosen.len();
+            let (act, on, count) = (self.act.clone(), self.own.on_count.clone(), self.counted);
+            cx.defer(move |cx| act.send(&on, count, cx));
+        }
         if self.own.on_choose.is_none() {
             return;
         }
@@ -371,12 +327,15 @@ impl FileView {
 
     fn take_in(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if std::mem::take(&mut self.stale) {
-            self.items = self.shown.listed(self.own.sort, self.is_tree());
+            let by = if self.is_photos() { By::When } else { By::Sort(self.own.sort) };
+            self.items = self.shown.listed(by, self.is_tree());
+            self.photos = if self.is_photos() { Photos::new(&self.items, self.own.headings, &self.lang) } else { Photos::default() };
             let there: HashSet<&Key> = self.items.iter().map(|item| &item.key).collect();
             self.chosen.retain(|key| there.contains(key));
             if self.renaming.as_ref().is_some_and(|own| !there.contains(&own.key)) {
                 self.renaming = None;
             }
+            self.reshape();
         }
         if self.next.is_some() || self.width == px(0.) {
             return;
@@ -399,19 +358,35 @@ impl FileView {
         self.own.mode == FileViewMode::List && !self.own.flat
     }
 
-    fn shape(&self) -> Shape {
-        Shape::of(self.own.mode, self.width)
+    pub(super) fn is_photos(&self) -> bool {
+        self.own.mode == FileViewMode::Photos
     }
 
-    fn say(&self, key: &str) -> String {
+    fn reshape(&mut self) {
+        self.shape = Shape::new(self.own.mode, self.width, &self.photos.starts, self.items.len());
+    }
+
+    pub fn is(&self, key: &str) -> bool {
+        self.own.key == key
+    }
+
+    pub(super) fn say(&self, key: &str) -> String {
         WORDS.get(&self.lang, key, &[])
     }
 
     // ---------- choosing ----------
 
     /// Those that are chosen, in order.
-    fn refs(&self) -> Vec<FileRef> {
+    pub fn refs(&self) -> Vec<FileRef> {
         self.items.iter().filter(|item| self.chosen.contains(&item.key)).map(|item| self.ref_of(item)).collect()
+    }
+
+    /// Those that a menu is about.
+    fn aimed_at(&self) -> Vec<&Listed> {
+        match &self.aimed {
+            Some(aimed) => self.items.iter().filter(|item| item.key == *aimed).collect(),
+            None => self.items.iter().filter(|item| self.chosen.contains(&item.key)).collect(),
+        }
     }
 
     fn ref_of(&self, item: &Listed) -> FileRef {
@@ -448,7 +423,7 @@ impl FileView {
     /// Scrolls as far as it takes to see the one that leads.
     fn bring_lead(&self) {
         let Some(place) = self.lead.as_ref().and_then(|lead| self.find(lead)) else { return };
-        let (own, room, offset) = (self.shape().at(place), self.scroll.bounds().size.height, self.scroll.offset());
+        let (own, room, offset) = (self.shape.at(place), self.scroll.bounds().size.height, self.scroll.offset());
         let by = (-offset.y - own.top()).max(px(0.)) - (own.bottom() + offset.y - room).max(px(0.));
         if by != px(0.) && room > px(0.) {
             self.scroll.set_offset(point(offset.x, (offset.y + by).min(px(0.))));
@@ -467,10 +442,20 @@ impl FileView {
         while let Some(item) = usize::try_from(place).ok().and_then(|place| self.items.get(place)) {
             if !item.row.disabled {
                 let key = item.key.clone();
+                if self.is_photos() && !extend {
+                    self.go_to(key);
+                    return cx.notify();
+                }
                 return if extend { self.choose_upto(key, cx) } else { self.choose(vec![key], cx) };
             }
             place += by;
         }
+    }
+
+    /// The keys go on from this one, which isn't chosen by that.
+    fn go_to(&mut self, key: Key) {
+        (self.lead, self.anchor) = (Some(key.clone()), Some(key));
+        self.bring_lead();
     }
 
     fn open(&mut self, key: &Key, cx: &mut Context<Self>) {
@@ -479,9 +464,10 @@ impl FileView {
         self.act.send(&self.own.on_open, json!(self.ref_of(&self.items[place])), cx);
         let Some(source) = self.own.sources.get(key.0).filter(|_| row.kind == FileKind::File) else { return };
         let file = format!("{source}/{}", key.1);
+        let facts = self.own.facts.get(key.0).map(|facts| format!("{facts}/{}", key.1));
         let own = cx.weak_entity();
         let preview = self.preview.get_or_insert_with(|| cx.new(|cx| Preview::new(own, self.lang.clone(), self.fetches.clone(), cx)));
-        preview.update(cx, |own, cx| own.show(row, file, &self.own.file_tools, cx));
+        preview.update(cx, |own, cx| own.show(row, file, facts, &self.own.file_tools, cx));
         cx.notify();
     }
 
@@ -491,7 +477,11 @@ impl FileView {
         let Some(place) = self.lead.as_ref().and_then(|lead| self.find(lead)) else { return };
         let next = if by > 0 { self.items[place + 1..].iter().find(is_file) } else { self.items[..place].iter().rfind(is_file) };
         if let Some(key) = next.map(|item| item.key.clone()) {
-            self.choose(vec![key.clone()], cx);
+            if self.is_photos() {
+                self.go_to(key.clone());
+            } else {
+                self.choose(vec![key.clone()], cx);
+            }
             self.open(&key, cx);
         }
     }
@@ -509,30 +499,44 @@ impl FileView {
             Ok(Does::Close) => self.close_preview(cx),
             Ok(Does::Again) => preview.update(cx, |own, cx| own.get(cx)),
             Ok(Does::Open) => (self.send)(Out::Open(preview.read(cx).file()), cx),
-            Ok(Does::Theirs(on)) => self.act.send(&on, json!(self.refs()), cx),
+            Ok(Does::Theirs(on)) => {
+                let shown = self.lead().map(|item| self.ref_of(item)).into_iter().collect::<Vec<_>>();
+                self.act.send(&on, json!(shown), cx);
+            }
             Err(error) => eprintln!("paperboard: a button over a file said something else: {error}"),
         }
     }
 
+    /// What the small picture of a file is known by as the file is now, with what to get it by after a line.
+    fn small_of(&self, item: &Listed) -> Option<String> {
+        let (row, list) = (&item.row, item.key.0);
+        let file = match self.own.squares.get(list).filter(|_| self.is_photos()) {
+            Some(squares) => format!("{squares}/{}", row.path),
+            // It's on the computer that listed it
+            None if !row.picture.is_empty() => format!("{}/{}", self.shown.names.get(list)?.split_once('/')?.0, row.picture),
+            None => return None,
+        };
+        Some(format!("{:?} {:?}\n{file}", row.modified, row.size))
+    }
+
     /// Gets the small pictures of these, which are in view, and stops getting those that aren't.
-    fn get_smalls(&mut self, near: Range<usize>, cx: &mut Context<Self>) {
-        let wanted: Vec<_> = self.items[near].iter().filter(|item| !item.row.picture.is_empty()).map(|item| (small_of(&item.row), item)).collect();
+    fn get_smalls(&mut self, near: Range<usize>, scale: f32, cx: &mut Context<Self>) {
+        let wanted: Vec<_> = self.items[near].iter().filter_map(|item| Some((self.small_of(item)?, item))).collect();
+        let most = if self.is_photos() { self.shape.cell.width * scale } else { px(f32::MAX) };
         let (names, many): (HashSet<&String>, _) = (wanted.iter().map(|(name, _)| name).collect(), self.smalls.len() > SMALLS);
         self.smalls.retain(|name, own| names.contains(name) || !(many || matches!(own, Small::Going(_))));
-        for (name, item) in &wanted {
+        for (name, _) in &wanted {
             if self.smalls.contains_key(name) {
                 continue;
             }
-            // It's on the computer that listed it
-            let Some((computer, _)) = self.shown.names.get(item.key.0).and_then(|list| list.split_once('/')) else { continue };
-            let got = self.fetches.whole(format!("{computer}/{}", item.row.picture), None, cx);
+            let got = self.fetches.whole(name.split_once('\n').map_or("", |(_, file)| file).into(), None, cx);
             let (name, reads) = (name.clone(), cx.background_executor().clone());
             let going = cx.spawn({
                 let name = name.clone();
                 async move |own, cx| {
                     // A file that has no picture after all looks like its kind
                     let made = match got.await {
-                        Ok(file) => reads.spawn(async move { Picture::read(&file) }).await.ok(),
+                        Ok(file) => reads.spawn(async move { Picture::read(&file).map(|own| own.at_most(most)) }).await.ok(),
                         Err(_) => None,
                     };
                     // quiet: it isn't in view anymore
@@ -587,6 +591,10 @@ impl FileView {
             "backspace" if held.platform && !self.chosen.is_empty() => self.act.send(&self.own.on_delete, json!(self.refs()), cx),
             "down" if main || held.alt => self.open_lead(cx),
             _ if main || held.alt || held.platform => return false,
+            "space" if self.is_choosing() => match self.lead.clone() {
+                Some(lead) => self.flip(lead, cx),
+                None => return false,
+            },
             "enter" => self.open_lead(cx),
             "f2" if !self.own.on_rename.is_none() => match self.lead.clone() {
                 Some(lead) => self.rename(lead, window, cx),
@@ -594,9 +602,15 @@ impl FileView {
             },
             "space" if self.typed.1.elapsed() < TYPING && !self.typed.0.is_empty() => self.type_in(" ", cx),
             "space" if self.lead().is_some_and(|lead| lead.row.kind == FileKind::File) => self.open_lead(cx),
+            "escape" if self.own.choosing && self.chosen.is_empty() => self.act.send(&self.own.on_count, json!(0), cx),
             "escape" if !self.chosen.is_empty() => self.choose(Vec::new(), cx),
-            "down" => self.step(self.shape().columns as isize, held.shift, cx),
-            "up" => self.step(-(self.shape().columns as isize), held.shift, cx),
+            key @ ("down" | "up") => match self.lead.as_ref().and_then(|lead| self.find(lead)) {
+                Some(place) => {
+                    let by = if key == "down" { 1 } else { -1 };
+                    self.step_from(self.shape.beside(place, by > 0) as isize, by, held.shift, cx);
+                }
+                None => self.step(if key == "down" { 1 } else { -1 }, held.shift, cx),
+            },
             key @ ("left" | "right") => self.sideways(key == "right", held.shift, cx),
             "home" => self.step_from(0, 1, held.shift, cx),
             "end" => self.step_from(self.items.len() as isize - 1, -1, held.shift, cx),
@@ -616,7 +630,7 @@ impl FileView {
 
     fn sideways(&mut self, right: bool, extend: bool, cx: &mut Context<Self>) {
         let step = if right { 1 } else { -1 };
-        if self.own.mode == FileViewMode::Icons {
+        if self.own.mode != FileViewMode::List {
             return self.step(step, extend, cx);
         }
         let Some(lead) = self.lead() else { return self.step(1, false, cx) };
@@ -636,6 +650,9 @@ impl FileView {
         }
         self.typed.0 += &char.to_lowercase();
         self.typed.1 = Instant::now();
+        if self.is_photos() {
+            return;
+        }
         let typed = &self.typed.0;
         if let Some(found) = self.items.iter().find(|item| !item.row.disabled && item.row.name().to_lowercase().starts_with(typed)) {
             self.choose(vec![found.key.clone()], cx);
@@ -714,7 +731,7 @@ impl FileView {
     }
 
     fn item_at(&self, at: Point<Pixels>) -> Option<(usize, &Listed)> {
-        let place = self.shape().place(self.inside(at))?;
+        let place = self.shape.place(self.inside(at))?;
         Some((place, self.items.get(place)?))
     }
 
@@ -729,6 +746,10 @@ impl FileView {
         (self.slow, self.pressed) = (None, None);
         let (at, held) = (self.inside(event.position), event.modifiers);
         let more = held.secondary(cx) || held.shift;
+        if self.is_photos() {
+            self.pressed = self.item_at(event.position).map(|(_, item)| (item.key.clone(), false));
+            return;
+        }
         let Some((_, item)) = self.item_at(event.position).filter(|(_, item)| !item.row.disabled) else {
             let keep = if more { self.chosen.clone() } else { HashSet::new() };
             self.chosen.clone_from(&keep);
@@ -746,18 +767,41 @@ impl FileView {
         }
     }
 
+    /// A press on a photo chooses it.
+    pub(super) fn is_choosing(&self) -> bool {
+        self.is_photos() && (self.own.choosing || !self.chosen.is_empty())
+    }
+
+    /// Chooses one more, or one less.
+    fn flip(&mut self, key: Key, cx: &mut Context<Self>) {
+        if !self.chosen.remove(&key) {
+            self.chosen.insert(key.clone());
+        }
+        (self.lead, self.anchor) = (Some(key.clone()), Some(key));
+        cx.notify();
+    }
+
+    /// Whether this is on the check in the corner of a photo.
+    fn is_on_check(&self, at: Point<Pixels>) -> bool {
+        self.item_at(at).is_some_and(|(place, _)| {
+            let from = self.inside(at) - self.shape.at(place).origin;
+            from.x.max(from.y) < px(t::CONTROL_SIZE_MEDIUM)
+        })
+    }
+
     fn click(&mut self, event: &ClickEvent, cx: &mut Context<Self>) {
         let Some((key, was_chosen)) = self.pressed.take() else { return };
         let held = event.modifiers();
-        if held.secondary(cx) {
-            if !self.chosen.remove(&key) {
-                self.chosen.insert(key.clone());
-            }
-            (self.lead, self.anchor) = (Some(key.clone()), Some(key));
-            return cx.notify();
-        }
+        let on_check = self.is_photos() && self.is_on_check(event.position());
         if held.shift {
             return self.choose_upto(key, cx);
+        }
+        if held.secondary(cx) || on_check || self.is_choosing() {
+            return self.flip(key, cx);
+        }
+        if self.is_photos() {
+            self.go_to(key.clone());
+            return self.open(&key, cx);
         }
         if event.click_count() == 2 {
             return self.open(&key, cx);
@@ -766,7 +810,7 @@ impl FileView {
             return self.choose(vec![key], cx);
         }
         let on_name = self.item_at(event.position()).is_some_and(|(place, item)| {
-            let (own, at) = (self.shape().at(place), self.inside(event.position()));
+            let (own, at) = (self.shape.at(place), self.inside(event.position()));
             let above = own.size.height - px(t::UIGAP_HALF + name_height(2.));
             if self.own.mode == FileViewMode::Icons { at.y - own.top() > above } else { at.x > px(Self::arrow(item.depth).end + LIST_ICON + t::UIGAP_HALF) }
         });
@@ -785,9 +829,13 @@ impl FileView {
     fn menu(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus, cx);
         window.prevent_default();
-        self.slow = None;
+        (self.slow, self.aimed) = (None, None);
         match self.item_at(event.position) {
             Some((_, item)) if item.row.disabled => return,
+            Some((_, item)) if self.is_photos() => {
+                self.aimed = (!self.chosen.contains(&item.key)).then(|| item.key.clone());
+            }
+            None if self.is_photos() => return,
             Some((_, item)) => {
                 let key = item.key.clone();
                 if !self.chosen.contains(&key) {
@@ -803,7 +851,7 @@ impl FileView {
 
     /// What can be done with what's chosen.
     fn menu_of_chosen(&self) -> Vec<Node> {
-        let chosen: Vec<_> = self.items.iter().filter(|item| self.chosen.contains(&item.key)).collect();
+        let chosen = self.aimed_at();
         let menu = match chosen.as_slice() {
             [] => &self.own.space_menu,
             [item] if item.row.kind == FileKind::Folder => &self.own.folder_menu,
@@ -840,7 +888,18 @@ impl FileView {
             Node::PaperContextMenuItem(item) => PaperContextMenuItem { on_click: Action::new(Own::Theirs(item.on_click)), ..item }.into(),
             other => other,
         };
-        let items: Vec<Node> = items.into_iter().map(ours).collect();
+        self.show_own_menu(items.into_iter().map(ours).collect(), cx);
+    }
+
+    /// The years that there are photos of.
+    pub(super) fn show_years(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {
+        let item = |year: &i16| PaperContextMenuItem { on_click: Action::new(Own::Year(*year)), children: year.to_string(), ..Default::default() }.into();
+        let items = self.photos.years.iter().map(|(year, _)| item(year)).collect();
+        self.above.update(cx, |above, _| above.pointer = at);
+        self.show_own_menu(items, cx);
+    }
+
+    fn show_own_menu(&mut self, items: Vec<Node>, cx: &mut Context<Self>) {
         let menu = PaperContextMenu { key: "menu".into(), on_close: Action::new(Own::Close), children: items, ..Default::default() };
         let children = if menu.children.is_empty() { Vec::new() } else { nodes![menu] };
         self.has_menu = !children.is_empty();
@@ -850,11 +909,18 @@ impl FileView {
     fn on_menu(&mut self, out: Out, cx: &mut Context<Self>) {
         self.show_menu(Vec::new(), cx);
         match out {
-            Out::Say(ViewMessage::Act { on, .. }) => {
-                if let Ok(Own::Theirs(on)) = on.read() {
-                    self.act.send(&on, json!(self.refs()), cx);
+            Out::Say(ViewMessage::Act { on, .. }) => match on.read() {
+                Ok(Own::Theirs(on)) => {
+                    let refs: Vec<_> = self.aimed_at().into_iter().map(|item| self.ref_of(item)).collect();
+                    self.act.send(&on, json!(refs), cx);
                 }
-            }
+                Ok(Own::Year(year)) => {
+                    let part = self.photos.years.iter().find(|own| own.0 == year).map_or(0, |own| own.1);
+                    self.scroll.set_offset(point(px(0.), -self.shape.heading(part)));
+                    cx.notify();
+                }
+                Ok(Own::Close) | Err(_) => {}
+            },
             Out::Offer { on, put, files } => {
                 if let Ok(Own::Theirs(on)) = on.read() {
                     (self.send)(Out::Offer { on, put, files }, cx);
@@ -862,11 +928,12 @@ impl FileView {
             }
             _ => {}
         }
+        self.aimed = None;
     }
 
     fn stretch(&mut self, to: Point<Pixels>, cx: &mut Context<Self>) {
         self.slide(to, cx);
-        let (to, shape) = (self.inside(to), self.shape());
+        let (to, shape) = (self.inside(to), self.shape.clone());
         let Some(lasso) = &mut self.lasso else { return };
         lasso.to = to;
         let own = Bounds::from_corners(lasso.from.min(&to), lasso.from.max(&to));
@@ -874,7 +941,7 @@ impl FileView {
         if own.size.width < px(4.) && own.size.height < px(4.) {
             return;
         }
-        let near = shape.between(own.top(), own.bottom(), self.items.len());
+        let near = shape.between(own.top(), own.bottom());
         let hit = near.filter(|place| shape.at(*place).intersects(&own)).map(|place| &self.items[place]).filter(|item| !item.row.disabled);
         let hit: Vec<Key> = hit.map(|item| item.key.clone()).collect();
         (self.anchor, self.lead) = (hit.first().cloned(), hit.last().cloned());
@@ -976,16 +1043,21 @@ impl FileView {
 
     // ---------- drawing ----------
 
-    fn picture_of(&self, row: &FileRow) -> Option<Picture> {
-        match self.smalls.get(&small_of(row)) {
-            Some(Small::Here(picture)) => picture.clone(),
-            _ => None,
+    /// `None` while it isn't here, and `Some(None)` when there turned out to be none.
+    pub(super) fn small(&self, item: &Listed) -> Option<Option<Picture>> {
+        match self.smalls.get(&self.small_of(item)?)? {
+            Small::Here(picture) => Some(picture.clone()),
+            Small::Going(_) => None,
         }
     }
 
+    fn picture_of(&self, item: &Listed) -> Option<Picture> {
+        self.small(item).flatten()
+    }
+
     fn draw_item(&self, place: usize, carried: Option<&Carried>, focused: bool, theme: Theme, cx: &mut Context<Self>) -> AnyElement {
-        let (item, shape) = (&self.items[place], self.shape());
-        let (bounds, icons) = (shape.at(place), self.own.mode == FileViewMode::Icons);
+        let (item, shape) = (&self.items[place], &self.shape);
+        let (bounds, icons) = (shape.at(place), self.own.mode != FileViewMode::List);
         let (chosen, row) = (self.chosen.contains(&item.key), &item.row);
         let over = self.over.as_ref().is_some_and(|over| over.as_ref() == Some(&item.key));
         let faded = (self.carrying && chosen) || {
@@ -1013,6 +1085,9 @@ impl FileView {
                     cx.new(|_| Carried { at, ..carried.clone() })
                 })
             });
+        if self.is_photos() {
+            return self.draw_photo(own, item, chosen, focused && self.lead.as_ref() == Some(&item.key), theme).into_any_element();
+        }
         if icons { self.draw_tile(own, item, chosen, over, focused, theme, cx) } else { self.draw_row(own, place, chosen, over, focused, theme, cx) }
             .into_any_element()
     }
@@ -1038,11 +1113,11 @@ impl FileView {
 
     #[expect(clippy::too_many_arguments, reason = "they're what one looks like")]
     fn draw_tile(&self, own: Stateful<Div>, item: &Listed, chosen: bool, over: bool, focused: bool, theme: Theme, cx: &mut Context<Self>) -> Stateful<Div> {
-        let size = self.shape().icon;
+        let size = self.shape.icon;
         let around = div().relative().flex_none().size(px(size + t::UIGAP)).flex().items_center().justify_center().rounded(px(t::BORDER_RADIUS));
         let picture = around.when(chosen, |own| own.bg(theme.surface_element)).when(over, |own| own.bg(theme.selection).child(outline(theme))).child(glyph(
             &item.row,
-            self.picture_of(&item.row),
+            self.picture_of(item),
             size,
             false,
             theme,
@@ -1107,7 +1182,7 @@ impl FileView {
             .pr(px(t::UIGAP_HALF))
             .pl(px(Self::arrow(item.depth).start))
             .child(div().flex_none().w(px(t::ICON_SIZE_SMALL)).flex().justify_center().children(arrow))
-            .child(glyph(row, self.picture_of(row), LIST_ICON, lit, theme))
+            .child(glyph(row, self.picture_of(item), LIST_ICON, lit, theme))
             .child(div().flex_1().min_w_0().flex().flex_col().child(self.draw_name(item, name, cx)).children(below));
         let last = if row.place.is_empty() { kind(row, &self.lang) } else { row.place.clone() };
         let cell = |words: String| div().truncate().text_size(px(t::TEXT_SIZE_2)).text_color(muted).child(words);
@@ -1237,13 +1312,16 @@ impl Render for FileView {
         if !cx.has_active_drag() {
             (self.over, self.spring, self.carrying) = (None, None, false);
         }
-        let (focused, shape) = (self.focus.contains_focused(window, cx), self.shape());
+        // On photos the keyboard only shows where it is while it's used
+        let focused = self.focus.contains_focused(window, cx) && (!self.is_photos() || window.last_input_was_keyboard());
+        let shape = self.shape.clone();
         let top = -self.scroll.offset().y;
         // Until it's known how much room there is, it's the window's
         let room = Some(self.scroll.bounds().size.height).filter(|room| *room > px(0.)).unwrap_or(window.viewport_size().height);
         let carried = self.lead().filter(|item| self.chosen.contains(&item.key)).map(|item| self.carried(item));
-        let near = if self.width > px(0.) { shape.between(top, top + room, self.items.len()) } else { 0..0 };
-        self.get_smalls(near.clone(), cx);
+        let near = if self.width > px(0.) { shape.between(top, top + room) } else { 0..0 };
+        let more = if self.is_photos() && self.width > px(0.) { shape.between(top - room * MORE, top + room * (1. + MORE)) } else { near.clone() };
+        self.get_smalls(more, window.scale_factor(), cx);
         self.settle_preview(window, cx);
         let drawn: Vec<_> = match self.width > px(0.) {
             true => near.map(|place| self.draw_item(place, carried.as_ref(), focused, theme, cx)).collect(),
@@ -1256,6 +1334,7 @@ impl Render for FileView {
                     cx.defer(move |cx| {
                         view.update(cx, |own, cx| {
                             own.width = bounds.size.width;
+                            own.reshape();
                             cx.notify();
                         });
                     });
@@ -1293,7 +1372,15 @@ impl Render for FileView {
                 .on_drop(cx.listener(|own, carried: &Carried, window, cx| own.drop(Some(carried), None, window, cx)))
                 .on_drop(cx.listener(|own, paths: &ExternalPaths, window, cx| own.drop(None, Some(paths), window, cx)))
             })
-            .child(div().relative().w_full().h(shape.height(self.items.len())).children(drawn).children(self.draw_lasso(theme, cx)));
+            .child(
+                div()
+                    .relative()
+                    .w_full()
+                    .h(shape.height)
+                    .children(drawn)
+                    .children(self.draw_headings(&shape, top..top + room, theme, cx))
+                    .children(self.draw_lasso(theme, cx)),
+            );
         div()
             .relative()
             .flex()

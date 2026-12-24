@@ -12,10 +12,17 @@ interface Row {
     place?: string;
     icon?: string;
     picture?: string;
+    /** What to show instead of a photo that browsers can't draw. */
+    drawn?: string;
+    /** When a photo was taken, as the clock showed it there: as if that were UTC. */
+    when?: number;
     badge?: { icon: string; label: string; tone?: "success" | "warning" | "danger" };
     tags?: string[];
     disabled?: boolean;
 }
+
+/** One of a view. A photo has when it was taken. */
+export type Entry = PaperFileViewEntry & { when?: number; tagged: number };
 
 /** Names a file to the panel. */
 export interface Ref {
@@ -78,6 +85,8 @@ interface Folder {
 export class Listing {
     private readonly folders = new Map<string, Folder>();
     private gone = false;
+    /** One stays the same for as long as its row does, so that what's drawn of it can too. */
+    private readonly entries = new WeakMap<Row, Entry>();
 
     constructor(
         private readonly files: Files,
@@ -87,7 +96,7 @@ export class Listing {
     ) {}
 
     /** What's in a folder now, once that's known. Nothing once this was let go. */
-    async list(folder: string): Promise<PaperFileViewEntry[]> {
+    async list(folder: string): Promise<Entry[]> {
         let own = this.folders.get(folder);
         if (!own || own.lists.every((list) => list.why)) {
             own = { lists: [], waiting: [] };
@@ -111,8 +120,14 @@ export class Listing {
     }
 
     /** Where several lists are shown as one, each has its own paths. */
-    private entry(at: number, { path, name, place, tags: _, ...row }: Row): PaperFileViewEntry {
-        return { ...row, path: this.names.length > 1 ? `${at}/${path}` : path, name: name ?? path.slice(path.lastIndexOf("/") + 1), where: place || undefined } as PaperFileViewEntry;
+    private entry(at: number, row: Row): Entry {
+        let own = this.entries.get(row);
+        if (!own) {
+            const { path, name, place, tags: _, drawn: _drawn, ...rest } = row;
+            own = { ...rest, path: this.names.length > 1 ? `${at}/${path}` : path, name: name ?? path.slice(path.lastIndexOf("/") + 1), where: place || undefined, tagged: row.tags?.length ?? 0 } as Entry;
+            this.entries.set(row, own);
+        }
+        return own;
     }
 
     private row(path: string): [at: number, row: Row] | undefined {
@@ -131,6 +146,12 @@ export class Listing {
 
     tags(path: string): string[] {
         return this.row(path)?.[1].tags ?? [];
+    }
+
+    /** What to get instead of a photo that browsers can't draw. */
+    drawn(path: string): string | undefined {
+        const [at, row] = this.row(path) ?? [];
+        return row?.drawn && `${this.names[at!].split("/", 1)}/${row.drawn}`;
     }
 
     /** What to get the small picture of one by, when it has one. */

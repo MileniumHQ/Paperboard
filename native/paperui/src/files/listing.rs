@@ -1,6 +1,6 @@
 //! What a file view shows: a folder, and those that are opened in place in it, each kept up by the
 //! panel for as long as it is.
-use std::{collections::HashMap, rc::Rc};
+use std::{cmp::Reverse, collections::HashMap, rc::Rc};
 
 use gpui::App;
 use paper::{FileKind, FileRow, FileRows, FileSort, ViewMessage};
@@ -20,6 +20,14 @@ struct List {
     /// Said below the files. While it isn't `whole`, they're still looked for.
     note: String,
     why: Option<String>,
+}
+
+/// What puts files in order.
+#[derive(Clone, Copy)]
+pub enum By {
+    Sort(FileSort),
+    /// The last photo first. Those of one moment and size are together, and the tagged ones last of them.
+    When,
 }
 
 pub struct Listed {
@@ -169,23 +177,26 @@ impl Listing {
     }
 
     /// All that's shown, from the top down.
-    pub fn listed(&self, sort: FileSort, tree: bool) -> Vec<Listed> {
+    pub fn listed(&self, by: By, tree: bool) -> Vec<Listed> {
         let mut all = Vec::new();
         let top = self.folders.iter().filter(|(key, _)| self.is_top(key));
-        self.walk(top.flat_map(|(key, list)| list.rows.values().map(|row| (key.0, row))).collect(), 0, sort, tree, &mut all);
+        self.walk(top.flat_map(|(key, list)| list.rows.values().map(|row| (key.0, row))).collect(), 0, by, tree, &mut all);
         all
     }
 
-    fn walk(&self, mut rows: Vec<(usize, &Rc<FileRow>)>, depth: usize, sort: FileSort, tree: bool, all: &mut Vec<Listed>) {
+    fn walk(&self, mut rows: Vec<(usize, &Rc<FileRow>)>, depth: usize, by: By, tree: bool, all: &mut Vec<Listed>) {
         // Those that are otherwise the same keep their order
         rows.sort_by(|a, b| (a.0, &a.1.path).cmp(&(b.0, &b.1.path)));
-        rows.sort_by_cached_key(|(_, row)| Order::of(row, sort, &self.lang));
+        match by {
+            By::Sort(sort) => rows.sort_by_cached_key(|(_, row)| Order::of(row, sort, &self.lang)),
+            By::When => rows.sort_by_key(|(_, row)| (Reverse(row.when), row.size, row.tags.len())),
+        }
         for (list, row) in rows {
             let key = (list, row.path.clone());
             let inside = self.folders.get(&key).filter(|_| tree && row.kind == FileKind::Folder);
             all.push(Listed { key, row: row.clone(), depth });
             if let Some(inside) = inside {
-                self.walk(inside.rows.values().map(|row| (list, row)).collect(), depth + 1, sort, tree, all);
+                self.walk(inside.rows.values().map(|row| (list, row)).collect(), depth + 1, by, tree, all);
             }
         }
     }

@@ -52,7 +52,7 @@ pub struct About {
 /// `None` for a file that isn't a photo.
 pub fn about(file: &mut (impl BufRead + Seek + Send)) -> Option<About> {
     // quiet: one that's damaged isn't a photo either
-    careful(|| Ok(read(file)?)).ok()
+    careful(|| read(file)).ok()
 }
 
 fn read(file: &mut (impl BufRead + Seek)) -> Result<About, Box<dyn std::error::Error + Send + Sync>> {

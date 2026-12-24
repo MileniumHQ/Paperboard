@@ -3,7 +3,9 @@ mod fetch;
 mod glyph;
 mod kind;
 mod listing;
+mod photos;
 mod preview;
+mod shape;
 mod view;
 
 use std::{path::PathBuf, rc::Rc, time::Duration};

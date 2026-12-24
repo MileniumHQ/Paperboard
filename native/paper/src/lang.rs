@@ -60,6 +60,12 @@ pub fn when(time: u64) -> String {
     format!("{WHEN}{time}{WHEN_ENDS}")
 }
 
+/// The same for a time that a clock showed somewhere, in milliseconds since 1970 as if that were UTC. It's
+/// the same in every time zone, such as "Jul 19, 2024 at 6:04 PM".
+pub fn clock(time: i64) -> String {
+    format!("{WHEN}={time}{WHEN_ENDS}")
+}
+
 /// A number with its decimals the way `lang` has them.
 pub fn decimal(lang: &str, number: impl Display) -> String {
     let text = number.to_string();

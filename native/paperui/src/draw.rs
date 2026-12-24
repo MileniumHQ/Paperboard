@@ -863,8 +863,16 @@ impl Pen<'_, '_> {
     }
 
     fn button(&mut self, button: &PaperButton, at: Place) -> AnyElement {
-        let (act, on, picks) = (self.act.clone(), button.on_click.clone(), button.picks);
-        self.button_that(button, at, move |_, cx| act.press(&on, picks, cx))
+        let (act, on, picks, of) = (self.act.clone(), button.on_click.clone(), button.picks, button.of.clone());
+        if of.is_empty() {
+            return self.button_that(button, at, move |_, cx| act.press(&on, picks, cx));
+        }
+        let view = self.cx.weak_entity();
+        self.button_that(button, at, move |_, cx| {
+            let files = view.read_with(cx, |own, cx| own.files.values().find(|own| own.read(cx).is(&of)).map(|own| own.read(cx).refs()));
+            // quiet: it's in the view that was pressed
+            act.send(&on, serde_json::json!(files.ok().flatten().unwrap_or_default()), cx);
+        })
     }
 
     /// A button that does something else than telling the panel.

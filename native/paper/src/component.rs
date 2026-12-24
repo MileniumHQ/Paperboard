@@ -120,7 +120,8 @@ choices! {
     PageWidth { Normal, Wide }
     AvatarSize { Medium, Small, Large, Xlarge }
     AvatarShape { Circle, Square }
-    FileViewMode { Icons, List }
+    FileViewMode { Icons, List, Photos }
+    FileHeadings { Month, Moment, Nothing }
     FileSortKey { Name, Modified, Size, Kind }
     FileKind { File, Folder }
 }
@@ -311,6 +312,8 @@ props! {
         title: String,
         /// It has a file or a folder chosen first, and `on_click` is sent with `FilesOffered`.
         picks: Option<FileKind>,
+        /// The key of a file view. It's sent with the `FileRef`s that are chosen there.
+        of: String,
         on_click: Action,
         children: Vec<Node>,
     }
@@ -514,9 +517,20 @@ props! {
         /// What a file's path goes after to get the file, for each of these. With them, the window shows a
         /// file that's opened by itself.
         sources: Vec<String>,
+        /// What a file's path goes after to get more that's known of it, for each of these: JSON of
+        /// `FileFact`s, which the window shows beside the file.
+        facts: Vec<String>,
+        /// What a photo's path goes after to get a small square of it, for each of these.
+        squares: Vec<String>,
         /// The folder's path. The top is empty.
         folder: String,
+        /// As photos they are squares, the last one first by its `when`. A press opens one, unless it's on
+        /// its check or some are chosen: then it chooses it.
         mode: FileViewMode,
+        /// What photos are under: the month they were taken in, or those of one moment together.
+        headings: FileHeadings,
+        /// A press on a photo chooses it, before any is.
+        choosing: bool,
         sort: FileSort,
         /// Folders in the list don't open in place.
         flat: bool,
@@ -526,12 +540,16 @@ props! {
         faded: Vec<FileRef>,
         /// The paths to choose once they're there. Again when this is different.
         chosen: Vec<String>,
+        /// Chooses all that have this tag, once it's another one.
+        chosen_tag: String,
         /// And the only one of them gets a field for its name.
         renaming: bool,
         /// Sent with a `FileSort`.
         on_sort: Action,
         /// Sent with the `FileRef`s that are chosen, when they're others.
         on_choose: Action,
+        /// The same with only how many they are.
+        on_count: Action,
         /// Sent with a `FileRef`, at Enter or a double click, and for a file at Space.
         on_open: Action,
         /// Sent with a `FileNamed`.
@@ -671,9 +689,16 @@ pub struct FileRow {
     /// How many are in a folder.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub count: Option<u32>,
+    /// The name of another picture of it there, for windows that can't draw a photo as it is.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub drawn: String,
     /// Milliseconds since 1970.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub modified: Option<u64>,
+    /// When a photo was taken, as the clock showed it there: in milliseconds since 1970, as if that were
+    /// UTC. The mode for photos goes by this, and the last one is first.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub when: Option<i64>,
     /// Where it is, in a list from many folders.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub place: String,
@@ -719,6 +744,14 @@ pub struct FileRef {
     pub list: String,
     pub path: String,
     pub kind: FileKind,
+}
+
+/// Something that's known of a file.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct FileFact {
+    pub label: String,
+    pub value: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

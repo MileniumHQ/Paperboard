@@ -214,3 +214,152 @@
     background: var(--paper-selection);
     box-shadow: inset 0 0 0 var(--paper-thick-border-width) var(--paper-primary);
 }
+
+/* Photos as squares */
+.photos {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden auto;
+    outline: none;
+    background: var(--paper-surface);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+}
+
+.photos section {
+    padding-bottom: var(--paper-uigap-sixfourths);
+}
+
+/* It stays in sight while its photos go by */
+.photos header {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: calc(var(--paper-uigap) * 1.75 + var(--paper-text-size-3) * var(--paper-leading-snug));
+    padding: 0 var(--paper-uigap);
+    background: var(--paper-surface);
+    color: var(--paper-text);
+    font: 700 var(--paper-text-size-3) var(--paper-font-family);
+}
+
+.photos header button {
+    display: flex;
+    align-items: center;
+    height: var(--paper-field-size-small);
+    padding: 0 var(--paper-uigap-half) 0 var(--paper-uigap-threefourths);
+    border: 0;
+    border-radius: var(--paper-control-radius);
+    background: none;
+    color: var(--paper-text-muted);
+    font: 600 var(--paper-text-size-2) var(--paper-font-family);
+    cursor: pointer;
+}
+
+.photos header button:hover,
+.photos header button:focus-visible {
+    background: var(--paper-surface-element);
+    color: var(--paper-text);
+}
+
+.photos svg {
+    display: block;
+    width: 100%;
+}
+
+.photos .rows {
+    display: grid;
+    grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+}
+
+/* The space between photos is inside each square, so that rows are as high as they are wide by their count */
+.photos [role="option"] {
+    position: relative;
+    aspect-ratio: 1;
+    box-sizing: border-box;
+    padding: var(--paper-border-width);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: padding var(--paper-tiny-transition) var(--paper-ease-standard);
+}
+
+.photos [role="option"] > div {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--paper-surface-inset);
+    font-size: var(--paper-icon-size-large);
+}
+
+.photos img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0;
+    transition: opacity var(--paper-tiny-transition) var(--paper-ease-standard);
+}
+
+.photos img.drawn {
+    opacity: 1;
+}
+
+.photos [role="option"].chosen {
+    padding: var(--paper-uigap-threefourths);
+    background: var(--paper-selection);
+}
+
+.photos .chosen > div {
+    border-radius: var(--paper-border-radius);
+}
+
+.photos:focus-visible .current::after {
+    content: "";
+    position: absolute;
+    inset: var(--paper-border-width);
+    box-shadow: inset 0 0 0 var(--paper-thickest-border-width) var(--paper-primary);
+    pointer-events: none;
+}
+
+.photos .check {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--paper-control-size-medium);
+    height: var(--paper-control-size-medium);
+    color: var(--paper-on-color);
+    font-size: var(--paper-icon-size-medium);
+    text-shadow: 0 0 var(--paper-uigap-half) var(--paper-scrim);
+    opacity: 0;
+    transition: opacity var(--paper-tiny-transition) var(--paper-ease-standard);
+}
+
+.photos.choosing .check,
+.photos .chosen .check {
+    opacity: 1;
+}
+
+/* Its tick is a hole in the icon, so what shows through it is white */
+.photos .chosen .check {
+    color: var(--paper-primary);
+    background: radial-gradient(circle, var(--paper-on-color) 25%, transparent 26%);
+    text-shadow: none;
+}
+
+@media (hover: hover) {
+    .photos [role="option"]:hover .check {
+        opacity: 1;
+    }
+}
+
+.photos header button > :last-child {
+    font-size: var(--paper-icon-size-small);
+}

@@ -8,7 +8,9 @@ mod sheet;
 use std::rc::Rc;
 
 use gpui::{prelude::FluentBuilder, *};
-use paper::{Action, ControlSize, FileRow, FlexDirection, Node, PaperButton, PaperEmptyState, PaperFlex, PaperIcon, PaperSpacing, lang::grouped, nodes};
+use paper::{
+    Action, ControlSize, FileFact, FileRow, FlexDirection, Node, PaperButton, PaperEmptyState, PaperFlex, PaperIcon, PaperSpacing, lang::grouped, nodes,
+};
 use pictures::Kind;
 use serde::{Deserialize, Serialize};
 
@@ -20,7 +22,7 @@ use super::{
 use crate::{
     FONT, PaperView, WORDS,
     console::Console,
-    dates::date,
+    dates::{date, read},
     draw::{hint, icon, loader},
     tint,
     tokens::{self as t, Theme},
@@ -89,6 +91,8 @@ pub struct Preview {
     /// What the file is got by.
     file: String,
     place: String,
+    /// What more is known of it.
+    facts: Vec<FileFact>,
     pub focus: FocusHandle,
     /// What's known of the file is shown beside it.
     has_details: bool,
@@ -97,6 +101,7 @@ pub struct Preview {
     card: Entity<PaperView>,
     shown: Shown,
     getting: Task<()>,
+    learning: Task<()>,
 }
 
 impl Preview {
@@ -117,6 +122,7 @@ impl Preview {
             fetches,
             file: String::new(),
             place: String::new(),
+            facts: Vec::new(),
             focus: cx.focus_handle(),
             has_details: false,
             owner,
@@ -124,6 +130,7 @@ impl Preview {
             card,
             shown: Shown::Loading,
             getting: Task::ready(()),
+            learning: Task::ready(()),
         }
     }
 
@@ -140,12 +147,27 @@ impl Preview {
         WORDS.get(&self.lang, &format!("files.preview.{key}"), values)
     }
 
-    /// `file` is what it's got by, and `tools` are the panel's buttons for it.
-    pub fn show(&mut self, row: Rc<FileRow>, file: String, tools: &[Node], cx: &mut Context<Self>) {
+    /// `file` is what it's got by, `facts` what more is known of it, and `tools` are the panel's buttons for it.
+    pub fn show(&mut self, row: Rc<FileRow>, file: String, facts: Option<String>, tools: &[Node], cx: &mut Context<Self>) {
         self.place = if row.place.is_empty() { row.path.rsplit_once('/').map_or("", |(place, _)| place).into() } else { row.place.clone() };
         (self.row, self.file) = (row, file);
         self.set_tools(tools, cx);
         self.get(cx);
+        (self.facts, self.learning) = (Vec::new(), Task::ready(()));
+        let Some(got) = facts.map(|facts| self.fetches.whole(facts, None, cx)) else { return };
+        let lang = self.lang.clone();
+        self.learning = cx.spawn(async move |own, cx| {
+            let facts = got.await.and_then(|facts| read(&facts, &lang).map_err(|error| error.to_string()));
+            // quiet: it was closed
+            let _ = own.update(cx, |own, cx| {
+                match facts {
+                    Ok(facts) => own.facts = facts,
+                    // quiet: the file is shown, and why it can't be read is said there
+                    Err(why) => eprintln!("paperboard: what's known of a file can't be read: {why}"),
+                }
+                cx.notify();
+            });
+        });
     }
 
     fn set_tools(&self, tools: &[Node], cx: &mut Context<Self>) {
@@ -267,13 +289,15 @@ impl Preview {
         let own = &self.row;
         let lines =
             [("kind", kind(own, &self.lang)), ("size", amount(own, &self.lang)), ("modified", date(own.modified, &self.lang)), ("place", self.place.clone())];
-        let lines = lines.into_iter().filter(|(_, value)| !value.is_empty()).enumerate().map(|(place, (key, value))| {
+        let lines = lines.into_iter().filter(|(_, value)| !value.is_empty()).map(|(key, value)| (say(key), value));
+        let facts = self.facts.iter().map(|own| (own.label.clone(), own.value.clone()));
+        let lines = facts.chain(lines).enumerate().map(|(place, (label, value))| {
             div()
                 .flex()
                 .gap(px(t::UIGAP))
                 .py(px(t::UIGAP_HALF))
                 .when(place > 0, |own| own.border_t_1().border_color(theme.border))
-                .child(div().flex_none().w(px(t::SIZE_FIELD_SMALL)).font_weight(FontWeight::BOLD).text_color(theme.text_muted).child(say(key)))
+                .child(div().flex_none().w(px(t::SIZE_FIELD_SMALL)).font_weight(FontWeight::BOLD).text_color(theme.text_muted).child(label))
                 .child(div().flex_1().min_w_0().child(value))
         });
         div()

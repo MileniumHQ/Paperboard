@@ -22,12 +22,15 @@ export function say(crate: keyof typeof trees, key: string, values: Record<strin
     return found.replace(/\{(\w+)\}/g, (gap, name) => String(values[name] ?? gap));
 }
 
+function timeOf(hour: number, minute: number): string {
+    return say("paperui", `files.${hour < 12 ? "morning" : "afternoon"}`, { hour: ((hour + 11) % 12) + 1, hour24: hour, minute: String(minute).padStart(2, "0") });
+}
+
 /** A time inside a sentence: "today at 4:52 PM". */
 function dateOf(time: number): string {
     const [at, now] = [new Date(time), new Date()];
     const words = (key: string, values: Record<string, string | number>) => say("paperui", `files.${key}`, values);
-    const hour = at.getHours();
-    const clock = words(hour < 12 ? "morning" : "afternoon", { hour: ((hour + 11) % 12) + 1, hour24: hour, minute: String(at.getMinutes()).padStart(2, "0") });
+    const clock = timeOf(at.getHours(), at.getMinutes());
     for (const [key, days] of [["today", 0], ["yesterday", -1], ["tomorrow", 1]] as const) {
         if (new Date(now.getFullYear(), now.getMonth(), now.getDate() + days).toDateString() === at.toDateString()) return words(key, { time: clock });
     }
@@ -35,12 +38,24 @@ function dateOf(time: number): string {
     return words("dateAt", { date: words(at.getFullYear() === now.getFullYear() ? "date" : "dateOfYear", values), time: clock });
 }
 
+const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
+
+/** What's said of a time that a clock showed somewhere, which is kept as if it were UTC. */
+export function clockOf(time: number, of: "month" | "moment"): string {
+    const at = new Date(time);
+    const year = at.getUTCFullYear();
+    const month = (of: string) => say("paperui", `files.${of}.${at.getUTCMonth() + 1}`);
+    if (of === "month") return capital(say("paperui", "files.monthOfYear", { month: month("wholeMonths"), year }));
+    const date = say("paperui", "files.dateOfYear", { month: month("months"), day: at.getUTCDate(), year });
+    return say("paperui", "files.dateAt", { date, time: timeOf(at.getUTCHours(), at.getUTCMinutes()) });
+}
+
 /** Reads what a panel says, with each time in it the way it's said here. A panel puts them between two marks. */
 export function readPanel(text: string): any {
     if (!/\uE000|\\ue000/i.test(text)) return JSON.parse(text);
-    const said = (_: string, time: string, place: number) => {
-        const date = dateOf(Number(time));
-        return place === 0 ? date[0].toUpperCase() + date.slice(1) : date;
+    const said = (_: string, clock: string, time: string, place: number) => {
+        const date = clock ? clockOf(Number(time), "moment") : dateOf(Number(time));
+        return place === 0 ? capital(date) : date;
     };
-    return JSON.parse(text, (_, value) => (typeof value === "string" ? value.replace(/\uE000(\d+)\uE001/g, said) : value));
+    return JSON.parse(text, (_, value) => (typeof value === "string" ? value.replace(/\uE000(=?)(-?\d+)\uE001/g, said) : value));
 }
