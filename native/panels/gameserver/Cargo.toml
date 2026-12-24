@@ -11,6 +11,7 @@ paper.workspace = true
 pictures.workspace = true
 anyhow.workspace = true
 base64.workspace = true
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 getrandom.workspace = true
 image = { version = "0.25", default-features = false, features = ["png"] }
 jiff = { version = "0.2", features = ["serde"] }
@@ -19,6 +20,7 @@ serde.workspace = true
 serde_json.workspace = true
 sysinfo = { version = "0.31", default-features = false, features = ["system"] }
 tokio.workspace = true
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [dev-dependencies]
 testkit.workspace = true

@@ -235,6 +235,7 @@
         "kill": "Couldn't kill the player",
         "forget": "Couldn't delete the player's data",
         "option": "Couldn't save the option",
+        "rule": "Couldn't change the game rule",
         "backUp": "Couldn't back up the server",
         "restore": "Couldn't restore the backup",
         "removeBackup": "Couldn't delete the backup",
@@ -363,6 +364,15 @@
         "backUpBody": "Worlds, plugins and mods don't survive every change of version or software, and there's no undo.",
         "olderTitle": "{version} is older than {from}",
         "olderBody": "Minecraft doesn't support opening a world in an older version. Parts of it can be lost, or it may not open at all. Back up first."
+    },
+    "rules": {
+        "title": "Game Rules",
+        "search": "Search game rules",
+        "unreadable": "Couldn't read the game rules",
+        "untranslated": "Couldn't get the names of the game rules in English",
+        "noneTitle": "No world yet",
+        "noneDescription": "Start the server once to make its world. Its game rules show up here.",
+        "wholeNumber": "{label} must be a whole number"
     },
     "options": {
         "title": "Options",

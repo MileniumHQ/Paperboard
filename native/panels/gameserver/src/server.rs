@@ -3,6 +3,7 @@ mod backups;
 mod daily;
 mod options;
 mod players;
+mod rules;
 
 use std::{
     cmp::Reverse,
@@ -42,6 +43,7 @@ use daily::Daily;
 pub use options::HELD;
 use options::Options;
 use players::Known;
+use rules::{Book, Learned};
 
 /// How long a server may take to write its world before it's made to end.
 const STOPPING: Duration = Duration::from_secs(60);
@@ -79,6 +81,7 @@ enum What {
     Ready(Result<Map<String, Value>>),
     /// Everyone its files know.
     Read(Result<Vec<Player>>),
+    Rules(Learned),
     /// Whom an order is about.
     Found {
         ticket: u64,
@@ -148,6 +151,7 @@ pub struct Server {
     unread: bool,
     pub known: Known,
     options: Options,
+    book: Book,
     /// How orders went, by their ticket.
     pub answers: Vec<(u64, Result<(), String>)>,
     news: mpsc::Sender<News>,
@@ -186,6 +190,7 @@ impl Server {
             unread: false,
             known: Known::default(),
             options: Options::default(),
+            book: Book::default(),
             answers: Vec::new(),
             news,
             lang: lang.into(),
@@ -220,6 +225,7 @@ impl Server {
         (self.game, self.saved, self.arriving) = (games::find(&saved.game), saved, false);
         self.known.stale = true;
         self.options.stale();
+        self.book.stale();
         self.look(panel);
     }
 
@@ -495,6 +501,10 @@ impl Server {
                 self.read_them(went);
                 return Next::Nothing;
             }
+            What::Rules(learned) => {
+                self.learned(learned);
+                return Next::Nothing;
+            }
             What::Found { ticket, order, who } => {
                 self.found(panel, ticket, order, who);
                 return Next::Nothing;
@@ -550,7 +560,7 @@ impl Server {
                 self.did(ticket, went);
                 Next::Nothing
             }
-            What::Read(_) | What::Found { .. } => Next::Nothing,
+            What::Read(_) | What::Rules(_) | What::Found { .. } => Next::Nothing,
             What::Again if self.is_offline() => Next::Start,
             What::Again => Next::Nothing,
         };
@@ -584,6 +594,7 @@ impl Server {
         }
         let said = runs.read(line);
         self.answered(runs, line, &said);
+        self.hear_rule(line);
         let mut greets = false;
         let live = &mut self.live;
         self.known.stale |= matches!(said, Said::Joined(_) | Said::Left(_) | Said::Players { names: Some(_), .. } | Said::Lists);
@@ -612,6 +623,7 @@ impl Server {
             }
             Said::Saved => {
                 self.saving = false;
+                self.book.stale();
                 self.heard_paused(true);
             }
             Said::Paused => self.heard_paused(false),
@@ -636,6 +648,7 @@ impl Server {
     /// It takes commands now.
     fn greet(&mut self) {
         self.tell_untold();
+        self.tell_rules();
         self.ask_who();
     }
 

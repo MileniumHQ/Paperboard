@@ -27,7 +27,7 @@ impl Server {
         self.saved.settings.get(key).and_then(Value::as_object).cloned().unwrap_or_default()
     }
 
-    fn hold(&mut self, key: &str, id: &str, value: Value) {
+    pub(super) fn hold(&mut self, key: &str, id: &str, value: Value) {
         let mut part = self.part(key);
         part.insert(id.into(), value);
         self.saved.settings.insert(key.into(), part.into());
@@ -65,7 +65,7 @@ impl Server {
         Ok(true)
     }
 
-    fn say_to_it(&mut self, command: &str) {
+    pub(super) fn say_to_it(&mut self, command: &str) {
         self.console.add(ConsoleLineType::Command, command);
         self.write(command);
     }

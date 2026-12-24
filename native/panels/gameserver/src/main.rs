@@ -262,6 +262,11 @@ impl GameServer {
                     self.change(view, &server, "errors.option", to, then);
                 }
             }
+            Act::SetRule(server, id) => {
+                if let Some((to, then)) = window.set_rule(self.all.computers(), &server, id, value) {
+                    self.change(view, &server, "errors.rule", to, then);
+                }
+            }
             Act::Allow => {
                 if let Some(Dialog::Allow { server, name }) = &window.dialog {
                     let (server, who) = (server.clone(), Who { id: String::new(), name: name.trim().into() });
@@ -324,6 +329,7 @@ impl GameServer {
                     To::Change(_) => "errors.change",
                     To::Order(ref order) => order_failed(order),
                     To::Set { .. } => "errors.option",
+                    To::Rule { .. } => "errors.rule",
                     To::Restore(_) | To::Adopt { .. } => "errors.restore",
                     To::RemoveBackup(_) => "errors.removeBackup",
                     To::BackUp { .. } | To::StopBackup => "errors.backUp",

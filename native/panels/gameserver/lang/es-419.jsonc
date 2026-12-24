@@ -230,6 +230,7 @@
         "kill": "No se pudo matar al jugador",
         "forget": "No se pudieron eliminar los datos del jugador",
         "option": "No se pudo guardar la opción",
+        "rule": "No se pudo cambiar la regla del juego",
         "backUp": "No se pudo hacer la copia de seguridad del servidor",
         "restore": "No se pudo restaurar la copia de seguridad",
         "removeBackup": "No se pudo eliminar la copia de seguridad",
@@ -358,6 +359,15 @@
         "backUpBody": "Los mundos, los plugins y los mods no sobreviven a todos los cambios de versión o de software, y no hay forma de deshacerlo.",
         "olderTitle": "{version} es anterior a {from}",
         "olderBody": "Minecraft no admite abrir un mundo en una versión anterior. Se pueden perder partes de él, o puede que no se abra. Haz una copia de seguridad primero."
+    },
+    "rules": {
+        "title": "Reglas del juego",
+        "search": "Buscar reglas del juego",
+        "unreadable": "No se pudieron leer las reglas del juego",
+        "untranslated": "No se pudieron obtener los nombres de las reglas del juego en español",
+        "noneTitle": "Todavía no hay mundo",
+        "noneDescription": "Inicia el servidor una vez para crear su mundo. Sus reglas del juego aparecerán aquí.",
+        "wholeNumber": "{label} debe ser un número entero"
     },
     "options": {
         "title": "Opciones",

@@ -54,6 +54,8 @@ pub enum Act {
     Find,
     /// An option of a server, by its ID.
     Set(String, String),
+    /// A rule of its world.
+    SetRule(String, String),
     /// What the dialog that's open is about.
     Allow,
     Send,
@@ -141,6 +143,7 @@ pub enum Tab {
     #[default]
     Overview,
     Players,
+    Rules,
     Versions,
     Backups,
     Automation,
@@ -289,6 +292,7 @@ impl Window {
             Tab::Overview | Tab::Versions | Tab::Automation => Vec::new(),
             Tab::Players => self.looks_at(server, computer.seen(&Look::Players { server: server.id.clone() })),
             Tab::Backups => vec![self.looks_at_backups(server)],
+            Tab::Rules => vec![self.looks_at_rules(server)],
             Tab::Options | Tab::Advanced => vec![Look::Options { server: server.id.clone() }],
         };
         looks.into_iter().map(|look| (computer.info.id.clone(), look)).collect()
@@ -492,6 +496,8 @@ impl Window {
                 PaperListLabel { children: server.name.clone() }.into(),
                 item("overview", "dashboard", "server.overview"),
                 item("players", "group", "players.title"),
+                PaperListLabel { children: self.say("server.world") }.into(),
+                item("rules", "list_alt_check", "rules.title"),
                 PaperListLabel { children: self.say("versions.group") }.into(),
                 item("versions", "deployed_code", "versions.title"),
                 PaperListLabel { children: self.say("options.server") }.into(),
@@ -505,6 +511,7 @@ impl Window {
         let page = match self.tab {
             Tab::Overview => self.overview(&id, computers, computer, server, art),
             Tab::Players => self.players_page(&id, computer, server),
+            Tab::Rules => self.rules_page(&id, computer, server),
             Tab::Versions => self.versions_page(&id, computer, server, art, catalog),
             Tab::Backups => self.backups_page(&id, computer, server),
             Tab::Automation => self.automation_page(&id, computer, server),

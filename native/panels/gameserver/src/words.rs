@@ -267,6 +267,11 @@ pub enum Look {
     Options {
         server: String,
     },
+    /// The rules of its world, by the names they have in `lang`.
+    Rules {
+        server: String,
+        lang: String,
+    },
     /// Its backups. What's wrong with a place is said in `lang`.
     Backups {
         server: String,
@@ -290,7 +295,9 @@ impl Look {
 
     pub fn server(&self) -> &str {
         match self {
-            Self::Players { server } | Self::Player { server, .. } | Self::Options { server } | Self::Backups { server, .. } => server,
+            Self::Players { server } | Self::Player { server, .. } | Self::Options { server } | Self::Rules { server, .. } | Self::Backups { server, .. } => {
+                server
+            }
             Self::AllBackups { .. } => "",
         }
     }
@@ -311,7 +318,25 @@ pub enum Seen {
         /// Why they couldn't be read.
         trouble: Option<String>,
     },
+    Rules {
+        /// None until it has a world.
+        all: Vec<Rule>,
+        /// Why they couldn't be read.
+        trouble: Option<String>,
+        /// Why their names aren't in this language.
+        untranslated: Option<String>,
+    },
     Backups(Versions),
+}
+
+/// Of a game's world.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Rule {
+    pub id: String,
+    pub name: String,
+    pub about: String,
+    pub value: Value,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -346,6 +371,10 @@ pub enum To {
     Order(Order),
     Set {
         option: String,
+        value: Value,
+    },
+    Rule {
+        id: String,
         value: Value,
     },
     Rename(String),

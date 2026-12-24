@@ -191,6 +191,21 @@ pub trait Players: Sync {
     fn face(&self, id: &str, endpoints: &Endpoints) -> Option<Pending<Option<Vec<u8>>>>;
 }
 
+/// By the ID of a rule: what it's called, and what it's about where that needs saying.
+pub type Names = BTreeMap<String, (String, String)>;
+
+/// Rules that a game has for its worlds, and names itself.
+pub trait Rules: Sync {
+    /// How they're set in this world's files. None until there's a world.
+    fn read(&self, folder: &Path, world: &str) -> Result<Vec<(String, Value)>>;
+    /// What they're called, and why that isn't in this language when it can't be.
+    fn names(&self, saved: &Saved, folder: &Path, lang: &str, endpoints: &Endpoints) -> Pending<(Names, Option<String>)>;
+    /// What sets one in a running server.
+    fn commands(&self, saved: &Saved, folder: &Path, world: &str, id: &str, value: &Value) -> Vec<String>;
+    /// The rule that a line says was set, and to what.
+    fn heard(&self, line: &str) -> Option<(String, Value)>;
+}
+
 /// What's particular to one game's servers. `folder` is the server's own.
 pub trait Runs: Sync {
     /// The first is what most people want.
@@ -239,6 +254,7 @@ pub trait Runs: Sync {
     /// The names of files that aren't put into backups.
     fn not_backed_up(&self) -> &'static [&'static str];
     fn players(&self) -> &'static dyn Players;
+    fn rules(&self) -> Option<&'static dyn Rules>;
     /// What can be set about one of this version.
     fn fields(&self, version: &str) -> Vec<Field>;
     /// How they're set, by their ID. One that can't be what it is comes as the text that's there.

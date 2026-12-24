@@ -300,6 +300,15 @@ The form has to be told the region, and whether the bucket's name goes into the 
 - **Rewrite:** both are tried. A service that wants another region names it in its answer.
 - **Fix on `main`:** not needed for it to work.
 
+### 34. Game rules only change the Overworld on Paper
+`panels/dev.paperboard.gameserver/src/service/gamerules.ts`
+
+Paper keeps the rules of each dimension apart, and a command in the console is for the Overworld. The page sends `gamerule keepInventory true` once.
+
+- **Causes:** the switch says that players keep their things, and whoever dies in the Nether or the End still loses them. Tried on Paper 1.21.10.
+- **Rewrite:** the same command also goes to every other dimension that has rules of its own (`execute in minecraft:the_nether run …`). The names and descriptions are the game's own, in the app's language.
+- **Fix on `main`:** yes, small.
+
 ## PaperUI
 
 The whole review, big and small, is in `native/docs/paperui-review.md`; its bigger points were read again in the code and hold. The three most worth fixing on `main`:

@@ -325,9 +325,12 @@ impl Own {
         let mut next: Option<Duration> = None;
         for server in &mut self.servers {
             let own: Vec<&Look> = looks.iter().filter(|look| look.server() == server.saved.id && !matches!(look, Look::Backups { .. })).collect();
-            let (options, players): (Vec<&Look>, _) = own.iter().partition(|look| matches!(look, Look::Options { .. }));
-            let again = if options.is_empty() { None } else { server.watch_options() };
-            next = next.into_iter().chain(again).chain(server.watch(&players)).min();
+            let options = if own.iter().any(|look| matches!(look, Look::Options { .. })) { server.watch_options() } else { None };
+            let langs = own.iter().filter_map(|look| if let Look::Rules { lang, .. } = look { Some(lang) } else { None }).collect();
+            server.unwatch_rules(&langs);
+            let rules = server.watch_rules(panel, &langs);
+            let players: Vec<&Look> = own.iter().copied().filter(|look| matches!(look, Look::Players { .. } | Look::Player { .. })).collect();
+            next = next.into_iter().chain(options).chain(rules).chain(server.watch(&players)).min();
             if let Some(runs) = server.runs().filter(|_| server.known.news && !own.is_empty()) {
                 server.first(FACES).for_each(|id| self.faces.want(panel, runs.players(), id));
             }
@@ -452,6 +455,11 @@ impl Own {
                 let done = server.set(panel, &option, &value, ticket)?;
                 let settings = server.saved.settings.clone();
                 self.list.edit(&Panel::settings(), &id, |own| own.settings.clone_from(&settings))?;
+                return Ok(done);
+            }
+            To::Rule { id: rule, value } => {
+                let done = server.set_rule(panel, &rule, &value, ticket)?;
+                self.keep(&id);
                 return Ok(done);
             }
             To::List { message, icon } => {

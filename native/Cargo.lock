@@ -2308,6 +2308,7 @@ dependencies = [
  "anyhow",
  "base64 0.22.1",
  "fetch",
+ "flate2",
  "getrandom 0.4.4",
  "image",
  "jiff",
@@ -2320,6 +2321,7 @@ dependencies = [
  "tempfile",
  "testkit",
  "tokio",
+ "zip",
 ]
 
 [[package]]

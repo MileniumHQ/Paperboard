@@ -2,10 +2,12 @@
 mod install;
 mod launch;
 mod message;
+mod nbt;
 mod options;
 mod output;
 mod players;
 mod properties;
+mod rules;
 mod software;
 
 use std::{collections::HashSet, fs, io::ErrorKind, path::Path};
@@ -15,7 +17,7 @@ use paper::{ConsoleLineType, styled::Styled};
 use serde_json::{Map, Value, json};
 
 use self::properties::Properties;
-use super::{Agreement, Endpoints, Job, Launch, Listing, Pending, Players, Runs, Said, Software, Version, options::Field, swap};
+use super::{Agreement, Endpoints, Job, Launch, Listing, Pending, Players, Rules, Runs, Said, Software, Version, options::Field, swap};
 use crate::{
     list::Saved,
     words::{Facts, Moved, Order},
@@ -176,6 +178,10 @@ impl Runs for Minecraft {
 
     fn players(&self) -> &'static dyn Players {
         &players::Minecraft
+    }
+
+    fn rules(&self) -> Option<&'static dyn Rules> {
+        Some(&rules::Minecraft)
     }
 
     fn fields(&self, version: &str) -> Vec<Field> {

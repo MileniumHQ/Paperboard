@@ -268,6 +268,7 @@ impl Server {
                 Some(Seen::Players { all, trouble: self.known.trouble.clone() })
             }
             Look::Options { .. } => self.seen_options(),
+            Look::Rules { lang, .. } => self.seen_rules(lang),
             // `Own` looks these up, as they aren't only of servers that are here
             Look::Backups { .. } | Look::AllBackups { .. } => None,
             Look::Player { name, .. } => Some(Seen::Player(self.known.vitals.get(&name.to_lowercase()).map(|(_, own)| *own).unwrap_or_default())),
@@ -277,7 +278,8 @@ impl Server {
     /// It doesn't run anymore, so nothing it was told to do gets done.
     pub(super) fn give_up(&mut self) {
         let why = self.word("players.stopped", &[]);
-        self.answers.extend(self.known.waiting.drain(..).map(|own| (own.ticket, Err(why.clone()))));
+        let tickets = self.known.waiting.drain(..).map(|own| own.ticket).chain(self.book.over());
+        self.answers.extend(tickets.map(|ticket| (ticket, Err(why.clone()))));
         self.known.stale = true;
     }
 }

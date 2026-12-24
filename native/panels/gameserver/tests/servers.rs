@@ -2,6 +2,7 @@
 #![cfg(unix)]
 use std::{
     fs,
+    io::Write,
     net::TcpListener,
     os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
@@ -40,6 +41,8 @@ while read -r line; do
         "ban "*) set -- $line; listed "$2" > banned-players.json; say "A plugin says that $2 is gone" ;;
         "kick "*) set -- $line; say "$2 left the game"; say "Kicked $2: Kicked by an operator" ;;
         "data get entity ash Health"*) say "Health on Ash after scale factor of 100.00 is 1350" ;;
+        "gamerule "*) set -- $line; echo "$line" >> rules; say "Gamerule $2 is now set to: $3" ;;
+        "execute in "*) echo "$line" >> rules ;;
         *) say "$line" ;;
     esac
 done
@@ -123,6 +126,10 @@ async fn console(window: &mut Window) -> u32 {
     stream
 }
 
+fn type_in(window: &Window, line: &str) {
+    window.act("PaperConsole", |_| true, "onCommand", line.into());
+}
+
 async fn prints(window: &mut Window, stream: u32, words: &str) {
     window.until(|own| own.printed.get(&stream).is_some_and(|text| text.contains(words))).await;
 }
@@ -150,7 +157,6 @@ async fn a_server_runs_goes_on_without_its_panel_and_keeps_its_port() {
     assert!(moved > a.port && args.contains("-Xmx512M") && args.contains("-jar server.jar nogui --port"), "{args}");
     assert!(has(&window, &format!("Port {} was taken, so this run uses {moved}", a.port)));
 
-    let type_in = |window: &Window, line: &str| window.act("PaperConsole", |_| true, "onCommand", line.into());
     type_in(&window, "/Ash joined the game");
     window.until(|own| has(own, "1 / 20")).await;
     prints(&mut window, stream, "Ash joined the game").await;
@@ -576,6 +582,71 @@ async fn options_are_set_from_another_computer_and_kept_from_a_server_that_runs(
     soon(|| properties().contains("max-players=40\n") && properties().contains("white-list=false")).await;
     press_soon(&mut at_a, "Start").await;
     soon(|| fs::read_to_string(b.server.join("args")).unwrap().contains("-Xmx1536M")).await;
+    assert!(at_a.toasts.is_empty(), "{:?}", at_a.toasts);
+}
+
+/// A `level.dat` with these game rules, as before 26.1.
+fn level(rules: &[(&str, &str)]) -> Vec<u8> {
+    let text = |own: &str| [&(own.len() as u16).to_be_bytes()[..], own.as_bytes()].concat();
+    let mut all = [vec![10], text(""), vec![10], text("Data"), vec![10], text("GameRules")].concat();
+    rules.iter().for_each(|(name, value)| all.extend([vec![8], text(name), text(value)].concat()));
+    all.extend([0; 3]);
+    all
+}
+
+#[tokio::test]
+async fn the_rules_of_a_world_are_set_from_another_computer_in_all_of_its_dimensions() {
+    let (a, b) = (host("a"), host("b"));
+    let words = json!({"gamerule.keepInventory": "Keep inventory after death", "gamerule.keepInventory.description": "Nothing is lost"});
+    let mut jar = zip::ZipWriter::new(fs::File::create(b.server.join("server.jar")).unwrap());
+    jar.start_file("assets/minecraft/lang/en_us.json", zip::write::SimpleFileOptions::default()).unwrap();
+    jar.write_all(words.to_string().as_bytes()).unwrap();
+    jar.finish().unwrap();
+    let told = || fs::read_to_string(b.server.join("rules")).unwrap_or_default();
+    let (mut at_a, mut at_b) = (a.computer.window().await, b.computer.window().await);
+    pair(&mut at_a, &mut at_b, &b.computer).await;
+    at_a.open();
+    show_soon(&mut at_a, "Server b").await;
+    at_a.until(|own| has(own, "\"rules\"")).await;
+    choose(&at_a, "pages", "rules");
+    at_a.until(|own| has(own, "No world yet")).await;
+
+    // Paper has rules for each dimension
+    for world in ["world", "world_nether"] {
+        fs::create_dir_all(b.server.join(world)).unwrap();
+        fs::write(b.server.join(world).join("level.dat"), level(&[("keepInventory", "false"), ("maxEntityCramming", "24")])).unwrap();
+    }
+    choose(&at_a, "pages", "overview");
+    at_a.until(|own| own.all("PaperButton").iter().any(|own| own["children"].to_string().contains("\"Start\""))).await;
+    choose(&at_a, "pages", "rules");
+    at_a.until(|own| has(own, "Keep inventory after death") && has(own, "Nothing is lost") && has(own, "Max entity cramming")).await;
+    let is = |window: &Window, kind: &str, rule: &str, value: Value| {
+        window.all(kind).iter().any(|own| own["key"] == rule && own[if kind == "PaperToggle" { "checked" } else { "value" }] == value)
+    };
+    let set = |window: &Window, kind: &str, rule: &str, value: Value| window.act(kind, |own| own["key"] == rule, "onChange", value);
+
+    // Stopped, it's told once it runs
+    set(&at_a, "PaperToggle", "keepInventory", true.into());
+    at_a.until(|own| is(own, "PaperToggle", "keepInventory", true.into())).await;
+    choose(&at_a, "pages", "overview");
+    press_soon(&mut at_a, "Start").await;
+    press_soon(&mut at_a, "Accept & Start").await;
+    soon(|| told() == "gamerule keepInventory true\nexecute in minecraft:the_nether run gamerule keepInventory true\n").await;
+    at_a.until(|own| has(own, "0 / 20")).await;
+
+    // While it runs, what it says counts, whoever changed it
+    choose(&at_a, "pages", "rules");
+    at_a.until(|own| is(own, "PaperToggle", "keepInventory", true.into())).await;
+    set(&at_a, "PaperInput", "maxEntityCramming", "many".into());
+    at_a.until(|own| has(own, "must be a whole number")).await;
+    set(&at_a, "PaperInput", "maxEntityCramming", "8".into());
+    at_a.until(|own| is(own, "PaperInput", "maxEntityCramming", "8".into())).await;
+    soon(|| told().ends_with("gamerule maxEntityCramming 8\nexecute in minecraft:the_nether run gamerule maxEntityCramming 8\n")).await;
+    choose(&at_a, "pages", "overview");
+    console(&mut at_a).await;
+    type_in(&at_a, "gamerule keepInventory false");
+    choose(&at_a, "pages", "rules");
+    at_a.until(|own| is(own, "PaperToggle", "keepInventory", false.into())).await;
     assert!(at_a.toasts.is_empty(), "{:?}", at_a.toasts);
 }
 
