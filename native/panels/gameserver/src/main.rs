@@ -196,7 +196,7 @@ impl GameServer {
                     window.into_iter().for_each(|window| window.browsing.doing = None);
                     self.let_go(view, Some(offer), true);
                 }
-                (Then::Added { offer, .. }, _) => self.let_go(view, Some(offer), true),
+                (Then::Added(offer), _) => self.let_go(view, Some(offer), true),
                 (Then::Files(after), _) => self.let_go(view, after.offer(), true),
                 _ => {}
             }
@@ -234,7 +234,7 @@ impl GameServer {
     fn act(&mut self, view: u64, act: Act, value: Value) {
         let Some(window) = self.windows.get_mut(&view) else { return };
         // Whatever is chosen in a menu closes it
-        (window.menu, window.uploads) = (None, false);
+        window.menu = None;
         let text = || value.as_str().unwrap_or_default().to_string();
         match act {
             Act::Show(server) => {
@@ -304,7 +304,6 @@ impl GameServer {
                     self.change(view, &server, "errors.rule", to, then);
                 }
             }
-            Act::UploadMenu => window.uploads = true,
             Act::UploadWorld(server) => {
                 if let Ok(offered) = serde_json::from_value(value) {
                     window.upload_world(self.all.computers(), server, offered);
@@ -316,12 +315,11 @@ impl GameServer {
                 self.change(view, &server, "errors.world.create", to, Then::CloseDialog);
             }
             Act::AddWorld => {
-                let Some((server, name, to)) = window.add_world(self.all.computers(), view) else { return };
+                let Some((server, to)) = window.add_world(self.all.computers(), view) else { return };
                 let Some(Dialog::AddWorld { offered, .. }) = window.dialog.take() else { return };
-                self.change(view, &server, "errors.world.add", to, Then::Added { offer: offered.offer, server: server.clone(), name });
+                self.change(view, &server, "errors.world.add", to, Then::Added(offered.offer));
             }
             Act::DownloadWorld(server, name) => {
-                window.dialog = None;
                 let then = Then::Save(worlds::file_of(&server, &name));
                 self.change(view, &server, "errors.world.pack", To::World(Deed::Pack(name)), then);
             }
@@ -629,12 +627,7 @@ impl GameServer {
     fn done(&mut self, view: u64, then: Then, said: &Value) {
         let called_off = *said == CALLED_OFF;
         match (then, self.windows.get_mut(&view)) {
-            (Then::Added { offer, server, name }, window) => {
-                if let Some(window) = window.filter(|_| !called_off) {
-                    window.added = Some((server, name));
-                }
-                self.let_go(view, Some(offer), called_off);
-            }
+            (Then::Added(offer), _) => self.let_go(view, Some(offer), called_off),
             (Then::Files(after), _) => self.filed(view, after, said),
             (Then::Save(_) | Then::Say(_), _) if called_off => {}
             (Then::Save(file), _) => self.panel.say(view, &ViewMessage::Save { file }),

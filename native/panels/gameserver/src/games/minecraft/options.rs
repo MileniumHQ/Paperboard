@@ -84,13 +84,14 @@ const TYPES: &[&str] = &["default", "flat", "largeBiomes", "amplified"];
 /// How the terrain is made has other names since then.
 const PRESETS_SINCE: [u32; 3] = [1, 19, 0];
 
-const NEW_WORLD: [(&str, Kind, [u32; 3], [u32; 3]); 6] = [
+const NEW_WORLD: [(&str, Kind, [u32; 3], [u32; 3]); 7] = [
     ("level-name", Kind::Text { usual: "world", optional: false }, ALWAYS, STILL),
     ("level-seed", TEXT, ALWAYS, STILL),
     ("level-type", Kind::Pick { of: PRESETS, usual: "normal" }, PRESETS_SINCE, STILL),
     ("level-type", Kind::Pick { of: TYPES, usual: "default" }, ALWAYS, PRESETS_SINCE),
     ("generate-structures", switch(true), ALWAYS, STILL),
     ("hardcore", switch(false), ALWAYS, STILL),
+    ("max-world-size", Kind::Number { least: 1, most: 29_999_984, usual: 29_999_984 }, ALWAYS, STILL),
 ];
 
 const LINKED: [(&str, Kind, [u32; 3], [u32; 3]); 5] = [

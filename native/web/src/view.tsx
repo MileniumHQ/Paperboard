@@ -637,6 +637,7 @@ const PARTS: Record<string, Part> = {
                 size={props.node.size}
                 shape={props.node.shape}
                 fallbackIcon={some(props.node.fallbackIcon)}
+                accent={some(props.node.accent)}
                 editLabel={some(props.node.editLabel)}
                 onEdit={props.node.onEdit === null ? undefined : edit}
                 onContextMenu={(event) => asksMenu(view, props.node.onContextMenu, event)}
@@ -689,7 +690,8 @@ const PARTS: Record<string, Part> = {
             if (picks) pick(view, picks, onClick);
             else view.act(onClick, of ? (view.chosen.get(of)?.() ?? []) : about());
         };
-        const button = (
+        // Made anew when it becomes a raised one, as an element can't be in both
+        const button = () => (
             <PaperButton
                 size={props.node.size}
                 variant={props.node.variant}
@@ -711,9 +713,9 @@ const PARTS: Record<string, Part> = {
         );
         const role = () => (props.node.variant === "text" || props.node.variant === "outline" ? undefined : props.node.variant);
         return (
-            <Show when={props.node.effect} fallback={button}>
+            <Show when={props.node.effect} fallback={button()}>
                 <PaperEffect variant={role()} disabled={props.node.disabled} fullWidth={props.node.fullWidth}>
-                    {button}
+                    {button()}
                 </PaperEffect>
             </Show>
         );

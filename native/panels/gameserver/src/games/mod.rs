@@ -227,6 +227,10 @@ pub trait Worlds: Sync {
     fn names(&self, folder: &Path) -> Result<Vec<String>>;
     /// What there is to know of one but how large it is. `None` when there's no such world.
     fn about(&self, folder: &Path, name: &str) -> Result<Option<World>>;
+    /// What one is made of, once a player was there. `worlds.<game>.<part>` says what that's called.
+    fn parts(&self) -> &'static [&'static str];
+    /// Which of the words under `worlds.<game>.deleteNote` say what goes away with one that has these.
+    fn leaving(&self, parts: &[String]) -> &'static str;
     /// What one can have in that folder. The first is always there.
     fn places(&self, name: &str) -> Vec<String>;
     /// Whether a new one can be called this, on every kind of computer.
@@ -351,8 +355,6 @@ pub trait Runs: Sync {
     /// Finishes a `put` that's in the server's settings by now, and undoes any other, also from a
     /// time that this program ended too soon. Returns why something old is still there.
     fn settle(&self, saved: &Saved, folder: &Path) -> Result<Option<String>>;
-    /// Whether a world of the second version may not open in the first.
-    fn is_older(&self, version: &str, than: &str) -> bool;
     /// Gives a new server a port that isn't one of these, and returns settings that fit this
     /// computer.
     fn first(&self, folder: &Path, taken: &HashSet<u16>) -> Result<Map<String, Value>>;

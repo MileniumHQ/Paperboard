@@ -14,9 +14,10 @@ use crate::{
 };
 
 const LEVEL: &str = "level.dat";
-/// Where the seed is since 26.1, and where Paper has it. Before that it was in the `level.dat`.
-const MAKING: [&str; 2] = ["data/minecraft/world_gen_settings.dat", "dimensions/minecraft/overworld/data/minecraft/world_gen_settings.dat"];
+const PARTS: [&str; 3] = ["overworld", "nether", "end"];
 const BESIDE: [&str; 2] = ["_nether", "_the_end"];
+/// Where they are when they're in the world's own folder: before 26.1, and since.
+const INSIDE: [[&str; 2]; 2] = [["DIM-1", "dimensions/minecraft/the_nether"], ["DIM1", "dimensions/minecraft/the_end"]];
 
 pub struct Minecraft;
 
@@ -49,19 +50,30 @@ impl Worlds for Minecraft {
         let world = folder.join(name);
         let Some(level) = nbt::load(&world.join(LEVEL))? else { return Ok(None) };
         let own = level.get("Data").context("it isn't a world of this game")?;
-        let elsewhere = MAKING.iter().find_map(|file| nbt::load(&world.join(file)).transpose()).transpose()?;
-        let seed = elsewhere.as_ref().and_then(|own| own.get("data")?.get("seed"));
-        let seed = seed.or_else(|| own.get("WorldGenSettings")?.get("seed")).or_else(|| own.get("RandomSeed"));
-        let is_on = |tag: Option<&Tag>| matches!(tag, Some(Tag::Byte(on)) if *on != 0);
+        let has = |own: usize| {
+            let inside = INSIDE[own].iter().any(|place| world.join(place).join("region").is_dir());
+            inside || folder.join(format!("{name}{}", BESIDE[own])).join(LEVEL).is_file()
+        };
         Ok(Some(World {
             name: name.into(),
             made: true,
+            parts: PARTS.iter().zip([None, Some(0), Some(1)]).filter(|(_, own)| own.is_none_or(has)).map(|(part, _)| part.to_string()).collect(),
             played: if let Some(Tag::Whole(at)) = own.get("LastPlayed") { u64::try_from(*at).ok().filter(|at| *at > 0) } else { None },
-            version: if let Some(Tag::Text(name)) = own.get("Version").and_then(|own| own.get("Name")) { name.clone() } else { String::new() },
-            seed: if let Some(Tag::Whole(seed)) = seed { seed.to_string() } else { String::new() },
-            hardcore: is_on(own.get("hardcore")) || is_on(own.get("difficulty_settings").and_then(|own| own.get("hardcore"))),
             ..Default::default()
         }))
+    }
+
+    fn parts(&self) -> &'static [&'static str] {
+        &PARTS
+    }
+
+    fn leaving(&self, parts: &[String]) -> &'static str {
+        match PARTS.map(|part| parts.iter().any(|own| own == part)) {
+            [_, true, true] => "all",
+            [_, true, _] => "overworldNether",
+            [_, _, true] => "overworldEnd",
+            _ => "overworld",
+        }
     }
 
     fn places(&self, name: &str) -> Vec<String> {
@@ -111,13 +123,11 @@ impl Worlds for Minecraft {
 #[cfg(test)]
 pub fn make(folder: &Path, name: &str) -> std::io::Result<()> {
     fs::create_dir_all(folder.join(name))?;
-    // Data { LastPlayed: 1000, Version { Name: "1.21.4" }, WorldGenSettings { seed: -5 } }
+    // Data { LastPlayed: 1000 }
     let text = |own: &str| [&(own.len() as u16).to_be_bytes()[..], own.as_bytes()].concat();
     let long = |own: &str, value: i64| [vec![4], text(own), value.to_be_bytes().to_vec()].concat();
     let group = |own: &str, inside: Vec<u8>| [vec![10], text(own), inside, vec![0]].concat();
-    let version = group("Version", [vec![8], text("Name"), text("1.21.4")].concat());
-    let data = [long("LastPlayed", 1000), version, group("WorldGenSettings", long("seed", -5))].concat();
-    fs::write(folder.join(name).join(LEVEL), group("", group("Data", data)))
+    fs::write(folder.join(name).join(LEVEL), group("", group("Data", long("LastPlayed", 1000))))
 }
 
 #[cfg(test)]
@@ -135,7 +145,10 @@ mod tests {
         names.sort();
         assert_eq!(names, ["My World", "lone_nether", "world"]);
         let own = Minecraft.about(folder.path(), "world").unwrap().unwrap();
-        assert_eq!((own.played, &*own.version, &*own.seed, own.hardcore), (Some(1000), "1.21.4", "-5", false));
+        assert_eq!((own.played, own.parts), (Some(1000), PARTS.map(String::from).into()));
+        fs::create_dir_all(folder.path().join("My World/dimensions/minecraft/the_nether/region")).unwrap();
+        let parts = Minecraft.about(folder.path(), "My World").unwrap().unwrap().parts;
+        assert_eq!((Minecraft.leaving(&parts), parts), ("overworldNether", vec!["overworld".into(), "nether".into()]));
         assert_eq!(Minecraft.about(folder.path(), "plugins").unwrap(), None);
         // One of another edition
         fs::write(folder.path().join("plugins").join(LEVEL), [10, 0, 0, 0, 1]).unwrap();

@@ -72,8 +72,6 @@ pub enum Act {
     Set(String, String),
     /// A rule of its world.
     SetRule(String, String),
-    /// Chooses whether it's a zip or a folder.
-    UploadMenu,
     /// What was picked is the value.
     UploadWorld(String),
     /// What the dialog that's open is about.
@@ -345,12 +343,8 @@ pub enum Then {
     Player(String),
     /// An option isn't on its way anymore, by its ID and the number of what was chosen.
     Set(String, u32),
-    /// What was offered with this isn't needed anymore. The world is one of this server.
-    Added {
-        offer: String,
-        server: String,
-        name: String,
-    },
+    /// What was offered with this isn't needed anymore.
+    Added(String),
     /// This file is ready to be saved.
     Save(String),
     /// Says that it worked.
@@ -443,10 +437,6 @@ pub struct Window {
     /// Of the new server, or for the one that's shown.
     pub draft: Draft,
     pub menu: Option<Menu>,
-    /// The menu of what a world can be uploaded as is open.
-    pub uploads: bool,
-    /// A world of this server, by its name, that's shown once it's there.
-    pub added: Option<(String, String)>,
     pub dialog: Option<Dialog>,
     /// The dialog waits for what it wants, and closes once that's done.
     pub waits: bool,
@@ -557,11 +547,6 @@ impl Window {
         // One that's gone, or isn't what a dialog asked about anymore, isn't shown
         if matches!(self.page, Page::Server(_)) && self.shown(computers).is_none() {
             self.page = Page::All;
-        }
-        if self.tab != Tab::Worlds || self.dialog.is_some() {
-            self.added = None;
-        } else if let Some((server, name)) = self.added.take_if(|(server, name)| Self::world_of(computers, server, name).is_some()) {
-            self.dialog = Some(Dialog::World { server, name });
         }
         // The server's software can be another one now
         let has_tab = self.shown(computers).is_none_or(|(_, server)| match &self.tab {
@@ -945,6 +930,7 @@ impl Window {
             size: AvatarSize::Xlarge,
             shape: AvatarShape::Square,
             fallback_icon: "image".into(),
+            accent: None,
             picks: Some(FileKind::File),
             edit_label: self.say("listing.changeIcon"),
             on_edit: if listed { Action::new(Act::PickIcon(id.into())) } else { Action::default() },
@@ -1081,16 +1067,21 @@ impl Window {
         let under = match &self.dialog {
             Some(Dialog::NewGame) => return vec![self.games_dialog(art)],
             Some(Dialog::NewServer) => return [self.games_dialog(art)].into_iter().chain(self.new_server_dialog(computers)).collect(),
-            Some(own) => Self::under(own).and_then(|shown| self.addon_dialog(computers, &shown)),
+            Some(own) => match Self::under(own) {
+                Some(Dialog::Addon(shown)) => self.addon_dialog(computers, &shown),
+                Some(Dialog::World { server, name }) => self.world_dialog(computers, &server, &name),
+                _ => None,
+            },
             None => None,
         };
         under.into_iter().chain(self.dialog(computers, catalog)).collect()
     }
 
-    /// The page of an add-on that a dialog was opened from.
-    fn under(dialog: &Dialog) -> Option<Shown> {
+    /// The dialog that this one was opened from, and is over.
+    fn under(dialog: &Dialog) -> Option<Dialog> {
         match dialog {
-            Dialog::InstallAddon(Chosen { shown, over: true, .. }) | Dialog::RemoveAddon { shown, over: true } => Some(shown.clone()),
+            Dialog::InstallAddon(Chosen { shown, over: true, .. }) | Dialog::RemoveAddon { shown, over: true } => Some(Dialog::Addon(shown.clone())),
+            Dialog::DeleteWorld { server, name } => Some(Dialog::World { server: server.clone(), name: name.clone() }),
             _ => None,
         }
     }
@@ -1098,7 +1089,7 @@ impl Window {
     /// Closes the dialog that's open, and goes back to the one that it's from.
     pub fn close_dialog(&mut self) -> Option<Dialog> {
         let own = self.dialog.take();
-        self.dialog = own.as_ref().and_then(Self::under).map(Dialog::Addon);
+        self.dialog = own.as_ref().and_then(Self::under);
         self.waits = false;
         own
     }
@@ -1119,12 +1110,9 @@ impl Window {
             Dialog::NewWorld(draft) => return self.new_world_dialog(computers, draft),
             Dialog::AddWorld { server, name, .. } => return self.upload_dialog(computers, server, name),
             Dialog::DeleteWorld { server, name } => {
-                let mut body = vec![text(self.say("worlds.deleteBody"))];
-                if Self::world_of(computers, server, name)?.active {
-                    body.push(text(self.say("worlds.deleteActive")));
-                }
+                let body = self.delete_world_words(find(computers, server)?.1, Self::world_of(computers, server, name)?)?;
                 let act = Act::Do(server.clone(), To::World(Deed::Delete(name.clone())));
-                (WORDS.get(&self.lang, "worlds.deleteTitle", &[("name", name)]), body, "common.delete", PaperButtonVariant::Danger, act)
+                (WORDS.get(&self.lang, "worlds.deleteTitle", &[("title", name)]), vec![text(body)], "common.delete", PaperButtonVariant::Danger, act)
             }
             Dialog::TakenFiles { names, .. } => {
                 let answer = |own| Action::new(Act::Files(FilesAct::Answer(own)));

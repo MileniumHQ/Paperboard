@@ -11,7 +11,7 @@ use crate::{
     choosing::fields,
     games::{
         Runs, Worlds,
-        options::{Kind, Page},
+        options::{Kind, Page, text},
     },
     window::{Act, Computer, Dialog, Window, find, icon, row},
     words::{Deed, Look, Seen, Server, Status, To, World},
@@ -39,6 +39,11 @@ fn free_name(all: &[World], wanted: &str) -> String {
     name
 }
 
+/// What a server's world is called unless someone chose another name.
+fn usual_name(server: &Server, worlds: &dyn Worlds) -> String {
+    fields(server).iter().find(|field| field.id == worlds.option()).map(|field| text(&field.kind.usual())).unwrap_or_default()
+}
+
 /// What a world that's uploaded is called, unless someone wants another name.
 fn name_of(worlds: &dyn Worlds, offered: &FilesOffered) -> Option<String> {
     let first = offered.files.first()?;
@@ -63,22 +68,25 @@ impl Window {
     }
 
     pub fn worlds_page(&self, id: &str, computer: &Computer, server: &Server) -> Node {
-        let away = computer.away.is_some();
+        let (away, offline) = (computer.away.is_some(), server.live.status == Status::Offline);
         let seen = computer.seen(&Look::Worlds { server: server.id.clone() });
         let disabled = away || seen.is_none() || server.backing.is_some();
-        let new = Dialog::NewWorld(Draft { server: id.into(), name: free_name(Self::all_worlds(computer, server), "world"), ..Default::default() });
+        let usual = Self::worlds_of(server).map(|(_, worlds)| usual_name(server, worlds)).unwrap_or_default();
+        let new = Dialog::NewWorld(Draft { server: id.into(), name: usual.clone(), ..Default::default() });
         let buttons = nodes![
             PaperButton {
                 key: "upload world".into(),
-                variant: PaperButtonVariant::Outline,
                 disabled,
-                on_click: Action::new(Act::UploadMenu),
+                picks: Some(FileKind::File),
+                on_click: Action::new(Act::UploadWorld(id.into())),
                 children: nodes![icon("upload"), self.say("worlds.upload")],
                 ..Default::default()
             },
             PaperButton {
                 key: "new world".into(),
-                disabled,
+                variant: PaperButtonVariant::Success,
+                effect: true,
+                disabled: disabled || !offline,
                 on_click: Action::new(Act::Ask(new)),
                 children: nodes![icon("add"), self.say("worlds.new")],
                 ..Default::default()
@@ -86,60 +94,78 @@ impl Window {
         ];
         let mut children = nodes![PaperPageHeader { icon: "public".into(), title: self.say("worlds.title"), children: buttons, ..Default::default() }];
         children.extend(self.away(computer));
+        if !offline {
+            let (title, words) = (self.say("worlds.runningTitle"), self.say("worlds.runningBody"));
+            children.extend(nodes![PaperQuote { variant: Some(PaperRole::Warning), icon: "warning".into(), title, children: nodes![words] }]);
+        }
         children.extend(self.backing(id, server, away));
         match seen {
             Some(Seen::Worlds { all, trouble }) => {
                 if let Some(why) = trouble {
                     let title = self.say("worlds.unreadable");
-                    children.extend(nodes![PaperError { title, error: why.clone(), ..Default::default() }]);
+                    children.extend(nodes![PaperError { title, error: why.clone(), fill: all.is_empty(), ..Default::default() }]);
                 }
-                let (deleted, here): (Vec<_>, Vec<_>) = all.iter().partition(|own| own.deleted.is_some());
-                let cards = here.into_iter().map(|own| self.world_card(id, own)).collect();
-                children.extend(nodes![PaperGrid { key: "worlds".into(), min: Some(PaperSize::CardMin), even: true, children: cards, ..Default::default() }]);
+                let (deleted, mut here): (Vec<_>, Vec<_>) = all.iter().partition(|own| own.deleted.is_some());
+                // Nobody asked for the one that the server makes by itself
+                here.retain(|own| own.made || own.name != usual);
+                if !here.is_empty() {
+                    let cards = here.into_iter().map(|own| self.world_card(id, server, own)).collect();
+                    children.extend(nodes![PaperGrid {
+                        key: "worlds".into(),
+                        min: Some(PaperSize::CardMin),
+                        even: true,
+                        children: cards,
+                        ..Default::default()
+                    }]);
+                } else if trouble.is_none() {
+                    children.extend(nodes![PaperCard {
+                        key: "no worlds".into(),
+                        children: vec![Self::offers(Vec::new(), &self.say("worlds.empty"))],
+                        ..Default::default()
+                    }]);
+                }
                 if !deleted.is_empty() {
                     children.extend(self.deleted_worlds(id, server, away, &deleted));
                 }
             }
             _ if away => {}
-            _ => children.extend(nodes![PaperLoader { centered: true, ..Default::default() }]),
-        }
-        if self.uploads {
-            let item = |symbol: &str, words: &str, picks| PaperContextMenuItem {
-                icon: symbol.into(),
-                picks: Some(picks),
-                on_click: Action::new(Act::UploadWorld(id.into())),
-                children: self.say(words),
-                ..Default::default()
-            };
-            let items = nodes![item("folder_zip", "worlds.uploadZip", FileKind::File), item("drive_folder_upload", "worlds.uploadFolder", FileKind::Folder)];
-            children.extend(nodes![PaperContextMenu {
-                key: "upload menu".into(),
-                target: "upload world".into(),
-                on_close: Action::new(Act::CloseMenu),
-                children: items,
-                ..Default::default()
-            }]);
+            _ => children.push(Self::searching()),
         }
         PaperPage { key: "worlds".into(), children, ..Default::default() }.into()
     }
 
-    fn played(&self, world: &World) -> String {
-        match world.played {
-            _ if world.trouble.is_some() => self.say("worlds.damaged"),
-            _ if !world.made => self.say("worlds.unmade"),
-            Some(at) => WORDS.get(&self.lang, "worlds.played", &[("when", &when(at))]),
-            None => String::new(),
+    /// The parts of it that are there, such as "Overworld · Nether".
+    fn parts(&self, server: &Server, world: &World) -> String {
+        if world.trouble.is_some() {
+            return self.say("worlds.damaged");
+        }
+        if !world.made {
+            return self.say("worlds.unmade");
+        }
+        world.parts.iter().map(|part| self.part(server, part)).collect::<Vec<_>>().join(" · ")
+    }
+
+    fn part(&self, server: &Server, part: &str) -> String {
+        self.say(&format!("worlds.{}.{part}", server.game))
+    }
+
+    fn tile(world: &World) -> PaperAvatar {
+        PaperAvatar {
+            size: AvatarSize::Large,
+            shape: AvatarShape::Square,
+            fallback_icon: "public".into(),
+            accent: world.active.then_some(PaperRole::Success),
+            ..Default::default()
         }
     }
 
-    fn world_card(&self, id: &str, world: &World) -> Node {
+    fn world_card(&self, id: &str, server: &Server, world: &World) -> Node {
         let active = PaperBadge { variant: PaperBadgeVariant::Success, children: self.say("worlds.active"), ..Default::default() };
-        let avatar = PaperAvatar { size: AvatarSize::Large, shape: AvatarShape::Square, fallback_icon: "public".into(), ..Default::default() };
         PaperMediaCard {
             key: format!("world {}", world.name),
-            icon: nodes![avatar],
+            icon: nodes![Self::tile(world)],
             title: world.name.clone(),
-            subtitle: self.played(world),
+            subtitle: self.parts(server, world),
             badge: if world.active { nodes![active] } else { Vec::new() },
             on_click: Action::new(Act::Ask(Dialog::World { server: id.into(), name: world.name.clone() })),
             ..Default::default()
@@ -209,92 +235,65 @@ impl Window {
         Self::all_worlds(computer, server).iter().find(|own| own.name == name && own.deleted.is_none())
     }
 
-    /// Choosing another one has players leave.
-    fn leaving(&self, server: &Server) -> Option<Node> {
-        let count = server.live.players.len();
-        let title = WORDS.get(&self.lang, "dialogs.playersOnline", &[("count", &count)]);
-        (count > 0).then(|| PaperQuote { variant: Some(PaperRole::Warning), icon: "group".into(), title, ..Default::default() }.into())
-    }
-
-    /// What there is to know of a world, and what can be done with it.
+    /// What there is of a world, and what can be done with it.
     pub fn world_dialog(&self, computers: &[Computer], id: &str, name: &str) -> Option<Node> {
         let (computer, server) = find(computers, id)?;
         let world = Self::world_of(computers, id, name)?;
-        let runs = Self::worlds_of(server)?.0;
-        let (away, offline) = (computer.away.is_some(), server.live.status == Status::Offline);
-        let busy = away || server.backing.is_some();
+        let worlds = Self::worlds_of(server)?.1;
+        let busy = computer.away.is_some() || server.backing.is_some();
+        let stopped = server.live.status == Status::Offline;
         let say = |words: &str| self.say(words);
-        let mut children = Vec::new();
-        if let Some(why) = &world.trouble {
-            let title = say("worlds.damaged");
-            children.extend(nodes![PaperError { title, error: why.clone(), ..Default::default() }]);
-        }
-        if !world.version.is_empty() && runs.is_older(&server.facts.version, &world.version) {
-            let words = WORDS.get(&self.lang, "worlds.newer", &[("world", &world.version), ("server", &server.facts.version)]);
-            let title = say("worlds.newerTitle");
-            children.extend(nodes![PaperQuote { variant: Some(PaperRole::Warning), icon: "warning".into(), title, children: nodes![words] }]);
-        }
-        let fact = |words: &str, value: String| {
-            let text = PaperText { color: Some(PaperColor::TextSubtle), children: value, ..Default::default() };
-            PaperSettingItem { key: words.into(), title: self.say(words), children: nodes![text], ..Default::default() }
+        let text = |words: String| PaperText { size: Some(3), children: words, ..Default::default() };
+        let how: Node = match world.active {
+            true => PaperBadge { variant: PaperBadgeVariant::Success, children: say("worlds.activeWorld"), ..Default::default() }.into(),
+            false => PaperText { color: Some(PaperColor::TextSubtle), ..text(say("worlds.inactive")) }.into(),
         };
-        let mut facts = Vec::new();
+        let beside = PaperFlex { gap: PaperSpacing::Onefourth, children: nodes![how, text(self.parts(server, world))], ..Default::default() };
+        let mut children = nodes![row(PaperSpacing::Full, nodes![Self::tile(world), beside])];
+        if let Some(why) = &world.trouble {
+            children.extend(nodes![PaperError { title: say("worlds.damaged"), error: why.clone(), ..Default::default() }]);
+        } else {
+            let is = |part: &str| say(if world.parts.iter().any(|own| own == part) { "worlds.made" } else { "worlds.unmade" });
+            children.extend(nodes![PaperTable { rows: worlds.parts().iter().map(|part| [self.part(server, part), is(part)]).collect() }]);
+        }
+        let mut footer = nodes![PaperButton { on_click: Action::new(Act::CloseDialog), children: nodes![say("common.close")], ..Default::default() }];
         if world.made {
-            facts.extend(world.played.map(|at| fact("worlds.lastPlayed", when(at))));
-            facts.push(fact("worlds.size", size(&self.lang, world.size)));
-        }
-        if !world.version.is_empty() {
-            facts.push(fact("worlds.version", world.version.clone()));
-        }
-        if !world.seed.is_empty() {
-            let mut seed = fact("worlds.seed", world.seed.clone());
-            seed.children.extend(nodes![PaperCopyButton { text: world.seed.clone(), title: say("worlds.copySeed") }]);
-            seed.children = nodes![row(PaperSpacing::Onefourth, seed.children)];
-            facts.push(seed);
-        }
-        if world.hardcore {
-            facts.push(fact("worlds.hardcore", say("common.on")));
-        }
-        if !facts.is_empty() {
-            children.extend(nodes![PaperSettingList { key: "facts".into(), children: facts.into_iter().map(Node::from).collect() }]);
-        }
-        if !world.made {
-            children.extend(nodes![PaperText { preset: PaperTextPreset::Body, children: say("worlds.unmade"), ..Default::default() }]);
-        }
-        if !world.active && !offline {
-            children.extend(self.leaving(server));
-        }
-        let mut footer = Vec::new();
-        if world.made {
-            let button = |key: &str, symbol: &str, words: &str, act| PaperButton {
-                key: key.into(),
-                variant: PaperButtonVariant::Outline,
-                disabled: busy,
-                on_click: Action::new(act),
-                children: nodes![icon(symbol), say(words)],
-                ..Default::default()
-            };
-            let (server, name) = (id.to_string(), name.to_string());
-            footer.extend(nodes![
-                PaperButton {
-                    // Why not is said on hover
-                    title: if offline { String::new() } else { say("worlds.stopFirst") },
-                    disabled: busy || !offline,
-                    ..button("delete world", "delete", "common.delete", Act::Ask(Dialog::DeleteWorld { server: server.clone(), name: name.clone() }))
-                },
-                button("download world", "download", "common.download", Act::DownloadWorld(server, name))
-            ]);
-        }
-        if !world.active {
+            let packing = server.backing.as_ref().is_some_and(|own| own.world == name);
             footer.extend(nodes![PaperButton {
-                key: "sure".into(),
+                key: "download world".into(),
                 disabled: busy,
-                on_click: Action::new(Act::Do(id.into(), To::World(Deed::Choose { name: name.into(), new: None }))),
-                children: nodes![say(if offline { "worlds.switch" } else { "worlds.switchNow" })],
+                on_click: Action::new(Act::DownloadWorld(id.into(), name.into())),
+                children: nodes![icon("download"), say(if packing { "worlds.downloading" } else { "common.download" })],
                 ..Default::default()
             }]);
         }
-        Some(Self::modal(world.name.clone(), ModalSize::Medium, vec![PaperFlex { gap: PaperSpacing::Half, children, ..Default::default() }.into()], footer))
+        footer.extend(nodes![PaperButton {
+            key: "delete world".into(),
+            variant: PaperButtonVariant::Danger,
+            disabled: busy || !stopped || !world.made,
+            on_click: Action::new(Act::Ask(Dialog::DeleteWorld { server: id.into(), name: name.into() })),
+            children: nodes![icon("delete"), say("common.delete")],
+            ..Default::default()
+        }]);
+        if !world.active {
+            footer.extend(nodes![PaperButton {
+                key: "switch world".into(),
+                variant: PaperButtonVariant::Success,
+                disabled: busy || !stopped,
+                on_click: Action::new(Act::Do(id.into(), To::World(Deed::Choose { name: name.into(), new: None }))),
+                children: nodes![say("worlds.switch")],
+                ..Default::default()
+            }]);
+        }
+        let children = nodes![PaperFlex { gap: PaperSpacing::Full, children, ..Default::default() }];
+        Some(Self::modal(world.name.clone(), ModalSize::Medium, children, footer))
+    }
+
+    /// What deleting a world takes along.
+    pub fn delete_world_words(&self, server: &Server, world: &World) -> Option<String> {
+        let words = format!("worlds.{}.deleteNote.{}", server.game, Self::worlds_of(server)?.1.leaving(&world.parts));
+        let words = WORDS.get(&self.lang, &words, &[("name", &world.name)]);
+        Some(if world.active { format!("{words} {}", self.say("worlds.deleteActive")) } else { words })
     }
 
     /// Why a new one can't be called this.
@@ -325,20 +324,19 @@ impl Window {
         let (computer, server) = find(computers, &draft.server)?;
         let worlds = Self::worlds_of(server)?.1;
         let wrong = self.wrong_name(computers, &draft.server, &draft.name);
-        let offline = server.live.status == Status::Offline;
         let mut children = nodes![self.name_field(&draft.name, wrong.as_ref(), Act::MakeWorld)];
         let rows = fields(server).into_iter().filter(|field| field.page == Page::NewWorld && field.id != worlds.option()).map(|field| {
             let value = draft.how.get(field.id).cloned().unwrap_or_else(|| field.kind.usual());
             self.setting(computer, self.row_of(server, &field, value, Act::NewWorldIs(field.id.into())))
         });
         children.extend(nodes![PaperSettingList { key: "how".into(), children: rows.collect() }]);
-        children.extend(self.leaving(server));
         let sure = PaperButton {
             key: "sure".into(),
-            disabled: wrong.is_some() || computer.away.is_some(),
+            variant: PaperButtonVariant::Success,
+            disabled: wrong.is_some() || computer.away.is_some() || server.live.status != Status::Offline,
             busy: self.waits,
             on_click: Action::new(Act::MakeWorld),
-            children: nodes![self.say(if offline { "worlds.create" } else { "worlds.createNow" })],
+            children: nodes![self.say("worlds.create")],
             ..Default::default()
         };
         let children = nodes![PaperFlex { gap: PaperSpacing::Full, children, ..Default::default() }];
@@ -359,12 +357,15 @@ impl Window {
         let wrong = self.wrong_name(computers, server, name);
         let sure = PaperButton {
             key: "sure".into(),
+            variant: PaperButtonVariant::Success,
             disabled: wrong.is_some() || computer.away.is_some(),
             on_click: Action::new(Act::AddWorld),
             children: nodes![self.say("worlds.add")],
             ..Default::default()
         };
-        let children = nodes![self.name_field(name, wrong.as_ref(), Act::AddWorld)];
+        let note = PaperText { size: Some(3), children: self.say("worlds.uploadNote"), ..Default::default() };
+        let children = nodes![note, self.name_field(name, wrong.as_ref(), Act::AddWorld)];
+        let children = nodes![PaperFlex { gap: PaperSpacing::Half, children, ..Default::default() }];
         Some(Self::modal(self.say("worlds.addTitle"), ModalSize::Small, children, nodes![self.cancel(), sure]))
     }
 
@@ -384,13 +385,13 @@ impl Window {
         Some((draft.server.clone(), To::World(Deed::Choose { name: draft.name.trim().into(), new: Some(new) })))
     }
 
-    pub fn add_world(&self, computers: &[Computer], view: u64) -> Option<(String, String, To)> {
+    pub fn add_world(&self, computers: &[Computer], view: u64) -> Option<(String, To)> {
         let Some(Dialog::AddWorld { server, name, offered }) = &self.dialog else { return None };
         if self.wrong_name(computers, server, name).is_some() {
             return None;
         }
         let (name, computer) = (name.trim().to_string(), computers.first()?.info.id.clone());
-        Some((server.clone(), name.clone(), To::World(Deed::Add { name, computer, view, what: offered.clone() })))
+        Some((server.clone(), To::World(Deed::Add { name, computer, view, what: offered.clone() })))
     }
 }
 

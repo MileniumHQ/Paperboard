@@ -11,7 +11,6 @@
         "open": "Open",
         "delete": "Delete",
         "download": "Download",
-        "on": "On",
         "close": "Close"
     },
     "servers": {
@@ -308,7 +307,7 @@
             "create": "Couldn't create the world",
             "delete": "Couldn't delete the world",
             "putBack": "Couldn't put the world back",
-            "add": "Couldn't upload the world",
+            "add": "Couldn't add the world",
             "pack": "Couldn't download the world"
         },
         "noIcon": "Couldn't remove the server icon",
@@ -682,36 +681,21 @@
     "worlds": {
         "title": "Worlds",
         "new": "New World",
-        "upload": "Upload",
-        "uploadZip": "Zip File",
-        "uploadFolder": "World Folder",
+        "upload": "Upload World",
         "active": "Active",
-        // {when} is a time, such as "yesterday at 9:41 AM"
-        "played": "Last played {when}",
-        "unmade": "Created when the server starts",
-        "size": "Size",
-        "version": "Version",
-        "seed": "Seed",
-        "copySeed": "Copy seed",
-        "lastPlayed": "Last played",
-        "hardcore": "Hardcore",
+        "unmade": "Not generated yet",
         "unreadable": "Couldn't load the worlds",
         "damaged": "Damaged",
         "damagedZip": "This zip file is damaged or isn't a zip file.",
-        "newerTitle": "Newer than the server",
-        "newer": "It was last played in Minecraft {world}, and the server runs {server}. It may not open.",
-        "switch": "Switch to This World",
-        "switchNow": "Switch and Restart",
+        "switch": "Switch to this world",
         "create": "Create",
-        "createNow": "Create and Restart",
         "name": "World name",
         "badName": "Use up to 64 letters without accents, numbers, spaces and _ - . ( ) '",
-        "taken": "There's already a world with this name",
-        "addTitle": "Upload world",
-        "add": "Upload",
-        "deleteTitle": "Delete “{name}”?",
-        "deleteBody": "You can put it back later from Recently Deleted.",
-        "deleteActive": "The server will create a new one when it starts.",
+        "taken": "There's already a world that's named this.",
+        "addTitle": "Add uploaded world",
+        "add": "Add world",
+        "deleteTitle": "Delete world \"{title}\"",
+        "deleteActive": "This is the active world. The server will generate a fresh one on the next start.",
         "deleted": "Recently Deleted",
         "deletedAt": "Deleted {when}",
         "putBack": "Put Back",
@@ -728,6 +712,25 @@
             "packing": "Preparing “{name}” for download",
             "uploading": "Uploading “{name}”",
             "unpacking": "Unpacking “{name}”"
+        },
+        "uploadNote": "The world is added beside the others. Switch to it when the server is stopped.",
+        "inactive": "Inactive. Switching takes effect after a restart.",
+        "activeWorld": "Active world",
+        "runningTitle": "Server running",
+        "runningBody": "Stop the server to switch, create, or delete worlds.",
+        "empty": "No worlds yet. Create one, or start the server to generate one.",
+        "downloading": "Downloading...",
+        "made": "Generated",
+        "minecraft": {
+            "overworld": "Overworld",
+            "nether": "Nether",
+            "end": "End",
+            "deleteNote": {
+                "overworld": "This moves the overworld directories of \"{name}\" to trash, including all builds and items in them.",
+                "overworldNether": "This moves the overworld, nether directories of \"{name}\" to trash, including all builds and items in them.",
+                "overworldEnd": "This moves the overworld and end directories of \"{name}\" to trash, including all builds and items in them.",
+                "all": "This moves the overworld, nether and end directories of \"{name}\" to trash, including all builds and items in them."
+            }
         }
     },
     "files": {
@@ -786,7 +789,7 @@
         "minecraft": {
             "level-seed": {
                 "name": "Seed",
-                "about": "Leave it empty for a random one."
+                "about": "Seed used for world generation. Empty = random."
             },
             "level-type": {
                 "name": "World Type",
@@ -795,15 +798,16 @@
                 "flat": "Superflat",
                 "large_biomes": "Large Biomes",
                 "largeBiomes": "Large Biomes",
-                "amplified": "Amplified"
+                "amplified": "Amplified",
+                "about": "Terrain generator for the new world."
             },
             "generate-structures": {
                 "name": "Generate Structures",
-                "about": "Villages, temples, strongholds and other structures."
+                "about": "Villages, temples, strongholds and other generated structures."
             },
             "hardcore": {
                 "name": "Hardcore",
-                "about": "Always hard, and players who die can only watch."
+                "about": "Hard difficulty, spectator on death. Overrides difficulty."
             },
             "server-port": {
                 "name": "Port"
@@ -922,6 +926,10 @@
                 "name": "Pack ID",
                 "about": "A UUID clients use to tell this pack from others. Leave empty to let the game choose.",
                 "placeholder": "UUID"
+            },
+            "max-world-size": {
+                "name": "World Size",
+                "about": "World radius limit in blocks."
             }
         },
         "when": "When changes apply",

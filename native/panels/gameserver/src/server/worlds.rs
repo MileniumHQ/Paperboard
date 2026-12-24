@@ -63,7 +63,7 @@ impl Server {
         let stopped = || if self.is_offline() { free() } else { Err(Error::msg(self.word("worlds.stopFirst", &[]))) };
         match deed {
             Deed::Choose { name, new } => {
-                free()?;
+                stopped()?;
                 match &new {
                     Some(_) => self.check_name(worlds, &name)?,
                     None if worlds.about(&self.folder, &name)?.is_none() => bail!(self.word("worlds.gone", &[])),
@@ -113,7 +113,7 @@ impl Server {
         Ok(true)
     }
 
-    /// It runs this one from now on. If it's running, it starts again for that.
+    /// It runs this one from now on.
     fn choose_world(&mut self, worlds: &dyn Worlds, name: String, new: Option<Map<String, Value>>) -> Result<()> {
         let runs = self.runs().context("no such game")?;
         let mut all = Map::from_iter([(worlds.option().into(), name.clone().into())]);
@@ -122,11 +122,7 @@ impl Server {
             // Whatever isn't said is as usual, and not as the last new world was
             all.extend(fields.map(|field| (field.id.into(), new.get(field.id).and_then(|own| field.kind.fit(own)).unwrap_or_else(|| field.kind.usual()))));
         }
-        if self.is_offline() {
-            runs.set(&mut self.saved, &self.folder, &all)?;
-        } else {
-            all.into_iter().for_each(|(id, value)| self.hold(HELD, &id, value));
-        }
+        runs.set(&mut self.saved, &self.folder, &all)?;
         // What was set about the world before isn't for this one
         let settings = &mut self.saved.settings;
         let mut others = settings.remove(RULES_OF).and_then(|own| if let Value::Object(own) = own { Some(own) } else { None }).unwrap_or_default();
@@ -143,9 +139,6 @@ impl Server {
         self.known.stale = true;
         self.book.stale();
         self.options.stale();
-        if matches!(self.live.status, Status::Starting | Status::Online) {
-            self.stop(true);
-        }
         Ok(())
     }
 

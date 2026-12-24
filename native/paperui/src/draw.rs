@@ -734,7 +734,11 @@ impl Pen<'_, '_> {
         let own = self.asks_menu(own, &avatar.on_context_menu);
         let own = match self.view.picture_of(&avatar.src, self.cx) {
             Some(picture) => own.child(picture.cover(Corners::all(px(round)))),
-            None => own.bg(theme.surface_element).text_color(theme.text_faint).child(icon(avatar.fallback_icon.clone(), glyph)),
+            None => {
+                let accent = avatar.accent.map(|accent| theme.role(accent));
+                let (front, back): (Hsla, Hsla) = accent.map_or((theme.text_faint.into(), theme.surface_element.into()), |own| (own.into(), tint(own, 0.16)));
+                own.bg(back).text_color(front).child(icon(avatar.fallback_icon.clone(), glyph))
+            }
         };
         if avatar.on_edit.is_none() {
             return own.into_any_element();

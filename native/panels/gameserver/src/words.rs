@@ -624,15 +624,12 @@ pub struct World {
     pub active: bool,
     /// Or else the server makes it at its next start.
     pub made: bool,
+    /// What there is of it by now, such as its Nether.
+    pub parts: Vec<String>,
     /// In bytes.
     pub size: u64,
     /// When it last ran, in milliseconds since 1970.
     pub played: Option<u64>,
-    /// Of the game that it ran in then.
-    pub version: String,
-    /// It has more digits than a number in a browser.
-    pub seed: String,
-    pub hardcore: bool,
     /// Why there's no more to know of it.
     pub trouble: Option<String>,
     pub deleted: Option<Deleted>,

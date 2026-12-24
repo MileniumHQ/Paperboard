@@ -11,7 +11,6 @@
         "open": "Ouvrir",
         "delete": "Supprimer",
         "download": "Télécharger",
-        "on": "Activé",
         "close": "Fermer"
     },
     "servers": {
@@ -304,7 +303,7 @@
             "create": "Impossible de créer le monde",
             "delete": "Impossible de supprimer le monde",
             "putBack": "Impossible de remettre le monde",
-            "add": "Impossible de téléverser le monde",
+            "add": "Impossible d’ajouter le monde",
             "pack": "Impossible de télécharger le monde"
         },
         "noIcon": "Impossible de retirer l’icône du serveur",
@@ -683,36 +682,21 @@
     "worlds": {
         "title": "Mondes",
         "new": "Nouveau monde",
-        "upload": "Téléverser",
-        "uploadZip": "Fichier zip",
-        "uploadFolder": "Dossier du monde",
+        "upload": "Téléverser un monde",
         "active": "Actif",
-        // {when} is a time, such as "yesterday at 9:41 AM"
-        "played": "Dernière partie : {when}",
-        "unmade": "Créé au démarrage du serveur",
-        "size": "Taille",
-        "version": "Version",
-        "seed": "Graine",
-        "copySeed": "Copier la graine",
-        "lastPlayed": "Dernière partie",
-        "hardcore": "Hardcore",
+        "unmade": "Pas encore généré",
         "unreadable": "Impossible de charger les mondes",
         "damaged": "Endommagé",
         "damagedZip": "Ce fichier zip est endommagé ou n’est pas un fichier zip.",
-        "newerTitle": "Plus récent que le serveur",
-        "newer": "La dernière partie était dans Minecraft {world}, et le serveur utilise {server}. Il pourrait ne pas s’ouvrir.",
         "switch": "Passer à ce monde",
-        "switchNow": "Changer et redémarrer",
         "create": "Créer",
-        "createNow": "Créer et redémarrer",
         "name": "Nom du monde",
         "badName": "Utilisez jusqu’à 64 lettres sans accents, chiffres, espaces et _ - . ( ) '",
-        "taken": "Un monde porte déjà ce nom",
-        "addTitle": "Téléverser un monde",
-        "add": "Téléverser",
-        "deleteTitle": "Supprimer « {name} »?",
-        "deleteBody": "Vous pourrez le remettre plus tard à partir de Supprimés récemment.",
-        "deleteActive": "Le serveur en créera un nouveau à son démarrage.",
+        "taken": "Un monde porte déjà ce nom.",
+        "addTitle": "Ajouter le monde téléversé",
+        "add": "Ajouter le monde",
+        "deleteTitle": "Supprimer le monde « {title} »",
+        "deleteActive": "C’est le monde actif. Le serveur en générera un nouveau au prochain démarrage.",
         "deleted": "Supprimés récemment",
         "deletedAt": "Supprimé : {when}",
         "putBack": "Remettre",
@@ -729,6 +713,25 @@
             "packing": "Préparation de « {name} » pour le téléchargement",
             "uploading": "Téléversement de « {name} »",
             "unpacking": "Décompression de « {name} »"
+        },
+        "uploadNote": "Le monde est ajouté à côté des autres. Passez à celui-ci quand le serveur est arrêté.",
+        "inactive": "Inactif. Le changement prend effet après un redémarrage.",
+        "activeWorld": "Monde actif",
+        "runningTitle": "Serveur en cours d’exécution",
+        "runningBody": "Arrêtez le serveur pour changer de monde, en créer ou en supprimer.",
+        "empty": "Aucun monde pour l’instant. Créez-en un, ou démarrez le serveur pour en générer un.",
+        "downloading": "Téléchargement...",
+        "made": "Généré",
+        "minecraft": {
+            "overworld": "Overworld",
+            "nether": "Nether",
+            "end": "End",
+            "deleteNote": {
+                "overworld": "Cela déplace dans la corbeille les dossiers de l’Overworld de « {name} », avec toutes les constructions et tous les objets qu’ils contiennent.",
+                "overworldNether": "Cela déplace dans la corbeille les dossiers de l’Overworld et du Nether de « {name} », avec toutes les constructions et tous les objets qu’ils contiennent.",
+                "overworldEnd": "Cela déplace dans la corbeille les dossiers de l’Overworld et de l’End de « {name} », avec toutes les constructions et tous les objets qu’ils contiennent.",
+                "all": "Cela déplace dans la corbeille les dossiers de l’Overworld, du Nether et de l’End de « {name} », avec toutes les constructions et tous les objets qu’ils contiennent."
+            }
         }
     },
     "files": {
@@ -785,7 +788,7 @@
         "minecraft": {
             "level-seed": {
                 "name": "Graine",
-                "about": "Laissez-la vide pour en avoir une au hasard."
+                "about": "Graine utilisée pour générer le monde. Vide = aléatoire."
             },
             "level-type": {
                 "name": "Type de monde",
@@ -794,15 +797,16 @@
                 "flat": "Superplat",
                 "large_biomes": "Grands biomes",
                 "largeBiomes": "Grands biomes",
-                "amplified": "Amplifié"
+                "amplified": "Amplifié",
+                "about": "Générateur de terrain du nouveau monde."
             },
             "generate-structures": {
                 "name": "Générer des structures",
-                "about": "Villages, temples, forteresses et autres structures."
+                "about": "Villages, temples, forteresses et autres structures générées."
             },
             "hardcore": {
                 "name": "Hardcore",
-                "about": "Toujours en difficile, et ceux qui meurent ne peuvent que regarder."
+                "about": "Difficulté difficile, mode spectateur à la mort. Remplace la difficulté."
             },
             "server-port": {
                 "name": "Port"
@@ -921,6 +925,10 @@
                 "name": "ID du pack",
                 "about": "Un UUID que les clients utilisent pour distinguer ce pack des autres. Laissez vide pour laisser le jeu choisir.",
                 "placeholder": "UUID"
+            },
+            "max-world-size": {
+                "name": "Taille du monde",
+                "about": "Limite du rayon du monde, en blocs."
             }
         },
         "when": "Quand les changements s’appliquent",

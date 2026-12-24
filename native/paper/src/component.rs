@@ -272,6 +272,8 @@ props! {
         shape: AvatarShape,
         /// Shown without a picture, and until it's there.
         fallback_icon: String,
+        /// Of that icon, and of what's behind it.
+        accent: Option<PaperRole>,
         /// As a button's.
         picks: Option<FileKind>,
         /// What a press on it does, for `on_edit`.

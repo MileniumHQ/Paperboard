@@ -844,23 +844,34 @@ async fn worlds_are_switched_made_and_carried_over_from_another_computer() {
         show(window, name);
         window.until(|own| !own.all("PaperModal").is_empty()).await;
     };
-    let runs = |times| b.server.join("args").exists() && fs::read_to_string(b.server.join("args")).unwrap().lines().count() == times;
+    let off = |window: &Window, words: &str| {
+        let is = |button: &&Value| button["children"].to_string().contains(&format!("\"{words}\""));
+        window.all("PaperButton").iter().find(is).is_some_and(|button| button["disabled"] == true)
+    };
 
     at_a.open();
     show_soon(&mut at_a, "Server b").await;
+    at_a.until(|own| own.all("PaperList").iter().any(|own| own["key"] == "pages")).await;
+    choose(&at_a, "pages", "worlds");
+    at_a.until(|own| active(own, "world") && card(own, "Old one").is_some() && card(own, "Old one_nether").is_none()).await;
+    assert_eq!(card(&at_a, "Old one").unwrap()["subtitle"], "Overworld · Nether");
+    open(&mut at_a, "Old one").await;
+    press(&at_a, "Switch to this world");
+    at_a.until(|own| active(own, "Old one") && !active(own, "world")).await;
+    soon(|| is("level-name=Old one")).await;
+
+    // While it runs, its worlds stay the way they are
+    choose(&at_a, "pages", "overview");
     press_soon(&mut at_a, "Start").await;
     press_soon(&mut at_a, "Accept & Start").await;
     at_a.until(|own| has(own, "0 / 20")).await;
     choose(&at_a, "pages", "worlds");
-    at_a.until(|own| active(own, "world") && card(own, "Old one").is_some() && card(own, "Old one_nether").is_none()).await;
+    at_a.until(|own| has(own, "Stop the server to switch, create, or delete worlds.") && off(own, "New World")).await;
+    open(&mut at_a, "world").await;
+    assert!(off(&at_a, "Switch to this world") && off(&at_a, "Delete"));
+    at_a.act("PaperModal", |_| true, "onClose", Value::Null);
 
-    // It starts again with the other one, once it wrote its settings
-    open(&mut at_a, "Old one").await;
-    press(&at_a, "Switch and Restart");
-    at_a.until(|own| active(own, "Old one") && !active(own, "world")).await;
-    soon(|| is("level-name=Old one") && runs(2)).await;
-
-    // All of one is packed while it runs
+    // But all of one can be packed
     open(&mut at_a, "Old one").await;
     press(&at_a, "Download");
     at_a.until(|own| !own.saves.is_empty()).await;
@@ -870,60 +881,53 @@ async fn worlds_are_switched_made_and_carried_over_from_another_computer() {
     assert_eq!(at_a.files[&packed].info.as_ref().unwrap().name, "Old one.zip");
     let zip = a.computer.dir.path().join("Mine.zip");
     fs::write(&zip, &at_a.files[&packed].bytes).unwrap();
+    at_a.act("PaperModal", |_| true, "onClose", Value::Null);
 
     // One is made as it's wanted, and not under a name that's taken
+    choose(&at_a, "pages", "overview");
+    press_soon(&mut at_a, "Stop").await;
+    at_a.until(|own| own.all("PaperButton").iter().any(|own| own["children"].to_string().contains("\"Start\""))).await;
+    choose(&at_a, "pages", "worlds");
     press_soon(&mut at_a, "New World").await;
-    at_a.until(|own| own.all("PaperInput").iter().any(|own| own["key"] == "name" && own["value"] == "world 2")).await;
+    at_a.until(|own| has(own, "There's already a world that's named this.")).await;
     at_a.act("PaperInput", |own| own["key"] == "name", "onInput", "WORLD".into());
-    at_a.until(|own| has(own, "already a world with this name")).await;
+    at_a.until(|own| own.all("PaperInput").iter().any(|own| own["key"] == "name" && own["value"] == "WORLD")).await;
+    assert!(has(&at_a, "There's already a world that's named this."));
     at_a.act("PaperInput", |own| own["key"] == "name", "onInput", "Flat land".into());
     at_a.act("PaperInput", |own| own["key"] == "level-seed", "onChange", "-12".into());
     at_a.act("PaperSelectMenu", |own| own["key"] == "level-type", "onValueChange", "flat".into());
     at_a.until(|own| own.all("PaperSelectMenu").iter().any(|own| own["value"] == "flat")).await;
-    press(&at_a, "Create and Restart");
+    press(&at_a, "Create");
     at_a.until(|own| active(own, "Flat land") && own.all("PaperModal").is_empty()).await;
-    soon(|| is("level-name=Flat land") && is("level-seed=-12") && is("level-type=flat") && is("hardcore=false") && runs(3)).await;
+    soon(|| is("level-name=Flat land") && is("level-seed=-12") && is("level-type=flat") && is("hardcore=false")).await;
 
-    // A zip and a folder from here land there, whole
-    let upload = async |window: &mut Window, files: &[(&str, &Path)], folders: &[&str], name: &str| {
-        press(window, "Upload");
-        window.until(|own| !own.all("PaperContextMenu").is_empty()).await;
-        let offered = window.offer(files, folders);
-        let menu = window.all("PaperContextMenu")[0]["children"][usize::from(!folders.is_empty())]["PaperContextMenuItem"].clone();
-        window.act("PaperContextMenuItem", |own| *own == menu, "onClick", serde_json::to_value(&offered).unwrap());
+    // A zip from here lands there, whole
+    let upload = async |window: &mut Window, files: &[(&str, &Path)], name: &str| {
+        window.until(|own| own.all("PaperButton").iter().any(|own| own["key"] == "upload world" && own["disabled"] != true)).await;
+        let offered = window.offer(files, &[]);
+        window.act("PaperButton", |own| own["key"] == "upload world", "onClick", serde_json::to_value(&offered).unwrap());
         window.until(|own| own.all("PaperInput").iter().any(|own| own["key"] == "name" && own["value"] == name)).await;
         sure(window);
     };
-    upload(&mut at_a, &[("Mine.zip", &zip)], &[], "Mine").await;
-    // What to do with it is next
-    at_a.until(|own| own.all("PaperModal").iter().any(|own| own["title"] == "Mine")).await;
+    upload(&mut at_a, &[("Mine.zip", &zip)], "Mine").await;
+    at_a.until(|own| card(own, "Mine").is_some()).await;
     assert_eq!(fs::read(b.server.join("Mine/region/r.0.0.mca")).unwrap(), b"built");
     assert_eq!(fs::read(b.server.join("Mine_nether/level.dat")).unwrap(), level(&[("keepInventory", "Old one_nether")]));
-    assert!(!at_a.has_offers());
-    at_a.act("PaperModal", |_| true, "onClose", Value::Null);
-    at_a.until(|own| own.all("PaperModal").is_empty()).await;
-    let folder = a.computer.dir.path().join("level.dat");
-    fs::write(&folder, level(&[])).unwrap();
-    upload(&mut at_a, &[("My saves/level.dat", &folder)], &["My saves"], "My saves").await;
-    at_a.until(|own| own.all("PaperModal").iter().any(|own| own["title"] == "My saves")).await;
-    at_a.act("PaperModal", |_| true, "onClose", Value::Null);
+    at_a.until(|own| !own.has_offers()).await;
     assert!(at_a.toasts.is_empty(), "{:?}", at_a.toasts);
-    let not_one = a.computer.dir.path().join("notes.txt");
-    fs::write(&not_one, "nothing").unwrap();
-    at_a.until(|own| own.all("PaperModal").is_empty()).await;
-    upload(&mut at_a, &[("Notes/notes.txt", &not_one)], &["Notes"], "Notes").await;
+    let not_one = a.computer.dir.path().join("notes.zip");
+    let mut notes = zip::ZipWriter::new(fs::File::create(&not_one).unwrap());
+    notes.start_file("notes.txt", zip::write::SimpleFileOptions::default()).unwrap();
+    notes.finish().unwrap();
+    upload(&mut at_a, &[("Notes.zip", &not_one)], "Notes").await;
     at_a.until(|own| own.toasts.iter().any(|toast| toast.contains("There's no Minecraft world in it"))).await;
     assert!(!b.server.join("Notes").exists());
     at_a.toasts.clear();
 
     // What's deleted can come back
-    choose(&at_a, "pages", "overview");
-    press_soon(&mut at_a, "Stop").await;
-    at_a.until(|own| own.all("PaperButton").iter().any(|own| own["children"].to_string().contains("\"Start\""))).await;
-    choose(&at_a, "pages", "worlds");
     open(&mut at_a, "Mine").await;
     press(&at_a, "Delete");
-    at_a.until(|own| has(own, "Delete “Mine”?")).await;
+    at_a.until(|own| has(own, r#"Delete world \"Mine\""#) && has(own, r#"nether directories of \"Mine\" to trash"#)).await;
     sure(&at_a);
     at_a.until(|own| card(own, "Mine").is_none() && has(own, "Recently Deleted")).await;
     assert!(!b.server.join("Mine").exists() && !b.server.join("Mine_nether").exists());

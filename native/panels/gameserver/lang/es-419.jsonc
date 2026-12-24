@@ -11,7 +11,6 @@
         "open": "Abrir",
         "delete": "Eliminar",
         "download": "Descargar",
-        "on": "Activado",
         "close": "Cerrar"
     },
     "servers": {
@@ -304,7 +303,7 @@
             "create": "No se pudo crear el mundo",
             "delete": "No se pudo eliminar el mundo",
             "putBack": "No se pudo restaurar el mundo",
-            "add": "No se pudo subir el mundo",
+            "add": "No se pudo agregar el mundo",
             "pack": "No se pudo descargar el mundo"
         },
         "noIcon": "No se pudo quitar el ícono del servidor",
@@ -682,37 +681,22 @@
     },
     "worlds": {
         "title": "Mundos",
-        "new": "Mundo nuevo",
-        "upload": "Subir",
-        "uploadZip": "Archivo zip",
-        "uploadFolder": "Carpeta del mundo",
+        "new": "Nuevo mundo",
+        "upload": "Subir mundo",
         "active": "Activo",
-        // {when} is a time, such as "yesterday at 9:41 AM"
-        "played": "Jugado por última vez: {when}",
-        "unmade": "Se crea al iniciar el servidor",
-        "size": "Tamaño",
-        "version": "Versión",
-        "seed": "Semilla",
-        "copySeed": "Copiar semilla",
-        "lastPlayed": "Jugado por última vez",
-        "hardcore": "Extremo",
+        "unmade": "Aún sin generar",
         "unreadable": "No se pudieron cargar los mundos",
         "damaged": "Dañado",
         "damagedZip": "Este archivo zip está dañado o no es un archivo zip.",
-        "newerTitle": "Más nuevo que el servidor",
-        "newer": "Se jugó por última vez en Minecraft {world} y el servidor usa {server}. Es posible que no se abra.",
         "switch": "Cambiar a este mundo",
-        "switchNow": "Cambiar y reiniciar",
         "create": "Crear",
-        "createNow": "Crear y reiniciar",
         "name": "Nombre del mundo",
         "badName": "Usa hasta 64 letras sin acentos, números, espacios y _ - . ( ) '",
-        "taken": "Ya hay un mundo con este nombre",
-        "addTitle": "Subir mundo",
-        "add": "Subir",
-        "deleteTitle": "¿Eliminar “{name}”?",
-        "deleteBody": "Puedes restaurarlo después desde Eliminados recientemente.",
-        "deleteActive": "El servidor creará uno nuevo al iniciar.",
+        "taken": "Ya hay un mundo con ese nombre.",
+        "addTitle": "Agregar mundo subido",
+        "add": "Agregar mundo",
+        "deleteTitle": "Eliminar el mundo “{title}”",
+        "deleteActive": "Este es el mundo activo. El servidor generará uno nuevo en el próximo inicio.",
         "deleted": "Eliminados recientemente",
         "deletedAt": "Eliminado: {when}",
         "putBack": "Restaurar",
@@ -729,6 +713,25 @@
             "packing": "Preparando “{name}” para la descarga",
             "uploading": "Subiendo “{name}”",
             "unpacking": "Descomprimiendo “{name}”"
+        },
+        "uploadNote": "El mundo se agrega junto a los demás. Cambia a él cuando el servidor esté detenido.",
+        "inactive": "Inactivo. El cambio surte efecto tras reiniciar.",
+        "activeWorld": "Mundo activo",
+        "runningTitle": "Servidor en ejecución",
+        "runningBody": "Detén el servidor para cambiar, crear o eliminar mundos.",
+        "empty": "Aún no hay mundos. Crea uno o inicia el servidor para generar uno.",
+        "downloading": "Descargando...",
+        "made": "Generado",
+        "minecraft": {
+            "overworld": "Overworld",
+            "nether": "Nether",
+            "end": "End",
+            "deleteNote": {
+                "overworld": "Esto mueve a la papelera los directorios del Overworld de “{name}”, con todas las construcciones y objetos que contienen.",
+                "overworldNether": "Esto mueve a la papelera los directorios del Overworld y del Nether de “{name}”, con todas las construcciones y objetos que contienen.",
+                "overworldEnd": "Esto mueve a la papelera los directorios del Overworld y del End de “{name}”, con todas las construcciones y objetos que contienen.",
+                "all": "Esto mueve a la papelera los directorios del Overworld, del Nether y del End de “{name}”, con todas las construcciones y objetos que contienen."
+            }
         }
     },
     "files": {
@@ -785,7 +788,7 @@
         "minecraft": {
             "level-seed": {
                 "name": "Semilla",
-                "about": "Déjala vacía para usar una al azar."
+                "about": "Semilla usada para generar el mundo. Vacío = aleatoria."
             },
             "level-type": {
                 "name": "Tipo de mundo",
@@ -794,15 +797,16 @@
                 "flat": "Superplano",
                 "large_biomes": "Biomas grandes",
                 "largeBiomes": "Biomas grandes",
-                "amplified": "Amplificado"
+                "amplified": "Amplificado",
+                "about": "Generador de terreno del mundo nuevo."
             },
             "generate-structures": {
                 "name": "Generar estructuras",
-                "about": "Aldeas, templos, fortalezas y otras estructuras."
+                "about": "Aldeas, templos, fortalezas y otras estructuras generadas."
             },
             "hardcore": {
                 "name": "Extremo",
-                "about": "Siempre en difícil, y quien muere solo puede mirar."
+                "about": "Dificultad difícil, modo espectador al morir. Anula la dificultad."
             },
             "server-port": {
                 "name": "Puerto"
@@ -921,6 +925,10 @@
                 "name": "ID del paquete",
                 "about": "Un UUID que los clientes usan para distinguir este paquete de otros. Déjalo vacío para que el juego elija.",
                 "placeholder": "UUID"
+            },
+            "max-world-size": {
+                "name": "Tamaño del mundo",
+                "about": "Límite del radio del mundo, en bloques."
             }
         },
         "when": "Cuándo se aplican los cambios",
