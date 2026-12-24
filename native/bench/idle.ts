@@ -1,6 +1,7 @@
 // Idle memory (PSS) and CPU: wait 60 s, sample, then count CPU over the next 60 s.
 //   idle.ts app       the desktop app on Home, then with a Terminal tab open
 //   idle.ts daemon    the standalone daemon with its panel services
+import { existsSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { homeListed, launch, load, openTerminal, ROOT, sample, shell, sleep, startDaemon, stop } from "./lib";
 
@@ -15,6 +16,8 @@ for (let i = 1; i <= rounds; i++) {
         await stop(d.child.pid, join(ROOT, "daemon-data"));
         continue;
     }
+    const tabs = join(ROOT, "data/files/dev.paperboard.terminal/tabs.json");
+    if (existsSync(tabs)) unlinkSync(tabs);
     const app = launch();
     const c = await shell();
     await homeListed(c);
