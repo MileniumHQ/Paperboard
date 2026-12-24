@@ -146,3 +146,21 @@ One request reads the checksum from the registry, then the installer reads the s
 - **Causes:** a slower install and a second way to fail; it proves nothing, because both come from one source and the signature is what counts.
 - **Rewrite:** fetch once, check the signature.
 - **Fix on `main`:** yes, delete it.
+
+### 17. The Terminal keeps history three times, and saves it only when a shell goes quiet
+`panels/dev.paperboard.terminal/src/service.ts:97-126`, `S/buffers.go`, and the page's own screen
+
+The supervisor holds 64 KiB, the service holds 200,000 characters and writes them as one JSON file, and the page holds its scrollback. The service's save waits for 500 ms without output and starts the wait again at each chunk, with no upper limit.
+
+- **Causes:** a tab that never stops printing, such as a server log, is never saved while it runs; if the service crashes, its history is what the file last had. A tab that prints every second or so rewrites a file of up to 200 KB each time.
+- **Rewrite:** one owner, the session's own supervisor, which appends to a capped file and serves it.
+- **Fix on `main`:** yes, one line: don't move a deadline that is already set.
+
+### 18. Moving between folders rewrites the tab list
+`panels/dev.paperboard.terminal/src/service.ts:210-225`
+
+Every `cd` in any tab saves `tabs.json` in full through the daemon, in the same queue as opening and closing tabs.
+
+- **Causes:** a script that changes folders in a loop makes one file write per step, and new tabs wait behind them.
+- **Rewrite:** session facts belong to the session; the tab list holds only tabs.
+- **Fix on `main`:** no.

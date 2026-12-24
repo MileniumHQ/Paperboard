@@ -249,3 +249,219 @@ Sent to it: `attach`, `stdin {data}`, `stdin-close`, `resize {cols,rows}`, `kill
 - A supervisor told to stop gives its workload 30 s. Output waiting for a slow daemon is capped at 64 MiB. The foreground program is checked every 400 ms.
 - The daemon reads OSC 133 `C` (with `cmdline_url=`) and `D`, and OSC 7, from output and sends `term:command` and `term:cwd`.
 - A workload holds back an update to its panel or runtime when it is `important` or has run for 10 minutes.
+## 5. Pairing and trust between computers
+
+*Being written.*
+
+## 6. The data directory
+
+### Where it is (P/dataDir.ts:33-93) **DISK**
+
+1. `PAPERBOARD_DIR`, when set. The texts `undefined` and `null` are errors.
+2. `location.json` in the settings folder: `%APPDATA%\Paperboard`, `~/Library/Application Support/Paperboard`, or `$XDG_CONFIG_HOME/Paperboard` (default `~/.config`).
+3. `~/.paperboard`.
+
+`location.json` is `{"dir":"/abs","moveTo":"/abs"}` or `{"dir":"/abs","switchTo":"/abs"}`, never both. The app carries out the move at its next start, before anything opens the folder (`apps/paperboard/src/main/dataDirMove.ts`).
+
+### How files are written (P/fs.ts:26-97, D/core/storage.ts:57-113)
+
+- JSON has two-space indentation unless noted. Readers don't care.
+- A write goes to `<file>.<12 hex>.tmp` beside it, takes the exact mode, is synced, then renamed over. The folder isn't synced.
+- A missing file is empty state. One that doesn't parse is renamed `<file>.corrupt-<ms>` and state starts empty. One that can't be read is an error, never empty. Files marked † below refuse instead of starting empty.
+- At start, leftovers go: `*.tmp-<digits>*`, `*.staging-<digits>*` and `*.<12 hex>.tmp` in `packages/` and `panels/`, and older `*.<12 hex>.tmp` in `local/` and `sync/` (D/engine/index.ts:123-154).
+- Swaps park the live copy as `.replaced-<ms>-<name>` beside it. At start, a parked copy with no live one goes back; one beside a live copy is deleted (D/packages/parkedSwap.ts:69-99). **DISK**: do this once, or an update cut short by the switch loses a panel.
+
+### Folders
+
+| Path | Holds | Mark |
+|---|---|---|
+| `files/<panel id>/` | a panel's own data: worlds, projects, tabs | **DISK** |
+| `configs/<panel id>.json` | a panel's settings, at most 1 MiB | **DISK** |
+| `panels/<panel id>/` | an installed release; a symlink is a developer's link | **DISK** the list of ids; **PANEL** the content |
+| `packages/<name>/` | runtimes such as Java | **DISK**, or download again |
+| `local/` (0700) | this computer's own state and keys, never synced or backed up | below |
+| `sync/<panel id>.json` (0600) | what a panel shares between computers | **DISK**, **PEER** |
+| `backups/` | backups kept here, and which location each panel uses | section 9 |
+| `sockets/` (0700) | supervisors | section 4 |
+| `logs/` | `paperboard.log`, `.1` to `.3`, 5 MiB each; `<ISO> [LEVEL] [paperboard] text` | **DROP** |
+
+A panel's config saved with a path is a file in its data: `config.set(…, "tabs.json")` writes `files/<panel id>/tabs.json` (D/engine/index.ts:202-212).
+
+### Files the daemon writes
+
+| File | Mode | Content | Mark |
+|---|---|---|---|
+| `papercrane.pid` | | `{pid, startedAt, execPath}` (D/core/pidFile.ts:14-39) | **DROP** |
+| `ports.json` | | below | **DISK** |
+| `local/crane.json` | 0600 | below | **DISK**: read only, to notice v0.5 running |
+| `local/tls_identity.json` † | 0600 | `{"key":"<PKCS#8 PEM>","cert":"<PEM>"}` (D/security/tlsIdentity.ts:75-129) | **DISK**, **PEER**: this *is* the computer to every other one |
+| `local/shared.json` | 0600 | `{lines:[…]}`, section 5 | **DISK**, **PEER** |
+| `local/peers.json` | 0600 | below | **DISK** |
+| `local/network.json` | 0600 | `{port}`; there means "listen on the network at start" (D/peers/networkPort.ts:54-98) | **DISK** |
+| `local/secrets.json` | 0600 | below | **DISK** |
+| `local/authorized_tokens.json` | 0600 | array, below | **DISK** for entries with neither `panelId` nor `peer`; the rest is made again |
+| `local/disabled-panels.json` | 0600 | `{panels:["id"]}` | **DISK** |
+| `local/endpoints.json` † | | `{"<owner>":{"<endpoint id>":"https://…"}}`, only what differs from the default; owner is a panel id or `paperboard` (P/endpointManifest.ts) | **DISK** |
+| `local/language.json` | | `{"language":"en"}` | **DISK** |
+| `local/machine-id.json` | | `{"id":"<uuid>"}`, used in mDNS names (D/system/discovery.ts:45-61) | **DROP** |
+| `local/process-owners.json` | 0600 | `{"<workload id>":"<panel id>"\|null}` (D/engine/workloads.ts:94-227) | **DISK** only to adopt running v0.5 sessions |
+| `local/cloud_trust.json` † | 0600 | section 5 | **DISK** when linked to Cloud |
+| `local/mesh_facts.json` † | 0600 | what was already heard through Cloud (D/cloud/meshSync.ts:54) | **DROP** *(inferred: it is refilled by the next sync)* |
+| `local/bin/`, `local/shell-integration/`, `local/block-files/` | | the supervisor binary, shell scripts, temporary files | **DROP** |
+| `packages/index.json` | | `{"<name>":{name,version,sha256,installedAt}}`; a bare version string in older ones | **DISK** if packages are kept |
+| `packages/users.json` | | `{"<package>":["<panel id>"]}` | **DISK** if packages are kept |
+| `packages/.staged-<name>/`, `.staged-<name>.json` | | an update waiting for its workloads to end | **DROP** |
+
+`ports.json` (D/system/ports.ts:25-136). A panel relies on getting the same port back:
+
+```json
+{"version":1,"policy":"next-free","claims":[
+  {"panelId":"dev.paperboard.gameserver","name":"world-1","label":"Survival","protocol":"tcp+udp","port":25565,"count":1}
+]}
+```
+
+`policy` is `next-free` (looks through the next 100 ports) or `refuse`. `name` is `[a-z0-9][a-z0-9-]{0,31}`, `label` at most 80 characters, `count` 1 to 16. A port is free when `0.0.0.0` can be bound exclusively.
+
+`local/crane.json` (D/server/server.ts:118-125, 527-590):
+
+```json
+{"port":41873,"token":"<48 hex>","startId":"<uuid>","pid":4100,"listen":{"host":"::","port":45464,"secure":true}}
+```
+
+`port` is the loopback one. `token` is `null` with `--no-auth`. The daemon deletes the file on exit only when `startId` is still its own.
+
+`local/secrets.json` (D/security/credentials.ts:6-112). Names are `[a-zA-Z0-9._-]{1,64}`, values 1 to 8,192 characters, 64 per panel. The owner `shell-backups` holds what signs in to backup locations.
+
+```json
+{"dev.paperboard.botcreator/bot-token":{"value":"…","setAt":"2026-12-01T10:00:00.000Z","updatedAt":"2026-12-02T10:00:00.000Z"}}
+```
+
+`local/authorized_tokens.json` (D/security/auth.ts:14-41): `[{token, clientName?, pairedAt, lastSeenAt?, panelId?, relayTo?, issuedBy?, peer?: true, until?}]`. Dates are ISO texts.
+
+`local/peers.json` (D/peers/peers.ts:60-83, 1313-1318): `{"reach":{"<print>":{host,address?,port}},"over":["<fingerprint>"],"untold":["<print>"],"name"?,"customIcon"?}`. `reach` is where each computer last answered. `over` are pairings that ended, until the person has seen it. `untold` are computers that haven't heard yet of a removal made here.
+
+### Files the desktop app writes
+
+| File | Content | Mark |
+|---|---|---|
+| `local/app-settings.json` | `{darkMode:"system"\|"light"\|"dark", disableAnimations?, disableBlur?, runOnStartup, language?}` (`apps/paperboard/src/renderer/src/lib/appSettings.ts:7-24`) | **DISK** |
+| `local/paired_computers.json` 0600 | `{computers:[{id,name?,host,address?,port,token?,cert,icon?,customIcon?,isLocal?}]}`; the daemon reads it for tunnels (D/system/remotes.ts) | **DISK** for its hosts; `shared.json` has the rest |
+| `local/panel-permissions.json` | `{version:1,panels:{"<panel id>":{"<permission>":"allowed"\|"denied"}}}` (`apps/paperboard/src/main/panelPermissions.ts`) | **DISK**, or ask again |
+| `local/browser-sessions.json` 0600 | `{v:1,sessions:[{hash,bridgeHash,expiresAt}]}`, SHA-256 in base64url (`browserSessions.ts`) | **DROP**: browsers sign in again |
+| `local/cloud_session.json` 0600 | `{version:1,origin,sessionToken,sessionId,expiresAt}` (`communication/cloud.ts:30-36`) | **DROP**: sign in again |
+| `local/last_update.json` | update back-off | **DROP** |
+| `local/electron/` | the Chromium profile. Drive keeps its view choices in `localStorage` there | **DROP**: only view choices are lost |
+| `local/shell-home-layout.json`, `shell-home-phone-layout.json` | Home as v0.4 kept it, before it moved to the shared list. Same shape as below | **DISK** only when coming straight from v0.4 |
+
+Other files seen in long-lived folders, such as `shell-last-opened.json`, `shell-panel-tutorials.json` and `config-migration-v1.json`, have no reader left in v0.5: **DROP**.
+
+### Home **DISK**, **PEER**
+
+Two documents, under `home/window` and `home/phone` in the shared list (`apps/paperboard/src/renderer/src/lib/homeLayout.ts`):
+
+```json
+{"version":2,"items":[
+  {"id":"a1","computerId":"c-0f3a9b27c4d1e865","source":"builtin","widgetId":"clock","size":"2x1","x":0,"y":0},
+  {"id":"b2","computerId":"c-0f3a9b27c4d1e865","source":"panel","panelId":"dev.paperboard.terminal","widgetId":"pinned-command","size":"2x1","x":2,"y":0,"options":{"command":"cmd_m3abc"}}
+]}
+```
+
+At most 32 items on a grid of 32 by 32 cells, none overlapping. A widget is at most 4 by 4. On a phone each band of 4 columns is a page, and no widget crosses two. `computerId` is the computer's shared id.
+
+## 7. Terminal service
+
+Panel `dev.paperboard.terminal`. Its page and service speak through internal blocks (**PANEL**), so a rewrite of both sides can drop that form. What has to stay is the saved data, the shared values, and the public blocks that people's flows use.
+
+### Saved data, in `files/dev.paperboard.terminal/` **DISK**
+
+**`tabs.json`** (T/src/service.ts:153-168, T/src/lib/tabs.ts:72-103):
+
+```json
+{"tabs":[
+  {"id":"tab1","label":"Tab 1","cwd":"/home/me"},
+  {"id":"tab_1764512345678_x1y2","label":"Server","named":true,"shell":"/bin/zsh","cwd":"/srv",
+   "split":{"direction":"right","session":{"id":"pane_1764512399999_ab12","cwd":"/srv"}}}
+ ],"activeTabId":"tab1","layout":"horizontal"}
+```
+
+- `named` missing means named, unless the label matches `Tab <number>`.
+- `layout` is `horizontal` or `vertical`; anything else is horizontal. A split goes `right` or `down`.
+- Entries without an `id` or `label` are skipped. A file that can't be read blocks new tabs and is never overwritten.
+- A session's id is also its workload id for the supervisor (section 4). That is how a tab finds its running shell again.
+
+**`terminal-scrollback/<session id>.json`** (T/src/lib/scrollback.ts): runs of output, oldest first, each with the size it was printed at. At most 200,000 characters in all. A run without a size is from before sizes were kept. Written 500 ms after output stops, and on SIGTERM.
+
+```json
+[{"cols":80,"rows":24,"text":"$ ls\r\n…"},{"cols":120,"rows":32,"text":"…"}]
+```
+
+`<session id>.log` is the same as plain text, from older versions; it goes once the new one is written.
+
+**`saved-commands.json`** (T/src/lib/savedCommands.ts:39-54):
+
+```json
+{"version":1,"shared":true,
+ "commands":[{"id":"cmd_m3abc12","label":"Uptime","command":"uptime"}],
+ "lastRuns":{"cmd_m3abc12":{"state":"exited","startedAt":1764512345678,"endedAt":1764512345999,"exitCode":0,"output":"…"}},
+ "running":[{"commandId":"cmd_m3abc12","procId":"pinned_cmd_m3abc12_m3xyz","startedAt":1764512345678}]}
+```
+
+With `"shared":true`, `commands` is only a copy: the list itself is in the shared values. Without it, the file is from v0.4 and its commands must be moved in once. `lastRuns` can be dropped if nobody minds an empty result. `saved-commands-copied.json` and `last-seen.json` are **DROP**.
+
+### Shared values, in `sync/dev.paperboard.terminal.json` **DISK**, **PEER**
+
+| Key | Value |
+|---|---|
+| `commands/<cmd id>` | `{label, command, place}`; the list is sorted by `place`, then id |
+| `tabOrder/order` | `["<computer id>/<tab id>", …]`; tabs it doesn't name come after, by when they were made |
+| `lastTab/last` | `"<computer id>/<tab id>"`: the tab a new window opens on |
+
+A command id is `cmd_[a-z0-9]{1,32}`.
+
+### Calls and state **PANEL**
+
+The page calls block `command.call-<name in kebab case>` with `{input}` and reads the value `value.panel-state`; changes arrive on the event `event.panel-state-changed` as `{state: <changed fields>}` (P/serviceCalls.ts, P/service.ts:220-275). A v0.5 Terminal page on a paired computer mirrors this state from every computer. A rewritten computer that wants to show in it must answer the same way.
+
+| Call | Input | Answer |
+|---|---|---|
+| `createTab` | `{label?, cwd?, shell?, besides?}` | tab id |
+| `splitTab` | `{id, direction}` | session id |
+| `unsplitTab`, `closeTab` | `{id}` | |
+| `setTabLayout` | `{layout}` | |
+| `openTab` | `{id, cols?, rows?}`; `id` is a session | scrollback; starts the shell if none runs |
+| `resizeTab` | `{id, cols, rows}` | |
+| `renameTab` | `{id, label}` | |
+| `touchTab` | `{id}` | false when the tab is gone |
+| `saveCommand` | `{label, command}` | command id |
+| `removeSavedCommand` | `{id}` | |
+| `reloadSavedCommands` | | |
+| `runSavedCommand` | `{id}` | `{startedAt}`; the outcome comes through the state |
+
+Keystrokes don't go through the service. The page calls `term:write`, `term:attach` and hears `term:data` itself.
+
+State: `tabs`, `activeTabId`, `layout`, `home`, `live` (`{<session>:{program,cwd,command?:{line,exitCode,seq}}}`), `showTab {id,request}` (every open window switches once per `request`), `savedCommands`, `commandRuns`, `savedCommandsError`, `tabsError`, `sessionErrors` (`{<session>:{start?,scrollback?,folder?,size?}}`). Shapes: T/src/lib/contract.ts.
+
+### Behaviour
+
+- A tab's shell starts when the tab is opened or written to, not when the service starts. A new shell begins with an empty scrollback, in the saved folder, or in the default one with a dim notice when that folder is gone.
+- No size given means 80 by 24.
+- Closing a tab ends its shells first. If one won't end, the tab stays.
+- `term:write` takes 65,536 characters. A paste goes in pieces, all sent at once, never splitting a surrogate pair, at most 256 pieces (16 Mi characters).
+- A page opening a tab subscribes first, then asks for the scrollback, and skips the live chunks that are already at the scrollback's end (T/src/lib/scrollback.ts:84-93).
+- Saved commands: at most 32, 4,096 characters each, labels 48. Four run at once, one run per command, killed after 10 minutes, given up on 30 s after a kill. They run as `sh -c <command>`, or `cmd.exe /d /s /c` on Windows, as workload `pinned_<cmd id>_<base36 time>`. The outcome keeps the last 10 lines, at most 1,000 characters.
+- When the service stops, it kills the runs it owns. After a crash it takes them back from `running` with the time they had left.
+
+### Blocks people's flows use **DISK**
+
+Flows name these ids, so they must stay:
+
+| Kind | Ids |
+|---|---|
+| Types | `tab` (fields `name`, `program`, `folder`, `split`), `saved-command` (`name`, `command`, `running`, `last-result`, `last-exit-code`) |
+| Values | `tabs`, `active-tab`, `output {tab, lines 1-1000}`, `saved-commands` |
+| Commands | `new-tab {name?, folder?}`, `split-tab {tab, direction}`, `unsplit-tab {tab}`, `rename-tab {tab, name}`, `show-tab {tab}`, `move-tab {tab, position}`, `close-tab {tab}`, `run-in-tab {tab, command}`, `type-in-tab {tab, text}`, `run-shell-command {command}` (text; 30 s), `save-command {command, name?}`, `remove-saved-command`, `run-saved-command`, `stop-saved-command {command}` |
+| Events | `tab-opened {tab, name}`, `tab-closed {tab, name}`, `terminal-exit {tab, succeeded, exit-code, result}`, `command-finished {tab, command, succeeded, exit-code, result}`, `saved-command-finished {command, succeeded, exit-code, result}` |
+
+`result` is a value flows compare, so it stays in English: `Exit 0`, `Stopped`, `Timed out`, `Not run yet`, `Running`, or an error (T/src/blocks.ts:407-464).
+
+The manifest declares one widget, `pinned-command`, size `2x1`, with the option `command`, whose choices are the saved commands.
