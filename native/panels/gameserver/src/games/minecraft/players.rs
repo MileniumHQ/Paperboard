@@ -322,7 +322,10 @@ impl Players for Minecraft {
                 let id = if who.id.is_empty() { names(folder)?.into_iter().find(|(_, own)| who.is(own)).map(|(id, _)| id) } else { Some(who.id.clone()) };
                 match id.filter(|id| !on && bedrock::xuid(id).is_some()) {
                     Some(id) => format!("fwhitelist remove {id}"),
-                    None => format!("fwhitelist {} \"{gamertag}\"", if *on { "add" } else { "remove" }),
+                    None => {
+                        let gamertag = if gamertag.contains(' ') { format!("\"{gamertag}\"") } else { gamertag };
+                        format!("fwhitelist {} {gamertag}", if *on { "add" } else { "remove" })
+                    }
                 }
             }
             // Of those of Bedrock, it only finds who was there before
