@@ -1,5 +1,7 @@
 //! Noticing that v0.5's daemon runs on the same data folder, which only one may write to.
 //! TODO(remove after v0.7)
+pub mod restores;
+
 use std::{fs, path::Path, time::Duration};
 
 use futures_util::StreamExt;

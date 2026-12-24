@@ -37,6 +37,7 @@ pub use self::online::lend;
 use crate::{
     group::{Far, Peers, Way, hex},
     hub::Event,
+    older,
     vault::Vault,
 };
 
@@ -78,8 +79,9 @@ pub struct Service {
 impl Service {
     pub fn start(home: &Path, peers: Peers, events: UnboundedSender<Event>) -> io::Result<Self> {
         let folder = home.join("backups");
-        // v0.5 has its own beside it, and what's there may still be needed
-        let work = folder.join(".work").join("v06");
+        let all = folder.join(".work");
+        let work = all.join("v06");
+        older::restores::clear(&all, &work)?;
         ::backups::clear(&work)?;
         let shop = Shop {
             home: home.into(),

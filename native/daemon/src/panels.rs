@@ -13,7 +13,7 @@ use paper::{PanelInfo, place};
 use serde::Deserialize;
 use tokio::{process::Command, sync::oneshot, time::timeout};
 
-use crate::endpoints::Endpoints;
+use crate::{endpoints::Endpoints, older};
 
 /// How long a panel that was told to stop has to do it.
 const STOP: Duration = Duration::from_secs(3);
@@ -90,6 +90,7 @@ pub fn start(panel: &Panel, home: &Path, keeper: &Path, with_app: bool, token: &
     let logs = home.join("logs");
     fs::create_dir_all(&data)?;
     fs::create_dir_all(&logs)?;
+    older::restores::undo(&home.join("backups/.work"), &panel.info.id, &data)?;
     let log = File::options().create(true).append(true).open(logs.join(format!("{}.log", panel.info.id)))?;
     let mut command = Command::new(&panel.program);
     if with_app {
