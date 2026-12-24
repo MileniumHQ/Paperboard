@@ -42,6 +42,29 @@
         "diskFull": "No queda suficiente espacio libre en este disco.",
         "system": "La computadora dice: {error}"
     },
+    // how something is backed up
+    "backups": {
+        "keptIn": "Guardadas en",
+        "keptAway": "{name}, no está aquí ahora mismo",
+        "keptLater": "{name}, todavía no está listo",
+        "keptHere": "Si esta computadora se daña, estas copias se pierden con ella. Una unidad USB u otra computadora es más segura.",
+        "howOften": "Frecuencia",
+        "everyHour": "Cada hora",
+        "everyHours": {
+            "one": "Cada {count} hora",
+            "many": "Cada {count} de horas",
+            "other": "Cada {count} horas"
+        },
+        "everyDay": "Cada día",
+        "everyWeek": "Cada semana",
+        "keep": "Conservar",
+        "keepNote": "Las más antiguas se eliminan, excepto las hechas con Hacer copia ahora.",
+        "newest": {
+            "one": "La más reciente",
+            "many": "Las {count} más recientes",
+            "other": "Las {count} más recientes"
+        }
+    },
     "sizes": {
         "bytes": {
             "one": "{count} byte",

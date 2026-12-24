@@ -1,16 +1,27 @@
 //! A panel's backups, which the daemon makes and keeps where someone wants them.
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap, HashSet},
+    hash::Hash,
     sync::{
         Arc, Mutex, PoisonError,
         atomic::{AtomicU32, Ordering::Relaxed},
     },
 };
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::sync::mpsc;
 
-use crate::{BackupAt, BackupFile, BackupInfo, BackupNews, BackupWant, Control, Frame, FrameKind, NewPlace, link::Sender};
+use crate::{
+    Action, BackupAt, BackupFile, BackupInfo, BackupNews, BackupPlace, BackupPlaceKind, BackupWant, Control, Frame, FrameKind, NewPlace, Node,
+    PaperSelectMenu, PaperSelectMenuItem, PaperSettingItem, link::Sender, message::WORDS, nodes,
+};
+
+/// How often something can be backed up by itself, in hours.
+pub const HOURS: [u32; 6] = [1, 3, 6, 12, 24, 168];
+/// How many can be kept, to choose from, and the most that can.
+const KEEPS: [u32; 6] = [3, 7, 14, 30, 60, 100];
+pub const MOST: u32 = 100;
 
 /// It can be sent wherever it's needed. The panel has to read its events meanwhile.
 #[derive(Clone)]
@@ -33,6 +44,27 @@ pub struct NoBackup {
 
 /// The backups at one place, or why they can't be read.
 pub type Listed = (String, Result<Vec<BackupInfo>, String>);
+
+/// A backup, and the ID of the place it's at.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Version {
+    pub place: String,
+    pub info: BackupInfo,
+}
+
+impl Version {
+    pub fn at(&self) -> BackupAt {
+        BackupAt { place: self.place.clone(), target: self.info.target.clone(), id: self.info.id.clone() }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Versions {
+    /// The last one is first.
+    pub all: Vec<Version>,
+    /// Where there may be more, and why that can't be read.
+    pub unread: Vec<(String, String)>,
+}
 
 /// What `Done` brings.
 #[derive(Default)]
@@ -94,15 +126,51 @@ impl Backups {
         self.ask(BackupWant::List { target }, lang, hear).await.map(drop)
     }
 
+    /// Those of a target or of all, wherever they are. Places that can't be read count when any of `kept` was
+    /// there, or when nobody knows where any was.
+    pub async fn versions(&self, target: Option<String>, kept: &[String], lang: &str) -> Versions {
+        let mut found = Versions::default();
+        let went = self
+            .list(target, lang, |(place, all)| match all {
+                Ok(all) => found.all.extend(all.into_iter().map(|info| Version { place: place.clone(), info })),
+                Err(why) => found.unread.push((place, why)),
+            })
+            .await;
+        if let Err(no) = went {
+            found.unread.push((String::new(), no.why));
+        }
+        found.unread.retain(|(place, _)| kept.is_empty() || place.is_empty() || kept.contains(place));
+        found.all.sort_by(|a, b| (b.info.made, &b.info.id).cmp(&(a.info.made, &a.info.id)));
+        found
+    }
+
+    /// Removes the oldest of a target with this label at a place, until only so many are there.
+    pub async fn prune(&self, target: &str, place: &str, label: &str, keep: u32, lang: &str) -> Result<(), NoBackup> {
+        let found = self.versions(Some(target.into()), &[place.into()], lang).await;
+        let old = found.all.iter().filter(|own| own.place == place && own.info.label.as_deref() == Some(label) && !own.info.damaged);
+        for version in old.skip(keep as usize) {
+            self.remove(version.at(), lang).await?;
+        }
+        Ok(())
+    }
+
     /// What's in a folder of one. An empty one is the top.
     pub async fn look(&self, at: BackupAt, folder: String, lang: &str) -> Result<Vec<BackupFile>, NoBackup> {
         Ok(self.ask(BackupWant::Look { at, folder }, lang, drop).await?.files)
     }
 
     /// Writes files of one into a new folder: these and what's in them, or all when there are none.
-    /// Returns what the panel had given to it.
-    pub async fn bring(&self, at: BackupAt, paths: Vec<String>, into: String, lang: &str, news: impl FnMut(BackupNews)) -> Result<Value, NoBackup> {
-        Ok(self.ask(BackupWant::Bring { at, paths, into }, lang, news).await?.data)
+    /// Returns which it was, and what the panel had given to it.
+    pub async fn bring(
+        &self,
+        at: BackupAt,
+        paths: Vec<String>,
+        into: String,
+        lang: &str,
+        news: impl FnMut(BackupNews),
+    ) -> Result<(BackupInfo, Value), NoBackup> {
+        let brought = self.ask(BackupWant::Bring { at, paths, into }, lang, news).await?;
+        Ok((*brought.backup.unwrap_or_default(), brought.data))
     }
 
     pub async fn remove(&self, at: BackupAt, lang: &str) -> Result<(), NoBackup> {
@@ -153,4 +221,119 @@ impl Drop for Asking<'_> {
             self.own.sender.send(Frame::json(FrameKind::Control, 0, &Control::StopBackup { ask: self.ask }));
         }
     }
+}
+
+/// The backups that someone looks at. They're found again whenever they may be different.
+pub struct Looked<L> {
+    all: HashMap<L, (u64, Option<Versions>)>,
+    last: u64,
+}
+
+impl<L> Default for Looked<L> {
+    fn default() -> Self {
+        Self { all: HashMap::new(), last: 0 }
+    }
+}
+
+impl<L: Clone + Eq + Hash> Looked<L> {
+    /// These are all that anyone looks at now. `find` begins to find those that are new, with a number for `heard`.
+    pub fn look(&mut self, looks: HashSet<L>, mut find: impl FnMut(&L, u64)) {
+        self.all.retain(|look, _| looks.contains(look));
+        for look in looks {
+            if !self.all.contains_key(&look) {
+                self.last += 1;
+                find(&look, self.last);
+                self.all.insert(look, (self.last, None));
+            }
+        }
+    }
+
+    pub fn again(&mut self, mut find: impl FnMut(&L, u64)) {
+        for (look, (number, _)) in &mut self.all {
+            self.last += 1;
+            *number = self.last;
+            find(look, *number);
+        }
+    }
+
+    /// An older answer doesn't count. Returns whether this one did.
+    pub fn heard(&mut self, look: &L, number: u64, versions: Versions) -> bool {
+        let own = self.all.get_mut(look).filter(|own| own.0 == number);
+        own.map(|own| own.1 = Some(versions)).is_some()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&L, &Versions)> {
+        self.all.iter().filter_map(|(look, own)| Some((look, own.1.as_ref()?)))
+    }
+}
+
+/// Where the backups of a target are kept from now on, or best would be: somewhere that's still there when this
+/// computer breaks, and that `fits`.
+pub fn kept_at<'a>(places: &'a [BackupPlace], chosen: &'a BTreeMap<String, String>, target: &str, fits: impl Fn(&BackupPlace) -> bool) -> &'a str {
+    let good = |kind| places.iter().find(|own| own.here && own.kind == kind && fits(own)).map(|own| own.id.as_str());
+    let shared = || chosen.get("").filter(|id| places.iter().any(|own| own.id == **id && own.here && fits(own)));
+    let best = || good(BackupPlaceKind::Disk).or_else(|| good(BackupPlaceKind::Computer)).or_else(|| good(BackupPlaceKind::Service));
+    let own = chosen.get(target).filter(|_| !target.is_empty()).or_else(shared).map(String::as_str).or_else(best);
+    own.or(places.first().map(|own| own.id.as_str())).unwrap_or_default()
+}
+
+/// How something is backed up by itself, to be drawn and changed. What's chosen is sent as text.
+pub struct Routine<'a> {
+    pub places: &'a [BackupPlace],
+    pub at: &'a str,
+    pub every_hours: u32,
+    pub keep: u32,
+}
+
+impl Routine<'_> {
+    pub fn where_to(&self, lang: &str, on_choose: Action) -> Node {
+        let places = self.places.iter().map(|own| {
+            let name = match own.kind {
+                _ if own.here => own.name.clone(),
+                BackupPlaceKind::Service => WORDS.get(lang, "backups.keptLater", &[("name", &own.name)]),
+                _ => WORDS.get(lang, "backups.keptAway", &[("name", &own.name)]),
+            };
+            option(&own.id, &own.icon, name)
+        });
+        let on_itself = self.places.iter().any(|own| own.id == self.at && own.kind == BackupPlaceKind::Own);
+        setting(lang, "backups.keptIn", if on_itself { "backups.keptHere" } else { "" }, self.at.into(), on_choose, places.collect())
+    }
+
+    pub fn how_often(&self, lang: &str, on_choose: Action) -> Node {
+        let every = |hours: &u32| match hours {
+            1 => WORDS.get(lang, "backups.everyHour", &[]),
+            24 => WORDS.get(lang, "backups.everyDay", &[]),
+            168 => WORDS.get(lang, "backups.everyWeek", &[]),
+            _ => WORDS.get(lang, "backups.everyHours", &[("count", hours)]),
+        };
+        let all = with(&HOURS, self.every_hours);
+        let all = all.iter().map(|own| option(&own.to_string(), "", every(own))).collect();
+        setting(lang, "backups.howOften", "", self.every_hours.to_string(), on_choose, all)
+    }
+
+    pub fn how_many(&self, lang: &str, on_choose: Action) -> Node {
+        let all = with(&KEEPS, self.keep);
+        let all = all.iter().map(|own| option(&own.to_string(), "", WORDS.get(lang, "backups.newest", &[("count", own)]))).collect();
+        setting(lang, "backups.keep", "backups.keepNote", self.keep.to_string(), on_choose, all)
+    }
+}
+
+/// These, with one that isn't among them.
+fn with(all: &[u32], own: u32) -> Vec<u32> {
+    let mut all = all.to_vec();
+    if let Err(place) = all.binary_search(&own) {
+        all.insert(place, own);
+    }
+    all
+}
+
+fn option(value: &str, icon: &str, words: String) -> Node {
+    PaperSelectMenuItem { value: value.into(), icon: icon.into(), children: words }.into()
+}
+
+fn setting(lang: &str, words: &str, note: &str, value: String, on_choose: Action, children: Vec<Node>) -> Node {
+    let title = WORDS.get(lang, words, &[]);
+    let control = PaperSelectMenu { key: words.into(), value, on_value_change: on_choose, children, ..Default::default() };
+    let description = if note.is_empty() { String::new() } else { WORDS.get(lang, note, &[]) };
+    PaperSettingItem { key: words.into(), title, description, children: nodes![control] }.into()
 }

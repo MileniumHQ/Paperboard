@@ -198,26 +198,6 @@
         "titleOf": "Sauvegardes de « {name} »",
         "about": "Seul ce qui a changé est copié chaque fois. Vous pouvez consulter n’importe quelle version antérieure et récupérer ce dont vous avez besoin.",
         "aFolder": "Un dossier",
-        "keptIn": "Conservées dans",
-        "keptAway": "{name}, pas ici pour l’instant",
-        "keptLater": "{name}, pas encore prêt",
-        "keptHere": "Si cet ordinateur tombe en panne, ces sauvegardes sont perdues avec lui. Une clé USB ou un autre ordinateur est plus sûr.",
-        "howOften": "Fréquence",
-        "everyHour": "Toutes les heures",
-        "everyHours": {
-            "one": "Toutes les {count} heure",
-            "many": "Toutes les {count} d’heures",
-            "other": "Toutes les {count} heures"
-        },
-        "everyDay": "Tous les jours",
-        "everyWeek": "Toutes les semaines",
-        "keep": "Conserver",
-        "keepNote": "Les plus anciennes sont supprimées, sauf celles faites avec Sauvegarder maintenant.",
-        "newest": {
-            "one": "La plus récente",
-            "many": "Les {count} plus récentes",
-            "other": "Les {count} plus récentes"
-        },
         "begin": "Sauvegarder",
         "now": "Sauvegarder maintenant",
         "stop": "Arrêter la sauvegarde",

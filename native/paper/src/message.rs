@@ -410,6 +410,8 @@ pub struct BackupInfo {
     /// The version of the panel that made it, and the name of its computer.
     pub version: Option<String>,
     pub computer: Option<String>,
+    /// What it's of, in the panel's folder or in the one that was given.
+    pub paths: Vec<String>,
     /// All that's known of it is that it can't be read.
     pub damaged: bool,
 }

@@ -85,8 +85,8 @@ async fn a_folder_is_backed_up_and_comes_back_as_it_was() {
     let other = |window: &Window| window.all("PaperSelectMenuItem").into_iter().find(is_other).map(|own| own["value"].clone());
     at_a.until(|own| other(own).is_some()).await;
     let place = other(&at_a).unwrap();
-    select(&at_a, "kept in", place.as_str().unwrap());
-    select(&at_a, "keep", "3");
+    select(&at_a, "backups.keptIn", place.as_str().unwrap());
+    select(&at_a, "backups.keep", "3");
     press(&at_a, "guard");
     until(|| guarded(&b)[0]["last"]["at"].is_u64()).await;
     let own = guarded(&b)[0].clone();

@@ -1,5 +1,6 @@
 //! What a window shows of backups: which folders have them, how they're made, and a folder as it was.
 use paper::{
+    backups::{Routine, Version, Versions, kept_at},
     everywhere::{key, place_of},
     lang::{size, when},
     *,
@@ -8,13 +9,10 @@ use paper::{
 use crate::{
     WORDS,
     folder::{short, split},
-    guard::{HOURS, SCHEDULED, guards, now},
+    guard::{SCHEDULED, guards, now},
     window::{Act, Computer, Dialog, Menu, Past, Window, find, icon, row},
-    words::{Guarded, Guarding, Kind, Look, OLD, Seen, Version, Versions, WAS, in_past},
+    words::{Guarded, Guarding, Kind, Look, OLD, Seen, WAS, in_past},
 };
-
-/// How many can be kept, to choose from.
-const KEEPS: [u32; 6] = [3, 7, 14, 30, 60, 100];
 
 fn of<'a>(computers: &'a [Computer], computer: &str, id: &str) -> Option<(&'a Computer, &'a Guarded)> {
     let computer = computers.iter().find(|own| own.info.id == computer)?;
@@ -45,15 +43,6 @@ impl Window {
         match find(computers, place) {
             Some((computer, place)) => self.title(computers, computer, &place),
             None => gone().unwrap_or_else(|| self.say("guard.aFolder")),
-        }
-    }
-
-    fn every(&self, hours: u32) -> String {
-        match hours {
-            1 => self.say("guard.everyHour"),
-            24 => self.say("guard.everyDay"),
-            168 => self.say("guard.everyWeek"),
-            _ => WORDS.get(&self.lang, "guard.everyHours", &[("count", &hours)]),
         }
     }
 
@@ -137,13 +126,9 @@ impl Window {
         let state = &computer.state;
         let was = state.guarded.iter().find(|was| was.place == own && was.path == path);
         let (every_hours, keep) = was.map_or((24, 14), |was| (was.every_hours, was.keep));
-        // Somewhere that's still there when this computer breaks, and isn't the disk itself
-        let chosen = was.and_then(|was| state.kept_at.get(&was.id)).or_else(|| state.kept_at.get(""));
+        // Not on the disk itself
         let itself = find(computers, &place).map(|(_, place)| place.name).unwrap_or_default();
-        let good = |kind: BackupPlaceKind| state.keeps.iter().find(|own| own.here && own.kind == kind && own.name != itself).map(|own| &own.id);
-        let first = good(BackupPlaceKind::Disk).or_else(|| good(BackupPlaceKind::Computer)).or_else(|| good(BackupPlaceKind::Service));
-        let at = chosen.filter(|chosen| was.is_some() || state.keeps.iter().any(|own| own.id == **chosen && own.here && own.name != itself)).or(first);
-        let at = at.or(state.keeps.first().map(|own| &own.id)).cloned().unwrap_or_default();
+        let at = kept_at(&state.keeps, &state.kept_at, was.map_or("", |was| &was.id), |own| own.name != itself).into();
         self.dialogs.push_front(Dialog::Guard { place, path, every_hours, keep, at });
     }
 
@@ -156,40 +141,11 @@ impl Window {
             let disabled = act == Act::Guard && at.is_empty();
             PaperButton { key: key.into(), variant, disabled, on_click: Action::new(act), children: nodes![self.say(words)], ..Default::default() }
         };
-        let option = |value: String, icon: &str, words: String| Node::from(PaperSelectMenuItem { value, icon: icon.into(), children: words });
-        let select = |key: &str, value: String, act: Act, children: Vec<Node>| PaperSelectMenu {
-            key: key.into(),
-            value,
-            on_value_change: Action::new(act),
-            children,
-            ..Default::default()
-        };
-        let keeps = computer.state.keeps.iter().map(|own| {
-            let name = match own.kind {
-                _ if own.here => own.name.clone(),
-                BackupPlaceKind::Service => self.say_of("guard.keptLater", &own.name),
-                _ => self.say_of("guard.keptAway", &own.name),
-            };
-            option(own.id.clone(), &own.icon, name)
-        });
-        let on_itself = computer.state.keeps.iter().any(|own| own.id == *at && own.kind == BackupPlaceKind::Own);
-        let mut counts = KEEPS.to_vec();
-        if let Err(place) = counts.binary_search(keep) {
-            counts.insert(place, *keep);
-        }
-        let hours = HOURS.iter().map(|own| option(own.to_string(), "", self.every(*own))).collect();
-        let counts = counts.iter().map(|own| option(own.to_string(), "", WORDS.get(&self.lang, "guard.newest", &[("count", own)]))).collect();
-        let setting = |words: &str, note: String, control: PaperSelectMenu| {
-            Node::from(PaperSettingItem { key: words.into(), title: self.say(words), description: note, children: nodes![control] })
-        };
+        let routine = Routine { places: &computer.state.keeps, at, every_hours: *every_hours, keep: *keep };
         let settings = vec![
-            setting(
-                "guard.keptIn",
-                if on_itself { self.say("guard.keptHere") } else { String::new() },
-                select("kept in", at.clone(), Act::KeptIn, keeps.collect()),
-            ),
-            setting("guard.howOften", String::new(), select("every", every_hours.to_string(), Act::Every, hours)),
-            setting("guard.keep", self.say("guard.keepNote"), select("keep", keep.to_string(), Act::Kept, counts)),
+            routine.where_to(&self.lang, Action::new(Act::KeptIn)),
+            routine.how_often(&self.lang, Action::new(Act::Every)),
+            routine.how_many(&self.lang, Action::new(Act::Kept)),
         ];
         let words = own.map_or_else(|| self.say("guard.about"), |own| self.note(computers, computer, own));
         let children = nodes![

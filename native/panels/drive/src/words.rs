@@ -1,7 +1,7 @@
 //! What the Drives of all computers know of each other's, and ask of each other.
 use std::collections::BTreeMap;
 
-use paper::{BackupAt, BackupInfo, BackupPlace, FilesOffered, everywhere};
+use paper::{BackupAt, BackupPlace, FilesOffered, backups::Versions, everywhere};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -153,20 +153,6 @@ pub enum Look {
 pub enum Seen {
     Versions(Versions),
     Photos(Sum),
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct Versions {
-    /// The last one is first.
-    pub all: Vec<Version>,
-    /// Where there may be more, and why that can't be read.
-    pub unread: Vec<(String, String)>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct Version {
-    pub place: String,
-    pub info: BackupInfo,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

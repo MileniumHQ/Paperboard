@@ -208,6 +208,7 @@ impl From<&Record> for BackupInfo {
             added: own.added,
             version: own.panel_version.clone(),
             computer: own.computer.as_ref().map(|by| by.name.clone()),
+            paths: own.paths.clone(),
             damaged: false,
         }
     }

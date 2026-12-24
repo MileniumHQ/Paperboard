@@ -8,7 +8,7 @@ use std::{
 
 use paper::{
     BackupAt, BackupNews, BackupPlace, BackupStep, BackupWant,
-    backups::{Backups, NoBackup},
+    backups::{Backups, HOURS, Looked, MOST, NoBackup, Versions},
     files::Why,
 };
 use serde_json::Value;
@@ -23,13 +23,9 @@ use crate::{
     own::{News, Ticket},
     problem::{Problem, Result, problem},
     saved::Saved,
-    words::{Backing, Guarded, Guarding, Last, OnDisk, Version, Versions},
+    words::{Backing, Guarded, Guarding, Last, OnDisk},
 };
 
-/// How often one can be made, in hours.
-pub const HOURS: [u32; 6] = [1, 3, 6, 12, 24, 168];
-/// The most that are kept.
-pub const MOST: u32 = 100;
 /// What tells a backup that was due from one that someone made, which isn't removed for being old. v0.5's own.
 pub const SCHEDULED: &str = "Scheduled";
 
@@ -68,12 +64,6 @@ pub struct Here {
 /// What someone looks back at, and in which language.
 type Look = (String, String);
 
-struct Looked {
-    /// Of the last time it was asked for. An older answer doesn't count.
-    number: u64,
-    versions: Option<Versions>,
-}
-
 pub struct Guard {
     all: Arc<Saved<Guarded>>,
     backups: Backups,
@@ -83,8 +73,7 @@ pub struct Guard {
     asked: VecDeque<String>,
     /// When each last ended, for when that can't be saved.
     ended: HashMap<String, u64>,
-    looked: HashMap<Look, Looked>,
-    last: u64,
+    looked: Looked<Look>,
     places: Vec<BackupPlace>,
     kept_at: BTreeMap<String, String>,
 }
@@ -135,8 +124,7 @@ impl Guard {
             going: None,
             asked: VecDeque::new(),
             ended: HashMap::new(),
-            looked: HashMap::new(),
-            last: 0,
+            looked: Looked::default(),
             places: Vec::new(),
             kept_at: BTreeMap::new(),
         }
@@ -293,9 +281,9 @@ impl Guard {
                     return Err(problem("stillGuarded"));
                 }
                 self.with(ticket, id, async move {
-                    let versions = find(&backups, &own, &lang).await;
+                    let versions = backups.versions(Some(own.id), &own.kept, &lang).await;
                     for version in &versions.all {
-                        backups.remove(own.at(version), &lang).await.map_err(|no| no.why)?;
+                        backups.remove(version.at(), &lang).await.map_err(|no| no.why)?;
                     }
                     match versions.unread.into_iter().next() {
                         Some((_, why)) => Err(why),
@@ -341,37 +329,17 @@ impl Guard {
 
     /// These are all that windows look at now.
     pub fn look(&mut self, looks: HashSet<Look>) {
-        self.looked.retain(|look, _| looks.contains(look));
-        for look in looks {
-            if !self.looked.contains_key(&look) {
-                self.looked.insert(look.clone(), Looked { number: 0, versions: None });
-                self.find_versions(look);
-            }
-        }
+        let find = Finds { all: &self.all, backups: &self.backups, news: &self.news };
+        self.looked.look(looks, |look, number| find.versions(look, number));
     }
 
     fn look_again(&mut self) {
-        self.looked.keys().cloned().collect::<Vec<_>>().into_iter().for_each(|look| self.find_versions(look));
-    }
-
-    fn find_versions(&mut self, look: Look) {
-        self.last += 1;
-        let number = self.last;
-        if let Some(looked) = self.looked.get_mut(&look) {
-            looked.number = number;
-        }
-        // One that isn't here anymore has none
-        let own = self.find(&look.0).unwrap_or_else(|_| Guarded { id: look.0.clone(), ..Default::default() });
-        let (backups, news) = (self.backups.clone(), self.news.clone());
-        tokio::spawn(async move {
-            let versions = find(&backups, &own, &look.1).await;
-            // quiet: the panel is ending
-            let _ = news.send(News::Guard(GuardNews::Found { look, number, versions }));
-        });
+        let find = Finds { all: &self.all, backups: &self.backups, news: &self.news };
+        self.looked.again(|look, number| find.versions(look, number));
     }
 
     pub fn versions(&self) -> impl Iterator<Item = (&Look, &Versions)> {
-        self.looked.iter().filter_map(|(look, own)| Some((look, own.versions.as_ref()?)))
+        self.looked.iter()
     }
 
     /// Returns what's to be said to whoever asked for something.
@@ -403,9 +371,7 @@ impl Guard {
                 self.look_again();
             }
             GuardNews::Found { look, number, versions } => {
-                if let Some(looked) = self.looked.get_mut(&look).filter(|own| own.number == number) {
-                    looked.versions = Some(versions);
-                }
+                self.looked.heard(&look, number, versions);
             }
             GuardNews::Guarded(ticket, own) => {
                 let lang = own.lang.clone();
@@ -427,9 +393,23 @@ impl Guard {
     }
 }
 
-impl Guarded {
-    pub fn at(&self, version: &Version) -> BackupAt {
-        BackupAt { place: version.place.clone(), target: Some(self.id.clone()), id: version.info.id.clone() }
+/// Finds the backups that someone looks at.
+struct Finds<'a> {
+    all: &'a Saved<Guarded>,
+    backups: &'a Backups,
+    news: &'a UnboundedSender<News>,
+}
+
+impl Finds<'_> {
+    fn versions(&self, look: &Look, number: u64) {
+        // One that isn't here anymore has none
+        let kept = self.all.all().unwrap_or_default().into_iter().find(|own| own.id == look.0).map(|own| own.kept).unwrap_or_default();
+        let (backups, news, look) = (self.backups.clone(), self.news.clone(), look.clone());
+        tokio::spawn(async move {
+            let versions = backups.versions(Some(look.0.clone()), &kept, &look.1).await;
+            // quiet: the panel is ending
+            let _ = news.send(News::Guard(GuardNews::Found { look, number, versions }));
+        });
     }
 }
 
@@ -437,26 +417,8 @@ fn check(every_hours: u32, keep: u32) -> Result<()> {
     if HOURS.contains(&every_hours) && (1..=MOST).contains(&keep) { Ok(()) } else { Err(Problem::gone()) }
 }
 
-/// Its backups, wherever they are.
-async fn find(backups: &Backups, own: &Guarded, lang: &str) -> Versions {
-    let mut found = Versions::default();
-    let went = backups
-        .list(Some(own.id.clone()), lang, |(place, all)| match all {
-            Ok(all) => found.all.extend(all.into_iter().map(|info| Version { place: place.clone(), info })),
-            Err(why) => found.unread.push((place, why)),
-        })
-        .await;
-    if let Err(no) = went {
-        found.unread.push((String::new(), no.why));
-    }
-    // What was never kept there isn't missing. v0.5 doesn't say where it was
-    found.unread.retain(|(place, _)| own.kept.is_empty() || place.is_empty() || own.kept.contains(place));
-    found.all.sort_by(|a, b| (b.info.made, &b.info.id).cmp(&(a.info.made, &a.info.id)));
-    found
-}
-
 async fn has_none(backups: &Backups, own: &Guarded, lang: &str) -> bool {
-    let found = find(backups, own, lang).await;
+    let found = backups.versions(Some(own.id.clone()), &own.kept, lang).await;
     found.all.is_empty() && found.unread.is_empty()
 }
 
@@ -482,12 +444,8 @@ async fn back_up(backups: &Backups, own: &Guarded, here: Here, by_hand: bool, at
         data: Value::Null,
     };
     let (_, left_out) = backups.make(want, &own.lang, news).await.map_err(|NoBackup { why, .. }| why)?;
-    if !by_hand {
-        let found = find(backups, own, &own.lang).await;
-        let old = found.all.iter().filter(|own| Some(&own.place) == at.as_ref() && own.info.label.as_deref() == Some(SCHEDULED) && !own.info.damaged);
-        for version in old.skip(own.keep as usize) {
-            backups.remove(own.at(version), &own.lang).await.map_err(|no| say(problem("notPruned").with("error", no.why)))?;
-        }
+    if let Some(at) = at.filter(|_| !by_hand) {
+        backups.prune(&own.id, &at, SCHEDULED, own.keep, &own.lang).await.map_err(|no| say(problem("notPruned").with("error", no.why)))?;
     }
     Ok(left_out.len())
 }
