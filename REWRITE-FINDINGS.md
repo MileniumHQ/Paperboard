@@ -31,7 +31,25 @@ If a supervisor dies outright, its workload keeps running and its `.json` and `.
 - **Rewrite:** record the child's PID with its start time. When a supervisor doesn't answer, compare both, then end or report the orphan. On Linux, have the child die with its supervisor.
 - **Fix on `main`:** yes, the check is small.
 
-### 4. Nothing locks the data directory
+### 4. One damaged backup record stops every backup beside it
+`D/backups/catalog.ts:100-121`, `D/backups/service.ts:252-254`
+
+Listing backups fails as a whole when one record can't be read. Making a backup lists them first, twice, and removing one finds it through the same listing.
+
+- **Causes:** one bad file, from a disk fault, a cloud drive's conflict copy or a later Paperboard's format, and that server can't be backed up, restored or cleaned up from the app. The person has to find the file and delete it by hand.
+- **Rewrite:** list what can be read, and show the damaged one as a row that says so and can be removed. Making a new backup needs only the newest good record.
+- **Fix on `main`:** yes, and soon: it is also what lets a later version share a location with v0.5.
+
+### 5. A server update that starts badly has no way back
+`D/packages/craneUpdate.ts:60-75`, `D/packages/craneUpdate.ts:145-181`
+
+The old program is parked as `previous`, but it goes back only when the install itself fails. The new one is tried with `--version` and nothing more. If it then fails to serve, the service manager starts it again and again.
+
+- **Causes:** a release that fails on some computers takes their servers down until someone signs in and swaps the file by hand.
+- **Rewrite:** the new program counts its starts in `state.json`; after three without reaching "listening", it puts `previous` back and exits.
+- **Fix on `main`:** yes, before a rewrite in another language is sent down this path.
+
+### 6. Nothing locks the data directory
 `D/server/server.ts:131-154`
 
 "One daemon per folder" is a check followed by an act, backed only by the port. Two daemons started together on different ports both pass the check and both write.
@@ -40,7 +58,7 @@ If a supervisor dies outright, its workload keeps running and its `.json` and `.
 - **Rewrite:** take an exclusive OS lock on a file in the data directory before reading anything, and hold it for life.
 - **Fix on `main`:** yes. A few lines, and it replaces much of the PID file logic.
 
-### 5. One class owns everything about other computers
+### 7. One class owns everything about other computers
 `D/peers/peers.ts` (1,345 lines; it was about 930 when first noted)
 
 Pairing, membership, vouching, syncing, panels, places, Home, Cloud facts and the network port live in one class with some eight maps and timers. `isDown()` (348-356) reads like a question and starts a network call.
@@ -49,7 +67,7 @@ Pairing, membership, vouching, syncing, panels, places, Home, Cloud facts and th
 - **Rewrite:** three parts. A replicated list that knows nothing about computers; a membership module that judges lines; a connection per computer that knows whether it is up. Home, places and panels are readers of the list.
 - **Fix on `main`:** no. The rewrite replaces it.
 
-### 6. The WebSocket client is a state machine nobody wrote down
+### 8. The WebSocket client is a state machine nobody wrote down
 `P/ws.ts` (926 lines)
 
 About a dozen flags together decide whether it is connecting, signed in, tunnelled, replaced or closed. When a tunnel closes, every waiting call is rejected (563-574), including those that were for the local daemon.
@@ -58,7 +76,7 @@ About a dozen flags together decide whether it is connecting, signed in, tunnell
 - **Rewrite:** one state value with named states, and calls that belong to the channel they were sent on.
 - **Fix on `main`:** no, too central for a patch.
 
-### 7. A service that fails to start stays down in silence
+### 9. A service that fails to start stays down in silence
 `D/panels/panelServices.ts:237-244, 293-308`
 
 A service that takes over 20 s to get ready is killed and never tried again. One that crashes more than five times in a row is given up on with a log line.
@@ -67,7 +85,7 @@ A service that takes over 20 s to get ready is killed and never tried again. One
 - **Rewrite:** keep trying at a slow pace (every few minutes), and show a standing problem on the panel until it runs.
 - **Fix on `main`:** yes. The problems API already exists.
 
-### 8. Reconnecting replays raw bytes, not the screen
+### 10. Reconnecting replays raw bytes, not the screen
 `S/buffers.go:12-39`
 
 History is a 64 KiB ring that drops whole chunks, so a replay can begin in the middle of an escape sequence or a UTF-8 character, and full-screen programs come back wrong until they redraw.
@@ -75,7 +93,7 @@ History is a 64 KiB ring that drops whole chunks, so a replay can begin in the m
 - **Rewrite:** keep a terminal model (grid, modes, scrollback) beside the PTY and send its state on attach.
 - **Fix on `main`:** no. It needs a terminal parser in the supervisor.
 
-### 9. Remote traffic is JSON inside JSON, over a new connection each time
+### 11. Remote traffic is JSON inside JSON, over a new connection each time
 `D/server/wsTunnels.ts:223`, `P/ws.ts:915-921`, `D/peers/askPeer.ts`
 
 Tunnel frames carry a frame as a string, so it is escaped and parsed twice on each hop. Daemon-to-daemon calls each make a new TCP, TLS and WebSocket connection for one question, one per differing panel in a sync round.
@@ -84,7 +102,7 @@ Tunnel frames carry a frame as a string, so it is escaped and parsed twice on ea
 - **Rewrite:** one lasting connection per computer, with numbered channels and opaque payloads.
 - **Fix on `main`:** no, it changes the protocol.
 
-### 10. Every small change rewrites a whole file, on the event loop
+### 12. Every small change rewrites a whole file, on the event loop
 `D/peers/sharedList.ts`, `D/engine/workloads.ts:211-227`, `D/core/logger.ts:97-103`
 
 The shared list and the workload owners are JSON files rewritten and synced to disk in full at each edit. Each log line does a stat and an append, synchronously.
@@ -93,7 +111,7 @@ The shared list and the workload owners are JSON files rewritten and synced to d
 - **Rewrite:** one embedded store with transactions, written off the main loop; a buffered logger.
 - **Fix on `main`:** the logger only. The rest goes with the rewrite.
 
-### 11. Some writes aren't atomic
+### 13. Some writes aren't atomic
 `D/engine/index.ts:299-311`, `D/system/discovery.ts:45-61`
 
 `file:write` truncates the file in place, and `machine-id.json` is written directly. Everything else writes beside and renames.
@@ -102,7 +120,7 @@ The shared list and the workload owners are JSON files rewritten and synced to d
 - **Rewrite:** one write function, atomic, and no other way in.
 - **Fix on `main`:** yes, `file:write` should use the helper that is already there.
 
-### 12. Limits are checked where a line is read, not where it is written
+### 14. Limits are checked where a line is read, not where it is written
 `D/peers/sharedList.ts:83-95`
 
 `set` and `start` don't check the 16 KiB value limit that other computers enforce when they take the line; `setHome` checks it for itself (`D/peers/peers.ts:731`).
@@ -111,7 +129,7 @@ The shared list and the workload owners are JSON files rewritten and synced to d
 - **Rewrite:** one constructor for a line, with its limits.
 - **Fix on `main`:** yes, two lines.
 
-### 13. Hidden globals behind a facade
+### 15. Hidden globals behind a facade
 `D/engine/index.ts`
 
 `Engine` mostly passes calls through, while the real services are found through maps keyed by engine (`backupServiceFor`, `problemsFor`, `portRegistryFor`, `blockFilesFor`, `blockSecretsFor`) or are module-level singletons (`panelServices`, `blocksRegistry`).
@@ -120,7 +138,7 @@ The shared list and the workload owners are JSON files rewritten and synced to d
 - **Rewrite:** build every service once in `main`, hand each what it needs, and stop them in reverse order.
 - **Fix on `main`:** no.
 
-### 14. The same socket handling exists twice
+### 16. The same socket handling exists twice
 `D/server/ws.ts:521-693` and `D/server/ws.ts:143` with `D/server/wsAuth.ts:29`
 
 The remote channel repeats about 170 lines of the ordinary socket handler, and the computer's facts are built in two places.
@@ -129,7 +147,7 @@ The remote channel repeats about 170 lines of the ordinary socket handler, and t
 - **Rewrite:** a session takes frames from any transport.
 - **Fix on `main`:** no.
 
-### 15. Lenient numbers
+### 17. Lenient numbers
 `P/protocol/fields.ts:59-65`
 
 `true` is read as 1 and `""` as 0.
@@ -138,7 +156,7 @@ The remote channel repeats about 170 lines of the ordinary socket handler, and t
 - **Rewrite:** accept numbers, and numeric strings only on the v0.5 protocol.
 - **Fix on `main`:** yes, refuse booleans and empty strings.
 
-### 16. The registry record is fetched twice to check itself
+### 18. The registry record is fetched twice to check itself
 `D/packages/packageChecksum.ts:1-15`
 
 One request reads the checksum from the registry, then the installer reads the same record again.
@@ -147,7 +165,7 @@ One request reads the checksum from the registry, then the installer reads the s
 - **Rewrite:** fetch once, check the signature.
 - **Fix on `main`:** yes, delete it.
 
-### 17. The Terminal keeps history three times, and saves it only when a shell goes quiet
+### 19. The Terminal keeps history three times, and saves it only when a shell goes quiet
 `panels/dev.paperboard.terminal/src/service.ts:97-126`, `S/buffers.go`, and the page's own screen
 
 The supervisor holds 64 KiB, the service holds 200,000 characters and writes them as one JSON file, and the page holds its scrollback. The service's save waits for 500 ms without output and starts the wait again at each chunk, with no upper limit.
@@ -156,7 +174,7 @@ The supervisor holds 64 KiB, the service holds 200,000 characters and writes the
 - **Rewrite:** one owner, the session's own supervisor, which appends to a capped file and serves it.
 - **Fix on `main`:** yes, one line: don't move a deadline that is already set.
 
-### 18. Moving between folders rewrites the tab list
+### 20. Moving between folders rewrites the tab list
 `panels/dev.paperboard.terminal/src/service.ts:210-225`
 
 Every `cd` in any tab saves `tabs.json` in full through the daemon, in the same queue as opening and closing tabs.
@@ -164,3 +182,136 @@ Every `cd` in any tab saves `tabs.json` in full through the daemon, in the same 
 - **Causes:** a script that changes folders in a loop makes one file write per step, and new tabs wait behind them.
 - **Rewrite:** session facts belong to the session; the tab list holds only tabs.
 - **Fix on `main`:** no.
+
+### 21. Three platforms, three copies of a bot's life
+`panels/dev.paperboard.botcreator/src/discordSession.ts` (735 lines), `slack/session.ts` (843), `telegram/session.ts` (713)
+
+Each has its own connection status, sequence counter against late answers, recent messages, pending interactions, start, stop, release and error notes. Only the calls to the platform differ.
+
+- **Causes:** a fix to reconnecting is made three times, or once.
+- **Rewrite:** one session that owns connecting and state, and a small adapter per platform.
+- **Fix on `main`:** no, unless a fourth platform is added first.
+
+### 22. The app asks "am I in a browser?" in many places
+`apps/paperboard/src/renderer/src/lib/shell.ts:60`, `apps/paperboard/src/main/browserHost.ts:406-468`
+
+`isBrowserShell()` is read in ten other files of the page. On the other side, browser mode's routes are one chain of `if`s, each with its own check.
+
+- **Causes:** each new feature has to remember the browser, and a new route has to remember its check.
+- **Rewrite:** the host tells the page what it can do (`opensFolders`, `updatesItself`), and a table names each route with who may call it.
+- **Fix on `main`:** the route table, yes: it is small. The rest goes with the rewrite.
+
+### 23. Two ways to describe a package
+`D/engine/archives.ts:77-131`, `D/engine/packages.ts:590-596`
+
+A registry entry has a `layout` or a `recipe`, never both. A recipe names each path, so it covers what the three layouts do.
+
+- **Causes:** two paths to unpack, two sets of tests, and a check that they aren't mixed.
+- **Rewrite:** recipes only.
+- **Fix on `main`:** no, installed versions still read layouts.
+
+## The known list, checked
+
+The cleanup list from the 2026-12-06 audit, against commit `046f7b07e`.
+
+| Item | Today |
+|---|---|
+| `peers.ts` holds too much | **Holds**, and grew from 930 to 1,345 lines (finding 7) |
+| `P/ws.ts` is a hidden state machine | **Holds**, and grew from 803 to 926 lines (finding 8) |
+| `panelServices.ts`: old and new service overlap while the old one is being killed | **Fixed**: starting is refused while the old process is still exiting |
+| `panelServices.ts`: gives up in silence after crashes | **Holds** (finding 9) |
+| `isBrowserShell()` instead of capabilities | **Holds** (finding 22) |
+| `browserHost.ts` is an `if` chain | **Holds** (finding 22) |
+| Files in browser mode go their own way | **Holds in part**: two `panelFileTransfer.ts` (394 lines in the main process, 314 in the page). Their behaviour was not compared |
+| Every panel merges all computers' rows by hand | **Fixed**: `everywhere()` in PaperAPI does it, and all five panels use it |
+| Contract files sit in different places in each panel | **Holds** |
+| Bot Creator repeats the session three times | **Holds** (finding 21). Tests grew: each platform now has some |
+| Game Server: the same file names in `core/`, `lib/` and `service/` | **Holds**: 20 names appear in more than one |
+| Game Server: `PANEL_ID` declared twice | **Holds**: `src/servers.ts:6` and `src/service/contract.ts:14` |
+| The Agent panel's contract | **Moot**: the panel is gone |
+| Terminal's service is a singleton with old-version code | **Holds**: 13 `TODO(remove after v0.6)` left |
+| Blocks: equality through `JSON.stringify` | **Fixed** for the equals block (`interpreter.ts:371`). Matching an event's inputs still does it (`runtime.ts:312`), so key order matters there |
+| Blocks: `chain()` has no guard against a cycle | **Moot**: a saved flow is a JSON tree, which can't have one |
+| Blocks: repeat is off by one at the limit | **Fixed** (`interpreter.ts:404-412`) |
+| Blocks: length and letter count characters differently | **Fixed**: both count code points |
+| Blocks: `isPrime` can run for seconds | **Fixed** (`library.ts:235`) |
+| `test/hermetic.ts` copied into each panel | **Holds**: six different copies, and those of Blocks, Drive and the panel template don't stop network calls |
+| No direct tests for `PdfDocument.tsx`, `browserBridge.ts`, `followDiscovered` | **Holds**: no app or package test names any of them |
+| Numbers are read leniently | **Holds** (finding 17) |
+| The shared list's limits | **Holds** (findings 1 and 14) |
+| Docs: `identify --json`, `--version`, `--help`, the `q` key, the OneDrive kind | **Fixed** |
+| Docs: `--name` and `--data-dir` of a service | The text looks right; it was not compared with a real install |
+
+## Overbuilt
+
+What each part is for, what it costs, and the smallest thing that does the same job. Lines are of source, without tests. "Could go" means nobody would notice.
+
+| Part | Lines | Its job, in a sentence |
+|---|---|---|
+| Backups | 4,092 | Keep copies of a panel's files somewhere safe |
+| Paperboard Cloud client | 3,338 + 3,181 in PaperAPI | Reach your computers from anywhere |
+| Computers together | 2,502 | Several computers act as one |
+| WebDAV | 943 | Move files between computers, and open one as a folder |
+| MCP | 904 + 408 for grants | Let an AI app run blocks |
+| `install-service` | 829 | Start the server with the computer |
+| Terminal service and its libraries | 3,161 | Shells in tabs that outlive the page |
+| Usage and graphics cards | 895 | Show how busy the computer is |
+| Block files and secrets | 617 | Hand a file or secret from one block to the next |
+| `identity.ts` | 536 | Show the right icon and name for a computer |
+| Shell integration | 525 | Know when a command starts and ends |
+| Finding computers nearby | 232 | Offer computers on the same network |
+| MSI reader | 222 | Unpack one kind of Windows installer |
+| The server's own screen | 203 | Show a pairing code in a terminal |
+| Monitor | 155 + the PaperAPI side | Let a panel's developer watch calls |
+| PID file | 141 | Not run two servers |
+| Package checksum | 92 | Nothing (finding 18) |
+
+### Backups
+- **Could go:** Dropbox, OneDrive and Google Drive as three hand-written clients (523 lines and their sign-in code). Choosing archives to lean on by how much of them is used, sections inside archives, and parts are each sound, but together they are why making a backup lists the location three times.
+- **Smallest design:** store each file once, under its SHA-256, compressed; a backup is one list of names and hashes. Unchanged files cost nothing, one file comes back alone, nothing leans on anything, and cleaning up is "delete hashes no list names". Two kinds of place: a folder (this computer, a drive, a paired computer) and S3. Large files need splitting, and many tiny files are slow in a bucket, so pack small ones together.
+- **Keep:** reading formats 2 and 3, the restore journal, and the cloud drives until Pxl decides, because people use them now.
+
+### Paperboard Cloud client
+- **Could go:** carrying a whole v0.5 socket, HTTP and calls as three kinds of body in one session, and with it the second socket handler (finding 16).
+- **Smallest design:** one encrypted pipe that carries the same frames as the local socket. The session code then knows nothing about what is inside.
+- **Keep:** the cryptography as it is. It is where the lines earn their place.
+
+### Computers together
+- **Could go:** a second list of paired computers in the app (`paired_computers.json`) beside the shared one, and one connection per question (finding 11).
+- **Smallest design:** one list, one connection per computer that stays open, and changes sent down it as they happen. No rounds, no fingerprints of the state, no per-panel polling.
+
+### WebDAV
+- **Could go:** sessions of its own with idle times (172 lines), and `COPY`, `MOVE`, `MKCOL` and `PROPFIND` for callers that aren't a file manager.
+- **Smallest design:** `GET` and `PUT` of a path with the usual sign-in. Opening a remote folder in the file manager is the one feature that needs real WebDAV; if it stays, it is an add-on over the same two calls.
+
+### MCP
+- **Could go:** half of the six tools (`search_blocks`, `block_choices`, `block_field`, `read_block`, `run_block`, `run_dangerous_block`; 569 lines).
+- **Smallest design:** three tools: find blocks, run one, run a dangerous one. Finding one block answers with its choices, and reading a value is running it. The two ways to run stay apart, so an AI app can ask before the dangerous one.
+
+### `install-service`
+- **Could go:** named services, `--run-as`, and system and user scope on every platform. Few people run two servers on one computer.
+- **Smallest design:** one service per computer, three templates, one command to add and one to remove. **Keep** removing what v0.5 installed.
+
+### Terminal
+- **Could go:** the copies of saved commands kept in files for older versions, with 13 pieces of old-version code, and one of the three histories (finding 19).
+- **Smallest design:** the supervisor owns the session and its history; the service keeps a list of tabs and the shared commands. The page does the rest.
+
+### Usage and graphics cards
+- **Could go:** listing graphics cards (`D/system/gpu.ts`, 318 lines): it is in PaperAPI and its docs, but no panel or page in this repo asks for it.
+- **Smallest design:** CPU, memory, disk and network from the system's own counters, on one timer, only while someone looks.
+
+### Block files and secrets
+- **Could go:** two mechanisms with the same life: made, lent to another computer, released.
+- **Smallest design:** one handle type with an owner and an end, whose contents are a file or a secret.
+
+### Small parts
+- **PID file:** a lock on the data directory does the job, and also fixes finding 6.
+- **Package checksum:** delete it.
+- **Monitor:** a debug log of calls does the same for a developer.
+- **MSI reader:** publish those packages again as a `.zip` and drop the format.
+- **The server's screen:** `papercrane pair` prints the same code. Keep the plain log.
+- **Identity:** the system's name and one icon per system, with a short table for the special ones. A wrong guess costs an icon.
+- **Finding computers:** worth keeping as it is.
+
+### Not overbuilt, though large
+Shell integration (525 lines) covers four kinds of shell and is what tells a tab its command ended. The supervisor (one process per workload is what lets a game survive an update), pinned TLS and pairing, and the checks on archives. Fewer lines there would be paid for in lost worlds.

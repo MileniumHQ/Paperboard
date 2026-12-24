@@ -19,7 +19,7 @@ Every contract carries one of these marks:
 
 ### Startup, in order
 
-1. `papercrane` parses its command: serve (default), `status`, `identify`, `pair`, `closeall`, `mcp`, `cloud-link`, `install-service`, `uninstall-service`, and the internal `--panel-service <module>` (D/main.ts:82-139). **DROP** the internal one.
+1. `papercrane` parses its command: serve (default), `status`, `identify`, `pair`, `closeall`, `mcp`, `cloud link`, `install-service`, `uninstall-service`, and the internal `--panel-service <module>` (D/main.ts:82-139). **DROP** the internal one.
 2. It refuses to start when a daemon already answers for this data directory, proven through `local/crane.json` (D/server/server.ts:131-154).
 3. It makes a new host token, 24 random bytes as 48 hex characters, unless a static token was given (D/server/server.ts:174).
 4. It loads or makes the TLS identity when it listens beyond loopback (D/server/server.ts:175).
@@ -810,7 +810,7 @@ Commands people and scripts use: `pair`, `status`, `identify`, `closeall` (each 
 
 **DISK** for reading: a backup is what people have when all else is lost. **PEER** for writing: several computers share a location, and v0.5 reads what the rewrite puts there.
 
-> **Keep writing format 3 while a v0.5 computer uses the location.** v0.5 refuses to list a target's backups at all when it finds one record it can't read, and then it can't make new ones there either (D/backups/catalog.ts:100-121, service.ts:257-259). A new format needs new file names, which v0.5 passes over: it looks only at names that match the pattern below.
+> **Keep writing format 3 while a v0.5 computer uses the location.** v0.5 refuses to list a target's backups at all when it finds one record it can't read, and then it can't make new ones there either (D/backups/catalog.ts:100-121, service.ts:252-254). A new format needs new file names, which v0.5 passes over: it looks only at names that match the pattern below.
 
 ### Files at a location (D/backups/catalog.ts:1-45)
 
