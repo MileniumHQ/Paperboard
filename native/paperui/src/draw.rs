@@ -8,6 +8,8 @@ mod settings;
 mod stops;
 mod styled;
 
+pub use stops::Ring;
+
 use std::{
     collections::{HashMap, HashSet},
     f32::consts::{FRAC_PI_2, TAU},
@@ -314,6 +316,10 @@ impl Badge {
     }
 }
 
+pub fn badge(own: &PaperBadge, theme: Theme) -> AnyElement {
+    Badge::of(own, theme)
+}
+
 /// How far what something's words stand on is over its lower edge. GPUI's layout doesn't know.
 fn under_words(node: &Node) -> f32 {
     /// What's over the middle of a line's height, for its size.
@@ -422,10 +428,6 @@ pub(crate) fn hint(text: &str) -> impl Fn(&mut Window, &mut App) -> AnyView + 's
 }
 
 /// The ring around what the keyboard is on.
-fn ring(theme: Theme) -> impl FnOnce(StyleRefinement) -> StyleRefinement {
-    move |style| style.shadow(vec![shadow(0., 0., 2., theme.primary)])
-}
-
 /// A ring that turns while something is going on, or a mark for how it went.
 pub fn loader(id: ElementId, status: LoaderStatus, size: f32, percent: Option<f32>, theme: Theme) -> AnyElement {
     let arc = move |from: f32, share: f32| {
@@ -916,7 +918,7 @@ impl Pen<'_, '_> {
             .when(!over.is_empty(), |own| own.child(badge_of.children(over)))
             .when(card.disabled, |own| own.opacity(0.5))
             .when(!card.disabled && !on.is_none(), |own| {
-                own.cursor_pointer().map(|own| stop.on(own)).focus_visible(ring(theme)).on_click(move |_, _, cx| act.send(&on, Value::Null, cx))
+                own.cursor_pointer().map(|own| stop.on(own)).on_click(move |_, _, cx| act.send(&on, Value::Null, cx))
             })
             .map(|own| match card.effect {
                 Some(false) if card.disabled || card.on_click.is_none() => own,
@@ -957,7 +959,7 @@ impl Pen<'_, '_> {
             return own.into_any_element();
         }
         // Over all of it, and seen while the pointer or the keyboard is on it
-        let (act, on, picks, stop) = (self.act.clone(), avatar.on_edit.clone(), avatar.picks, self.stop(at.child("edit")));
+        let (act, on, picks, stop) = (self.act.clone(), avatar.on_edit.clone(), avatar.picks, self.stop(at.child("edit")).bare());
         let edit = div()
             .id(at.child("edit").id())
             .role(Role::Button)
@@ -1129,7 +1131,6 @@ impl Pen<'_, '_> {
             .text_color(theme.primary)
             .cursor_pointer()
             .map(|own| stop.on(own))
-            .focus_visible(ring(theme))
             .hover(move |style| style.text_color(theme.primary_ink).underline())
             .on_click(move |_, _, cx| {
                 cx.stop_propagation();
@@ -1541,7 +1542,6 @@ impl Pen<'_, '_> {
             .when(able, |own| {
                 own.cursor_pointer()
                     .map(|own| stop.on(own))
-                    .focus_visible(ring(theme))
                     .map(|own| match fill {
                         Some(_) if button.effect => own,
                         Some(_) => own.hover(|style| style.opacity(0.8)).active(|style| style.opacity(1.)),
@@ -1623,7 +1623,7 @@ impl Pen<'_, '_> {
             .when(self.hints && !toggle.title.is_empty(), |own| own.tooltip(hint(&toggle.title)))
             .map(|own| match toggle.disabled {
                 true => own.opacity(t::OPACITY_DISABLED).cursor_not_allowed(),
-                false => stop.on(own).cursor_pointer().focus_visible(ring(theme)).on_click(move |_, _, cx| act.send(&on, !checked, cx)),
+                false => stop.on(own).cursor_pointer().on_click(move |_, _, cx| act.send(&on, !checked, cx)),
             })
             .into_any_element()
     }
@@ -1911,7 +1911,7 @@ impl Pen<'_, '_> {
         if !chooses {
             return line.into_any_element();
         }
-        let (stop, opens) = (self.stop(at), self.pages.clone().filter(|_| !acts));
+        let (stop, opens) = (self.stop(at).bare(), self.pages.clone().filter(|_| !acts));
         let line = line
             .cursor_pointer()
             .map(|own| stop.on(own))

@@ -17,7 +17,7 @@ use std::{borrow::Cow, sync::LazyLock};
 use gpui::{App, Global, Hsla, KeyBinding, Rgba, TextRenderingMode, WindowAppearance, actions, rgba};
 use paper::{PaperRole, lang::Strings, strings};
 
-pub use draw::{icon, layered, loader};
+pub use draw::{Ring, badge, icon, layered, loader};
 pub use files::Handed;
 pub use picture::Picture;
 pub use tokens::*;
@@ -105,7 +105,7 @@ pub fn init(cx: &mut App) -> gpui::Result<()> {
     }
     Theme::follow(cx.window_appearance(), cx);
     // A terminal reads Tab itself
-    cx.bind_keys([KeyBinding::new("tab", FocusNext, Some("Paper && !Terminal")), KeyBinding::new("shift-tab", FocusPrevious, Some("Paper && !Terminal"))]);
+    cx.bind_keys([KeyBinding::new("tab", FocusNext, Some("!Terminal")), KeyBinding::new("shift-tab", FocusPrevious, Some("!Terminal"))]);
     input::bind_keys(cx);
     Ok(())
 }

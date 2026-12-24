@@ -105,7 +105,7 @@ impl Select {
 
 impl Pen<'_, '_> {
     pub(super) fn checkbox(&mut self, own: &PaperCheckbox, at: Place) -> AnyElement {
-        let (theme, checked, disabled, stop) = (self.theme, own.checked, own.disabled, self.stop(at));
+        let (theme, checked, disabled, mut stop) = (self.theme, own.checked, own.disabled, self.stop(at));
         let (act, on) = (self.act.clone(), own.on_change.clone());
         let edge = if checked { theme.primary } else { theme.border_strong };
         let square = div()
@@ -137,11 +137,11 @@ impl Pen<'_, '_> {
             .flex_none()
             .items_start()
             .gap(px(t::UIGAP_THREEFOURTHS))
-            .child(square)
+            .child(stop.shows_on(square))
             .child(words)
             .map(|own| match disabled {
                 true => own.opacity(t::OPACITY_DISABLED).cursor_not_allowed(),
-                false => stop.on(own).cursor_pointer().focus_visible(ring(theme)).on_click(move |_, _, cx| act.send(&on, !checked, cx)),
+                false => stop.on(own).cursor_pointer().on_click(move |_, _, cx| act.send(&on, !checked, cx)),
             })
             .into_any_element()
     }
@@ -222,7 +222,6 @@ impl Pen<'_, '_> {
                 false => own
                     .cursor_pointer()
                     .map(|own| stop.on(own))
-                    .focus_visible(ring(theme))
                     .hover(move |style| style.bg(mix(theme.contrast, 0.03, theme.surface_raised)))
                     .on_click(move |_, _, cx| {
                         if !chosen {
@@ -299,16 +298,17 @@ impl Pen<'_, '_> {
             })
             .text_size(px(t::TEXT_SIZE_3))
             .font_weight(FontWeight::MEDIUM)
-            .track_focus(&focus.tab_stop(self.tabs && !own.disabled))
+            .track_focus(&focus.clone().tab_stop(self.tabs && !own.disabled))
             .child(div().flex_1().min_w_0().flex().items_center().gap(px(t::UIGAP_HALF)).children(front).child(shown.min_w_0().truncate()))
             .child(icon(if open { "expand_less" } else { "expand_more" }, t::TEXT_SIZE_3).mx(px(-t::UIGAP_ONEFOURTH)).text_color(theme.text_faint))
             .child(place.absolute().inset_0())
             .map(|button| match own.disabled {
                 true => button.opacity(0.45).cursor_not_allowed(),
                 false => {
-                    button.cursor_pointer().focus_visible(ring(theme)).on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default()).on_click(press)
+                    button.cursor_pointer().on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default()).on_click(press)
                 }
             });
+        let button = Ring::on(button, &focus, theme, self.window);
         div()
             .flex()
             .flex_col()

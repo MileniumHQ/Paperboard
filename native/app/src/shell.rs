@@ -140,6 +140,12 @@ impl Shell {
         let lang = sys_locale::get_locale().unwrap_or_else(|| "en".into());
         cx.observe_window_appearance(window, |_, window, cx| Theme::follow(window.appearance(), cx)).detach();
         cx.observe_window_activation(window, |_, _, cx| cx.notify()).detach();
+        // What had the keyboard is gone, such as a page that someone left. What it was in has it now
+        cx.on_focus_lost(window, |shell, window, cx| {
+            let within = window.focus_lost_restore_target(cx).unwrap_or_else(|| shell.focus.clone());
+            window.focus(&within, cx);
+        })
+        .detach();
         Theme::follow(window.appearance(), cx);
         let own = cx.weak_entity();
         let notice = cx.new(|cx| {
@@ -286,6 +292,16 @@ impl Shell {
                 let first = paper.read(cx).is_empty();
                 paper.update(cx, |paper, cx| paper.show(root, cx));
                 if first {
+                    let (own, window) = (cx.weak_entity(), self.window);
+                    // It has the keyboard, as a page that opens does
+                    cx.defer(move |cx| {
+                        // quiet: the window has closed
+                        let _ = window.update(cx, |_, window, cx| {
+                            if own.upgrade().is_some_and(|own| own.read(cx).focus.is_focused(window)) {
+                                window.focus(&paper.focus_handle(cx), cx);
+                            }
+                        });
+                    });
                     cx.notify();
                 }
             }
@@ -912,6 +928,9 @@ impl Render for Shell {
             .key_context("Shell")
             .track_focus(&self.focus)
             .on_action(cx.listener(Self::go_back))
+            // From what isn't in a panel. Those see to it themselves
+            .on_action(|_: &ui::FocusNext, window, cx| window.focus_next(cx))
+            .on_action(|_: &ui::FocusPrevious, window, cx| window.focus_prev(cx))
             .relative()
             .size_full()
             .font_family(ui::FONT)

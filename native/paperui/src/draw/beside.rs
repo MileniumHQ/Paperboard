@@ -214,7 +214,6 @@ impl Pen<'_, '_> {
             .whitespace_nowrap()
             .cursor_pointer()
             .map(|own| stop.on(own))
-            .focus_visible(ring(theme))
             .when(!own.selected, |own| own.hover(move |style| style.bg(theme.surface_inset).text_color(theme.text)))
             .on_click(move |_, _, cx| act.send(&on, Value::Null, cx))
             .when(!own.icon.is_empty(), |chip| chip.child(icon(own.icon.clone(), t::TEXT_SIZE_2)))

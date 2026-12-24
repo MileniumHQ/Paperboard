@@ -15,6 +15,11 @@ pub fn date(time: Option<u64>, lang: &str) -> String {
     time.and_then(local).map_or_else(|| "—".into(), |time| capital(&date_from(&time, &Zoned::now(), lang, false)))
 }
 
+/// "4:52 PM".
+pub fn time(time: u64, lang: &str) -> String {
+    local(time).map_or_else(String::new, |time| clock(time.datetime(), lang))
+}
+
 /// "Dec 11, 2026, 8:00 AM".
 pub fn exact(time: Option<u64>, lang: &str) -> String {
     time.and_then(local).map_or_else(String::new, |time| whole(time.datetime(), ' ', lang))

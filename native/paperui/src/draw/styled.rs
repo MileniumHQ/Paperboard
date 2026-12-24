@@ -102,7 +102,6 @@ impl Pen<'_, '_> {
             .when(on, |own| own.bg(tint(theme.contrast, 0.14)))
             .hover(move |style| style.bg(tint(theme.contrast, 0.08)));
         stop.on(own)
-            .focus_visible(ring(theme))
             .when(self.hints, |own| own.tooltip(hint(&color.name)))
             .on_click(move |_, window, cx| input.update(cx, |input, cx| input.turn(|look| look.ink = Some(ink), window, cx)))
             .child(dot)

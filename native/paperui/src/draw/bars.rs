@@ -117,7 +117,6 @@ impl Pen<'_, '_> {
         let (hold, held) =
             ((self.act.clone(), on.clone(), value.clone()), self.window.use_keyed_state(at.child("held").id(), self.cx, |_, _| None::<Task<()>>));
         stop.on(step)
-            .focus_visible(ring(theme))
             .hover(move |style| style.bg(tint(theme.contrast, 0.08)))
             .on_click(move |_, _, cx| act.send(&on, value.clone(), cx))
             // Files held over it open it
@@ -178,7 +177,7 @@ impl Pen<'_, '_> {
                 };
                 let words = if place < last {
                     let (stop, act, on) = (self.stop(at), self.act.clone(), on_navigate.clone());
-                    let words = stop.on(words).role(Role::Button).cursor_pointer().focus_visible(ring(theme)).hover(|style| style.underline());
+                    let words = stop.inside().on(words).role(Role::Button).cursor_pointer().hover(|style| style.underline());
                     words.on_click(move |_, _, cx| act.send(&on, place, cx))
                 } else {
                     words
@@ -229,7 +228,7 @@ impl Pen<'_, '_> {
                     false => own.text_color(theme.text_subtle).hover(move |style| style.bg(tint(theme.contrast, 0.06)).text_color(theme.text)),
                 })
                 .children(self.nodes(&button.children, at));
-            buttons.push(stop.on(own).focus_visible(ring(theme)).on_click(move |_, _, cx| act.send(&on, Value::Null, cx)));
+            buttons.push(stop.on(own).on_click(move |_, _, cx| act.send(&on, Value::Null, cx)));
         }
         div()
             .id(at.id())
