@@ -4,8 +4,8 @@ v0.6-exp, unreleased. Last checked 2026-12-24, mostly on Linux. How it's built i
 [docs/design.md](docs/design.md).
 
 **In short:** Home, the Terminal and pairing computers work from end to end, in a native window and in
-a browser. Game Server sets up and runs Minecraft servers with most of v0.5's pages, and Drive has the files of every computer. Bot Creator
-runs its bots but has no pages. The Blocks panel and Cloud aren't started, but every panel does what v0.5's blocks did with it.
+a browser. Game Server sets up and runs Minecraft servers with most of v0.5's pages, Drive has the files of every computer, and
+Bot Creator has all of its pages. The Blocks panel and Cloud aren't started, but every panel does what v0.5's blocks did with it.
 
 ## Try it
 
@@ -114,6 +114,9 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   saved flows can go on. Drive tells flows of disks and files that come and go, Game Server of servers, players, chat and backups.
   Tried for real through `papercrane mcp`: a script made a Paper 1.21.4 server from nothing, started it, set its options and
   rules, let a player in, backed it up, gave it a plugin and exported its world. Flows themselves can't run yet.
+- **Bot Creator**: bots of every computer in one list, added with v0.5's steps for each platform, with their overview, commands,
+  servers, invite and configuration. Its pages were laid over v0.5's in the browser and in the window, light and dark, and at a
+  phone's width in the browser: they're the same but for a pixel here and there, and what's behind a dialog isn't blurred in the window.
 - **Bots, underneath**: bots for Discord, Telegram and Slack log in, come back after a dropped connection or a restart, have
   their slash commands, and do all that v0.5's blocks did with them. v0.5's bots and tokens are used as they are. Only
   tried with stand-ins for the three, never with a real token.
@@ -139,8 +142,8 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   be updated or removed. Zip files, which Windows gets, were only tried in tests.
 - **Settings**: only its Computers and Backups pages. Against v0.5, the first is missing choosing an
   icon, what a computer is and which ports it uses, and setting one up over SSH.
-- **Bot Creator**: its pages and widgets are missing, so bots can only be added by a test. Its bots' problems
-  are kept, but not shown yet.
+- **Bot Creator**: its widgets are missing, and what it says about Blocks when that isn't there or a bot is deleted: these
+  wait for the Blocks panel.
 - **Agents** (`papercrane mcp`): works with all panels that have blocks, also on other computers. Against v0.5, missing are
   its web address (over SSH, `ssh <host> papercrane mcp` does the same) and what Cloud lets in. Only tests and scripts have used it so far, no AI app.
 - **Problems**: what went wrong while nobody looked is kept, and blocks can read and dismiss it. Home doesn't show it on

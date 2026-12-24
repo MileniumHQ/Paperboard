@@ -214,6 +214,11 @@ Leave filtering and submission with the caller.
 - **Main** · `components/PaperPreview/PaperPreviewModal.module.css:154` keeps a file's name and its buttons in one row on a phone, which leaves a letter of the name. Let the buttons go under it.
 - **Main** · `components/PaperConsole/index.module.css:163` writes warnings in plain yellow on a yellow tint, which can't be read on the light theme. So is a warning's badge in `components/PaperFileView/index.module.css:238`. Lines 172 and 175 write information in the plain blue of a fill. Yellow has no ink like the other roles (`styles/derived.css:66`, `utils/colors.ts:26`): add one, and use inks for all of these.
 - **Rewrite** · `packages/paperapi/src/strings.ts` has one language for the whole page, set by a call that nothing misses when a host forgets it: PaperUI then stays English, without a word. Take it from the document's `lang`.
+- **Main** · `components/PaperIcon/index.module.css:50` pulls an icon 3px outward on both sides in a `button`, but a `PaperButton` with an `href` is an `<a>`, so its icon has 6px more around it than the button beside it has. Say it in `PaperButton` instead.
+- **Main** · `components/PaperPageHeader` is as tall as what's in it, so the page under it moves between a tab with a button and one without. Give its row the height of a button.
+- **Main** · `components/PaperQuote/index.tsx:64` draws an empty `PaperText` when it has only a title, whose gap makes it 3px taller at the bottom. Leave that out when there's nothing to say.
+- **Rewrite** · PaperUI's surfaces each start their text elsewhere: 12px in a `PaperPageHeader` or card, 18px in a `PaperSettingList`, 9px in a `PaperList`. One over another, nothing lines up. Take all of them from one inset.
+- **Main** · Bot Creator's page of a Discord server has a Refresh button (`panels/dev.paperboard.botcreator/src/components/Servers.tsx`), but the page follows the server by itself. The rewrite kept the button.
 
 ## Additions
 
