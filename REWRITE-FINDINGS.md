@@ -222,7 +222,7 @@ In 13 of 20 runs of `cat` on a 50 MiB file, the prompt came back but the file's 
 ### 25. A Minecraft server gets 15 seconds to save its world
 `panels/dev.paperboard.gameserver/src/service/lifecycle.ts:69-77`, `src/games/minecraft/service.ts`
 
-Stopping a server ends it by force after `stopTimeoutMs`, or 15 seconds when a game doesn't say. Most other games say 30 to 120 seconds. Minecraft doesn't (nor does Terraria), and the error line for a forced end is only written for games that do.
+Stopping a server ends it by force after `stopTimeoutMs`, or 15 seconds when a game doesn't say. Every other game says 30 to 120 seconds. Minecraft doesn't, and the error line for a forced end is only written for games that do.
 
 - **Causes:** a large or modded world that takes longer to save is cut off in the middle of writing, and nothing says so.
 - **Rewrite:** 60 seconds, then asked to end with 10 more, and the console always says when it was forced.
