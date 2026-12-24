@@ -1680,6 +1680,7 @@ dependencies = [
  "folders",
  "fs4",
  "jiff",
+ "notify",
  "paper",
  "pictures",
  "serde",
@@ -4953,6 +4954,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "unicode-normalization",
 ]
 
 [[package]]
@@ -4968,7 +4970,6 @@ dependencies = [
  "pulldown-cmark",
  "serde",
  "serde_json",
- "unicode-normalization",
  "unicode-segmentation",
 ]
 

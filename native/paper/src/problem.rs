@@ -48,7 +48,8 @@ impl Problem {
 
     /// The same about this file.
     pub fn of(self, name: impl Display) -> Self {
-        self.with("name", name)
+        let key = if self.key == "gone" && std::ptr::eq(self.words, &raw const WORDS) { "goneNamed" } else { self.key };
+        Self { key, ..self }.with("name", name)
     }
 
     /// What it was given for this, when that's the same in every language.

@@ -1,9 +1,9 @@
 //! What's said of a file: its symbol and color, what kind of file it is, and when it changed.
 use paper::{
     FileKind, FileRow, FileSort, FileSortKey, PaperColor,
+    files::natural,
     lang::{grouped, size},
 };
-use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
 use crate::WORDS;
 
@@ -82,23 +82,6 @@ impl Order {
         let name = natural(row.name());
         if sort.down { Self::Down(file, std::cmp::Reverse((by, name))) } else { Self::Up(file, by, name) }
     }
-}
-
-/// A name for comparing: without case and accents, and with each number after its length.
-fn natural(name: &str) -> String {
-    let plain: Vec<char> = name.nfd().filter(|char| !is_combining_mark(*char)).flat_map(char::to_lowercase).collect();
-    let mut out = String::with_capacity(plain.len() + 4);
-    for run in plain.chunk_by(|a, b| a.is_ascii_digit() && b.is_ascii_digit()) {
-        if run[0].is_ascii_digit() {
-            let zeros = run.iter().take_while(|digit| **digit == '0').count().min(run.len() - 1);
-            out.push('0');
-            out.extend(char::from_u32((run.len() - zeros) as u32));
-            out.extend(&run[zeros..]);
-        } else {
-            out.extend(run);
-        }
-    }
-    out
 }
 
 #[cfg(test)]

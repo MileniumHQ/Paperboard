@@ -26,6 +26,7 @@ use tokio::{
     task::JoinHandle,
     time::timeout,
 };
+use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
 use crate::{FileInfo, FileOffered, FilesOffered, Frame, FrameKind, ViewMessage, link::Sender, message::WORDS};
 
@@ -221,6 +222,23 @@ impl Fetcher {
         self.orders.send(wanted).map_err(|_| say(lang, "slow"))?;
         Incoming::begin(pieces, self.sender.clone(), lang.into()).await
     }
+}
+
+/// A name for comparing: without case and accents, and with each number after its length.
+pub fn natural(name: &str) -> String {
+    let plain: Vec<char> = name.nfd().filter(|char| !is_combining_mark(*char)).flat_map(char::to_lowercase).collect();
+    let mut out = String::with_capacity(plain.len() + 4);
+    for run in plain.chunk_by(|a, b| a.is_ascii_digit() && b.is_ascii_digit()) {
+        if run[0].is_ascii_digit() {
+            let zeros = run.iter().take_while(|digit| **digit == '0').count().min(run.len() - 1);
+            out.push('0');
+            out.extend(char::from_u32((run.len() - zeros) as u32));
+            out.extend(&run[zeros..]);
+        } else {
+            out.extend(run);
+        }
+    }
+    out
 }
 
 /// A file on its way here. Dropping it stops that.

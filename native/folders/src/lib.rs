@@ -18,7 +18,7 @@ pub use bring::*;
 pub use folder::*;
 pub use listing::*;
 pub use window::*;
-pub use zip::zip;
+pub use zip::{pack, zip};
 
 static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
 

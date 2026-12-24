@@ -70,6 +70,7 @@
     // what went wrong with something on the computer
     "errors": {
         "gone": "It isn't there anymore.",
+        "goneNamed": "“{name}” isn't there anymore.",
         "notAllowed": "Paperboard isn't allowed to do that there.",
         "readOnly": "That folder can only be read.",
         "diskFull": "There isn't enough free space left on this disk.",

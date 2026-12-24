@@ -69,6 +69,7 @@
     },
     "errors": {
         "gone": "Ya no está ahí.",
+        "goneNamed": "“{name}” ya no está ahí.",
         "notAllowed": "Paperboard no tiene permiso para hacer eso ahí.",
         "readOnly": "Esa carpeta es de solo lectura.",
         "diskFull": "No queda suficiente espacio libre en este disco.",

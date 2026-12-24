@@ -7,7 +7,7 @@
 use std::{
     collections::HashSet,
     fs::{self, File, Metadata},
-    io::{self, Write},
+    io,
     path::{MAIN_SEPARATOR, Path, PathBuf},
     sync::{LazyLock, Mutex, MutexGuard, PoisonError},
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -295,7 +295,7 @@ impl Folder {
 
     /// One that's here, by its path.
     pub fn row(&self, path: &str) -> Result<FileRow> {
-        self.row_of(&self.item(path)?, path.into()).ok_or(Problem::gone())
+        self.row_of(&self.item(path)?, path.into()).ok_or_else(|| Problem::gone().of(path))
     }
 
     /// The paths of what's in a folder, and where those are that a search looks into. It skips what it can't
@@ -525,23 +525,38 @@ impl Folder {
     /// Puts `now` in a file that has `was` in it. With something else in it by now, it stays as it is.
     pub fn write(&self, path: &str, now: &[u8], was: &[u8]) -> Result<()> {
         let of = |error: io::Error| Problem::from(error).of(split(path).1);
+        let anew = self.anew(path)?;
+        fs::write(&anew.new, now).map_err(of)?;
+        if anew.full.metadata().map_err(of)?.len() != was.len() as u64 || fs::read(&anew.full).map_err(of)? != was {
+            return Err(problem("changedSince"));
+        }
+        anew.land()
+    }
+
+    /// Makes room for what this file is to hold from now on.
+    fn anew(&self, path: &str) -> Result<Anew> {
+        let of = |error: io::Error| Problem::from(error).of(split(path).1);
         // Where a link leads there's the file
         let full = self.item(path)?.canonicalize().map_err(of)?;
         let inside = full.strip_prefix(&self.real).expect("it isn't outside").to_string_lossy().replace(MAIN_SEPARATOR, "/");
-        let about = full.metadata().map_err(of)?;
-        if !about.is_file() {
+        if !full.metadata().map_err(of)?.is_file() {
             return Err(problem("notFile").of(split(path).1));
         }
         let arrival = self.receive(split(&inside).0)?;
-        let new = arrival.hidden.join("new");
-        let mut file = File::create_new(&new).map_err(of)?;
-        file.write_all(now).map_err(of)?;
-        file.set_permissions(about.permissions()).map_err(of)?;
-        file.sync_all().map_err(of)?;
-        if about.len() != was.len() as u64 || fs::read(&full).map_err(of)? != was {
-            return Err(problem("changedSince"));
+        Ok(Anew { new: arrival.hidden.join("new"), full, _arrival: arrival })
+    }
+
+    /// The same for one that may not be there yet, nor the folders it's in.
+    pub fn save(&self, path: &str) -> Result<Anew> {
+        let (folder, name) = split(path);
+        check_name(name)?;
+        self.make_all(folder)?;
+        let full = self.folder(folder)?.join(name);
+        if is_taken(&full) {
+            return self.anew(path);
         }
-        fs::rename(&new, &full).map_err(of)
+        let arrival = self.receive(folder)?;
+        Ok(Anew { new: arrival.hidden.join("new"), full, _arrival: arrival })
     }
 
     /// Deletes these for good, for a place that has no trash.
@@ -624,6 +639,25 @@ impl Folder {
     /// Whether so much more fits on its disk.
     pub fn has_room(&self, bytes: u64) -> Result<bool> {
         Ok(fs4::available_space(&self.root)? >= bytes)
+    }
+}
+
+/// What a file is to hold, which is written to `new` first. The file has what it had until it lands.
+pub struct Anew {
+    pub new: PathBuf,
+    full: PathBuf,
+    _arrival: Arrival,
+}
+
+impl Anew {
+    pub fn land(self) -> Result<()> {
+        let of = |error: io::Error| Problem::from(error).of(self.full.file_name().unwrap_or_default().display());
+        let file = File::options().write(true).open(&self.new).map_err(of)?;
+        if let Ok(about) = self.full.metadata() {
+            file.set_permissions(about.permissions()).map_err(of)?;
+        }
+        file.sync_all().map_err(of)?;
+        fs::rename(&self.new, &self.full).map_err(of)
     }
 }
 

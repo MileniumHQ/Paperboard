@@ -22,6 +22,7 @@ use crate::{
 /// What's packed goes on in pieces of this size.
 const PIECE: usize = 64 * 1024;
 
+/// Packs what's written in pieces for someone who sends them on.
 struct Out(mpsc::Sender<Vec<u8>>);
 
 impl Write for Out {
@@ -44,7 +45,7 @@ pub fn zip(place: Arc<Folder>, paths: Vec<String>, lang: String) -> Source {
     let info = FileInfo { name: format!("{name}.zip"), ..Default::default() };
     Source::made(info, move |mut out| async move {
         let (send, mut packed) = mpsc::channel(4);
-        let pack = spawn_blocking(move || pack(&place, &paths, Out(send)));
+        let pack = spawn_blocking(move || pack(&place, &paths, io::BufWriter::with_capacity(PIECE, Out(send))));
         while let Some(bytes) = packed.recv().await {
             out.write_all(&bytes).await.map_err(|error| error.to_string())?;
         }
@@ -52,9 +53,9 @@ pub fn zip(place: Arc<Folder>, paths: Vec<String>, lang: String) -> Source {
     })
 }
 
-fn pack(place: &Folder, paths: &[String], out: Out) -> Result<()> {
+pub fn pack(place: &Folder, paths: &[String], out: impl Write) -> Result<()> {
     let failed = |error: zip::result::ZipError| Problem::from(io::Error::from(error));
-    let mut zip = ZipWriter::new_stream(io::BufWriter::with_capacity(PIECE, out));
+    let mut zip = ZipWriter::new_stream(out);
     let mut names = HashSet::new();
     for path in outermost(paths) {
         // Two from different folders can have one name
@@ -80,8 +81,7 @@ fn pack(place: &Folder, paths: &[String], out: Out) -> Result<()> {
             }
         })?;
     }
-    zip.finish().map_err(failed)?;
-    Ok(())
+    Ok(zip.finish().map_err(failed)?.flush()?)
 }
 
 #[cfg(unix)]

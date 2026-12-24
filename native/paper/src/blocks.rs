@@ -22,11 +22,11 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
-use tokio::sync::oneshot;
+use tokio::sync::{oneshot, watch};
 
 use crate::{
     Frame, FrameKind, PanelInfo,
-    files::{Fetcher, GIVEN},
+    files::{Fetcher, GIVEN, Incoming},
     lang::{Strings, size},
     link::Sender,
     message::WORDS,
@@ -699,9 +699,9 @@ impl Blocks {
         });
     }
 
-    /// Whether anyone wants to hear of this one. `project` is empty for the panel's own.
-    pub fn heard(&self, project: &str, entry: &str) -> bool {
-        self.listeners.iter().any(|own| own.is(project, entry))
+    /// Whether anyone wants to hear of this one with these values. `project` is empty for the panel's own.
+    pub fn heard(&self, project: &str, entry: &str, values: &Value) -> bool {
+        self.listeners.iter().any(|own| own.is(project, entry, values))
     }
 
     /// An event of this ID happened.
@@ -715,18 +715,16 @@ impl Blocks {
     }
 
     fn tell(&self, project: &str, entry: &str, values: &Value) {
-        for own in self.listeners.iter().filter(|own| own.is(project, entry)) {
-            if own.only.iter().all(|(key, only)| values.get(key) == Some(only)) {
-                own.to.tell(BlockNews::Happened { value: values.clone() });
-            }
+        for own in self.listeners.iter().filter(|own| own.is(project, entry, values)) {
+            own.to.tell(BlockNews::Happened { value: values.clone() });
         }
     }
 }
 
 impl Listener {
-    fn is(&self, project: &str, entry: &str) -> bool {
+    fn is(&self, project: &str, entry: &str, values: &Value) -> bool {
         let (own, name) = self.block.split_once('/').unwrap_or(("", &self.block));
-        own == project && name == entry
+        own == project && name == entry && self.only.iter().all(|(key, only)| values.get(key) == Some(only))
     }
 
     fn offers(&mut self, offer: Offer) {
@@ -937,7 +935,7 @@ impl BlockFile {
         if self.computer == own {
             return tokio::fs::read(&self.path).await.map_err(|error| Problem::from(error).say(lang));
         }
-        let mut coming = fetcher.get(format!("{}/{GIVEN}{}", self.computer, self.path), lang).await?;
+        let mut coming = self.fetch(fetcher, lang).await?;
         let mut all = Vec::new();
         while let Some(bytes) = coming.next().await? {
             all.extend(bytes);
@@ -946,6 +944,19 @@ impl BlockFile {
             }
         }
         Ok(all)
+    }
+
+    async fn fetch(&self, fetcher: &Fetcher, lang: &str) -> Result<Incoming, String> {
+        fetcher.get(format!("{}/{GIVEN}{}", self.computer, self.path), lang).await
+    }
+
+    /// Writes all of it to `to`, where there's nothing yet, however much it is.
+    pub async fn save(&self, own: &str, fetcher: &Fetcher, to: &Path, lang: &str) -> Result<(), String> {
+        if self.computer == own {
+            return tokio::fs::copy(&self.path, to).await.map(drop).map_err(|error| Problem::from(error).of(&self.name).say(lang));
+        }
+        let (got, _heard) = watch::channel(0);
+        self.fetch(fetcher, lang).await?.save(to.into(), got).await
     }
 }
 
@@ -1103,7 +1114,11 @@ mod tests {
         line.ask(2, json!({ "is": "listen", "block": "value.players" }));
         line.ask(3, json!({ "is": "list" }));
         assert_eq!(line.hears().await["value"]["projects"][0]["id"], "s1");
-        assert!(line.0.heard("s1", "event.joined") && !line.0.heard("", "event.joined"));
+        assert!(
+            line.0.heard("s1", "event.joined", &json!({ "player": ann }))
+                && !line.0.heard("s1", "event.joined", &json!({ "player": bo }))
+                && !line.0.heard("", "event.joined", &Value::Null)
+        );
         line.0.happened("s1", "joined", &json!({ "player": bo }));
         line.0.happened("s1", "joined", &json!({ "player": ann }));
         line.0.changed("", "players");
@@ -1115,6 +1130,6 @@ mod tests {
         assert_eq!(line.hears().await["is"], "failed");
         assert_eq!(line.hears().await["value"]["projects"], json!([]));
         line.0.hear(Said::Ended(7), offer);
-        assert!(!line.0.heard("", "value.players"));
+        assert!(!line.0.heard("", "value.players", &Value::Null));
     }
 }
