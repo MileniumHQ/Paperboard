@@ -209,6 +209,38 @@ Each is waited for 15 seconds at most.
 **Settings is a panel**, with the ID `settings`. It's the only one that may change the group, and it
 opens from Home's corner instead of its grid. A browser with the pass can use it, as it can a shell.
 
+## Files
+
+Everything that's a file or a list of them goes one way: downloads, uploads, copies between computers
+and what's in a folder. The code is in `paper/src/files.rs` and, for browsers, `web/src/files.ts`.
+
+- **Whoever wants a file fetches it.** `Fetch` names it and a stream. The answer is `File`, then its
+  bytes on that stream, and nothing at all once there are no more. `NoFile` says why it can't be, also
+  halfway. It works from a window to its panel, from a panel to a window, and between computers.
+- **So an upload is a download.** Files dropped on a window are only offered: their names go to the panel,
+  which fetches each. When they're for another computer, that one's panel fetches them from this one's,
+  which passes them on without keeping any. `Taken` says that an offer isn't needed anymore.
+- **Names start with the computer**: `<computer>/<name>`. What a window offers is
+  `<computer>/@<view>/<name>`.
+- **A connection may break.** Once it's back, a fetch goes on from where it was. If the file has changed
+  meanwhile, it fails rather than being half of each.
+- **No faster than it gets there.** How much may be under way starts at 256 KB and follows the
+  connection, up to 8 MB, so that what's sent is there in a quarter of a second.
+- **A folder's list is a file that goes on**: lines of what's new and what's gone, for as long as someone
+  looks. `PaperFileView` holds the names of its lists, and the window sorts them, keeps what's chosen and
+  opens folders by itself. Several lists can be shown as one, as the trash of all computers is.
+- **A window that's left stays open behind** until what it saves or offers is where it should be.
+- **What arrives is only there once it's whole.** It's written in a hidden place beside where it goes and
+  gets its name at the end.
+- **Moving or copying** is decided by the window while something is dragged, since only it knows the keys
+  that are held.
+- **Keys are the menus'.** A file view does what its menus say, by the `keybind` on each item.
+
+**Saving** is up to the window: the app asks where with the system's own dialog, and a browser gets it as a
+download, through a service worker (`web/public/save.js`), so it's never whole in memory.
+
+Moving between two computers isn't there yet: it copies and leaves the originals.
+
 ## The data folder
 
 v0.5's folder is read where it is. A panel gets `files/<panel id>`, the folder it has now, so a

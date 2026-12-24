@@ -273,6 +273,15 @@ The button is off when the version that's chosen is the one that's installed. Pa
 - **Rewrite:** the button says "Reinstall" then and gets the newest build, and the page shows which one is installed.
 - **Fix on `main`:** yes, small.
 
+### 31. A long copy into a shared folder can be swept away by another computer
+`panels/dev.paperboard.drive/src/lib/drive.ts:396` (`removePart`)
+
+Several computers may link one folder, such as a NAS. Each removes what an interrupted copy left there once nothing was written to it for a while, and asks the hidden folder's own date. That date only changes when something is added right in it, not while a large file or a deeper folder in it is written. Found by reading, not tried.
+
+- **Causes:** a copy that takes long can lose its files halfway, and fails.
+- **Rewrite:** the newest change anywhere inside counts.
+- **Fix on `main`:** yes, small.
+
 ## PaperUI
 
 The whole review, big and small, is in `native/docs/paperui-review.md`; its bigger points were read again in the code and hold. The three most worth fixing on `main`:

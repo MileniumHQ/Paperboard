@@ -194,6 +194,9 @@ Leave filtering and submission with the caller.
 - **Main** · `templates/PaperSettingList/index.module.css` moves an input under its title on a phone, but not a slider, which squeezes the title to a word per line. Fixed on this branch.
 - **Main** · `templates/PaperSettingList/index.tsx` shows a control's name and doesn't give it to the control, so a screen reader says "switch, on" without what for, unless every caller repeats the title. Tie them together in the row, as `native/web` and `paperui/src/draw/settings.rs` do.
 - **Rewrite** · `components/PaperInput/index.tsx` sets its text again after each event because parent and field both hold it. Let the field hold what's typed and say it once, at Enter or when it's left. `PaperInput.on_change` in the JSON contract does.
+- **Main** · `components/PaperBreadcrumbs/index.tsx:30` can't take what's dragged, though going up a folder is what its crumbs are for. Give it `PaperFileView`'s drop target, as `native/web` does around it.
+- **Main** · `components/PaperFileView/index.tsx:515` puts a tooltip on every name, which covers names that can be read already. Show it only where one was cut short.
+- **Rewrite** · `components/PaperContextMenu/index.tsx:332` prints a `keybind` that does nothing, so each panel writes its shortcuts twice and they can differ. Let whatever has the menu do them, as `paperui/src/files/view.rs` does.
 
 ## Limits
 

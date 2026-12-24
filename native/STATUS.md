@@ -4,8 +4,8 @@ v0.6-exp, unreleased. Last checked 2026-12-24, on Linux only. How it's built is 
 [docs/design.md](docs/design.md).
 
 **In short:** Home, the Terminal and pairing computers work from end to end, in a native window and in
-a browser. Game Server sets up and runs Minecraft servers. The other three panels and Cloud aren't
-started.
+a browser. Game Server sets up and runs Minecraft servers, and Drive has the files of every computer. Blocks, Bot
+Creator and Cloud aren't started.
 
 ## Try it
 
@@ -53,6 +53,11 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - **Its software and version**: the Versions page. The new software is made beside the server's files and
   swapped in at once, so a failed or interrupted change leaves the server as it was. Tried for real: one
   world went from Fabric to NeoForge to Paper 1.21.10, and the panel was killed in the middle of an install.
+- **Drive**: the files of all computers, as icons or a list, with the same menus, keys, dragging and undo
+  in the app and in a browser. New folders, renaming, moving, copying (also to another computer),
+  duplicating, uploading files and folders by drop, paste or picker, saving files, and folders as a zip.
+  What's deleted waits in one trash for 30 days and can be put back. Transfers go on when the page is left
+  or a connection breaks. Tried between two computers and at a phone's width with touch.
 - **Packages**: Java comes from Paperboard's registry when a server needs it, and only when it's signed.
 - **PaperUI** in Rust, as far as these need it, in light and dark. The web page uses
   `packages/paperui`.
@@ -68,6 +73,10 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   warns that plugins and mods may not survive, but doesn't say which. After a restart
   of the panel, the console has what the server printed, but not the panel's own lines. Players from
   Bedrock Edition (Floodgate) can't be added, and players of a world from before 1.13 have no stats.
+- **Drive**: missing are opening a file, small pictures of files, linked folders and disks, search, recents
+  and stars, moving between computers (it copies), earlier versions and backups, Photos, widgets and
+  Blocks bindings. Emptying the trash is offered when it's empty too. Closing the app during a transfer
+  ends it without a question, which a browser asks.
 - **Packages**: v0.5 made some of them on the computer, from a recipe. Those can't be got yet, nor can any
   be updated or removed. Zip files, which Windows gets, were only tried in tests.
 - **Settings**: only its Computers page. Against v0.5, that one is missing choosing an
@@ -80,7 +89,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 
 ## Missing
 
-- Drive, Blocks and Bot Creator
+- Blocks and Bot Creator
 - Sharing Home and settings between computers; Cloud and its relay
 - Telling v0.5 computers which panels are here
 - Going on with shells that v0.5 left running. Without it, they'd end up without a window
@@ -93,7 +102,9 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 ## Not tested
 
 - macOS and Windows: nothing was ever built there
-- Browsers other than Chrome, and real phones
+- Browsers other than Chrome, and real phones. Saving a file in Safari depends on its service workers
+- Dropping files from another program on the native window, and the system's real file dialogs. A stand-in
+  answered for those
 - Shells other than bash
 - A person joining one of the servers with the real game, and downloads through a proxy
 - Input methods for Chinese, Japanese and Korean, and screen readers
