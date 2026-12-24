@@ -237,6 +237,7 @@ impl Shell {
                 Ok(file) => paper.update(cx, |paper, cx| paper.picture(name, file, cx)),
                 Err(error) => eprintln!("paperboard: {name} isn't a picture: {error}"),
             },
+            ViewMessage::Browse { address } if address.starts_with("https:") => cx.open_url(&address),
             ViewMessage::Copy { text } => cx.write_to_clipboard(ClipboardItem::new_string(text)),
             ViewMessage::Toast { title, message, variant } => self.toast(title, message, variant, cx),
             ViewMessage::Save { file } => self.save(view, file, cx),

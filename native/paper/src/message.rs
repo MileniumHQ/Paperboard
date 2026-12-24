@@ -159,6 +159,9 @@ pub enum Control {
         places: Vec<BackupPlace>,
         /// A place's ID, by target. The one for whatever isn't here has no name.
         chosen: BTreeMap<String, String>,
+        /// The online services that this computer can sign in to, for `NewPlace::Service`.
+        #[serde(default)]
+        services: Vec<String>,
     },
     /// To whoever may change the group, at first and whenever it changes: how adding a computer goes.
     Pairing {
@@ -284,6 +287,46 @@ pub enum BackupWant {
         target: Option<String>,
         place: String,
     },
+    /// How much is at a place, of all panels. A `Room` comes.
+    Room {
+        place: String,
+    },
+    /// From Settings: a place online, for all computers. `SignIn` comes when someone has to.
+    Add {
+        place: NewPlace,
+    },
+    /// From Settings: no computer keeps anything at a place anymore. What's there stays.
+    Forget {
+        place: String,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", tag = "is")]
+pub enum NewPlace {
+    Service {
+        service: String,
+    },
+    /// One that has to be signed in to again.
+    Again {
+        place: String,
+    },
+    /// At anything that answers like Amazon S3.
+    #[serde(rename_all = "camelCase")]
+    Bucket {
+        address: String,
+        bucket: String,
+        #[serde(default)]
+        folder: String,
+        /// It's found out when it's empty.
+        #[serde(default)]
+        region: String,
+        key_id: String,
+        secret: String,
+        /// The bucket's when it's empty.
+        #[serde(default)]
+        name: String,
+    },
 }
 
 /// Which backup.
@@ -313,6 +356,13 @@ pub enum BackupNews {
         /// Why they can't be read.
         why: Option<String>,
     },
+    Room {
+        used: u64,
+        /// `None` when nobody can say.
+        free: Option<u64>,
+    },
+    /// The address for a browser on this computer.
+    SignIn { address: String },
     Done {
         /// The one that was made.
         #[serde(default)]
@@ -386,6 +436,10 @@ pub struct BackupPlace {
     pub kind: BackupPlaceKind,
     /// Whether it's there now.
     pub here: bool,
+    /// Of an online one: which service it's at, as in `services`, or `s3`.
+    pub service: String,
+    /// Of a bucket: where exactly.
+    pub at: String,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -601,6 +655,8 @@ pub enum ViewMessage {
         #[serde(default)]
         variant: ToastVariant,
     },
+    /// Panel to window: opens a page in the person's browser, right after they asked for that.
+    Browse { address: String },
     /// Panel to window: puts text on the clipboard.
     Copy { text: String },
     /// Window to panel: what a picture in the view looks like. A name always means the same picture.

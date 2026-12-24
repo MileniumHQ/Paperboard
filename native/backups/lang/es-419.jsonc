@@ -7,6 +7,8 @@
         "meanwhile": "Mientras tanto se quitó una copia de seguridad anterior en la que se basa esta. Inténtalo de nuevo.",
         "away": "“{name}” no está aquí ahora mismo.",
         "said": "“{name}” respondió: {error}",
+        "notGiven": "Esta computadora aún no puede usar “{name}”. Enciende la computadora en la que se agregó.",
+        "tooManyPlaces": "Paperboard no guarda más de {most} lugares para copias de seguridad.",
         "noPlace": "Primero elige dónde se guardan las copias de seguridad.",
         "placesUnreadable": "No se puede leer dónde se guardan las copias de seguridad: {error}"
     }

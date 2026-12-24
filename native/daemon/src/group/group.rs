@@ -374,6 +374,14 @@ impl Group {
         })
     }
 
+    /// Takes one away from all of them.
+    pub fn forget_location(&mut self, id: &str) -> Result<bool> {
+        self.edit(|list| {
+            list.end(&format!("{LOCATION}{id}"), None);
+            Ok(())
+        })
+    }
+
     /// A computer answered here, or called from there.
     pub fn reached(&mut self, print: &str, host: &str, port: u16) -> Result<()> {
         let known = self.kept.reach.get(print);

@@ -95,6 +95,7 @@ pub struct Panel {
     backups: Backups,
     backup_places: Vec<BackupPlace>,
     backups_at: BTreeMap<String, String>,
+    backup_services: Vec<String>,
     /// Those that are open, or called.
     lines: HashSet<u64>,
     next_line: u64,
@@ -134,6 +135,7 @@ impl Panel {
             stays: None,
             backups: Backups::new(sender.clone()),
             backup_places: Vec::new(),
+            backup_services: Vec::new(),
             backups_at: BTreeMap::new(),
             endpoints: BTreeMap::new(),
             sender,
@@ -192,6 +194,11 @@ impl Panel {
     /// Where backups can be kept.
     pub fn backup_places(&self) -> &[BackupPlace] {
         &self.backup_places
+    }
+
+    /// The online services that this computer can sign in to, to keep backups there.
+    pub fn backup_services(&self) -> &[String] {
+        &self.backup_services
     }
 
     /// Where this panel's are, by target. The one for whatever isn't here has no name.
@@ -283,9 +290,9 @@ impl Panel {
                     self.backups.hear(ask, news);
                     return Ok(None);
                 }
-                Control::BackupPlaces { places, chosen } if (&places, &chosen) == (&self.backup_places, &self.backups_at) => return Ok(None),
-                Control::BackupPlaces { places, chosen } => {
-                    (self.backup_places, self.backups_at) = (places, chosen);
+                Control::BackupPlaces { places, chosen, .. } if (&places, &chosen) == (&self.backup_places, &self.backups_at) => return Ok(None),
+                Control::BackupPlaces { places, chosen, services } => {
+                    (self.backup_places, self.backups_at, self.backup_services) = (places, chosen, services);
                     Event::BackupPlaces
                 }
                 Control::NotShared { key, why } => Event::NotShared { key, why },

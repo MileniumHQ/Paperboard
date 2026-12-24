@@ -282,6 +282,7 @@ pub async fn serve(home: PathBuf, panels: Vec<Panel>, with_app: bool, listener: 
         }
     }
     // Panels save what they hold when their connection closes, so they get to finish
+    hub.backups.end();
     hub.conns.clear();
     hub.panels.clear();
     while hub.programs.join_next().await.is_some() {}

@@ -7,6 +7,7 @@ mod keep;
 mod older;
 mod packages;
 mod panels;
+mod vault;
 mod web;
 
 use std::{env, fs, io, path::PathBuf, process::ExitCode};

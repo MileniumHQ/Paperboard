@@ -13,7 +13,7 @@ struct Trial {
 
 fn trial() -> Trial {
     let dir = tempfile::tempdir().unwrap();
-    let backups = Backups::new(Folder(dir.path().join("shelf")), dir.path().join("work"));
+    let backups = Backups::new(Box::new(Folder(dir.path().join("shelf"))), dir.path().join("work"));
     fs::create_dir(dir.path().join("own")).unwrap();
     Trial { dir, backups }
 }
@@ -74,7 +74,7 @@ fn back(backups: &Backups, record: &Record, only: Option<&[&str]>) -> Vec<String
 #[test]
 fn backups_from_older_versions_come_back() {
     let dir = tempfile::tempdir().unwrap();
-    let backups = Backups::new(Folder(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/v05")), dir.path().into());
+    let backups = Backups::new(Box::new(Folder(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/v05"))), dir.path().into());
     let all = backups.all("").unwrap();
     assert!(all.damaged.is_empty());
     let [second, first, old] = &all.records[..] else { panic!("there are {}", all.records.len()) };
@@ -144,7 +144,7 @@ fn one_that_fails_leaves_nothing_there() {
         assert_eq!(fs::read_dir(trial.dir.path().join("work")).unwrap().count(), 0);
     }
     // Another computer removes what this one leans on just before it's done
-    let other = Backups::new(Folder(trial.dir.path().join("shelf")), trial.dir.path().join("other"));
+    let other = Backups::new(Box::new(Folder(trial.dir.path().join("shelf"))), trial.dir.path().join("other"));
     let mut removed = false;
     let went = trial.backups.make(&trial.wanted(), &mut |step, _, _| {
         if step == Step::Copied && !std::mem::replace(&mut removed, true) {
@@ -183,7 +183,7 @@ fn what_a_backup_that_is_being_made_leans_on_is_not_removed() {
     let first = trial.make();
     // The first one is removed while the list of the next is there and its record isn't
     let shelf = trial.dir.path().join("shelf");
-    let (other, which) = (Backups::new(Folder(shelf.clone()), trial.dir.path().join("other")), Which::of(&first));
+    let (other, which) = (Backups::new(Box::new(Folder(shelf.clone())), trial.dir.path().join("other")), Which::of(&first));
     let slow = Slow(
         Folder(shelf),
         Arc::new(move |name: &str| {
@@ -192,7 +192,7 @@ fn what_a_backup_that_is_being_made_leans_on_is_not_removed() {
             }
         }),
     );
-    let slow = Backups::new(slow, trial.dir.path().join("work"));
+    let slow = Backups::new(Box::new(slow), trial.dir.path().join("work"));
     // That left what the next one needs. The next one can't know so, and ends
     assert_eq!(slow.make(&trial.wanted(), &mut |_, _, _| Ok(())).unwrap_err().key, "meanwhile");
     let archives = trial.files();
@@ -207,7 +207,7 @@ fn a_damaged_one_neither_hides_nor_harms_the_others() {
     trial.write("b", "b");
     let second = trial.make();
     let at = |record: &Record, ending: &str| trial.dir.path().join("shelf").join(Which::of(record).file(ending));
-    let fresh = || Backups::new(Folder(trial.dir.path().join("shelf")), trial.dir.path().join("work"));
+    let fresh = || Backups::new(Box::new(Folder(trial.dir.path().join("shelf"))), trial.dir.path().join("work"));
 
     fs::write(at(&second, ".json"), "{").unwrap();
     let backups = fresh();

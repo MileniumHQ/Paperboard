@@ -91,7 +91,7 @@ async fn started_in(home: TempDir) -> (Daemon, Peer, Panel) {
     let (app, views) = daemon.app().await;
     app.say(&open(views, ID));
     let mut peer = daemon.panel().await;
-    let places = |message| if let Control::BackupPlaces { places, chosen } = message { Some((places, chosen)) } else { None };
+    let places = |message| if let Control::BackupPlaces { places, chosen, .. } = message { Some((places, chosen)) } else { None };
     let (places, chosen) = peer.news(places).await;
     assert_eq!(places.iter().map(|place| (place.id.as_str(), place.kind, place.here)).collect::<Vec<_>>(), [("local", BackupPlaceKind::Own, true)]);
     assert!(chosen.is_empty());

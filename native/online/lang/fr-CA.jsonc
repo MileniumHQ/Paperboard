@@ -1,0 +1,20 @@
+{
+    "errors": {
+        "away": "« {name} » est inaccessible pour le moment.",
+        "signInEnded": "Vous êtes déconnecté de « {name} ». Reconnectez-vous dans les Paramètres, sous Sauvegardes.",
+        "otherAccount": "Ce n’est pas le compte auquel « {name} » était connecté auparavant.",
+        "trashed": "Le dossier « {folder} » est dans la corbeille de « {name} ». Sortez-le d’abord de là.",
+        "full": "« {name} » n’a plus d’espace.",
+        "tooMany": "« {name} » contient plus de fichiers que Paperboard ne peut en parcourir.",
+        "notSecure": "Ce n’est pas une adresse qui commence par https://.",
+        "denied": "L’accès n’a pas été autorisé.",
+        "tooLate": "Personne ne s’est connecté pendant trop longtemps.",
+        "busy": "Un autre programme de cet ordinateur fait obstacle. Fermez les autres copies de Paperboard et réessayez."
+    },
+    "page": {
+        "done": "{name} est connecté",
+        "doneNote": "Vous pouvez fermer cet onglet et revenir à Paperboard.",
+        "failed": "{name} n’a pas été connecté",
+        "failedNote": "Fermez cet onglet et réessayez dans Paperboard."
+    }
+}

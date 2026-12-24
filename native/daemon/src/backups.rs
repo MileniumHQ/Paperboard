@@ -1,8 +1,11 @@
 //! Backups of what panels hold. The daemon makes them, so every panel has them in the same way, and none
 //! has to know how its files get where someone wants them.
+mod choices;
+mod online;
+
 use std::{
     cell::RefCell,
-    collections::{BTreeMap, HashMap, VecDeque},
+    collections::{HashMap, VecDeque},
     fs, io,
     path::{Path, PathBuf},
     rc::Rc,
@@ -16,13 +19,12 @@ use std::{
 
 use ::backups::{Backups, Folder, List, Maker, News, Shelf, Slice, Step, Wanted, Which, folder_of, problem};
 use paper::{
-    BackupAt, BackupInfo, BackupNews, BackupPlace, BackupPlaceKind, BackupStep, BackupWant, ComputerInfo, Control, Frame, FrameKind,
+    BackupAt, BackupInfo, BackupNews, BackupPlace, BackupPlaceKind, BackupStep, BackupWant, ComputerInfo, Control, Frame, FrameKind, SETTINGS,
     link::Sender,
     problem::{Problem, Result},
-    store,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 use tokio::{
     runtime::Handle,
     sync::mpsc::UnboundedSender,
@@ -30,9 +32,12 @@ use tokio::{
     time::sleep,
 };
 
+use self::choices::Choices;
+pub use self::online::lend;
 use crate::{
     group::{Far, Peers, Way, hex},
     hub::Event,
+    vault::Vault,
 };
 
 /// This computer, as a place.
@@ -76,8 +81,18 @@ impl Service {
         // v0.5 has its own beside it, and what's there may still be needed
         let work = folder.join(".work").join("v06");
         ::backups::clear(&work)?;
-        let shop =
-            Shop { home: home.into(), folder, work, runtime: Handle::current(), open: Mutex::default(), lists: Mutex::default(), busy: Mutex::default() };
+        let shop = Shop {
+            home: home.into(),
+            choices: Choices::new(&folder),
+            vault: Vault::new(home),
+            folder,
+            work,
+            runtime: Handle::current(),
+            open: Mutex::default(),
+            lists: Mutex::default(),
+            busy: Mutex::default(),
+            catching_up: Mutex::default(),
+        };
         let mut disks = disks::Watch::new()?;
         let news = events.clone();
         spawn_local(async move {
@@ -102,11 +117,22 @@ impl Service {
     pub fn look(&mut self) {
         self.looks += 1;
         let (look, shop, known, events) = (self.looks, self.shop.clone(), Known::of(&self.peers), self.events.clone());
+        if let Err(error) = shop.forget_gone(&known.lines) {
+            eprintln!("papercrane: {error}");
+        }
         spawn_local(async move {
-            match blocking(move || shop.places(&known)).await {
+            let known = Arc::new(known);
+            let (own, there) = (shop.clone(), known.clone());
+            match blocking(move || own.places(&there)).await {
                 // quiet: fails only when the daemon itself is ending
                 Ok(places) => drop(events.send(Event::Places(look, places.into_iter().map(|place| place.shown).collect()))),
                 Err(error) => eprintln!("papercrane: can't tell where backups can be kept: {error}"),
+            }
+            match blocking(move || shop.catch_up(&known)).await {
+                // quiet: as above
+                Ok(true) => drop(events.send(Event::Disks)),
+                Ok(false) => {}
+                Err(error) => eprintln!("papercrane: can't get what it takes to use a place: {error}"),
             }
         });
     }
@@ -123,12 +149,12 @@ impl Service {
     /// What a panel is told, once that's known.
     pub fn places_for(&self, panel: &str) -> Option<Control> {
         let places = self.places.clone()?;
-        let chosen = self.shop.chosen().map(|chosen| chosen.of(panel)).unwrap_or_else(|error| {
+        let chosen = self.shop.choices.now().map(|chosen| chosen.of(panel)).unwrap_or_else(|error| {
             // Whoever makes a backup hears it too
             eprintln!("papercrane: {error}");
-            BTreeMap::new()
+            Default::default()
         });
-        Some(Control::BackupPlaces { places, chosen })
+        Some(Control::BackupPlaces { places, chosen, services: online::services() })
     }
 
     // What panels ask
@@ -149,11 +175,30 @@ impl Service {
                         if let Some(line) = line {
                             peers.put_location(&line).map_err(Problem::system)?;
                         }
-                        shop.choose(&panel, target, place)
+                        shop.choices.choose(&panel, target, place)
                     };
                     // quiet: fails only when the daemon itself is ending
                     kept.await.inspect(|()| drop(events.send(Event::Disks))).map(|()| done())
                 }
+                BackupWant::Add { .. } | BackupWant::Forget { .. } if job.by.panel != SETTINGS => Err(problem("cannotBe")),
+                BackupWant::Add { place } => {
+                    let shop = job.shop.clone();
+                    match blocking(move || job.add(place)).await {
+                        Ok(added) => {
+                            let went = shop.hold(&added).and_then(|()| peers.put_location(&added.line).map_err(Problem::system));
+                            let (lang, said) = (lang.clone(), went.clone());
+                            blocking(move || {
+                                added.tell(&said, &lang);
+                                Ok(())
+                            })
+                            .await
+                            .and(went)
+                            .map(|()| done())
+                        }
+                        Err(problem) => Err(problem),
+                    }
+                }
+                BackupWant::Forget { place } => peers.forget_location(&place).map(|()| done()).map_err(Problem::system),
                 want => blocking(move || job.run(want)).await,
             };
             asks.borrow_mut().remove(&key);
@@ -171,11 +216,16 @@ impl Service {
     pub fn stop_all(&self, conn: u64) {
         self.asks.borrow().iter().filter(|((by, _), _)| *by == conn).for_each(|(_, stop)| stop.store(true, Relaxed));
     }
+
+    /// Stops all work. Until it has, the connections of the panels that asked for it stay open.
+    pub fn end(&self) {
+        self.asks.borrow().values().for_each(|stop| stop.store(true, Relaxed));
+    }
 }
 
 impl Drop for Service {
     fn drop(&mut self) {
-        self.asks.borrow().values().for_each(|stop| stop.store(true, Relaxed));
+        self.end();
     }
 }
 
@@ -205,7 +255,8 @@ struct Known {
 
 impl Known {
     fn of(peers: &Peers) -> Self {
-        let lines = peers.locations().into_iter().filter_map(|line| serde_json::from_value(line).ok()).collect();
+        let mut lines: Vec<Line> = peers.locations().into_iter().filter_map(|line| serde_json::from_value(line).ok()).collect();
+        lines.sort_by_key(|line| line.label.to_lowercase());
         let mut ways = peers.ways();
         let others = peers.others().into_iter().map(|other| (ways.remove(&other.id).filter(|_| other.online && other.trouble.is_none()), other));
         Self { own: peers.own(), others: others.map(|(way, other)| (other, way)).collect(), lines }
@@ -248,31 +299,13 @@ enum At {
     /// Where it's mounted, and what it says it is once something was kept there.
     Disk(PathBuf, Option<String>),
     Computer(Way),
+    /// What it's known by now, too.
+    Online(::online::Place, String),
 }
 
 impl Place {
     fn away(&self) -> Problem {
-        problem("away").of(&self.shown.name)
-    }
-}
-
-/// What `backups/destinations.json` says, as v0.5 has it.
-#[derive(Serialize, Deserialize)]
-struct Chosen {
-    version: u32,
-    /// A place's ID, by panel.
-    panels: BTreeMap<String, String>,
-    /// For those with their own: by panel and target.
-    #[serde(default)]
-    targets: BTreeMap<String, BTreeMap<String, String>>,
-    #[serde(flatten)]
-    rest: Map<String, Value>,
-}
-
-impl Chosen {
-    fn of(&self, panel: &str) -> BTreeMap<String, String> {
-        let own = self.panels.get(panel).map(|place| (String::new(), place.clone()));
-        self.targets.get(panel).into_iter().flatten().map(|(target, place)| (target.clone(), place.clone())).chain(own).collect()
+        problem(if self.shown.kind == BackupPlaceKind::Service { "notGiven" } else { "away" }).of(&self.shown.name)
     }
 }
 
@@ -284,6 +317,8 @@ type Busy = HashMap<(String, String), Arc<Mutex<()>>>;
 /// What the threads that do the work share.
 struct Shop {
     home: PathBuf,
+    choices: Choices,
+    vault: Vault,
     folder: PathBuf,
     work: PathBuf,
     runtime: Handle,
@@ -292,19 +327,23 @@ struct Shop {
     lists: Mutex<VecDeque<(Found, Arc<List>)>>,
     /// One is made or removed at a time in each.
     busy: Mutex<Busy>,
+    catching_up: Mutex<()>,
 }
 
 impl Shop {
     fn places(&self, known: &Known) -> Result<Vec<Place>> {
         let ComputerInfo { id: computer, name, icon, .. } = known.own.clone();
-        let shown = BackupPlace { id: OWN.into(), name, icon, kind: BackupPlaceKind::Own, here: true };
+        let shown = BackupPlace { id: OWN.into(), name, icon, kind: BackupPlaceKind::Own, here: true, ..Default::default() };
         let mut places = vec![Place { shown, at: Some(At::Own), line: None }];
         places.extend(known.others.iter().map(|(other, way)| {
-            let shown =
-                BackupPlace { id: other.id.clone(), name: other.name.clone(), icon: other.icon.clone(), kind: BackupPlaceKind::Computer, here: way.is_some() };
+            let (id, name, icon) = (other.id.clone(), other.name.clone(), other.icon.clone());
+            let shown = BackupPlace { id, name, icon, kind: BackupPlaceKind::Computer, here: way.is_some(), ..Default::default() };
             Place { shown, at: way.clone().map(At::Computer), line: None }
         }));
-        let disk = |id: &str, name: &str, here| BackupPlace { id: id.into(), name: name.into(), icon: "usb".into(), kind: BackupPlaceKind::Disk, here };
+        let disk = |id: &str, name: &str, here| {
+            let (id, name, icon) = (id.into(), name.into(), "usb".into());
+            BackupPlace { id, name, icon, kind: BackupPlaceKind::Disk, here, ..Default::default() }
+        };
         for plugged in disks::all()? {
             let drive = drive_at(&plugged.root)?;
             let line = known.lines.iter().find(|line| drive.is_some() && line.device.as_ref().map(|device| &device.drive_id) == drive.as_ref()).cloned();
@@ -317,6 +356,14 @@ impl Shop {
                 places.push(Place { shown: disk(&line.id, &line.label, false), at: None, line: Some(line.clone()) });
             }
         }
+        // Why it can't be read is said to whoever makes a backup
+        let held = self.choices.now().map(|chosen| chosen.held).unwrap_or_default();
+        places.extend(known.lines.iter().filter_map(|line| {
+            let at = online::at(line)?;
+            let (id, name, service, here) = (line.id.clone(), line.label.clone(), line.kind.clone(), held.get(&line.id) == Some(&line.rev));
+            let shown = BackupPlace { id, name, icon: "cloud".into(), kind: BackupPlaceKind::Service, here, service, at: at.at() };
+            Some(Place { shown, at: here.then(|| At::Online(at, line.rev.clone())), line: Some(line.clone()) })
+        }));
         Ok(places)
     }
 
@@ -326,41 +373,18 @@ impl Shop {
         if let Some((_, own)) = open.get(&place.shown.id).filter(|(was, _)| *was == at) {
             return Ok(own.clone());
         }
-        let work = self.work.clone();
-        let made = Arc::new(match at.clone() {
-            At::Own => Backups::new(Folder(self.folder.join("panels")), work),
+        let shelf: Box<dyn Shelf> = match at.clone() {
+            At::Own => Box::new(Folder(self.folder.join("panels"))),
             At::Disk(root, drive) => {
                 let drive = drive.ok_or_else(Problem::gone)?;
-                Backups::new(OnDisk { files: Folder(root.join(ON_DISK).join("backups")), root, drive, away: place.away() }, work)
+                Box::new(OnDisk { files: Folder(root.join(ON_DISK).join("backups")), root, drive, away: place.away() })
             }
-            At::Computer(way) => Backups::new(Far::new(way, place.shown.name.clone(), self.runtime.clone()), work),
-        });
+            At::Computer(way) => Box::new(Far::new(way, place.shown.name.clone(), self.runtime.clone())),
+            At::Online(at, _) => self.open_online(&place.shown.id, &place.shown.name, &at)?,
+        };
+        let made = Arc::new(Backups::new(shelf, self.work.clone()));
         open.insert(place.shown.id.clone(), (at, made.clone()));
         Ok(made)
-    }
-
-    fn chosen(&self) -> Result<Chosen> {
-        let none = || Chosen { version: 1, panels: BTreeMap::new(), targets: BTreeMap::new(), rest: Map::from_iter([("destinations".into(), json!([]))]) };
-        let read: io::Result<Option<Chosen>> = store::load(&self.folder.join("destinations.json"));
-        let read = read.and_then(|chosen| match chosen {
-            Some(Chosen { version, .. }) if version != 1 => Err(io::Error::other("it's from another version of Paperboard")),
-            chosen => Ok(chosen.unwrap_or_else(none)),
-        });
-        read.map_err(|error| problem("placesUnreadable").with("error", error))
-    }
-
-    fn choose(&self, panel: &str, target: Option<String>, place: String) -> Result<()> {
-        // It holds every other panel's too, so one that can't be read is never replaced
-        let mut chosen = self.chosen()?;
-        match target {
-            Some(target) => {
-                // The first one is where the panel's others begin
-                chosen.panels.entry(panel.into()).or_insert_with(|| place.clone());
-                chosen.targets.entry(panel.into()).or_default().insert(target, place);
-            }
-            None => drop(chosen.panels.insert(panel.into(), place)),
-        }
-        Ok(store::save(&self.folder.join("destinations.json"), &chosen)?)
     }
 
     fn busy(&self, place: &str, folder: String) -> Arc<Mutex<()>> {
@@ -453,14 +477,26 @@ impl Job {
                 self.shop.backups(&place)?.remove(&which)?;
                 Ok(done())
             }
+            BackupWant::Room { place } => {
+                let place = self.place(&place)?.ok_or_else(Problem::gone)?;
+                // Nothing was ever kept there
+                let (used, free) = match &place.at {
+                    Some(At::Disk(root, None)) => (0, Folder(root.clone()).free()?),
+                    _ => self.shop.backups(&place)?.room()?,
+                };
+                say(&self.by.sender, self.ask, BackupNews::Room { used, free });
+                Ok(done())
+            }
             want => self.make(want),
         }
     }
 
+    fn go_on(&self) -> Result<()> {
+        if self.stop.load(Relaxed) { Err(problem("stopped")) } else { Ok(()) }
+    }
+
     fn step(&self, step: Step, done: u64, of: u64) -> Result<()> {
-        if self.stop.load(Relaxed) {
-            return Err(problem("stopped"));
-        }
+        self.go_on()?;
         let step = match step {
             Step::Looking => BackupStep::Looking,
             Step::Packing => BackupStep::Packing,
@@ -491,7 +527,7 @@ impl Job {
 
     fn make(&self, want: BackupWant) -> Result<BackupNews> {
         let BackupWant::Make { target, name, label, root, paths, mut exclude, mut skip, data } = want else { return Err(problem("cannotBe")) };
-        let chosen = self.shop.chosen()?.of(&self.by.panel);
+        let chosen = self.shop.choices.now()?.of(&self.by.panel);
         let chosen = target.as_deref().and_then(|target| chosen.get(target)).or_else(|| chosen.get(""));
         let place = match chosen {
             Some(chosen) => self.place(chosen)?,

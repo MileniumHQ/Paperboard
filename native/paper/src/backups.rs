@@ -10,7 +10,7 @@ use std::{
 use serde_json::Value;
 use tokio::sync::mpsc;
 
-use crate::{BackupAt, BackupFile, BackupInfo, BackupNews, BackupWant, Control, Frame, FrameKind, link::Sender};
+use crate::{BackupAt, BackupFile, BackupInfo, BackupNews, BackupWant, Control, Frame, FrameKind, NewPlace, link::Sender};
 
 /// It can be sent wherever it's needed. The panel has to read its events meanwhile.
 #[derive(Clone)]
@@ -107,6 +107,33 @@ impl Backups {
 
     pub async fn remove(&self, at: BackupAt, lang: &str) -> Result<(), NoBackup> {
         self.ask(BackupWant::Remove { at }, lang, drop).await.map(drop)
+    }
+
+    /// How much is at a place, and how much more fits when that's known.
+    pub async fn room(&self, place: String, lang: &str) -> Result<(u64, Option<u64>), NoBackup> {
+        let mut room = (0, None);
+        let hear = |own| {
+            if let BackupNews::Room { used, free } = own {
+                room = (used, free);
+            }
+        };
+        self.ask(BackupWant::Room { place }, lang, hear).await.map(|_| room)
+    }
+
+    /// For Settings: adds a place online for all computers. `browse` hears the address where someone has to
+    /// sign in, with a browser on this computer.
+    pub async fn add(&self, place: NewPlace, lang: &str, mut browse: impl FnMut(String)) -> Result<(), NoBackup> {
+        let hear = |own| {
+            if let BackupNews::SignIn { address } = own {
+                browse(address);
+            }
+        };
+        self.ask(BackupWant::Add { place }, lang, hear).await.map(drop)
+    }
+
+    /// For Settings: takes a place away from all computers. What's there stays.
+    pub async fn forget(&self, place: String, lang: &str) -> Result<(), NoBackup> {
+        self.ask(BackupWant::Forget { place }, lang, drop).await.map(drop)
     }
 
     /// Keeps the next ones of a target at a place, or of all that have none of their own.

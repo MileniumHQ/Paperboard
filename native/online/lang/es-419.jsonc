@@ -1,0 +1,20 @@
+{
+    "errors": {
+        "away": "No se puede acceder a “{name}” en este momento.",
+        "signInEnded": "Se cerró tu sesión en “{name}”. Vuelve a iniciarla en Configuración, en Copias de seguridad.",
+        "otherAccount": "No es la cuenta con la que se inició sesión antes en “{name}”.",
+        "trashed": "La carpeta “{folder}” está en la papelera de “{name}”. Sácala de ahí primero.",
+        "full": "“{name}” no tiene más espacio.",
+        "tooMany": "“{name}” tiene más archivos de los que Paperboard puede revisar.",
+        "notSecure": "Esa no es una dirección que empiece con https://.",
+        "denied": "No se permitió el acceso.",
+        "tooLate": "Pasó demasiado tiempo sin que nadie iniciara sesión.",
+        "busy": "Otro programa de esta computadora lo impide. Cierra las otras copias de Paperboard y vuelve a intentarlo."
+    },
+    "page": {
+        "done": "{name} está conectado",
+        "doneNote": "Puedes cerrar esta pestaña y volver a Paperboard.",
+        "failed": "{name} no se conectó",
+        "failedNote": "Cierra esta pestaña y vuelve a intentarlo en Paperboard."
+    }
+}

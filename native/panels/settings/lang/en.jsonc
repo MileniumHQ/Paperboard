@@ -12,7 +12,7 @@
         "connected": "Connected",
         "connecting": "Connecting…",
         "unavailable": "Unavailable",
-        "line": "{state} - {address}"
+        "line": "{state} · {address}"
     },
     "code": {
         "title": "Add This Computer",
@@ -51,6 +51,39 @@
         "title": "Remove {name}?",
         "body": "Are you sure you want to remove {name}? It and all of your other computers stop reaching each other. Its panels keep their data.",
         "remove": "Remove Computer"
+    },
+    "places": {
+        "title": "Backups",
+        "add": "Add Place",
+        // under a place's name; {size} is already written out, such as "4 MB"
+        "used": "{size} of backups",
+        "free": "{size} free",
+        "empty": "No backups",
+        "checking": "Checking…",
+        "unplugged": "Not plugged in",
+        "notGiven": "Turn on the computer it was added on",
+        "signIn": "Sign In Again",
+        "bucket": "S3 bucket",
+        "bucketNote": "Amazon S3, Cloudflare R2, Backblaze B2, MinIO and others",
+        "disks": "A USB drive shows up by itself once it's plugged in.",
+        // {name} is a service, such as "Google Drive"
+        "signInTo": "Sign In to {name}",
+        "signInHint": "Allow Paperboard in your browser. In your {name}, it only sees its own files.",
+        "waiting": "Waiting for you to sign in…",
+        "openAgain": "Open the page again",
+        "addBucket": "Add S3 Bucket",
+        "address": "Server address",
+        "bucketName": "Bucket name",
+        "keyId": "Access key ID",
+        "secret": "Secret access key",
+        "folder": "Folder (optional)",
+        "region": "Region (optional)",
+        "name": "Name (optional)",
+        "tooLong": "A name can be at most {max} characters.",
+        "added": "Place added",
+        "notAdded": "Couldn't add it",
+        "notRemoved": "Couldn't remove it",
+        "removeBody": "Your computers can't keep backups there anymore. Those already in “{name}” stay."
     },
     "failed": {
         "code": "Couldn't show a code",

@@ -11,7 +11,7 @@
         "connected": "Connecté",
         "connecting": "Connexion…",
         "unavailable": "Indisponible",
-        "line": "{state} - {address}"
+        "line": "{state} · {address}"
     },
     "code": {
         "title": "Ajouter cet ordinateur",
@@ -51,6 +51,37 @@
         "title": "Retirer {name}?",
         "body": "Voulez-vous vraiment retirer {name}? Il ne pourra plus communiquer avec vos autres ordinateurs, et inversement. Ses panneaux conservent leurs données.",
         "remove": "Retirer l’ordinateur"
+    },
+    "places": {
+        "title": "Sauvegardes",
+        "add": "Ajouter un emplacement",
+        "used": "{size} de sauvegardes",
+        "free": "{size} libres",
+        "empty": "Aucune sauvegarde",
+        "checking": "Vérification…",
+        "unplugged": "Non branché",
+        "notGiven": "Allumez l’ordinateur sur lequel il a été ajouté",
+        "signIn": "Se reconnecter",
+        "bucket": "Compartiment S3",
+        "bucketNote": "Amazon S3, Cloudflare R2, Backblaze B2, MinIO et d’autres",
+        "disks": "Une clé USB apparaît d’elle-même une fois branchée.",
+        "signInTo": "Connexion à {name}",
+        "signInHint": "Autorisez Paperboard dans votre navigateur. Dans votre {name}, il ne voit que ses propres fichiers.",
+        "waiting": "En attente de votre connexion…",
+        "openAgain": "Rouvrir la page",
+        "addBucket": "Ajouter un compartiment S3",
+        "address": "Adresse du serveur",
+        "bucketName": "Nom du compartiment",
+        "keyId": "Identifiant de la clé d’accès",
+        "secret": "Clé d’accès secrète",
+        "folder": "Dossier (facultatif)",
+        "region": "Région (facultatif)",
+        "name": "Nom (facultatif)",
+        "tooLong": "Un nom peut contenir au plus {max} caractères.",
+        "added": "Emplacement ajouté",
+        "notAdded": "Impossible de l’ajouter",
+        "notRemoved": "Impossible de le supprimer",
+        "removeBody": "Vos ordinateurs ne pourront plus y conserver de sauvegardes. Celles qui sont déjà dans « {name} » y restent."
     },
     "failed": {
         "code": "Impossible d’afficher un code",

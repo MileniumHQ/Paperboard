@@ -8,7 +8,7 @@ use std::{
 
 use aws_lc_rs::digest::{Context, SHA1_FOR_LEGACY_USE_ONLY, SHA256};
 use paper::{lang::Strings, strings};
-use reqwest::{Client, Response, Url, redirect::Policy};
+use reqwest::{Client, ClientBuilder, Response, Url, redirect::Policy};
 use serde::de::DeserializeOwned;
 use tokio::{
     io::{AsyncWriteExt, BufWriter},
@@ -28,8 +28,11 @@ const LARGEST_RECORD: usize = 8 << 20;
 const LARGEST_FILE: u64 = 2 << 30;
 const REDIRECTS: usize = 10;
 
-/// Those it asks want to know who they talk to.
-static CLIENT: LazyLock<Client> = LazyLock::new(|| {
+static CLIENT: LazyLock<Client> = LazyLock::new(|| client().read_timeout(SILENCE).build().expect("a web client"));
+
+/// What asks for things on the web. Those it asks want to know who they talk to, and nobody on the way
+/// can read or change what's said.
+pub fn client() -> ClientBuilder {
     let redirects = Policy::custom(|to| match to.previous().len() > REDIRECTS || !is_safe(to.url()) {
         true => to.stop(),
         false => to.follow(),
@@ -37,11 +40,8 @@ static CLIENT: LazyLock<Client> = LazyLock::new(|| {
     Client::builder()
         .user_agent(concat!("MileniumHQ/Paperboard/", env!("CARGO_PKG_VERSION"), " (+https://paperboard.dev)"))
         .connect_timeout(CONNECT)
-        .read_timeout(SILENCE)
         .redirect(redirects)
-        .build()
-        .expect("a web client")
-});
+}
 
 /// Why something didn't come.
 #[derive(Debug, PartialEq)]
@@ -133,7 +133,7 @@ pub struct Progress {
 }
 
 /// Nobody on the way can read or change it. On this computer there's nobody on the way.
-fn is_safe(url: &Url) -> bool {
+pub fn is_safe(url: &Url) -> bool {
     let here = matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
     url.scheme() == "https" || url.scheme() == "http" && here
 }
@@ -147,14 +147,18 @@ fn trouble(host: &str, error: &reqwest::Error) -> Trouble {
     if error.is_timeout() && !error.is_connect() {
         return Trouble::Stalled { host };
     }
-    // Its own words end where the reason would begin
+    Trouble::Unreachable { host, detail: why(error) }
+}
+
+/// For the log. Its own words end where the reason would begin.
+pub fn why(error: &reqwest::Error) -> String {
     let mut detail = error.to_string();
     let mut why = std::error::Error::source(error);
     while let Some(next) = why {
         detail = format!("{detail}: {next}");
         why = next.source();
     }
-    Trouble::Unreachable { host, detail }
+    detail
 }
 
 /// What's there, once it began to come.

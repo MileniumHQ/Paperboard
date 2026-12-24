@@ -8,7 +8,11 @@ use paper::{panel::Panel, *};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::WORDS;
+use crate::{Window, icon};
+
+fn on(act: Act) -> Action {
+    Action::new(crate::Act::Computers(act))
+}
 
 /// The longest name for a computer, as v0.5 has it.
 const NAME: usize = 64;
@@ -64,26 +68,6 @@ pub enum To {
     Address,
 }
 
-#[derive(Default)]
-pub struct Window {
-    pub lang: String,
-    dialog: Dialog,
-}
-
-impl Window {
-    fn say(&self, key: &str) -> String {
-        self.say_with(key, &[])
-    }
-
-    fn say_with(&self, key: &str, values: &[(&str, &dyn std::fmt::Display)]) -> String {
-        WORDS.get(&self.lang, key, values)
-    }
-
-    fn toast(&self, panel: &Panel, view: u64, variant: ToastVariant, title: &str, message: String) {
-        panel.say(view, &ViewMessage::Toast { title: self.say(title), message, variant });
-    }
-}
-
 /// How adding one goes, which is the same in every window.
 #[derive(Default)]
 pub struct Computers {
@@ -117,7 +101,7 @@ fn is_name(name: &str) -> bool {
 impl Computers {
     pub fn act(&mut self, panel: &Panel, view: u64, window: &mut Window, act: Act, value: &Value) {
         let typed = value.as_str().unwrap_or_default();
-        match (act, &mut window.dialog) {
+        match (act, &mut window.computers) {
             (Act::ShowCode, dialog) => {
                 *dialog = Dialog::Code { until: None };
                 self.asked = Some((view, "failed.code"));
@@ -191,13 +175,13 @@ impl Computers {
 
     /// A code ends with the last window that shows it, and looking with the last that chooses.
     pub fn settle(&mut self, panel: &Panel, windows: &HashMap<u64, Window>) {
-        let looks = windows.values().any(|window| matches!(window.dialog, Dialog::Add { to: To::Choosing, .. }));
+        let looks = windows.values().any(|window| matches!(window.computers, Dialog::Add { to: To::Choosing, .. }));
         if looks != self.looks {
             self.looks = looks;
             self.nearby = None;
             panel.control(if looks { &Control::LookNearby } else { &Control::EndLookNearby });
         }
-        if self.code.is_some() && !windows.values().any(|window| matches!(window.dialog, Dialog::Code { .. })) {
+        if self.code.is_some() && !windows.values().any(|window| matches!(window.computers, Dialog::Code { .. })) {
             self.code = None;
             panel.control(&Control::HideCode);
         }
@@ -215,7 +199,7 @@ impl Computers {
                     && let Some(window) = windows.get_mut(&view)
                 {
                     window.toast(panel, view, ToastVariant::Danger, what, why.say(&window.lang));
-                    window.dialog = Dialog::None;
+                    window.computers = Dialog::None;
                 }
                 return;
             }
@@ -223,10 +207,10 @@ impl Computers {
         }
         let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64;
         for (view, window) in windows.iter_mut() {
-            if let (Dialog::Code { until }, Some(code)) = (&mut window.dialog, &self.code) {
+            if let (Dialog::Code { until }, Some(code)) = (&mut window.computers, &self.code) {
                 *until = Some(code.until);
             }
-            match (&window.dialog, &self.adding) {
+            match (&window.computers, &self.adding) {
                 (Dialog::Code { .. } | Dialog::Add { .. }, Some(Adding::Added { name, one_way })) => {
                     let (variant, message) = if *one_way { (ToastVariant::Warning, "adding.oneWay") } else { (ToastVariant::Success, "adding.bothWays") };
                     window.toast(panel, *view, variant, "adding.added", window.say_with(message, &[("name", name)]));
@@ -236,7 +220,7 @@ impl Computers {
                 }
                 _ => continue,
             }
-            window.dialog = Dialog::None;
+            window.computers = Dialog::None;
         }
         // Whoever waited for it knows
         if matches!(self.adding, Some(Adding::Added { .. })) {
@@ -244,12 +228,12 @@ impl Computers {
         }
     }
 
-    pub fn draw(&self, panel: &Panel, window: &Window) -> Node {
+    pub fn draw(&self, panel: &Panel, window: &Window) -> Vec<Node> {
         let button = |key: &str, symbol: &str, variant, act| {
             Node::from(PaperButton {
                 size: ControlSize::Small,
                 variant,
-                on_click: Action::new(act),
+                on_click: on(act),
                 children: nodes![icon(symbol), window.say(key)],
                 ..Default::default()
             })
@@ -263,21 +247,15 @@ impl Computers {
         let rows = [own].into_iter().chain(panel.others().iter().map(|other| row(window, other, false)));
         let list = PaperList { key: "computers".into(), standalone: true, full_width: true, children: rows.collect(), ..Default::default() };
         let page = PaperPage { key: "page".into(), children: nodes![header, list], ..Default::default() };
-        let children = [page.into()].into_iter().chain(self.dialog(panel, window)).collect();
-        PaperFlex { grow: true, children, ..Default::default() }.into()
+        [page.into()].into_iter().chain(self.dialog(panel, window)).collect()
     }
 
     fn dialog(&self, panel: &Panel, window: &Window) -> Option<Node> {
-        let button = |variant, key: &str, disabled, act| PaperButton {
-            variant,
-            disabled,
-            on_click: Action::new(act),
-            children: nodes![window.say(key)],
-            ..Default::default()
-        };
+        let button =
+            |variant, key: &str, disabled, act| PaperButton { variant, disabled, on_click: on(act), children: nodes![window.say(key)], ..Default::default() };
         let close = |key| Node::from(button(PaperButtonVariant::Text, key, false, Act::Close));
         let words = |children: String| PaperText { children, ..Default::default() };
-        let (title, children, footer) = match (&window.dialog, &self.adding) {
+        let (title, children, footer) = match (&window.computers, &self.adding) {
             (Dialog::None, _) => return None,
             (Dialog::Code { until }, _) => {
                 let waiting = |key| nodes![PaperLoader { loader_status: LoaderStatus::Indeterminate, label: window.say(key), ..Default::default() }];
@@ -324,7 +302,7 @@ impl Computers {
                     key: "nearby".into(),
                     standalone: true,
                     full_width: true,
-                    on_value_change: Action::new(Act::Choose),
+                    on_value_change: on(Act::Choose),
                     children: rows,
                     ..Default::default()
                 };
@@ -345,8 +323,8 @@ impl Computers {
                     label: window.say(key),
                     full_width: true,
                     disabled: asking,
-                    on_input: Action::new(on_input),
-                    on_submit: Action::new(Act::AddNow),
+                    on_input: on(on_input),
+                    on_submit: on(Act::AddNow),
                     ..Default::default()
                 };
                 let code_field = field("adding.code", code, Act::CodeTyped);
@@ -374,8 +352,8 @@ impl Computers {
                     full_width: true,
                     auto_focus: true,
                     error: if long { window.say_with("rename.tooLong", &[("max", &NAME)]) } else { String::new() },
-                    on_input: Action::new(Act::NameTyped),
-                    on_submit: Action::new(Act::RenameNow),
+                    on_input: on(Act::NameTyped),
+                    on_submit: on(Act::RenameNow),
                     ..Default::default()
                 };
                 let save = button(PaperButtonVariant::Primary, "rename.save", !is_name(name), Act::RenameNow);
@@ -387,14 +365,9 @@ impl Computers {
                 (window.say_with("removing.title", &[("name", name)]), nodes![body], nodes![close("cancel"), sure])
             }
         };
-        let modal =
-            PaperModal { key: "dialog".into(), title, size: ModalSize::Small, on_close: Action::new(Act::Close), children, footer, ..Default::default() };
+        let modal = PaperModal { key: "dialog".into(), title, size: ModalSize::Small, on_close: on(Act::Close), children, footer, ..Default::default() };
         Some(modal.into())
     }
-}
-
-fn icon(symbol: &str) -> PaperIcon {
-    PaperIcon { symbol: symbol.into(), ..Default::default() }
 }
 
 fn name_of(panel: &Panel, id: &str) -> Option<String> {
@@ -415,7 +388,7 @@ fn row(window: &Window, computer: &ComputerInfo, own: bool) -> Node {
             size: ControlSize::Tiny,
             icon: true,
             title: window.say(key),
-            on_click: Action::new(act),
+            on_click: on(act),
             children: nodes![icon(symbol)],
             ..Default::default()
         })

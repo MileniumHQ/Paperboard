@@ -1432,8 +1432,10 @@ dependencies = [
  "hyper",
  "hyper-util",
  "if-addrs 0.16.0",
+ "jiff",
  "libc",
  "mdns-sd",
+ "online",
  "opaque-ke",
  "p256",
  "paper",
@@ -4729,6 +4731,28 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
+name = "online"
+version = "0.6.0-exp"
+dependencies = [
+ "backups",
+ "base64 0.22.1",
+ "bytes",
+ "fetch",
+ "getrandom 0.4.4",
+ "hmac 0.13.0",
+ "http-body",
+ "jiff",
+ "paper",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
+ "testkit",
+ "tokio",
+]
+
+[[package]]
 name = "oo7"
 version = "0.7.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6813,6 +6837,7 @@ dependencies = [
 name = "testkit"
 version = "0.6.0-exp"
 dependencies = [
+ "axum",
  "paper",
  "serde_json",
  "tempfile",

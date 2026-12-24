@@ -94,6 +94,7 @@ function Shell() {
         else if (message.is === "picture") view.pictured(message.name, message.data);
         else if (message.is === "save") void view.save(message.file).then(letGo);
         else if (message.is === "copy") copyText(message.text);
+        else if (message.is === "browse" && message.address.startsWith("https:")) window.open(message.address, "_blank", "noopener");
     }
 
     function show(panel: PanelInfo) {

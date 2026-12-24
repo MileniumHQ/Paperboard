@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="{lang}">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paperboard</title>
+<style>
+@font-face { font-family: "Nunito Sans"; font-weight: 200 1000; src: url(data:font/woff2;base64,{font}) format("woff2"); }
+{colors}
+body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--paper-surface-app); color: var(--paper-text); font-family: "Nunito Sans", sans-serif; }
+main { display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: 420px; padding: 24px 16px; text-align: center; }
+svg { width: 48px; height: 48px; margin-bottom: 4px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.done { color: var(--paper-success); }
+.failed { color: var(--paper-text-faint); }
+h1 { margin: 0; font-size: 20px; font-weight: 600; }
+p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--paper-text-subtle); }
+</style>
+</head>
+<body>
+<main>
+<svg class="{tone}" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="{icon}"/></svg>
+<h1>{title}</h1>
+{text}
+</main>
+</body>
+</html>

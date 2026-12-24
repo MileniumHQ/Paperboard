@@ -9,7 +9,7 @@ use paper::store;
 pub type Endpoints = BTreeMap<String, String>;
 
 /// Whose Paperboard's own are, in the file.
-const PAPERBOARD: &str = "paperboard";
+pub const PAPERBOARD: &str = "paperboard";
 
 /// Those of a panel, which has these unless a person chose others.
 pub fn of(home: &Path, owner: &str, own: &Endpoints) -> Result<Endpoints> {

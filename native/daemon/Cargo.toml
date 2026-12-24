@@ -13,6 +13,7 @@ path = "src/main.rs"
 backups.workspace = true
 disks.workspace = true
 fetch.workspace = true
+online.workspace = true
 paper.workspace = true
 anyhow.workspace = true
 argon2 = "0.5"
@@ -23,6 +24,7 @@ flate2 = "1"
 getrandom.workspace = true
 futures-util = { version = "0.3", default-features = false, features = ["sink"] }
 gethostname = "1"
+jiff = { version = "0.2", default-features = false, features = ["std"] }
 http-body-util = "0.1"
 hyper = { version = "1", features = ["client", "http1", "server"] }
 hyper-util = { version = "0.1", features = ["tokio"] }

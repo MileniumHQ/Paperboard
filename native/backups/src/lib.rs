@@ -210,12 +210,13 @@ impl Drop for Passing {
 }
 
 impl Backups {
-    pub fn new(shelf: impl Shelf + 'static, work: PathBuf) -> Self {
-        Self { shelf: Box::new(shelf), work, read: Mutex::default() }
+    pub fn new(shelf: Box<dyn Shelf>, work: PathBuf) -> Self {
+        Self { shelf, work, read: Mutex::default() }
     }
 
-    pub fn free(&self) -> Result<Option<u64>> {
-        self.shelf.free()
+    /// How much is there, of all panels, and how much more fits when that's known.
+    pub fn room(&self) -> Result<(u64, Option<u64>)> {
+        Ok((self.shelf.list("")?.iter().map(|(_, size)| size).sum(), self.shelf.free()?))
     }
 
     fn passing(&self) -> Result<Passing> {

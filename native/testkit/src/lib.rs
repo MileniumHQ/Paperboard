@@ -1,5 +1,7 @@
 //! Computers with Papercrane and one panel on them, and a test as their windows.
 #![cfg(unix)]
+pub mod online;
+
 use std::{
     collections::HashMap,
     fs,

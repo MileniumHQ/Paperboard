@@ -4,14 +4,13 @@ use std::{
     cell::RefCell,
     convert::Infallible,
     fs::File,
-    io::{self, Cursor, Read, Write},
+    io::{self, Cursor, Write},
     path::Path,
     pin::Pin,
     sync::{
         Arc, Mutex, PoisonError,
         atomic::{AtomicU64, Ordering::Relaxed},
     },
-    task::{Context, Poll},
     time::{Duration, Instant},
 };
 
@@ -21,13 +20,14 @@ use futures_util::stream::try_unfold;
 use http_body_util::{BodyExt, Full, StreamBody, combinators::UnsyncBoxBody};
 use hyper::{
     Method, Request, Response, StatusCode,
-    body::{Body, Bytes, Frame, Incoming, SizeHint},
+    body::{Bytes, Frame, Incoming},
     client::conn::http1 as client,
     header::{AUTHORIZATION, CONTENT_LENGTH, HOST},
     server::conn::http1 as server,
     service::service_fn,
 };
 use hyper_util::rt::{TokioIo, TokioTimer};
+use online::Sending;
 use paper::{
     Trouble,
     problem::{Problem, Result},
@@ -111,37 +111,6 @@ impl Open {
     }
 }
 
-/// What's sent with a request. It's read on the thread that waits for the answer.
-struct Sending {
-    from: Option<io::Take<File>>,
-    sent: Arc<AtomicU64>,
-}
-
-impl Body for Sending {
-    type Data = Bytes;
-    type Error = io::Error;
-
-    fn poll_frame(mut self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Option<io::Result<Frame<Bytes>>>> {
-        let Some(from) = &mut self.from else { return Poll::Ready(None) };
-        let mut bytes = vec![0; PIECE];
-        let length = from.read(&mut bytes)?;
-        if length == 0 {
-            return Poll::Ready(None);
-        }
-        bytes.truncate(length);
-        self.sent.fetch_add(length as u64, Relaxed);
-        Poll::Ready(Some(Ok(Frame::data(bytes.into()))))
-    }
-
-    fn is_end_stream(&self) -> bool {
-        self.size_hint().exact() == Some(0)
-    }
-
-    fn size_hint(&self) -> SizeHint {
-        SizeHint::with_exact(self.from.as_ref().map_or(0, io::Take::limit))
-    }
-}
-
 /// What `backup:stored` answers.
 #[derive(Deserialize)]
 struct Stored {
@@ -170,7 +139,8 @@ impl Far {
         problem("said").of(&self.name).with("error", what)
     }
 
-    fn ask(&self, action: &str, with: Value) -> Result<Value> {
+    /// Something that isn't a file.
+    pub fn ask(&self, action: &str, with: Value) -> Result<Value> {
         let asked = async {
             let called = call(&self.way.places, Expected::This(self.way.cert.clone()), false).await?;
             Asking::open(called, &self.way.token).await?.ask(action, with).await
@@ -205,7 +175,7 @@ impl Far {
                 None => self.connect().await?,
             };
             let sent = Arc::new(AtomicU64::new(0));
-            let body = Sending { from: from.map(Slice::open).transpose()?, sent: sent.clone() };
+            let body = Sending::new(from, sent.clone())?;
             let request = Request::builder()
                 .method(if from.is_some() { Method::PUT } else { Method::GET })
                 .uri(format!("{AT}{name}"))

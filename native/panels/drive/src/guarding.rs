@@ -165,7 +165,11 @@ impl Window {
             ..Default::default()
         };
         let keeps = computer.state.keeps.iter().map(|own| {
-            let name = if own.here { own.name.clone() } else { self.say_of("guard.keptAway", &own.name) };
+            let name = match own.kind {
+                _ if own.here => own.name.clone(),
+                BackupPlaceKind::Service => self.say_of("guard.keptLater", &own.name),
+                _ => self.say_of("guard.keptAway", &own.name),
+            };
             option(own.id.clone(), &own.icon, name)
         });
         let on_itself = computer.state.keeps.iter().any(|own| own.id == *at && own.kind == BackupPlaceKind::Own);

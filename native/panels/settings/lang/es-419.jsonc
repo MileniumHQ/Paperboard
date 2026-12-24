@@ -11,7 +11,7 @@
         "connected": "Conectada",
         "connecting": "Conectando…",
         "unavailable": "No disponible",
-        "line": "{state} - {address}"
+        "line": "{state} · {address}"
     },
     "code": {
         "title": "Agregar esta computadora",
@@ -51,6 +51,37 @@
         "title": "¿Quitar {name}?",
         "body": "¿Seguro que quieres quitar {name}? Esa computadora y todas tus otras computadoras dejarán de comunicarse entre sí. Sus paneles conservan sus datos.",
         "remove": "Quitar computadora"
+    },
+    "places": {
+        "title": "Copias de seguridad",
+        "add": "Agregar lugar",
+        "used": "{size} de copias",
+        "free": "{size} libres",
+        "empty": "Sin copias",
+        "checking": "Comprobando…",
+        "unplugged": "No está conectado",
+        "notGiven": "Enciende la computadora en la que se agregó",
+        "signIn": "Volver a iniciar sesión",
+        "bucket": "Bucket de S3",
+        "bucketNote": "Amazon S3, Cloudflare R2, Backblaze B2, MinIO y otros",
+        "disks": "Una unidad USB aparece sola al conectarla.",
+        "signInTo": "Iniciar sesión en {name}",
+        "signInHint": "Permite el acceso a Paperboard en tu navegador. En tu {name} solo ve sus propios archivos.",
+        "waiting": "Esperando a que inicies sesión…",
+        "openAgain": "Volver a abrir la página",
+        "addBucket": "Agregar bucket de S3",
+        "address": "Dirección del servidor",
+        "bucketName": "Nombre del bucket",
+        "keyId": "ID de la clave de acceso",
+        "secret": "Clave de acceso secreta",
+        "folder": "Carpeta (opcional)",
+        "region": "Región (opcional)",
+        "name": "Nombre (opcional)",
+        "tooLong": "Un nombre puede tener como máximo {max} caracteres.",
+        "added": "Lugar agregado",
+        "notAdded": "No se pudo agregar",
+        "notRemoved": "No se pudo quitar",
+        "removeBody": "Tus computadoras ya no podrán guardar copias de seguridad ahí. Las que ya están en “{name}” se quedan."
     },
     "failed": {
         "code": "No se pudo mostrar un código",

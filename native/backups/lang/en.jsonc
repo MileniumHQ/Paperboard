@@ -10,6 +10,9 @@
         "away": "“{name}” isn't here right now.",
         // {name} is a computer
         "said": "“{name}” said: {error}",
+        // {name} is a place online, such as "Google Drive"
+        "notGiven": "This computer can't use “{name}” yet. Turn on the computer it was added on.",
+        "tooManyPlaces": "Paperboard keeps no more than {most} places for backups.",
         "noPlace": "Choose where backups go first.",
         "placesUnreadable": "Where backups go can't be read: {error}"
     }

@@ -21,7 +21,7 @@ fn fill(window: &Window, label: &str, text: &str) {
 /// What each computer's row says: its name, and how it is.
 fn rows(window: &Window) -> Vec<(String, String)> {
     let text = |row: &Value, prop: &str| row[prop].as_str().unwrap().to_string();
-    window.all("PaperListItem").iter().map(|row| (text(row, "children"), text(row, "description"))).collect()
+    window.all("PaperListItem").iter().filter(|row| !row["status"].is_null()).map(|row| (text(row, "children"), text(row, "description"))).collect()
 }
 
 fn has_dialog(window: &Window) -> bool {
@@ -74,7 +74,7 @@ async fn computers_are_added_named_and_removed() {
     fill(&at_a, "Pairing code", &code);
     press(&at_a, "Add");
     for window in [&mut at_a, &mut at_b] {
-        window.until(|own| !has_dialog(own) && rows(own).len() == 2 && rows(own)[1].1.starts_with("Connected - ")).await;
+        window.until(|own| !has_dialog(own) && rows(own).len() == 2 && rows(own)[1].1.starts_with("Connected · ")).await;
         window.until(|own| !own.toasts.is_empty()).await;
         assert!(window.toasts[0].starts_with("Computer added: "), "{:?}", window.toasts);
     }
@@ -87,7 +87,7 @@ async fn computers_are_added_named_and_removed() {
     at_a.until(has_dialog).await;
     fill(&at_a, "Name", "Attic");
     press(&at_a, "Save");
-    at_a.until(|own| rows(own)[1].1.starts_with("Unavailable - ")).await;
+    at_a.until(|own| rows(own)[1].1.starts_with("Unavailable · ")).await;
     press(&at_a, "Remove");
     at_a.until(|own| own.shown.to_string().contains("Remove Basement?")).await;
     press(&at_a, "Remove Computer");

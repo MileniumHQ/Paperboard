@@ -477,6 +477,14 @@ impl Peers {
         Ok(())
     }
 
+    pub fn forget_location(&self, id: &str) -> Result<()> {
+        let changed = self.0.group.borrow_mut().forget_location(id)?;
+        if changed {
+            self.settle();
+        }
+        Ok(())
+    }
+
     // What panels share
 
     pub fn values(&self, panel: &str) -> Result<BTreeMap<String, Value>> {
@@ -889,6 +897,11 @@ impl Peers {
                 let panel = text("panelId");
                 self.take_values(panel, with["list"].clone())?;
                 Ok(json!({ "list": self.0.shared.borrow_mut().list(panel)? }))
+            }
+            ("backup:location-secrets", Caller::Listed(_)) => {
+                let (home, lines) = (self.0.backups.parent().unwrap_or(&self.0.backups).to_path_buf(), self.locations());
+                let id = text("locationId").to_string();
+                tokio::task::spawn_blocking(move || crate::backups::lend(&home, lines, &id)).await?
             }
             ("backup:stored" | "backup:stored-folder" | "backup:stored-remove", Caller::Listed(_)) => self.about_files(action, with).await,
             _ => Err(refused("NOT_FOUND", "That computer's Paperboard is newer. Update Paperboard on this one.")),
