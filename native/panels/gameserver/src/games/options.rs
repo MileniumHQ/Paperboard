@@ -34,6 +34,8 @@ pub enum Kind {
         of: &'static [&'static str],
         usual: &'static str,
     },
+    /// What it says in the game's list. That's set where it's shown.
+    Message,
 }
 
 impl Kind {
@@ -43,6 +45,7 @@ impl Kind {
             Self::Number { usual, .. } => json!(usual),
             Self::Slider { usual, .. } => json!(usual),
             Self::Pick { usual, .. } => json!(usual),
+            Self::Message => json!(""),
         }
     }
 
@@ -58,6 +61,7 @@ impl Kind {
                 text.parse().ok().filter(fits).map(|own: f64| json!(own))
             }
             Self::Pick { of, .. } => of.iter().find(|own| **own == text).map(|own| json!(own)),
+            Self::Message => given.as_str().filter(|own| own.len() < 4096).map(|own| json!(own)),
         }
     }
 }

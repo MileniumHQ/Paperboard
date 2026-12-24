@@ -15,6 +15,7 @@ use crate::{
     WORDS,
     choosing::Choosing,
     games::{self, Game, Icon},
+    listing,
     roster::{Filter, Roster},
     setup::{Catalog, Draft},
     words::{Choice, Look, Order, Server, Setup, Shut, State, Status, To, Who},
@@ -64,6 +65,10 @@ pub enum Act {
     CloseDialog,
     /// A letter in a dialog.
     Typed,
+    /// Of the dialog about how a server is listed. The picture that was picked is the value.
+    PickIcon,
+    NoIcon,
+    List,
     Rename,
     Do(String, To),
     /// The command is the value.
@@ -95,6 +100,11 @@ pub enum Dialog {
         name: String,
     },
     Remove(String),
+    /// How it looks in the game's list of servers.
+    Listing {
+        server: String,
+        draft: listing::Draft,
+    },
     Change {
         server: String,
         choice: Choice,
@@ -194,10 +204,11 @@ impl Art {
     }
 
     /// A server's own icon, or else its game's.
-    fn icon(&self, server: &Server) -> String {
-        if !server.facts.icon.is_empty() {
-            return server.facts.icon.clone();
-        }
+    pub fn icon(&self, server: &Server) -> String {
+        if server.facts.icon.is_empty() { self.of_game(server) } else { server.facts.icon.clone() }
+    }
+
+    pub fn of_game(&self, server: &Server) -> String {
         self.games.get(server.game.as_str()).map(|(_, icon)| icon.clone()).unwrap_or_default()
     }
 }
@@ -307,6 +318,7 @@ impl Window {
                 Dialog::Stop(server) => !is(server, Status::Online),
                 Dialog::Rename { server, .. }
                 | Dialog::Remove(server)
+                | Dialog::Listing { server, .. }
                 | Dialog::Allow { server, .. }
                 | Dialog::Send { server, .. }
                 | Dialog::Backup { server, .. }
@@ -322,7 +334,7 @@ impl Window {
         };
         let mut children = vec![page];
         children.extend(self.menu(computers));
-        children.extend(self.dialog(computers));
+        children.extend(self.dialog(computers, art));
         PaperFlex { key: "view".into(), grow: true, children, ..Default::default() }.into()
     }
 
@@ -502,7 +514,7 @@ impl Window {
     }
 
     fn overview(&self, id: &str, computers: &[Computer], computer: &Computer, server: &Server, art: &Art) -> Node {
-        let mut above = nodes![self.address(computer, server, art), self.controls(id, computers.len() > 1, computer, server)];
+        let mut above = nodes![self.address(id, computer, server, art), self.controls(id, computers.len() > 1, computer, server)];
         above.extend(self.setup(id, server, computer.away.is_some()));
         above.extend(self.backing(id, server, computer.away.is_some()));
         if is_online(computer, server) {
@@ -635,7 +647,7 @@ impl Window {
         ]
     }
 
-    fn address(&self, computer: &Computer, server: &Server, art: &Art) -> PaperCard {
+    fn address(&self, id: &str, computer: &Computer, server: &Server, art: &Art) -> PaperCard {
         let host = if computer.state.address.is_empty() { "localhost" } else { &computer.state.address };
         let address = format!("{host}:{}", server.port());
         let place = row(
@@ -646,13 +658,15 @@ impl Window {
             ],
         );
         let mut words = nodes![place];
-        for line in server.facts.message.lines() {
-            words.extend(nodes![PaperText { family: TextFamily::Code, color: Some(PaperColor::TextSubtle), children: line.into(), ..Default::default() }]);
+        for line in styled::Styled::read(&server.facts.message).lines() {
+            words.extend(nodes![PaperText { color: Some(PaperColor::TextSubtle), children: line, ..Default::default() }]);
         }
         let avatar =
             PaperAvatar { src: art.icon(server), size: AvatarSize::Xlarge, shape: AvatarShape::Square, fallback_icon: "image".into(), ..Default::default() };
         let words = PaperFlex { gap: PaperSpacing::Onefourth, children: words, ..Default::default() };
-        PaperCard { children: nodes![row(PaperSpacing::Threefourths, nodes![avatar, words])], ..Default::default() }
+        let mut children = nodes![PaperFlex { grow: true, ..row(PaperSpacing::Threefourths, nodes![avatar, words]) }];
+        children.extend(self.edit_listing(id, computer, server).map(Node::from));
+        PaperCard { children: nodes![row(PaperSpacing::Half, children)], ..Default::default() }
     }
 
     /// Stops it, once that's sure when there are players on it.
@@ -765,7 +779,7 @@ impl Window {
         Some(PaperContextMenu { key: format!("menu {id}"), target: format!("more {id}"), on_close: Action::new(Act::CloseMenu), children }.into())
     }
 
-    fn dialog(&self, computers: &[Computer]) -> Option<Node> {
+    fn dialog(&self, computers: &[Computer], art: &Art) -> Option<Node> {
         let text = |words: String| Node::from(PaperText { preset: PaperTextPreset::Body, children: words, ..Default::default() });
         let named = |server: &str, words: &str| {
             let (_, server) = find(computers, server)?;
@@ -844,6 +858,10 @@ impl Window {
                     false => ("backups.removeTitle", "backups.removeBody", "common.remove", To::RemoveBackup(at.clone())),
                 };
                 (self.say(title), vec![text(lang::when(*made)), text(self.say(body))], sure, PaperButtonVariant::Danger, act(to))
+            }
+            Dialog::Listing { server, draft } => {
+                let (_, server) = find(computers, server)?;
+                (self.say("listing.title"), self.listing_dialog(server, art, draft)?, "common.save", PaperButtonVariant::Primary, Act::List)
             }
             Dialog::Remove(id) => {
                 let (_, title) = named(id, "dialogs.removeTitle")?;

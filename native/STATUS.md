@@ -47,6 +47,8 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   ban, pardon, kill, and deleting someone's data, on a server that runs or is stopped, on any computer.
   A new Minecraft 26.3 server lets nobody in until someone is on its whitelist, and its page says so.
   Tried with bots that joined a real Fabric 1.21.10 server, and with Mojang's real accounts and skins.
+- **How it looks in the game's list**: its icon, made from any picture, and its message with its colors, both
+  changed from its page. The console has the server's colors too, tried with a real Paper server.
 - **Its options**: the Options and Advanced pages, with what the server's version has. Difficulty, game mode
   and the whitelist reach a running server at once. The rest is kept until it has stopped, because a
   running server writes over its own file. Tried with real Vanilla, Fabric and Paper servers.
@@ -92,9 +94,8 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 
 - **Terminal**: missing against v0.5 are saved commands, Blocks bindings,
   the widget, jumping between prompts and Copy Last Output. Box-drawing lines come from the font, so they can have gaps.
-- **Game Server**: missing are every game but Minecraft (they're listed, and say so), all
-  pages but the overview, the players, the versions and the options, colors in the
-  message and the console, and editing the icon and message. A change of software
+- **Game Server**: missing are every game but Minecraft (they're listed, and say so), and the pages for files, worlds,
+  game rules, plugins and mods, the map and the chat. A change of software
   warns that plugins and mods may not survive, but doesn't say which. After a restart
   of the panel, the console has what the server printed, but not the panel's own lines. Players from
   Bedrock Edition (Floodgate) can't be added, and players of a world from before 1.13 have no stats.

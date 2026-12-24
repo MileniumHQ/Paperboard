@@ -178,6 +178,8 @@ impl Window {
                 on_change,
             }
             .into(),
+            // Never among them
+            Kind::Message => Node::Text(String::new()),
             Kind::Pick { of, .. } => {
                 let item = |own: &&str| {
                     let children = self.of_option(server, field.id, own).unwrap_or_else(|| (*own).into());
@@ -192,5 +194,7 @@ impl Window {
 
 fn fields(server: &Server) -> Vec<Field> {
     let runs = crate::games::find(&server.game).and_then(|game| game.runs);
-    runs.map(|runs| runs.fields(&server.facts.version)).unwrap_or_default()
+    let mut all = runs.map(|runs| runs.fields(&server.facts.version)).unwrap_or_default();
+    all.retain(|field| !matches!(field.kind, Kind::Message));
+    all
 }

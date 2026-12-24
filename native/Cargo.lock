@@ -2313,6 +2313,7 @@ dependencies = [
  "jiff",
  "md-5",
  "paper",
+ "pictures",
  "serde",
  "serde_json",
  "sysinfo",

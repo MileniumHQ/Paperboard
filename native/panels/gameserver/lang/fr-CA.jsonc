@@ -60,6 +60,34 @@
         "nextStart": "Le prochain démarrage demande de nouveau {span}.",
         "overview": "Aperçu"
     },
+    "listing": {
+        "edit": "Modifier l’icône et le message",
+        "title": "Dans la liste des serveurs",
+        "chooseIcon": "Choisir une icône…",
+        "removeIcon": "Retirer l’icône",
+        "message": "Message",
+        "later": "Les joueurs verront les changements au redémarrage du serveur.",
+        "unreadable": "Impossible d’ouvrir cette image.",
+        "tooLarge": "L’image dépasse {size}."
+    },
+    "colors": {
+        "black": "Noir",
+        "darkBlue": "Bleu foncé",
+        "darkGreen": "Vert foncé",
+        "darkAqua": "Aqua foncé",
+        "darkRed": "Rouge foncé",
+        "darkPurple": "Violet foncé",
+        "gold": "Or",
+        "gray": "Gris",
+        "darkGray": "Gris foncé",
+        "blue": "Bleu",
+        "green": "Vert",
+        "aqua": "Aqua",
+        "red": "Rouge",
+        "lightPurple": "Violet clair",
+        "yellow": "Jaune",
+        "white": "Blanc"
+    },
     "uptime": {
         "seconds": "{count} s",
         "minutes": "{count} min",
@@ -182,6 +210,8 @@
         "command": "Impossible d’exécuter la commande",
         "save": "Impossible d’enregistrer le monde",
         "rename": "Impossible de renommer le serveur",
+        "listing": "Impossible de modifier l’icône ou le message",
+        "icon": "Impossible d’utiliser cette image",
         "remove": "Impossible de retirer le serveur",
         "nameLength": "Donnez au serveur un nom de 1 à {max} caractères",
         "damaged": "Les serveurs enregistrés sont endommagés",

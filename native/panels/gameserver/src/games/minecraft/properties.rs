@@ -33,9 +33,8 @@ impl Properties {
         self.lines.iter().rev().filter_map(|line| entry(line)).find(|(own, _)| own == key).map(|(_, value)| value)
     }
 
-    /// `value` is plain: no line breaks and nothing past ASCII.
     pub fn set(&mut self, key: &str, value: &str) {
-        let line = format!("{key}={value}");
+        let line = format!("{key}={}", escaped(value));
         let mut found = false;
         for own in self.lines.iter_mut().filter(|own| entry(own).is_some_and(|(own, _)| own == key)) {
             own.clone_from(&line);
@@ -70,6 +69,21 @@ fn entry(line: &str) -> Option<(String, String)> {
     let (key, rest) = line.split_at(end.unwrap_or(line.len()));
     let rest = rest.trim_start();
     Some((plain(key), plain(rest.strip_prefix(['=', ':']).unwrap_or(rest).trim_start())))
+}
+
+/// So that every version of Java reads it, also those that take these files for Latin-1.
+fn escaped(value: &str) -> String {
+    let mut out = String::new();
+    for (at, unit) in value.encode_utf16().enumerate() {
+        match char::from_u32(unit.into()) {
+            Some('\\') => out.push_str("\\\\"),
+            Some('\n') => out.push_str("\\n"),
+            Some(' ') if at == 0 => out.push_str("\\ "),
+            Some(own @ ' '..='~') => out.push(own),
+            _ => out.push_str(&format!("\\u{unit:04X}")),
+        }
+    }
+    out
 }
 
 /// Without its escapes.
@@ -112,8 +126,12 @@ mod tests {
         assert_eq!((own.get("server-port").as_deref(), own.get("level-name").as_deref()), (Some("25565"), Some("My World")));
         assert_eq!((own.get("long").as_deref(), own.get("#Minecraft"), own.get("none")), (Some("ab"), None, None));
         own.set("server-port", "25570");
-        own.set("new", "1");
+        own.set("new", " §a\\Zoë\n🎮");
+        assert_eq!(own.get("new").as_deref(), Some(" §a\\Zoë\n🎮"));
         own.save().unwrap();
-        assert_eq!(fs::read_to_string(&path).unwrap(), text.replace("server-port = 25565", "server-port=25570") + "new=1\n");
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            text.replace("server-port = 25565", "server-port=25570") + "new=\\ \\u00A7a\\\\Zo\\u00EB\\n\\uD83C\\uDFAE\n"
+        );
     }
 }

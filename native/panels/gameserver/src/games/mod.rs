@@ -12,7 +12,7 @@ use std::{
 };
 
 use anyhow::{Result, anyhow};
-use paper::{ConsoleLineType, PackageState, panel::Packages};
+use paper::{ConsoleLineType, PackageState, panel::Packages, styled::Styled};
 use serde_json::{Map, Value};
 
 use self::options::Field;
@@ -42,6 +42,19 @@ pub struct Agreement {
     pub name: &'static str,
     pub holder: &'static str,
     pub url: &'static str,
+}
+
+/// What a server shows of itself in the game's own list of servers.
+pub struct Listing {
+    /// What it says there is this option.
+    pub option: &'static str,
+    /// How much that can be.
+    pub lines: u32,
+    pub longest: u32,
+    /// Each with what it's called among the words, `colors.<name>`.
+    pub colors: Vec<(&'static str, &'static str)>,
+    /// How wide and high its icon is, in pixels.
+    pub icon: u32,
 }
 
 /// What can run a game's servers. `setup.about.<id>` says what it's like.
@@ -201,6 +214,12 @@ pub trait Runs: Sync {
     fn agree(&self, folder: &Path) -> Result<()>;
     /// The icon comes as the picture itself.
     fn facts(&self, saved: &Saved, folder: &Path, lang: &str) -> Result<(Facts, Option<Vec<u8>>)>;
+    fn listing(&self) -> Option<Listing>;
+    /// The message as the game's files have it, and with the looks it stands for.
+    fn read_message(&self, own: &str) -> Styled;
+    fn write_message(&self, message: &Styled) -> String;
+    /// A picture of the size the game wants, or none.
+    fn put_icon(&self, folder: &Path, icon: Option<&[u8]>) -> Result<()>;
     /// `moved` is the port to use when its own is taken. Fails with `Lacks` until that's here.
     fn launch(&self, saved: &Saved, facts: &Facts, folder: &Path, moved: Option<u16>, lang: &str) -> Result<Launch>;
     /// The run is over. It may have written down the port it moved to.

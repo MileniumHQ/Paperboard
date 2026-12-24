@@ -168,7 +168,7 @@ pub struct Facts {
     /// Of that version, when its makers number them.
     pub build: String,
     pub port: u16,
-    /// What it says in the game's own list of servers.
+    /// What it says in the game's own list of servers, with its looks (`paper::styled`).
     pub message: String,
     pub world: String,
     /// The most it may use, in gigabytes.
@@ -349,6 +349,11 @@ pub enum To {
         value: Value,
     },
     Rename(String),
+    /// How it looks in the game's list of servers. Without a message that stays.
+    List {
+        message: Option<String>,
+        icon: NewIcon,
+    },
     /// Makes a backup now.
     BackUp {
         place: Place,
@@ -374,6 +379,16 @@ pub enum To {
     DailyRestart(Option<u8>),
     /// Takes it off the list. Its files stay.
     Remove,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum NewIcon {
+    #[default]
+    Stay,
+    Remove,
+    /// A PNG of the game's size, in Base64.
+    Put(String),
 }
 
 /// Where backups are kept from now on, when nobody has chosen that yet. It's what the window shows.

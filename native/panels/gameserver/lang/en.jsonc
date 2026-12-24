@@ -60,6 +60,35 @@
         "nextStart": "The next start asks for {span} again.",
         "overview": "Overview"
     },
+    "listing": {
+        "edit": "Edit icon and message",
+        // the game's own list of servers, where players see its icon and message
+        "title": "In the Server List",
+        "chooseIcon": "Choose Icon…",
+        "removeIcon": "Remove Icon",
+        "message": "Message",
+        "later": "Players see changes once the server restarts.",
+        "unreadable": "This picture can't be opened.",
+        "tooLarge": "The picture is over {size}."
+    },
+    "colors": {
+        "black": "Black",
+        "darkBlue": "Dark Blue",
+        "darkGreen": "Dark Green",
+        "darkAqua": "Dark Aqua",
+        "darkRed": "Dark Red",
+        "darkPurple": "Dark Purple",
+        "gold": "Gold",
+        "gray": "Gray",
+        "darkGray": "Dark Gray",
+        "blue": "Blue",
+        "green": "Green",
+        "aqua": "Aqua",
+        "red": "Red",
+        "lightPurple": "Light Purple",
+        "yellow": "Yellow",
+        "white": "White"
+    },
     "uptime": {
         "seconds": "{count}s",
         "minutes": "{count}m",
@@ -186,6 +215,8 @@
         "command": "Couldn't run the command",
         "save": "Couldn't save the world",
         "rename": "Couldn't rename the server",
+        "listing": "Couldn't change the icon or the message",
+        "icon": "Couldn't use this picture",
         "remove": "Couldn't remove the server",
         "nameLength": "Give the server a name of 1–{max} characters",
         "damaged": "The saved servers are damaged",

@@ -198,6 +198,8 @@ pub fn launch(saved: &Saved, facts: &Facts, folder: &Path, moved: Option<u16>, l
 
     let mut command = Command::new(program);
     command.current_dir(folder).env("JAVA_HOME", home).args(flags(facts.memory, java, huge_pages));
+    // Nothing here is a terminal to it, but the console shows its colors
+    command.args(["-Dterminal.ansi=true", "-Dnet.kyori.ansi.colorLevel=truecolor"]);
     match &entry {
         Entry::Jar { jar } => command.args(["-jar", jar]),
         Entry::Argfile { .. } => command.arg(format!("@{}", entry.file())),

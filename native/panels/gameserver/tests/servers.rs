@@ -89,6 +89,11 @@ fn show(window: &Window, server: &str) {
     window.act("PaperMediaCard", |card| card["title"] == server, "onClick", Value::Null);
 }
 
+async fn show_soon(window: &mut Window, server: &str) {
+    window.until(|own| own.all("PaperMediaCard").iter().any(|card| card["title"] == server)).await;
+    show(window, server);
+}
+
 /// Chooses something of the list with this key.
 fn choose(window: &Window, list: &str, value: &str) {
     window.act("PaperList", |own| own["key"] == list, "onValueChange", value.into());
@@ -654,4 +659,52 @@ async fn a_server_is_backed_up_while_it_runs_and_comes_back_here_or_elsewhere() 
     let folder = a.dir.path().join("files").join(ID).join(own["directory"].as_str().unwrap());
     assert_eq!(fs::read_to_string(folder.join("world.dat")).unwrap(), "first\nflushed\n");
     assert!(!a.dir.path().join("files").join(ID).join(".restoring/one").exists());
+}
+
+#[tokio::test]
+async fn how_a_server_looks_in_the_games_list_is_changed_from_another_computer() {
+    let (a, b) = (host("a"), host("b"));
+    let (mut at_a, mut at_b) = (a.computer.window().await, b.computer.window().await);
+    pair(&mut at_a, &mut at_b, &b.computer).await;
+    at_a.open();
+    at_a.until(|own| own.all("PaperMediaCard").len() == 2 && has(own, "Server b")).await;
+    show(&at_a, "Server b");
+    let edit = async |window: &mut Window, message: &str| {
+        window.until(|own| own.all("PaperButton").iter().any(|button| button["key"] == "listing") && own.all("PaperModal").is_empty()).await;
+        press(window, "Edit icon and message");
+        window.until(|own| !own.all("PaperStyledInput").is_empty()).await;
+        window.act("PaperStyledInput", |_| true, "onInput", message.into());
+    };
+    let save = |window: &Window| window.act("PaperButton", |button| button["key"] == "sure", "onClick", Value::Null);
+    let motd = || fs::read_to_string(b.server.join("server.properties")).unwrap().lines().find(|line| line.starts_with("motd=")).unwrap().to_owned();
+    let icon = b.server.join("server-icon.png");
+
+    // Codes of the game that are typed in are what they stand for, also on the next line
+    edit(&mut at_a, "§6Isl\u{e9}\n\u{1b}[1mfor all").await;
+    at_a.until(|own| own.all("PaperStyledInput")[0]["value"] == "\u{1b}[0;38;2;255;170;0mIsl\u{e9}\n\u{1b}[0;1;38;2;255;170;0mfor all").await;
+    let picture = a.computer.dir.path().join("picture.png");
+    image::RgbaImage::from_pixel(300, 200, image::Rgba([0, 200, 0, 255])).save(&picture).unwrap();
+    let offered = at_a.offer(&[("picture.png", &picture)], &[]);
+    at_a.act("PaperButton", |button| button["key"] == "choose icon", "onClick", serde_json::to_value(&offered).unwrap());
+    at_a.until(|own| own.all("PaperButton").iter().any(|button| button["key"] == "remove icon")).await;
+    assert!(!icon.exists() && motd() == "motd=Hi from b");
+    save(&at_a);
+    soon(|| icon.exists() && motd() == "motd=\\u00A76Isl\\u00E9\\n\\u00A7lfor all").await;
+    assert_eq!(image::image_dimensions(&icon).unwrap(), (64, 64));
+
+    // While it runs its settings aren't touched, as it writes them itself
+    press_soon(&mut at_a, "Start").await;
+    press_soon(&mut at_a, "Accept & Start").await;
+    at_a.until(|own| has(own, "0 / 20")).await;
+    edit(&mut at_a, "Later").await;
+    press(&at_a, "Remove Icon");
+    at_a.until(|own| own.all("PaperButton").iter().all(|button| button["key"] != "remove icon")).await;
+    save(&at_a);
+    at_b.open();
+    show_soon(&mut at_b, "Server b").await;
+    at_b.until(|own| has(own, "Later")).await;
+    assert!(!icon.exists() && motd().contains("for all"));
+    press(&at_a, "Stop");
+    soon(|| motd() == "motd=Later").await;
+    assert!(at_a.toasts.is_empty(), "{:?}", at_a.toasts);
 }

@@ -60,6 +60,34 @@
         "nextStart": "El próximo inicio vuelve a pedir {span}.",
         "overview": "Resumen"
     },
+    "listing": {
+        "edit": "Editar ícono y mensaje",
+        "title": "En la lista de servidores",
+        "chooseIcon": "Elegir ícono…",
+        "removeIcon": "Quitar ícono",
+        "message": "Mensaje",
+        "later": "Los jugadores verán los cambios cuando el servidor se reinicie.",
+        "unreadable": "No se puede abrir esta imagen.",
+        "tooLarge": "La imagen supera los {size}."
+    },
+    "colors": {
+        "black": "Negro",
+        "darkBlue": "Azul oscuro",
+        "darkGreen": "Verde oscuro",
+        "darkAqua": "Aqua oscuro",
+        "darkRed": "Rojo oscuro",
+        "darkPurple": "Morado oscuro",
+        "gold": "Dorado",
+        "gray": "Gris",
+        "darkGray": "Gris oscuro",
+        "blue": "Azul",
+        "green": "Verde",
+        "aqua": "Aqua",
+        "red": "Rojo",
+        "lightPurple": "Morado claro",
+        "yellow": "Amarillo",
+        "white": "Blanco"
+    },
     "uptime": {
         "seconds": "{count} s",
         "minutes": "{count} min",
@@ -182,6 +210,8 @@
         "command": "No se pudo ejecutar el comando",
         "save": "No se pudo guardar el mundo",
         "rename": "No se pudo renombrar el servidor",
+        "listing": "No se pudo cambiar el ícono o el mensaje",
+        "icon": "No se pudo usar esta imagen",
         "remove": "No se pudo quitar el servidor",
         "nameLength": "Dale al servidor un nombre de 1 a {max} caracteres",
         "damaged": "Los servidores guardados están dañados",

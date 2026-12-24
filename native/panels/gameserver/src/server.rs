@@ -19,6 +19,7 @@ use paper::{
     backups::Backups,
     keep::{Ask, Found, Heard, Hearing, Kept, Tell},
     panel::Panel,
+    styled::Styled,
 };
 use serde_json::{Map, Value};
 use tokio::{
@@ -38,6 +39,7 @@ use crate::{
 use backups::{Backed, Under};
 pub use backups::{Ended, ROUTINE, Routine};
 use daily::Daily;
+pub use options::HELD;
 use options::Options;
 use players::Known;
 
@@ -575,12 +577,13 @@ impl Server {
 
     fn line(&mut self, line: &str, past: bool) {
         let Some(runs) = self.runs() else { return };
-        let line = plain(line);
+        let own = Styled::read(line.trim_end_matches(['\r', '\n']));
+        let line = &own.text;
         if line.trim().is_empty() {
             return;
         }
-        let said = runs.read(&line);
-        self.answered(runs, &line, &said);
+        let said = runs.read(line);
+        self.answered(runs, line, &said);
         let mut greets = false;
         let live = &mut self.live;
         self.known.stale |= matches!(said, Said::Joined(_) | Said::Left(_) | Said::Players { names: Some(_), .. } | Said::Lists);
@@ -618,7 +621,7 @@ impl Server {
             Said::Vital { whose, what, value } => return self.vital(&whose, what, value),
             Said::Ready | Said::Stopping | Said::Nothing => {}
         }
-        self.console.add(runs.kind(&line), &line);
+        self.console.add(runs.kind(line), &own.to_string());
         if greets {
             self.greet();
         }
@@ -811,33 +814,4 @@ fn is_free(port: u16) -> bool {
         drop(four);
         !TcpListener::bind((Ipv6Addr::UNSPECIFIED, port)).is_err_and(|error| taken(&error))
     })
-}
-
-/// A line without what colors it, or moves a cursor.
-fn plain(line: &str) -> String {
-    let mut out = String::new();
-    let mut rest = line.chars();
-    while let Some(next) = rest.next() {
-        match next {
-            '\u{1b}' => match rest.next() {
-                Some('[') => _ = rest.find(|c| ('@'..='~').contains(c)),
-                Some(']') => _ = rest.find(|c| *c == '\u{7}'),
-                _ => {}
-            },
-            '\t' => out.push(next),
-            next if next.is_control() => {}
-            _ => out.push(next),
-        }
-    }
-    out
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_line_loses_its_colors() {
-        assert_eq!(plain("\u{1b}[32m[12:00:00 INFO]: \u{1b}[38;2;1;2;3mHi\u{1b}[0m\u{1b}]0;title\u{7}!\r\n"), "[12:00:00 INFO]: Hi!");
-    }
 }

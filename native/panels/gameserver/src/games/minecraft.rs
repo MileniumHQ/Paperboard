@@ -1,6 +1,7 @@
 //! Minecraft's servers: a folder with a jar, run by Java.
 mod install;
 mod launch;
+mod message;
 mod options;
 mod output;
 mod players;
@@ -10,17 +11,18 @@ mod software;
 use std::{collections::HashSet, fs, io::ErrorKind, path::Path};
 
 use anyhow::{Context, Result};
-use paper::ConsoleLineType;
+use paper::{ConsoleLineType, styled::Styled};
 use serde_json::{Map, Value, json};
 
 use self::properties::Properties;
-use super::{Agreement, Endpoints, Job, Launch, Pending, Players, Runs, Said, Software, Version, options::Field, swap};
+use super::{Agreement, Endpoints, Job, Launch, Listing, Pending, Players, Runs, Said, Software, Version, options::Field, swap};
 use crate::{
     list::Saved,
     words::{Facts, Moved, Order},
 };
 
 const PORT: u16 = 25565;
+const ICON: &str = "server-icon.png";
 
 pub struct Minecraft;
 
@@ -84,19 +86,42 @@ impl Runs for Minecraft {
         let own = Properties::load(&folder.join("server.properties"))?;
         let port = own.get("server-port").and_then(|port| port.trim().parse().ok()).filter(|port| *port > 0);
         let world = own.get("level-name").map(|name| name.trim().to_string()).filter(|name| !name.is_empty());
+        let message = saved.held(options::MESSAGE).and_then(|held| held.as_str().map(String::from)).or_else(|| own.get(options::MESSAGE));
         let facts = Facts {
             software: launch::software(saved, lang)?.into(),
             version: launch::version(saved),
             build: launch::build(saved),
             port: port.unwrap_or(PORT),
-            message: plain_message(&own.get("motd").unwrap_or_else(|| "A Minecraft Server".into())),
+            message: message::read(&message.unwrap_or_else(|| "A Minecraft Server".into())).to_string(),
             world: world.unwrap_or_else(|| "world".into()),
             memory: launch::memory(saved),
             icon: String::new(),
             agreed: Properties::load(&folder.join("eula.txt"))?.get("eula").is_some_and(|answer| answer.eq_ignore_ascii_case("true")),
             shut: players::shut(folder, launch::numbers(&launch::version(saved)))?,
         };
-        Ok((facts, read(&folder.join("server-icon.png"))?))
+        Ok((facts, read(&folder.join(ICON))?))
+    }
+
+    fn listing(&self) -> Option<Listing> {
+        let colors = message::COLORS.iter().map(|(_, name, color)| (*name, *color)).collect();
+        Some(Listing { option: options::MESSAGE, lines: 2, longest: 256, colors, icon: 64 })
+    }
+
+    fn read_message(&self, own: &str) -> Styled {
+        message::read(own)
+    }
+
+    fn write_message(&self, message: &Styled) -> String {
+        message::write(message)
+    }
+
+    fn put_icon(&self, folder: &Path, icon: Option<&[u8]>) -> Result<()> {
+        let (own, new) = (folder.join(ICON), folder.join("server-icon.new"));
+        match icon {
+            Some(icon) => fs::write(&new, icon).and_then(|()| fs::rename(&new, &own)),
+            None => fs::remove_file(&own).or_else(|error| if error.kind() == ErrorKind::NotFound { Ok(()) } else { Err(error) }),
+        }
+        .with_context(|| own.display().to_string())
     }
 
     fn launch(&self, saved: &Saved, facts: &Facts, folder: &Path, moved: Option<u16>, lang: &str) -> Result<Launch> {
@@ -172,17 +197,4 @@ impl Runs for Minecraft {
     fn order(&self, id: &str, value: &Value) -> Option<Order> {
         options::whitelist(id, value).map(Order::Whitelist)
     }
-}
-
-/// Without the codes that color it, each a § and the character after it.
-fn plain_message(message: &str) -> String {
-    let mut out = String::new();
-    let mut rest = message.chars();
-    while let Some(next) = rest.next() {
-        match next {
-            '§' => _ = rest.next(),
-            _ => out.push(next),
-        }
-    }
-    out
 }

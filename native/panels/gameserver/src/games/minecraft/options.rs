@@ -15,6 +15,7 @@ use crate::{
 const MEMORY: &str = "ramGB";
 const PORT_OPTION: &str = "server-port";
 const WHITELIST: &str = "white-list";
+pub const MESSAGE: &str = "motd";
 /// The first where a new server lets in only those on its whitelist.
 pub const SHUT_SINCE: [u32; 3] = [26, 3, 0];
 /// Before this, choices were written as their place among them. Every version still reads that.
@@ -39,7 +40,8 @@ const fn number(least: i64, most: i64, usual: i64) -> Kind {
 const CHUNKS: Kind = Kind::Slider { least: 2., most: 32., step: 1., marks: &[], usual: 10. };
 
 /// Each with the first version that has it, and the first that doesn't anymore.
-const PLAIN: [(&str, Kind, [u32; 3], [u32; 3]); 8] = [
+const PLAIN: [(&str, Kind, [u32; 3], [u32; 3]); 9] = [
+    (MESSAGE, Kind::Message, ALWAYS, STILL),
     (PORT_OPTION, number(1, 65535, PORT as i64), ALWAYS, STILL),
     ("difficulty", Kind::Pick { of: DIFFICULTIES, usual: "easy" }, ALWAYS, STILL),
     ("gamemode", Kind::Pick { of: MODES, usual: "survival" }, ALWAYS, STILL),

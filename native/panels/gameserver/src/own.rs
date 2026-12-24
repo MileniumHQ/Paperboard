@@ -9,6 +9,7 @@ use paper::{
     everywhere::Watcher,
     keep::{Ask, Found, Kept},
     panel::Panel,
+    styled::Styled,
 };
 use serde_json::{Map, Value};
 use tokio::sync::mpsc;
@@ -452,6 +453,20 @@ impl Own {
                 let settings = server.saved.settings.clone();
                 self.list.edit(&Panel::settings(), &id, |own| own.settings.clone_from(&settings))?;
                 return Ok(done);
+            }
+            To::List { message, icon } => {
+                let runs = server.runs().context("no such game")?;
+                let listing = runs.listing().context("this game has no list")?;
+                if let Some(message) = message {
+                    let own = runs.write_message(&Styled::read(&message));
+                    server.set(panel, listing.option, &own.into(), ticket)?;
+                }
+                if let Some(icon) = icon.read()? {
+                    runs.put_icon(&server.folder, icon.as_deref())?;
+                }
+                server.look(panel);
+                let settings = server.saved.settings.clone();
+                self.list.edit(&Panel::settings(), &id, |own| own.settings.clone_from(&settings))?;
             }
             To::Rename(name) => {
                 let name = self.name(&name)?;

@@ -3,7 +3,7 @@
 use super::*;
 use crate::words::Seen;
 
-const HELD: &str = "pendingOptions";
+pub const HELD: &str = "pendingOptions";
 /// What it's told once it's ready, which v0.5 calls the same.
 const UNTOLD: &str = "pendingProperties";
 /// How often its files are read again while someone looks.

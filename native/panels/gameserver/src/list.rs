@@ -12,7 +12,7 @@ use paper::store;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::{WORDS, words::Automation};
+use crate::{WORDS, server::HELD, words::Automation};
 
 const VERSION: u64 = 2;
 pub const NAME_MAX: usize = 100;
@@ -67,6 +67,11 @@ impl Saved {
 
     pub fn is_set_up(&self) -> bool {
         self.settings.get("configured") == Some(&Value::Bool(true))
+    }
+
+    /// What an option is to be once the server has stopped.
+    pub fn held(&self, option: &str) -> Option<&Value> {
+        self.settings.get(HELD)?.get(option)
     }
 
     pub fn automation(&self) -> Automation {

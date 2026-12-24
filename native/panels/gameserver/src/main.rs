@@ -6,6 +6,7 @@ mod faces;
 mod games;
 mod keeping;
 mod list;
+mod listing;
 mod own;
 mod restore;
 mod roster;
@@ -19,8 +20,8 @@ use std::{collections::HashMap, process::ExitCode, sync::LazyLock, time::Duratio
 
 use anyhow::Result;
 use paper::{
-    ToastVariant, ViewMessage,
-    everywhere::{Asked, Asker, Everywhere, News, place_of},
+    FilesOffered, ToastVariant, ViewMessage,
+    everywhere::{self, Asked, Asker, Everywhere, News, place_of},
     lang::Strings,
     panel::{Event, Panel},
     strings,
@@ -31,13 +32,17 @@ use tokio::{sync::mpsc, time::sleep};
 use crate::{
     choosing::Choosing,
     faces::Faces,
+    listing::{icon_of, without_codes},
     own::{OfBackups, Own},
     setup::{Catalog, Draft, Found},
     window::{Act, Art, Dialog, Page, Tab, Then, Window},
-    words::{Change, Order, State, To, Who},
+    words::{Change, NewIcon, Order, State, To, Who},
 };
 
 static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
+
+/// The window it's for, what that offered, and the icon.
+type Icon = (u64, String, Result<Vec<u8>, String>);
 
 struct GameServer {
     panel: Panel,
@@ -49,6 +54,8 @@ struct GameServer {
     /// Whoever wants something that isn't done yet, by its ticket.
     asked: HashMap<u64, Asker<Then>>,
     last_ticket: u64,
+    /// Hears of the icons that are made for a dialog.
+    icons: mpsc::UnboundedSender<Icon>,
     /// When to find out again what someone looks at.
     due: Option<Duration>,
 }
@@ -74,7 +81,19 @@ async fn run() -> Result<()> {
     let all = Everywhere::new(&panel, "Game Server", &WORDS);
     let art = Art::new(&mut panel);
     let (found, mut lists) = mpsc::unbounded_channel::<Found>();
-    let mut own = GameServer { panel, own, all, windows: HashMap::new(), art, catalog: Catalog::new(found), asked: HashMap::new(), last_ticket: 0, due: None };
+    let (made, mut icons) = mpsc::unbounded_channel();
+    let mut own = GameServer {
+        panel,
+        own,
+        all,
+        icons: made,
+        windows: HashMap::new(),
+        art,
+        catalog: Catalog::new(found),
+        asked: HashMap::new(),
+        last_ticket: 0,
+        due: None,
+    };
     loop {
         let tick = own.next_tick();
         tokio::select! {
@@ -85,6 +104,7 @@ async fn run() -> Result<()> {
             Some(news) = heard.recv() => own.own.on_news(&mut own.panel, news),
             Some(found) = lists.recv() => own.catalog.hear(found),
             Some(heard) = backups.recv() => own.own.hear_backups(heard),
+            Some(icon) = icons.recv() => own.on_icon(icon),
             Some(found) = looks.recv() => own.own.on_face(&mut own.panel, found),
             () = sleep(tick.unwrap_or_default()), if tick.is_some() => {}
         }
@@ -268,6 +288,22 @@ impl GameServer {
                 if let Some(Dialog::Rename { name: typed, .. } | Dialog::Allow { name: typed, .. } | Dialog::Send { why: typed, .. }) = &mut window.dialog {
                     *typed = text();
                 }
+                if let Some(Dialog::Listing { server, draft }) = &mut window.dialog {
+                    let runs = window::find(self.all.computers(), server).and_then(|(_, own)| Window::game(own)?.runs);
+                    draft.message = runs.map(|runs| without_codes(runs, text()));
+                }
+            }
+            Act::PickIcon => self.pick_icon(view, value),
+            Act::NoIcon => {
+                if let Some(Dialog::Listing { draft, .. }) = &mut window.dialog {
+                    draft.icon = NewIcon::Remove;
+                }
+            }
+            Act::List => {
+                if let Some(Dialog::Listing { server, draft }) = &window.dialog {
+                    let (server, to) = (server.clone(), To::List { message: draft.message.clone(), icon: draft.icon.clone() });
+                    self.change(view, &server, "errors.listing", to, Then::CloseDialog);
+                }
             }
             Act::Rename => {
                 if let Some(Dialog::Rename { server, name }) = &window.dialog {
@@ -281,6 +317,7 @@ impl GameServer {
                     To::Save => "errors.save",
                     To::Command(_) => "errors.command",
                     To::Rename(_) => "errors.rename",
+                    To::List { .. } => "errors.listing",
                     To::Remove => "errors.remove",
                     To::Create { .. } => "errors.create",
                     To::SetUp(_) => "errors.setUp",
@@ -327,6 +364,34 @@ impl GameServer {
             Act::Command(server) => {
                 self.change(view, &server, "errors.command", To::Command(text()), Then::Nothing);
             }
+        }
+    }
+
+    /// Makes the icon here, where the window with the picture is.
+    fn pick_icon(&mut self, view: u64, value: Value) {
+        let Some(Window { dialog: Some(Dialog::Listing { server, draft }), lang, .. }) = self.windows.get_mut(&view) else { return };
+        let listing = window::find(self.all.computers(), server).and_then(|(_, own)| Window::game(own)?.runs?.listing());
+        let offered: Option<FilesOffered> = serde_json::from_value(value).ok();
+        let Some((offered, listing)) = offered.zip(listing) else { return };
+        let Some(file) = offered.files.first().map(|own| everywhere::offered(&self.all.computers()[0].info.id, view, &own.file)) else { return };
+        draft.busy = true;
+        let making = icon_of(self.panel.fetcher(), file, listing.icon, lang.clone());
+        let icons = self.icons.clone();
+        tokio::spawn(async move {
+            // quiet: fails only when this program is ending
+            let _ = icons.send((view, offered.offer, making.await));
+        });
+    }
+
+    fn on_icon(&mut self, (view, offer, went): Icon) {
+        self.panel.say(view, &ViewMessage::Taken { offer });
+        let Some(window) = self.windows.get_mut(&view) else { return };
+        let title = window.say("errors.icon");
+        let Some(Dialog::Listing { draft, .. }) = &mut window.dialog else { return };
+        draft.busy = false;
+        match went {
+            Ok(png) => (draft.icon, draft.picture) = (NewIcon::put(&png), self.panel.picture(png)),
+            Err(message) => self.panel.say(view, &ViewMessage::Toast { title, message, variant: ToastVariant::Danger }),
         }
     }
 
