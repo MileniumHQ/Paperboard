@@ -84,9 +84,18 @@ pub struct Version {
     pub early: bool,
 }
 
+/// Whether Windows keeps this name for itself, whatever comes after a dot.
+fn is_device(name: &str) -> bool {
+    let own = name.split('.').next().unwrap_or_default().to_ascii_lowercase();
+    let port = own.strip_prefix("com").or(own.strip_prefix("lpt"));
+    ["con", "prn", "aux", "nul"].contains(&&*own) || port.is_some_and(|rest| matches!(rest.as_bytes(), [b'0'..=b'9']))
+}
+
 /// Getting software for a server.
 pub struct Job {
     pub choice: Choice,
+    /// What the server is until then.
+    pub was: Saved,
     /// The server's own.
     pub folder: PathBuf,
     pub endpoints: Endpoints,
@@ -281,6 +290,26 @@ pub trait Addons: Sync {
     fn get(&self, choice: Choice, wanted: Vec<Wanted>, has: HashSet<String>, endpoints: Endpoints, lang: String) -> Pending<Vec<Download>>;
 }
 
+/// Sets of add-ons that go together, and come with the software they're for.
+pub trait Packs: Sync {
+    fn library(&self) -> &'static str;
+    /// Those that go by these words, or are used most, and whether there are more than so `many`.
+    fn find(&self, typed: String, many: u32, endpoints: Endpoints) -> Pending<(Vec<Offer>, bool)>;
+    /// One, and all of it that a server can have, the newest first.
+    fn releases(&self, project: String, endpoints: Endpoints, lang: String) -> Pending<(Offer, Vec<PackRelease>)>;
+    /// The files that a server has from one.
+    fn brought(&self, saved: &Saved, folder: &Path) -> Result<HashSet<String>>;
+}
+
+/// A version of a pack.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PackRelease {
+    /// It isn't quite ready.
+    pub early: bool,
+    /// With the software and version that it's for.
+    pub choice: Choice,
+}
+
 /// What's particular to one game's servers. `folder` is the server's own.
 pub trait Runs: Sync {
     /// The first is what most people want.
@@ -291,7 +320,7 @@ pub trait Runs: Sync {
     /// server that has it.
     fn install(&self, job: Job) -> Pending<Map<String, Value>>;
     /// Puts what `install` made in the place of what a stopped server has. It's `new` in its settings.
-    fn put(&self, saved: &Saved, folder: &Path, new: &Map<String, Value>) -> Result<()>;
+    fn put(&self, folder: &Path, new: &Map<String, Value>) -> Result<()>;
     /// Finishes a `put` that's in the server's settings by now, and undoes any other, also from a
     /// time that this program ended too soon. Returns why something old is still there.
     fn settle(&self, saved: &Saved, folder: &Path) -> Result<Option<String>>;
@@ -332,6 +361,7 @@ pub trait Runs: Sync {
     fn rules(&self) -> Option<&'static dyn Rules>;
     fn worlds(&self) -> Option<&'static dyn Worlds>;
     fn addons(&self) -> Option<&'static dyn Addons>;
+    fn packs(&self) -> Option<&'static dyn Packs>;
     /// What can be set about one of this version.
     fn fields(&self, version: &str) -> Vec<Field>;
     /// How they're set, by their ID. One that can't be what it is comes as the text that's there.

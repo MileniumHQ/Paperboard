@@ -67,6 +67,10 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   with what they need, or are uploaded. Every file is recognized, however it got there, and says when there's something newer or
   that it's for another version. Tried for real: Paper 1.21.10 with four plugins and a datapack, and Fabric with a mod. NeoForge and
   Forge take the same path, but weren't tried.
+- **Modpacks**: one from Modrinth is chosen like any other server software, for a new server or one that's there. It brings the
+  software it needs, is updated with one button, and goes away again when something else is chosen. Mods someone added stay when
+  it's updated. Tried for real: Vanilla Perfected and Prominence II (460 MB, 370 mods) on Fabric, and Cobblemon on NeoForge, updated
+  from 1.8.3 to 1.8.4. All three started.
 - **Its software and version**: the Versions page. The new software is made beside the server's files and
   swapped in at once, so a failed or interrupted change leaves the server as it was. Tried for real: one
   world went from Fabric to NeoForge to Paper 1.21.10, and the panel was killed in the middle of an install.
@@ -103,8 +107,8 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 
 - **Terminal**: missing against v0.5 are saved commands, Blocks bindings,
   the widget, jumping between prompts and Copy Last Output. Box-drawing lines come from the font, so they can have gaps.
-- **Game Server**: missing are every game but Minecraft (they're listed, and say so), modpacks,
-  resource packs, and the pages for files, the map and the chat. A change of software
+- **Game Server**: missing are every game but Minecraft (they're listed, and say so), modpacks from
+  a file or CurseForge, resource packs, and the pages for files, the map and the chat. A change of software
   warns that plugins and mods may not survive, but only the Add-ons page says which, afterwards. A plugin that needs a newer
   Java isn't noticed before the server says so. After a restart
   of the panel, the console has what the server printed, but not the panel's own lines. Players from

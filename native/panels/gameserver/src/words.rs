@@ -39,8 +39,10 @@ pub struct Server {
     pub name: String,
     pub game: String,
     pub is_set_up: bool,
-    /// What it has, or is getting.
+    /// What it has, or is to have once it's set up.
     pub choice: Choice,
+    /// What it's getting instead.
+    pub wanted: Option<Choice>,
     /// What it's getting before it can run, or why that didn't work.
     pub setup: Option<Setup>,
     pub live: Live,
@@ -109,6 +111,30 @@ pub struct Choice {
     pub software: String,
     /// Of the game.
     pub version: String,
+    /// What both of them come in.
+    pub pack: Option<Pack>,
+}
+
+/// A set of add-ons that go together.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Pack {
+    /// Its ID in the library, and that of this version of it. Empty for one that isn't from there.
+    pub project: String,
+    pub release: String,
+    pub name: String,
+    pub version: String,
+}
+
+impl Choice {
+    /// Whether both are the same software, or pack.
+    pub fn is(&self, other: &Self) -> bool {
+        match (&self.pack, &other.pack) {
+            (Some(own), Some(other)) => !own.project.is_empty() && (&own.project, &own.release) == (&other.project, &other.release),
+            (None, None) => self == other,
+            _ => false,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -132,12 +158,16 @@ pub enum Setup {
 pub enum Step {
     /// Which file it needs.
     Looking,
+    /// The file that says all of what's in a modpack.
+    Pack,
     Software,
     Java {
         version: u32,
     },
     /// The software's own installer runs.
     Installing,
+    /// What's in a modpack.
+    Addons,
     /// It starts once its files were copied for a backup.
     BackedUp,
 }
@@ -400,6 +430,8 @@ pub struct Addon {
     pub version: String,
     /// It's no file that can be one.
     pub damaged: bool,
+    /// It came in the server's modpack.
+    pub packed: bool,
     /// What the library knows of it, if it has it.
     pub known: Option<Known>,
 }

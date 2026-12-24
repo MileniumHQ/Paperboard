@@ -2,7 +2,10 @@
 //!
 //! What's here isn't written down anywhere: Modrinth knows a file by its checksum, says what it is, and which of all
 //! of them have something newer.
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    fmt::Display,
+};
 
 use anyhow::{Context, Result, bail, ensure};
 use fetch::Check;
@@ -14,8 +17,8 @@ use tokio::task::JoinSet;
 use super::{addons, launch::numbers, software};
 use crate::{
     WORDS,
-    games::{AddonKind, Addons, Download, Endpoints},
-    words::{Choice, Known, Offer, Project, Release, Wanted},
+    games::{AddonKind, Addons, Download, Endpoints, PackRelease},
+    words::{Choice, Known, Offer, Pack, Project, Release, Wanted},
 };
 
 /// How many it's asked about at once.
@@ -61,6 +64,7 @@ struct Dependency {
 #[derive(Clone, Debug, Deserialize)]
 struct Own {
     id: String,
+    slug: String,
     title: String,
     description: String,
     icon_url: Option<String>,
@@ -86,6 +90,15 @@ struct Library {
     files: String,
     choice: Choice,
     lang: String,
+}
+
+fn at<'a>(endpoints: &'a Endpoints, name: &str) -> Result<&'a str> {
+    endpoints.get(name).map(String::as_str).with_context(|| format!("no address for {name}"))
+}
+
+/// Where everything that Modrinth has is.
+pub fn files(endpoints: &Endpoints) -> Result<&str> {
+    at(endpoints, "modrinth-files")
 }
 
 /// The names that Modrinth has for software that takes them.
@@ -129,8 +142,7 @@ impl Own {
 
 impl Library {
     fn new(choice: Choice, endpoints: &Endpoints, lang: &str) -> Result<Self> {
-        let at = |name: &str| endpoints.get(name).cloned().with_context(|| format!("no address for {name}"));
-        Ok(Self { api: at("modrinth")?, files: at("modrinth-files")?, choice, lang: lang.into() })
+        Ok(Self { api: at(endpoints, "modrinth")?.into(), files: files(endpoints)?.into(), choice, lang: lang.into() })
     }
 
     fn say(&self, words: &str, name: &str) -> String {
@@ -209,6 +221,13 @@ impl Library {
         Ok(all)
     }
 
+    /// It's where Modrinth has its files, and can be checked.
+    fn may_have(&self, url: &str, hashes: &Hashes) -> Result<()> {
+        ensure!(url.strip_prefix(&self.files).is_some_and(|rest| rest.starts_with('/')), "a file at {url}");
+        ensure!(hashes.sha512.len() == 128, "a file that can't be checked");
+        Ok(())
+    }
+
     /// The file that is this version of it.
     fn file(&self, kind: &'static AddonKind, own: Version) -> Result<Download> {
         let file = own.files.iter().find(|file| file.primary).or(own.files.first()).with_context(|| format!("{} has no file", own.id))?;
@@ -216,8 +235,7 @@ impl Library {
         let name = &file.filename;
         let is_plain = !name.starts_with('.') && !name.contains(|own: char| own.is_control() || "/\\:*?\"<>|".contains(own));
         ensure!(is_plain && name.to_lowercase().ends_with(&format!(".{}", kind.ending)), "a file called {name}");
-        ensure!(file.url.strip_prefix(&self.files).is_some_and(|rest| rest.starts_with('/')), "a file at {}", file.url);
-        ensure!(file.hashes.sha512.len() == 128, "a file that can't be checked");
+        self.may_have(&file.url, &file.hashes)?;
         let check = Check::Sha512(file.hashes.sha512.clone());
         Ok(Download { kind, project: own.project_id, file: name.clone(), url: file.url.clone(), check })
     }
@@ -260,25 +278,32 @@ pub async fn known(choice: Choice, files: Vec<(&'static AddonKind, String)>, end
 }
 
 pub async fn find(choice: Choice, kind: &'static AddonKind, typed: String, many: u32, endpoints: Endpoints) -> Result<(Vec<Offer>, bool)> {
+    let mut facets =
+        vec![any("project_type", &[kind.id]), any("categories", &loaders(kind, &choice.software)), any("versions", std::slice::from_ref(&choice.version))];
+    if kind.id == "mod" {
+        facets.push(any("server_side", &FOR_SERVERS));
+    }
+    search(typed, facets, many, &endpoints).await
+}
+
+/// The others are only for players.
+const FOR_SERVERS: [&str; 2] = ["required", "optional"];
+
+/// Those that are any of these.
+fn any(name: &str, all: &[impl Display]) -> Vec<String> {
+    all.iter().map(|own| format!("{name}:{own}")).collect()
+}
+
+/// Those that go by these words and are of all `facets`, or the ones used most.
+async fn search(typed: String, facets: Vec<Vec<String>>, many: u32, endpoints: &Endpoints) -> Result<(Vec<Offer>, bool)> {
     #[derive(Deserialize)]
     struct Found {
         hits: Vec<Value>,
         total_hits: u32,
     }
-    let library = Library::new(choice, &endpoints, "en")?;
-    let of = |name: &str, all: &[String]| all.iter().map(|own| format!("{name}:{own}")).collect::<Vec<_>>();
-    let mut facets = vec![
-        of("project_type", &[kind.id.into()]),
-        of("categories", &loaders(kind, &library.choice.software)),
-        of("versions", std::slice::from_ref(&library.choice.version)),
-    ];
-    if kind.id == "mod" {
-        // The others are only for players
-        facets.push(of("server_side", &["required".into(), "optional".into()]));
-    }
     let order = if typed.is_empty() { "downloads" } else { "relevance" };
     let values = [("query", typed.as_str()), ("facets", &list(&facets)), ("index", order), ("limit", &many.to_string())];
-    let found: Found = fetch::json(&fetch::with(&format!("{}/search", library.api), &values)?).await?;
+    let found: Found = fetch::json(&fetch::with(&format!("{}/search", at(endpoints, "modrinth")?), &values)?).await?;
     let offer = |own: &Value| {
         let text = |name: &str| own[name].as_str().unwrap_or_default().to_string();
         Offer {
@@ -290,7 +315,9 @@ pub async fn find(choice: Choice, kind: &'static AddonKind, typed: String, many:
             downloads: own["downloads"].as_u64().unwrap_or_default(),
         }
     };
-    Ok((found.hits.iter().map(offer).collect(), found.total_hits > many))
+    // It has some that say otherwise by themselves
+    let fits = |own: &&Value| own["server_side"] != "unsupported";
+    Ok((found.hits.iter().filter(fits).map(offer).collect(), found.total_hits > many))
 }
 
 pub async fn about(choice: Choice, wanted: Wanted, has: HashSet<String>, endpoints: Endpoints, lang: String) -> Result<Project> {
@@ -335,4 +362,57 @@ pub async fn about(choice: Choice, wanted: Wanted, has: HashSet<String>, endpoin
 pub async fn get(choice: Choice, wanted: Vec<Wanted>, has: HashSet<String>, endpoints: Endpoints, lang: String) -> Result<Vec<Download>> {
     let library = Library::new(choice, &endpoints, &lang)?;
     library.whole(wanted, &has).await?.into_iter().map(|(kind, own)| library.file(kind, own)).collect()
+}
+
+pub async fn find_packs(typed: String, many: u32, endpoints: Endpoints) -> Result<(Vec<Offer>, bool)> {
+    let facets = vec![any("project_type", &["modpack"]), any("categories", &PACKED), any("server_side", &FOR_SERVERS)];
+    search(typed, facets, many, &endpoints).await
+}
+
+/// The software that modpacks can be for, by the names that both Modrinth and a server's settings have.
+const PACKED: [&str; 3] = ["fabric", "neoforge", "forge"];
+
+/// The file that's a version of a modpack.
+fn mrpack(own: &Version) -> Option<&Published> {
+    own.files.iter().find(|file| file.primary).or(own.files.first()).filter(|file| file.filename.to_lowercase().ends_with(".mrpack"))
+}
+
+/// A modpack, and all of it that a server can have, the newest first.
+pub async fn releases(project: String, endpoints: Endpoints, lang: String) -> Result<(Offer, Vec<PackRelease>)> {
+    let library = Library::new(Choice::default(), &endpoints, &lang)?;
+    let own = format!("{}/project/{}/version", library.api, check(&project)?);
+    let all: Vec<Version> = fetch::json(&fetch::with(&own, &[("include_changelog", "false")])?).await?;
+    let own = library.projects([&project].into_iter()).await?.remove(&project).with_context(|| WORDS.get(&lang, "packs.gone", &[]))?;
+    let release = |release: &Version| {
+        mrpack(release)?;
+        let software = PACKED.iter().find(|name| release.loaders.iter().any(|own| own == *name))?;
+        let version = release.game_versions.iter().max_by_key(|own| numbers(own))?;
+        let pack = Pack { project: project.clone(), release: release.id.clone(), name: own.title.clone(), version: release.version_number.clone() };
+        Some(PackRelease {
+            early: release.version_type != "release",
+            choice: Choice { software: software.to_string(), version: version.clone(), pack: Some(pack) },
+        })
+    };
+    Ok((own.offer(), all.iter().filter_map(release).collect()))
+}
+
+/// Where a modpack is, and what a server's settings say of it, as v0.5 has it.
+pub struct Mrpack {
+    pub url: String,
+    pub check: Check,
+    pub record: Value,
+}
+
+pub async fn pack(wanted: &Pack, endpoints: &Endpoints, lang: &str) -> Result<Mrpack> {
+    let library = Library::new(Choice::default(), endpoints, lang)?;
+    let gone = || WORDS.get(lang, "packs.gone", &[]);
+    let release: Version = fetch::json(&format!("{}/version/{}", library.api, check(&wanted.release).with_context(gone)?)).await?;
+    ensure!(release.project_id == wanted.project, "{} isn't of {}", release.id, wanted.project);
+    let own = library.projects([&wanted.project].into_iter()).await?.remove(&wanted.project).with_context(gone)?;
+    let file = mrpack(&release).with_context(gone)?;
+    library.may_have(&file.url, &file.hashes)?;
+    let record = json!({
+        "projectId": own.id, "versionId": release.id, "slug": own.slug, "title": own.title, "versionNumber": release.version_number, "files": [],
+    });
+    Ok(Mrpack { url: file.url.clone(), check: Check::Sha512(file.hashes.sha512.clone()), record })
 }

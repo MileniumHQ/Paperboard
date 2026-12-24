@@ -5,8 +5,10 @@ mod launch;
 mod message;
 mod modrinth;
 mod nbt;
+mod needs;
 mod options;
 mod output;
+mod packs;
 mod players;
 mod properties;
 mod rules;
@@ -20,7 +22,7 @@ use paper::{ConsoleLineType, styled::Styled};
 use serde_json::{Map, Value, json};
 
 use self::properties::Properties;
-use super::{Addons, Agreement, Endpoints, Job, Launch, Listing, Pending, Players, Rules, Runs, Said, Software, Version, Worlds, options::Field, swap};
+use super::{Addons, Agreement, Endpoints, Job, Launch, Listing, Packs, Pending, Players, Rules, Runs, Said, Software, Version, Worlds, options::Field, swap};
 use crate::{
     list::Saved,
     words::{Facts, Moved, Order},
@@ -57,9 +59,8 @@ impl Runs for Minecraft {
         Box::pin(install::install(job))
     }
 
-    fn put(&self, saved: &Saved, folder: &Path, new: &Map<String, Value>) -> Result<()> {
-        let ((_, old), (own, names)) = (install::record(&saved.settings)?, install::record(new)?);
-        swap::swap(folder, &own, &names, &old)
+    fn put(&self, folder: &Path, new: &Map<String, Value>) -> Result<()> {
+        swap::swap(folder, &install::record(new)?.0)
     }
 
     fn settle(&self, saved: &Saved, folder: &Path) -> Result<Option<String>> {
@@ -77,7 +78,7 @@ impl Runs for Minecraft {
             own.set("server-port", &port.to_string());
             own.save()?;
         }
-        Ok(Map::from_iter([("ramGB".into(), json!(launch::fitting_memory()))]))
+        Ok(Map::from_iter([("ramGB".into(), json!(launch::fitting_memory(launch::MEMORY)))]))
     }
 
     fn agreement(&self) -> Option<Agreement> {
@@ -197,6 +198,10 @@ impl Runs for Minecraft {
 
     fn addons(&self) -> Option<&'static dyn Addons> {
         Some(&addons::Minecraft)
+    }
+
+    fn packs(&self) -> Option<&'static dyn Packs> {
+        Some(&packs::Minecraft)
     }
 
     fn fields(&self, version: &str) -> Vec<Field> {

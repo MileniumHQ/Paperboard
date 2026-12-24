@@ -3,10 +3,11 @@ use std::{path::Path, process::Stdio, time::Duration};
 
 use anyhow::{Context, Result, bail};
 use serde_json::{Map, Value, json};
-use tokio::{process::Command, time::timeout};
+use tokio::{process::Command, task::spawn_blocking, time::timeout};
 
 use super::{
-    launch::{java_for, numbers},
+    launch::{fitting_memory, java_for, numbers},
+    packs::{self, Pack},
     software::{self, Kind},
 };
 use crate::{
@@ -17,6 +18,8 @@ use crate::{
 
 /// How long an installer may take, which gets the game and its parts by itself.
 const INSTALLER: Duration = Duration::from_secs(30 * 60);
+/// What a new server with a modpack has, in gigabytes, where there's room for that.
+const PACK_MEMORY: f64 = 6.;
 /// What no software may bring, as it's the server's or a person's.
 const NOT_OURS: [&str; 15] = [
     "config",
@@ -38,16 +41,20 @@ const NOT_OURS: [&str; 15] = [
 
 /// Makes it beside the server's files. Returns what the server's settings say once it's in its place.
 pub async fn install(job: Job) -> Result<Map<String, Value>> {
-    let (id, version) = (&job.choice.software, &job.choice.version);
-    let own = software::ALL.iter().find(|own| own.id == *id).with_context(|| format!("no software {id}"))?;
-    let say = |key: &str| WORDS.get(&job.lang, key, &[("software", &own.name), ("version", version)]);
     let going = |step, share| (job.news)(Setup::Going { step, share });
-
     going(Step::Looking, None);
-    let java = java_for(numbers(version).with_context(|| say("setup.noBuild"))?);
-    let build = software::build(own, version, &job.endpoints, &job.lang).await?;
-
     let making = Making::begin(&job.folder)?;
+    // One knows best what it's for
+    let pack = Pack::get(&job, &making).await?;
+    let (id, version, build) = match &pack {
+        Some(own) => (own.software.id, &own.version, Some(own.build.as_str())),
+        None => (job.choice.software.as_str(), &job.choice.version, None),
+    };
+    let own = software::ALL.iter().find(|own| own.id == id).with_context(|| format!("no software {id}"))?;
+    let say = |key: &str| WORDS.get(&job.lang, key, &[("software", &own.name), ("version", version)]);
+    let java = java_for(numbers(version).with_context(|| say("setup.noBuild"))?);
+    let build = software::build(own, version, build, &job.endpoints, &job.lang).await?;
+
     let files = making.files();
     let file = if build.kind == Kind::Jar { files.join("server.jar") } else { making.beside().join("installer.jar") };
     fetch::file(&build.url, &file, &build.check, |now| going(Step::Software, share(now.bytes, now.of))).await?;
@@ -62,10 +69,22 @@ pub async fn install(job: Job) -> Result<Map<String, Value>> {
             entry(&files, arguments, jars).with_context(|| say("setup.installerFailed"))?
         }
     };
-    let (staging, names) = making.keep(&NOT_OURS)?;
-    let install = json!({"software": id, "version": version, "build": build.id, "launch": launch, "files": names, "staging": staging});
-    let settings = json!({"software": id, "version": version, "configured": true, "install": install});
-    Ok(settings.as_object().cloned().unwrap_or_default())
+    let names = making.names(&NOT_OURS)?;
+    let software = json!({"software": id, "version": version, "configured": true});
+    let mut settings = software.as_object().cloned().unwrap_or_default();
+    if pack.is_some() && !job.was.is_set_up() {
+        settings.insert("ramGB".into(), fitting_memory(PACK_MEMORY).into());
+    }
+    let project = job.choice.pack.as_ref().map(|own| own.project.clone());
+    let olds = packs::olds(&job.was, &job.folder, project.as_deref(), record(&job.was.settings)?.1)?;
+    settings.extend(packs::record(&job.was, pack.as_ref().map(|own| own.record.clone())));
+    let install = json!({"software": id, "version": version, "build": build.id, "launch": launch, "files": &names, "staging": null});
+    settings.insert("install".into(), install);
+    if let Some(pack) = pack {
+        pack.lay(&job, &files).await?;
+    }
+    settings["install"]["staging"] = spawn_blocking(move || making.keep(&names, olds)).await??.into();
+    Ok(settings)
 }
 
 async fn run(java: &Path, installer: &Path, files: &Path, failed: &str) -> Result<()> {

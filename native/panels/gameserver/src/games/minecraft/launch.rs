@@ -84,8 +84,8 @@ fn total_memory() -> f64 {
 }
 
 /// What a new server may use: as much as is good for one, but no more than half of what there is.
-pub fn fitting_memory() -> f64 {
-    (total_memory().round() / 2.).clamp(1., MEMORY)
+pub fn fitting_memory(good: f64) -> f64 {
+    (total_memory().round() / 2.).clamp(1., good)
 }
 
 /// `1.21.4` as numbers. A pre-release counts as what it leads to.

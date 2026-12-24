@@ -55,7 +55,7 @@ impl Shown {
     }
 }
 
-fn avatar(src: &str, symbol: &str, size: AvatarSize) -> Node {
+pub fn avatar(src: &str, symbol: &str, size: AvatarSize) -> Node {
     PaperAvatar { src: src.into(), size, shape: AvatarShape::Square, fallback_icon: symbol.into(), ..Default::default() }.into()
 }
 
@@ -175,17 +175,21 @@ impl Window {
             }]);
         }
         for kind in kinds {
-            let own: Vec<&Addon> = shelf.all.iter().filter(|own| own.kind == kind.id).collect();
-            if own.is_empty() {
-                continue;
-            }
+            let (packed, own): (Vec<&Addon>, Vec<_>) = shelf.all.iter().filter(|own| own.kind == kind.id).partition(|own| own.packed);
             // Those that are in a world are only in that one
             let is_of_world = addons.folder(kind, "a") != addons.folder(kind, "b");
             let title = self.say(&format!("addons.kinds.{}", kind.id));
             let title = if is_of_world { WORDS.get(&self.lang, "addons.ofWorld", &[("kind", &title), ("world", &server.facts.world)]) } else { title };
-            let mut rows = nodes![PaperListLabel { children: title }];
-            rows.extend(own.into_iter().map(|own| self.addon(id, kind, own, shelf, disabled)));
-            children.extend(nodes![PaperList { key: kind.id.into(), standalone: true, full_width: true, children: rows, ..Default::default() }]);
+            let pack = server.choice.pack.as_ref().map(|own| own.name.as_str()).unwrap_or_default();
+            let of_pack = WORDS.get(&self.lang, "packs.of", &[("kind", &title), ("name", &pack)]);
+            for (key, title, own) in [(kind.id.into(), title, own), (format!("packed {}", kind.id), of_pack, packed)] {
+                if own.is_empty() {
+                    continue;
+                }
+                let mut rows = nodes![PaperListLabel { children: title }];
+                rows.extend(own.into_iter().map(|own| self.addon(id, kind, own, shelf, disabled)));
+                children.extend(nodes![PaperList { key, standalone: true, full_width: true, children: rows, ..Default::default() }]);
+            }
         }
         PaperPage { key: "addons".into(), children, ..Default::default() }.into()
     }
@@ -318,16 +322,21 @@ impl Window {
             children.extend(nodes![PaperLoader { centered: true, ..Default::default() }]);
         }
         if let Some(Seen::Library { more: true, .. }) = found {
-            let more = PaperButton {
-                key: "more".into(),
-                variant: PaperButtonVariant::Outline,
-                on_click: Action::new(Act::MoreOffers),
-                children: nodes![self.say("addons.more")],
-                ..Default::default()
-            };
-            children.extend(nodes![PaperFlex { justify: Justify::Center, ..row(PaperSpacing::Half, nodes![more]) }]);
+            children.extend(nodes![self.more(Act::MoreOffers)]);
         }
         PaperPage { key: "library".into(), width: PageWidth::Wide, children }.into()
+    }
+
+    /// The button under the ones that are shown.
+    pub fn more(&self, act: Act) -> PaperFlex {
+        let more = PaperButton {
+            key: "more".into(),
+            variant: PaperButtonVariant::Outline,
+            on_click: Action::new(act),
+            children: nodes![self.say("addons.more")],
+            ..Default::default()
+        };
+        PaperFlex { justify: Justify::Center, ..row(PaperSpacing::Half, nodes![more]) }
     }
 
     fn downloads(&self, own: &Offer) -> String {
@@ -342,6 +351,11 @@ impl Window {
             Some(shelf) if shelf.all.iter().any(|own| shown.is(own)) => badge(PaperBadgeVariant::Success, "addons.installed"),
             _ => Vec::new(),
         };
+        self.offer_card(own, symbol, badge, Action::new(Act::Ask(Dialog::Addon(shown))))
+    }
+
+    /// Something that a library has. Its icon is a picture's name.
+    pub fn offer_card(&self, own: &Offer, symbol: &str, badge: Vec<Node>, on_click: Action) -> Node {
         let downloads = PaperText { size: Some(2), color: Some(PaperColor::TextSubtle), children: self.downloads(own), ..Default::default() };
         PaperMediaCard {
             key: own.project.clone(),
@@ -351,7 +365,7 @@ impl Window {
             description: own.about.clone(),
             badge,
             footer_left: nodes![downloads],
-            on_click: Action::new(Act::Ask(Dialog::Addon(shown))),
+            on_click,
             ..Default::default()
         }
         .into()

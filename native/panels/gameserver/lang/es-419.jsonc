@@ -134,6 +134,7 @@
             "software": "Descargando {software} {version}",
             "java": "Descargando Java {version}",
             "installing": "Instalando {software} {version}",
+            "addons": "Descargando los mods de {software} {version}",
             "backedUp": "Esperando su copia de seguridad"
         },
         "about": {
@@ -355,6 +356,24 @@
         "stopped": "El servidor se detuvo antes de terminar.",
         "noneDescription": "Los jugadores que entren aparecerán aquí."
     },
+    "packs": {
+        "title": "Modpack",
+        "about": "Mods elegidos para funcionar juntos, con el software que necesitan. Los jugadores necesitan el mismo modpack.",
+        "none": "No se encontraron modpacks",
+        "unfound": "No se pudieron buscar los modpacks",
+        "other": "Elegir otro",
+        "installed": "Instalado: {name} {release}, en {software} {version}",
+        "newer": "{name} {version} está disponible.",
+        "of": "{kind} de {name}",
+        "againBody": "Esto descarga {software} {version} otra vez y repone todos sus archivos. Los mundos, los jugadores y las opciones del servidor se conservan.",
+        "updates": "Los mods que agregaste tú se conservan. La configuración de los mods del modpack se reemplaza.",
+        "replaces": "Se quitan los mods que el servidor tiene ahora.",
+        "leaves": "Se quitan {pack} y sus mods.",
+        "gone": "Este modpack ya no existe.",
+        "damaged": "Este modpack está dañado.",
+        "otherSoftware": "Este modpack necesita {name}, que no está disponible aquí.",
+        "elsewhere": "Este modpack obtiene {name} de un sitio web que los modpacks no pueden usar."
+    },
     "versions": {
         "title": "Versiones",
         "group": "Software",
@@ -371,7 +390,7 @@
         "againSure": "Reinstalar",
         "backUpTitle": "Haz una copia de seguridad primero",
         "backUpBody": "Los mundos, los plugins y los mods no sobreviven a todos los cambios de versión o de software, y no hay forma de deshacerlo.",
-        "olderTitle": "{version} es anterior a {from}",
+        "olderTitle": "{game} es anterior a {from}",
         "olderBody": "Minecraft no admite abrir un mundo en una versión anterior. Se pueden perder partes de él, o puede que no se abra. Haz una copia de seguridad primero."
     },
     "addons": {

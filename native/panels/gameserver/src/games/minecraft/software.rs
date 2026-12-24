@@ -106,8 +106,8 @@ pub async fn versions(software: &str, endpoints: &Endpoints) -> Result<Vec<Versi
     }))
 }
 
-/// The build of a version to install.
-pub async fn build(software: &'static Software, version: &str, endpoints: &Endpoints, lang: &str) -> Result<Build> {
+/// The build of a version to install: this one, or else the best.
+pub async fn build(software: &'static Software, version: &str, wanted: Option<&str>, endpoints: &Endpoints, lang: &str) -> Result<Build> {
     let none = || WORDS.get(lang, "setup.noBuild", &[("software", &software.name), ("version", &version)]);
     // Whoever publishes a checksum has one for every build
     let unchecked = || WORDS.get(lang, "setup.unchecked", &[("software", &software.name), ("version", &version)]);
@@ -139,13 +139,15 @@ pub async fn build(software: &'static Software, version: &str, endpoints: &Endpo
         "fabric" => {
             let own = format!("{}/versions/loader/{version}", at(endpoints, "fabric")?);
             let found: Vec<Value> = fetch::json(&own).await?;
-            let id = found.iter().find_map(|own| text(&own["loader"]["version"])).with_context(none)?;
+            let mut all = found.iter().filter_map(|own| text(&own["loader"]["version"]));
+            let id = all.find(|id| wanted.is_none_or(|wanted| id == wanted)).with_context(none)?;
             // Fabric publishes nothing to check it with, so what vouches for it is the connection
             Build { url: format!("{own}/{id}/{FABRIC_INSTALLER}/server/jar"), id: Some(id), check: Check::Nothing, kind: Kind::Jar }
         }
         "neoforge" => {
             let builds = neoforge(endpoints).await?;
             let mut own = builds.into_iter().filter(|own| own.game == *version).collect::<Vec<_>>();
+            own.retain(|own| wanted.is_none_or(|wanted| own.id == wanted));
             own.sort_by_key(|own| Reverse((own.ready, own.order)));
             let id = own.into_iter().next().with_context(none)?.id;
             let url = format!("{}/releases/net/neoforged/neoforge/{id}/neoforge-{id}-installer.jar", at(endpoints, "neoforge")?);
@@ -159,7 +161,11 @@ pub async fn build(software: &'static Software, version: &str, endpoints: &Endpo
             }
             let builds = forge(endpoints).await?.remove(version).with_context(none)?;
             let found: Promotions = fetch::json(&format!("{}/promotions_slim.json", forge_files(endpoints)?)).await?;
-            let id = pick_forge(version, &builds, &found.promos).with_context(none)?;
+            let id = match wanted {
+                Some(id) => builds.contains(&format!("{version}-{id}")).then(|| id.to_string()),
+                None => pick_forge(version, &builds, &found.promos),
+            };
+            let id = id.with_context(none)?;
             let own = format!("{version}-{id}");
             let url = format!("{}/net/minecraftforge/forge/{own}/forge-{own}-installer.jar", at(endpoints, "forge-maven")?);
             // Before 1.17 it left a jar

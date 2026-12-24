@@ -362,16 +362,19 @@ fn unpack(worlds: &dyn Worlds, zip: &Path, new: &Path, own: &Upload) -> Result<(
     let total = sizes.iter().zip(&to).filter(|(_, to)| to.is_some()).fold(0_u64, |sum, (size, _)| sum.saturating_add(*size));
     fs::create_dir_all(new)?;
     has_room(new, total, &own.lang)?;
-    for (place, to) in to.into_iter().enumerate() {
-        let Some(to) = to.map(|to| new.join(to)) else { continue };
-        fs::create_dir_all(to.parent().context("no folder")?)?;
-        let (name, size) = (&names[place], sizes[place]);
-        // One that's there twice fails here
-        let mut file = File::create_new(&to).with_context(|| name.clone())?;
-        // No more than it says it has, or it could fill the disk
-        let length = io::copy(&mut zip.by_index(place)?.take(size.saturating_add(1)), &mut file).with_context(|| name.clone())?;
-        ensure!(length == size, "{name} isn't what the zip says it is");
-    }
+    to.into_iter().enumerate().filter_map(|(place, to)| Some((place, new.join(to?)))).try_for_each(|(place, to)| take_out(&mut zip, place, &to))
+}
+
+/// Puts one file of a zip here, where there's none yet.
+pub fn take_out(zip: &mut ZipArchive<BufReader<File>>, place: usize, to: &Path) -> Result<()> {
+    fs::create_dir_all(to.parent().context("no folder")?)?;
+    let own = zip.by_index(place)?;
+    let (name, size) = (own.name()?.to_string(), own.size());
+    // One that's there twice fails here
+    let mut file = File::create_new(to).with_context(|| name.clone())?;
+    // No more than it says it has, or it could fill the disk
+    let length = io::copy(&mut own.take(size.saturating_add(1)), &mut file).with_context(|| name.clone())?;
+    ensure!(length == size, "{name} isn't what the zip says it is");
     Ok(())
 }
 

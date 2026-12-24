@@ -135,6 +135,7 @@
             "software": "Downloading {software} {version}",
             "java": "Downloading Java {version}",
             "installing": "Installing {software} {version}",
+            "addons": "Downloading the mods of {software} {version}",
             "backedUp": "Waiting for its backup"
         },
         "about": {
@@ -360,6 +361,25 @@
         "stopped": "The server stopped before it was done.",
         "noneDescription": "Players who join show up here."
     },
+    "packs": {
+        "title": "Modpack",
+        "about": "Mods that were picked to go together, with the software they need. Players need the same pack.",
+        "none": "No modpacks found",
+        "unfound": "Couldn't look up modpacks",
+        "other": "Choose Another",
+        "installed": "Installed: {name} {release}, on {software} {version}",
+        "newer": "{name} {version} is available.",
+        // {kind} is "Mods" or "Datapacks in “world”"
+        "of": "{kind} from {name}",
+        "againBody": "This downloads {software} {version} again and puts back all of its files. The server's worlds, players and options are kept.",
+        "updates": "Mods you added yourself stay. Settings of the pack's mods are replaced.",
+        "replaces": "The mods the server has now are removed.",
+        "leaves": "{pack} and its mods are removed.",
+        "gone": "This modpack isn't there anymore.",
+        "damaged": "This modpack is damaged.",
+        "otherSoftware": "This modpack needs {name}, which isn't available here.",
+        "elsewhere": "This modpack gets {name} from a website that modpacks aren't allowed to use."
+    },
     "versions": {
         "title": "Versions",
         "group": "Software",
@@ -376,7 +396,7 @@
         "againSure": "Reinstall",
         "backUpTitle": "Back up first",
         "backUpBody": "Worlds, plugins and mods don't survive every change of version or software, and there's no undo.",
-        "olderTitle": "{version} is older than {from}",
+        "olderTitle": "{game} is older than {from}",
         "olderBody": "Minecraft doesn't support opening a world in an older version. Parts of it can be lost, or it may not open at all. Back up first."
     },
     "addons": {

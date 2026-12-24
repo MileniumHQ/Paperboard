@@ -8,14 +8,15 @@ use std::{
 use anyhow::{Context, Result};
 
 use super::nbt::{self, Tag};
-use crate::{games::Worlds, words::World};
+use crate::{
+    games::{Worlds, is_device},
+    words::World,
+};
 
 const LEVEL: &str = "level.dat";
 /// Where the seed is since 26.1, and where Paper has it. Before that it was in the `level.dat`.
 const MAKING: [&str; 2] = ["data/minecraft/world_gen_settings.dat", "dimensions/minecraft/overworld/data/minecraft/world_gen_settings.dat"];
 const BESIDE: [&str; 2] = ["_nether", "_the_end"];
-/// What Windows keeps for itself, whatever comes after a dot.
-const RESERVED: [&str; 4] = ["con", "prn", "aux", "nul"];
 
 pub struct Minecraft;
 
@@ -70,13 +71,12 @@ impl Worlds for Minecraft {
     /// Java can't open a folder with other letters on every computer.
     fn is_name(&self, name: &str) -> bool {
         let fits = |byte: u8| byte.is_ascii_alphanumeric() || b" _-.()'".contains(&byte);
-        let first = name.split('.').next().unwrap_or_default().to_ascii_lowercase();
         (1..=64).contains(&name.len())
             && name.bytes().all(fits)
             && name.starts_with(|first: char| first.is_ascii_alphanumeric())
             && !name.ends_with(['.', ' '])
             && !is_beside(name)
-            && !RESERVED.contains(&&*first)
+            && !is_device(name)
     }
 
     fn sort(&self, files: &[String], name: &str) -> Result<Vec<Option<PathBuf>>, &'static str> {

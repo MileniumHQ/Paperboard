@@ -37,6 +37,11 @@ pub enum Act {
     Software,
     Version,
     Early,
+    /// What to look for among the modpacks is the value.
+    SeekPack,
+    MorePacks,
+    /// This one, or none anymore.
+    Pack(String),
     /// Tries to look up its versions again.
     Again,
     /// Makes it, or sets up the one that's shown.
@@ -245,11 +250,13 @@ pub struct Art {
     /// Each game's banner and icon.
     games: HashMap<&'static str, (String, String)>,
     software: HashMap<&'static str, PaperIcon>,
+    /// Those that aren't its own, by where they're from.
+    pub web: HashMap<String, String>,
 }
 
 impl Art {
     pub fn new(panel: &mut Panel) -> Self {
-        let mut own = Self { games: HashMap::new(), software: HashMap::new() };
+        let mut own = Self { games: HashMap::new(), software: HashMap::new(), web: HashMap::new() };
         for game in games::all() {
             own.games.insert(game.id, (panel.picture(game.banner), panel.picture(game.icon)));
             for software in game.runs.iter().flat_map(|runs| runs.software()) {
@@ -266,6 +273,10 @@ impl Art {
 
     pub fn software(&self, id: &str) -> PaperIcon {
         self.software.get(id).cloned().unwrap_or_else(|| icon("deployed_code"))
+    }
+
+    pub fn web_icon(&self, address: &str) -> String {
+        self.web.get(address).cloned().unwrap_or_default()
     }
 
     fn banner(&self, game: &str) -> String {
@@ -352,7 +363,7 @@ impl Window {
     /// What it has, or is to have, to choose something else from there.
     pub fn draft_of_shown(&self, computers: &[Computer]) -> Option<Draft> {
         let (_, server) = self.shown(computers)?;
-        Some(Draft::of(Self::game(server)?, server.choice.clone()))
+        Some(Draft::of(Self::game(server)?, &server.choice))
     }
 
     /// What this looks at more closely, and on which computer.

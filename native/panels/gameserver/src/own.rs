@@ -17,7 +17,7 @@ use tokio::sync::mpsc;
 use crate::{
     WORDS, games,
     images::{self, Images},
-    list::{Last, List, NAME_MAX, Saved, Schedule},
+    list::{Last, List, NAME_MAX, PACK, Saved, Schedule, settings_of},
     restore::{self, Journal, Restoring},
     server::{self, Ended, News, Next, Routine, Server},
     words::{Change, Choice, Look, Seen, State, To},
@@ -38,7 +38,7 @@ pub struct Own {
     unreadable: Option<String>,
     /// Those of the list, and those that were taken off it and are still stopping.
     servers: Vec<Server>,
-    images: Images,
+    pub images: Images,
     news: mpsc::Sender<News>,
     backups: Backups,
     looked: Looked<(String, String)>,
@@ -362,9 +362,9 @@ impl Own {
         self.servers.iter_mut().for_each(|server| server.known.news = false);
     }
 
-    pub fn on_image(&mut self, panel: &mut Panel, found: images::Found) {
+    pub fn on_image<'a>(&mut self, panel: &mut Panel, found: images::Found, used: impl Iterator<Item = &'a str>) {
         self.images.hear(panel, found);
-        let used = self.servers.iter().flat_map(|own| own.first(FACES).chain(own.icons())).map(String::from).collect();
+        let used = self.servers.iter().flat_map(|own| own.first(FACES).chain(own.icons())).map(String::from).chain(used.map(String::from)).collect();
         self.images.tidy(panel, &used);
         self.servers.iter_mut().for_each(|server| server.known.news = true);
     }
@@ -448,6 +448,7 @@ impl Own {
                     return Ok(true);
                 }
                 let mut settings = server.saved.settings.clone();
+                settings.remove(PACK);
                 settings.extend(settings_of(choice));
                 self.list.edit(&Panel::settings(), &id, |own| own.settings.clone_from(&settings))?;
                 let server = self.find(&id).with_context(missing)?;
@@ -544,7 +545,7 @@ impl Own {
         let mut settings = if saved.is_set_up() { Map::new() } else { runs.first(&folder, &taken)? };
         settings.extend(saved.settings.clone());
         settings.extend(new.clone());
-        runs.put(&saved, &folder, &new)?;
+        runs.put(&folder, &new)?;
         let kept = self.list.edit(&Panel::settings(), id, |own| own.settings.clone_from(&settings));
         let server = self.find(id).with_context(missing)?;
         if kept.is_ok() {
@@ -638,8 +639,4 @@ impl Finds<'_> {
 /// Where the backups of a server are kept, once someone chose that.
 fn kept_at<'a>(panel: &'a Panel, id: &str) -> Option<&'a String> {
     panel.backups_at().get(id).or_else(|| panel.backups_at().get(""))
-}
-
-fn settings_of(Choice { software, version }: Choice) -> Map<String, Value> {
-    Map::from_iter([("software".into(), software.into()), ("version".into(), version.into())])
 }

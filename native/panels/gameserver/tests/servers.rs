@@ -892,12 +892,18 @@ async fn worlds_are_switched_made_and_carried_over_from_another_computer() {
     assert!(at_a.toasts.is_empty(), "{:?}", at_a.toasts);
 }
 
+fn zipped(files: &[(&str, &str)]) -> Vec<u8> {
+    let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for (name, text) in files {
+        zip.start_file(*name, zip::write::SimpleFileOptions::default()).unwrap();
+        zip.write_all(text.as_bytes()).unwrap();
+    }
+    zip.finish().unwrap().into_inner()
+}
+
 /// An add-on's file, with one file in it.
 fn packed(name: &str, text: &str) -> Vec<u8> {
-    let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
-    zip.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
-    zip.write_all(text.as_bytes()).unwrap();
-    zip.finish().unwrap().into_inner()
+    zipped(&[(name, text)])
 }
 
 fn plugin(name: &str, version: &str) -> Vec<u8> {
@@ -927,7 +933,7 @@ async fn add_ons_of_another_computer_come_with_what_they_need_and_only_as_they_w
         let needs = json!([{"project_id": "base", "file_name": null, "dependency_type": "required"}]);
         let (first, travel) = (version("travel", "1", 1, &old_sum, json!([])), version("travel", "2", 2, &new_sum, needs));
         let (base, broken) = (version("base", "5", 3, &base_sum, json!([])), version("broken", "1", 3, &other_sum, json!([])));
-        let project = |id: &str, title: &str| json!({"id": id, "title": title, "description": "", "icon_url": null, "downloads": 5, "project_type": "plugin", "license": null});
+        let project = |id: &str, title: &str| json!({"id": id, "slug": id, "title": title, "description": "", "icon_url": null, "downloads": 5, "project_type": "plugin", "license": null});
         let text = |value: Value| value.to_string().into_bytes();
         Some(match path.split('?').next()? {
             "/api/version_files" => text(json!({&*old_sum: first, &*new_sum: travel, &*base_sum: base})),
@@ -1007,5 +1013,144 @@ async fn add_ons_of_another_computer_come_with_what_they_need_and_only_as_they_w
     at_a.until(|own| row(own, "Travel").is_none()).await;
     // What it keeps for itself stays
     assert_eq!(files(), ["Travel", "base-5.jar", "own.jar"]);
+    assert!(at_a.toasts.is_empty(), "{:?}", at_a.toasts);
+}
+
+#[tokio::test]
+async fn a_modpack_is_a_server_s_software_and_goes_without_what_someone_added() {
+    let (a, b) = (Computer::start("a", PROGRAM), Computer::start("b", PROGRAM));
+    put_java(b.dir.path());
+    let library = service(|own, path| {
+        let sum = |content: &[u8]| {
+            let mut file = tempfile::NamedTempFile::new().unwrap();
+            file.write_all(content).unwrap();
+            fetch::sha512(file.path()).unwrap()
+        };
+        // `first` needs `lib_x`, which the pack has as something for players
+        let jar = |name: &str| packed("fabric.mod.json", &json!({"id": name, "depends": if name == "first" { json!({"lib_x": "*"}) } else { json!({}) }}).to_string());
+        let named = |name: &str, server: &str, content: Vec<u8>| {
+            json!({"path": format!("mods/{name}.jar"), "hashes": {"sha512": sum(&content)}, "env": {"server": server, "client": "required"},
+                "downloads": [format!("{own}/files/{name}.jar")], "fileSize": content.len()})
+        };
+        let pack = |release: &str| {
+            let files = match release {
+                "1" => json!([named("first", "required", jar("first")), named("lib-x-2", "unsupported", jar("lib_x")), named("shaders", "unsupported", jar("shaders"))]),
+                "2" => json!([named("second", "optional", jar("second"))]),
+                // It isn't what's there for it
+                _ => json!([named("second", "required", jar("first"))]),
+            };
+            let index = json!({"formatVersion": 1, "game": "minecraft", "versionId": release, "name": "Island Pack", "files": files,
+                "dependencies": {"minecraft": "1.21.4", "fabric-loader": "0.16.9"}});
+            zipped(&[
+                ("modrinth.index.json", &index.to_string()),
+                ("overrides/config/a.txt", "for players"),
+                ("server-overrides/config/a.txt", release),
+                (&format!("overrides/config/only {release}.txt"), ""),
+                ("overrides/options.txt", "a player's"),
+                ("overrides/ops.json", "[]"),
+                ("overrides/server.properties", "difficulty=hard\nwhite-list=false\n"),
+            ])
+        };
+        let version = |release: &str, kind: &str| {
+            json!({
+                "id": format!("release{release}"), "project_id": "island", "version_number": release, "version_type": kind, "loaders": ["fabric"],
+                "game_versions": ["1.21.4"], "date_published": format!("2026-01-0{release}T00:00:00Z"), "dependencies": [],
+                "files": [{"url": format!("{own}/files/{release}.mrpack"), "filename": "a.mrpack", "primary": true, "hashes": {"sha512": sum(&pack(release))}}],
+            })
+        };
+        let text = |value: Value| value.to_string().into_bytes();
+        Some(match path.split('?').next()? {
+            "/api/search" => text(json!({"hits": [{"project_id": "island", "title": "Island Pack", "description": "", "author": "Ash", "icon_url": "", "downloads": 5}], "total_hits": 1})),
+            "/api/projects" => {
+                text(json!([{"id": "island", "slug": "island", "title": "Island Pack", "description": "", "icon_url": null, "downloads": 5, "project_type": "modpack", "license": null}]))
+            }
+            "/api/project/island/version" => text(json!([version("3", "beta"), version("2", "release"), version("1", "release")])),
+            "/files/first.jar" => jar("first"),
+            "/files/lib-x-2.jar" => jar("lib_x"),
+            "/files/second.jar" => jar("second"),
+            "/fabric/versions/game" => text(json!([{"version": "1.21.4", "stable": true}])),
+            "/fabric/versions/loader/1.21.4" => text(json!([{"loader": {"version": "0.17.0"}}, {"loader": {"version": "0.16.9"}}])),
+            own if own.starts_with("/fabric/versions/loader/1.21.4/") => own.split('/').nth(5)?.into(),
+            own if own.starts_with("/api/version/release") => text(version(&own[20..], "release")),
+            own if own.ends_with(".mrpack") => pack(own.strip_prefix("/files/")?.strip_suffix(".mrpack")?),
+            _ => return None,
+        })
+    })
+    .await;
+    let urls = json!({ID: {"modrinth": format!("{library}/api"), "modrinth-files": format!("{library}/files"), "fabric": format!("{library}/fabric")}});
+    for own in [&a, &b] {
+        fs::write(own.dir.path().join("local/endpoints.json"), urls.to_string()).unwrap();
+    }
+    let (mut at_a, mut at_b) = (a.window().await, b.window().await);
+    pair(&mut at_a, &mut at_b, &b).await;
+    at_a.open();
+    at_a.until(|own| has(own, "No servers yet")).await;
+    press(&at_a, "New server");
+    at_a.until(|own| own.all("PaperSelector").first().is_some_and(|own| own["children"][1]["PaperSelectorItem"]["disabled"] == false)).await;
+    let there = at_a.all("PaperSelector")[0]["children"][1]["PaperSelectorItem"]["value"].clone();
+    at_a.act("PaperSelector", |own| own["key"] == "computer", "onValueChange", there);
+    let software = |window: &Window, own: &str| window.act("PaperSelector", |own| own["key"] == "software", "onValueChange", own.into());
+    let version = async |window: &mut Window, own: &str| {
+        window.until(|own| own.all("PaperSelectMenu").iter().any(|own| own["key"] == "version" && own["value"] != "")).await;
+        window.act("PaperSelectMenu", |own| own["key"] == "version", "onValueChange", own.into());
+        window.until(|now| now.all("PaperSelectMenu").iter().any(|menu| menu["key"] == "version" && menu["value"] == own)).await;
+    };
+    software(&at_a, "modpack");
+    show_soon(&mut at_a, "Island Pack").await;
+    version(&mut at_a, "release1").await;
+    press(&at_a, "Create server");
+    at_a.until(|own| has(own, "\"Start\"")).await;
+
+    let settings = || store::load::<Value>(&b.dir.path().join("configs").join(format!("{ID}.json"))).unwrap().unwrap()["servers"][0].clone();
+    let folder = b.dir.path().join("files").join(ID).join(settings()["directory"].as_str().unwrap());
+    let read = |file: &str| fs::read_to_string(folder.join(file)).unwrap_or_default();
+    let is_there = |file: &str| folder.join(file).exists();
+    let mods = || {
+        let mut all: Vec<_> = fs::read_dir(folder.join("mods")).unwrap().map(|own| own.unwrap().file_name().into_string().unwrap()).collect();
+        all.sort();
+        all
+    };
+    assert_eq!((settings()["name"].clone(), settings()["settings"]["modpack"]["versionId"].clone()), (json!("Island Pack"), json!("release1")));
+    assert_eq!((mods(), read("config/a.txt"), read("server.jar")), (vec!["first.jar".into(), "lib-x-2.jar".into()], "1".into(), "0.16.9".into()));
+    assert!(!is_there("options.txt") && !is_there("ops.json") && !read("server.properties").contains("white-list"));
+    assert!(read("server.properties").contains("difficulty=hard"));
+
+    // What someone did since stays when the pack is updated, and what it doesn't have anymore goes
+    fs::write(folder.join("mods/mine.jar"), packed("fabric.mod.json", "{}")).unwrap();
+    fs::write(folder.join("server.properties"), read("server.properties").replace("hard", "easy")).unwrap();
+    let sure = |window: &Window| window.act("PaperButton", |button| button["key"] == "sure", "onClick", Value::Null);
+    let is_asked = |own: &Window| !own.all("PaperModal").is_empty();
+    choose(&at_a, "pages", "versions");
+    at_a.until(|own| has(own, "Island Pack 2 is available")).await;
+    press(&at_a, "Update");
+    at_a.until(is_asked).await;
+    sure(&at_a);
+    at_a.until(|own| has(own, "Installed: Island Pack 2")).await;
+    let second = || assert_eq!((mods(), read("config/a.txt")), (vec!["mine.jar".into(), "second.jar".into()], "2".into()));
+    at_a.until(|own| has(own, "Reinstall Island Pack 2")).await;
+    second();
+    assert!(!is_there("config/only 1.txt") && is_there("config/only 2.txt") && read("server.properties").contains("difficulty=easy"));
+
+    // One that isn't what it should be changes nothing
+    at_a.act("PaperToggle", |own| own["key"] == "early", "onChange", true.into());
+    at_a.until(|own| own.all("PaperSelectMenu").iter().any(|own| own.to_string().contains("release3"))).await;
+    version(&mut at_a, "release3").await;
+    press(&at_a, "Switch to Island Pack 3");
+    at_a.until(is_asked).await;
+    sure(&at_a);
+    at_a.until(|own| has(own, "isn't the file it should be")).await;
+    second();
+    assert_eq!(settings()["settings"]["modpack"]["versionId"], "release2");
+
+    // Other software goes without the pack, not without what someone added
+    at_a.until(|own| own.all("PaperSelector").iter().any(|own| own["key"] == "software")).await;
+    software(&at_a, "fabric");
+    version(&mut at_a, "1.21.4").await;
+    press_soon(&mut at_a, "Switch to Fabric 1.21.4").await;
+    at_a.until(|own| has(own, "Island Pack and its mods are removed")).await;
+    sure(&at_a);
+    at_a.until(|own| has(own, "Installed: Fabric 1.21.4")).await;
+    assert_eq!((mods(), read("server.jar")), (vec!["mine.jar".into()], "0.17.0".into()));
+    assert!(settings()["settings"]["modpack"].is_null() && !is_there("config/only 2.txt") && !is_there(".modpack"));
     assert!(at_a.toasts.is_empty(), "{:?}", at_a.toasts);
 }

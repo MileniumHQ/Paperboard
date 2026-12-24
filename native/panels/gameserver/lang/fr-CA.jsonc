@@ -134,6 +134,7 @@
             "software": "Téléchargement de {software} {version}",
             "java": "Téléchargement de Java {version}",
             "installing": "Installation de {software} {version}",
+            "addons": "Téléchargement des mods de {software} {version}",
             "backedUp": "En attente de sa sauvegarde"
         },
         "about": {
@@ -355,6 +356,24 @@
         "stopped": "Le serveur s’est arrêté avant que ce soit fait.",
         "noneDescription": "Les joueurs qui se joignent apparaissent ici."
     },
+    "packs": {
+        "title": "Modpack",
+        "about": "Des mods choisis pour aller ensemble, avec le logiciel qu’il leur faut. Les joueurs ont besoin du même modpack.",
+        "none": "Aucun modpack trouvé",
+        "unfound": "Impossible de chercher les modpacks",
+        "other": "En choisir un autre",
+        "installed": "Installé : {name} {release}, sur {software} {version}",
+        "newer": "{name} {version} est disponible.",
+        "of": "{kind} de {name}",
+        "againBody": "Cela télécharge de nouveau {software} {version} et remet tous ses fichiers en place. Les mondes, les joueurs et les options du serveur sont conservés.",
+        "updates": "Les mods que vous avez ajoutés restent. Les réglages des mods du modpack sont remplacés.",
+        "replaces": "Les mods que le serveur a maintenant sont retirés.",
+        "leaves": "{pack} et ses mods sont retirés.",
+        "gone": "Ce modpack n’existe plus.",
+        "damaged": "Ce modpack est endommagé.",
+        "otherSoftware": "Ce modpack a besoin de {name}, qui n’est pas offert ici.",
+        "elsewhere": "Ce modpack prend {name} sur un site Web que les modpacks n’ont pas le droit d’utiliser."
+    },
     "versions": {
         "title": "Versions",
         "group": "Logiciel",
@@ -371,7 +390,7 @@
         "againSure": "Réinstaller",
         "backUpTitle": "Sauvegardez d’abord",
         "backUpBody": "Les mondes, les plugins et les mods ne survivent pas à tous les changements de version ou de logiciel, et il n’y a pas d’annulation possible.",
-        "olderTitle": "{version} est antérieure à {from}",
+        "olderTitle": "{game} est antérieure à {from}",
         "olderBody": "Minecraft ne permet pas d’ouvrir un monde dans une version antérieure. Des parties peuvent être perdues, ou il pourrait ne pas s’ouvrir du tout. Sauvegardez d’abord."
     },
     "addons": {

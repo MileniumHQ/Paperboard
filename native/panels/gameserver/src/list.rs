@@ -10,12 +10,18 @@ use anyhow::{Context, Result, bail, ensure};
 use jiff::Timestamp;
 use paper::store;
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
-use crate::{WORDS, server::HELD, words::Automation};
+use crate::{
+    WORDS,
+    server::HELD,
+    words::{Automation, Choice, Pack},
+};
 
 const VERSION: u64 = 2;
 pub const NAME_MAX: usize = 100;
+/// The setting that says which modpack a server has.
+pub const PACK: &str = "modpack";
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -67,6 +73,15 @@ impl Saved {
 
     pub fn is_set_up(&self) -> bool {
         self.settings.get("configured") == Some(&Value::Bool(true))
+    }
+
+    /// The software it has, or is to have.
+    pub fn choice(&self) -> Choice {
+        let pack = self.settings.get(PACK).filter(|own| own.is_object()).map(|own| {
+            let text = |name: &str| own[name].as_str().unwrap_or_default().to_string();
+            Pack { project: text("projectId"), release: text("versionId"), name: text("title"), version: text("versionNumber") }
+        });
+        Choice { software: self.text("software").into(), version: self.text("version").into(), pack }
     }
 
     /// What an option is to be once the server has stopped.
@@ -181,6 +196,13 @@ impl List {
     }
 }
 
+/// What a server's settings say of what it's to have.
+pub fn settings_of(Choice { software, version, pack }: Choice) -> Map<String, Value> {
+    let pack = pack.map(|own| json!({"projectId": own.project, "versionId": own.release, "title": own.name, "versionNumber": own.version}));
+    let pack = pack.map(|own| (PACK.to_string(), own));
+    [("software".into(), software.into()), ("version".into(), version.into())].into_iter().chain(pack).collect()
+}
+
 /// Six random bytes, for the name of something new.
 pub fn new_name() -> String {
     let mut own = [0; 6];
@@ -190,8 +212,6 @@ pub fn new_name() -> String {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
-
     use super::*;
 
     #[test]

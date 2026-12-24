@@ -219,7 +219,8 @@ impl Server {
             name: self.saved.name.clone(),
             game: self.saved.game.clone(),
             is_set_up: self.saved.is_set_up(),
-            choice: self.wanted.clone().unwrap_or_else(|| self.choice()),
+            choice: self.saved.choice(),
+            wanted: self.wanted.clone(),
             setup: self.setup.clone(),
             live: self.live.clone(),
             facts: self.facts.clone(),
@@ -241,10 +242,6 @@ impl Server {
         self.atlas.stale();
         self.shelf.stale();
         self.look(panel);
-    }
-
-    fn choice(&self) -> Choice {
-        Choice { software: self.saved.text("software").into(), version: self.saved.text("version").into() }
     }
 
     pub fn is_offline(&self) -> bool {
@@ -302,7 +299,7 @@ impl Server {
 
     /// Gets it the software that its settings name.
     pub fn set_up(&mut self, panel: &Panel) -> Result<()> {
-        if self.saved.is_set_up() { Ok(()) } else { self.install(panel, self.choice()) }
+        if self.saved.is_set_up() { Ok(()) } else { self.install(panel, self.saved.choice()) }
     }
 
     /// Gets it other software, or the same anew.
@@ -326,9 +323,9 @@ impl Server {
         self.settle()?;
         let runs = self.runs().context("no such game")?;
         self.wanted = Some(choice.clone());
-        let (folder, lang) = (self.folder.clone(), self.lang.clone());
+        let (was, folder, lang) = (self.saved.clone(), self.folder.clone(), self.lang.clone());
         let (endpoints, packages) = (panel.endpoints().clone(), panel.packages());
-        self.begin(Step::Looking, |news| runs.install(Job { choice, folder, endpoints, packages, lang, news }));
+        self.begin(Step::Looking, |news| runs.install(Job { choice, was, folder, endpoints, packages, lang, news }));
         Ok(())
     }
 

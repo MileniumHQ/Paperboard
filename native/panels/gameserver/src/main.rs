@@ -111,7 +111,7 @@ async fn run() -> Result<()> {
             Some(found) = lists.recv() => own.catalog.hear(found),
             Some(heard) = backups.recv() => own.own.hear_backups(heard),
             Some(icon) = icons.recv() => own.on_icon(icon),
-            Some(found) = looks.recv() => own.own.on_image(&mut own.panel, found),
+            Some(found) = looks.recv() => own.own.on_image(&mut own.panel, found, own.catalog.icons()),
             () = sleep(tick.unwrap_or_default()), if tick.is_some() => {}
         }
         own.settle();
@@ -206,10 +206,11 @@ impl GameServer {
             }
         }
         self.own.told();
+        let choosing = self.windows.values_mut().filter(|window| window.chooses(self.all.computers()));
+        self.catalog.want(&self.panel, choosing.map(|window| (&mut window.draft, window.lang.as_str())));
+        self.catalog.icons().for_each(|own| self.own.images.want(own, || Some(server::icon(own.into()))));
+        self.art.web = self.catalog.icons().map(|own| (own.into(), self.own.images.of(own))).collect();
         for (view, window) in &mut self.windows {
-            if window.chooses(self.all.computers()) {
-                self.catalog.want(&self.panel, &window.draft);
-            }
             window.choose_last_backup(self.all.computers());
             let root = window.draw(self.all.computers(), &self.art, &self.catalog);
             self.panel.show(*view, root);
@@ -239,9 +240,12 @@ impl GameServer {
             }
             Act::Name => window.draft.name = text(),
             Act::Computer => window.draft.computer = text(),
-            Act::Software => window.draft.choice.software = text(),
-            Act::Version => window.draft.choice.version = text(),
+            Act::Software => window.draft.software = text(),
+            Act::Version => window.draft.version = text(),
             Act::Early => window.draft.early = value == true,
+            Act::SeekPack => window.draft.typed = text(),
+            Act::MorePacks => window.draft.more(),
+            Act::Pack(project) => window.draft.take(project),
             Act::Again => self.catalog.forget_failures(),
             Act::Create => {
                 let Some(choice) = window.draft.chosen(&self.catalog) else { return };
@@ -396,6 +400,10 @@ impl GameServer {
                 }
             }
             Act::Do(server, to) => {
+                // Another try at it, or a change after it, begins with what this has it get
+                if let (To::Change(choice), Some(game)) = (&to, games::find(&window.draft.game)) {
+                    window.draft = Draft::of(game, choice);
+                }
                 window.dialog = None;
                 let title = match to {
                     To::Save => "errors.save",

@@ -336,6 +336,15 @@ Installing from Modrinth saves which project and version a file is. The page bel
 - **Rewrite:** nothing is written down. Modrinth knows a file by its checksum, so one question about all of them says what each is and which have something newer, however they got there.
 - **Fix on `main`:** only with the next change to those pages.
 
+### 38. Popular modpacks can't be installed, or crash at the first start
+`panels/dev.paperboard.gameserver/src/core/modpack.ts:23-31, 52, 182`
+
+Fixed limits decide which modpack is allowed: 256 MB for its zip, 5000 files and 512 MB of its own settings. Prominence II (460 MB, 8900 files, 636 MB) is refused for all three. And what a pack marks as "only for players" is skipped even when mods of the server need it: the same pack has four libraries like that. A pack's `server.properties` is ignored too, so one that's made for its own kind of world gets a normal one.
+
+- **Causes:** one of the best known packs says "too big" with 90 GB free, and others would install and then crash with a list of missing mods.
+- **Rewrite:** the free space on the disk is the limit. Mods say what they need, so a library that's missing is fetched with the pack. A new server takes what the pack says about its world and how it's played, never who gets in.
+- **Fix on `main`:** worth it. The limits are one line each.
+
 ## PaperUI
 
 The whole review, big and small, is in `native/docs/paperui-review.md`; its bigger points were read again in the code and hold. The three most worth fixing on `main`:

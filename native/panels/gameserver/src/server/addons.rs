@@ -6,7 +6,7 @@ use anyhow::ensure;
 
 use super::*;
 use crate::{
-    games::{AddonKind, Addons, Label},
+    games::{AddonKind, Addons, Label, Packs},
     list::new_name,
     words::{Addon, Errand, Known as Entry, Look, Offer, Project, Seen, Shelf as Shown},
     world_files::{self, Upload},
@@ -36,6 +36,8 @@ pub struct Here {
     sum: String,
     /// `None` when it's damaged.
     label: Option<Label>,
+    /// It came in a modpack, which says which version it has to be.
+    packed: bool,
 }
 
 /// Something someone looks for in the library. It ends when nobody does.
@@ -130,10 +132,12 @@ fn sum_of(path: &Path) -> Result<String> {
 }
 
 /// All that's there. Those that were read before aren't again.
-fn read(addons: &dyn Addons, software: &str, folder: &Path, world: &str, before: &[Here]) -> Result<Vec<Here>> {
-    let mut all = Vec::new();
+fn read(addons: &dyn Addons, packs: Option<&dyn Packs>, saved: &Saved, folder: &Path, world: &str, before: &[Here]) -> Result<Vec<Here>> {
+    let (mut all, software) = (Vec::new(), saved.text("software"));
+    let brought = packs.map(|own| own.brought(saved, folder)).transpose()?.unwrap_or_default();
     for kind in addons.kinds(software) {
-        let own = folder.join(addons.folder(kind, world));
+        let place = addons.folder(kind, world);
+        let own = folder.join(&place);
         let entries = match fs::read_dir(&own) {
             Err(error) if error.kind() == ErrorKind::NotFound => continue,
             entries => entries.with_context(|| own.display().to_string())?,
@@ -150,9 +154,10 @@ fn read(addons: &dyn Addons, software: &str, folder: &Path, world: &str, before:
             if addons.is_own(kind, &file) || about.is_file() && !is_one(kind, &file) {
                 continue;
             }
+            let packed = !brought.is_empty() && place.join(&file).to_str().is_some_and(|path| brought.contains(&path.replace('\\', "/")));
             let (size, changed) = (about.len(), about.modified().ok());
             if let Some(known) = before.iter().find(|own| (own.kind, &own.file, own.size, own.changed) == (kind, &file, size, changed)) {
-                all.push(known.clone());
+                all.push(Here { packed, ..known.clone() });
                 continue;
             }
             let label = addons.label(kind, software, &path).ok();
@@ -160,7 +165,7 @@ fn read(addons: &dyn Addons, software: &str, folder: &Path, world: &str, before:
             if about.is_dir() && label.as_ref().is_none_or(|own| own.stranger) {
                 continue;
             }
-            all.push(Here { kind, sum: sum_of(&path)?, label, file, size, changed });
+            all.push(Here { kind, sum: sum_of(&path)?, label, file, size, changed, packed });
         }
     }
     Ok(all)
@@ -202,7 +207,7 @@ impl Server {
 
     /// What add-ons have to fit.
     fn fits(&self) -> Choice {
-        Choice { software: self.saved.text("software").into(), version: self.facts.version.clone() }
+        Choice { software: self.saved.text("software").into(), version: self.facts.version.clone(), pack: None }
     }
 
     fn kind(&self, addons: &dyn Addons, id: &str) -> Result<&'static AddonKind> {
@@ -406,9 +411,9 @@ impl Server {
             _ => {
                 self.shelf.reading = true;
                 let (folder, world, before) = (self.folder.clone(), self.facts.world.clone(), self.shelf.here.clone());
-                let software = self.saved.text("software").to_string();
+                let (packs, saved) = (self.runs().and_then(|runs| runs.packs()), self.saved.clone());
                 self.shelves(async move {
-                    let went = spawn_blocking(move || read(addons, &software, &folder, &world, &before)).await;
+                    let went = spawn_blocking(move || read(addons, packs, &saved, &folder, &world, &before)).await;
                     Shelved::Read(went.map_err(Error::from).flatten())
                 });
                 return None;
@@ -491,12 +496,16 @@ impl Server {
             }
             let addon = |own: &Here| {
                 let label = own.label.clone().unwrap_or_default();
-                let known = shelf.known.get(&own.sum).map(|known| Entry { offer: drawn(&known.offer), ..known.clone() });
+                let known = shelf.known.get(&own.sum).map(|known| Entry {
+                    offer: drawn(&known.offer),
+                    update: known.update.clone().filter(|_| !own.packed),
+                    ..known.clone()
+                });
                 let stem = own.file.rsplit_once('.').map_or(own.file.as_str(), |(stem, _)| stem);
                 let named = known.as_ref().map(|known| known.offer.name.clone()).filter(|name| !name.is_empty());
                 let name = named.unwrap_or(if label.name.is_empty() { stem.into() } else { label.name });
                 let version = known.as_ref().map_or(label.version, |known| known.version.clone());
-                Addon { kind: own.kind.id.into(), file: own.file.clone(), name, version, damaged: own.label.is_none(), known }
+                Addon { kind: own.kind.id.into(), file: own.file.clone(), name, version, damaged: own.label.is_none(), packed: own.packed, known }
             };
             let mut all: Vec<Addon> = shelf.here.iter().map(addon).collect();
             all.sort_by_cached_key(|own| own.name.to_lowercase());
