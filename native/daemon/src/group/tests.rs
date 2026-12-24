@@ -29,8 +29,10 @@ impl Folder {
     }
 
     fn open(&self, name: &str) -> Group {
-        let here = Here { name: name.into(), icon: "dns".into(), port: 45464, hosts: vec![HOME_ADDRESS.into()] };
-        Group::load(&self.0, here).unwrap()
+        let here = Here { name: name.into(), icon: "dns".into(), hosts: vec![HOME_ADDRESS.into()] };
+        let mut group = Group::load(&self.0, here.clone()).unwrap();
+        group.announce(here, 45464).unwrap();
+        group
     }
 }
 
@@ -216,7 +218,7 @@ fn a_code_is_guessed_few_times_and_used_once() {
     let (typed, answer, wrong) = guess(&mut shown, "000000", [10, 0, 0, 1].into()).unwrap();
     assert!(typed.finish(&answer, "AA").is_none());
     assert!(Code::check(&mut shown, wrong, "AAAA").is_err());
-    assert!(guess(&mut shown, &digits, [10, 0, 0, 1].into()).is_err_and(|error| error.to_string().starts_with("Wait")));
+    assert!(guess(&mut shown, &digits, [10, 0, 0, 1].into()).is_err_and(|error| error.is::<paper::Trouble>()));
     // The same network, as IPv6 hands it out
     guess(&mut shown, "000000", "2001:db8::1".parse().unwrap()).unwrap();
     assert!(guess(&mut shown, "000000", "2001:db8::2".parse().unwrap()).is_err());

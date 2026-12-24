@@ -3,7 +3,10 @@
 use std::{fmt, path::Path};
 
 use anyhow::{Context, Result, ensure};
-use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD as BASE64URL};
+use base64::{
+    Engine,
+    prelude::{BASE64_STANDARD as BASE64, BASE64_URL_SAFE_NO_PAD as BASE64URL},
+};
 use hkdf::Hkdf;
 use p256::{
     PublicKey, SecretKey,
@@ -11,11 +14,11 @@ use p256::{
         Signature, SigningKey, VerifyingKey,
         signature::{Signer, Verifier},
     },
-    pkcs8::{DecodePrivateKey, DecodePublicKey},
+    pkcs8::{DecodePrivateKey, DecodePublicKey, EncodePrivateKey},
 };
 use paper::store;
 use rcgen::{CertificateParams, DistinguishedName, DnType, KeyPair, PKCS_ECDSA_P256_SHA256, SanType, SerialNumber};
-use rustls_pki_types::{CertificateDer, pem::PemObject};
+use rustls_pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer, pem::PemObject};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -41,10 +44,20 @@ impl fmt::Debug for Cert {
 impl Cert {
     pub fn read(pem: &str) -> Result<Self> {
         let der = CertificateDer::from_pem_slice(pem.as_bytes()).context("not a certificate")?;
+        Self::with(pem.into(), der)
+    }
+
+    pub fn from_der(der: &CertificateDer<'_>) -> Result<Self> {
+        let text = BASE64.encode(der);
+        let lines: Vec<&str> = text.as_bytes().chunks(64).filter_map(|line| str::from_utf8(line).ok()).collect();
+        Self::with(format!("-----BEGIN CERTIFICATE-----\n{}\n-----END CERTIFICATE-----\n", lines.join("\n")), der.clone().into_owned())
+    }
+
+    fn with(pem: String, der: CertificateDer<'static>) -> Result<Self> {
         let spki = webpki::EndEntityCert::try_from(&der)?.subject_public_key_info();
         let key = PublicKey::from_public_key_der(&spki).context("its key isn't P-256")?;
         let print = hex(&Sha256::digest(&der));
-        Ok(Self { pem: pem.into(), der, print, key })
+        Ok(Self { pem, der, print, key })
     }
 
     /// The print as v0.5 shows it and proves pairing codes with: capitals, two by two.
@@ -56,8 +69,6 @@ impl Cert {
 /// This computer's key and certificate, made once. A new one would be a new computer to all others.
 pub struct Identity {
     pub cert: Cert,
-    /// In PKCS#8, for TLS.
-    pub key_pem: String,
     key: SecretKey,
 }
 
@@ -91,7 +102,12 @@ impl Identity {
         let cert = Cert::read(&cert).with_context(|| format!("{} is damaged", file.display()))?;
         let key = SecretKey::from_pkcs8_pem(&key_pem).map_err(|_| anyhow::anyhow!("{} has no key that can be read", file.display()))?;
         ensure!(key.public_key() == cert.key, "{} has a key that isn't its certificate's", file.display());
-        Ok(Self { cert, key_pem, key })
+        Ok(Self { cert, key })
+    }
+
+    /// The key for this computer's side of TLS.
+    pub(super) fn tls_key(&self) -> Result<PrivateKeyDer<'static>> {
+        Ok(PrivatePkcs8KeyDer::from(self.key.to_pkcs8_der()?.as_bytes().to_vec()).into())
     }
 
     /// Both computers work these out by themselves, so no token is ever sent to be kept.

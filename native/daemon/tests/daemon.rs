@@ -1,20 +1,12 @@
-//! Runs the daemon, with a program standing in for a panel and this test for the app.
+//! The daemon between apps, panels and browsers.
 #![cfg(unix)]
-use std::{
-    fs,
-    os::unix::fs::PermissionsExt,
-    path::Path,
-    process::{Child, Command, ExitStatus},
-    time::{Duration, Instant},
-};
+mod common;
 
+use std::{fs, os::unix::fs::PermissionsExt, process::Command, time::Duration};
+
+use common::{Daemon, ID, open, run, until};
 use futures_util::{SinkExt, StreamExt};
-use paper::{
-    Control, Frame, FrameKind, PROTOCOL, Refusal,
-    link::{self, Reader, Sender},
-    place,
-};
-use tempfile::TempDir;
+use paper::{Control, Frame, FrameKind, PROTOCOL, Refusal, place};
 use tokio::{
     net::TcpStream,
     time::{sleep, timeout},
@@ -23,120 +15,6 @@ use tokio_tungstenite::{
     MaybeTlsStream, WebSocketStream, connect_async,
     tungstenite::{Message, client::IntoClientRequest, http::HeaderValue},
 };
-
-/// Leaves its token where the test finds it, which then speaks as this panel. Ends when told to.
-const PANEL: &str = "#!/bin/sh\necho $PAPERBOARD_TOKEN > $PAPERBOARD_PANEL_DATA/token\nwhile [ ! -e $PAPERBOARD_PANEL_DATA/end ]; do sleep 0.02; done\n";
-const ID: &str = "dev.paperboard.test";
-
-struct Daemon {
-    dir: TempDir,
-    process: Child,
-}
-
-impl Drop for Daemon {
-    fn drop(&mut self) {
-        // quiet: a test may have ended it already
-        let _ = self.process.kill();
-        let _ = self.process.wait();
-    }
-}
-
-impl Daemon {
-    fn start(args: &[&str]) -> Self {
-        let dir = tempfile::tempdir().unwrap();
-        let panel = dir.path().join("panels").join(ID);
-        fs::create_dir_all(&panel).unwrap();
-        fs::create_dir_all(dir.path().join("panels/not-a-panel")).unwrap();
-        fs::write(panel.join("manifest.json"), format!(r#"{{"id":"{ID}","name":"Test","version":"1.0.0","program":"run"}}"#)).unwrap();
-        fs::write(panel.join("run"), PANEL).unwrap();
-        fs::set_permissions(panel.join("run"), fs::Permissions::from_mode(0o755)).unwrap();
-        fs::create_dir_all(dir.path().join("web")).unwrap();
-        fs::write(dir.path().join("web/index.html"), "the page").unwrap();
-        let process = run(dir.path(), args);
-        Self { dir, process }
-    }
-
-    fn data(&self) -> std::path::PathBuf {
-        self.dir.path().join("files").join(ID)
-    }
-
-    async fn connect(&self) -> Peer {
-        let socket = place::socket(self.dir.path());
-        until(|| socket.exists()).await;
-        let (sender, reader) = link::connect(&socket).await.unwrap();
-        Peer { sender, reader }
-    }
-
-    /// An app that has said hello, and where its view IDs start.
-    async fn app(&self) -> (Peer, u64) {
-        let mut app = self.connect().await;
-        app.say(&hello(""));
-        let Control::Welcome { views, .. } = app.hear().await else { panic!("no welcome") };
-        let Control::Panels { panels } = app.hear().await else { panic!("no panels") };
-        assert_eq!(panels.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), [ID]);
-        (app, views)
-    }
-
-    /// The panel, once the daemon has started it.
-    async fn panel(&self) -> Peer {
-        let token = self.data().join("token");
-        until(|| fs::read_to_string(&token).is_ok_and(|text| text.ends_with('\n'))).await;
-        let panel = self.connect().await;
-        panel.say(&Control::HelloPanel { protocol: PROTOCOL, token: fs::read_to_string(&token).unwrap().trim().into() });
-        fs::remove_file(token).unwrap();
-        panel
-    }
-
-    async fn ended(&mut self) -> ExitStatus {
-        let mut status = None;
-        until(|| {
-            status = self.process.try_wait().unwrap();
-            status.is_some()
-        })
-        .await;
-        status.unwrap()
-    }
-}
-
-struct Peer {
-    sender: Sender,
-    reader: Reader,
-}
-
-impl Peer {
-    fn say(&self, message: &Control) {
-        self.sender.send(Frame::json(FrameKind::Control, 0, message));
-    }
-
-    async fn frame(&mut self) -> Option<Frame> {
-        timeout(Duration::from_secs(10), self.reader.next()).await.expect("nothing was said").unwrap()
-    }
-
-    async fn hear(&mut self) -> Control {
-        self.frame().await.expect("the connection closed").read_json().unwrap()
-    }
-}
-
-fn run(home: &Path, args: &[&str]) -> Child {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_papercrane"));
-    command.args(args).env("PAPERBOARD_DIR", home).env("PAPERBOARD_PANELS", home.join("panels")).env("PAPERBOARD_WEB", home.join("web")).spawn().unwrap()
-}
-
-fn hello(again: &str) -> Control {
-    Control::HelloApp { protocol: PROTOCOL, pass: String::new(), again: again.into() }
-}
-
-fn open(view: u64, panel: &str) -> Control {
-    Control::OpenView { view, panel: panel.into(), lang: "es-419".into() }
-}
-
-async fn until(mut done: impl FnMut() -> bool) {
-    let start = Instant::now();
-    while !done() {
-        assert!(start.elapsed() < Duration::from_secs(20), "waited too long");
-        sleep(Duration::from_millis(10)).await;
-    }
-}
 
 #[tokio::test]
 async fn a_view_joins_an_app_to_a_panel_until_either_ends() {
@@ -269,7 +147,7 @@ async fn a_browser_needs_the_pass_and_comes_back_to_its_views() {
     }
 
     let (mut socket, heard) = browse(address, pass, "").await;
-    let [Control::Welcome { views, key, .. }, Control::Panels { .. }] = &heard[..] else { panic!("{heard:?}") };
+    let [Control::Welcome { views, key, .. }, Control::Panels { .. }, Control::Computers { .. }] = &heard[..] else { panic!("{heard:?}") };
     let mut out = Vec::new();
     Frame::json(FrameKind::Control, 0, &open(*views, ID)).append_to(&mut out);
     socket.send(Message::binary(out)).await.unwrap();

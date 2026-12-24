@@ -6,7 +6,7 @@ use std::{
 };
 
 use anyhow::{Context, Result, ensure};
-use paper::store;
+use paper::{Trouble, store};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -29,7 +29,6 @@ pub struct Here {
     /// Until someone names it.
     pub name: String,
     pub icon: String,
-    pub port: u16,
     /// Where others could reach it.
     pub hosts: Vec<String>,
 }
@@ -88,6 +87,8 @@ pub struct Answer {
 pub struct Group {
     identity: Identity,
     here: Here,
+    /// The port that others reach it at.
+    port: u16,
     list: List,
     file: PathBuf,
     kept: Kept,
@@ -102,8 +103,7 @@ impl Group {
         let list = List::load(folder.join("shared.json"), identity.cert.print.clone())?;
         let file = folder.join("peers.json");
         let kept = store::load(&file).with_context(|| format!("can't read {}", file.display()))?.unwrap_or_default();
-        let mut own = Self { identity, here, list, file, kept, tokens: BTreeMap::new() };
-        own.announce()?;
+        let mut own = Self { identity, here, port: 0, list, file, kept, tokens: BTreeMap::new() };
         if own.is_removed() {
             // It was saved, and this program ended before it left
             own.leave()?;
@@ -119,6 +119,15 @@ impl Group {
     pub fn name(&self) -> String {
         let line = self.list.get(&self.own_key()).and_then(|line| line.value["name"].as_str());
         line.or(self.kept.name.as_deref()).unwrap_or(&self.here.name).into()
+    }
+
+    pub fn id(&self) -> String {
+        id_of(&self.identity.cert.print)
+    }
+
+    pub fn icon(&self) -> String {
+        let line = self.list.get(&self.own_key()).and_then(|line| line.value["customIcon"].as_str());
+        line.or(self.kept.custom_icon.as_ref().and_then(Value::as_str)).unwrap_or(&self.here.icon).into()
     }
 
     pub fn lines(&self) -> &Lines {
@@ -179,11 +188,12 @@ impl Group {
     // Changing it
 
     /// Says where this computer is, once it's on the list. Only pairing puts it there.
-    pub fn announce(&mut self) -> Result<bool> {
-        let (here, kept, own) = (self.here.clone(), self.kept.clone(), self.identity.cert.clone());
+    pub fn announce(&mut self, here: Here, port: u16) -> Result<bool> {
+        (self.here, self.port) = (here.clone(), port);
+        let (kept, own) = (self.kept.clone(), self.identity.cert.clone());
         self.edit(|list| {
             if list.present(&key_of(&own.print)).is_some() {
-                announce(list, &own, &here, &kept, 0);
+                announce(list, &own, (&here, port), &kept, 0);
             }
             Ok(())
         })
@@ -212,7 +222,7 @@ impl Group {
 
     /// Takes what a listed computer knows. True when something is news here.
     pub fn hear(&mut self, from: &str, handed: Handed) -> Result<bool> {
-        ensure!(self.list.present(&key_of(from)).is_some(), "This computer isn't paired with that one anymore.");
+        ensure!(self.list.present(&key_of(from)).is_some(), Trouble::Interrupted);
         let had_others = !self.others().is_empty();
         let changed = self.edit(|list| {
             let admitted = handed.admit(list.lines(), from);
@@ -233,9 +243,10 @@ impl Group {
 
     /// The computer that typed this one's code joins, with the others it has.
     pub fn join(&mut self, from: &Cert, handed: Handed, seen: Option<String>, paired: &Paired) -> Result<Answer> {
-        ensure!(from.print != self.identity.cert.print, "A computer can't be paired with itself.");
+        ensure!(from.print != self.identity.cert.print, Trouble::Itself);
         self.come_back()?;
         let (here, kept, own) = (self.here.clone(), self.kept.clone(), self.identity.cert.clone());
+        let port = self.port;
         let (own_key, key) = (key_of(&own.print), key_of(&from.print));
         let mut fresh = false;
         self.list.edit(|list| {
@@ -245,7 +256,7 @@ impl Group {
                 && list.get(&own_key).is_some_and(|line| removed.life >= line.life)
             {
                 forget(list, &own_key);
-                announce(list, &own, &here, &kept, removed.life);
+                announce(list, &own, (&here, port), &kept, removed.life);
             }
             let known = list.get(&key).cloned();
             let together = known.as_ref().is_some_and(|line| !line.gone);
@@ -293,13 +304,13 @@ impl Group {
     /// The computer whose code was typed here took this one in, and answered with its list.
     pub fn joined(&mut self, other: &Cert, handed: Handed, fresh: bool, at: Place, paired: &Paired) -> Result<()> {
         let (own_key, key) = (self.own_key(), key_of(&other.print));
-        ensure!(handed.find(&key).is_some_and(|line| !line.gone), "That computer didn't say who it is.");
+        ensure!(handed.find(&key).is_some_and(|line| !line.gone), Trouble::Interrupted);
         self.edit(|list| {
             if fresh {
                 forget(list, &own_key);
             }
             list.take(handed.paired(paired));
-            ensure!(list.present(&own_key).is_some() && list.present(&key).is_some(), "One of the two computers was removed meanwhile. Pair them again.");
+            ensure!(list.present(&own_key).is_some() && list.present(&key).is_some(), Trouble::Interrupted);
             Ok(())
         })?;
         let seen = at.address.clone().unwrap_or_else(|| at.host.clone());
@@ -340,7 +351,7 @@ impl Group {
     pub fn rename(&mut self, print: Option<&str>, name: &str) -> Result<bool> {
         let key = key_of(print.unwrap_or(&self.identity.cert.print));
         if self.list.present(&key).is_none() {
-            ensure!(print.is_none(), "This computer isn't paired with that one anymore.");
+            ensure!(print.is_none(), Trouble::Interrupted);
             self.keep(|kept| kept.name = Some(name.into()))?;
             return Ok(true);
         }
@@ -367,6 +378,13 @@ impl Group {
         self.seen(print, Some(host.into()))
     }
 
+    /// Where a computer is best called from now on.
+    pub fn found_at(&mut self, print: &str, place: Place) -> Result<()> {
+        let seen = place.host.clone();
+        self.keep(|kept| drop(kept.reach.insert(print.into(), place)))?;
+        self.seen(print, Some(seen))
+    }
+
     /// Where a computer was seen, which the others could reach it at too.
     pub fn seen(&mut self, print: &str, host: Option<String>) -> Result<()> {
         let key = key_of(print);
@@ -383,8 +401,9 @@ impl Group {
 
     fn come_back(&mut self) -> Result<()> {
         let (here, kept, own) = (self.here.clone(), self.kept.clone(), self.identity.cert.clone());
+        let port = self.port;
         self.edit(|list| {
-            announce(list, &own, &here, &kept, 0);
+            announce(list, &own, (&here, port), &kept, 0);
             Ok(())
         })?;
         Ok(())
@@ -453,7 +472,7 @@ fn joins(line: &Line) -> bool {
     [COMPUTER, PANEL, LOCATION].iter().any(|kind| line.key.starts_with(kind))
 }
 
-fn announce(list: &mut Draft, own: &Cert, here: &Here, kept: &Kept, past: u64) {
+fn announce(list: &mut Draft, own: &Cert, (here, port): (&Here, u16), kept: &Kept, past: u64) {
     let key = key_of(&own.print);
     let line = list.get(&key).cloned();
     let mut value = line.as_ref().map_or_else(|| json!({}), |line| line.value.clone());
@@ -462,7 +481,7 @@ fn announce(list: &mut Draft, own: &Cert, here: &Here, kept: &Kept, past: u64) {
         value.entry("name").or_insert_with(|| kept.name.clone().unwrap_or_else(|| here.name.clone()).into());
         value.entry("customIcon").or_insert_with(|| kept.custom_icon.clone().unwrap_or_default());
         value.insert("cert".into(), own.pem.clone().into());
-        value.insert("port".into(), here.port.into());
+        value.insert("port".into(), port.into());
         value.insert("icon".into(), here.icon.clone().into());
     }
     value["hosts"] = with_hosts(&value["hosts"], here.hosts.iter().cloned());

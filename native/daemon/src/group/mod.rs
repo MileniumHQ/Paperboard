@@ -3,10 +3,16 @@ mod admission;
 mod door;
 #[allow(clippy::module_inception)]
 mod group;
+mod here;
 mod list;
 mod pairing;
+mod peers;
+mod tls;
+mod v05;
 
 pub use door::{random, same};
+pub use peers::Peers;
+pub use v05::trouble;
 
 #[cfg(test)]
 mod tests;

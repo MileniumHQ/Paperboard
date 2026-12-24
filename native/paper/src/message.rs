@@ -1,4 +1,6 @@
 //! What's said over a connection, as JSON.
+use std::fmt;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -8,7 +10,7 @@ pub const PROTOCOL: u32 = 1;
 
 /// Between a program and the daemon.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "is", rename_all = "camelCase")]
+#[serde(tag = "is", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Control {
     /// First thing an app says.
     HelloApp {
@@ -26,7 +28,15 @@ pub enum Control {
         protocol: u32,
         token: String,
     },
-    /// The daemon's answer to an app. The view IDs it makes start at `views`: the same number as
+    /// First thing another computer of the group says.
+    HelloComputer {
+        protocol: u32,
+        /// What it signs in with here.
+        token: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        again: String,
+    },
+    /// The daemon's answer, also to a panel. The view IDs it makes start at `views`: the same number as
     /// before when it goes on with its views.
     Welcome {
         computer: String,
@@ -47,10 +57,16 @@ pub enum Control {
         panels: Vec<PanelInfo>,
     },
     /// From an app: shows a panel. On to the panel, without its ID.
+    ///
+    /// From a panel: opens itself on another computer, to talk with. Such a view carries JSON and
+    /// streams of the panel's own making.
     OpenView {
         view: u64,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "String::is_empty")]
         panel: String,
+        /// The other computer. To the panel there: the one it's from.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        computer: String,
         /// The language the window is in, as a BCP 47 tag.
         #[serde(default)]
         lang: String,
@@ -72,6 +88,40 @@ pub enum Control {
         view: u64,
         why: String,
     },
+    /// To panels and apps, at first and whenever it changes: this computer, and the others that act
+    /// as one with it.
+    Computers {
+        own: ComputerInfo,
+        others: Vec<ComputerInfo>,
+    },
+    /// To whoever may change the group, at first and whenever it changes: how adding a computer goes.
+    Pairing {
+        code: Option<ShownCode>,
+        adding: Option<Adding>,
+    },
+    /// Those that change the group. They're answered by `Computers` and `Pairing` as it is then.
+    ShowCode,
+    HideCode,
+    /// Adds the computer at this address, which shows this code.
+    AddComputer {
+        address: String,
+        code: String,
+    },
+    /// The answer to `Adding::Confirm`.
+    ConfirmAdd,
+    /// Stops adding, or has seen how it went.
+    EndAdd,
+    RemoveComputer {
+        id: String,
+    },
+    RenameComputer {
+        id: String,
+        name: String,
+    },
+    /// The answer when changing the group didn't work.
+    GroupTrouble {
+        why: Trouble,
+    },
     /// The daemon says nothing more on this connection.
     Refused {
         reason: Refusal,
@@ -91,6 +141,108 @@ pub enum Refusal {
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+pub struct ComputerInfo {
+    /// The same on every computer.
+    pub id: String,
+    pub name: String,
+    /// A Material Symbol.
+    pub icon: String,
+    /// Whether it answered last time, or why not.
+    pub online: bool,
+    pub trouble: Option<Trouble>,
+}
+
+/// A code that another computer can be added with, by typing it there.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShownCode {
+    pub digits: String,
+    /// Where the other computer finds this one.
+    pub address: String,
+    /// Milliseconds since 1970.
+    pub until: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "is", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Adding {
+    Asking {
+        address: String,
+    },
+    /// It has these others, which would be added too.
+    Confirm {
+        name: String,
+        also: Vec<String>,
+    },
+    /// `one_way` when it can't reach this computer.
+    Added {
+        name: String,
+        one_way: bool,
+    },
+    Failed {
+        why: Trouble,
+    },
+}
+
+/// Why something with another computer didn't work.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "is", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Trouble {
+    /// Nobody answered.
+    Unreachable {
+        detail: String,
+    },
+    WrongCode {
+        wait: u32,
+    },
+    /// The next try has to wait this many seconds.
+    Wait {
+        seconds: u32,
+    },
+    TooManyGuesses,
+    /// The other computer shows no code.
+    NoCode,
+    /// The address isn't one.
+    NoAddress,
+    /// It's this very computer.
+    Itself,
+    /// It runs a version that this one can't talk to.
+    OtherVersion,
+    /// The other one hasn't heard of this one yet.
+    NotHeardOf,
+    /// One of the two was removed meanwhile.
+    Interrupted,
+    /// The shared list is too long to hand over.
+    TooLarge,
+    /// In the words of the other computer, or of the system.
+    Said {
+        text: String,
+    },
+}
+
+impl fmt::Display for Trouble {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Unreachable { detail } => write!(f, "It can't be reached: {detail}"),
+            Self::WrongCode { wait } => write!(f, "That code isn't right. Wait {wait} seconds before the next try."),
+            Self::Wait { seconds } => write!(f, "Wait {seconds} seconds before the next try."),
+            Self::TooManyGuesses => write!(f, "Too many wrong codes. Show a new one."),
+            Self::NoCode => write!(f, "That computer shows no code, or not anymore."),
+            Self::NoAddress => write!(f, "That isn't an address."),
+            Self::Itself => write!(f, "A computer can't be paired with itself."),
+            Self::OtherVersion => write!(f, "The two computers have versions of Paperboard that can't talk. Update both."),
+            Self::NotHeardOf => write!(f, "It hasn't heard of this computer yet."),
+            Self::Interrupted => write!(f, "One of the two computers was removed meanwhile. Pair them again."),
+            Self::TooLarge => write!(f, "The list of computers is too long to hand over."),
+            Self::Said { text } => write!(f, "{text}"),
+        }
+    }
+}
+
+impl std::error::Error for Trouble {}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct PanelInfo {
     pub id: String,
     pub name: String,
@@ -102,8 +254,8 @@ pub struct PanelInfo {
 
 /// Between a panel and the window showing its view.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[expect(clippy::large_enum_variant, reason = "most of what's sent is the large one")]
-#[serde(tag = "is", rename_all = "camelCase")]
+#[serde(tag = "is", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[allow(clippy::large_enum_variant, reason = "most of what's sent is the large one")]
 pub enum ViewMessage {
     /// Panel to window: the whole view as it is now.
     Show { root: Node },

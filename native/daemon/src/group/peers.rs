@@ -1,0 +1,786 @@
+//! Keeps this computer and the others in step, adds and removes them, and lets them in.
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashMap,
+    net::{IpAddr, SocketAddr, TcpListener as StdListener},
+    path::{Path, PathBuf},
+    rc::Rc,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+
+use anyhow::{Context, Result, ensure};
+use paper::{
+    Adding, ComputerInfo, Control, Frame, PROTOCOL, ShownCode, Trouble,
+    link::{self, Reader, Sender},
+    store,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use socket2::{Domain, Protocol, Socket, Type};
+use tokio::{
+    io::{AsyncReadExt, split},
+    net::{TcpListener, TcpStream},
+    sync::{Notify, mpsc::UnboundedSender, oneshot, watch},
+    task::{AbortHandle, spawn_local},
+    time::{interval, sleep, timeout},
+};
+use tokio_rustls::TlsAcceptor;
+
+use super::{
+    admission::Handed,
+    door::{Cert, random},
+    group::{Computer, Group, Place, id_of},
+    here::{address, here},
+    pairing::{Code, Guess, Paired, SHOWN, Typed},
+    tls::{self, ANSWER, Expected, Secure, call, has_frames},
+    v05::{Asked, Asking, Refused, UNAUTHORIZED, trouble},
+};
+use crate::hub::Event;
+
+const PORT: u16 = 45464;
+const ROUND: Duration = Duration::from_secs(60);
+/// A few changes at once travel together.
+const GATHER: Duration = Duration::from_millis(150);
+/// How long the others wait to be let in after a start, while this one hears whether any was
+/// removed meanwhile.
+const FIRST_ROUND: Duration = Duration::from_secs(15);
+/// The most that's handed over before signing in: v0.5 takes 1 MB there, with everything around it.
+const INVITE: usize = 960 * 1024;
+/// How long a caller that hasn't signed in may say nothing, and one that has.
+const STRANGER: Duration = Duration::from_secs(30);
+const QUIET: Duration = Duration::from_secs(120);
+/// How long someone has to say whether the others of a computer should be added too.
+const CONFIRM: Duration = Duration::from_secs(9 * 60);
+const STRANGERS: usize = 64;
+
+/// Everything about the other computers, for the one thread that the daemon runs on.
+#[derive(Clone)]
+pub struct Peers(Rc<Inner>);
+
+struct Inner {
+    group: RefCell<Group>,
+    hub: UnboundedSender<Event>,
+    acceptor: TlsAcceptor,
+    /// `local/network.json`, which holds the port.
+    file: PathBuf,
+    port: RefCell<Option<(u16, AbortHandle)>>,
+    code: RefCell<Option<Code>>,
+    adding: RefCell<Option<Adding>>,
+    /// Stops adding, while that's still possible, or answers `Adding::Confirm`.
+    add: RefCell<Option<(AbortHandle, Option<oneshot::Sender<()>>)>>,
+    /// Computers that are about to join, here or there.
+    joining: Cell<usize>,
+    strangers: Cell<usize>,
+    /// By print.
+    calls: RefCell<HashMap<String, Standing>>,
+    changed: Notify,
+    /// The first round is over.
+    ready: watch::Sender<bool>,
+}
+
+/// How it goes with calling one computer.
+#[derive(Default)]
+struct Standing {
+    calling: bool,
+    /// Something changed during the call.
+    again: bool,
+    /// Nothing until it was called.
+    went: Option<Result<(), Trouble>>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Network {
+    port: u16,
+}
+
+/// What a caller turned out to be.
+enum Caller {
+    Stranger(Option<Guess>),
+    /// It typed the code, and may join.
+    Invited(Paired),
+    /// It's on the list, with this print.
+    Listed(String),
+}
+
+impl Peers {
+    /// `local` is that folder in Paperboard's own.
+    pub fn start(local: &Path, hub: UnboundedSender<Event>) -> Result<Self> {
+        let group = Group::load(local, here())?;
+        let acceptor = tls::acceptor(group.identity())?;
+        let own = Self(Rc::new(Inner {
+            acceptor,
+            hub,
+            file: local.join("network.json"),
+            port: RefCell::default(),
+            code: RefCell::default(),
+            adding: RefCell::default(),
+            add: RefCell::default(),
+            joining: Cell::default(),
+            strangers: Cell::default(),
+            calls: RefCell::default(),
+            changed: Notify::new(),
+            ready: watch::Sender::new(false),
+            group: RefCell::new(group),
+        }));
+        if own.in_use() {
+            own.open()?;
+        }
+        let rounds = own.clone();
+        spawn_local(async move { rounds.rounds().await });
+        Ok(own)
+    }
+
+    pub fn own(&self) -> ComputerInfo {
+        let group = self.0.group.borrow();
+        ComputerInfo { id: group.id(), name: group.name(), icon: group.icon(), online: true, trouble: None }
+    }
+
+    pub fn others(&self) -> Vec<ComputerInfo> {
+        let calls = self.0.calls.borrow();
+        let info = |other: Computer| {
+            let went = calls.get(&other.cert.print).and_then(|standing| standing.went.as_ref());
+            // One that answers, whatever it says, is there
+            let online = went.is_some_and(|went| !matches!(went, Err(Trouble::Unreachable { .. })));
+            ComputerInfo { id: other.id(), name: other.name, icon: other.icon, online, trouble: went.and_then(|went| went.clone().err()) }
+        };
+        let mut others: Vec<ComputerInfo> = self.0.group.borrow().others().into_iter().map(info).collect();
+        others.sort_by(|a, b| (a.name.to_lowercase(), &a.id).cmp(&(b.name.to_lowercase(), &b.id)));
+        others
+    }
+
+    pub fn pairing(&self) -> Control {
+        let shown = |code: &Code| {
+            let port = self.0.port.borrow().as_ref().map_or(PORT, |(port, _)| *port);
+            let address = address().unwrap_or_default();
+            let until = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default() + code.left();
+            ShownCode {
+                digits: code.digits.clone(),
+                address: if port == PORT { address } else { format!("{address}:{port}") },
+                until: until.as_millis() as u64,
+            }
+        };
+        Control::Pairing { code: self.0.code.borrow().as_ref().map(shown), adding: self.0.adding.borrow().clone() }
+    }
+
+    /// Whether a computer is still on the list.
+    pub fn has(&self, print: &str) -> bool {
+        self.find(|other| other.cert.print == print).is_some()
+    }
+
+    /// The print of the computer with this ID.
+    pub fn print_of(&self, id: &str) -> Option<String> {
+        self.find(|other| other.id() == id).map(|other| other.cert.print)
+    }
+
+    pub fn id_of(&self, print: &str) -> String {
+        id_of(print)
+    }
+
+    fn find(&self, which: impl Fn(&Computer) -> bool) -> Option<Computer> {
+        self.0.group.borrow().others().into_iter().find(which)
+    }
+
+    // Changing the group
+
+    /// Shows a code for another computer to type.
+    pub fn show_code(&self) -> Result<()> {
+        self.open()?;
+        let code = Code::new(self.0.group.borrow().identity().cert.fingerprint())?;
+        *self.0.code.borrow_mut() = Some(code);
+        self.tell_hub();
+        let own = self.clone();
+        spawn_local(async move {
+            sleep(SHOWN).await;
+            // Another may show by now
+            if own.0.code.borrow().as_ref().is_some_and(Code::is_over) {
+                own.hide_code();
+            }
+        });
+        Ok(())
+    }
+
+    pub fn hide_code(&self) {
+        *self.0.code.borrow_mut() = None;
+        self.close_unused();
+        self.tell_hub();
+    }
+
+    /// Adds the computer at this address, which shows this code.
+    pub fn add(&self, address: String, code: String) {
+        self.end_add();
+        self.set_adding(Some(Adding::Asking { address: address.clone() }));
+        let own = self.clone();
+        let task = spawn_local(async move {
+            let _busy = Count::one(&own, |inner| &inner.joining);
+            let went = own.try_add(&address, &code).await;
+            own.set_adding(Some(match went {
+                Ok((name, one_way)) => Adding::Added { name, one_way },
+                Err(error) => {
+                    eprintln!("papercrane: {address} wasn't added: {error:#}");
+                    Adding::Failed { why: trouble(&error) }
+                }
+            }));
+        });
+        *self.0.add.borrow_mut() = Some((task.abort_handle(), None));
+    }
+
+    pub fn confirm_add(&self) {
+        if let Some(confirm) = self.0.add.borrow_mut().as_mut().and_then(|(_, confirm)| confirm.take()) {
+            // quiet: fails only when it was stopped meanwhile
+            let _ = confirm.send(());
+        }
+    }
+
+    /// Stops adding, unless the two computers are joining right now.
+    pub fn end_add(&self) {
+        let add = self.0.add.borrow_mut().take();
+        if let Some((task, _)) = add {
+            task.abort();
+        }
+        self.set_adding(None);
+    }
+
+    fn set_adding(&self, adding: Option<Adding>) {
+        let changed = *self.0.adding.borrow() != adding;
+        *self.0.adding.borrow_mut() = adding;
+        if changed {
+            self.tell_hub();
+        }
+    }
+
+    pub fn remove(&self, id: &str) -> Result<()> {
+        let print = self.print_of(id).ok_or(Trouble::Interrupted)?;
+        self.0.group.borrow_mut().remove(&print)?;
+        self.settle();
+        Ok(())
+    }
+
+    /// Names a computer. An empty ID is this one's.
+    pub fn rename(&self, id: &str, name: &str) -> Result<()> {
+        let name = name.trim();
+        ensure!(!name.is_empty() && name.chars().count() <= 64 && !name.chars().any(char::is_control), "that isn't a name");
+        let own = id.is_empty() || id == self.0.group.borrow().id();
+        let print = if own { None } else { Some(self.print_of(id).ok_or(Trouble::Interrupted)?) };
+        self.0.group.borrow_mut().rename(print.as_deref(), name)?;
+        self.settle();
+        Ok(())
+    }
+
+    /// Returns its name, and whether it can't reach this computer.
+    async fn try_add(&self, address: &str, digits: &str) -> Result<(String, bool)> {
+        let (host, port) = place_in(address).ok_or(Trouble::NoAddress)?;
+        self.open()?;
+        let called = call(&[(host.clone(), port)], Expected::Anyone, false).await?;
+        let cert = called.cert.clone();
+        ensure!(cert.print != self.0.group.borrow().identity().cert.print, Trouble::Itself);
+        let mut other = Asking::open(called, "").await?;
+
+        let (typed, request) = Typed::new(digits)?;
+        let begun = other.ask("auth:pair-begin", json!({ "request": request })).await.map_err(|error| match error.downcast_ref::<Refused>() {
+            // One from before v0.5
+            Some(refused) if refused.code == UNAUTHORIZED => Trouble::OtherVersion.into(),
+            _ => error,
+        })?;
+        let wait = begun["waitSeconds"].as_u64().unwrap_or_default() as u32;
+        let (finish, paired) = typed.finish(begun["response"].as_str().unwrap_or_default(), &cert.fingerprint()).ok_or(Trouble::WrongCode { wait })?;
+        let own_name = self.0.group.borrow().name();
+        let facts = other.ask("auth:pair", json!({ "finish": finish, "clientName": own_name })).await?;
+
+        let theirs = other.ask("peer:group", json!({})).await?;
+        let mut have: Vec<String> = self.others().into_iter().map(|other| other.id).collect();
+        have.push(self.0.group.borrow().id());
+        let theirs = theirs["computers"].as_array().into_iter().flatten().filter(|other| !have.iter().any(|id| other["id"] == id.as_str()));
+        let also: Vec<String> = theirs.filter_map(|other| other["name"].as_str()).map(Into::into).collect();
+        if !also.is_empty() {
+            let name = facts["hostname"].as_str().unwrap_or(&host).into();
+            self.set_adding(Some(Adding::Confirm { name, also }));
+            let (confirm, confirmed) = oneshot::channel();
+            if let Some((_, waiting)) = self.0.add.borrow_mut().as_mut() {
+                *waiting = Some(confirm);
+            }
+            timeout(CONFIRM, confirmed).await.map_err(|_| Trouble::NoCode)?.map_err(|_| Trouble::NoCode)?;
+            self.set_adding(Some(Adding::Asking { address: address.into() }));
+        }
+
+        let lines = serde_json::to_value(self.0.group.borrow_mut().invite()?)?;
+        ensure!(lines.to_string().len() <= INVITE, Trouble::TooLarge);
+        // From here on the other computer may have this one on its list, so it isn't stopped anymore
+        *self.0.add.borrow_mut() = None;
+        let at = Place { host, address: None, port };
+        let joined = match other.ask("peer:join", json!({ "from": self.0.group.borrow().identity().cert.pem, "lines": lines })).await {
+            Ok(mut answer) => {
+                let handed = Handed::read(answer["lines"].take());
+                self.0.group.borrow_mut().joined(&cert, handed, answer["fresh"] == true, at.clone(), &paired)
+            }
+            Err(error) => Err(error),
+        };
+        if let Err(error) = joined {
+            self.take_back(&cert, &at).await;
+            return Err(error);
+        }
+        self.reached_by_name(&cert, &at, facts["mdnsName"].as_str()).await;
+        self.settle();
+        let name = self.find(|other| other.cert.print == cert.print).ok_or(Trouble::Interrupted)?.name;
+        let back = self.ask(&cert.print, "peer:call-back", json!({})).await;
+        Ok((name, back.is_ok_and(|back| back["reachable"] == false)))
+    }
+
+    /// The pairing stopped after the other computer may have taken this one in, so it's asked to
+    /// forget it.
+    async fn take_back(&self, cert: &Cert, at: &Place) {
+        let token = self.0.group.borrow().token_for(cert);
+        let told = async {
+            let called = call(&[(at.host.clone(), at.port)], Expected::This(cert.clone()), false).await?;
+            Asking::open(called, &token).await?.ask("auth:revoke-self", json!({})).await
+        };
+        match told.await {
+            Err(error) if !matches!(trouble(&error), Trouble::NotHeardOf) => {
+                eprintln!("papercrane: a computer that pairing stopped with wasn't told: {error:#}");
+            }
+            _ => {}
+        }
+    }
+
+    /// Its name on the local network keeps finding it when its address changes, if it leads there.
+    async fn reached_by_name(&self, cert: &Cert, at: &Place, name: Option<&str>) {
+        let Some(name) = name.filter(|name| *name != at.host) else { return };
+        if call(&[(name.into(), at.port)], Expected::This(cert.clone()), false).await.is_ok() {
+            let place = Place { host: name.into(), address: Some(at.host.clone()), port: at.port };
+            if let Err(error) = self.0.group.borrow_mut().found_at(&cert.print, place) {
+                eprintln!("papercrane: {error:#}");
+            }
+        }
+    }
+
+    // Keeping in step
+
+    async fn rounds(&self) {
+        let first = self.others().len();
+        self.call_all();
+        if first > 0 {
+            let heard = async {
+                while self.0.calls.borrow().values().filter(|standing| standing.went.is_some()).count() < first {
+                    self.0.changed.notified().await;
+                }
+            };
+            // quiet: those that are off don't keep the others out
+            let _ = timeout(FIRST_ROUND, heard).await;
+        }
+        self.0.ready.send_replace(true);
+        let mut round = interval(ROUND);
+        round.tick().await;
+        loop {
+            round.tick().await;
+            // This computer may have moved to another network
+            let port = self.0.port.borrow().as_ref().map(|(port, _)| *port);
+            if let Some(port) = port
+                && let Err(error) = self.0.group.borrow_mut().announce(here(), port)
+            {
+                eprintln!("papercrane: where this computer is wasn't kept: {error:#}");
+            }
+            self.call_all();
+        }
+    }
+
+    fn call_all(&self) {
+        let group = self.0.group.borrow();
+        let prints: Vec<String> = group.others().into_iter().chain(group.untold().into_iter().map(|(other, _)| other)).map(|other| other.cert.print).collect();
+        drop(group);
+        prints.into_iter().for_each(|print| self.call(print));
+    }
+
+    /// The group changed, so the port, the hub and the others follow.
+    fn settle(&self) {
+        self.close_unused();
+        self.tell_hub();
+        let own = self.clone();
+        spawn_local(async move {
+            sleep(GATHER).await;
+            own.call_all();
+        });
+    }
+
+    fn tell_hub(&self) {
+        // quiet: fails only when the daemon itself is ending
+        let _ = self.0.hub.send(Event::Computers);
+    }
+
+    /// Hands a computer the list, and takes what it knows. Never twice at once.
+    fn call(&self, print: String) {
+        {
+            let mut calls = self.0.calls.borrow_mut();
+            let standing = calls.entry(print.clone()).or_default();
+            if standing.calling {
+                standing.again = true;
+                return;
+            }
+            standing.calling = true;
+        }
+        let own = self.clone();
+        spawn_local(async move {
+            loop {
+                let went = own.sync(&print).await.map_err(|error| trouble(&error));
+                let news = {
+                    let mut calls = own.0.calls.borrow_mut();
+                    let standing = calls.entry(print.clone()).or_default();
+                    let news = standing.went.as_ref() != Some(&went);
+                    standing.went = Some(went);
+                    standing.calling = std::mem::take(&mut standing.again);
+                    if !standing.calling && !own.has(&print) {
+                        calls.remove(&print);
+                    }
+                    news
+                };
+                own.0.changed.notify_waiters();
+                if news {
+                    own.tell_hub();
+                }
+                if !own.0.calls.borrow().get(&print).is_some_and(|standing| standing.calling) {
+                    return;
+                }
+            }
+        });
+    }
+
+    async fn sync(&self, print: &str) -> Result<()> {
+        let untold = self.0.group.borrow().untold().into_iter().find(|(other, _)| other.cert.print == print);
+        if let Some((other, line)) = untold {
+            // It may be off for long, which is nobody's trouble anymore
+            let told = self.ask_at(&other, "peer:sync", json!({ "lines": [line] })).await;
+            if told.is_ok() || told.is_err_and(|error| matches!(trouble(&error), Trouble::NotHeardOf)) {
+                self.0.group.borrow_mut().told(print)?;
+            }
+            return Ok(());
+        }
+        self.0.group.borrow_mut().vouch()?;
+        let lines = serde_json::to_value(self.0.group.borrow().lines().values().collect::<Vec<_>>())?;
+        let mut answer = self.ask(print, "peer:sync", json!({ "lines": lines })).await?;
+        if !self.has(print) {
+            return Ok(());
+        }
+        let changed = self.0.group.borrow_mut().hear(print, Handed::read(answer["lines"].take()))?;
+        if changed {
+            self.settle();
+        }
+        Ok(())
+    }
+
+    async fn ask(&self, print: &str, action: &str, with: Value) -> Result<Value> {
+        let other = self.find(|other| other.cert.print == print).ok_or(Trouble::Interrupted)?;
+        self.ask_at(&other, action, with).await
+    }
+
+    async fn ask_at(&self, other: &Computer, action: &str, with: Value) -> Result<Value> {
+        let token = self.0.group.borrow().token_for(&other.cert);
+        let called = call(&other.places, Expected::This(other.cert.clone()), false).await?;
+        let (host, port) = (called.host.clone(), called.port);
+        let answer = Asking::open(called, &token).await?.ask(action, with).await;
+        if self.has(&other.cert.print) {
+            self.0.group.borrow_mut().reached(&other.cert.print, &host, port)?;
+        }
+        answer
+    }
+
+    /// A connection for frames with another computer, signed in.
+    pub async fn link(&self, print: &str, again: String) -> Result<(Sender, Reader)> {
+        let other = self.find(|other| other.cert.print == print).ok_or(Trouble::Interrupted)?;
+        let token = self.0.group.borrow().token_for(&other.cert);
+        let called = call(&other.places, Expected::This(other.cert), true).await.map_err(|error| {
+            // It answered, but it's v0.5, which knows no frames
+            let old = format!("{error:#}").contains("NoApplicationProtocol");
+            if old { Trouble::OtherVersion.into() } else { error }
+        })?;
+        ensure!(has_frames(&called.connection), Trouble::OtherVersion);
+        let (read, write) = split(called.connection);
+        let (sender, reader) = link::open(read, write);
+        sender.send(Frame::json(paper::FrameKind::Control, 0, &Control::HelloComputer { protocol: PROTOCOL, token, again }));
+        Ok((sender, reader))
+    }
+
+    // The port
+
+    fn in_use(&self) -> bool {
+        !self.0.group.borrow().others().is_empty() || self.0.code.borrow().is_some() || self.0.joining.get() > 0
+    }
+
+    fn close_unused(&self) {
+        if !self.in_use()
+            && let Some((_, task)) = self.0.port.borrow_mut().take()
+        {
+            task.abort();
+        }
+    }
+
+    /// Lets others reach this computer, from now on until the last one is gone.
+    fn open(&self) -> Result<()> {
+        if self.0.port.borrow().is_some() {
+            return Ok(());
+        }
+        let kept: Option<Network> = store::load(&self.0.file)?;
+        let wanted = kept.map_or(PORT, |kept| kept.port);
+        let listener = listen(wanted).or_else(|error| {
+            eprintln!("papercrane: port {wanted} is taken, so other computers get another: {error}");
+            listen(0)
+        });
+        let listener = TcpListener::from_std(listener.context("other computers can't reach this one")?)?;
+        let port = listener.local_addr()?.port();
+        store::save(&self.0.file, &Network { port })?;
+        self.0.group.borrow_mut().announce(here(), port)?;
+        let own = self.clone();
+        let task = spawn_local(async move {
+            loop {
+                match listener.accept().await {
+                    Ok((connection, from)) => own.accept(connection, from),
+                    Err(error) => {
+                        eprintln!("papercrane: a computer couldn't connect: {error}");
+                        sleep(Duration::from_secs(1)).await;
+                    }
+                }
+            }
+        });
+        *self.0.port.borrow_mut() = Some((port, task.abort_handle()));
+        Ok(())
+    }
+
+    fn accept(&self, connection: TcpStream, from: SocketAddr) {
+        if self.0.strangers.get() >= STRANGERS {
+            return;
+        }
+        let own = self.clone();
+        spawn_local(async move {
+            let stranger = Count::one(&own, |inner| &inner.strangers);
+            let greeted = async {
+                connection.set_nodelay(true)?;
+                Ok::<_, anyhow::Error>(Secure::from(timeout(ANSWER, own.0.acceptor.accept(connection)).await??))
+            };
+            // quiet: a computer calls every address it knows of this one, and hangs up on all but one
+            let Ok(connection) = greeted.await else { return };
+            let served = if has_frames(&connection) { own.let_in(connection, stranger).await } else { own.answer(connection, from.ip(), stranger).await };
+            if let Err(error) = served {
+                eprintln!("papercrane: {}: {error:#}", from.ip().to_canonical());
+            }
+        });
+    }
+
+    /// Hands the hub a computer that has signed in.
+    async fn let_in(&self, mut connection: Secure, _stranger: Count) -> Result<()> {
+        let hello = timeout(ANSWER, async {
+            let length = connection.read_u32_le().await? as usize;
+            ensure!((9..=4096).contains(&length), "that isn't a hello");
+            let mut bytes = vec![0; length];
+            connection.read_exact(&mut bytes).await?;
+            Ok(serde_json::from_slice::<Control>(&bytes[9..])?)
+        });
+        let Control::HelloComputer { protocol, token, again } = hello.await.context("no hello")?? else { anyhow::bail!("that isn't a computer") };
+        let (read, write) = split(connection);
+        let (sender, reader) = link::open(read, write);
+        self.first_round().await;
+        let print = self.0.group.borrow().who(&token);
+        // quiet: fails only when the daemon itself is ending
+        let _ = self.0.hub.send(Event::Caller { print, protocol, again, sender, reader });
+        Ok(())
+    }
+
+    async fn first_round(&self) {
+        // quiet: the sender lives as long as this does
+        let _ = self.0.ready.subscribe().wait_for(|ready| *ready).await;
+    }
+
+    /// Answers a computer that speaks as v0.5 does.
+    async fn answer(&self, connection: Secure, from: IpAddr, stranger: Count) -> Result<()> {
+        // quiet: it hung up, as above
+        let Ok(mut asked) = Asked::open(connection).await else { return Ok(()) };
+        let mut stranger = Some(stranger);
+        let mut caller = Caller::Stranger(None);
+        if !asked.token.is_empty() {
+            self.first_round().await;
+            if let Some(print) = self.0.group.borrow().who(&asked.token) {
+                caller = Caller::Listed(print);
+            }
+        }
+        // Counts it for as long as it may join
+        let mut joining = None;
+        loop {
+            if !matches!(caller, Caller::Stranger(_)) && stranger.take().is_some() {
+                asked.trust();
+            }
+            let Some(question) = asked.next(if stranger.is_some() { STRANGER } else { QUIET }).await? else { return Ok(()) };
+            let answer = self.answer_one(&question.action, &question.with, &mut caller, from).await;
+            match (&caller, &joining) {
+                (Caller::Invited(_), None) => joining = Some(Count::one(self, |inner| &inner.joining)),
+                (Caller::Stranger(_) | Caller::Listed(_), Some(_)) => joining = None,
+                _ => {}
+            }
+            asked.answer(question, answer).await?;
+        }
+    }
+
+    async fn answer_one(&self, action: &str, with: &Value, caller: &mut Caller, from: IpAddr) -> Result<Value> {
+        let text = |name: &str| with[name].as_str().unwrap_or_default();
+        if let Caller::Stranger(guess) = caller {
+            match action {
+                "auth:pair-begin" => {
+                    let mut code = self.0.code.borrow_mut();
+                    let (response, wait, made) = code.as_mut().ok_or(Trouble::NoCode)?.answer(text("request"), from)?;
+                    *guess = Some(made);
+                    return Ok(json!({ "response": response, "waitSeconds": wait.as_secs() }));
+                }
+                "auth:pair" => {
+                    let guess = guess.take().ok_or(Trouble::OtherVersion)?;
+                    let paired = Code::check(&mut self.0.code.borrow_mut(), guess, text("finish"))?;
+                    *caller = Caller::Invited(paired);
+                    self.tell_hub();
+                    let mut facts = self.facts();
+                    // v0.5 wants one to sign in with on this connection, which has done so already
+                    facts["token"] = format!("pc_{}", random()?).into();
+                    return Ok(facts);
+                }
+                _ => {
+                    self.first_round().await;
+                    let group = self.0.group.borrow();
+                    if let Some(print) = group.who(text("token")) {
+                        *caller = Caller::Listed(print);
+                    } else if let Some(removed) = group.removed(text("token")).filter(|_| action == "peer:sync") {
+                        return Ok(json!({ "lines": [removed] }));
+                    } else {
+                        return Err(refused(UNAUTHORIZED, "Unauthorized. Authentication required."));
+                    }
+                }
+            }
+        }
+        // It may have been removed since it signed in
+        if let Caller::Listed(print) = caller
+            && !self.has(print)
+        {
+            *caller = Caller::Stranger(None);
+            return Err(refused(UNAUTHORIZED, "Unauthorized. Authentication required."));
+        }
+        match (action, &*caller) {
+            ("auth:verify", _) => Ok(self.facts()),
+            ("auth:revoke-self", _) => {
+                if let Caller::Listed(print) = caller {
+                    self.0.group.borrow_mut().stopped(print)?;
+                    self.settle();
+                }
+                *caller = Caller::Stranger(None);
+                Ok(json!({ "revoked": true }))
+            }
+            ("peer:group", _) => {
+                let computers: Vec<Value> = self.others().iter().map(|other| json!({ "id": other.id, "name": other.name, "icon": other.icon })).collect();
+                Ok(json!({ "computers": computers }))
+            }
+            ("peer:join", Caller::Invited(paired)) => {
+                let cert = Cert::read(text("from"))?;
+                let answer = self.0.group.borrow_mut().join(&cert, Handed::read(with["lines"].clone()), Some(from.to_canonical().to_string()), paired)?;
+                self.settle();
+                let name = self.find(|other| other.cert.print == cert.print).map_or_else(|| id_of(&cert.print), |other| other.name);
+                self.set_adding(Some(Adding::Added { name, one_way: false }));
+                let mut said = json!({ "lines": answer.lines });
+                if answer.fresh {
+                    said["fresh"] = true.into();
+                }
+                Ok(said)
+            }
+            ("peer:sync", Caller::Listed(print)) => {
+                let mut group = self.0.group.borrow_mut();
+                group.vouch()?;
+                group.seen(print, Some(from.to_canonical().to_string()))?;
+                let changed = group.hear(print, Handed::read(with["lines"].clone()))?;
+                let lines = serde_json::to_value(group.lines().values().collect::<Vec<_>>())?;
+                drop(group);
+                if changed {
+                    self.settle();
+                }
+                Ok(json!({ "lines": lines }))
+            }
+            ("peer:call-back", Caller::Listed(print)) => Ok(match self.ask(print, "auth:verify", json!({})).await {
+                Ok(_) => json!({ "reachable": true }),
+                Err(error) => json!({ "reachable": false, "error": format!("{error:#}") }),
+            }),
+            // What panels share isn't kept in step yet, so nothing is said to differ
+            ("peer:panels", Caller::Listed(_)) => Ok(json!({ "differ": [] })),
+            _ => Err(refused("NOT_FOUND", "That computer's Paperboard is newer. Update Paperboard on this one.")),
+        }
+    }
+
+    fn facts(&self) -> Value {
+        let (group, here) = (self.0.group.borrow(), here());
+        let local = here.hosts.iter().find(|host| host.ends_with(".local"));
+        let mut facts = json!({ "success": true, "hostname": here.name, "os": std::env::consts::OS, "arch": arch(), "icon": group.icon() });
+        if let Some(local) = local {
+            facts["mdnsName"] = local.as_str().into();
+        }
+        facts
+    }
+}
+
+/// Counts something for as long as this lives.
+struct Count(Peers, fn(&Inner) -> &Cell<usize>);
+
+impl Count {
+    fn one(peers: &Peers, which: fn(&Inner) -> &Cell<usize>) -> Self {
+        let count = which(&peers.0);
+        count.set(count.get() + 1);
+        Self(peers.clone(), which)
+    }
+}
+
+impl Drop for Count {
+    fn drop(&mut self) {
+        let count = self.1(&self.0.0);
+        count.set(count.get() - 1);
+        self.0.close_unused();
+    }
+}
+
+fn refused(code: &str, why: &str) -> anyhow::Error {
+    Refused { code: code.into(), why: why.into() }.into()
+}
+
+/// As Node names it, which v0.5 goes by.
+fn arch() -> &'static str {
+    match std::env::consts::ARCH {
+        "x86_64" => "x64",
+        "aarch64" => "arm64",
+        other => other,
+    }
+}
+
+/// `atlas.local`, `192.168.1.20:45465`, `[fe80::1]:45465` or `fe80::1`.
+fn place_in(address: &str) -> Option<(String, u16)> {
+    let address = address.trim();
+    let (host, port) = if let Some(rest) = address.strip_prefix('[') {
+        let (host, port) = rest.split_once(']')?;
+        (host, port.strip_prefix(':'))
+    } else {
+        match address.rsplit_once(':') {
+            Some((host, port)) if !host.contains(':') => (host, Some(port)),
+            _ => (address, None),
+        }
+    };
+    let port = port.map_or(Some(PORT), |port| port.parse().ok().filter(|port| *port != 0))?;
+    let fits = !host.is_empty() && host.len() <= 253 && host.chars().all(|c| c.is_alphanumeric() || "-_.:%".contains(c));
+    fits.then(|| (host.into(), port))
+}
+
+/// On every network this computer is on, over IPv6 and IPv4.
+fn listen(port: u16) -> std::io::Result<StdListener> {
+    let bind = |domain, address: SocketAddr| -> std::io::Result<StdListener> {
+        let socket = Socket::new(domain, Type::STREAM, Some(Protocol::TCP))?;
+        if domain == Domain::IPV6 {
+            socket.set_only_v6(false)?;
+        }
+        // On Unix only: elsewhere it lets another program take the port as well
+        #[cfg(unix)]
+        socket.set_reuse_address(true)?;
+        socket.set_nonblocking(true)?;
+        socket.bind(&address.into())?;
+        socket.listen(128)?;
+        Ok(StdListener::from(socket))
+    };
+    let both = bind(Domain::IPV6, (std::net::Ipv6Addr::UNSPECIFIED, port).into());
+    match both {
+        Err(error) if error.kind() != std::io::ErrorKind::AddrInUse => bind(Domain::IPV4, (std::net::Ipv4Addr::UNSPECIFIED, port).into()),
+        both => both,
+    }
+}

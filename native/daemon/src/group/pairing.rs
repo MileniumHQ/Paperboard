@@ -17,6 +17,7 @@ use opaque_ke::{
     CipherSuite, ClientLogin, ClientLoginFinishParameters, ClientRegistration, ClientRegistrationFinishParameters, CredentialFinalization, CredentialRequest,
     CredentialResponse, Identifiers, Ristretto255, ServerLogin, ServerLoginParameters, ServerRegistration, ServerSetup, TripleDh,
 };
+use paper::Trouble;
 use rand::rngs::OsRng;
 
 /// How long a code shows.
@@ -89,12 +90,12 @@ impl Code {
     pub fn answer(&mut self, request: &str, from: IpAddr) -> Result<(String, Duration, Guess)> {
         let (made, wait_until) = self.guesses.get(&whose(from)).copied().unwrap_or((0, Instant::now()));
         let left = wait_until.saturating_duration_since(Instant::now());
-        if self.until < Instant::now() || self.all_guesses >= IN_ALL {
-            bail!("No code shows on that computer anymore.");
+        if self.is_over() || self.all_guesses >= IN_ALL {
+            bail!(Trouble::NoCode);
         } else if made >= PER_ADDRESS {
-            bail!("Too many wrong codes. Show a new one.");
+            bail!(Trouble::TooManyGuesses);
         } else if !left.is_zero() {
-            bail!("Wait {} seconds before the next try.", left.as_secs() + 1);
+            bail!(Trouble::Wait { seconds: left.as_secs() as u32 + 1 });
         }
         let wait = if made + 1 >= 3 { LONG_WAIT } else { WAIT };
         self.guesses.insert(whose(from), (made + 1, Instant::now() + wait));
@@ -106,17 +107,25 @@ impl Code {
         Ok((BASE64URL.encode(answer.message.serialize()), wait, Guess { login: answer.state, digits: self.digits.clone() }))
     }
 
+    /// How much longer it shows.
+    pub fn left(&self) -> Duration {
+        self.until.saturating_duration_since(Instant::now())
+    }
+
+    pub fn is_over(&self) -> bool {
+        self.until <= Instant::now()
+    }
+
     /// Whether the guess was right. A code lets one computer in, so it's over when it was.
     pub fn check(code: &mut Option<Self>, guess: Guess, finish: &str) -> Result<Paired> {
-        let shown =
-            code.as_ref().filter(|code| code.digits == guess.digits && code.until > Instant::now()).context("No code shows on that computer anymore.")?;
+        let shown = code.as_ref().filter(|code| code.digits == guess.digits && !code.is_over()).ok_or(Trouble::NoCode)?;
         let how = ServerLoginParameters { context: None, identifiers: names(&shown.fingerprint) };
         BASE64URL
             .decode(finish)
             .ok()
             .and_then(|bytes| CredentialFinalization::deserialize(&bytes).ok())
             .and_then(|finish| guess.login.finish(finish, how).ok())
-            .context("That code isn't right.")?;
+            .ok_or(Trouble::WrongCode { wait: WAIT.as_secs() as u32 })?;
         *code = None;
         Ok(Paired(()))
     }

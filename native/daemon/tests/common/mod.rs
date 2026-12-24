@@ -1,0 +1,162 @@
+//! Runs the daemon, with a program standing in for a panel and the test for the app.
+#![allow(dead_code, reason = "each test uses its own part")]
+use std::{
+    fs,
+    os::unix::fs::PermissionsExt,
+    path::Path,
+    process::{Child, Command, ExitStatus},
+    time::{Duration, Instant},
+};
+
+use paper::{
+    Control, Frame, FrameKind, PROTOCOL,
+    link::{self, Reader, Sender},
+    place,
+};
+use tempfile::TempDir;
+use tokio::time::{sleep, timeout};
+
+/// Leaves its token where the test finds it, which then speaks as this panel. Ends when told to.
+pub const PANEL: &str = "#!/bin/sh\necho $PAPERBOARD_TOKEN > $PAPERBOARD_PANEL_DATA/token\nwhile [ ! -e $PAPERBOARD_PANEL_DATA/end ]; do sleep 0.02; done\n";
+pub const ID: &str = "dev.paperboard.test";
+
+pub struct Daemon {
+    pub dir: TempDir,
+    pub process: Child,
+}
+
+impl Drop for Daemon {
+    fn drop(&mut self) {
+        // quiet: a test may have ended it already
+        let _ = self.process.kill();
+        let _ = self.process.wait();
+    }
+}
+
+impl Daemon {
+    pub fn start(args: &[&str]) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let panel = dir.path().join("panels").join(ID);
+        fs::create_dir_all(&panel).unwrap();
+        fs::write(panel.join("manifest.json"), format!(r#"{{"id":"{ID}","name":"Test","version":"1.0.0","program":"run"}}"#)).unwrap();
+        fs::write(panel.join("run"), PANEL).unwrap();
+        fs::set_permissions(panel.join("run"), fs::Permissions::from_mode(0o755)).unwrap();
+        fs::create_dir_all(dir.path().join("web")).unwrap();
+        fs::write(dir.path().join("web/index.html"), "the page").unwrap();
+        // Any that's free
+        fs::create_dir_all(dir.path().join("local")).unwrap();
+        fs::write(dir.path().join("local/network.json"), r#"{"port":0}"#).unwrap();
+        let process = run(dir.path(), args);
+        Self { dir, process }
+    }
+
+    pub fn data(&self) -> std::path::PathBuf {
+        self.dir.path().join("files").join(ID)
+    }
+
+    pub async fn connect(&self) -> Peer {
+        let socket = place::socket(self.dir.path());
+        until(|| socket.exists()).await;
+        let (sender, reader) = link::connect(&socket).await.unwrap();
+        Peer { sender, reader, views: 0, computers: None }
+    }
+
+    /// An app that has said hello, and where its view IDs start.
+    pub async fn app(&self) -> (Peer, u64) {
+        let mut app = self.connect().await;
+        app.say(&hello(""));
+        let Control::Welcome { views, .. } = app.hear().await else { panic!("no welcome") };
+        let Control::Panels { panels } = app.hear().await else { panic!("no panels") };
+        assert_eq!(panels.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), [ID]);
+        for _ in ["computers", "pairing"] {
+            app.frame().await.unwrap();
+        }
+        (app, views)
+    }
+
+    /// The panel, once the daemon has started it.
+    pub async fn panel(&self) -> Peer {
+        let token = self.data().join("token");
+        until(|| fs::read_to_string(&token).is_ok_and(|text| text.ends_with('\n'))).await;
+        let mut panel = self.connect().await;
+        panel.say(&Control::HelloPanel { protocol: PROTOCOL, token: fs::read_to_string(&token).unwrap().trim().into() });
+        fs::remove_file(token).unwrap();
+        let Control::Welcome { views, .. } = panel.hear().await else { panic!("no welcome") };
+        panel.views = views;
+        panel.frame().await.unwrap();
+        panel
+    }
+
+    pub async fn ended(&mut self) -> ExitStatus {
+        let mut status = None;
+        until(|| {
+            status = self.process.try_wait().unwrap();
+            status.is_some()
+        })
+        .await;
+        status.unwrap()
+    }
+}
+
+pub struct Peer {
+    pub sender: Sender,
+    pub reader: Reader,
+    /// Where the IDs of the views it opens start.
+    pub views: u64,
+    /// The group as it was last heard.
+    pub computers: Option<Control>,
+}
+
+impl Peer {
+    pub fn say(&self, message: &Control) {
+        self.sender.send(Frame::json(FrameKind::Control, 0, message));
+    }
+
+    pub async fn frame(&mut self) -> Option<Frame> {
+        let frame = timeout(Duration::from_secs(10), self.reader.next()).await.expect("nothing was said").unwrap();
+        if let Some(computers) = frame.as_ref().and_then(|frame| frame.read_json().ok()).filter(|message| matches!(message, Control::Computers { .. })) {
+            self.computers = Some(computers);
+        }
+        frame
+    }
+
+    /// The next message, but for news of the group.
+    pub async fn hear(&mut self) -> Control {
+        loop {
+            let message = self.frame().await.expect("the connection closed").read_json().unwrap();
+            if !matches!(message, Control::Computers { .. } | Control::Pairing { .. }) {
+                return message;
+            }
+        }
+    }
+
+    /// Waits for news of the group that answers `wanted`.
+    pub async fn news<T>(&mut self, wanted: impl Fn(Control) -> Option<T>) -> T {
+        loop {
+            if let Some(found) = wanted(self.frame().await.expect("the connection closed").read_json().unwrap()) {
+                return found;
+            }
+        }
+    }
+}
+
+pub fn run(home: &Path, args: &[&str]) -> Child {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_papercrane"));
+    command.args(args).env("PAPERBOARD_DIR", home).env("PAPERBOARD_PANELS", home.join("panels")).env("PAPERBOARD_WEB", home.join("web")).spawn().unwrap()
+}
+
+pub fn hello(again: &str) -> Control {
+    Control::HelloApp { protocol: PROTOCOL, pass: String::new(), again: again.into() }
+}
+
+pub fn open(view: u64, panel: &str) -> Control {
+    Control::OpenView { view, panel: panel.into(), computer: String::new(), lang: "es-419".into() }
+}
+
+pub async fn until(mut done: impl FnMut() -> bool) {
+    let start = Instant::now();
+    while !done() {
+        assert!(start.elapsed() < Duration::from_secs(20), "waited too long");
+        sleep(Duration::from_millis(10)).await;
+    }
+}

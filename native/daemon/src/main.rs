@@ -66,8 +66,7 @@ async fn run() -> Result<()> {
     let stop = async {
         tokio::select! { _ = terminate.recv() => {}, _ = interrupt.recv() => {} }
     };
-    let computer = gethostname::gethostname().to_string_lossy().into_owned();
-    let ended = hub::serve(home, computer, panels::find(&folder)?, with_app, listener, stop).await;
+    let ended = hub::serve(home, panels::find(&folder)?, with_app, listener, stop).await;
     fs::remove_file(&socket)?;
     ended
 }
