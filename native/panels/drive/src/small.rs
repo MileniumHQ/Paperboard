@@ -3,22 +3,19 @@
 use std::{
     cmp::Reverse,
     collections::hash_map::DefaultHasher,
-    fs::{self, File},
+    fs,
     hash::{Hash, Hasher},
-    io::{self, BufReader, Cursor},
+    io::{self, Cursor},
     path::{Path, PathBuf},
-    sync::{Arc, LazyLock},
+    sync::Arc,
     time::SystemTime,
 };
 
-use hayro::{
-    PixmapSettings, RenderCache, RenderSettings,
-    hayro_interpret::InterpreterSettings,
-    hayro_syntax::Pdf,
-    vello_cpu::{Pixmap, color::palette::css::WHITE},
+use pictures::{
+    Drawing, Kind, Pages,
+    image::{ImageFormat, codecs::jpeg::JpegEncoder},
+    photo,
 };
-use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, RgbaImage, codecs::jpeg::JpegEncoder};
-use resvg::{tiny_skia, usvg};
 use tokio::{sync::Semaphore, task::spawn_blocking};
 
 use crate::problem::{Problem, Result};
@@ -34,8 +31,7 @@ const KEPT: u64 = 200 * 1024 * 1024;
 
 /// What there's a picture of, by its name.
 pub fn has(name: &str, size: u64) -> bool {
-    let ending = name.rsplit_once('.').map(|(_, ending)| ending.to_ascii_lowercase()).unwrap_or_default();
-    (1..=LARGEST).contains(&size) && matches!(ending.as_str(), "pdf" | "svg") || ImageFormat::from_extension(ending).is_some_and(|format| format.can_read())
+    (1..=LARGEST).contains(&size) && Kind::of(name).is_some()
 }
 
 /// The small pictures that were made, in a folder of Drive's data.
@@ -108,24 +104,26 @@ fn wrong(error: impl std::fmt::Display) -> Problem {
 }
 
 /// What to scale one of this size by.
-fn scale(width: f32, height: f32) -> f32 {
+fn scale((width, height): (f32, f32)) -> f32 {
     EDGE as f32 / width.max(height).max(1.)
 }
 
 /// A JPEG, or a PNG when some of it is clear.
 fn picture(file: &Path) -> Result<Vec<u8>> {
-    let ending = file.extension().map(|ending| ending.to_ascii_lowercase()).unwrap_or_default();
-    let small = match ending.to_str() {
-        Some("pdf") => page(fs::read(file)?)?,
-        Some("svg") => drawing(&fs::read(file)?)?,
-        _ => {
-            let mut reader = ImageReader::new(BufReader::new(File::open(file)?)).with_guessed_format()?.into_decoder().map_err(wrong)?;
-            let turned = reader.orientation().map_err(wrong)?;
-            let whole = DynamicImage::from_decoder(reader).map_err(wrong)?;
-            let mut small = if whole.width().max(whole.height()) > EDGE { whole.thumbnail(EDGE, EDGE) } else { whole };
-            small.apply_orientation(turned);
-            small
+    let read = fs::read(file)?;
+    let small = match Kind::of(&file.to_string_lossy()) {
+        Some(Kind::Pages) => {
+            let pages = Pages::read(read).map_err(wrong)?;
+            pages.draw(0, scale(pages.sizes()[0])).map_err(wrong)?.into()
         }
+        Some(Kind::Drawing) => {
+            let drawing = Drawing::read(&read).map_err(wrong)?;
+            drawing.draw(scale(drawing.size())).map_err(wrong)?.into()
+        }
+        _ => match photo(&read).map_err(wrong)? {
+            whole if whole.width().max(whole.height()) > EDGE => whole.thumbnail(EDGE, EDGE),
+            whole => whole,
+        },
     };
     let mut made = Vec::new();
     let has_clear = small.color().has_alpha() && small.to_rgba8().pixels().any(|pixel| pixel.0[3] < u8::MAX);
@@ -137,40 +135,9 @@ fn picture(file: &Path) -> Result<Vec<u8>> {
     Ok(made)
 }
 
-/// The first page of a PDF.
-fn page(file: Vec<u8>) -> Result<DynamicImage> {
-    let pdf = Pdf::new(file).map_err(|error| wrong(format!("{error:?}")))?;
-    let first = pdf.pages().first().ok_or_else(|| wrong("it has no pages"))?;
-    let (width, height) = first.render_dimensions();
-    let scale = scale(width, height);
-    let size = PixmapSettings { x_scale: scale, y_scale: scale, bg_color: WHITE };
-    let drawn: Pixmap = hayro::render(first, &RenderCache::new(), &InterpreterSettings::default(), &RenderSettings::default(), &size);
-    let (width, height) = (drawn.width().into(), drawn.height().into());
-    // The page is white, so nothing in it is clear
-    RgbaImage::from_raw(width, height, drawn.data_as_u8_slice().to_vec()).map(DynamicImage::from).ok_or_else(|| wrong("it has no size"))
-}
-
-fn drawing(file: &[u8]) -> Result<DynamicImage> {
-    static OPTIONS: LazyLock<usvg::Options> = LazyLock::new(|| {
-        let mut options = usvg::Options::default();
-        // Nothing but what's in the file itself is drawn
-        options.image_href_resolver.resolve_string = Box::new(|_, _| None);
-        options.fontdb_mut().load_system_fonts();
-        options
-    });
-    let tree = usvg::Tree::from_data(file, &OPTIONS).map_err(wrong)?;
-    let scale = scale(tree.size().width(), tree.size().height());
-    let side = |length: f32| ((length * scale).round() as u32).max(1);
-    let mut drawn = tiny_skia::Pixmap::new(side(tree.size().width()), side(tree.size().height())).ok_or_else(|| wrong("it has no size"))?;
-    resvg::render(&tree, tiny_skia::Transform::from_scale(scale, scale), &mut drawn.as_mut());
-    let (width, height) = (drawn.width(), drawn.height());
-    let pixels = drawn.pixels().iter().map(|pixel| pixel.demultiply()).flat_map(|pixel| [pixel.red(), pixel.green(), pixel.blue(), pixel.alpha()]).collect();
-    RgbaImage::from_raw(width, height, pixels).map(DynamicImage::from).ok_or_else(|| wrong("it has no size"))
-}
-
 #[cfg(test)]
 mod tests {
-    use image::GenericImageView;
+    use pictures::image::{self, DynamicImage, GenericImageView};
 
     use super::*;
 
@@ -178,30 +145,13 @@ mod tests {
     fn pictures_are_small_and_show_what_the_file_does() {
         let home = tempfile::tempdir().unwrap();
         let read = |name: &str| image::load_from_memory(&picture(&home.path().join(name)).unwrap()).unwrap();
-        let red = image::Rgb([200_u8, 0, 0]);
-        DynamicImage::from(image::RgbImage::from_pixel(1000, 500, red)).save(home.path().join("wide.png")).unwrap();
+        DynamicImage::from(image::RgbImage::from_pixel(1000, 500, image::Rgb([200_u8, 0, 0]))).save(home.path().join("wide.png")).unwrap();
         let wide = read("wide.png");
         assert_eq!(wide.dimensions(), (256, 128));
         assert!(wide.get_pixel(100, 60).0[0] > 190);
-        fs::write(
-            home.path().join("a.svg"),
-            r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 20"><rect width="10" height="10" fill="#00f"/></svg>"##,
-        )
-        .unwrap();
+        let drawing = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 20"><rect width="10" height="10" fill="#00f"/></svg>"##;
+        fs::write(home.path().join("a.svg"), drawing).unwrap();
         let drawn = read("a.svg");
         assert_eq!((drawn.dimensions(), drawn.get_pixel(60, 60).0, drawn.get_pixel(60, 200).0[3]), ((128, 256), [0, 0, 255, 255], 0));
-        // A page with a green box in its lower half
-        let content = "0 1 0 rg 0 0 200 100 re f";
-        let objects = [
-            "<</Type/Catalog/Pages 2 0 R>>".to_string(),
-            "<</Type/Pages/Kids[3 0 R]/Count 1>>".into(),
-            "<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]/Contents 4 0 R>>".into(),
-            format!("<</Length {}>>stream\n{content}\nendstream", content.len()),
-        ];
-        let objects: String = objects.iter().enumerate().map(|(at, own)| format!("{} 0 obj{own}endobj\n", at + 1)).collect();
-        fs::write(home.path().join("b.pdf"), format!("%PDF-1.4\n{objects}trailer<</Root 1 0 R>>")).unwrap();
-        let page = read("b.pdf");
-        assert_eq!(page.dimensions(), (256, 256));
-        assert!(page.get_pixel(100, 50).0[0] > 240 && page.get_pixel(100, 200).0[0] < 20);
     }
 }

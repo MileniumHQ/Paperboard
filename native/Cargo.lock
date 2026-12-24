@@ -1618,12 +1618,10 @@ version = "0.6.0-exp"
 dependencies = [
  "fs4",
  "getrandom 0.4.4",
- "hayro",
- "image",
  "jiff",
  "notify",
  "paper",
- "resvg",
+ "pictures",
  "serde",
  "serde_json",
  "tempfile",
@@ -4823,10 +4821,12 @@ name = "paperui"
 version = "0.6.0-exp"
 dependencies = [
  "alacritty_terminal",
+ "futures-channel",
  "gpui",
- "image",
  "jiff",
  "paper",
+ "pictures",
+ "pulldown-cmark",
  "serde",
  "serde_json",
  "unicode-normalization",
@@ -5016,6 +5016,15 @@ name = "pico-args"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5be167a7af36ee22fe3115051bc51f6e6c7054c9348e28deb4f49bd6f705a315"
+
+[[package]]
+name = "pictures"
+version = "0.6.0-exp"
+dependencies = [
+ "hayro",
+ "image",
+ "resvg",
+]
 
 [[package]]
 name = "pin-project"
@@ -5252,6 +5261,17 @@ checksum = "4488a4a36b9a4ba6b9334a32a39971f77c1436ec82c38707bce707699cc3bbcb"
 dependencies = [
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "pulldown-cmark"
+version = "0.13.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3db2be46835f013dd3f4fa7f5f7402c537787b54ebb6fe2b94bbdd7e2669bb7b"
+dependencies = [
+ "bitflags 2.13.2",
+ "memchr",
+ "unicase",
 ]
 
 [[package]]
