@@ -15,6 +15,15 @@ pub fn load<T: DeserializeOwned>(path: &Path) -> io::Result<Option<T>> {
 /// Replaces a file whole: whatever happens meanwhile, it holds either the old or the new. Only this
 /// person can read it.
 pub fn save(path: &Path, value: &impl Serialize) -> io::Result<()> {
+    write(path, |file| serde_json::to_writer_pretty(file, value))
+}
+
+/// The same for one that's long, and that nobody reads.
+pub fn save_dense(path: &Path, value: &impl Serialize) -> io::Result<()> {
+    write(path, |file| serde_json::to_writer(file, value))
+}
+
+fn write(path: &Path, value: impl FnOnce(&mut io::BufWriter<&fs::File>) -> serde_json::Result<()>) -> io::Result<()> {
     let folder = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
     fs::create_dir_all(folder)?;
     let new = path.with_extension("new");
@@ -23,7 +32,11 @@ pub fn save(path: &Path, value: &impl Serialize) -> io::Result<()> {
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     let file = options.open(&new)?;
-    serde_json::to_writer_pretty(io::BufWriter::new(&file), value)?;
+    let mut writer = io::BufWriter::new(&file);
+    value(&mut writer)?;
+    // What's left in it would be written when it's dropped, and an error then lost
+    io::Write::flush(&mut writer)?;
+    drop(writer);
     file.sync_all()?;
     fs::rename(new, path)
 }

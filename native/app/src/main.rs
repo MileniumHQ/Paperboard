@@ -8,6 +8,7 @@ use gpui::*;
 use paper::place;
 
 fn main() {
+    paper::end_on_mistakes();
     let Some(home) = place::home() else {
         eprintln!("paperboard: neither PAPERBOARD_DIR nor a home folder is set");
         std::process::exit(1);

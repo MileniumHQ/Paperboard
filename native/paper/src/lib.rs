@@ -10,6 +10,7 @@ pub mod keep;
 pub mod lang;
 pub mod link;
 mod message;
+mod mistakes;
 mod names;
 pub mod panel;
 pub mod place;
@@ -19,6 +20,7 @@ pub mod store;
 pub use component::*;
 pub use frame::*;
 pub use message::*;
+pub use mistakes::*;
 pub use names::*;
 
 #[cfg(test)]

@@ -32,6 +32,7 @@ impl std::fmt::Display for OlderRuns {
 }
 
 fn main() -> ExitCode {
+    paper::end_on_mistakes();
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("an event loop");
     match LocalSet::new().block_on(&runtime, run()) {
         Ok(()) => ExitCode::SUCCESS,

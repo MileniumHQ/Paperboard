@@ -18,6 +18,7 @@ use tokio::sync::{mpsc, watch};
 use crate::{
     BackupPlace, ComputerInfo, Control, Frame, FrameKind, Loss, Node, PROTOCOL, PackageState, ViewMessage,
     backups::Backups,
+    end_on_mistakes,
     files::{Fetcher, Wanted},
     link::{self, Sender},
     place,
@@ -107,6 +108,7 @@ pub struct Panel {
 impl Panel {
     /// Connects to the daemon that started this program.
     pub async fn connect() -> io::Result<Self> {
+        end_on_mistakes();
         let var = |name| env::var(name).map_err(|_| io::Error::other(format!("{name} isn't set: Paperboard starts this program")));
         let (sender, mut reader) = link::connect(&PathBuf::from(var(place::SOCKET_VAR)?)).await?;
         sender.send(Frame::json(FrameKind::Control, 0, &Control::HelloPanel { protocol: PROTOCOL, token: var(place::TOKEN_VAR)? }));

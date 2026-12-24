@@ -1,11 +1,15 @@
 //! Photos, drawings and the pages of PDFs as pixels: for the app that shows them, and for panels that
 //! make small ones. All of it takes long enough to do away from whatever has to stay quick.
+mod about;
+
 use std::{
     io::Cursor,
+    panic::{AssertUnwindSafe, catch_unwind},
     sync::{Arc, LazyLock},
     time::Duration,
 };
 
+pub use about::{About, Kind as Special, Spot, about, in_utc};
 use hayro::{
     PixmapSettings, RenderCache, RenderSettings,
     hayro_interpret::InterpreterSettings,
@@ -39,14 +43,41 @@ impl Kind {
         match ending.as_str() {
             "svg" => Some(Self::Drawing),
             "pdf" => Some(Self::Pages),
-            "jfif" | "apng" => Some(Self::Photo),
+            "jfif" | "apng" | "heic" | "heif" => Some(Self::Photo),
             _ => ImageFormat::from_extension(ending).is_some_and(|format| format.reading_enabled()).then_some(Self::Photo),
         }
     }
 }
 
+/// Runs what reads a file that may be anything. When it stumbles over it, that's an error and not the end of
+/// the program: `paper::end_on_mistakes` makes an exception for these threads.
+fn careful<T: Send>(read: impl FnOnce() -> Result<T> + Send) -> Result<T> {
+    static THREADS: LazyLock<rayon::ThreadPool> =
+        LazyLock::new(|| rayon::ThreadPoolBuilder::new().thread_name(|_| paper::CAREFUL.into()).build().expect("threads for pictures"));
+    catch_unwind(AssertUnwindSafe(|| THREADS.install(read))).unwrap_or_else(|_| Err("it's damaged in a way that nobody thought of".into()))
+}
+
+fn is_heic(file: &[u8]) -> bool {
+    file.get(4..8) == Some(b"ftyp")
+}
+
 /// A photo the way up that the camera held it.
 pub fn photo(file: &[u8]) -> Result<DynamicImage> {
+    careful(|| if is_heic(file) { heic(file) } else { other(file) })
+}
+
+fn heic(file: &[u8]) -> Result<DynamicImage> {
+    let own = heic_decoder::decode(file)?;
+    let (width, height) = (own.width.try_into()?, own.height.try_into()?);
+    let made = if own.alpha.is_some() {
+        RgbaImage::from_raw(width, height, own.to_rgba8()?.data).map(DynamicImage::from)
+    } else {
+        image::RgbImage::from_raw(width, height, own.to_rgb8()?.data).map(DynamicImage::from)
+    };
+    Ok(made.ok_or("it has no size")?)
+}
+
+fn other(file: &[u8]) -> Result<DynamicImage> {
     let mut reader = ImageReader::new(Cursor::new(file)).with_guessed_format()?.into_decoder()?;
     let turned = reader.orientation()?;
     let mut own = DynamicImage::from_decoder(reader)?;
@@ -56,6 +87,10 @@ pub fn photo(file: &[u8]) -> Result<DynamicImage> {
 
 /// A photo, and when it moves, every picture of it with how long it's shown.
 pub fn moving(file: &[u8]) -> Result<Vec<(RgbaImage, Duration)>> {
+    if is_heic(file) { still(file) } else { careful(|| frames(file)) }
+}
+
+fn frames(file: &[u8]) -> Result<Vec<(RgbaImage, Duration)>> {
     let frames = match image::guess_format(file)? {
         ImageFormat::Gif => GifDecoder::new(Cursor::new(file))?.into_frames(),
         ImageFormat::WebP => {
@@ -98,7 +133,7 @@ impl Drawing {
             options.fontdb_mut().load_system_fonts();
             options
         });
-        Ok(Self(usvg::Tree::from_data(file, &OPTIONS)?))
+        careful(|| Ok(Self(usvg::Tree::from_data(file, &OPTIONS)?)))
     }
 
     pub fn size(&self) -> (f32, f32) {
@@ -106,6 +141,10 @@ impl Drawing {
     }
 
     pub fn draw(&self, scale: f32) -> Result<RgbaImage> {
+        careful(|| self.drawn(scale))
+    }
+
+    fn drawn(&self, scale: f32) -> Result<RgbaImage> {
         let side = |length: f32| ((length * scale).round() as u32).max(1);
         let (width, height) = self.size();
         let mut drawn = tiny_skia::Pixmap::new(side(width), side(height)).ok_or("it's too large")?;
@@ -122,11 +161,10 @@ pub struct Pages(Arc<Pdf>);
 
 impl Pages {
     pub fn read(file: Vec<u8>) -> Result<Self> {
-        let own = Pdf::new(file)?;
-        if own.pages().is_empty() {
-            return Err("it has no pages".into());
-        }
-        Ok(Self(Arc::new(own)))
+        careful(|| {
+            let own = Pdf::new(file)?;
+            if own.pages().is_empty() { Err("it has no pages".into()) } else { Ok(Self(Arc::new(own))) }
+        })
     }
 
     /// How large each page is, in points: 72 to an inch.
@@ -136,6 +174,10 @@ impl Pages {
 
     /// On white paper.
     pub fn draw(&self, page: usize, scale: f32) -> Result<RgbaImage> {
+        careful(|| self.drawn(page, scale))
+    }
+
+    fn drawn(&self, page: usize, scale: f32) -> Result<RgbaImage> {
         let page = self.0.pages().get(page).ok_or("there's no such page")?;
         let size = PixmapSettings { x_scale: scale, y_scale: scale, bg_color: WHITE };
         let drawn: Pixmap = hayro::render(page, &RenderCache::new(), &InterpreterSettings::default(), &RenderSettings::default(), &size);
