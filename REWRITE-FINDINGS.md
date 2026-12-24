@@ -36,7 +36,7 @@ If a supervisor dies outright, its workload keeps running and its `.json` and `.
 
 Listing backups fails as a whole when one record can't be read. Making a backup lists them first, twice, and removing one finds it through the same listing.
 
-- **Causes:** one bad file, from a disk fault, a cloud drive's conflict copy or a later Paperboard's format, and that server can't be backed up, restored or cleaned up from the app. The person has to find the file and delete it by hand.
+- **Causes:** one bad file, from a disk fault or a later Paperboard's format, and that server can't be backed up, restored or cleaned up from the app. The person has to find the file and delete it by hand.
 - **Rewrite:** list what can be read, and show the damaged one as a row that says so and can be removed. Making a new backup needs only the newest good record.
 - **Fix on `main`:** yes, and soon: it is also what lets a later version share a location with v0.5.
 
