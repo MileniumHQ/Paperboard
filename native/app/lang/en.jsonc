@@ -8,6 +8,11 @@
         "missing": "Its background service is missing. Install Paperboard again.",
         "different": "Paperboard's background service is from another version. Restart Paperboard to update it."
     },
+    "reconnecting": "Reconnecting…",
+    "expired": {
+        "title": "This page has expired",
+        "body": "Open it from Paperboard again."
+    },
     "lost": "{panel} stopped",
     "tryAgain": "Try again",
     "noPanels": "No panels"

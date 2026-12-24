@@ -7,7 +7,8 @@
     "apps/*",
     "packages/*",
     "panels/*",
-    "services/*"
+    "services/*",
+    "native/web"
   ],
   "scripts": {
     "gate": "bash scripts/gate/gate.sh",

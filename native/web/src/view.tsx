@@ -1,0 +1,499 @@
+// Draws what a panel sent with PaperUI.
+import {
+    PaperBadge,
+    PaperButton,
+    PaperCard,
+    PaperCode,
+    PaperContextMenu,
+    PaperContextMenuHeader,
+    PaperContextMenuItem,
+    PaperEmptyState,
+    PaperFlex,
+    PaperIcon,
+    PaperInput,
+    PaperList,
+    PaperListItem,
+    PaperListLabel,
+    PaperLoader,
+    PaperModal,
+    PaperSeparator,
+    PaperText,
+    PaperToggle,
+    pasteText,
+    showError,
+} from "@mileniumhq/paperui";
+import { createContext, createEffect, createSignal, createUniqueId, For, on, onCleanup, onMount, Show, useContext, type JSX } from "solid-js";
+import { Dynamic } from "solid-js/web";
+import { Screen, type Wire } from "./screen";
+import type { Node } from "./tree";
+import { say } from "./words";
+
+/** What the components of one view share. */
+export class View {
+    readonly screens = new Map<number, Screen>();
+    /** The terminal in use. */
+    front?: Screen;
+    /** Where a menu with no target opens. */
+    pointer = { x: 0, y: 0 };
+
+    constructor(readonly wire: Wire) {}
+
+    act(on: unknown, value: unknown = null) {
+        if (on !== null) this.wire.message({ is: "act", on, value });
+    }
+
+    screen(stream: number): Screen {
+        let screen = this.screens.get(stream);
+        if (!screen) this.screens.set(stream, (screen = new Screen(stream, this.wire)));
+        return screen;
+    }
+
+    stream(stream: number, bytes: Uint8Array) {
+        if (bytes.length) return this.screen(stream).print(bytes);
+        this.screens.get(stream)?.dispose();
+        this.screens.delete(stream);
+    }
+
+    /** On a new connection, the panel has to be told what's in view again. */
+    reconnected() {
+        for (const screen of this.screens.values()) screen.ask(true);
+    }
+
+    dispose() {
+        for (const screen of this.screens.values()) screen.dispose();
+    }
+}
+
+const Current = createContext<View>();
+const useView = () => useContext(Current)!;
+
+export function ViewRoot(props: { view: View; root: Node }) {
+    return (
+        <Current.Provider value={props.view}>
+            <div
+                class="view"
+                on:pointerdown={{ handleEvent: (event) => (props.view.pointer = { x: event.clientX, y: event.clientY }), capture: true }}
+            >
+                <Paint node={props.root} />
+            </div>
+        </Current.Provider>
+    );
+}
+
+type Part = (props: { node: Node }) => JSX.Element;
+
+function Paint(props: { node: Node }) {
+    return <Dynamic component={PARTS[props.node.is] ?? Unknown} node={props.node} />;
+}
+
+const Children = (props: { of?: Node[] }) => <For each={props.of}>{(child) => <Paint node={child} />}</For>;
+
+/** Sent by a newer panel. */
+function Unknown(props: { node: Node }) {
+    console.error(`this version can't draw ${props.node.is}`);
+    return null;
+}
+
+/** What a prop left empty is to PaperUI. */
+const some = <T,>(value: T | null | ""): T | undefined => value || undefined;
+
+/** Takes the keyboard from a shell, which keeps every key from a menu, until this is gone. */
+function lendKeyboard(view: View) {
+    const before = document.activeElement;
+    if (before instanceof HTMLElement) before.blur();
+    onCleanup(() =>
+        setTimeout(() => {
+            // Something else took it: a dialog the menu opened, or a field
+            if (document.activeElement && document.activeElement !== document.body) return;
+            if (before instanceof HTMLElement && before !== document.body && before.isConnected) before.focus();
+            else view.front?.term.focus();
+        }),
+    );
+}
+
+const PARTS: Record<string, Part> = {
+    Text: (props) => <>{props.node.text}</>,
+    PaperFlex: (props) => (
+        <PaperFlex
+            direction={props.node.direction}
+            align={props.node.align}
+            justify={props.node.justify}
+            background={some(props.node.background)}
+            gap={props.node.gap}
+            padding={props.node.padding}
+            paddingX={some(props.node.paddingX)}
+            paddingY={some(props.node.paddingY)}
+            width={some(props.node.width)}
+            flex={props.node.grow || undefined}
+            minWidth={0}
+            minHeight={0}
+            scrollable={props.node.scrollable}
+            data-key={some(props.node.key)}
+        >
+            <Children of={props.node.children} />
+        </PaperFlex>
+    ),
+    PaperCard: (props) => {
+        const view = useView();
+        return (
+            <PaperCard
+                surface={props.node.surface}
+                padding={some(props.node.padding)}
+                gap={props.node.gap}
+                accent={some(props.node.accent)}
+                onClick={props.node.onClick === null ? undefined : () => view.act(props.node.onClick)}
+                data-key={some(props.node.key)}
+            >
+                <Children of={props.node.children} />
+            </PaperCard>
+        );
+    },
+    PaperSeparator: (props) => <PaperSeparator direction={props.node.direction} flush />,
+    PaperText: (props) => (
+        <PaperText
+            preset={props.node.preset}
+            size={some(props.node.size)}
+            weight={some(props.node.weight)}
+            family={props.node.family}
+            color={some(props.node.color)}
+            truncate={props.node.truncate}
+            inset={props.node.inset}
+            align={props.node.align === "stretch" ? undefined : props.node.align}
+        >
+            {props.node.children}
+        </PaperText>
+    ),
+    PaperIcon: (props) => <PaperIcon symbol={props.node.symbol} tint={some(props.node.color)} label={some(props.node.label)} />,
+    PaperBadge: (props) => (
+        <PaperBadge variant={props.node.variant} icon={some(props.node.icon)}>
+            {props.node.children}
+        </PaperBadge>
+    ),
+    PaperLoader: (props) => (
+        <PaperLoader
+            loaderStatus={props.node.loaderStatus}
+            size={props.node.size}
+            percent={props.node.percent ?? undefined}
+            label={some(props.node.label)}
+            centered={props.node.centered}
+        />
+    ),
+    PaperEmptyState: (props) => (
+        <PaperEmptyState icon={props.node.icon} title={props.node.title} description={some(props.node.description)}>
+            <Children of={props.node.children} />
+        </PaperEmptyState>
+    ),
+    PaperButton: (props) => {
+        const view = useView();
+        return (
+            <PaperButton
+                size={props.node.size}
+                variant={props.node.variant}
+                icon={props.node.icon}
+                fullWidth={props.node.fullWidth}
+                disabled={props.node.disabled}
+                busy={props.node.busy}
+                done={props.node.done}
+                title={some(props.node.title)}
+                aria-label={some(props.node.title)}
+                data-key={some(props.node.key)}
+                // The keyboard stays with the shell or field that has it
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => view.act(props.node.onClick)}
+            >
+                <Children of={props.node.children} />
+            </PaperButton>
+        );
+    },
+    PaperToggle: (props) => {
+        const view = useView();
+        return (
+            <PaperToggle
+                checked={props.node.checked}
+                disabled={props.node.disabled}
+                title={some(props.node.title)}
+                aria-label={some(props.node.title)}
+                onChange={(on) => view.act(props.node.onChange, on)}
+            />
+        );
+    },
+    PaperInput: (props) => {
+        const view = useView();
+        // What's typed is the window's: the panel's value counts when it changes
+        const [text, setText] = createSignal(props.node.value);
+        createEffect(on(() => props.node.value, setText, { defer: true }));
+        let field: HTMLInputElement | undefined;
+        onMount(() => {
+            if (!props.node.autoFocus) return;
+            field?.focus();
+            field?.select();
+        });
+        return (
+            <PaperInput
+                ref={(element: HTMLInputElement) => (field = element)}
+                value={text()}
+                label={some(props.node.label)}
+                placeholder={some(props.node.placeholder)}
+                icon={some(props.node.icon)}
+                size={props.node.size === "tiny" ? "small" : props.node.size}
+                type={props.node.type}
+                fullWidth={props.node.fullWidth}
+                disabled={props.node.disabled}
+                error={some(props.node.error)}
+                onInput={(event) => {
+                    setText(event.currentTarget.value);
+                    view.act(props.node.onInput, event.currentTarget.value);
+                }}
+                onKeyDown={(event) => {
+                    if (event.key === "Enter" && !event.isComposing) view.act(props.node.onSubmit, text());
+                }}
+            />
+        );
+    },
+    PaperList: (props) => {
+        const view = useView();
+        const chooses = () => props.node.onValueChange !== null || props.node.children.some((item: Node) => item.onClick != null);
+        return (
+            <PaperList
+                name={createUniqueId()}
+                value={props.node.value}
+                onValueChange={(value) => view.act(props.node.onValueChange, value)}
+                selectable={chooses() as true}
+                direction={props.node.direction}
+                variant={props.node.variant}
+                compact={props.node.compact}
+                borderless={props.node.borderless}
+                standalone={props.node.standalone}
+                fullWidth={props.node.fullWidth}
+                scrollable={props.node.scrollable}
+                flex={props.node.flex || undefined}
+                reorderable={props.node.onReorder !== null}
+                onReorder={(order) => view.act(props.node.onReorder, order)}
+                onItemClosed={(value) => view.act(props.node.children.find((item: Node) => item.value === value)?.onClosed ?? null)}
+                data-key={some(props.node.key)}
+            >
+                <Children of={props.node.children} />
+            </PaperList>
+        );
+    },
+    PaperListItem: (props) => {
+        const view = useView();
+        return (
+            <PaperListItem
+                value={props.node.value}
+                icon={some(props.node.icon)}
+                loaderStatus={some(props.node.loaderStatus)}
+                title={some(props.node.title)}
+                description={some(props.node.description)}
+                disabled={props.node.disabled}
+                closeable={props.node.onClosed !== null}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => view.act(props.node.onClick)}
+                onContextMenu={(event) => {
+                    if (props.node.onContextMenu === null) return;
+                    event.preventDefault();
+                    view.pointer = { x: event.clientX, y: event.clientY };
+                    view.act(props.node.onContextMenu);
+                }}
+                actions={props.node.actions.length ? <Children of={props.node.actions} /> : undefined}
+            >
+                {props.node.children}
+            </PaperListItem>
+        );
+    },
+    PaperListLabel: (props) => <PaperListLabel>{props.node.children}</PaperListLabel>,
+    PaperModal: (props) => {
+        const view = useView();
+        lendKeyboard(view);
+        return (
+            <PaperModal
+                open
+                title={props.node.title}
+                icon={props.node.icon ? <PaperIcon symbol={props.node.icon} /> : undefined}
+                size={props.node.size}
+                onClose={() => view.act(props.node.onClose)}
+                footer={props.node.footer.length ? <Children of={props.node.footer} /> : undefined}
+            >
+                <Children of={props.node.children} />
+            </PaperModal>
+        );
+    },
+    PaperContextMenu: (props) => {
+        const view = useView();
+        lendKeyboard(view);
+        const target = () => (props.node.target ? document.querySelector<HTMLElement>(`[data-key="${CSS.escape(props.node.target)}"]`) : view.pointer);
+        return (
+            <PaperContextMenu
+                open
+                target={target()}
+                placement={props.node.target ? "below" : "mouse"}
+                onClose={() => view.act(props.node.onClose)}
+            >
+                <Children of={props.node.children} />
+            </PaperContextMenu>
+        );
+    },
+    PaperContextMenuItem: (props) => {
+        const view = useView();
+        return (
+            <PaperContextMenuItem
+                icon={some(props.node.icon)}
+                description={some(props.node.description)}
+                keybind={some(props.node.keybind)}
+                danger={props.node.danger}
+                disabled={props.node.disabled}
+                checked={props.node.checked || undefined}
+                onClick={() => view.act(props.node.onClick)}
+            >
+                {props.node.children}
+            </PaperContextMenuItem>
+        );
+    },
+    PaperContextMenuHeader: (props) => <PaperContextMenuHeader>{props.node.children}</PaperContextMenuHeader>,
+    PaperTerminal: Terminal,
+};
+
+function Terminal(props: { node: Node }) {
+    const view = useView();
+    let place!: HTMLDivElement;
+    const [menu, setMenu] = createSignal<{ x: number; y: number }>();
+    const [asked, setAsked] = createSignal("");
+    const [finding, setFinding] = createSignal(false);
+    const [words, setWords] = createSignal("");
+    const [missed, setMissed] = createSignal(false);
+    const screen = () => view.screen(props.node.stream);
+    const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+    const shortcut = (key: string) => (mac ? `⌘${key}` : say("paperui", "shortcut", { key }));
+
+    // The emulator moves in and out of the page with its tab
+    createEffect(
+        on(
+            () => props.node.stream,
+            () => {
+                const own = screen();
+                place.append(own.host);
+                own.onFind = () => setFinding(true);
+                own.onAsk = setAsked;
+                own.shown();
+                onCleanup(() => {
+                    if (view.front === own) view.front = undefined;
+                    own.onFind = own.onAsk = undefined;
+                    if (own.host.parentElement === place) own.host.remove();
+                });
+            },
+        ),
+    );
+    createEffect(() => {
+        if (!props.node.focused) return;
+        view.front = screen();
+        // Not from under a dialog
+        if (!document.querySelector("[role=dialog]")) view.front.term.focus();
+    });
+    createEffect(() => (screen().asks = props.node.confirmPaste));
+
+    createEffect(on(menu, (now) => now && lendKeyboard(view)));
+
+    const use = () => props.node.focused || view.act(props.node.onFocus);
+    const find = (back = false) => setMissed(!!words() && !screen().find(words(), back));
+    const endFind = () => {
+        setFinding(false);
+        setMissed(false);
+        screen().endFind();
+    };
+    const paste = async () => {
+        screen().term.focus();
+        const text = await pasteText();
+        if (text === null) showError(say("paperui", "terminal.paste"), shortcut("V"));
+        else screen().paste(text);
+    };
+    const lines = () => asked().replace(/(\r\n|\r|\n)$/, "").split(/\r\n|\r|\n/);
+    const tool = (symbol: string, key: string, onClick: () => void) => (
+        <PaperButton size="tiny" icon title={say("paperui", key)} aria-label={say("paperui", key)} onClick={onClick}>
+            <PaperIcon symbol={symbol} />
+        </PaperButton>
+    );
+    return (
+        <PaperFlex flex minWidth={0} minHeight={0} padding="full" background="surface-raised" class="screen" onClick={() => screen().term.focus()}>
+            <div
+                ref={place}
+                class="cells"
+                on:pointerdown={{ handleEvent: use, capture: true }}
+                onKeyDown={use}
+                onContextMenu={(event) => {
+                    event.preventDefault();
+                    setMenu({ x: event.clientX, y: event.clientY });
+                }}
+            />
+            <Show when={finding()}>
+                <div class="find">
+                    <PaperInput
+                        ref={(element: HTMLInputElement) => queueMicrotask(() => element.select())}
+                        size="small"
+                        icon="search"
+                        placeholder={say("paperui", "find.placeholder")}
+                        aria-label={say("paperui", "find.placeholder")}
+                        invalid={missed()}
+                        value={words()}
+                        onInput={(event) => {
+                            setWords(event.currentTarget.value);
+                            find();
+                        }}
+                        onKeyDown={(event) => {
+                            if (event.key === "Enter") find(event.shiftKey);
+                            else if (event.key === "Escape") endFind();
+                        }}
+                    />
+                    <Show when={missed()}>
+                        <PaperText size={1} color="text-subtle">
+                            {say("paperui", "find.noMatches")}
+                        </PaperText>
+                    </Show>
+                    {tool("keyboard_arrow_up", "find.previous", () => find(true))}
+                    {tool("keyboard_arrow_down", "find.next", () => find())}
+                    {tool("close", "find.close", endFind)}
+                </div>
+            </Show>
+            <PaperContextMenu open={!!menu()} target={menu() ?? null} onClose={() => setMenu()}>
+                <PaperContextMenuItem icon="content_copy" keybind={shortcut("C")} disabled={!screen().term.hasSelection()} onClick={() => screen().copy()}>
+                    {say("paperui", "terminal.copy")}
+                </PaperContextMenuItem>
+                <PaperContextMenuItem icon="content_paste" keybind={shortcut("V")} onClick={paste}>
+                    {say("paperui", "terminal.paste")}
+                </PaperContextMenuItem>
+                <PaperContextMenuItem icon="search" keybind={shortcut("F")} onClick={() => setFinding(true)}>
+                    {say("paperui", "terminal.find")}
+                </PaperContextMenuItem>
+                <Children of={props.node.menu} />
+            </PaperContextMenu>
+            <PaperModal
+                open={!!asked()}
+                size="small"
+                title={say("paperui", "paste.title", { count: lines().length })}
+                onClose={() => setAsked("")}
+                footer={
+                    <>
+                        <PaperButton variant="text" onClick={() => setAsked("")}>
+                            {say("paperui", "terminal.cancel")}
+                        </PaperButton>
+                        <PaperButton
+                            variant="primary"
+                            autofocus
+                            onClick={() => {
+                                screen().term.paste(asked());
+                                setAsked("");
+                                screen().term.focus();
+                            }}
+                        >
+                            {say("paperui", "terminal.paste")}
+                        </PaperButton>
+                    </>
+                }
+            >
+                <PaperFlex gap="half">
+                    <PaperText preset="body">{say("paperui", "paste.body", { count: lines().length })}</PaperText>
+                    <PaperCode block>{lines().slice(0, 12).join("\n") + (lines().length > 12 ? "\n…" : "")}</PaperCode>
+                </PaperFlex>
+            </PaperModal>
+        </PaperFlex>
+    );
+}

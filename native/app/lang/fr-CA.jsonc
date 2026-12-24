@@ -8,6 +8,11 @@
         "missing": "Son service en arrière-plan est introuvable. Réinstallez Paperboard.",
         "different": "Le service en arrière-plan de Paperboard est d’une autre version. Redémarrez Paperboard pour le mettre à jour."
     },
+    "reconnecting": "Reconnexion…",
+    "expired": {
+        "title": "Cette page a expiré",
+        "body": "Ouvrez-la de nouveau à partir de Paperboard."
+    },
     "lost": "{panel} s’est arrêté",
     "tryAgain": "Réessayer",
     "noPanels": "Aucun panneau"

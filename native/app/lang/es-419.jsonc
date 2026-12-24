@@ -8,6 +8,11 @@
         "missing": "Falta su servicio en segundo plano. Instala Paperboard de nuevo.",
         "different": "El servicio en segundo plano de Paperboard es de otra versión. Reinicia Paperboard para actualizarlo."
     },
+    "reconnecting": "Reconectando…",
+    "expired": {
+        "title": "Esta página venció",
+        "body": "Ábrela otra vez desde Paperboard."
+    },
     "lost": "{panel} se detuvo",
     "tryAgain": "Intentar de nuevo",
     "noPanels": "No hay paneles"
