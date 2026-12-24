@@ -26,7 +26,9 @@ while read -r line; do
     case "$line" in
         list) say "There are 0 of a max of 20 players online:" ;;
         stop) say "Stopping server"; echo saved > world.dat; exit 0 ;;
-        "save-all flush") say "Saved the game" ;;
+        save-off) say "Automatic saving is now disabled" ;;
+        "save-all flush") echo flushed >> world.dat; say "Saved the game" ;;
+        save-on) echo later >> world.dat; say "Automatic saving is now enabled" ;;
         crash) exit 3 ;;
         *" joined the game") listed "${line%% *}" > usercache.json; say "$line" ;;
         # It writes all of the file, as it read it when it started
@@ -518,4 +520,86 @@ async fn options_are_set_from_another_computer_and_kept_from_a_server_that_runs(
     press_soon(&mut at_a, "Start").await;
     soon(|| fs::read_to_string(b.server.join("args")).unwrap().contains("-Xmx1536M")).await;
     assert!(at_a.toasts.is_empty(), "{:?}", at_a.toasts);
+}
+
+/// The backups that are listed.
+fn saved(window: &Window) -> Vec<Value> {
+    let list = window.all("PaperList").into_iter().find(|list| list["key"] == "saved").unwrap_or_default();
+    list["children"].as_array().into_iter().flatten().map(|item| item["PaperListItem"].clone()).collect()
+}
+
+#[tokio::test]
+async fn a_server_is_backed_up_while_it_runs_and_comes_back_here_or_elsewhere() {
+    let (a, mut b) = (Computer::start("a", PROGRAM), host("b"));
+    let (mut at_a, mut at_b) = (a.window().await, b.computer.window().await);
+    pair(&mut at_a, &mut at_b, &b.computer).await;
+    let world = b.server.join("world.dat");
+    let content = || fs::read_to_string(&world).unwrap_or_default();
+    fs::write(&world, "first\n").unwrap();
+    at_a.open();
+    at_a.until(|own| has(own, "Server b")).await;
+    show(&at_a, "Server b");
+    press_soon(&mut at_a, "Start").await;
+    press_soon(&mut at_a, "Accept & Start").await;
+    at_a.until(|own| has(own, "0 / 20")).await;
+
+    // What it writes after it was copied isn't in it
+    choose(&at_a, "pages", "backups");
+    at_a.until(|own| has(own, "No backups yet")).await;
+    press(&at_a, "Back Up Now");
+    at_a.until(|own| saved(own).len() == 1).await;
+    assert!(saved(&at_a)[0]["description"].as_str().unwrap().ends_with("Made by hand"));
+    soon(|| content() == "first\nflushed\nlater\n").await;
+    assert!(!has(&at_a, "\"backing\""));
+    press(&at_a, "Restore");
+    at_a.until(|own| has(own, "The server's whole folder is replaced")).await;
+    at_a.act("PaperButton", |button| button["key"] == "sure", "onClick", Value::Null);
+    at_a.until(|own| own.toasts.iter().any(|toast| format!("{toast:?}").contains("Backup restored"))).await;
+    assert_eq!(content(), "first\nflushed\n");
+    // It started again. The file with that is as it was, too
+    soon(|| fs::read_to_string(b.server.join("args")).unwrap_or_default().lines().count() == 2).await;
+
+    // One that's due is made without anyone looking
+    at_a.act("PaperToggle", |own| own["key"] == "routine", "onChange", true.into());
+    at_a.until(|own| saved(own).len() == 2 && has(own, "Next one")).await;
+    assert!(!saved(&at_a)[0]["description"].as_str().unwrap().contains("Made by hand"));
+    at_a.act("PaperSelectMenu", |own| own["key"] == "backups.keep", "onValueChange", "1".into());
+    let settings = b.computer.dir.path().join("configs").join(format!("{ID}.json"));
+    let schedule = || store::load::<Value>(&settings).unwrap().unwrap()["servers"][0]["backupSchedule"].clone();
+    soon(|| schedule()["keep"] == 1).await;
+    choose(&at_a, "pages", "overview");
+    press_soon(&mut at_a, "Stop").await;
+    at_a.until(|own| has(own, "\"offline\"")).await;
+    drop(at_b);
+    b.computer.stop();
+    let mut all = store::load::<Value>(&settings).unwrap().unwrap();
+    let before = schedule()["last"]["at"].clone();
+    all["servers"][0]["backupSchedule"]["nextRunAt"] = json!("2026-01-01T00:00:00Z");
+    store::save(&settings, &all).unwrap();
+    b.computer.again();
+    soon(|| schedule()["last"]["at"] != before).await;
+    assert_eq!(schedule()["last"]["ok"], true, "{}", schedule());
+    choose(&at_a, "pages", "backups");
+    at_a.until(|own| saved(own).len() == 2 && !own.shown.to_string().contains("\"disabled\":true")).await;
+    assert!(saved(&at_a)[1]["description"].as_str().unwrap().contains("Made by hand"), "the routine one before is gone");
+
+    // Another computer makes a server of it
+    choose(&at_a, "pages", "back");
+    press_soon(&mut at_a, "New server").await;
+    press_soon(&mut at_a, "From a Backup").await;
+    at_a.until(|own| own.all("PaperSelector").iter().any(|own| own["key"] == "server")).await;
+    let of = |own: &Value| own["key"] == "server";
+    at_a.act("PaperSelector", of, "onValueChange", "one".into());
+    at_a.until(|own| own.all("PaperInput").iter().any(|own| own["value"] == "Server b")).await;
+    let first = at_a.all("PaperSelectMenu").into_iter().find(|own| own["key"] == "backup").unwrap()["children"][1]["PaperSelectMenuItem"]["value"].clone();
+    at_a.act("PaperSelectMenu", |own| own["key"] == "backup", "onValueChange", first);
+    at_a.act("PaperInput", |own| own["value"] == "Server b", "onInput", "Copy".into());
+    press_soon(&mut at_a, "Restore").await;
+    at_a.until(|own| has(own, "Start") && has(own, "\"Copy\"")).await;
+    let list = store::load::<Value>(&a.dir.path().join("configs").join(format!("{ID}.json"))).unwrap().unwrap();
+    let own = &list["servers"][0];
+    assert_eq!((&own["name"], &own["game"], &own["settings"]["version"]), (&json!("Copy"), &json!("minecraft"), &json!("1.21.4")));
+    let folder = a.dir.path().join("files").join(ID).join(own["directory"].as_str().unwrap());
+    assert_eq!(fs::read_to_string(folder.join("world.dat")).unwrap(), "first\nflushed\n");
+    assert!(!a.dir.path().join("files").join(ID).join(".restoring/one").exists());
 }

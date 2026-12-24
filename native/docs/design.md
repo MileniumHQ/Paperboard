@@ -304,6 +304,13 @@ The daemon makes them for every panel, so a panel only says which folder, and la
 - **When** is up to the panel. Drive has a list of folders (`protected.json`, v0.5's own) and makes one backup at a time. One whose
   disk isn't here waits, and goes on when it's back. An empty folder isn't backed up: it can be a disk that isn't
   there, and backups of nothing would push out the good ones.
+- **A game server is copied while it runs.** It's told to stop saving by itself (`save-off`) and to write everything
+  (`save-all flush`), is copied once it says it has, and goes on saving. Only the copy needs that, not the upload. When it stops or crashes
+  in the middle, the copy begins again (`panels/gameserver/src/server/backups.rs`).
+- **A server is put back whole or not at all.** The backup is brought first, so a place that's away changes nothing. Then a journal
+  says what's about to move, and every step is a rename (`src/restore.rs`). One that ended in the middle goes on at
+  the panel's next start. v0.5 had the daemon do this for every panel, and went back instead: what it left is undone
+  before the panel starts (`daemon/src/older/restores.rs`).
 - **Looking back** is Drive as it was: the same view of files, whose list and files come from a backup. What's put
   back goes the same way as what's copied, with the same questions and the same undo.
 

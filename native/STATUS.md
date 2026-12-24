@@ -50,6 +50,10 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - **Its options**: the Options and Advanced pages, with what the server's version has. Difficulty, game mode
   and the whitelist reach a running server at once. The rest is kept until it has stopped, because a
   running server writes over its own file. Tried with real Vanilla, Fabric and Paper servers.
+- **Its backups**: made by hand or by themselves, every hour to every week, on any computer. A running server goes
+  on; it only stops writing its world while its files are copied. One is put back whole, or made into a new server on any
+  computer. A restore that's interrupted is finished at the next start, and one that v0.5 left halfway is undone. Tried
+  with a real Paper 1.21.10 server that ran, slept and was restored; v0.5's backups of servers only in tests of the format.
 - **Its software and version**: the Versions page. The new software is made beside the server's files and
   swapped in at once, so a failed or interrupted change leaves the server as it was. Tried for real: one
   world went from Fabric to NeoForge to Paper 1.21.10, and the panel was killed in the middle of an install.
@@ -88,7 +92,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   the widget, jumping between prompts and Copy Last Output. Box-drawing lines come from the font, so they can have gaps.
 - **Game Server**: missing are every game but Minecraft (they're listed, and say so), all
   pages but the overview, the players, the versions and the options, colors in the
-  message and the console, editing the icon and message, daily restarts, and backups. A change of software
+  message and the console, editing the icon and message, and daily restarts. A change of software
   warns that plugins and mods may not survive, but doesn't say which. After a restart
   of the panel, the console has what the server printed, but not the panel's own lines. Players from
   Bedrock Edition (Floodgate) can't be added, and players of a world from before 1.13 have no stats.
@@ -115,7 +119,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - Going on with shells that v0.5 left running. Without it, they'd end up without a window
 - Settings' other pages, themes, the library, installing and updating panels, widgets on Home
 - A page to choose other addresses for online services. The ones chosen in v0.5 are used
-- Backups of other panels, and rolling back a restore that v0.5 left halfway
+- Backups of Blocks and Bot Creator
 - Secrets for panels, the CLI's other commands, running as a service
 - Windows: the daemon only has Unix sockets
 - Packages, updates and CI

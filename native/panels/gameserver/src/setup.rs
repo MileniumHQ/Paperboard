@@ -32,6 +32,9 @@ pub struct Draft {
     pub choice: Choice,
     /// Those that aren't quite ready are offered too.
     pub early: bool,
+    /// The server whose backup it's made from, and which of them. The last one until someone picks one.
+    pub of: String,
+    pub backup: String,
 }
 
 impl Draft {
@@ -146,19 +149,38 @@ impl Window {
     /// The page of a server that isn't there yet.
     pub fn new_server(&self, computers: &[Computer], art: &Art, catalog: &Catalog) -> Node {
         let title = PaperText { preset: PaperTextPreset::Title, children: self.say("setup.title"), ..Default::default() };
-        let mut children = nodes![row(PaperSpacing::Half, nodes![self.back(), title])];
-        let name = PaperInput {
+        let from_backup = PaperButton {
+            key: "from backup".into(),
+            size: ControlSize::Small,
+            variant: PaperButtonVariant::Outline,
+            on_click: Action::new(Act::FromBackup),
+            children: nodes![icon("settings_backup_restore"), self.say("fromBackup.button")],
+            ..Default::default()
+        };
+        let title = row(PaperSpacing::Half, nodes![self.back(), title]);
+        let mut children = nodes![PaperFlex { justify: Justify::SpaceBetween, wrap: true, ..row(PaperSpacing::Half, nodes![title, from_backup]) }];
+        children.extend(nodes![self.name_input()]);
+        let away = computers.iter().any(|own| own.info.id == self.draft.computer && own.away.is_some());
+        children.extend(self.computers(computers));
+        children.extend(self.form(art, catalog));
+        children.extend(nodes![self.create("setup.create", catalog, away)]);
+        PaperPage { key: "new".into(), children, ..Default::default() }.into()
+    }
+
+    pub fn name_input(&self) -> PaperInput {
+        PaperInput {
             key: "name".into(),
             label: self.say("dialogs.name"),
             value: self.draft.name.clone(),
             full_width: true,
             on_input: Action::new(Act::Name),
             ..Default::default()
-        };
-        children.extend(nodes![name]);
-        let away = computers.iter().any(|own| own.info.id == self.draft.computer && own.away.is_some());
-        // With one computer, there's nothing to choose
-        if computers.len() > 1 {
+        }
+    }
+
+    /// Which computer it's to run on. With one, there's nothing to choose.
+    pub fn computers(&self, computers: &[Computer]) -> Option<Node> {
+        (computers.len() > 1).then(|| {
             let items = computers.iter().map(|own| {
                 PaperSelectorItem {
                     value: own.info.id.clone(),
@@ -176,15 +198,12 @@ impl Window {
                 children: items.collect(),
                 ..Default::default()
             };
-            children.extend(nodes![self.field("setup.runsOn", computer)]);
-        }
-        children.extend(self.form(art, catalog));
-        children.extend(nodes![self.create("setup.create", catalog, away)]);
-        PaperPage { key: "new".into(), children, ..Default::default() }.into()
+            self.field("setup.runsOn", computer).into()
+        })
     }
 
     /// A selector with its name above, as inputs have it.
-    fn field(&self, words: &str, selector: PaperSelector) -> PaperFlex {
+    pub fn field(&self, words: &str, selector: PaperSelector) -> PaperFlex {
         let name = PaperText { size: Some(2), weight: Some(600), children: self.say(words), ..Default::default() };
         PaperFlex { gap: PaperSpacing::Onefourth, children: nodes![name, selector], ..Default::default() }
     }
@@ -283,6 +302,7 @@ impl Window {
             Step::Software => "setup.going.software",
             Step::Java { version } => return WORDS.get(&self.lang, "setup.going.java", &[("version", &version)]),
             Step::Installing => "setup.going.installing",
+            Step::BackedUp => "setup.going.backedUp",
         };
         WORDS.get(&self.lang, words, &[("software", &software), ("version", &choice.version)])
     }

@@ -1,9 +1,11 @@
 //! The servers of this computer.
-use std::{collections::HashSet, path::PathBuf, time::Duration};
+use std::{collections::HashSet, time::Duration};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
+use jiff::{SignedDuration, Timestamp};
 use paper::{
-    ViewMessage,
+    BackupAt, BackupPlace, ViewMessage,
+    backups::{Backups, HOURS, Looked, MOST, NoBackup, Versions},
     everywhere::Watcher,
     keep::{Ask, Kept},
     panel::Panel,
@@ -15,13 +17,20 @@ use crate::{
     WORDS,
     faces::{self, Faces},
     games,
-    list::{List, NAME_MAX},
-    server::{News, Next, Server},
+    list::{Last, List, NAME_MAX, Saved, Schedule},
+    restore::{self, Journal, Restoring},
+    server::{Ended, News, Next, Routine, Server},
     words::{Change, Choice, Look, Seen, State, To},
 };
 
 /// How many players' faces are looked up for a server.
 const FACES: usize = 100;
+/// A backup that failed is made again this soon.
+const AGAIN: SignedDuration = SignedDuration::from_mins(15);
+/// How long to wait at most, as the clock can be set or the computer sleep meanwhile.
+const LONGEST: Duration = Duration::from_secs(3600);
+/// The server that all backups are looked up for, whichever they're of.
+const ALL: &str = "";
 
 pub struct Own {
     list: List,
@@ -30,12 +39,36 @@ pub struct Own {
     servers: Vec<Server>,
     faces: Faces,
     news: mpsc::Sender<News>,
+    backups: Backups,
+    looked: Looked<(String, String)>,
+    heard: mpsc::UnboundedSender<OfBackups>,
+    /// How what was done with backups went, by the ticket.
+    done: Vec<(u64, Result<(), String>)>,
+    places: Vec<BackupPlace>,
     pub lang: String,
 }
 
+pub enum OfBackups {
+    /// Those that someone looks at: whose and in which language, the number of the look, and what there is.
+    Found((String, String), u64, Versions),
+    Done(u64, Result<(), String>),
+}
+
 impl Own {
-    pub async fn load(panel: &mut Panel, news: mpsc::Sender<News>, faces: Faces) -> Result<Self> {
-        let mut own = Self { list: List::default(), unreadable: None, servers: Vec::new(), faces, news, lang: "en".into() };
+    pub async fn load(panel: &mut Panel, news: mpsc::Sender<News>, faces: Faces, heard: mpsc::UnboundedSender<OfBackups>) -> Result<Self> {
+        let mut own = Self {
+            list: List::default(),
+            unreadable: None,
+            servers: Vec::new(),
+            faces,
+            news,
+            backups: panel.backups(),
+            looked: Looked::default(),
+            heard,
+            done: Vec::new(),
+            places: Vec::new(),
+            lang: "en".into(),
+        };
         own.read(panel).await;
         // Whatever runs of one that's gone would otherwise run forever
         for name in Kept::names()?.iter().filter(|name| own.unreadable.is_none() && own.servers.iter().all(|server| server.saved.id != **name)) {
@@ -56,8 +89,11 @@ impl Own {
             Ok(list) => (self.list, self.unreadable) = (list, None),
             Err(error) => return self.unreadable = Some(format!("{error:#}")),
         }
+        if let Err(error) = self.finish_restoring() {
+            return self.unreadable = Some(WORDS.get(&self.lang, "backups.unfinished", &[("error", &format!("{error:#}"))]));
+        }
         for saved in &self.list.servers {
-            let mut server = Server::new(saved.clone(), folder(&saved.directory), self.news.clone(), &self.lang);
+            let mut server = Server::new(saved.clone(), &self.list.servers_directory, self.news.clone(), self.backups.clone(), &self.lang);
             if let Err(error) = server.go_on().await {
                 eprintln!("{} can't go on: {error:#}", saved.id);
             } else if server.runs().is_some()
@@ -101,7 +137,173 @@ impl Own {
 
     pub fn state(&mut self, panel: &Panel) -> State {
         self.servers.iter_mut().for_each(Server::note);
-        State { servers: self.servers.iter().map(Server::state).collect(), unreadable: self.unreadable.clone(), address: panel.own().address.clone() }
+        State {
+            servers: self.servers.iter().map(Server::state).collect(),
+            unreadable: self.unreadable.clone(),
+            address: panel.own().address.clone(),
+            keeps: panel.backup_places().into(),
+            kept_at: panel.backups_at().clone(),
+        }
+    }
+
+    /// Whether there's anything to do without a window: a server that crashes is started again, too.
+    pub fn has_work(&self) -> bool {
+        self.unreadable.is_some() || self.servers.iter().any(|own| !own.is_offline() || own.backing().is_some() || own.saved.backup_schedule.is_some())
+    }
+
+    // Backups
+
+    fn finish_restoring(&mut self) -> Result<()> {
+        for (own, Journal { saved, .. }) in restore::unfinished()? {
+            // Its name and what's backed up can have changed meanwhile
+            let was = self.list.servers.iter().find(|own| own.id == saved.id).cloned().unwrap_or_else(|| saved.clone());
+            self.list.put(&Panel::settings(), &Saved { game: saved.game, settings: saved.settings, ..was })?;
+            own.end()?;
+        }
+        Ok(())
+    }
+
+    /// Goes on with backups, and begins the next that's due. Returns when to do so again.
+    pub fn go_on(&mut self, panel: &mut Panel) -> Option<Duration> {
+        if self.places != panel.backup_places() {
+            self.places = panel.backup_places().into();
+            self.look_again();
+        }
+        let now = Timestamp::now();
+        let mut next: Option<Duration> = None;
+        let is_free = self.servers.iter().all(|own| own.backing().is_none());
+        let mut due = Vec::new();
+        for (index, server) in self.servers.iter().enumerate() {
+            let Some(own) = server.saved.backup_schedule.as_ref().filter(|_| server.saved.is_set_up() && !server.arriving) else { continue };
+            let Some(place) = kept_at(panel, &server.saved.id) else { continue };
+            // One whose place isn't here waits for that
+            if own.waiting.is_some() && !self.places.iter().any(|own| own.id == *place && own.here) {
+                continue;
+            }
+            let left = own.next.duration_since(now);
+            // One further off than its schedule was set by a clock that was wrong
+            if own.waiting.is_some() || left <= SignedDuration::ZERO || left > SignedDuration::from_hours(own.every_hours.into()) {
+                due.push((own.next, index, Routine { keep: own.keep, at: place.clone(), lang: own.lang.clone() }));
+            } else {
+                next = next.into_iter().chain([left.unsigned_abs().min(LONGEST)]).min();
+            }
+        }
+        if let Some((_, index, own)) = due.into_iter().min_by_key(|own| own.0).filter(|_| is_free)
+            && let Err(error) = self.servers[index].back_up(Some(own), None, None)
+        {
+            eprintln!("{} isn't backed up: {error:#}", self.servers[index].saved.id);
+        }
+        let mut starts = Vec::new();
+        for server in &mut self.servers {
+            server.advance(panel);
+            if !server.is_held() {
+                starts.extend(server.starts.take().map(|agree| (server.saved.id.clone(), agree)));
+            }
+        }
+        for (id, agree) in starts {
+            self.start_after(panel, &id, agree);
+        }
+        next
+    }
+
+    /// Why that didn't work is in its console.
+    fn start_after(&mut self, panel: &mut Panel, id: &str, agree: bool) {
+        if let Some(server) = self.find(id) {
+            server.setup = None;
+        }
+        if let Err(error) = self.start(panel, id, agree) {
+            eprintln!("{id} didn't start: {error:#}");
+        }
+    }
+
+    fn look_again(&mut self) {
+        let find = Finds { servers: &self.servers, backups: &self.backups, heard: &self.heard };
+        self.looked.again(|look, number| find.versions(look, number));
+    }
+
+    pub fn hear_backups(&mut self, heard: OfBackups) {
+        match heard {
+            OfBackups::Found(look, number, versions) => _ = self.looked.heard(&look, number, versions),
+            OfBackups::Done(ticket, went) => {
+                self.done.push((ticket, went));
+                self.look_again();
+            }
+        }
+    }
+
+    /// Writes down what's different about when it's backed up.
+    fn schedule(&mut self, id: &str, how: impl Fn(&mut Saved)) -> Result<()> {
+        self.list.edit(&Panel::settings(), id, &how)?;
+        how(&mut self.find(id).context("no such server")?.saved);
+        Ok(())
+    }
+
+    fn backed_up(&mut self, panel: &Panel, id: &str, Ended { routine, went }: Ended) {
+        let (now, at) = (Timestamp::now(), kept_at(panel, id).cloned());
+        let saved = self.schedule(id, |own| {
+            // Also one that failed, which can have got there all the same
+            if let Some(at) = at.iter().find(|at| !own.backed_up_to.contains(at)) {
+                own.backed_up_to.push(at.clone());
+            }
+            let Some(own) = own.backup_schedule.as_mut().filter(|_| routine) else { return };
+            own.waiting = went.as_ref().err().filter(|no| no.away).map(|no| no.why.clone());
+            if own.waiting.is_none() {
+                let hours = SignedDuration::from_hours(own.every_hours.into());
+                own.next = now + if went.is_ok() { hours } else { hours.min(AGAIN) };
+                own.last = Some(Last { at: now, ok: went.is_ok(), message: went.as_ref().err().map(|no| no.why.clone()) });
+            }
+        });
+        if let Err(error) = saved {
+            eprintln!("how a backup of {id} went isn't written down: {error:#}");
+        }
+        self.look_again();
+    }
+
+    /// Its files are those of a backup by now. The settings follow.
+    fn restored(&mut self, panel: &mut Panel, id: &str, (own, journal): (Restoring, Journal), starts: bool) {
+        let went = (|| {
+            let server = self.servers.iter_mut().find(|own| own.saved.id == id).context("no such server")?;
+            let saved = Saved { game: journal.saved.game, settings: journal.saved.settings, ..server.saved.clone() };
+            self.list.put(&Panel::settings(), &saved)?;
+            own.end()?;
+            server.become_other(panel, saved);
+            server.settle()
+        })();
+        match went {
+            Err(error) => {
+                if let Some(server) = self.find(id) {
+                    server.fail(true, format!("{error:#}"));
+                }
+            }
+            Ok(()) if starts => self.start_after(panel, id, false),
+            Ok(()) => {}
+        }
+    }
+
+    /// Does something with backups that takes a while. `answers` has the ticket then.
+    fn with_backups<F: Future<Output = Result<(), NoBackup>> + Send + 'static>(&self, ticket: u64, work: impl FnOnce(Backups) -> F) {
+        let (work, done) = (work(self.backups.clone()), self.heard.clone());
+        tokio::spawn(async move {
+            // quiet: the panel is ending
+            let _ = done.send(OfBackups::Done(ticket, work.await.map_err(|no| no.why)));
+        });
+    }
+
+    fn adopt(&mut self, id: &str, name: &str, at: BackupAt) -> Result<()> {
+        if let Some(why) = &self.unreadable {
+            bail!(why.clone());
+        }
+        // Someone pressed twice
+        if self.find(id).is_some() {
+            return Ok(());
+        }
+        let name = self.name(name)?;
+        let saved = self.list.make(&Panel::settings(), (id, &name, ""), Map::new())?;
+        let mut server = Server::new(saved, &self.list.servers_directory, self.news.clone(), self.backups.clone(), &self.lang);
+        server.arriving = true;
+        server.restore(at, None)?;
+        self.servers.push(server);
+        Ok(())
     }
 
     fn find(&mut self, id: &str) -> Option<&mut Server> {
@@ -112,7 +314,7 @@ impl Own {
     pub fn watch(&mut self, panel: &Panel, looks: &HashSet<Look>) -> Option<Duration> {
         let mut next: Option<Duration> = None;
         for server in &mut self.servers {
-            let own: Vec<&Look> = looks.iter().filter(|look| look.server() == server.saved.id).collect();
+            let own: Vec<&Look> = looks.iter().filter(|look| look.server() == server.saved.id && !matches!(look, Look::Backups { .. })).collect();
             let (options, players): (Vec<&Look>, _) = own.iter().partition(|look| matches!(look, Look::Options { .. }));
             let again = if options.is_empty() { None } else { server.watch_options() };
             next = next.into_iter().chain(again).chain(server.watch(&players)).min();
@@ -120,11 +322,17 @@ impl Own {
                 server.first(FACES).for_each(|id| self.faces.want(panel, runs.players(), id));
             }
         }
+        let of_backups = looks.iter().filter_map(Look::of_backups).collect();
+        let find = Finds { servers: &self.servers, backups: &self.backups, heard: &self.heard };
+        self.looked.look(of_backups, |look, number| find.versions(look, number));
         next
     }
 
     /// What there is to know of this, when that's different from what whoever looks `knows`.
     pub fn seen(&self, look: &Look, knows: bool) -> Option<Seen> {
+        if let Some(own) = look.of_backups() {
+            return self.looked.iter().find(|(look, _)| **look == own).map(|(_, versions)| Seen::Backups(versions.clone()));
+        }
         let server = self.servers.iter().find(|own| own.saved.id == look.server()).filter(|own| own.known.news || !knows)?;
         server.seen(look, |id| self.faces.of(id))
     }
@@ -141,7 +349,7 @@ impl Own {
 
     /// How orders went since the last time, by their ticket.
     pub fn answers(&mut self) -> Vec<(u64, Result<(), String>)> {
-        self.servers.iter_mut().flat_map(|server| std::mem::take(&mut server.answers)).collect()
+        self.servers.iter_mut().flat_map(|server| std::mem::take(&mut server.answers)).chain(std::mem::take(&mut self.done)).collect()
     }
 
     /// Returns whether it's done by now. If it isn't, `answers` has this ticket once it is.
@@ -149,12 +357,57 @@ impl Own {
         let missing = || format!("no server {id}");
         match to {
             To::Start { agree } => return self.start(panel, &id, agree).map(|()| true),
+            To::Adopt { name, at } => return self.adopt(&id, &name, at).map(|()| true),
+            To::KeepAt(place) => {
+                let lang = self.lang.clone();
+                self.with_backups(ticket, |backups| async move { backups.keep_at(Some(id), place, &lang).await });
+                return Ok(false);
+            }
+            To::RemoveBackup(at) => {
+                ensure!(at.target.as_ref() == Some(&id), "not of this server");
+                let lang = self.lang.clone();
+                self.with_backups(ticket, |backups| async move { backups.remove(at, &lang).await });
+                return Ok(false);
+            }
+            To::Routine { on, place } => {
+                let next = Timestamp::now();
+                if let Some((every_hours, keep)) = on {
+                    ensure!((HOURS.contains(&every_hours) || every_hours == 48) && (1..=MOST).contains(&keep), "no such schedule");
+                    let lang = self.lang.clone();
+                    self.schedule(&id, |own| {
+                        let was = own.backup_schedule.take();
+                        let next = was.as_ref().map_or(next, |was| {
+                            // One that failed is tried again when it would have been
+                            let last = was.last.as_ref().filter(|last| last.ok && was.every_hours != every_hours);
+                            last.map_or(was.next, |last| last.at + SignedDuration::from_hours(every_hours.into()))
+                        });
+                        let (last, waiting) = was.map(|was| (was.last, was.waiting)).unwrap_or_default();
+                        own.backup_schedule = Some(Schedule { every_hours, keep, next, last, waiting, lang: lang.clone() });
+                    })?;
+                } else {
+                    self.schedule(&id, |own| own.backup_schedule = None)?;
+                }
+                let Some(place) = place else { return Ok(true) };
+                let lang = self.lang.clone();
+                self.with_backups(ticket, |backups| async move { backups.keep_at(Some(id), place, &lang).await });
+                return Ok(false);
+            }
             To::Create { name, game, choice } => return self.create(panel, &id, &name, &game, choice).map(|()| true),
             _ => {}
         }
         let server = self.find(&id).with_context(missing)?;
         match to {
-            To::Create { .. } | To::Start { .. } => {}
+            To::Create { .. } | To::Start { .. } | To::Adopt { .. } | To::KeepAt(_) | To::RemoveBackup(_) | To::Routine { .. } => {}
+            To::BackUp { place } => {
+                server.back_up(None, place, Some(ticket))?;
+                return Ok(false);
+            }
+            To::StopBackup => server.stop_backup()?,
+            To::Restore(at) => {
+                ensure!(at.target.as_ref() == Some(&id), "not of this server");
+                server.restore(at, Some(ticket))?;
+                return Ok(false);
+            }
             To::SetUp(choice) => {
                 if server.saved.is_set_up() {
                     return Ok(true);
@@ -184,6 +437,8 @@ impl Own {
                 self.find(&id).with_context(missing)?.saved.name = name;
             }
             To::Remove => {
+                server.stop_backup()?;
+                server.arriving = false;
                 self.list.change(&Panel::settings(), |list| list.servers.retain(|own| own.id != id))?;
                 self.find(&id).with_context(missing)?.stop(panel, false);
                 self.forget();
@@ -211,9 +466,9 @@ impl Own {
         }
         let name = self.name(name)?;
         games::find(game).and_then(|own| own.runs).with_context(|| format!("no game {game}"))?;
-        let saved = self.list.add(&Panel::settings(), (id, &name, game), settings_of(choice))?;
-        let folder = folder(&saved.directory);
-        let mut server = Server::new(saved, folder, self.news.clone(), &self.lang);
+        let saved = self.list.make(&Panel::settings(), (id, &name, game), settings_of(choice))?;
+        self.list.put(&Panel::settings(), &saved)?;
+        let mut server = Server::new(saved, &self.list.servers_directory, self.news.clone(), self.backups.clone(), &self.lang);
         server.set_up(panel)?;
         self.servers.push(server);
         Ok(())
@@ -225,7 +480,7 @@ impl Own {
         let taken = self.servers.iter().filter_map(Server::port).collect();
         let server = self.find(id).with_context(missing)?;
         let runs = server.runs().context("no such game")?;
-        let (saved, folder) = (server.saved.clone(), folder(&server.saved.directory));
+        let (saved, folder) = (server.saved.clone(), server.folder.clone());
         let mut settings = if saved.is_set_up() { Map::new() } else { runs.first(&folder, &taken)? };
         settings.extend(saved.settings.clone());
         settings.extend(new.clone());
@@ -251,7 +506,7 @@ impl Own {
     /// Lets go of those that were taken off the list and have stopped.
     fn forget(&mut self) {
         let listed: HashSet<&str> = self.list.servers.iter().map(|own| own.id.as_str()).collect();
-        self.servers.retain(|server| listed.contains(server.saved.id.as_str()) || !server.is_offline());
+        self.servers.retain(|server| listed.contains(server.saved.id.as_str()) || !server.is_offline() || server.arriving);
     }
 
     pub fn on_news(&mut self, panel: &mut Panel, news: News) {
@@ -260,6 +515,8 @@ impl Own {
         match server.on_news(panel, news) {
             Next::Nothing => {}
             Next::Over => self.forget(),
+            Next::BackedUp(ended) => self.backed_up(panel, &id, ended),
+            Next::Restored(own, starts) => self.restored(panel, &id, *own, starts),
             Next::Made(settings) => {
                 if let Err(error) = self.take_in(panel, &id, settings)
                     && let Some(server) = self.find(&id)
@@ -291,12 +548,31 @@ impl Own {
     }
 }
 
-fn settings_of(Choice { software, version }: Choice) -> Map<String, Value> {
-    Map::from_iter([("software".into(), software.into()), ("version".into(), version.into())])
+/// Finds the backups that someone looks at.
+struct Finds<'a> {
+    servers: &'a [Server],
+    backups: &'a Backups,
+    heard: &'a mpsc::UnboundedSender<OfBackups>,
 }
 
-/// Where a server's files are.
-fn folder(directory: &str) -> PathBuf {
-    let data = Panel::data();
-    if directory.is_empty() { data } else { data.join(directory) }
+impl Finds<'_> {
+    fn versions(&self, look: &(String, String), number: u64) {
+        let (backups, heard, look) = (self.backups.clone(), self.heard.clone(), look.clone());
+        let kept = self.servers.iter().find(|own| own.saved.id == look.0).map(|own| own.saved.backed_up_to.clone()).unwrap_or_default();
+        tokio::spawn(async move {
+            let target = Some(look.0.clone()).filter(|id| id != ALL);
+            let versions = backups.versions(target, &kept, &look.1).await;
+            // quiet: the panel is ending
+            let _ = heard.send(OfBackups::Found(look, number, versions));
+        });
+    }
+}
+
+/// Where the backups of a server are kept, once someone chose that.
+fn kept_at<'a>(panel: &'a Panel, id: &str) -> Option<&'a String> {
+    panel.backups_at().get(id).or_else(|| panel.backups_at().get(""))
+}
+
+fn settings_of(Choice { software, version }: Choice) -> Map<String, Value> {
+    Map::from_iter([("software".into(), software.into()), ("version".into(), version.into())])
 }

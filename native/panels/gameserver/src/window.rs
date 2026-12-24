@@ -68,6 +68,18 @@ pub enum Act {
     Do(String, To),
     /// The command is the value.
     Command(String),
+    // Of a server's backups. What's chosen is the value
+    BackUp(String),
+    KeptIn(String),
+    Routine(String),
+    Every(String),
+    Keep(String),
+    /// Goes on to make the new server from a backup.
+    FromBackup,
+    /// Whose, and which one.
+    Of,
+    Which,
+    Adopt,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -100,6 +112,13 @@ pub enum Dialog {
         server: String,
         who: Who,
     },
+    /// Puts one back, or removes it.
+    Backup {
+        server: String,
+        at: BackupAt,
+        made: u64,
+        restore: bool,
+    },
 }
 
 /// The pages of a server.
@@ -110,6 +129,7 @@ pub enum Tab {
     Overview,
     Players,
     Versions,
+    Backups,
     Options,
     Advanced,
 }
@@ -124,6 +144,8 @@ pub enum Then {
     Player(String),
     /// An option isn't on its way anymore, by its ID and the number of what was chosen.
     Set(String, u32),
+    /// Says that it worked, in these words.
+    Tell(&'static str),
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -131,6 +153,7 @@ pub enum Page {
     #[default]
     All,
     New,
+    FromBackup,
     Server(String),
 }
 
@@ -220,7 +243,7 @@ impl Window {
     }
 
     pub fn is_new(&self) -> bool {
-        self.page == Page::New
+        matches!(self.page, Page::New | Page::FromBackup)
     }
 
     /// The server that's shown.
@@ -243,10 +266,14 @@ impl Window {
 
     /// What this looks at more closely, and on which computer.
     pub fn looks(&self, computers: &[Computer]) -> Vec<(String, Look)> {
+        if self.page == Page::FromBackup {
+            return vec![self.looks_for_servers()];
+        }
         let Some((computer, server)) = self.shown(computers).filter(|(_, own)| own.is_set_up) else { return Vec::new() };
         let looks = match self.tab {
             Tab::Overview | Tab::Versions => Vec::new(),
             Tab::Players => self.looks_at(server, computer.seen(&Look::Players { server: server.id.clone() })),
+            Tab::Backups => vec![self.looks_at_backups(server)],
             Tab::Options | Tab::Advanced => vec![Look::Options { server: server.id.clone() }],
         };
         looks.into_iter().map(|look| (computer.info.id.clone(), look)).collect()
@@ -254,7 +281,7 @@ impl Window {
 
     /// Whether there's something to choose for a server.
     pub fn chooses(&self, computers: &[Computer]) -> bool {
-        self.is_new() || self.shown(computers).is_some_and(|(_, server)| !server.is_set_up || self.tab == Tab::Versions)
+        self.page == Page::New || self.shown(computers).is_some_and(|(_, server)| !server.is_set_up && !server.arriving || self.tab == Tab::Versions)
     }
 
     pub fn next_tick(&self, computers: &[Computer]) -> Option<Duration> {
@@ -278,12 +305,14 @@ impl Window {
                 | Dialog::Remove(server)
                 | Dialog::Allow { server, .. }
                 | Dialog::Send { server, .. }
+                | Dialog::Backup { server, .. }
                 | Dialog::Forget { server, .. } => find(computers, server).is_none(),
             }
         });
         let page = match (self.shown(computers), &self.page) {
             (Some((computer, server)), _) if server.is_set_up => self.server(computers, computer, server, art, catalog),
             (Some((computer, server)), _) => self.unready(computers, computer, server, art, catalog),
+            (None, Page::FromBackup) => self.adopting(computers),
             (None, Page::New) => self.new_server(computers, art, catalog),
             (None, _) => self.servers(computers, art),
         };
@@ -335,6 +364,7 @@ impl Window {
 
     fn subtitle(server: &Server) -> String {
         let name = Self::game(server).map_or(server.game.as_str(), |game| game.name);
+        // Its game isn't known before its backup is here
         if !server.is_set_up {
             return name.into();
         }
@@ -346,6 +376,7 @@ impl Window {
         let (words, variant) = match (&computer.away, server.live.status) {
             (Some(Away::Connecting), _) => ("status.connecting", PaperBadgeVariant::Monochrome),
             (Some(Away::Lost(_)), _) => ("status.unreachable", PaperBadgeVariant::Monochrome),
+            (None, _) if server.backing.is_some_and(|own| own.step.restores()) => ("status.restoring", PaperBadgeVariant::Monochrome),
             (None, Status::Offline) if matches!(server.setup, Some(Setup::Going { .. })) => ("status.settingUp", PaperBadgeVariant::Monochrome),
             (None, Status::Offline) if server.trouble.is_some() || server.setup.is_some() => ("status.error", PaperBadgeVariant::Danger),
             (None, Status::Offline) => ("status.offline", PaperBadgeVariant::Monochrome),
@@ -368,6 +399,7 @@ impl Window {
     /// Why nothing can be done with it, as far as that isn't its status.
     fn trouble(&self, server: &Server) -> Option<String> {
         match Self::game(server) {
+            _ if server.arriving => None,
             Some(Game { runs: Some(_), .. }) if server.setup.is_some() => None,
             Some(Game { runs: Some(_), .. }) if !server.is_set_up => Some(self.say("servers.finishSetup")),
             Some(Game { runs: Some(_), .. }) => server.trouble.clone(),
@@ -420,7 +452,7 @@ impl Window {
             footer_left: if game.is_some() && server.is_set_up { nodes![port] } else { Vec::new() },
             footer_right: nodes![more],
             disabled: computer.away.is_some(),
-            on_click: if game.is_some() { Action::new(Act::Show(id.clone())) } else { Action::default() },
+            on_click: if game.is_some() || server.arriving { Action::new(Act::Show(id.clone())) } else { Action::default() },
             key: id,
             ..Default::default()
         }
@@ -447,6 +479,7 @@ impl Window {
                 PaperListLabel { children: self.say("versions.group") }.into(),
                 item("versions", "deployed_code", "versions.title"),
                 PaperListLabel { children: self.say("options.server") }.into(),
+                item("backups", "backup", "backups.title"),
                 item("options", "tune", "options.title"),
                 item("advanced", "settings", "options.advanced"),
             ],
@@ -456,6 +489,7 @@ impl Window {
             Tab::Overview => self.overview(&id, computers, computer, server, art),
             Tab::Players => self.players_page(&id, computer, server),
             Tab::Versions => self.versions_page(&id, computer, server, art, catalog),
+            Tab::Backups => self.backups_page(&id, computer, server),
             Tab::Options | Tab::Advanced => self.options_page(&id, computer, server),
         };
         PaperPanel { key: format!("server {id}"), menu: nodes![menu], children: vec![page] }.into()
@@ -464,6 +498,7 @@ impl Window {
     fn overview(&self, id: &str, computers: &[Computer], computer: &Computer, server: &Server, art: &Art) -> Node {
         let mut above = nodes![self.address(computer, server, art), self.controls(id, computers.len() > 1, computer, server)];
         above.extend(self.setup(id, server, computer.away.is_some()));
+        above.extend(self.backing(id, server, computer.away.is_some()));
         if is_online(computer, server) {
             above.extend(nodes![self.stats(server)]);
         }
@@ -563,12 +598,35 @@ impl Window {
         let away = computer.away.is_some();
         let mut children = nodes![self.top(computers, computer, server)];
         children.extend(self.away(computer));
+        if server.arriving {
+            children.extend(self.arriving(&key(&computer.info.id, &server.id), server, away));
+            return PaperPage { key: "arriving".into(), children, ..Default::default() }.into();
+        }
         children.extend(self.setup(&key(&computer.info.id, &server.id), server, away));
         if !matches!(server.setup, Some(Setup::Going { .. })) {
             children.extend(self.form(art, catalog));
             children.extend(nodes![self.create("setup.setUp", catalog, away)]);
         }
         PaperPage { key: "unready".into(), children, ..Default::default() }.into()
+    }
+
+    /// One that's made from a backup.
+    fn arriving(&self, id: &str, server: &Server, away: bool) -> Vec<Node> {
+        if server.backing.is_some() {
+            return self.backing(id, server, away).into_iter().collect();
+        }
+        let remove = PaperButton {
+            key: "give up".into(),
+            disabled: away,
+            on_click: Action::new(Act::Do(id.into(), To::Remove)),
+            children: nodes![self.say("common.remove")],
+            ..Default::default()
+        };
+        let why = if let Some(Setup::Failed { why, .. }) = &server.setup { why.as_str() } else { "" };
+        nodes![
+            PaperQuote { variant: Some(PaperRole::Danger), icon: "error".into(), title: self.say("errors.restore"), children: nodes![why] },
+            PaperFlex { justify: Justify::End, ..row(PaperSpacing::Half, nodes![remove]) }
+        ]
     }
 
     fn address(&self, computer: &Computer, server: &Server, art: &Art) -> PaperCard {
@@ -772,6 +830,14 @@ impl Window {
             Dialog::Change { server: id, choice } => {
                 let (_, server) = find(computers, id)?;
                 self.change_dialog(id, server, choice)?
+            }
+            Dialog::Backup { server, at, made, restore } => {
+                let act = |to| Act::Do(server.clone(), to);
+                let (title, body, sure, to) = match restore {
+                    true => ("backups.restoreTitle", "backups.restoreBody", "backups.restore", To::Restore(at.clone())),
+                    false => ("backups.removeTitle", "backups.removeBody", "common.remove", To::RemoveBackup(at.clone())),
+                };
+                (self.say(title), vec![text(lang::when(*made)), text(self.say(body))], sure, PaperButtonVariant::Danger, act(to))
             }
             Dialog::Remove(id) => {
                 let (_, title) = named(id, "dialogs.removeTitle")?;

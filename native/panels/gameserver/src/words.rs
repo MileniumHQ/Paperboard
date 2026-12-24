@@ -1,7 +1,11 @@
 //! What the Game Servers of all computers know of each other's, and ask of each other.
-use paper::everywhere;
+use std::collections::BTreeMap;
+
+use paper::{BackupAt, BackupPlace, backups::Versions, everywhere};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+
+use crate::list::Schedule;
 
 /// One computer's servers.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -12,6 +16,9 @@ pub struct State {
     pub unreadable: Option<String>,
     /// Where others on its network reach it.
     pub address: String,
+    /// Where backups can be kept, and where they are: a place's ID, by that of the server.
+    pub keeps: Vec<BackupPlace>,
+    pub kept_at: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -42,6 +49,41 @@ pub struct Server {
     pub trouble: Option<String>,
     /// It's writing its world to the disk because someone asked.
     pub saving: bool,
+    pub schedule: Option<Schedule>,
+    /// A backup of it is made, or put back.
+    pub backing: Option<Backing>,
+    /// It's made from a backup, and isn't in the list until that's done.
+    pub arriving: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Backing {
+    pub step: BackingStep,
+    /// Of this step, when that's known.
+    pub percent: Option<u8>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum BackingStep {
+    /// Until it has started or stopped.
+    Waiting,
+    /// It writes its world to the disk.
+    Pausing,
+    Copying,
+    Saving,
+    /// Out of a backup.
+    Loading,
+    /// It has to stop first.
+    Stopping,
+    Replacing,
+}
+
+impl BackingStep {
+    pub fn restores(self) -> bool {
+        matches!(self, Self::Loading | Self::Stopping | Self::Replacing)
+    }
 }
 
 /// What runs a server.
@@ -81,6 +123,8 @@ pub enum Step {
     },
     /// The software's own installer runs.
     Installing,
+    /// It starts once its files were copied for a backup.
+    BackedUp,
 }
 
 /// How a run is going. Its keeper holds this for the panel's next start.
@@ -94,6 +138,8 @@ pub struct Live {
     pub max_players: Option<u32>,
     /// Its port was taken, so this run uses another.
     pub moved: Option<Moved>,
+    /// It was told not to write its world to the disk by itself.
+    pub paused: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -211,12 +257,31 @@ pub enum Look {
     Options {
         server: String,
     },
+    /// Its backups. What's wrong with a place is said in `lang`.
+    Backups {
+        server: String,
+        lang: String,
+    },
+    /// Those of all servers there ever were.
+    AllBackups {
+        lang: String,
+    },
 }
 
 impl Look {
+    /// Of which server it looks at the backups, and in which language. No name is all of them.
+    pub fn of_backups(&self) -> Option<(String, String)> {
+        match self {
+            Self::Backups { server, lang } => Some((server.clone(), lang.clone())),
+            Self::AllBackups { lang } => Some((String::new(), lang.clone())),
+            _ => None,
+        }
+    }
+
     pub fn server(&self) -> &str {
         match self {
-            Self::Players { server } | Self::Player { server, .. } | Self::Options { server } => server,
+            Self::Players { server } | Self::Player { server, .. } | Self::Options { server } | Self::Backups { server, .. } => server,
+            Self::AllBackups { .. } => "",
         }
     }
 }
@@ -236,6 +301,7 @@ pub enum Seen {
         /// Why they couldn't be read.
         trouble: Option<String>,
     },
+    Backups(Versions),
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -273,9 +339,33 @@ pub enum To {
         value: Value,
     },
     Rename(String),
+    /// Makes a backup now.
+    BackUp {
+        place: Place,
+    },
+    /// It's not made after all, or not put back.
+    StopBackup,
+    /// Keeps the next ones there.
+    KeepAt(String),
+    /// Has them made by itself, or not anymore.
+    Routine {
+        /// How many hours are between two, and how many are kept.
+        on: Option<(u32, u32)>,
+        place: Place,
+    },
+    Restore(BackupAt),
+    RemoveBackup(BackupAt),
+    /// Makes this server from a backup.
+    Adopt {
+        name: String,
+        at: BackupAt,
+    },
     /// Takes it off the list. Its files stay.
     Remove,
 }
+
+/// Where backups are kept from now on, when nobody has chosen that yet. It's what the window shows.
+pub type Place = Option<String>;
 
 /// What's done about players.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

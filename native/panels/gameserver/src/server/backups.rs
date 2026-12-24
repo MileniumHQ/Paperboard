@@ -1,0 +1,345 @@
+//! A server's backups. One that runs goes on meanwhile: it writes its world to the disk, and nothing more there
+//! until its files are copied.
+use anyhow::anyhow;
+use paper::{BackupAt, BackupInfo, BackupNews, BackupStep, BackupWant, backups::NoBackup};
+use serde_json::json;
+use tokio::sync::mpsc::UnboundedSender;
+
+use super::*;
+use crate::{
+    restore::{Journal, Restoring, not_its_own},
+    words::{Backing, BackingStep},
+};
+
+/// What tells those that were due from those that someone made, which stay. v0.5's own.
+pub const ROUTINE: &str = "Routine backup";
+
+/// The backup that's made, or put back.
+pub struct Under {
+    /// What's heard of an earlier one doesn't count.
+    number: u32,
+    step: BackingStep,
+    percent: Option<u8>,
+    /// It ends when this goes.
+    job: JoinSet<()>,
+    /// Whoever wanted it.
+    tickets: Vec<u64>,
+    what: Doing,
+    /// Once it has stopped for this, it starts again.
+    starts: bool,
+}
+
+/// One that's made by itself.
+#[derive(Clone)]
+pub struct Routine {
+    /// So many are kept at this place.
+    pub keep: u32,
+    pub at: String,
+    pub lang: String,
+}
+
+enum Doing {
+    Make {
+        routine: Option<Routine>,
+        place: words::Place,
+        /// It writes nothing to the disk by itself anymore.
+        quiet: bool,
+        /// And its files are copied while it runs.
+        runs: bool,
+    },
+    Restore {
+        brought: Option<Box<Brought>>,
+    },
+}
+
+pub struct Brought {
+    saved: Saved,
+    /// Where its files are in what was brought.
+    from: String,
+}
+
+pub enum Backed {
+    Going(BackupStep, Option<u8>),
+    Copied,
+    /// It should have written its world by now.
+    Unwritten,
+    /// How many files couldn't be read.
+    Made(Result<usize, NoBackup>),
+    Brought(Result<Box<Brought>, String>),
+    Put(Result<Box<(Restoring, Journal)>, String>),
+}
+
+/// How a backup of a server ended.
+#[derive(Debug, PartialEq)]
+pub struct Ended {
+    pub routine: bool,
+    pub went: Result<usize, NoBackup>,
+}
+
+fn percent(done: u64, of: u64) -> Option<u8> {
+    games::share(done, Some(of))
+}
+
+impl Server {
+    pub fn backing(&self) -> Option<Backing> {
+        self.under.as_ref().map(|own| Backing { step: own.step, percent: own.percent })
+    }
+
+    /// Its files have to stay as they are, so it can't start yet.
+    pub fn is_held(&self) -> bool {
+        self.under.as_ref().is_some_and(|own| match own.step {
+            BackingStep::Copying => matches!(own.what, Doing::Make { runs: false, .. }),
+            step => step == BackingStep::Replacing,
+        })
+    }
+
+    fn begin_under(&mut self, step: BackingStep, what: Doing, ticket: Option<u64>) {
+        self.backed += 1;
+        self.under = Some(Under { number: self.backed, step, percent: None, job: JoinSet::new(), tickets: ticket.into_iter().collect(), what, starts: false });
+    }
+
+    /// Runs this as part of what's under way.
+    fn work<F: Future<Output = ()> + Send + 'static>(&mut self, work: impl FnOnce(UnboundedSender<Backed>) -> F) {
+        let (news, server, run) = (self.news.clone(), self.saved.id.clone(), self.run);
+        let Some(under) = &mut self.under else { return };
+        let (tell, mut told) = mpsc::unbounded_channel();
+        let (work, number) = (work(tell), under.number);
+        let pass = async move {
+            while let Some(own) = told.recv().await {
+                if news.send(News { server: server.clone(), run, what: What::Backup(number, own) }).await.is_err() {
+                    return;
+                }
+            }
+        };
+        under.job = JoinSet::new();
+        under.job.spawn(async move {
+            tokio::join!(work, pass);
+        });
+    }
+
+    /// Makes a backup once it can. `answers` has this ticket when that's done.
+    pub fn back_up(&mut self, routine: Option<Routine>, place: words::Place, ticket: Option<u64>) -> Result<()> {
+        match &mut self.under {
+            Some(under) if matches!(under.what, Doing::Make { .. }) => under.tickets.extend(ticket),
+            Some(_) => bail!(self.word("backups.restoringNow", &[])),
+            None => self.begin_under(BackingStep::Waiting, Doing::Make { routine, place, quiet: false, runs: false }, ticket),
+        }
+        Ok(())
+    }
+
+    /// Puts a backup back. It goes on until its files are here.
+    pub fn restore(&mut self, at: BackupAt, ticket: Option<u64>) -> Result<()> {
+        if self.under.is_some() || self.is_busy() {
+            bail!(self.word("backups.busy", &[]));
+        }
+        self.begin_under(BackingStep::Loading, Doing::Restore { brought: None }, ticket);
+        let into = Restoring::of(&self.saved.id).begin();
+        let (backups, saved, lang) = (self.backups.clone(), self.saved.clone(), self.lang.clone());
+        self.work(|tell| async move {
+            let going = |news| tell_of(&tell, news);
+            let went = async {
+                let into = into.map_err(|error| format!("{error:#}"))?;
+                let brought = backups.bring(at, Vec::new(), into.to_string_lossy().into_owned(), &lang, going).await.map_err(|no| no.why)?;
+                brought_for(saved, brought, &lang).map(Box::new).map_err(|error| format!("{error:#}"))
+            };
+            let went = went.await;
+            // quiet: nobody wants it anymore
+            let _ = tell.send(Backed::Brought(went));
+        });
+        Ok(())
+    }
+
+    /// Goes on with what's under way, as far as the server is ready for it.
+    pub fn advance(&mut self, panel: &mut Panel) {
+        let (status, busy) = (self.live.status, self.is_busy() && self.starts.is_none());
+        let Some(under) = &mut self.under else { return };
+        match (under.step, &mut under.what) {
+            // It stopped in the middle, so what was copied can be half of something
+            (BackingStep::Pausing, _) | (BackingStep::Copying, Doing::Make { runs: true, .. }) if status != Status::Online => {
+                (under.job, under.step, under.percent) = (JoinSet::new(), BackingStep::Waiting, None);
+                self.live.paused = false;
+                self.advance(panel);
+            }
+            (BackingStep::Waiting, Doing::Make { .. }) if status == Status::Offline && !busy => self.copy(false),
+            (BackingStep::Waiting, Doing::Make { quiet, .. }) if status == Status::Online && !self.saving => {
+                (under.step, *quiet) = (BackingStep::Pausing, false);
+                let number = under.number;
+                self.live.paused = true;
+                for command in self.runs().iter().flat_map(|runs| runs.pause()) {
+                    self.write(command);
+                }
+                self.later(SAVING, What::Backup(number, Backed::Unwritten));
+            }
+            (BackingStep::Stopping, Doing::Restore { brought }) if status == Status::Offline && !busy => {
+                under.step = BackingStep::Replacing;
+                let Some(brought) = brought.take() else { return };
+                let Brought { saved, from } = *brought;
+                let own = Restoring::of(&saved.id);
+                let others = if saved.directory.is_empty() { not_its_own(&self.servers) } else { Vec::new() };
+                self.work(|tell| async move {
+                    let went = spawn_blocking(move || own.put(saved, &from, &others).map(|journal| Box::new((own, journal)))).await;
+                    let went = went.map_err(Error::from).flatten().map_err(|error| format!("{error:#}"));
+                    // quiet: the panel is ending, and it's finished at its next start
+                    let _ = tell.send(Backed::Put(went));
+                });
+            }
+            (BackingStep::Stopping, _) if status != Status::Offline && status != Status::Stopping => {
+                under.starts = true;
+                self.stop(panel, false);
+            }
+            _ => {}
+        }
+    }
+
+    /// Whatever writes to its files waits, and so does this for what's been written.
+    fn copy(&mut self, runs: bool) {
+        let mut exclude = Vec::new();
+        if self.saved.directory.is_empty() {
+            exclude = not_its_own(&self.servers);
+        }
+        let Some(Under { step, percent, what: Doing::Make { routine, place, runs: own, .. }, .. }) = &mut self.under else { return };
+        (*step, *percent, *own) = (BackingStep::Copying, None, runs);
+        let (routine, place) = (routine.clone(), place.clone());
+        let id = self.saved.id.clone();
+        let want = BackupWant::Make {
+            target: Some(id.clone()),
+            name: Some(self.saved.name.clone()),
+            label: routine.as_ref().map(|_| ROUTINE.into()),
+            root: None,
+            paths: vec![self.saved.directory.clone()],
+            exclude,
+            skip: self.runs().iter().flat_map(|runs| runs.not_backed_up()).map(ToString::to_string).collect(),
+            data: json!({ "game": self.saved.game, "settings": self.saved.settings }),
+        };
+        let lang = routine.as_ref().map(|own| own.lang.clone()).filter(|lang| !lang.is_empty()).unwrap_or_else(|| self.lang.clone());
+        let backups = self.backups.clone();
+        self.work(|tell| async move {
+            let went = async {
+                if let Some(place) = place {
+                    backups.keep_at(Some(id.clone()), place, &lang).await?;
+                }
+                let (_, left_out) = backups.make(want, &lang, |news| tell_of(&tell, news)).await?;
+                if let Some(Routine { keep, at, .. }) = routine {
+                    let why = |no: NoBackup| WORDS.get(&lang, "backups.notPruned", &[("error", &no.why)]);
+                    backups.prune(&id, &at, ROUTINE, keep, &lang).await.map_err(|no| NoBackup { why: why(no), away: false })?;
+                }
+                Ok(left_out.len())
+            };
+            let went = went.await;
+            // quiet: nobody wants it anymore
+            let _ = tell.send(Backed::Made(went));
+        });
+    }
+
+    /// What it says about writing its world, which a backup waits for.
+    pub(super) fn heard_paused(&mut self, saved: bool) {
+        let Some(Under { step: BackingStep::Pausing, what: Doing::Make { quiet, .. }, .. }) = &mut self.under else { return };
+        // It can also have saved it for someone else before
+        if !saved {
+            *quiet = true;
+        } else if *quiet {
+            self.copy(true);
+        }
+    }
+
+    /// It writes to the disk by itself again.
+    pub(super) fn unpause(&mut self) {
+        if std::mem::take(&mut self.live.paused)
+            && self.live.status == Status::Online
+            && let Some(runs) = self.runs()
+        {
+            self.write(runs.unpause());
+        }
+    }
+
+    pub fn stop_backup(&mut self) -> Result<()> {
+        // Then it's as good as done
+        if self.under.as_ref().is_some_and(|own| own.step == BackingStep::Replacing) {
+            bail!(self.word("backups.busy", &[]));
+        }
+        self.end_under(Ok(()));
+        Ok(())
+    }
+
+    /// Nothing is under way anymore, and whoever wanted it hears how it went.
+    fn end_under(&mut self, went: Result<(), String>) -> Option<Under> {
+        let mut under = self.under.take()?;
+        self.unpause();
+        self.answers.extend(under.tickets.drain(..).map(|ticket| (ticket, went.clone())));
+        Some(under)
+    }
+
+    pub(super) fn backed(&mut self, number: u32, news: Backed) -> Next {
+        let Some(under) = self.under.as_mut().filter(|own| own.number == number) else { return Next::Nothing };
+        match news {
+            Backed::Going(step, percent) => {
+                let its = [(BackupStep::Packing, BackingStep::Copying), (BackupStep::Saving, BackingStep::Saving), (BackupStep::Loading, BackingStep::Loading)];
+                if its.contains(&(step, under.step)) {
+                    under.percent = percent;
+                }
+            }
+            Backed::Copied => {
+                (under.step, under.percent) = (BackingStep::Saving, None);
+                self.unpause();
+            }
+            Backed::Unwritten if under.step == BackingStep::Pausing => {
+                let why = self.word("backups.unwritten", &[]);
+                return self.made(Err(NoBackup { why, away: false }));
+            }
+            Backed::Unwritten => {}
+            Backed::Made(went) => return self.made(went),
+            Backed::Brought(Ok(own)) => {
+                under.what = Doing::Restore { brought: Some(own) };
+                (under.step, under.percent) = (BackingStep::Stopping, None);
+            }
+            Backed::Brought(Err(why)) => return self.unrestored(why),
+            Backed::Put(Ok(own)) => {
+                let starts = self.end_under(Ok(())).is_some_and(|under| under.starts);
+                return Next::Restored(own, starts);
+            }
+            Backed::Put(Err(why)) => return self.unrestored(why),
+        }
+        Next::Nothing
+    }
+
+    fn made(&mut self, went: Result<usize, NoBackup>) -> Next {
+        let under = self.end_under(went.clone().map(drop).map_err(|no| no.why));
+        let routine = matches!(under, Some(Under { what: Doing::Make { routine: Some(_), .. }, .. }));
+        Next::BackedUp(Ended { routine, went })
+    }
+
+    fn unrestored(&mut self, why: String) -> Next {
+        if self.arriving {
+            self.fail(true, why.clone());
+        }
+        if self.end_under(Err(why)).is_some_and(|under| under.starts) { Next::Start } else { Next::Nothing }
+    }
+}
+
+/// The server a backup was brought for, as it's to be from then on.
+fn brought_for(saved: Saved, (info, data): (BackupInfo, Value), lang: &str) -> Result<Brought> {
+    let say = |words: &str| anyhow!(WORDS.get(lang, words, &[]));
+    let (game, settings) = match data.get("settings") {
+        Some(settings) => (data["game"].as_str(), settings),
+        // Those from before v0.5 only had the settings
+        None => (None, &data),
+    };
+    let settings = settings.as_object().with_context(|| say("backups.noServer"))?.clone();
+    let game = match game {
+        Some(game) if saved.game.is_empty() || saved.game == game => game.into(),
+        Some(_) => return Err(say("backups.otherGame")),
+        None if saved.game.is_empty() => return Err(say("backups.tooOld")),
+        None => saved.game.clone(),
+    };
+    let from = info.paths.into_iter().next().unwrap_or_default();
+    Ok(Brought { saved: Saved { game, settings, ..saved }, from })
+}
+
+fn tell_of(tell: &UnboundedSender<Backed>, news: BackupNews) {
+    // quiet: nobody wants it anymore
+    let _ = match news {
+        BackupNews::Going { step, done, of } => tell.send(Backed::Going(step, percent(done, of))),
+        BackupNews::Copied => tell.send(Backed::Copied),
+        _ => Ok(()),
+    };
+}

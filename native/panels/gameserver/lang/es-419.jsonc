@@ -39,7 +39,8 @@
         "unreachable": "Inaccesible",
         "connecting": "Conectando",
         "error": "Error",
-        "settingUp": "configurando"
+        "settingUp": "configurando",
+        "restoring": "restaurando"
     },
     "server": {
         "copyAddress": "Copiar dirección",
@@ -102,7 +103,8 @@
             "looking": "Buscando {software} {version}",
             "software": "Descargando {software} {version}",
             "java": "Descargando Java {version}",
-            "installing": "Instalando {software} {version}"
+            "installing": "Instalando {software} {version}",
+            "backedUp": "Esperando su copia de seguridad"
         },
         "about": {
             "paper": "Amplia compatibilidad con plugins y alto rendimiento, pero hace cambios discutibles en algunas mecánicas del juego.",
@@ -111,6 +113,55 @@
             "neoforge": "Cargador de mods para mods de contenido grandes y la mayoría de los modpacks modernos.",
             "forge": "El cargador de mods original. Necesario para modpacks y mods antiguos que nunca pasaron a NeoForge."
         }
+    },
+    "backups": {
+        "title": "Copias de seguridad",
+        "now": "Hacer copia ahora",
+        "going": {
+            "waiting": "Esperando para hacer la copia",
+            "pausing": "Guardando el mundo",
+            "copying": "Copiando archivos",
+            "saving": "Guardando la copia",
+            "loading": "Obteniendo la copia",
+            "stopping": "Deteniendo el servidor",
+            "replacing": "Restaurando archivos"
+        },
+        "routine": "Copias de seguridad periódicas",
+        "aboutRoutine": "Según una programación, incluso con Paperboard cerrado.",
+        "next": "Próxima: {when}",
+        "waits": "Próxima: cuando {place} esté disponible",
+        "lastFailed": "La copia periódica falló ({when})",
+        "saved": "Copias guardadas",
+        "looking": "Buscando copias de seguridad",
+        "none": "Aún no hay copias de seguridad",
+        "unread": "No se puede leer {place}",
+        "damaged": "Dañada",
+        "byHand": "Hecha manualmente",
+        "sizeNew": "{size}, {added} nuevos",
+        "sizeNothingNew": "{size}, nada nuevo",
+        "restore": "Restaurar",
+        "remove": "Eliminar copia",
+        "restoreTitle": "¿Restaurar esta copia?",
+        "restoreBody": "Se reemplaza toda la carpeta del servidor: mundos, configuración, plugins y mods. Se pierde todo lo posterior.",
+        "removeTitle": "¿Eliminar esta copia?",
+        "removeBody": "Se pierde lo que solo está en ella. Esto no se puede deshacer.",
+        "restored": "Copia restaurada",
+        "busy": "Se está haciendo otra cosa con este servidor. Inténtalo de nuevo cuando termine.",
+        "restoringNow": "Se está restaurando una copia de seguridad de este servidor.",
+        "unwritten": "El servidor no terminó de guardar su mundo a tiempo.",
+        "notPruned": "Se hizo la copia de seguridad, pero no se pudieron eliminar las más antiguas: {error}",
+        "noServer": "Esta no es una copia de seguridad de un servidor.",
+        "otherGame": "Esta es una copia de seguridad del servidor de otro juego.",
+        "tooOld": "Esta copia de seguridad es demasiado antigua para crear un servidor con ella. Solo se puede restaurar en su propio servidor.",
+        "unfinished": "Se estaba restaurando una copia de seguridad y no se pudo terminar: {error}"
+    },
+    "fromBackup": {
+        "button": "Desde una copia",
+        "title": "Nuevo servidor desde una copia",
+        "none": "Aún no hay copias de seguridad",
+        "aboutNone": "Haz una copia de un servidor en su página Copias de seguridad. Se puede restaurar aquí, aunque su computadora ya no esté.",
+        "server": "Servidor",
+        "backup": "Copia de seguridad"
     },
     "errors": {
         "change": "No se pudo cambiar de versión",
@@ -136,7 +187,11 @@
         "pardon": "No se pudo perdonar al jugador",
         "kill": "No se pudo matar al jugador",
         "forget": "No se pudieron eliminar los datos del jugador",
-        "option": "No se pudo guardar la opción"
+        "option": "No se pudo guardar la opción",
+        "backUp": "No se pudo hacer la copia de seguridad del servidor",
+        "restore": "No se pudo restaurar la copia de seguridad",
+        "removeBackup": "No se pudo eliminar la copia de seguridad",
+        "schedule": "No se pudo cambiar la configuración de las copias de seguridad"
     },
     "launch": {
         "notSetUp": "{name} aún no está configurado. Termina su configuración en el Servidor de juego, o instala su juego con sus propios bloques, y luego inícialo.",

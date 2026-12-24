@@ -39,7 +39,8 @@
         "unreachable": "Injoignable",
         "connecting": "Connexion",
         "error": "Erreur",
-        "settingUp": "en configuration"
+        "settingUp": "en configuration",
+        "restoring": "restauration"
     },
     "server": {
         "copyAddress": "Copier l’adresse",
@@ -102,7 +103,8 @@
             "looking": "Recherche de {software} {version}",
             "software": "Téléchargement de {software} {version}",
             "java": "Téléchargement de Java {version}",
-            "installing": "Installation de {software} {version}"
+            "installing": "Installation de {software} {version}",
+            "backedUp": "En attente de sa sauvegarde"
         },
         "about": {
             "paper": "Vaste prise en charge des plugins et hautes performances, mais apporte des changements discutables à certaines mécaniques du jeu.",
@@ -111,6 +113,55 @@
             "neoforge": "Chargeur de mods pour les gros mods de contenu et la plupart des modpacks modernes.",
             "forge": "Le chargeur de mods d’origine. Nécessaire pour les anciens modpacks et les mods qui ne sont jamais passés à NeoForge."
         }
+    },
+    "backups": {
+        "title": "Sauvegardes",
+        "now": "Sauvegarder maintenant",
+        "going": {
+            "waiting": "En attente de la sauvegarde",
+            "pausing": "Enregistrement du monde",
+            "copying": "Copie des fichiers",
+            "saving": "Enregistrement de la sauvegarde",
+            "loading": "Récupération de la sauvegarde",
+            "stopping": "Arrêt du serveur",
+            "replacing": "Remise en place des fichiers"
+        },
+        "routine": "Sauvegardes périodiques",
+        "aboutRoutine": "Selon un horaire, même quand Paperboard est fermé.",
+        "next": "Prochaine : {when}",
+        "waits": "Prochaine : dès que {place} sera de retour",
+        "lastFailed": "La sauvegarde périodique a échoué ({when})",
+        "saved": "Sauvegardes enregistrées",
+        "looking": "Recherche de sauvegardes",
+        "none": "Aucune sauvegarde pour l’instant",
+        "unread": "Impossible de lire {place}",
+        "damaged": "Endommagée",
+        "byHand": "Faite manuellement",
+        "sizeNew": "{size}, dont {added} de nouveau",
+        "sizeNothingNew": "{size}, rien de nouveau",
+        "restore": "Restaurer",
+        "remove": "Supprimer la sauvegarde",
+        "restoreTitle": "Restaurer cette sauvegarde?",
+        "restoreBody": "Tout le dossier du serveur est remplacé : mondes, paramètres, plugins et mods. Tout ce qui a suivi est perdu.",
+        "removeTitle": "Supprimer cette sauvegarde?",
+        "removeBody": "Ce qui ne se trouve que dans cette sauvegarde est perdu. Cette action est irréversible.",
+        "restored": "Sauvegarde restaurée",
+        "busy": "Une autre opération est en cours sur ce serveur. Réessayez quand elle sera terminée.",
+        "restoringNow": "Une sauvegarde de ce serveur est en cours de restauration.",
+        "unwritten": "Le serveur n’a pas fini d’enregistrer son monde à temps.",
+        "notPruned": "La sauvegarde a été faite, mais les plus anciennes n’ont pas pu être supprimées : {error}",
+        "noServer": "Ce n’est pas la sauvegarde d’un serveur.",
+        "otherGame": "C’est la sauvegarde du serveur d’un autre jeu.",
+        "tooOld": "Cette sauvegarde est trop ancienne pour créer un serveur. Elle peut seulement être restaurée sur son propre serveur.",
+        "unfinished": "Une sauvegarde était en cours de restauration, et l’opération n’a pas pu se terminer : {error}"
+    },
+    "fromBackup": {
+        "button": "À partir d’une sauvegarde",
+        "title": "Nouveau serveur à partir d’une sauvegarde",
+        "none": "Aucune sauvegarde pour l’instant",
+        "aboutNone": "Sauvegardez un serveur depuis sa page Sauvegardes. Il pourra être restauré ici, même si son ordinateur n’est plus là.",
+        "server": "Serveur",
+        "backup": "Sauvegarde"
     },
     "errors": {
         "change": "Impossible de changer de version",
@@ -136,7 +187,11 @@
         "pardon": "Impossible de pardonner le joueur",
         "kill": "Impossible de tuer le joueur",
         "forget": "Impossible de supprimer les données du joueur",
-        "option": "Impossible d’enregistrer l’option"
+        "option": "Impossible d’enregistrer l’option",
+        "backUp": "Impossible de sauvegarder le serveur",
+        "restore": "Impossible de restaurer la sauvegarde",
+        "removeBackup": "Impossible de supprimer la sauvegarde",
+        "schedule": "Impossible de modifier les paramètres des sauvegardes"
     },
     "launch": {
         "notSetUp": "{name} n’est pas encore configuré. Terminez sa configuration dans le Serveur de jeu, ou installez son jeu avec ses propres blocs, puis démarrez-le.",

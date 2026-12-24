@@ -268,6 +268,8 @@ impl Server {
                 Some(Seen::Players { all, trouble: self.known.trouble.clone() })
             }
             Look::Options { .. } => self.seen_options(),
+            // `Own` looks these up, as they aren't only of servers that are here
+            Look::Backups { .. } | Look::AllBackups { .. } => None,
             Look::Player { name, .. } => Some(Seen::Player(self.known.vitals.get(&name.to_lowercase()).map(|(_, own)| *own).unwrap_or_default())),
         }
     }

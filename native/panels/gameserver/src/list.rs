@@ -7,6 +7,7 @@ use std::{
 };
 
 use anyhow::{Context, Result, bail, ensure};
+use jiff::Timestamp;
 use paper::store;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -17,6 +18,7 @@ const VERSION: u64 = 2;
 pub const NAME_MAX: usize = 100;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Saved {
     pub id: String,
     pub name: String,
@@ -24,8 +26,38 @@ pub struct Saved {
     /// Under the panel's data. Empty for the one server from when there was only one.
     pub directory: String,
     pub settings: Map<String, Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backup_schedule: Option<Schedule>,
+    /// Places that backups of it were kept at. v0.5 didn't write them down.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub backed_up_to: Vec<String>,
     #[serde(flatten)]
-    rest: Map<String, Value>,
+    pub rest: Map<String, Value>,
+}
+
+/// How a server is backed up by itself.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Schedule {
+    pub every_hours: u32,
+    pub keep: u32,
+    #[serde(rename = "nextRunAt")]
+    pub next: Timestamp,
+    pub last: Option<Last>,
+    /// Why the one that's due waits: where it goes isn't here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waiting: Option<String>,
+    /// Of whoever set it.
+    #[serde(default)]
+    pub lang: String,
+}
+
+/// How the last one went.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Last {
+    pub at: Timestamp,
+    pub ok: bool,
+    pub message: Option<String>,
 }
 
 impl Saved {
@@ -42,10 +74,10 @@ impl Saved {
 #[serde(rename_all = "camelCase")]
 pub struct List {
     version: u64,
-    servers_directory: String,
+    pub servers_directory: String,
     pub servers: Vec<Saved>,
     #[serde(flatten)]
-    rest: Map<String, Value>,
+    pub rest: Map<String, Value>,
 }
 
 impl List {
@@ -68,23 +100,30 @@ impl List {
         Ok(list)
     }
 
-    /// A server that isn't set up.
-    pub fn add(&mut self, path: &Path, (id, name, game): (&str, &str, &str), settings: Map<String, Value>) -> Result<Saved> {
+    /// A server that isn't in the list yet.
+    pub fn make(&mut self, path: &Path, (id, name, game): (&str, &str, &str), settings: Map<String, Value>) -> Result<Saved> {
         let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis() as u64;
-        self.change(path, |list| {
-            if list.servers_directory.is_empty() {
-                (list.version, list.servers_directory) = (VERSION, format!("servers-{}", new_name()));
-            }
-            list.servers.push(Saved {
-                id: id.into(),
-                name: name.into(),
-                game: game.into(),
-                directory: format!("{}/{id}", list.servers_directory),
-                settings,
-                rest: Map::from_iter([("createdAt".into(), now.into())]),
-            });
-        })?;
-        self.servers.last().cloned().context("no server")
+        if self.servers_directory.is_empty() {
+            self.change(path, |list| (list.version, list.servers_directory) = (VERSION, format!("servers-{}", new_name())))?;
+        }
+        Ok(Saved {
+            id: id.into(),
+            name: name.into(),
+            game: game.into(),
+            directory: format!("{}/{id}", self.servers_directory),
+            settings,
+            backup_schedule: None,
+            backed_up_to: Vec::new(),
+            rest: Map::from_iter([("createdAt".into(), now.into())]),
+        })
+    }
+
+    /// Puts one in the list, or in the place of what it was there.
+    pub fn put(&mut self, path: &Path, saved: &Saved) -> Result<()> {
+        self.change(path, |list| match list.servers.iter_mut().find(|own| own.id == saved.id) {
+            Some(own) => own.clone_from(saved),
+            None => list.servers.push(saved.clone()),
+        })
     }
 
     /// Its folders are where servers write, so none may lead elsewhere.
@@ -137,7 +176,7 @@ mod tests {
     fn servers_from_v0_5_keep_what_is_not_known_and_a_damaged_list_is_refused() {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("servers.json");
-        let server = |id: &str, directory: &str| json!({"id": id, "name": id, "game": "minecraft", "directory": directory, "createdAt": 5, "settings": {"ramGB": 2}, "backupSchedule": {"hours": 6}});
+        let server = |id: &str, directory: &str| json!({"id": id, "name": id, "game": "minecraft", "directory": directory, "createdAt": 5, "settings": {"ramGB": 2}, "backupSchedule": {"everyHours": 6, "keep": 7, "nextRunAt": "2026-12-24T10:00:00.5Z", "last": null, "lang": ""}});
         let own = "servers-0123456789ab";
         let good = json!({"version": 2, "serversDirectory": own, "servers": [server("one", ""), server("s-2", &format!("{own}/s-2"))], "legacyServer": "one", "later": true});
         store::save(&path, &good).unwrap();

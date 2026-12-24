@@ -133,6 +133,8 @@ pub enum Said {
         names: Option<Vec<String>>,
     },
     Saved,
+    /// It writes nothing to the disk by itself anymore.
+    Paused,
     Crashed,
     /// The answer to one of `Players::ask`.
     Vital {
@@ -209,6 +211,12 @@ pub trait Runs: Sync {
     fn stop(&self) -> &'static str;
     fn save(&self) -> &'static str;
     fn who(&self) -> &'static str;
+    /// Those that have it write its world to the disk, and then nothing more until `unpause`, so that it can be
+    /// copied. It says `Paused` and `Saved`.
+    fn pause(&self) -> &'static [&'static str];
+    fn unpause(&self) -> &'static str;
+    /// The names of files that aren't put into backups.
+    fn not_backed_up(&self) -> &'static [&'static str];
     fn players(&self) -> &'static dyn Players;
     /// What can be set about one of this version.
     fn fields(&self, version: &str) -> Vec<Field>;

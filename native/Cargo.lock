@@ -2310,6 +2310,7 @@ dependencies = [
  "fetch",
  "getrandom 0.4.4",
  "image",
+ "jiff",
  "md-5",
  "paper",
  "serde",

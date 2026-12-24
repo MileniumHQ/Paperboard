@@ -3,8 +3,10 @@ mod choosing;
 mod console;
 mod faces;
 mod games;
+mod keeping;
 mod list;
 mod own;
+mod restore;
 mod roster;
 mod server;
 mod setup;
@@ -16,7 +18,7 @@ use std::{collections::HashMap, process::ExitCode, sync::LazyLock, time::Duratio
 
 use anyhow::Result;
 use paper::{
-    ViewMessage,
+    ToastVariant, ViewMessage,
     everywhere::{Asked, Asker, Everywhere, News, place_of},
     lang::Strings,
     panel::{Event, Panel},
@@ -28,7 +30,7 @@ use tokio::{sync::mpsc, time::sleep};
 use crate::{
     choosing::Choosing,
     faces::Faces,
-    own::Own,
+    own::{OfBackups, Own},
     setup::{Catalog, Draft, Found},
     window::{Act, Art, Dialog, Page, Tab, Then, Window},
     words::{Change, Order, State, To, Who},
@@ -66,7 +68,8 @@ async fn run() -> Result<()> {
     let (news, mut heard) = mpsc::channel(64);
     let mut panel = Panel::connect().await?;
     let (faces, mut looks) = mpsc::unbounded_channel();
-    let own = Own::load(&mut panel, news, Faces::new(faces)).await?;
+    let (heard_of, mut backups) = mpsc::unbounded_channel::<OfBackups>();
+    let own = Own::load(&mut panel, news, Faces::new(faces), heard_of).await?;
     let all = Everywhere::new(&panel, "Game Server", &WORDS);
     let art = Art::new(&mut panel);
     let (found, mut lists) = mpsc::unbounded_channel::<Found>();
@@ -80,6 +83,7 @@ async fn run() -> Result<()> {
             },
             Some(news) = heard.recv() => own.own.on_news(&mut own.panel, news),
             Some(found) = lists.recv() => own.catalog.hear(found),
+            Some(heard) = backups.recv() => own.own.hear_backups(heard),
             Some(found) = looks.recv() => own.own.on_face(&mut own.panel, found),
             () = sleep(tick.unwrap_or_default()), if tick.is_some() => {}
         }
@@ -150,13 +154,15 @@ impl GameServer {
                 window.choosing.over(&id, number);
             }
         }
+        let due = self.own.go_on(&mut self.panel);
+        self.panel.keep_running(self.own.has_work());
         let state = self.own.state(&self.panel);
         self.all.own_is(&self.panel, state);
         for (view, window) in &self.windows {
             self.all.look(&self.panel, *view, window.looks(self.all.computers()));
         }
         let looks = self.all.looks();
-        self.due = self.own.watch(&self.panel, &looks);
+        self.due = self.own.watch(&self.panel, &looks).into_iter().chain(due).min();
         for look in looks {
             if let Some(seen) = self.own.seen(&look, self.all.computers()[0].seen(&look).is_some()) {
                 self.all.seen_is(&self.panel, look, seen);
@@ -167,6 +173,7 @@ impl GameServer {
             if window.chooses(self.all.computers()) {
                 self.catalog.want(&self.panel, &window.draft);
             }
+            window.choose_last_backup(self.all.computers());
             let root = window.draw(self.all.computers(), &self.art, &self.catalog);
             self.panel.show(*view, root);
         }
@@ -279,9 +286,39 @@ impl GameServer {
                     To::Change(_) => "errors.change",
                     To::Order(ref order) => order_failed(order),
                     To::Set { .. } => "errors.option",
+                    To::Restore(_) | To::Adopt { .. } => "errors.restore",
+                    To::RemoveBackup(_) => "errors.removeBackup",
+                    To::BackUp { .. } | To::StopBackup => "errors.backUp",
+                    To::KeepAt(_) | To::Routine { .. } => "errors.schedule",
                     To::Start { .. } | To::Stop | To::Restart => "errors.start",
                 };
-                self.change(view, &server, title, to, Then::Nothing);
+                let then = if matches!(to, To::Restore(_)) { Then::Tell("backups.restored") } else { Then::Nothing };
+                self.change(view, &server, title, to, then);
+            }
+            Act::BackUp(server) => {
+                let Some(to) = window.back_up_now(self.all.computers(), &server) else { return };
+                self.change(view, &server, "errors.backUp", to, Then::Nothing);
+            }
+            Act::KeptIn(server) => self.change(view, &server, "errors.schedule", To::KeepAt(text()), Then::Nothing),
+            Act::Routine(ref server) | Act::Every(ref server) | Act::Keep(ref server) => {
+                let number = text().parse().ok();
+                let how = |(hours, keep)| match act {
+                    Act::Routine(_) => (value == true).then_some((hours, keep)),
+                    Act::Every(_) => Some((number.unwrap_or(hours), keep)),
+                    _ => Some((hours, number.unwrap_or(keep))),
+                };
+                let Some(to) = window.routine(self.all.computers(), server, how) else { return };
+                self.change(view, server, "errors.schedule", to, Then::Nothing);
+            }
+            Act::FromBackup => {
+                (window.draft.of, window.page) = (String::new(), Page::FromBackup);
+            }
+            Act::Of => window.choose_backed_up(self.all.computers(), text()),
+            Act::Which => window.draft.backup = text(),
+            Act::Adopt => {
+                let Some(at) = window.chosen_backup(self.all.computers()).map(|own| own.at()) else { return };
+                let (server, name) = (window.draft.key(), window.draft.name.clone());
+                self.change(view, &server, "errors.restore", To::Adopt { name, at }, Then::Show(server.clone()));
             }
             Act::Command(server) => {
                 self.change(view, &server, "errors.command", To::Command(text()), Then::Nothing);
@@ -325,6 +362,10 @@ impl GameServer {
                 window.tab = Tab::Players;
             }
             (Then::Set(id, number), Some(window)) => window.choosing.over(&id, number),
+            (Then::Tell(words), Some(window)) => {
+                let toast = ViewMessage::Toast { title: window.say(words), message: String::new(), variant: ToastVariant::Success };
+                self.panel.say(view, &toast);
+            }
             (Then::Show(server), Some(window)) if window.is_new() => window.open(self.all.computers(), server),
             (Then::Nothing | Then::Show(_), _) | (_, None) => {}
         }

@@ -39,7 +39,8 @@
         "unreachable": "Unreachable",
         "connecting": "Connecting",
         "error": "Error",
-        "settingUp": "setting up"
+        "settingUp": "setting up",
+        "restoring": "restoring"
     },
     "server": {
         "copyAddress": "Copy address",
@@ -102,7 +103,8 @@
             "looking": "Looking for {software} {version}",
             "software": "Downloading {software} {version}",
             "java": "Downloading Java {version}",
-            "installing": "Installing {software} {version}"
+            "installing": "Installing {software} {version}",
+            "backedUp": "Waiting for its backup"
         },
         "about": {
             "paper": "Vast plugin support and high performance, but makes opinionated changes to some game mechanics.",
@@ -111,6 +113,58 @@
             "neoforge": "Mod loader for large content mods and most modern modpacks.",
             "forge": "The original mod loader. Needed for older modpacks and mods that never moved to NeoForge."
         }
+    },
+    "backups": {
+        "title": "Backups",
+        "now": "Back Up Now",
+        "going": {
+            "waiting": "Waiting to be backed up",
+            "pausing": "Saving the world",
+            "copying": "Copying files",
+            "saving": "Saving the backup",
+            "loading": "Getting the backup",
+            "stopping": "Stopping the server",
+            "replacing": "Putting files back"
+        },
+        "routine": "Routine Backups",
+        "aboutRoutine": "On a schedule, even when Paperboard is closed.",
+        "next": "Next one: {when}",
+        // {place} is a disk or another computer
+        "waits": "Next one: once {place} is back",
+        // {when} is a time, such as "today at 9:41 AM"
+        "lastFailed": "The routine backup didn't work ({when})",
+        "saved": "Saved Backups",
+        "looking": "Looking for backups",
+        "none": "No backups yet",
+        "unread": "{place} can't be read",
+        "damaged": "Damaged",
+        "byHand": "Made by hand",
+        // {size} is how big it is, {added} how much of that earlier ones didn't have
+        "sizeNew": "{size}, {added} new",
+        "sizeNothingNew": "{size}, nothing new",
+        "restore": "Restore",
+        "remove": "Delete backup",
+        "restoreTitle": "Restore this backup?",
+        "restoreBody": "The server's whole folder is replaced: worlds, settings, plugins and mods. Anything since then is lost.",
+        "removeTitle": "Delete this backup?",
+        "removeBody": "Anything that's only in this backup is lost. This can't be undone.",
+        "restored": "Backup restored",
+        "busy": "Something else is being done with this server. Try again when it's finished.",
+        "restoringNow": "A backup of this server is being restored.",
+        "unwritten": "The server didn't finish saving its world in time.",
+        "notPruned": "The backup was made, but older ones couldn't be deleted: {error}",
+        "noServer": "This isn't a backup of a server.",
+        "otherGame": "This is a backup of another game's server.",
+        "tooOld": "This backup is too old to make a server from. It can only be restored to the server it's of.",
+        "unfinished": "A backup was being restored, and that couldn't be finished: {error}"
+    },
+    "fromBackup": {
+        "button": "From a Backup",
+        "title": "New server from a backup",
+        "none": "No backups yet",
+        "aboutNone": "Back up a server on its Backups page. It can be restored here, even if its computer is gone.",
+        "server": "Server",
+        "backup": "Backup"
     },
     "errors": {
         "change": "Couldn't change the version",
@@ -136,7 +190,11 @@
         "pardon": "Couldn't pardon the player",
         "kill": "Couldn't kill the player",
         "forget": "Couldn't delete the player's data",
-        "option": "Couldn't save the option"
+        "option": "Couldn't save the option",
+        "backUp": "Couldn't back up the server",
+        "restore": "Couldn't restore the backup",
+        "removeBackup": "Couldn't delete the backup",
+        "schedule": "Couldn't change the backups' settings"
     },
     "launch": {
         "notSetUp": "{name} isn't set up yet. Finish its setup in Game Server, or install its game with its own blocks, then start it.",

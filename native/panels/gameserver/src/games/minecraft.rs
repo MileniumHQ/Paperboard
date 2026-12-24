@@ -133,6 +133,18 @@ impl Runs for Minecraft {
         "list"
     }
 
+    fn pause(&self) -> &'static [&'static str] {
+        &["save-off", "save-all flush"]
+    }
+
+    fn unpause(&self) -> &'static str {
+        "save-on"
+    }
+
+    fn not_backed_up(&self) -> &'static [&'static str] {
+        &["session.lock"]
+    }
+
     fn players(&self) -> &'static dyn Players {
         &players::Minecraft
     }

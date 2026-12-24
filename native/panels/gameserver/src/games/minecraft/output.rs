@@ -41,6 +41,10 @@ pub fn read(line: &str) -> Said {
     if message.starts_with("Saved the game") || message.starts_with("Saved the world") {
         return Said::Saved;
     }
+    // The last is from before 1.13
+    if ["Automatic saving is now disabled", "Saving is already turned off", "Turned off world auto-saving"].iter().any(|said| message.starts_with(said)) {
+        return Said::Paused;
+    }
     if let Some(joined) = message.strip_suffix(" joined the game") {
         // "New (formerly known as Old)"
         return name(joined.split(" (formerly known as ").next().unwrap_or(joined)).map_or(Said::Nothing, Said::Joined);
@@ -110,6 +114,7 @@ mod tests {
             assert_eq!(read("There are 0 of a max of 20 players online:"), Said::Players { most: 20, names: Some(vec![]) });
             assert_eq!(read("There are 2/20 players online:"), Said::Players { most: 20, names: None });
             assert_eq!((read("Saved the game"), read("Stopping server")), (Said::Saved, Said::Stopping));
+            assert_eq!(read("Automatic saving is now disabled"), Said::Paused);
             let vital = Said::Vital { whose: "[Mod] Ash".into(), what: Vital::Health, value: 19.5 };
             assert_eq!(read("Health on [Mod] Ash after scale factor of 100.00 is 1950"), vital);
             assert_eq!((read("Added Ash to the whitelist"), read("[Ash: Banned Mallory: no]")), (Said::Lists, Said::Lists));

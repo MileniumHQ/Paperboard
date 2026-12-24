@@ -1,4 +1,5 @@
 //! One server's life: started, read, stopped, and started again after a crash.
+mod backups;
 mod options;
 mod players;
 
@@ -14,6 +15,7 @@ use std::{
 use anyhow::{Context, Error, Result, bail};
 use paper::{
     ConsoleLineType,
+    backups::Backups,
     keep::{Ask, Heard, Hearing, Kept, Tell},
     panel::Panel,
 };
@@ -29,8 +31,11 @@ use crate::{
     console::Console,
     games::{self, Game, Job, Lacks, Pending, Runs, Said, Told},
     list::Saved,
+    restore::{Journal, Restoring},
     words::{self, Choice, Facts, Live, Moved, Order, Player, Setup, Status, Step, Who},
 };
+use backups::{Backed, Under};
+pub use backups::{Ended, ROUTINE, Routine};
 use options::Options;
 use players::Known;
 
@@ -76,6 +81,8 @@ enum What {
         order: Order,
         who: Result<Who>,
     },
+    /// Of the backup with this number.
+    Backup(u32, Backed),
     /// How an order went.
     Did {
         ticket: u64,
@@ -84,7 +91,6 @@ enum What {
 }
 
 /// What's to be done about it that it can't do itself.
-#[derive(Debug, PartialEq)]
 pub enum Next {
     Nothing,
     /// Its software was made, which these settings are for.
@@ -92,15 +98,18 @@ pub enum Next {
     Start,
     /// It stopped.
     Over,
+    BackedUp(Ended),
+    /// Its files are from a backup, and whether it's to start.
+    Restored(Box<(Restoring, Journal)>, bool),
 }
 
 pub struct Server {
     pub saved: Saved,
-    folder: PathBuf,
+    pub folder: PathBuf,
     game: Option<&'static Game>,
     facts: Facts,
     trouble: Option<String>,
-    setup: Option<Setup>,
+    pub setup: Option<Setup>,
     /// The software it's getting.
     wanted: Option<Choice>,
     /// What gets it ready. It ends when this goes.
@@ -117,6 +126,16 @@ pub struct Server {
     quiet: u32,
     saving: bool,
     saves: u32,
+    under: Option<Under>,
+    /// How many there were.
+    backed: u32,
+    /// It's to start once nobody needs its files to stay as they are, and whether its agreement was accepted.
+    pub starts: Option<bool>,
+    /// It's made from a backup, and isn't in the list yet.
+    pub arriving: bool,
+    backups: Backups,
+    /// The folder that all servers are in, unless they're from when there was only one.
+    servers: String,
     /// It said that it crashed. Its exit code may still be a good one.
     crashed: bool,
     crashes: Vec<Instant>,
@@ -131,11 +150,11 @@ pub struct Server {
 }
 
 impl Server {
-    pub fn new(saved: Saved, folder: PathBuf, news: mpsc::Sender<News>, lang: &str) -> Self {
+    pub fn new(saved: Saved, servers: &str, news: mpsc::Sender<News>, backups: Backups, lang: &str) -> Self {
         Self {
             game: games::find(&saved.game),
+            folder: folder(&saved.directory),
             saved,
-            folder,
             facts: Facts::default(),
             trouble: None,
             setup: None,
@@ -150,6 +169,12 @@ impl Server {
             quiet: 0,
             saving: false,
             saves: 0,
+            under: None,
+            backed: 0,
+            starts: None,
+            arriving: false,
+            backups,
+            servers: servers.into(),
             crashed: false,
             crashes: Vec::new(),
             unread: false,
@@ -177,7 +202,18 @@ impl Server {
             facts: self.facts.clone(),
             trouble: self.trouble.clone(),
             saving: self.saving,
+            schedule: self.saved.backup_schedule.clone(),
+            backing: self.backing(),
+            arriving: self.arriving,
         }
+    }
+
+    /// It's something else now, and so may be all of its files.
+    pub fn become_other(&mut self, panel: &mut Panel, saved: Saved) {
+        (self.game, self.saved, self.arriving) = (games::find(&saved.game), saved, false);
+        self.known.stale = true;
+        self.options.stale();
+        self.look(panel);
     }
 
     fn choice(&self) -> Choice {
@@ -257,6 +293,9 @@ impl Server {
         if self.is_busy() {
             return Ok(());
         }
+        if self.is_held() {
+            bail!(self.word("backups.busy", &[]));
+        }
         self.settle()?;
         let runs = self.runs().context("no such game")?;
         self.wanted = Some(choice.clone());
@@ -315,6 +354,11 @@ impl Server {
     /// `taken` are the ports of others that may not have opened them yet.
     pub fn start(&mut self, panel: &mut Panel, agree: bool, taken: &HashSet<u16>) -> Result<()> {
         if !self.is_offline() || self.is_busy() {
+            return Ok(());
+        }
+        if self.is_held() {
+            self.starts = Some(agree);
+            self.setup = Some(Setup::Going { step: Step::BackedUp, share: None });
             return Ok(());
         }
         self.setup = None;
@@ -391,7 +435,11 @@ impl Server {
         self.printed(&past, true);
         self.have((kept, hearing));
         match self.live.status {
-            Status::Online => self.greet(),
+            Status::Online => {
+                // Whatever copied its files ended with the last panel
+                self.unpause();
+                self.greet();
+            }
             // Whoever waited for that is gone
             Status::Stopping | Status::Restarting => self.later(STOPPING, What::Overdue),
             Status::Offline | Status::Starting => {}
@@ -424,10 +472,12 @@ impl Server {
                 self.found(panel, ticket, order, who);
                 return Next::Nothing;
             }
+            What::Backup(..) => {}
             _ if news.run != self.run => return Next::Nothing,
             _ => {}
         }
         let next = match news.what {
+            What::Backup(number, news) => self.backed(number, news),
             What::Heard(Heard::Printed(bytes)) => {
                 self.printed(&bytes, false);
                 Next::Nothing
@@ -532,7 +582,11 @@ impl Server {
                     return;
                 }
             }
-            Said::Saved => self.saving = false,
+            Said::Saved => {
+                self.saving = false;
+                self.heard_paused(true);
+            }
+            Said::Paused => self.heard_paused(false),
             Said::Crashed => self.crashed = true,
             Said::Lists => self.unread = true,
             // Only this panel asks for it with these numbers
@@ -574,7 +628,7 @@ impl Server {
 
     /// Stops it, and starts it again when `again`. Or it doesn't get ready anymore.
     pub fn stop(&mut self, panel: &Panel, again: bool) {
-        (self.setup, self.wanted, self.job) = (None, None, JoinSet::new());
+        (self.setup, self.wanted, self.starts, self.job) = (None, None, None, JoinSet::new());
         match self.live.status {
             Status::Offline => self.run += 1,
             Status::Stopping => {}
@@ -710,6 +764,12 @@ pub fn explain(error: &Error, lang: &str) -> String {
         Some(trouble) => trouble.say(lang),
         None => format!("{error:#}"),
     }
+}
+
+/// Where a server's files are.
+fn folder(directory: &str) -> PathBuf {
+    let data = Panel::data();
+    if directory.is_empty() { data } else { data.join(directory) }
 }
 
 /// Whether nothing listens on it. Something else can take it until the server does.

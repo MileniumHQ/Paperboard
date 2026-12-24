@@ -164,7 +164,7 @@ mod tests {
         fs::write(&file, "difficulty=3\ngamemode=0\nserver-port=25570\npvp=yes\nmax-players=0\n").unwrap();
         let mut list = List::default();
         let settings = Map::from_iter([("version".into(), json!("1.12.2")), ("ramGB".into(), json!(2))]);
-        let mut saved = list.add(&folder.path().join("list.json"), ("one", "One", "minecraft"), settings).unwrap();
+        let mut saved = list.make(&folder.path().join("list.json"), ("one", "One", "minecraft"), settings).unwrap();
         let all = read(&saved, folder.path(), Some(Moved { from: 25565, to: 25570 })).unwrap();
         assert_eq!((&all["difficulty"], &all["gamemode"], &all["server-port"]), (&json!("hard"), &json!("survival"), &json!(25565)));
         assert_eq!((&all["ramGB"], &all["pvp"], &all["max-players"], &all["online-mode"]), (&json!(2.), &json!("yes"), &json!("0"), &json!(true)));
