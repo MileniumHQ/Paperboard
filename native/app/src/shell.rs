@@ -536,6 +536,8 @@ impl Shell {
             .bg(theme.surface_sunken)
             .border_b_1()
             .border_color(theme.border)
+            // The keyboard stays with the panel
+            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
             .child(back)
             .children(picture)
             .child(div().text_size(px(ui::TEXT_SIZE_2)).font_weight(FontWeight::BOLD).child(self.name_of(&open.panel)))

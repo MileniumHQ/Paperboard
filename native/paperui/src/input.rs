@@ -559,7 +559,7 @@ impl Element for Line {
         let (typed, held) = (!input.text.is_empty(), input.scroll);
         // Keeps the caret in view, and no room free at the end while there's text out of view
         let most = if typed { (shaped.width() + px(2.) - bounds.size.width).max(px(0.)) } else { px(0.) };
-        let scroll = held.clamp((caret + px(2.) - bounds.size.width).max(px(0.)), caret.max(px(0.))).min(most);
+        let scroll = held.max(caret + px(2.) - bounds.size.width).min(caret).min(most).max(px(0.));
         self.0.update(cx, |input, _| (input.scroll, input.bounds) = (scroll, bounds));
         shaped
     }

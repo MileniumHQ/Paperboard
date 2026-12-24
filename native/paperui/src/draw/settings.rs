@@ -95,14 +95,14 @@ impl Pen<'_, '_> {
             if state.was != own.value {
                 (state.was, state.at) = (own.value, state.at.filter(|_| state.dragged));
             }
-            state.at.unwrap_or(own.value).clamp(min, max)
+            state.at.unwrap_or(own.value).max(min).min(max)
         });
         let share = |value: f64| ((value - min) / (max - min)) as f32;
         // Without what adding tenths leaves behind
         let digits = step.to_string().split_once('.').map_or(0, |(_, digits)| digits.len());
         let fit = move |value: f64| {
             let near = min + ((value - min) / step).round() * step;
-            format!("{near:.digits$}").parse().unwrap_or(near).clamp(min, max)
+            format!("{near:.digits$}").parse().unwrap_or(near).max(min).min(max)
         };
         let under = move |track: Bounds<Pixels>, x: Pixels| fit(min + f64::from((x - track.left()) / track.size.width).clamp(0., 1.) * (max - min));
         let words = own.format_value.replace("{value}", &decimal(&self.view.lang(), value));
