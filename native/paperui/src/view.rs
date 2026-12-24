@@ -13,7 +13,7 @@ use serde_json::Value;
 use crate::{
     FONT, FocusNext, FocusPrevious, Picture, Theme, WORDS,
     console::Console,
-    files::{FileView, Handed, Numbers},
+    files::{Fetches, FileView, Handed},
     input::Input,
     terminal::Terminal,
 };
@@ -31,6 +31,8 @@ pub enum Out {
         put: Option<String>,
         files: Handed,
     },
+    /// Gets this file, and opens it with whatever this computer has for such a one.
+    Open(String),
 }
 
 pub(crate) type Send = Rc<dyn Fn(Out, &mut App)>;
@@ -45,7 +47,7 @@ pub struct PaperView {
     pub(crate) terminals: HashMap<u32, Entity<Terminal>>,
     consoles: HashMap<u32, Entity<Console>>,
     pub(crate) files: HashMap<ElementId, Entity<FileView>>,
-    pub(crate) numbers: Numbers,
+    pub(crate) fetches: Fetches,
     /// By name. `None` for one that was asked for and hasn't come.
     pictures: HashMap<String, Option<Picture>>,
     /// Where each component with a key is, for the menus that open under one.
@@ -67,17 +69,18 @@ pub struct PaperView {
 impl PaperView {
     pub fn new(lang: impl Into<SharedString>, send: impl Fn(Out, &mut App) + 'static, cx: &mut Context<Self>) -> Self {
         cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
+        let (lang, send): (SharedString, Send) = (lang.into(), Rc::new(send));
         Self {
             root: None,
-            lang: lang.into(),
-            send: Rc::new(send),
+            fetches: Fetches::new(send.clone(), lang.clone()),
+            lang,
+            send,
             focus: cx.focus_handle(),
             scrolls: HashMap::new(),
             inputs: HashMap::new(),
             terminals: HashMap::new(),
             consoles: HashMap::new(),
             files: HashMap::new(),
-            numbers: Numbers::default(),
             pictures: HashMap::new(),
             places: Rc::default(),
             pointer: Point::default(),
@@ -126,19 +129,20 @@ impl PaperView {
 
     /// What a file is that something here asked for. False when nothing did.
     pub fn file(&mut self, stream: u32, info: &FileInfo, cx: &mut Context<Self>) -> bool {
-        // A list is told apart by its stream, and there's nothing else to know of it
-        info.live && self.files.values().any(|own| own.update(cx, |own, cx| own.hear(|listing| listing.begin(stream), cx)))
+        // It's told apart by its stream, and there's nothing else to know of it
+        self.fetches.has(stream) || info.live && self.files.values().any(|own| own.update(cx, |own, cx| own.hear(|listing| listing.begin(stream), cx)))
     }
 
     /// Why there isn't one.
     pub fn no_file(&mut self, stream: u32, why: &str, cx: &mut Context<Self>) -> bool {
-        self.files.values().any(|own| own.update(cx, |own, cx| own.hear(|listing| listing.fail(stream, why.into()), cx)))
+        self.fetches.fail(stream, why) || self.files.values().any(|own| own.update(cx, |own, cx| own.hear(|listing| listing.fail(stream, why.into()), cx)))
     }
 
     /// Bytes of one. False when nothing here asked for it.
     pub fn file_bytes(&mut self, stream: u32, bytes: &[u8], cx: &mut Context<Self>) -> bool {
-        let read = self.files.values().any(|own| own.update(cx, |own, cx| own.hear(|listing| listing.read(stream, bytes), cx)));
-        if read {
+        let read = self.fetches.read(stream, bytes, cx)
+            || self.files.values().any(|own| own.update(cx, |own, cx| own.hear(|listing| listing.read(stream, bytes), cx)));
+        if read && !bytes.is_empty() {
             (self.send)(Out::Say(ViewMessage::Drawn { stream, bytes: bytes.len() as u64 }), cx);
         }
         read

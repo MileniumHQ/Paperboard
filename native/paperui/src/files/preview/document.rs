@@ -1,0 +1,349 @@
+//! Markdown, as a page to read.
+use std::ops::Range;
+
+use gpui::{prelude::FluentBuilder, *};
+use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
+
+use super::{column, cut, paper};
+use crate::{
+    FONT_CODE,
+    draw::icon,
+    tokens::{self as t, Theme},
+};
+
+/// One with more than this many parts only lays out those in view.
+const MANY: usize = 200;
+/// A quote or a list isn't followed deeper than this.
+const DEEP: usize = 16;
+
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
+struct Mark {
+    strong: bool,
+    slanted: bool,
+    struck: bool,
+    code: bool,
+    link: bool,
+}
+
+/// Text, with how each part of it looks and where it leads.
+#[derive(Default, Debug)]
+pub struct Words {
+    text: String,
+    marks: Vec<(usize, Mark)>,
+    links: Vec<(Range<usize>, String)>,
+}
+
+impl Words {
+    fn push(&mut self, text: &str, mark: Mark) {
+        self.text.push_str(text);
+        match self.marks.last_mut() {
+            Some((length, last)) if *last == mark => *length += text.len(),
+            _ if text.is_empty() => {}
+            _ => self.marks.push((text.len(), mark)),
+        }
+    }
+}
+
+#[derive(Debug)]
+pub enum Block {
+    Heading(usize, Words),
+    Text(Words),
+    Code(SharedString),
+    Quote(Vec<Block>),
+    /// The first number, when they have one, and whether each is ticked, when it can be.
+    List(Option<u64>, Vec<(Option<bool>, Vec<Block>)>),
+    /// The first row is its head.
+    Table(Vec<Vec<Words>>),
+    Rule,
+}
+
+pub fn read(text: &str) -> Vec<Block> {
+    let mut events = Parser::new_ext(text, Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS);
+    blocks(&mut events, 0).1
+}
+
+/// Those up to the end of what they're in, and whether it's ticked.
+fn blocks(events: &mut Parser, depth: usize) -> (Option<bool>, Vec<Block>) {
+    let (mut all, mut ticked) = (Vec::new(), None);
+    // Text right in an item of a list, without a paragraph of its own
+    let mut loose = Words::default();
+    let mut within = Within::default();
+    while let Some(event) = events.next() {
+        let begins = matches!(&event, Event::Start(tag) if !is_inline(tag)) || matches!(event, Event::End(_) | Event::Rule);
+        if begins && !within.is_open() && !loose.text.is_empty() {
+            all.push(Block::Text(std::mem::take(&mut loose)));
+        }
+        match event {
+            Event::Start(Tag::Paragraph) => all.push(Block::Text(words(events))),
+            Event::Start(Tag::Heading { level, .. }) => all.push(Block::Heading(level_of(level), words(events))),
+            Event::Start(Tag::CodeBlock(_)) => all.push(Block::Code(words(events).text.trim_end().to_string().into())),
+            Event::Start(Tag::BlockQuote(_)) => {
+                let inside = blocks(events, depth + 1).1;
+                if depth < DEEP {
+                    all.push(Block::Quote(inside));
+                }
+            }
+            Event::Start(Tag::List(first)) => {
+                let mut items = Vec::new();
+                while let Some(Event::Start(Tag::Item)) = events.next() {
+                    items.push(blocks(events, depth + 1));
+                }
+                if depth < DEEP {
+                    all.push(Block::List(first, items));
+                }
+            }
+            Event::Start(Tag::Table(_)) => {
+                let mut rows = Vec::new();
+                loop {
+                    match events.next() {
+                        Some(Event::Start(Tag::TableHead | Tag::TableRow)) => rows.push(Vec::new()),
+                        Some(Event::Start(Tag::TableCell)) => rows.last_mut().into_iter().for_each(|row| row.push(words(events))),
+                        Some(Event::End(TagEnd::Table)) | None => break,
+                        _ => {}
+                    }
+                }
+                all.push(Block::Table(rows));
+            }
+            Event::Start(tag) if is_inline(&tag) => within.begin(&tag, &mut loose),
+            Event::Start(_) => drop(blocks(events, depth + 1)),
+            Event::End(tag) if within.end(tag, &mut loose) => {}
+            Event::End(_) => break,
+            Event::Rule => all.push(Block::Rule),
+            Event::TaskListMarker(is) => ticked = Some(is),
+            inline => within.take(inline, &mut loose),
+        }
+    }
+    if !loose.text.is_empty() {
+        all.push(Block::Text(loose));
+    }
+    (ticked, all)
+}
+
+fn level_of(level: HeadingLevel) -> usize {
+    level as usize
+}
+
+fn is_inline(tag: &Tag) -> bool {
+    matches!(tag, Tag::Emphasis | Tag::Strong | Tag::Strikethrough | Tag::Link { .. } | Tag::Image { .. })
+}
+
+/// How text looks where the reading has got to.
+#[derive(Default)]
+struct Within {
+    strong: usize,
+    slanted: usize,
+    struck: usize,
+    /// Where a link began, and where it leads.
+    links: Vec<(usize, String)>,
+}
+
+impl Within {
+    fn is_open(&self) -> bool {
+        self.strong + self.slanted + self.struck + self.links.len() > 0
+    }
+
+    fn begin(&mut self, tag: &Tag, words: &mut Words) {
+        match tag {
+            Tag::Strong => self.strong += 1,
+            Tag::Emphasis => self.slanted += 1,
+            Tag::Strikethrough => self.struck += 1,
+            // Of a picture it's only said what's in it, as getting it would tell someone that this was read
+            Tag::Link { dest_url, .. } | Tag::Image { dest_url, .. } => self.links.push((words.text.len(), dest_url.to_string())),
+            _ => {}
+        }
+    }
+
+    /// False for one that isn't of the text.
+    fn end(&mut self, tag: TagEnd, words: &mut Words) -> bool {
+        match tag {
+            TagEnd::Strong => self.strong -= 1,
+            TagEnd::Emphasis => self.slanted -= 1,
+            TagEnd::Strikethrough => self.struck -= 1,
+            TagEnd::Link | TagEnd::Image => {
+                if let Some((from, to)) = self.links.pop()
+                    && leads(&to)
+                {
+                    words.links.push((from..words.text.len(), to));
+                }
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    fn take(&self, event: Event, words: &mut Words) {
+        let mark = Mark {
+            strong: self.strong > 0,
+            slanted: self.slanted > 0,
+            struck: self.struck > 0,
+            code: false,
+            link: self.links.last().is_some_and(|(_, to)| leads(to)),
+        };
+        match event {
+            Event::Text(text) => words.push(&text, mark),
+            Event::Code(text) => words.push(&text, Mark { code: true, ..mark }),
+            Event::SoftBreak => words.push(" ", mark),
+            Event::HardBreak => words.push("\n", mark),
+            // What HTML is in it isn't drawn
+            _ => {}
+        }
+    }
+}
+
+/// Somewhere that a browser or a mail program goes to, and nothing on this computer.
+fn leads(to: &str) -> bool {
+    ["https://", "http://", "mailto:"].iter().any(|own| to.to_ascii_lowercase().starts_with(own))
+}
+
+/// All up to the end of what they're in.
+fn words(events: &mut Parser) -> Words {
+    let (mut own, mut within) = (Words::default(), Within::default());
+    for event in events.by_ref() {
+        match event {
+            Event::Start(tag) => within.begin(&tag, &mut own),
+            Event::End(tag) if within.end(tag, &mut own) => {}
+            Event::End(_) => break,
+            inline => within.take(inline, &mut own),
+        }
+    }
+    own
+}
+
+pub struct Document {
+    blocks: std::rc::Rc<Vec<Block>>,
+    note: SharedString,
+    list: ListState,
+}
+
+impl Document {
+    pub fn new(blocks: Vec<Block>, note: SharedString) -> Self {
+        Self { list: ListState::new(blocks.len(), ListAlignment::Top, px(400.)), blocks: blocks.into(), note }
+    }
+
+    pub fn draw(&self, theme: Theme) -> Div {
+        let page = paper(theme).text_size(px(t::TEXT_SIZE_3)).line_height(relative(t::LEADING_SNUG * 1.1));
+        let page = if self.blocks.len() > MANY {
+            let blocks = self.blocks.clone();
+            let part = move |place: usize, window: &mut Window, _: &mut App| {
+                let own = div().px(px(t::UIGAP_DOUBLE)).pt(px(if place == 0 { t::UIGAP_DOUBLE } else { t::UIGAP_HALF }));
+                own.when(place + 1 == blocks.len(), |own| own.pb(px(t::UIGAP_DOUBLE)))
+                    .child(draw(&blocks[place], &place.to_string(), theme, window))
+                    .into_any_element()
+            };
+            page.h_full().child(list(self.list.clone(), part).size_full()).into_any_element()
+        } else {
+            let blocks = self.blocks.clone();
+            let whole = Whole { blocks, theme };
+            page.id("document").overflow_y_scroll().p(px(t::UIGAP_DOUBLE)).child(whole).into_any_element()
+        };
+        column(t::SIZE_PANEL_LARGE).child(page).children(cut(&self.note, theme))
+    }
+}
+
+/// All of a short one.
+#[derive(IntoElement)]
+struct Whole {
+    blocks: std::rc::Rc<Vec<Block>>,
+    theme: Theme,
+}
+
+impl RenderOnce for Whole {
+    fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
+        stack(&self.blocks, "", self.theme, window)
+    }
+}
+
+fn stack(blocks: &[Block], at: &str, theme: Theme, window: &Window) -> Div {
+    let blocks = blocks.iter().enumerate().map(|(place, own)| draw(own, &format!("{at}.{place}"), theme, window));
+    div().flex().flex_col().gap(px(t::UIGAP_HALF)).min_w_0().children(blocks.collect::<Vec<_>>())
+}
+
+fn draw_words(own: &Words, at: &str, weight: FontWeight, theme: Theme, window: &Window) -> AnyElement {
+    let font = window.text_style().font();
+    let runs = own.marks.iter().map(|(length, mark)| TextRun {
+        len: *length,
+        font: Font {
+            family: if mark.code { FONT_CODE.into() } else { font.family.clone() },
+            weight: if mark.strong { FontWeight::BOLD } else { weight },
+            style: if mark.slanted { FontStyle::Italic } else { FontStyle::Normal },
+            ..font.clone()
+        },
+        color: if mark.link { theme.primary.into() } else { theme.text.into() },
+        background_color: mark.code.then(|| theme.surface_element.into()),
+        underline: None,
+        strikethrough: mark.struck.then(|| StrikethroughStyle { thickness: px(1.), color: None }),
+    });
+    let text = StyledText::new(own.text.clone()).with_runs(runs.collect());
+    if own.links.is_empty() {
+        return div().min_w_0().child(text).into_any_element();
+    }
+    let (ranges, to): (Vec<_>, Vec<_>) = own.links.iter().cloned().unzip();
+    let text = InteractiveText::new(SharedString::from(format!("words {at}")), text).on_click(ranges, move |place, _, cx| cx.open_url(&to[place]));
+    div().min_w_0().child(text).into_any_element()
+}
+
+fn draw(own: &Block, at: &str, theme: Theme, window: &Window) -> AnyElement {
+    let edge = || div().rounded(px(t::BORDER_RADIUS)).border_1().border_color(theme.border).overflow_hidden();
+    match own {
+        Block::Heading(level, words) => {
+            let size = [t::TEXT_SIZE_8, t::TEXT_SIZE_7, t::TEXT_SIZE_6, t::TEXT_SIZE_5, t::TEXT_SIZE_4, t::TEXT_SIZE_3][level.saturating_sub(1).min(5)];
+            let own = div().text_size(px(size)).line_height(relative(1.2)).when(at != ".0" && at != "0", |own| own.mt(px(t::UIGAP_HALF)));
+            own.child(draw_words(words, at, FontWeight::BOLD, theme, window)).into_any_element()
+        }
+        Block::Text(words) => draw_words(words, at, FontWeight::NORMAL, theme, window),
+        Block::Code(text) => {
+            let own = edge().bg(theme.surface).px(px(t::UIGAP)).py(px(t::UIGAP_THREEFOURTHS)).font_family(FONT_CODE).text_size(px(t::TEXT_SIZE_2));
+            own.child(text.clone()).into_any_element()
+        }
+        Block::Quote(blocks) => {
+            let own = div().border_l_2().border_color(theme.border_strong).rounded(px(t::BORDER_RADIUS_HALF)).bg(theme.surface);
+            own.px(px(t::UIGAP)).py(px(t::UIGAP_THREEFOURTHS)).child(stack(blocks, at, theme, window)).into_any_element()
+        }
+        Block::List(first, items) => {
+            let items = items.iter().enumerate().map(|(place, (ticked, blocks))| {
+                let mark = div().flex_none().min_w(px(t::UIGAP_DOUBLE)).flex().justify_end().pr(px(t::UIGAP_HALF));
+                let mark = match (ticked, first) {
+                    (Some(is), _) => mark.pt(px(t::UIGAP_ONEFOURTH)).child(
+                        icon(if *is { "check_box" } else { "check_box_outline_blank" }, t::ICON_SIZE_SMALL).text_color(if *is {
+                            theme.primary
+                        } else {
+                            theme.text_muted
+                        }),
+                    ),
+                    (None, Some(first)) => mark.child(format!("{}.", first + place as u64)),
+                    (None, None) => mark.child("•"),
+                };
+                div().flex().items_start().child(mark).child(stack(blocks, &format!("{at}.{place}"), theme, window).flex_1())
+            });
+            div().flex().flex_col().gap(px(t::UIGAP_ONEFOURTH)).min_w_0().children(items.collect::<Vec<_>>()).into_any_element()
+        }
+        Block::Table(rows) => {
+            let rows = rows.iter().enumerate().map(|(line, cells)| {
+                let cells = cells.iter().enumerate().map(|(place, words)| {
+                    let own = div().flex_1().min_w_0().px(px(t::UIGAP_THREEFOURTHS)).py(px(t::UIGAP_HALF));
+                    own.child(draw_words(words, &format!("{at}.{line}.{place}"), if line == 0 { FontWeight::BOLD } else { FontWeight::NORMAL }, theme, window))
+                });
+                let own = div().flex().children(cells.collect::<Vec<_>>());
+                if line == 0 { own.bg(theme.surface) } else { own.border_t_1().border_color(theme.border) }
+            });
+            edge().text_size(px(t::TEXT_SIZE_2)).children(rows.collect::<Vec<_>>()).into_any_element()
+        }
+        Block::Rule => div().h(px(1.)).my(px(t::UIGAP_HALF)).bg(theme.border).into_any_element(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Block, read};
+
+    #[test]
+    fn what_is_in_a_list_or_a_table_stays_there() {
+        let own = read("# Trip\n\n- *a* [map](https://a.example)\n  1. b\n- [x] c\n\n| x | y |\n|-|-|\n| 1 | [z](file:///etc/passwd) |\n\nend");
+        let [Block::Heading(1, _), Block::List(None, items), Block::Table(rows), Block::Text(end)] = &own[..] else { panic!("{own:?}") };
+        let [(None, first), (Some(true), _)] = &items[..] else { panic!("{items:?}") };
+        let [Block::Text(words), Block::List(Some(1), _)] = &first[..] else { panic!("{first:?}") };
+        assert_eq!((words.text.as_str(), &words.links[..]), ("a map", &[(2..5, "https://a.example".to_string())][..]));
+        assert!(words.marks[0].1.slanted && words.marks[2].1.link);
+        assert_eq!((rows.len(), rows[1][1].text.as_str(), rows[1][1].links.len(), end.text.as_str()), (2, "z", 0, "end"));
+    }
+}

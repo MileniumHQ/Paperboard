@@ -27,6 +27,7 @@
         "saved": "« {name} » enregistré",
         "savingFailed": "Impossible d’enregistrer « {name} »",
         "notSaved": "Impossible d’enregistrer le fichier",
+        "notOpened": "Impossible d’ouvrir le fichier",
         "notRead": "Impossible de lire les fichiers",
         "noChooser": "Impossible d’ouvrir le sélecteur de fichiers"
     },

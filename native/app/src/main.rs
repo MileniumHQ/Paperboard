@@ -18,6 +18,9 @@ fn main() {
             return cx.quit();
         }
         shell::init(cx);
+        if let Err(error) = files::forget_opened() {
+            eprintln!("paperboard: files that were opened before can't be taken away: {error}");
+        }
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(1200.), px(800.)), cx))),
             titlebar: Some(TitlebarOptions { title: Some("Paperboard".into()), ..Default::default() }),

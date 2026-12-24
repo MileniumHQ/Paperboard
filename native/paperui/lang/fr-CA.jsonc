@@ -38,6 +38,19 @@
         "afternoon": "{hour24} h {minute}",
         "date": "{day} {month}",
         "dateOfYear": "{day} {month} {year}",
+        "preview": {
+            "failed": "Impossible d’ouvrir {name}",
+            "again": "Réessayer",
+            "open": "Ouvrir",
+            "details": "Détails",
+            "zoomIn": "Zoom avant",
+            "zoomOut": "Zoom arrière",
+            "fit": "Ajuster",
+            "fitWidth": "Ajuster à la largeur",
+            "cut": "Affichage des {size} premiers Mo.",
+            "firstRows": "Affichage des {count} premières lignes.",
+            "someRows": "Affichage de {shown} lignes sur {total}."
+        },
         "months": {"1": "janv.", "2": "févr.", "3": "mars", "4": "avr.", "5": "mai", "6": "juin", "7": "juill.", "8": "août", "9": "sept.", "10": "oct.", "11": "nov.", "12": "déc."},
         "kinds": {
             "folder": "Dossier",

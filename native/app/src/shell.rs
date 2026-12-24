@@ -347,6 +347,7 @@ impl Shell {
                     let _ = own.update(cx, |own: &mut Self, cx| match out {
                         Out::Say(message) => own.say_to(view, &message),
                         Out::Stream(stream, bytes) => own.send(Frame::stream(view, stream, &bytes)),
+                        Out::Open(file) => own.open_file(view, file, cx),
                         Out::Offer { on, put, files } => own.offer(view, on, put, files, cx),
                     });
                 });

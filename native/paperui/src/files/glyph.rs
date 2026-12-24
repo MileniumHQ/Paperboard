@@ -6,6 +6,7 @@ use paper::{FileKind, FileRow};
 
 use super::kind::{extension, look};
 use crate::{
+    Picture,
     draw::icon,
     mix,
     tokens::{self as t, Theme},
@@ -24,8 +25,8 @@ fn badge_of(folder: &str) -> Option<&'static str> {
     })
 }
 
-/// `on_primary` is for one in a row that's chosen, where a blue folder wouldn't be seen.
-pub fn glyph(row: &FileRow, size: f32, on_primary: bool, theme: Theme) -> Div {
+/// One with a small picture of it is that. `on_primary` is for one in a row that's chosen, where a blue folder wouldn't be seen.
+pub fn glyph(row: &FileRow, picture: Option<Picture>, size: f32, on_primary: bool, theme: Theme) -> Div {
     let own = div().relative().flex_none().size(px(size)).flex().items_center().justify_center();
     let small = size < 40.;
     let own = if row.kind == FileKind::Folder {
@@ -36,6 +37,8 @@ pub fn glyph(row: &FileRow, size: f32, on_primary: bool, theme: Theme) -> Div {
             let ink = mix(theme.primary_deep, 0.7, rgba(0x000000ff)).opacity(0.55);
             icon(symbol, wide).absolute().left(px((size - wide) / 2.)).top(px(size * 0.58 - wide / 2.)).text_color(ink)
         }))
+    } else if let Some(picture) = picture {
+        own.child(photo(picture, size, small, theme))
     } else {
         own.child(sheet(row, size, small, on_primary, theme))
     };
@@ -43,6 +46,17 @@ pub fn glyph(row: &FileRow, size: f32, on_primary: bool, theme: Theme) -> Div {
     let ink = badge.tone.map_or(theme.success, |tone| theme.role(tone));
     let mark = div().absolute().right_0().bottom(px(size * 0.04)).p(px(size * 0.04)).rounded_full().bg(theme.surface_raised);
     own.child(mark.child(icon(badge.icon.clone(), (size * 0.26).max(t::TEXT_SIZE_1)).text_color(ink)))
+}
+
+/// Whole, as large as it fits.
+fn photo(picture: Picture, size: f32, small: bool, theme: Theme) -> Div {
+    let own = picture.size();
+    // The edge is around it
+    let scale = (size - 2.) / f32::from(own.width.max(own.height)).max(1.);
+    let round = px(size * if small { 0.1 } else { 0.05 });
+    let own = own.map(|side| (side * scale).max(px(1.)) + px(2.));
+    let frame = div().flex_none().w(own.width).h(own.height).rounded(round).border_1().border_color(theme.border).bg(theme.surface_raised);
+    frame.child(picture.cover(Corners::all(round - px(1.))))
 }
 
 fn sheet(row: &FileRow, size: f32, small: bool, on_primary: bool, theme: Theme) -> Div {

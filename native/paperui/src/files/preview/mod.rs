@@ -1,0 +1,453 @@
+//! A file over the page: what's in it when that can be drawn here, or else what it is and a way to open
+//! it with whatever the computer has for that.
+mod document;
+mod pages;
+mod photo;
+mod sheet;
+
+use std::rc::Rc;
+
+use gpui::{prelude::FluentBuilder, *};
+use paper::{Action, ControlSize, FileRow, FlexDirection, Node, PaperButton, PaperEmptyState, PaperFlex, PaperIcon, PaperSpacing, nodes};
+use pictures::Kind;
+use serde::{Deserialize, Serialize};
+
+use super::{
+    FileView,
+    fetch::Fetches,
+    kind::{amount, date, kind, look},
+};
+use crate::{
+    FONT, PaperView, WORDS,
+    console::Console,
+    draw::{hint, icon, loader},
+    tint,
+    tokens::{self as t, Theme},
+};
+use document::Document;
+use pages::Pages;
+use photo::Photo;
+use sheet::Sheet;
+
+/// A larger file than this is a card.
+const LARGEST: u64 = 200 * 1024 * 1024;
+/// How much of a text is shown.
+const TEXT: u64 = 1024 * 1024;
+/// Narrower than this, what's known of a file is under it, and not beside it.
+const NARROW: f32 = 720.;
+
+/// What's done with its own buttons.
+#[derive(Serialize, Deserialize)]
+pub enum Does {
+    Close,
+    Again,
+    /// With whatever the computer has for such a file.
+    Open,
+    /// One of the panel's.
+    Theirs(Action),
+}
+
+enum Shown {
+    Loading,
+    /// It's what `card` says.
+    Card,
+    Photo(Entity<Photo>),
+    Pages(Entity<Pages>),
+    /// With how many lines it has.
+    Text(Entity<Console>, usize, SharedString),
+    Document(Document),
+    Sheet(Sheet),
+}
+
+/// How a file is read.
+enum Reads {
+    Pictures(Kind),
+    Text,
+    Document,
+    Sheet,
+}
+
+fn reads(row: &FileRow) -> Option<Reads> {
+    if row.size.is_some_and(|size| size > LARGEST) {
+        return None;
+    }
+    let name = row.name().to_lowercase();
+    let ending = name.rsplit('.').next().unwrap_or_default();
+    match look(row).kind {
+        _ if matches!(ending, "csv" | "tsv") => Some(Reads::Sheet),
+        "markdown" => Some(Reads::Document),
+        "code" | "text" => Some(Reads::Text),
+        _ => Kind::of(&name).map(Reads::Pictures),
+    }
+}
+
+pub struct Preview {
+    pub row: Rc<FileRow>,
+    lang: SharedString,
+    fetches: Fetches,
+    /// What the file is got by.
+    file: String,
+    place: String,
+    pub focus: FocusHandle,
+    /// What's known of the file is shown beside it.
+    has_details: bool,
+    owner: WeakEntity<FileView>,
+    buttons: Entity<PaperView>,
+    card: Entity<PaperView>,
+    shown: Shown,
+    getting: Task<()>,
+}
+
+impl Preview {
+    pub fn new(owner: WeakEntity<FileView>, lang: SharedString, fetches: Fetches, cx: &mut Context<Self>) -> Self {
+        let mut over = || {
+            let owner = owner.clone();
+            let done = move |out, cx: &mut App| {
+                let owner = owner.clone();
+                // Later, as it changes the view that says it. quiet: the files aren't in view anymore
+                cx.defer(move |cx| drop(owner.update(cx, |own, cx| own.on_preview(out, cx))));
+            };
+            cx.new(|cx| PaperView::over(lang.clone(), done, cx))
+        };
+        let (buttons, card) = (over(), over());
+        Self {
+            row: Rc::default(),
+            lang,
+            fetches,
+            file: String::new(),
+            place: String::new(),
+            focus: cx.focus_handle(),
+            has_details: false,
+            owner,
+            buttons,
+            card,
+            shown: Shown::Loading,
+            getting: Task::ready(()),
+        }
+    }
+
+    /// What its bytes are got by.
+    pub fn file(&self) -> String {
+        self.file.clone()
+    }
+
+    fn say(&self, key: &str) -> String {
+        self.say_of(key, &[])
+    }
+
+    fn say_of(&self, key: &str, values: &[(&str, &dyn std::fmt::Display)]) -> String {
+        WORDS.get(&self.lang, &format!("files.preview.{key}"), values)
+    }
+
+    /// `file` is what it's got by, and `tools` are the panel's buttons for it.
+    pub fn show(&mut self, row: Rc<FileRow>, file: String, tools: &[Node], cx: &mut Context<Self>) {
+        self.place = if row.place.is_empty() { row.path.rsplit_once('/').map_or("", |(place, _)| place).into() } else { row.place.clone() };
+        (self.row, self.file) = (row, file);
+        self.set_tools(tools, cx);
+        self.get(cx);
+    }
+
+    fn set_tools(&self, tools: &[Node], cx: &mut Context<Self>) {
+        let ours = |node: &Node| match node {
+            Node::PaperButton(own) => PaperButton { on_click: Action::new(Does::Theirs(own.on_click.clone())), ..own.clone() }.into(),
+            other => other.clone(),
+        };
+        let mut children: Vec<Node> = tools.iter().map(ours).collect();
+        children.extend(nodes![PaperButton {
+            size: ControlSize::Small,
+            on_click: Action::new(Does::Close),
+            children: nodes![PaperIcon { symbol: "close".into(), ..Default::default() }, WORDS.get(&self.lang, "close", &[])],
+            ..Default::default()
+        }]);
+        let root = PaperFlex { direction: FlexDirection::Row, gap: PaperSpacing::Half, children, ..Default::default() };
+        self.buttons.update(cx, |own, cx| own.show(root.into(), cx));
+    }
+
+    pub fn get(&mut self, cx: &mut Context<Self>) {
+        let Some(reads) = reads(&self.row) else {
+            // What runs isn't opened by a click here
+            let opens = !matches!(look(&self.row).kind, "file" | "code");
+            let words = format!("{} · {}", kind(&self.row, &self.lang), amount(&self.row, &self.lang));
+            return self.set_card(look(&self.row).symbol, self.row.name().into(), words, opens.then_some(("open", Does::Open)), cx);
+        };
+        self.shown = Shown::Loading;
+        let upto = (!matches!(reads, Reads::Pictures(_))).then_some(TEXT);
+        let got = self.fetches.whole(self.file.clone(), upto, cx);
+        let is_cut = self.row.size.is_some_and(|size| size > TEXT);
+        self.getting = cx.spawn(async move |own, cx| {
+            let made = match got.await {
+                Ok(file) => make(reads, file, is_cut, cx).await.map_err(|error| error.to_string()),
+                Err(why) => Err(why),
+            };
+            // quiet: it was closed
+            let _ = own.update(cx, |own, cx| match made {
+                Ok(made) => own.arrive(made, is_cut, cx),
+                Err(why) => {
+                    let title = own.say_of("failed", &[("name", &own.row.name())]);
+                    own.set_card("error", title, why, Some(("again", Does::Again)), cx);
+                }
+            });
+        });
+        cx.notify();
+    }
+
+    fn arrive(&mut self, made: Made, is_cut: bool, cx: &mut Context<Self>) {
+        let note = if is_cut { self.say_of("cut", &[("size", &(TEXT / 1024 / 1024))]) } else { String::new() };
+        let lang = self.lang.clone();
+        self.shown = match made {
+            Made::Photo(own) => Shown::Photo(cx.new(|_| Photo::new(own, lang))),
+            Made::Pages(own) => Shown::Pages(cx.new(|_| Pages::new(own, lang))),
+            Made::Text(text) => {
+                let console = cx.new(|cx| Console::new(lang, Rc::new(|_, _| {}), cx));
+                let lines = console.update(cx, |own, _| {
+                    own.fill(&text);
+                    own.count()
+                });
+                Shown::Text(console, lines, note.into())
+            }
+            Made::Document(blocks) => Shown::Document(Document::new(blocks, note.into())),
+            Made::Sheet(sheet) => {
+                let note = match sheet.more {
+                    _ if is_cut => self.say_of("firstRows", &[("count", &sheet.rows.len())]),
+                    0 => String::new(),
+                    more => self.say_of("someRows", &[("shown", &sheet.rows.len()), ("total", &(sheet.rows.len() + more))]),
+                };
+                Shown::Sheet(Sheet::new(sheet, note.into()))
+            }
+        };
+        cx.notify();
+    }
+
+    fn set_card(&mut self, symbol: &str, title: String, description: String, button: Option<(&str, Does)>, cx: &mut Context<Self>) {
+        let button = button.map(|(words, does)| PaperButton { on_click: Action::new(does), children: nodes![self.say(words)], ..Default::default() });
+        let children = button.map_or(Vec::new(), |button| nodes![button]);
+        let card = PaperEmptyState { icon: symbol.into(), title, description, children };
+        self.card.update(cx, |own, cx| own.show(card.into(), cx));
+        (self.shown, self.getting) = (Shown::Card, Task::ready(()));
+        cx.notify();
+    }
+
+    fn key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let (own, held) = (&event.keystroke, event.keystroke.modifiers);
+        if held.control || held.alt || held.platform {
+            return;
+        }
+        let step = match own.key.as_str() {
+            "escape" | "space" => None,
+            "left" | "up" => Some(-1),
+            "right" | "down" => Some(1),
+            key => {
+                return match &self.shown {
+                    Shown::Photo(photo) => photo.update(cx, |own, cx| own.key(key, cx)),
+                    Shown::Pages(pages) => pages.update(cx, |own, cx| own.key(key, cx)),
+                    _ => {}
+                };
+            }
+        };
+        cx.stop_propagation();
+        let owner = self.owner.clone();
+        // quiet: the files aren't in view anymore
+        cx.defer(move |cx| {
+            drop(owner.update(cx, |own, cx| match step {
+                Some(by) => own.step_preview(by, cx),
+                None => own.close_preview(cx),
+            }))
+        });
+    }
+
+    fn draw_details(&self, theme: Theme, narrow: bool) -> Div {
+        let say = |key: &str| WORDS.get(&self.lang, &format!("files.{key}"), &[]);
+        let own = &self.row;
+        let lines =
+            [("kind", kind(own, &self.lang)), ("size", amount(own, &self.lang)), ("modified", date(own.modified, &self.lang)), ("place", self.place.clone())];
+        let lines = lines.into_iter().filter(|(_, value)| !value.is_empty()).enumerate().map(|(place, (key, value))| {
+            div()
+                .flex()
+                .gap(px(t::UIGAP))
+                .py(px(t::UIGAP_HALF))
+                .when(place > 0, |own| own.border_t_1().border_color(theme.border))
+                .child(div().flex_none().w(px(t::SIZE_FIELD_SMALL)).font_weight(FontWeight::BOLD).text_color(theme.text_muted).child(say(key)))
+                .child(div().flex_1().min_w_0().child(value))
+        });
+        div()
+            .flex_none()
+            .map(|own| if narrow { own.w_full() } else { own.w(px(t::SIZE_SIDEBAR * 2.)).self_start() })
+            .px(px(t::UIGAP))
+            .py(px(t::UIGAP_HALF))
+            .rounded(px(t::BORDER_RADIUS))
+            .bg(theme.surface_raised)
+            .text_size(px(t::TEXT_SIZE_2))
+            .children(lines)
+    }
+}
+
+/// What a file was read as, away from where windows are drawn.
+enum Made {
+    Photo(photo::Read),
+    Pages(pictures::Pages),
+    Text(String),
+    Document(Vec<document::Block>),
+    Sheet(sheet::Rows),
+}
+
+async fn make(reads: Reads, file: Vec<u8>, is_cut: bool, cx: &AsyncApp) -> pictures::Result<Made> {
+    let work = async move {
+        let text = |file: Vec<u8>| {
+            let text = String::from_utf8_lossy(&file).into_owned();
+            text.strip_prefix('\u{feff}').map(String::from).unwrap_or(text)
+        };
+        Ok(match reads {
+            Reads::Pictures(Kind::Pages) => Made::Pages(pictures::Pages::read(file)?),
+            Reads::Pictures(Kind::Drawing) => Made::Photo(photo::Read::drawing(&file)?),
+            Reads::Pictures(Kind::Photo) => Made::Photo(photo::Read::photo(&file)?),
+            Reads::Text => Made::Text(text(file)),
+            Reads::Document => Made::Document(document::read(&text(file))),
+            Reads::Sheet => Made::Sheet(sheet::Rows::read(&text(file), is_cut)),
+        })
+    };
+    cx.background_executor().spawn(work).await
+}
+
+/// A small button that isn't the panel's, over what's shown.
+fn tool(symbol: &'static str, words: &str, ink: Rgba, able: bool, press: impl Fn(&mut Window, &mut App) + 'static) -> Stateful<Div> {
+    div()
+        .id(symbol)
+        .role(Role::Button)
+        .aria_label(words.to_string())
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .size(px(t::FIELD_SIZE_SMALL))
+        .rounded(px(t::CONTROL_RADIUS))
+        .text_color(ink)
+        .child(icon(symbol, t::ICON_SIZE_SMALL))
+        .tooltip(hint(words))
+        .on_mouse_down(MouseButton::Left, |_, window, cx| {
+            // So that what has the keyboard keeps it
+            window.prevent_default();
+            cx.stop_propagation();
+        })
+        .map(|own| if able { own.cursor_pointer().hover(move |style| style.bg(tint(ink, 0.12))) } else { own.opacity(t::OPACITY_MUTED) })
+        .when(able, |own| own.on_click(move |_, window, cx| press(window, cx)))
+}
+
+/// What a viewer has at its lower edge.
+fn tools(theme: Theme, children: impl IntoIterator<Item = AnyElement>) -> Div {
+    let bar = div()
+        .flex()
+        .items_center()
+        .gap(px(t::UIGAP_ONEFOURTH))
+        .p(px(t::UIGAP_ONEFOURTH))
+        .rounded(px(t::BORDER_RADIUS))
+        .border_1()
+        .border_color(theme.border)
+        .bg(tint(theme.surface_raised, 0.94))
+        .text_size(px(t::TEXT_SIZE_2))
+        .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
+        .children(children);
+    div().absolute().left_0().right_0().bottom(px(t::UIGAP)).flex().justify_center().child(bar)
+}
+
+/// How large it's shown, and the like.
+fn readout(words: String, theme: Theme) -> AnyElement {
+    let own = div().min_w(px(t::CONTROL_SIZE_MEDIUM)).px(px(t::UIGAP_HALF)).text_center().whitespace_nowrap();
+    own.text_color(theme.text_muted).child(words).into_any_element()
+}
+
+/// Under what's only shown in part.
+fn cut(note: &SharedString, theme: Theme) -> Option<Div> {
+    let own = div().flex_none().px(px(t::UIGAP_HALF)).py(px(t::UIGAP_ONEFOURTH)).rounded(px(t::BORDER_RADIUS_HALF)).bg(theme.surface_raised);
+    (!note.is_empty())
+        .then(|| div().flex().flex_none().justify_center().child(own.text_size(px(t::TEXT_SIZE_2)).text_color(theme.text_subtle).child(note.clone())))
+}
+
+/// A page of its own, on what's behind it. A press on it isn't one on that.
+fn paper(theme: Theme) -> Div {
+    div()
+        .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
+        .w_full()
+        .max_h_full()
+        .min_h_0()
+        .rounded(px(t::BORDER_RADIUS))
+        .border_1()
+        .border_color(theme.border)
+        .bg(theme.surface_raised)
+}
+
+fn column(width: f32) -> Div {
+    div().flex().flex_col().justify_center().gap(px(t::UIGAP_HALF)).w_full().max_w(px(width)).h_full().min_h_0()
+}
+
+impl Render for Preview {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (theme, size) = (Theme::now(cx), window.viewport_size());
+        let narrow = size.width < px(NARROW);
+        let around = if narrow { t::UIGAP } else { t::UIGAP_DOUBLE };
+        let shown = match &mut self.shown {
+            Shown::Loading => loader("loading".into(), paper::LoaderStatus::Indeterminate, t::CONTROL_SIZE_LARGE, None, theme),
+            Shown::Card => column(t::SIZE_PANEL_SMALL).child(paper(theme).child(self.card.clone())).into_any_element(),
+            Shown::Photo(own) => div().size_full().child(own.clone()).into_any_element(),
+            Shown::Pages(own) => div().size_full().child(own.clone()).into_any_element(),
+            Shown::Text(own, lines, note) => {
+                let height = own.read(cx).line() * *lines as f32 + px(t::UIGAP * 2. + 2.);
+                let text = own.clone();
+                let copy = tool("content_copy", &WORDS.get(&self.lang, "terminal.copy", &[]), theme.text_muted, true, move |_, cx| {
+                    let text = text.read(cx).whole();
+                    cx.write_to_clipboard(ClipboardItem::new_string(text));
+                });
+                let page = paper(theme).relative().h(height).p(px(t::UIGAP)).bg(theme.surface).child(own.clone());
+                let page = page.child(div().absolute().top(px(t::UIGAP_HALF)).right(px(t::UIGAP_HALF)).child(copy));
+                column(t::SIZE_PANEL_WIDE).child(page).children(cut(note, theme)).into_any_element()
+            }
+            Shown::Document(own) => own.draw(theme).into_any_element(),
+            Shown::Sheet(own) => own.draw(theme, window, cx).into_any_element(),
+        };
+        let view = cx.entity();
+        let details = tool("info", &self.say("details"), theme.on_color, true, move |_, cx| {
+            view.update(cx, |own, cx| {
+                own.has_details = !own.has_details;
+                cx.notify();
+            })
+        });
+        let name = SharedString::from(self.row.name().to_string());
+        let name = div().flex_1().min_w_0().truncate().text_size(px(t::TEXT_SIZE_3)).font_weight(FontWeight::SEMIBOLD).child(name);
+        let top = div().flex().flex_none().items_center().gap(px(t::UIGAP_HALF)).text_color(theme.on_color).child(name);
+        let top = top.child(details.when(self.has_details, |own| own.bg(theme.primary))).child(self.buttons.clone());
+        let body = div().flex().flex_1().min_h_0().gap(px(t::UIGAP)).when(narrow, |own| own.flex_col());
+        let body = body.child(div().flex().flex_1().min_w_0().min_h_0().items_center().justify_center().child(shown));
+        let owner = self.owner.clone();
+        div()
+            .id("preview")
+            .role(Role::Dialog)
+            .aria_label(self.row.name().to_string())
+            .key_context("Preview")
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(Self::key))
+            .occlude()
+            .w(size.width)
+            .h(size.height)
+            .font_family(FONT)
+            .text_color(theme.text)
+            .bg(theme.scrim)
+            .on_any_mouse_down(|_, window, cx| {
+                window.prevent_default();
+                cx.stop_propagation();
+            })
+            // On the space around the file. quiet: the files aren't in view anymore
+            .on_click(move |_, _, cx| drop(owner.update(cx, |own, cx| own.close_preview(cx))))
+            .child(
+                div()
+                    .size_full()
+                    .flex()
+                    .flex_col()
+                    .gap(px(t::UIGAP_HALF))
+                    .px(px(around))
+                    .py(px(around))
+                    // Nothing behind it is blurred, so it's darker instead
+                    .bg(theme.scrim)
+                    .child(top)
+                    .child(body.when(self.has_details, |own| own.child(self.draw_details(theme, narrow).on_any_mouse_down(|_, _, cx| cx.stop_propagation())))),
+            )
+    }
+}

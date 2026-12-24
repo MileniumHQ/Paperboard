@@ -28,6 +28,7 @@
         "saved": "Saved “{name}”",
         "savingFailed": "Couldn't save “{name}”",
         "notSaved": "Couldn't save the file",
+        "notOpened": "Couldn't open the file",
         "notRead": "Couldn't read the files",
         "noChooser": "Couldn't open a file chooser"
     },

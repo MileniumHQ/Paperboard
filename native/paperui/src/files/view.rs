@@ -2,14 +2,14 @@
 //! that move through files, renaming, and dragging. Every one takes the same room, so where each is
 //! follows from its place alone, and only those in view are drawn.
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     ops::Range,
     time::{Duration, Instant},
 };
 
 use gpui::{prelude::FluentBuilder, *};
 use paper::{
-    Action, ControlSize, FileKind, FileNamed, FileRef, FileSort, FileSortKey, FileViewMode, FilesPut, Node, PaperContextMenu, PaperContextMenuItem,
+    Action, ControlSize, FileKind, FileNamed, FileRef, FileRow, FileSort, FileSortKey, FileViewMode, FilesPut, Node, PaperContextMenu, PaperContextMenuItem,
     PaperFileView, PaperFlex, PaperInput, ViewMessage, nodes,
 };
 use serde::{Deserialize, Serialize};
@@ -17,12 +17,14 @@ use serde_json::{Value, json};
 
 use super::{
     Carried, Handed, SPRING,
+    fetch::Fetches,
     glyph::glyph,
     kind::{amount, date, extension, kind},
-    listing::{Key, Listed, Listing, Numbers},
+    listing::{Key, Listed, Listing},
+    preview::{Does, Preview},
 };
 use crate::{
-    Out, PaperView, WORDS,
+    Out, PaperView, Picture, WORDS,
     draw::{hint, icon},
     input::{Input, Typed},
     mix, tint,
@@ -41,6 +43,8 @@ const TYPING: Duration = Duration::from_millis(900);
 const SLOW: Duration = Duration::from_millis(550);
 /// A folder that takes longer shows that it does.
 const PATIENCE: Duration = Duration::from_millis(250);
+/// How many small pictures are kept of files that aren't in view.
+const SMALLS: usize = 300;
 /// How close to the top or bottom something dragged scrolls it.
 const EDGE: f32 = 36.;
 const FRAME: Duration = Duration::from_millis(16);
@@ -129,6 +133,11 @@ impl Shape {
     }
 }
 
+/// What the small picture of a file is known by, as the file is now.
+fn small_of(row: &FileRow) -> String {
+    format!("{} {:?} {:?}", row.picture, row.modified, row.size)
+}
+
 /// A name's own height, with so many lines of it.
 fn name_height(lines: f32) -> f32 {
     (lines * t::TEXT_SIZE_3 * t::LEADING_SNUG).ceil() + t::UIGAP_SIXTH * 2.
@@ -142,12 +151,19 @@ fn whole(own: Stateful<Div>, name: &str, shown: SharedString, may: bool) -> Stat
     own.when(may, |own| own.tooltip(tip)).child(text)
 }
 
+/// A small picture of a file.
+enum Small {
+    #[expect(dead_code, reason = "letting go of it stops it")]
+    Going(Task<()>),
+    Here(Option<Picture>),
+}
+
 pub struct FileView {
     own: PaperFileView,
     lang: SharedString,
     act: Act,
     send: Send,
-    numbers: Numbers,
+    fetches: Fetches,
     shown: Listing,
     /// The folder that's shown once it's known what's in it, so that nothing flashes by.
     next: Option<Listing>,
@@ -181,12 +197,17 @@ pub struct FileView {
     slide: f32,
     sliding: Option<Task<()>>,
     has_menu: bool,
+    /// Small pictures of files, by their name. Nothing for one that there turned out to be none of.
+    smalls: HashMap<String, Small>,
+    /// A file over the page, and what had the keyboard before it.
+    preview: Option<Entity<Preview>>,
+    before: Option<FocusHandle>,
     /// Draws the menu.
     above: Entity<PaperView>,
 }
 
 impl FileView {
-    pub fn new(own: &PaperFileView, lang: SharedString, send: Send, numbers: Numbers, cx: &mut Context<Self>) -> Self {
+    pub fn new(own: &PaperFileView, lang: SharedString, send: Send, fetches: Fetches, cx: &mut Context<Self>) -> Self {
         let this = cx.weak_entity();
         let done = move |out, cx: &mut App| {
             // Later, as it changes the view that says it
@@ -199,12 +220,15 @@ impl FileView {
         let mut view = Self {
             own: own.clone(),
             act: Act(send.clone()),
-            shown: Listing::new(own.lists.clone(), own.folder.clone(), &lang, send.clone(), numbers.clone(), cx),
+            shown: Listing::new(own.lists.clone(), own.folder.clone(), &lang, fetches.clone(), cx),
             has_menu: false,
             above: cx.new(|cx| PaperView::over(lang.clone(), done, cx)),
             lang,
             send,
-            numbers,
+            fetches,
+            smalls: HashMap::new(),
+            preview: None,
+            before: None,
             next: None,
             since: Instant::now(),
             items: Vec::new(),
@@ -242,7 +266,7 @@ impl FileView {
                 left.close(cx);
             }
             if !is(&self.shown) {
-                self.next = Some(Listing::new(own.lists.clone(), own.folder.clone(), &self.lang, self.send.clone(), self.numbers.clone(), cx));
+                self.next = Some(Listing::new(own.lists.clone(), own.folder.clone(), &self.lang, self.fetches.clone(), cx));
                 self.since = Instant::now();
                 self.wait(cx);
             }
@@ -421,9 +445,76 @@ impl FileView {
         }
     }
 
-    fn open(&self, key: &Key, cx: &mut App) {
-        if let Some(place) = self.find(key) {
-            self.act.send(&self.own.on_open, json!(self.ref_of(&self.items[place])), cx);
+    fn open(&mut self, key: &Key, cx: &mut Context<Self>) {
+        let Some(place) = self.find(key) else { return };
+        let row = self.items[place].row.clone();
+        self.act.send(&self.own.on_open, json!(self.ref_of(&self.items[place])), cx);
+        let Some(source) = self.own.sources.get(key.0).filter(|_| row.kind == FileKind::File) else { return };
+        let file = format!("{source}/{}", key.1);
+        let own = cx.weak_entity();
+        let preview = self.preview.get_or_insert_with(|| cx.new(|cx| Preview::new(own, self.lang.clone(), self.fetches.clone(), cx)));
+        preview.update(cx, |own, cx| own.show(row, file, &self.own.file_tools, cx));
+        cx.notify();
+    }
+
+    /// The file before or after the one that's over the page.
+    pub fn step_preview(&mut self, by: isize, cx: &mut Context<Self>) {
+        let is_file = |item: &&Listed| item.row.kind == FileKind::File && !item.row.disabled;
+        let Some(place) = self.lead.as_ref().and_then(|lead| self.find(lead)) else { return };
+        let next = if by > 0 { self.items[place + 1..].iter().find(is_file) } else { self.items[..place].iter().rfind(is_file) };
+        if let Some(key) = next.map(|item| item.key.clone()) {
+            self.choose(vec![key.clone()], cx);
+            self.open(&key, cx);
+        }
+    }
+
+    pub fn close_preview(&mut self, cx: &mut Context<Self>) {
+        self.preview = None;
+        cx.notify();
+    }
+
+    /// What was done with the buttons over a file.
+    pub fn on_preview(&mut self, out: Out, cx: &mut Context<Self>) {
+        let Out::Say(ViewMessage::Act { on, .. }) = out else { return };
+        let Some(preview) = self.preview.clone() else { return };
+        match on.read() {
+            Ok(Does::Close) => self.close_preview(cx),
+            Ok(Does::Again) => preview.update(cx, |own, cx| own.get(cx)),
+            Ok(Does::Open) => (self.send)(Out::Open(preview.read(cx).file()), cx),
+            Ok(Does::Theirs(on)) => self.act.send(&on, json!(self.refs()), cx),
+            Err(error) => eprintln!("paperboard: a button over a file said something else: {error}"),
+        }
+    }
+
+    /// Gets the small pictures of these, which are in view, and stops getting those that aren't.
+    fn get_smalls(&mut self, near: Range<usize>, cx: &mut Context<Self>) {
+        let wanted: Vec<_> = self.items[near].iter().filter(|item| !item.row.picture.is_empty()).map(|item| (small_of(&item.row), item)).collect();
+        let (names, many): (HashSet<&String>, _) = (wanted.iter().map(|(name, _)| name).collect(), self.smalls.len() > SMALLS);
+        self.smalls.retain(|name, own| names.contains(name) || !(many || matches!(own, Small::Going(_))));
+        for (name, item) in &wanted {
+            if self.smalls.contains_key(name) {
+                continue;
+            }
+            // It's on the computer that listed it
+            let Some((computer, _)) = self.shown.names.get(item.key.0).and_then(|list| list.split_once('/')) else { continue };
+            let got = self.fetches.whole(format!("{computer}/{}", item.row.picture), None, cx);
+            let (name, reads) = (name.clone(), cx.background_executor().clone());
+            let going = cx.spawn({
+                let name = name.clone();
+                async move |own, cx| {
+                    // A file that has no picture after all looks like its kind
+                    let made = match got.await {
+                        Ok(file) => reads.spawn(async move { Picture::read(&file) }).await.ok(),
+                        Err(_) => None,
+                    };
+                    // quiet: it isn't in view anymore
+                    let _ = own.update(cx, |own, cx| {
+                        own.smalls.insert(name, Small::Here(made));
+                        cx.notify();
+                    });
+                }
+            });
+            self.smalls.insert(name, Small::Going(going));
         }
     }
 
@@ -489,9 +580,9 @@ impl FileView {
         true
     }
 
-    fn open_lead(&self, cx: &mut Context<Self>) {
-        if let Some(lead) = &self.lead {
-            self.open(lead, cx);
+    fn open_lead(&mut self, cx: &mut Context<Self>) {
+        if let Some(lead) = self.lead.clone() {
+            self.open(&lead, cx);
         }
     }
 
@@ -851,6 +942,13 @@ impl FileView {
 
     // ---------- drawing ----------
 
+    fn picture_of(&self, row: &FileRow) -> Option<Picture> {
+        match self.smalls.get(&small_of(row)) {
+            Some(Small::Here(picture)) => picture.clone(),
+            _ => None,
+        }
+    }
+
     fn draw_item(&self, place: usize, carried: Option<&Carried>, focused: bool, theme: Theme, cx: &mut Context<Self>) -> AnyElement {
         let (item, shape) = (&self.items[place], self.shape());
         let (bounds, icons) = (shape.at(place), self.own.mode == FileViewMode::Icons);
@@ -908,10 +1006,13 @@ impl FileView {
     fn draw_tile(&self, own: Stateful<Div>, item: &Listed, chosen: bool, over: bool, focused: bool, theme: Theme, cx: &mut Context<Self>) -> Stateful<Div> {
         let size = self.shape().icon;
         let around = div().relative().flex_none().size(px(size + t::UIGAP)).flex().items_center().justify_center().rounded(px(t::BORDER_RADIUS));
-        let picture = around
-            .when(chosen, |own| own.bg(theme.surface_element))
-            .when(over, |own| own.bg(theme.selection).child(outline(theme)))
-            .child(glyph(&item.row, size, false, theme));
+        let picture = around.when(chosen, |own| own.bg(theme.surface_element)).when(over, |own| own.bg(theme.selection).child(outline(theme))).child(glyph(
+            &item.row,
+            self.picture_of(&item.row),
+            size,
+            false,
+            theme,
+        ));
         let name = |name: SharedString| {
             // One word breaks before its extension, and not in it
             let shown = match name.rfind('.').filter(|at| *at > 0 && item.row.kind == FileKind::File && !name.contains(' ')) {
@@ -972,7 +1073,7 @@ impl FileView {
             .pr(px(t::UIGAP_HALF))
             .pl(px(Self::arrow(item.depth).start))
             .child(div().flex_none().w(px(t::ICON_SIZE_SMALL)).flex().justify_center().children(arrow))
-            .child(glyph(row, LIST_ICON, lit, theme))
+            .child(glyph(row, self.picture_of(row), LIST_ICON, lit, theme))
             .child(div().flex_1().min_w_0().flex().flex_col().child(self.draw_name(item, name, cx)).children(below));
         let last = if row.place.is_empty() { kind(row, &self.lang) } else { row.place.clone() };
         let cell = |words: String| div().truncate().text_size(px(t::TEXT_SIZE_2)).text_color(muted).child(words);
@@ -982,6 +1083,23 @@ impl FileView {
             .when(chosen, |own| if focused { own.bg(theme.primary).text_color(theme.on_primary) } else { own.bg(theme.surface_element) })
             .when(over, |own| own.bg(theme.selection).text_color(theme.text).child(outline(theme)))
             .children(self.columns([first, cell(when), cell(much), cell(last)]))
+    }
+
+    /// Gives the keyboard to a file that opens over the page, and back.
+    fn settle_preview(&mut self, window: &mut Window, cx: &mut App) {
+        match &self.preview {
+            Some(own) if self.before.is_none() => {
+                self.before = window.focused(cx).or(Some(self.focus.clone()));
+                let focus = own.read(cx).focus.clone();
+                window.focus(&focus, cx);
+            }
+            None => {
+                if let Some(before) = self.before.take() {
+                    window.focus(&before, cx);
+                }
+            }
+            _ => {}
+        }
     }
 
     /// Whether they're from many folders, so each says which in place of its kind.
@@ -1090,8 +1208,11 @@ impl Render for FileView {
         // Until it's known how much room there is, it's the window's
         let room = Some(self.scroll.bounds().size.height).filter(|room| *room > px(0.)).unwrap_or(window.viewport_size().height);
         let carried = self.lead().filter(|item| self.chosen.contains(&item.key)).map(|item| self.carried(item));
+        let near = if self.width > px(0.) { shape.between(top, top + room, self.items.len()) } else { 0..0 };
+        self.get_smalls(near.clone(), cx);
+        self.settle_preview(window, cx);
         let drawn: Vec<_> = match self.width > px(0.) {
-            true => shape.between(top, top + room, self.items.len()).map(|place| self.draw_item(place, carried.as_ref(), focused, theme, cx)).collect(),
+            true => near.map(|place| self.draw_item(place, carried.as_ref(), focused, theme, cx)).collect(),
             false => Vec::new(),
         };
         let (view, width) = (cx.entity(), self.width);
@@ -1150,5 +1271,6 @@ impl Render for FileView {
             .child(scrolled)
             .when(whole, |own| own.child(outline(theme).rounded_none()))
             .child(self.above.clone())
+            .children(self.preview.clone().map(|own| deferred(anchored().position(Point::default()).child(own)).with_priority(1)))
     }
 }

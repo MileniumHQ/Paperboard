@@ -8,7 +8,7 @@ use crate::WORDS;
 pub struct Look {
     pub symbol: &'static str,
     pub color: PaperColor,
-    kind: &'static str,
+    pub kind: &'static str,
 }
 
 /// What comes after the last dot of its name, or nothing.

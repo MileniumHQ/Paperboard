@@ -1,4 +1,4 @@
-//! What a program says, a line at a time, and the field to answer it.
+//! What a program says, a line at a time, and the field to answer it. Also what a text is read in.
 use std::{collections::HashMap, ops::Range};
 
 use gpui::{prelude::FluentBuilder, *};
@@ -34,6 +34,8 @@ pub struct Console {
     own: PaperConsole,
     lang: SharedString,
     lines: Vec<(ConsoleLineType, SharedString)>,
+    /// It's a text, whose lines are only that.
+    is_text: bool,
     list: ListState,
     /// The start of a line whose end hasn't come yet.
     rest: Vec<u8>,
@@ -77,6 +79,7 @@ impl Console {
             own: PaperConsole::default(),
             lang,
             lines: Vec::new(),
+            is_text: false,
             list,
             rest: Vec::new(),
             undrawn: 0,
@@ -99,6 +102,27 @@ impl Console {
         self.own.clone_from(own);
         let field = PaperInput { placeholder: own.placeholder.clone(), icon: own.prompt.clone(), size: ControlSize::Medium, ..Default::default() };
         self.input.update(cx, |input, _| input.own = field);
+    }
+
+    /// Has it hold this text, from the top.
+    pub fn fill(&mut self, text: &str) {
+        // As wide as four spaces, which is what a tab is to most
+        self.lines = text.lines().map(|line| (ConsoleLineType::Output, line.replace('\t', "    ").into())).collect();
+        self.list = ListState::new(self.lines.len(), ListAlignment::Top, px(200.));
+        self.is_text = true;
+    }
+
+    pub fn count(&self) -> usize {
+        self.lines.len()
+    }
+
+    /// How high a line is that isn't wrapped.
+    pub fn line(&self) -> Pixels {
+        px(t::TEXT_SIZE_2 * LINE)
+    }
+
+    pub fn whole(&self) -> String {
+        self.lines.iter().map(|(_, line)| line.as_str()).collect::<Vec<_>>().join("\n")
     }
 
     pub fn is_empty(&self) -> bool {
@@ -283,6 +307,10 @@ impl Console {
         let mark = HighlightStyle { background_color: Some(theme.selection.into()), ..Default::default() };
         let words = StyledText::new(text).with_highlights(marked.map(|range| (range, mark)));
         self.drawn.insert(line, words.layout().clone());
+        if self.is_text {
+            // One without anything in it is as high
+            return div().w_full().min_h(self.line()).text_color(theme.text).child(words).into_any_element();
+        }
         let (symbol, ink, bar) = match kind {
             ConsoleLineType::Command => (Some("chevron_right"), theme.text, None),
             ConsoleLineType::Info => (Some("info"), theme.primary, None),
@@ -326,7 +354,7 @@ impl Render for Console {
             .size_full()
             .overflow_hidden()
             .font_family(FONT_CODE)
-            .text_size(px(t::TEXT_SIZE_1))
+            .text_size(px(if self.is_text { t::TEXT_SIZE_2 } else { t::TEXT_SIZE_1 }))
             .line_height(relative(LINE))
             .cursor(CursorStyle::IBeam)
             .on_any_mouse_down(cx.listener(Self::on_mouse_down))

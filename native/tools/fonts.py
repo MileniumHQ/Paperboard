@@ -21,7 +21,9 @@ def cut(source: str, family: str, weight: int, **axes: float) -> None:
     font.flavor = None
     font["OS/2"].usWeightClass = weight
     style = STYLES[weight]
-    postscript = f"{family.replace(' ', '')}-{style}"
+    if source.endswith("Italic"):
+        style = f"{style} Italic".removeprefix("Regular ")
+    postscript = f"{family}-{style}".replace(" ", "")
     names = {1: family, 2: "Regular", 3: postscript, 4: f"{family} {style}", 6: postscript, 16: family, 17: style}
     for name_id, text in names.items():
         font["name"].removeNames(nameID=name_id)
@@ -31,6 +33,8 @@ def cut(source: str, family: str, weight: int, **axes: float) -> None:
 
 for weight in STYLES:
     cut("NunitoSans", "Nunito Sans", weight, wght=weight)
+for weight in (400, 700):
+    cut("NunitoSansItalic", "Nunito Sans", weight, wght=weight)
 for weight in (500, 700):
     cut("Nunito", "Nunito", weight, wght=weight)
 for weight in (400, 700):

@@ -1,7 +1,9 @@
 //! Files: how they're shown, chosen, renamed, and dragged to where they go.
+mod fetch;
 mod glyph;
 mod kind;
 mod listing;
+mod preview;
 mod view;
 
 use std::{path::PathBuf, rc::Rc, time::Duration};
@@ -14,7 +16,7 @@ use crate::{
     tokens::{self as t, Theme},
 };
 
-pub use listing::Numbers;
+pub use fetch::Fetches;
 pub use view::{FileView, Filling};
 
 /// Files held over a folder for this long open it.

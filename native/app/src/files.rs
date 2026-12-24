@@ -1,8 +1,11 @@
 //! Files between this computer and a panel: what someone drops or chooses, and what they save.
 use std::{
-    io,
+    fs, io,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicU32, Ordering},
+    },
     time::{Duration, UNIX_EPOCH},
 };
 
@@ -11,6 +14,7 @@ use paper::{
     Action, FileInfo, FileKind, FileOffered, FilesPut, ToastVariant, ViewMessage,
     files::{Incoming, Offered},
     lang::size,
+    place,
 };
 use paperui::Handed;
 use serde_json::json;
@@ -20,6 +24,33 @@ use crate::shell::Shell;
 
 /// How often it's shown how much was saved.
 const SHOWN: Duration = Duration::from_millis(100);
+
+/// What's done with a file once it's here.
+#[derive(Clone, Copy, PartialEq)]
+enum After {
+    Say,
+    Open,
+}
+
+/// Where files are that were opened with something else.
+fn opened() -> io::Result<PathBuf> {
+    Ok(place::home().ok_or(io::ErrorKind::NotFound)?.join("local").join("opened"))
+}
+
+/// Takes away what was opened before the app started this time.
+pub fn forget_opened() -> io::Result<()> {
+    match fs::remove_dir_all(opened()?) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
+
+/// So that nobody changes this one, thinking that it's the file on the other computer.
+fn only_read(path: &Path) -> io::Result<()> {
+    let mut may = path.metadata()?.permissions();
+    may.set_readonly(true);
+    fs::set_permissions(path, may)
+}
 
 /// Files, each with where it is, and the folders they're in.
 type Found = (Vec<(PathBuf, FileOffered)>, Vec<String>);
@@ -106,6 +137,28 @@ impl Shell {
 
     /// Asks where a panel's file should go, and saves it there.
     pub fn save(&mut self, view: u64, file: String, cx: &mut Context<Self>) {
+        self.fetch(view, file, Self::ask_where, cx);
+    }
+
+    /// Opens a panel's file with whatever this computer has for it.
+    pub fn open_file(&mut self, view: u64, file: String, cx: &mut Context<Self>) {
+        let there = |own: &mut Self, view, coming: Incoming, cx: &mut Context<Self>| {
+            static LAST: AtomicU32 = AtomicU32::new(0);
+            let place = opened().map(|folder| folder.join(LAST.fetch_add(1, Ordering::Relaxed).to_string()));
+            // Its name comes from another computer
+            let name = Path::new(&coming.info.name).file_name().map(|name| name.to_os_string()).unwrap_or_else(|| "file".into());
+            match place.and_then(|place| fs::create_dir_all(&place).map(|()| place.join(name))) {
+                Ok(path) => own.write(view, coming, path, After::Open, cx),
+                Err(why) => {
+                    own.toast(own.say("files.notOpened"), why.to_string(), ToastVariant::Danger, cx);
+                    own.saved(view);
+                }
+            }
+        };
+        self.fetch(view, file, there, cx);
+    }
+
+    fn fetch(&mut self, view: u64, file: String, then: impl FnOnce(&mut Self, u64, Incoming, &mut Context<Self>) + 'static, cx: &mut Context<Self>) {
         let lang = self.lang.clone();
         let Some(runtime) = self.runtime.clone() else { return };
         let Some(open) = self.view_mut(view) else { return };
@@ -115,7 +168,7 @@ impl Shell {
             let coming = coming.await.unwrap_or_else(|error| Err(error.to_string()));
             // quiet: the window has closed
             let _ = shell.update(cx, |shell, cx| match coming {
-                Ok(coming) => shell.ask_where(view, coming, cx),
+                Ok(coming) => then(shell, view, coming, cx),
                 Err(why) => {
                     shell.toast(shell.say("files.notSaved"), why, ToastVariant::Danger, cx);
                     shell.saved(view);
@@ -125,14 +178,14 @@ impl Shell {
         .detach();
     }
 
-    fn ask_where(&self, view: u64, coming: Incoming, cx: &mut Context<Self>) {
+    fn ask_where(&mut self, view: u64, coming: Incoming, cx: &mut Context<Self>) {
         let folder = dirs::download_dir().or_else(dirs::home_dir).unwrap_or_default();
         let path = cx.prompt_for_new_path(&folder, Some(&coming.info.name));
         cx.spawn(async move |shell, cx| {
             let path = path.await;
             // quiet: the window has closed
             let _ = shell.update(cx, |shell, cx| match path {
-                Ok(Ok(Some(path))) => shell.write(view, coming, path, cx),
+                Ok(Ok(Some(path))) => shell.write(view, coming, path, After::Say, cx),
                 Ok(Err(error)) => {
                     shell.toast(shell.say("files.noChooser"), error.to_string(), ToastVariant::Danger, cx);
                     shell.saved(view);
@@ -145,11 +198,11 @@ impl Shell {
     }
 
     /// Its notice shows how far it is, and closing that stops it.
-    fn write(&mut self, view: u64, coming: Incoming, path: PathBuf, cx: &mut Context<Self>) {
+    fn write(&mut self, view: u64, coming: Incoming, path: PathBuf, after: After, cx: &mut Context<Self>) {
         let Some(runtime) = self.runtime.clone() else { return };
         let (name, total) = (named(&path).unwrap_or_default(), coming.info.size);
         let (tell, mut got) = watch::channel(0);
-        let writing = runtime.spawn(coming.save(path, tell));
+        let writing = runtime.spawn(coming.save(path.clone(), tell));
         let id = self.toast_that(self.say_of("files.saving", &[("name", &name)]), String::new(), ToastVariant::Info, cx);
         let work = cx.spawn(async move |shell, cx| {
             while got.changed().await.is_ok() {
@@ -167,24 +220,32 @@ impl Shell {
             let how = writing.await.unwrap_or_else(|error| Err(error.to_string()));
             // quiet: the window has closed
             let _ = shell.update(cx, |shell, cx| {
+                let how = if after == After::Open { how.and_then(|()| only_read(&path).map_err(|why| why.to_string())) } else { how };
                 let (title, why, variant) = match how {
+                    Ok(()) if after == After::Open => {
+                        cx.open_with_system(&path);
+                        return shell.dismiss_later(id, cx);
+                    }
+                    Err(why) if after == After::Open => ("files.notOpened", why, ToastVariant::Danger),
                     Ok(()) => ("files.saved", String::new(), ToastVariant::Success),
                     Err(why) => ("files.savingFailed", why, ToastVariant::Danger),
                 };
                 let title = shell.say_of(title, &[("name", &name)]);
-                // The one that shows how far it is goes from within itself, so only after this
                 shell.toast(title, why, variant, cx);
-                cx.spawn(async move |shell, cx| shell.update(cx, |shell, cx| shell.dismiss(id, cx))).detach();
+                shell.dismiss_later(id, cx);
             });
         });
         self.change_toast(id, |toast| toast.work = Some((view, work)), cx);
+    }
+
+    /// A notice's own work ends with it, so what's still at it has it go after this.
+    fn dismiss_later(&self, id: usize, cx: &mut Context<Self>) {
+        cx.spawn(async move |shell, cx| shell.update(cx, |shell, cx| shell.dismiss(id, cx))).detach();
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
-
     use super::*;
 
     #[test]

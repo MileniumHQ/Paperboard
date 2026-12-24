@@ -27,6 +27,7 @@
         "saved": "Se guardó “{name}”",
         "savingFailed": "No se pudo guardar “{name}”",
         "notSaved": "No se pudo guardar el archivo",
+        "notOpened": "No se pudo abrir el archivo",
         "notRead": "No se pudieron leer los archivos",
         "noChooser": "No se pudo abrir el selector de archivos"
     },

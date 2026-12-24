@@ -1,27 +1,14 @@
 //! What a file view shows: a folder, and those that are opened in place in it, each kept up by the
 //! panel for as long as it is.
-use std::{cell::Cell, collections::HashMap, rc::Rc};
+use std::{collections::HashMap, rc::Rc};
 
 use gpui::App;
-use paper::{FileKind, FileRow, FileRows, FileSort, ViewMessage, files::OPENED};
+use paper::{FileKind, FileRow, FileRows, FileSort, ViewMessage};
 
-use super::kind::Order;
-use crate::{Out, view::Send};
+use super::{fetch::Fetches, kind::Order};
 
 /// One in a view: which of its lists it's from, and its path there.
 pub type Key = (usize, String);
-
-/// Numbers the streams of one window's views. They go down from the last there can be, as what the
-/// app itself fetches goes up from the first.
-#[derive(Clone, Default)]
-pub struct Numbers(Rc<Cell<u32>>);
-
-impl Numbers {
-    fn next(&self) -> u32 {
-        self.0.set(self.0.get() + 1);
-        OPENED - self.0.get()
-    }
-}
 
 /// What one of the lists says of one folder.
 struct List {
@@ -47,13 +34,12 @@ pub struct Listing {
     /// By the list and folder. The one that's shown, and those that are opened in it.
     folders: HashMap<Key, List>,
     lang: String,
-    send: Send,
-    numbers: Numbers,
+    fetches: Fetches,
 }
 
 impl Listing {
-    pub fn new(names: Vec<String>, folder: String, lang: &str, send: Send, numbers: Numbers, cx: &mut App) -> Self {
-        let mut own = Self { names, folder, folders: HashMap::new(), lang: lang.into(), send, numbers };
+    pub fn new(names: Vec<String>, folder: String, lang: &str, fetches: Fetches, cx: &mut App) -> Self {
+        let mut own = Self { names, folder, folders: HashMap::new(), lang: lang.into(), fetches };
         own.fetch(cx);
         own
     }
@@ -69,15 +55,9 @@ impl Listing {
         self.fetch(cx);
     }
 
-    fn say(&self, message: ViewMessage, cx: &mut App) {
-        let send = self.send.clone();
-        // Later, as it can be while the window is drawn
-        cx.defer(move |cx| send(Out::Say(message), cx));
-    }
-
     pub fn open(&mut self, key: Key, cx: &mut App) {
-        let (stream, file) = (self.numbers.next(), format!("{}/{}", self.names[key.0], key.1));
-        self.say(ViewMessage::Fetch { stream, file, from: 0, upto: None, lang: self.lang.clone() }, cx);
+        let (stream, file) = (self.fetches.number(), format!("{}/{}", self.names[key.0], key.1));
+        self.fetches.say(ViewMessage::Fetch { stream, file, from: 0, upto: None, lang: self.lang.clone() }, cx);
         self.folders.insert(key, List { stream, rows: HashMap::new(), rest: Vec::new(), whole: false, why: None });
     }
 
@@ -100,7 +80,7 @@ impl Listing {
 
     fn let_go(&mut self, key: &Key, cx: &mut App) {
         if let Some(List { stream, why: None, .. }) = self.folders.remove(key) {
-            self.say(ViewMessage::Unwatch { stream }, cx);
+            self.fetches.say(ViewMessage::Unwatch { stream }, cx);
         }
     }
 

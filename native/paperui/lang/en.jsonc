@@ -43,6 +43,23 @@
         // this year, and another
         "date": "{month} {day}",
         "dateOfYear": "{month} {day}, {year}",
+        // a file over the page
+        "preview": {
+            // why comes under it
+            "failed": "Couldn't open {name}",
+            "again": "Try again",
+            // with the app that the computer has for it
+            "open": "Open",
+            "details": "Details",
+            "zoomIn": "Zoom in",
+            "zoomOut": "Zoom out",
+            "fit": "Fit",
+            "fitWidth": "Fit width",
+            // under a text of which only the start is shown
+            "cut": "Showing the first {size} MB.",
+            "firstRows": "Showing the first {count} rows.",
+            "someRows": "Showing {shown} of {total} rows."
+        },
         "months": {"1": "Jan", "2": "Feb", "3": "Mar", "4": "Apr", "5": "May", "6": "Jun", "7": "Jul", "8": "Aug", "9": "Sep", "10": "Oct", "11": "Nov", "12": "Dec"},
         "kinds": {
             "folder": "Folder",

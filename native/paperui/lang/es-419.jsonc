@@ -38,6 +38,19 @@
         "afternoon": "{hour}:{minute} p.m.",
         "date": "{day} {month}",
         "dateOfYear": "{day} {month} {year}",
+        "preview": {
+            "failed": "No se pudo abrir {name}",
+            "again": "Intentar de nuevo",
+            "open": "Abrir",
+            "details": "Detalles",
+            "zoomIn": "Acercar",
+            "zoomOut": "Alejar",
+            "fit": "Ajustar",
+            "fitWidth": "Ajustar al ancho",
+            "cut": "Mostrando los primeros {size} MB.",
+            "firstRows": "Mostrando las primeras {count} filas.",
+            "someRows": "Mostrando {shown} de {total} filas."
+        },
         "months": {"1": "ene", "2": "feb", "3": "mar", "4": "abr", "5": "may", "6": "jun", "7": "jul", "8": "ago", "9": "sep", "10": "oct", "11": "nov", "12": "dic"},
         "kinds": {
             "folder": "Carpeta",

@@ -123,8 +123,8 @@ impl Pen<'_, '_> {
         let view = match self.view.files.get(&at.id()) {
             Some(view) => view.clone(),
             None => {
-                let (lang, send, numbers) = (self.view.lang(), self.act.0.clone(), self.view.numbers.clone());
-                let view = self.cx.new(|cx| FileView::new(own, lang, send, numbers, cx));
+                let (lang, send, fetches) = (self.view.lang(), self.act.0.clone(), self.view.fetches.clone());
+                let view = self.cx.new(|cx| FileView::new(own, lang, send, fetches, cx));
                 self.view.files.insert(at.id(), view.clone());
                 // The keys work without a click first
                 if self.tabs && !self.view.focus.contains_focused(self.window, self.cx) {

@@ -76,12 +76,14 @@ pub fn tint(color: Rgba, share: f32) -> Hsla {
 
 /// Before anything is drawn: the fonts, the theme and the keys.
 pub fn init(cx: &mut App) -> gpui::Result<()> {
-    let fonts: [&'static [u8]; 10] = [
+    let fonts: [&'static [u8]; 12] = [
         include_bytes!("../fonts/MaterialSymbolsRounded-Regular.ttf"),
         include_bytes!("../fonts/Nunito-Bold.ttf"),
         include_bytes!("../fonts/Nunito-Medium.ttf"),
         include_bytes!("../fonts/NunitoSans-Bold.ttf"),
+        include_bytes!("../fonts/NunitoSans-BoldItalic.ttf"),
         include_bytes!("../fonts/NunitoSans-ExtraBold.ttf"),
+        include_bytes!("../fonts/NunitoSans-Italic.ttf"),
         include_bytes!("../fonts/NunitoSans-Medium.ttf"),
         include_bytes!("../fonts/NunitoSans-Regular.ttf"),
         include_bytes!("../fonts/NunitoSans-SemiBold.ttf"),
