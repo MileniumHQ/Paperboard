@@ -182,6 +182,8 @@ calls itself on the others and shows everything together, as the Terminal does w
   else there is to know (`State::Look`, such as a server's players) and what that's like (`State::Seen`).
   A window says what it looks at, on which computer. That computer finds it out and sends it while
   someone looks, also when a line comes back. A folder in Drive would be one too.
+- **What didn't work is taken back.** A window shows a change before it's done. When it fails,
+  `Everywhere::undone` names that change, so only what it showed goes back.
 - **Pictures go by what's in them.** A panel puts a hash in the tree, and a window that doesn't have
   that picture asks for it, wherever it is.
 - **What went wrong travels as data** (`Trouble`, `Loss`), and is put in words in the language of
@@ -191,6 +193,10 @@ Between computers it's TLS 1.3 on port 45464, which is open only while there are
 code shows, or one is being added. A computer that offers `paperboard-frames/1` gets the frames above.
 Anything else is v0.5's JSON, which is also what the group itself always speaks. A v0.5 computer can
 be in the group, but its panels can't be used from here.
+
+**A program's own settings files** may be written by the program too, so a panel doesn't write them
+while it runs. Game Server keeps what's set for later in its own settings (`pendingOptions`), shows that
+as the value, and writes the file once the program has ended or before it starts.
 
 **Finding each other** is v0.5's multicast DNS (`daemon/src/group/nearby.rs`). A computer announces
 itself only while it shows a code, and looks only while someone is choosing which one to add. What's

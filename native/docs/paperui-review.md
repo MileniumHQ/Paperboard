@@ -191,6 +191,9 @@ Leave filtering and submission with the caller.
 - **Main** · `components/PaperStatTile/index.module.css:29` colors `.tone .icon`, while `index.tsx:59` puts both classes on one element, so a tile's icon never gets its tone. Fixed on this branch as `.icon.tone`.
 - **Rewrite** · `templates/PaperPanel/index.tsx` and `templates/PaperSplit/index.tsx` are one idea, a choice that covers the list where both don't fit, built twice with two widths (520 and 680). `paperui/src/draw/beside.rs` draws both with one page and one bar.
 - **Main** · `templates/PaperSplit/index.tsx` puts its page at the screen's own corner (`position="fixed"`), so in a panel's page it covers the bar that names it, unless the app draws that bar. It should fill the page that it's in.
+- **Main** · `templates/PaperSettingList/index.module.css` moves an input under its title on a phone, but not a slider, which squeezes the title to a word per line. Fixed on this branch.
+- **Main** · `templates/PaperSettingList/index.tsx` shows a control's name and doesn't give it to the control, so a screen reader says "switch, on" without what for, unless every caller repeats the title. Tie them together in the row, as `native/web` and `paperui/src/draw/settings.rs` do.
+- **Rewrite** · `components/PaperInput/index.tsx` sets its text again after each event because parent and field both hold it. Let the field hold what's typed and say it once, at Enter or when it's left. `PaperInput.on_change` in the JSON contract does.
 
 ## Limits
 

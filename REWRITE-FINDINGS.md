@@ -237,6 +237,24 @@ The level is looked for as `/WARN` or `] WARN`. Paper, the default software, wri
 - **Rewrite:** the level is read from the brackets a line begins with, so what players write doesn't count.
 - **Fix on `main`:** yes, it's small.
 
+### 27. An option set while a Minecraft server runs can be lost
+`panels/dev.paperboard.gameserver/src/games/minecraft/gameOptions.ts:33-45`, `src/service/serverProperties.ts:15`
+
+Options are written to `server.properties` at once, also while the server runs. Minecraft reads that file when it starts and writes all of it again from memory whenever it changes something itself, such as when the whitelist is turned on or off. Tried with Vanilla 26.4.1: `max-players=7`, written while it ran, was 20 again after `whitelist off`.
+
+- **Causes:** the page says that a change applies at the next start, and then it's gone without a word.
+- **Rewrite:** what's set while the server runs is kept in the panel's settings, and written once it has stopped.
+- **Fix on `main`:** yes. The same small list as `pendingProperties` can hold them until the server has ended. The resource pack and the world pages write the file the same way.
+
+### 28. "Accept Transfers" is explained the wrong way round
+`panels/dev.paperboard.gameserver/lang/en.jsonc:2734`
+
+It says "Allow the server to transfer players to other servers". The setting is about the opposite: whether players sent here by other servers may join.
+
+- **Causes:** someone turns it off, or on, for the wrong reason.
+- **Rewrite:** says what it does.
+- **Fix on `main`:** yes, it's three lines of text, one for each language.
+
 ## PaperUI
 
 The whole review, big and small, is in `native/docs/paperui-review.md`; its bigger points were read again in the code and hold. The three most worth fixing on `main`:
