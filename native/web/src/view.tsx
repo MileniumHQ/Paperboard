@@ -4,6 +4,7 @@ import {
     PaperBadge,
     PaperButton,
     PaperCard,
+    PaperChip,
     PaperCode,
     PaperConsole,
     PaperContextMenu,
@@ -15,6 +16,8 @@ import {
     PaperGrid,
     PaperIcon,
     PaperInput,
+    PaperInterfaceGroup,
+    PaperInterfaceItem,
     PaperLink,
     PaperList,
     PaperListItem,
@@ -24,6 +27,7 @@ import {
     PaperModal,
     PaperPage,
     PaperPageHeader,
+    PaperPanel,
     PaperProgress,
     PaperQuote,
     PaperSectionHeader,
@@ -32,6 +36,7 @@ import {
     PaperSelector,
     PaperSelectorItem,
     PaperSeparator,
+    PaperSplit,
     PaperStatTile,
     PaperText,
     PaperToggle,
@@ -174,6 +179,7 @@ const PARTS: Record<string, Part> = {
             minHeight={0}
             wrap={props.node.wrap}
             scrollable={props.node.scrollable}
+            class={props.node.scrollable ? "scrolls" : undefined}
             data-key={some(props.node.key)}
         >
             <Children of={props.node.children} />
@@ -248,6 +254,59 @@ const PARTS: Record<string, Part> = {
             </PaperPage>
         </PaperFlex>
     ),
+    PaperPanel: (props) => {
+        // Its interface is named after what's chosen in the menu
+        const chosen = () => props.node.menu.find((node: Node) => node.is === "PaperList")?.value ?? "";
+        return (
+            <PaperPanel>
+                <Children of={props.node.menu} />
+                <PaperInterfaceGroup value={chosen()}>
+                    <PaperInterfaceItem value={chosen()} variant="full">
+                        {/* A page in it stays under the bar of this one */}
+                        <div class="view">
+                            <Children of={props.node.children} />
+                        </div>
+                    </PaperInterfaceItem>
+                </PaperInterfaceGroup>
+            </PaperPanel>
+        );
+    },
+    PaperSplit: (props) => {
+        const view = useView();
+        const [covers, setCovers] = createSignal(false);
+        return (
+            <PaperFlex flex minHeight={0} fullWidth>
+                <PaperSplit
+                    onCollapsedChange={setCovers}
+                    side={
+                        <PaperFlex direction="column" fullHeight minHeight={0}>
+                            <Children of={props.node.side} />
+                        </PaperFlex>
+                    }
+                    detailActive={props.node.detailActive}
+                    detailTitle={props.node.detailTitle}
+                    onDetailClose={() => view.act(props.node.onDetailClose)}
+                >
+                    <PaperFlex direction="column" flex minWidth={0} minHeight={0} padding={covers() ? "full" : undefined}>
+                        <Children of={props.node.children} />
+                    </PaperFlex>
+                </PaperSplit>
+            </PaperFlex>
+        );
+    },
+    PaperChip: (props) => {
+        const view = useView();
+        return (
+            <PaperChip
+                selected={props.node.selected}
+                count={props.node.count ?? undefined}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => view.act(props.node.onClick)}
+            >
+                {props.node.children}
+            </PaperChip>
+        );
+    },
     PaperPageHeader: (props) => (
         <PaperPageHeader icon={some(props.node.icon)} title={props.node.title} subtitle={some(props.node.subtitle)}>
             <Children of={props.node.children} />
@@ -295,7 +354,13 @@ const PARTS: Record<string, Part> = {
         );
     },
     PaperStatTile: (props) => (
-        <PaperStatTile icon={some(props.node.icon)} label={props.node.label} value={props.node.value} tone={some(props.node.tone)} />
+        <PaperStatTile
+            icon={some(props.node.icon)}
+            label={props.node.label}
+            value={props.node.value}
+            tone={some(props.node.tone)}
+            meter={props.node.meter ? { value: props.node.meter.value ?? 0, max: 100, variant: some(props.node.meter.variant) } : undefined}
+        />
     ),
     PaperCopyButton: (props) => <PaperCopyButton text={props.node.text} title={some(props.node.title)} />,
     PaperConsole: (props) => (
@@ -482,7 +547,7 @@ const PARTS: Record<string, Part> = {
         return (
             <PaperListItem
                 value={props.node.value}
-                icon={some(props.node.icon)}
+                icon={props.node.front.length ? <Children of={props.node.front} /> : some(props.node.icon)}
                 loaderStatus={some(props.node.loaderStatus)}
                 title={some(props.node.title)}
                 description={

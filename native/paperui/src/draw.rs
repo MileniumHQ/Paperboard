@@ -1,4 +1,5 @@
 //! What each component looks like: `packages/paperui`'s styles, in GPUI's words.
+mod beside;
 mod choices;
 pub(crate) mod name;
 
@@ -34,6 +35,12 @@ pub(crate) struct Pen<'a, 'b> {
     menu: bool,
     seen: HashSet<ElementId>,
     streams: HashSet<u32>,
+    /// Whether what's chosen in the menu that's drawn now covers it.
+    pages: Option<Entity<bool>>,
+    /// What the bar over the page that's being drawn calls it.
+    named: String,
+    /// What covers the page that's being drawn.
+    over: Option<beside::Over>,
 }
 
 /// A component's place in the tree, or its key: what it's known by from one frame to the next.
@@ -58,8 +65,25 @@ impl PaperView {
         let modal = holds(root, |node| matches!(node, Node::PaperModal(_)));
         let menu = holds(root, |node| matches!(node, Node::PaperContextMenu(_)));
         self.lend_keyboard(modal || menu, window, cx);
-        let mut pen = Pen { view: self, window, cx, theme, act, tabs: !modal, hints: !menu && !modal, menu, seen: HashSet::new(), streams: HashSet::new() };
-        let drawn = pen.node(root, Place(0));
+        let mut pen = Pen {
+            view: self,
+            window,
+            cx,
+            theme,
+            act,
+            tabs: !modal,
+            hints: !menu && !modal,
+            menu,
+            seen: HashSet::new(),
+            streams: HashSet::new(),
+            pages: None,
+            named: String::new(),
+            over: None,
+        };
+        let mut drawn = pen.node(root, Place(0));
+        if pen.over.is_some() {
+            drawn = pen.whole(None, div().flex().flex_col().child(drawn), Place(0)).into_any_element();
+        }
         let Pen { seen, streams, .. } = pen;
         self.keep(&seen, &streams, cx);
         drawn
@@ -265,7 +289,7 @@ impl Pen<'_, '_> {
             Node::PaperGrid(grid) => self.grid(grid, at),
             Node::PaperMediaCard(card) => self.media_card(card, at),
             Node::PaperAvatar(avatar) => self.avatar(avatar, None),
-            Node::PaperStatTile(tile) => self.stat_tile(tile),
+            Node::PaperStatTile(tile) => self.stat_tile(tile, at),
             Node::PaperCopyButton(button) => self.copy_button(button, at),
             Node::PaperConsole(console) => self.console(console, at),
             Node::PaperLink(link) => self.link(link, at),
@@ -274,6 +298,9 @@ impl Pen<'_, '_> {
             Node::PaperSelectMenu(select) => self.select_menu(select, at),
             Node::PaperSelectMenuItem(item) => div().child(SharedString::from(&item.children)).into_any_element(),
             Node::PaperProgress(progress) => self.progress(progress, at),
+            Node::PaperPanel(panel) => self.panel(panel, at),
+            Node::PaperSplit(split) => self.split(split, at),
+            Node::PaperChip(chip) => self.chip(chip, at),
         }
     }
 
@@ -352,11 +379,30 @@ impl Pen<'_, '_> {
     fn page_header(&mut self, header: &PaperPageHeader, at: Place) -> AnyElement {
         let actions = self.nodes(&header.children, at);
         let theme = self.theme;
+        // The bar says it already
+        let alone = header.title == self.named && header.subtitle.is_empty();
+        if alone && actions.is_empty() {
+            return Empty.into_any_element();
+        }
         let (size, weight) = preset(PaperTextPreset::Title);
         let title = div().text_size(px(TEXT_SIZES[usize::from(size)])).font_weight(FontWeight(weight)).child(SharedString::from(&header.title));
         let subtitle = (!header.subtitle.is_empty())
             .then(|| div().text_size(px(t::TEXT_SIZE_3)).text_color(theme.text_subtle).child(SharedString::from(&header.subtitle)));
         let words = div().flex().flex_col().min_w_0().gap(px(t::UIGAP_ONEFOURTH)).child(title).children(subtitle);
+        let heading = div()
+            .flex()
+            .items_center()
+            .gap(px(t::UIGAP_THREEFOURTHS))
+            .min_w_0()
+            .flex_grow(1.)
+            .flex_basis(px(t::SIZE_FIELD))
+            .when(!header.icon.is_empty(), |own| own.child(icon(header.icon.clone(), t::ICON_SIZE_HUGE).text_color(theme.primary_ink)))
+            .child(words);
+        let row = div().flex().flex_wrap().items_center().gap(px(t::UIGAP_HALF));
+        let row = match alone {
+            true => row.flex_1().children(actions.into_iter().map(|action| div().flex().flex_col().flex_auto().child(action))),
+            false => row.children(actions),
+        };
         div()
             .flex()
             .flex_none()
@@ -370,18 +416,8 @@ impl Pen<'_, '_> {
             .border_1()
             .border_color(theme.border)
             .bg(theme.surface_raised)
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(t::UIGAP_THREEFOURTHS))
-                    .min_w_0()
-                    .flex_grow(1.)
-                    .flex_basis(px(t::SIZE_FIELD))
-                    .when(!header.icon.is_empty(), |own| own.child(icon(header.icon.clone(), t::ICON_SIZE_HUGE).text_color(theme.primary_ink)))
-                    .child(words),
-            )
-            .when(!actions.is_empty(), |own| own.child(div().flex().flex_wrap().items_center().gap(px(t::UIGAP_HALF)).children(actions)))
+            .when(!alone, |own| own.child(heading))
+            .when(!header.children.is_empty(), |own| own.child(row))
             .into_any_element()
     }
 
@@ -515,11 +551,12 @@ impl Pen<'_, '_> {
         .into_any_element()
     }
 
-    fn stat_tile(&self, tile: &PaperStatTile) -> AnyElement {
+    fn stat_tile(&self, tile: &PaperStatTile, at: Place) -> AnyElement {
         let theme = self.theme;
         let ink = tile.tone.map_or(theme.text_subtle.into(), |tone| mix(theme.role(tone), 0.7, theme.contrast));
         let value = div().text_size(px(t::TEXT_SIZE_5)).line_height(relative(1.15)).font_weight(FontWeight::BOLD).child(SharedString::from(&tile.value));
         let label = div().text_size(px(t::TEXT_SIZE_1)).font_weight(FontWeight::MEDIUM).text_color(theme.text_subtle).child(SharedString::from(&tile.label));
+        let meter = tile.meter.as_ref().map(|meter| div().mt(px(t::UIGAP_ONEFOURTH)).child(self.progress(meter, at)));
         let front = div().flex_none().size(px(t::CONTROL_SIZE_MEDIUM)).flex().items_center().justify_center().text_color(ink);
         div()
             .flex()
@@ -533,7 +570,7 @@ impl Pen<'_, '_> {
             .border_color(theme.border)
             .bg(theme.surface_raised)
             .when(!tile.icon.is_empty(), |own| own.child(front.child(icon(tile.icon.clone(), t::ICON_SIZE_MEDIUM))))
-            .child(div().flex_1().min_w_0().flex().flex_col().gap(px(t::UIGAP_ONEFOURTH)).child(value).child(label))
+            .child(div().flex_1().min_w_0().flex().flex_col().gap(px(t::UIGAP_ONEFOURTH)).child(value).child(label).children(meter))
             .into_any_element()
     }
 
@@ -977,6 +1014,8 @@ impl Pen<'_, '_> {
     fn list(&mut self, list: &PaperList, at: Place) -> AnyElement {
         let theme = self.theme;
         let (menu, across) = (list.variant == ListVariant::Menu, list.direction == Direction::Horizontal);
+        // What it opens covers it, so it has all the room
+        let alone = self.pages.is_some();
         let values: Vec<&str> =
             list.children.iter().filter_map(|node| if let Node::PaperListItem(item) = node { Some(item.value.as_str()) } else { None }).collect();
         let mut children = Vec::new();
@@ -1005,7 +1044,7 @@ impl Pen<'_, '_> {
             .role(Role::List)
             .flex()
             .map(|own| if across { own.flex_row().items_stretch() } else { own.flex_col() })
-            .map(|own| match (across, list.full_width || list.standalone) {
+            .map(|own| match (across, list.full_width || list.standalone || alone) {
                 (true, _) | (_, true) => own.w_full(),
                 _ => own.w(px(t::SIZE_SIDEBAR)),
             })
@@ -1017,7 +1056,7 @@ impl Pen<'_, '_> {
             })
             .when(menu, |own| own.p(px(t::UIGAP_HALF)).gap(px(t::UIGAP_ONEFOURTH)))
             .when(list.standalone, |own| own.border_1().border_color(theme.border).rounded(px(t::BORDER_RADIUS)).overflow_hidden().flex_none())
-            .when(!across && !list.standalone && !list.borderless, |own| own.border_r_1().border_color(theme.border))
+            .when(!across && !list.standalone && !list.borderless && !alone, |own| own.border_r_1().border_color(theme.border))
             .when_some(scroll, |own, scroll| if across { own.track_scroll(&scroll).overflow_x_scroll() } else { own.track_scroll(&scroll).overflow_y_scroll() })
             // Dropped past the last one
             .when(!on.is_none(), |own| {
@@ -1056,6 +1095,7 @@ impl Pen<'_, '_> {
                 let loader = loader(at.child("status").id(), status, t::ICON_SIZE_SMALL, None, theme);
                 Some(div().flex_none().w(px(glyph)).flex().justify_center().child(loader).into_any_element())
             }
+            None if !item.front.is_empty() => Some(div().flex_none().children(self.nodes(&item.front, at.child("front"))).into_any_element()),
             None => (!item.icon.is_empty()).then(|| icon(item.icon.clone(), glyph).text_color(ink).into_any_element()),
         };
         let close = (!item.on_closed.is_none()).then(|| {
@@ -1074,7 +1114,7 @@ impl Pen<'_, '_> {
         let chooses = !item.disabled && (!on_click.is_none() || !on_change.is_none());
         let words = SharedString::from(&item.children);
         let (all_around, sides) = match (menu, list.compact, closes) {
-            (true, ..) => (t::UIGAP_HALF, t::UIGAP_THREEFOURTHS),
+            (true, ..) => (if self.pages.is_some() { t::UIGAP_THREEFOURTHS } else { t::UIGAP_HALF }, t::UIGAP_THREEFOURTHS),
             (_, true, true) => (t::UIGAP_ONEFOURTH, t::UIGAP_THREEFOURTHS),
             (_, true, false) => (t::UIGAP_HALF, t::UIGAP_THREEFOURTHS),
             (_, _, true) if across => (t::UIGAP_HALF, t::UIGAP_THREEFOURTHS),
@@ -1148,7 +1188,7 @@ impl Pen<'_, '_> {
         if !chooses {
             return line.into_any_element();
         }
-        let tabs = self.tabs;
+        let (tabs, opens) = (self.tabs, self.pages.clone());
         let line = line
             .cursor_pointer()
             .tab_stop(tabs)
@@ -1158,6 +1198,12 @@ impl Pen<'_, '_> {
             })
             .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
             .on_click(move |_, _, cx| {
+                if let Some(opens) = &opens {
+                    opens.update(cx, |open, cx| {
+                        *open = true;
+                        cx.notify();
+                    });
+                }
                 act.send(&on_click, Value::Null, cx);
                 act.send(&on_change, value.clone(), cx);
             });
@@ -1497,6 +1543,8 @@ fn key_of(node: &Node) -> Option<&str> {
         Node::PaperConsole(own) => &own.key,
         Node::PaperSelector(own) => &own.key,
         Node::PaperSelectMenu(own) => &own.key,
+        Node::PaperPanel(own) => &own.key,
+        Node::PaperSplit(own) => &own.key,
         _ => return None,
     };
     Some(key.as_str()).filter(|key| !key.is_empty())

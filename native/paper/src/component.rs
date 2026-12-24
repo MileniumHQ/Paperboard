@@ -48,7 +48,8 @@ components! {
     PaperListLabel, PaperModal, PaperContextMenu, PaperContextMenuItem, PaperContextMenuHeader,
     PaperTerminal, PaperQuote, PaperPage, PaperSectionHeader, PaperPageHeader, PaperGrid,
     PaperMediaCard, PaperAvatar, PaperStatTile, PaperCopyButton, PaperConsole, PaperLink, PaperSelector,
-    PaperSelectorItem, PaperSelectMenu, PaperSelectMenuItem, PaperProgress,
+    PaperSelectorItem, PaperSelectMenu, PaperSelectMenuItem, PaperProgress, PaperPanel, PaperSplit,
+    PaperChip,
 }
 
 impl Node {
@@ -60,6 +61,8 @@ impl Node {
             Self::PaperCard(own) => &own.children,
             Self::PaperPage(own) => &own.children,
             Self::PaperGrid(own) => &own.children,
+            Self::PaperPanel(own) => &own.children,
+            Self::PaperSplit(own) => &own.children,
             _ => return,
         };
         children.iter().for_each(|child| child.each(see));
@@ -143,6 +146,26 @@ props! {
         width: PageWidth,
         children: Vec<Node>,
     }
+    /// A menu, and beside it what's chosen there. Where there's no room for both, the menu has it
+    /// all and what's chosen covers it. The window sees to that, and to the way back, by itself.
+    PaperPanel {
+        key: String,
+        /// A `PaperList` that's a menu.
+        menu: Vec<Node>,
+        children: Vec<Node>,
+    }
+    /// A list, and beside it what's chosen there. Where there's no room for both, the list has it
+    /// all, and what's chosen covers it while `detail_active`.
+    PaperSplit {
+        key: String,
+        side: Vec<Node>,
+        detail_active: bool,
+        /// Of what covers the list.
+        detail_title: String,
+        /// Someone goes back to the list.
+        on_detail_close: Action,
+        children: Vec<Node>,
+    }
     /// The name of a page. Its children stand at its end.
     PaperPageHeader {
         icon: String,
@@ -214,6 +237,8 @@ props! {
         label: String,
         value: String,
         tone: Option<PaperRole>,
+        /// How much that is of the most it can be.
+        meter: Option<PaperProgress>,
     }
     PaperSeparator {
         direction: SeparatorDirection,
@@ -317,6 +342,13 @@ props! {
         /// Sent with the text, at Enter.
         on_submit: Action,
     }
+    /// A filter, or another way to look at something, that's on or off.
+    PaperChip {
+        selected: bool,
+        count: Option<u32>,
+        on_click: Action,
+        children: String,
+    }
     /// A choice between a few things, all of them in view.
     PaperSelector {
         key: String,
@@ -385,6 +417,8 @@ props! {
     PaperListItem {
         value: String,
         icon: String,
+        /// Instead of an icon, such as a `PaperAvatar`.
+        front: Vec<Node>,
         loader_status: Option<LoaderStatus>,
         title: String,
         description: String,

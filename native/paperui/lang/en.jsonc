@@ -1,5 +1,6 @@
 {
     "close": "Close",
+    "back": "Back",
     "terminal": {
         "copy": "Copy",
         "paste": "Paste",

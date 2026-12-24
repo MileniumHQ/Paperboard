@@ -262,7 +262,7 @@ impl Pen<'_, '_> {
             .flex()
             .flex_col()
             .flex_none()
-            .map(|field| if own.full_width { field.w_full() } else { field.w(px(t::SIZE_FIELD)) })
+            .map(|field| if own.full_width { field.w_full() } else { field.min_w(px(t::SIZE_FIELD)) })
             .when(!own.label.is_empty(), |field| field.pt(px(name::HEIGHT / 2.)))
             .child(button)
             .when(open, |field| field.child(self.options(own, &items, &state, at)))
