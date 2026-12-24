@@ -130,7 +130,7 @@ choices! {
     MenuPlacement { Below, BelowRight }
     PageFill { Never, Wide, Always }
     AvatarSize { Medium, Small, Large, Xlarge }
-    AvatarShape { Circle, Square }
+    AvatarShape { Circle, Square, Sharp }
     FileViewMode { Icons, List, Photos }
     FileHeadings { Month, Moment, Nothing }
     /// What's in the bar over files, or in one under it: a line that says something, or chips in a row that's scrolled across.

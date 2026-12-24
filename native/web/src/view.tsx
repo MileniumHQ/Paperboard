@@ -291,6 +291,9 @@ function Paint(props: { node: Node }) {
 
 const Children = (props: { of?: Node[] }) => <For each={props.of}>{(child) => <Paint node={child} />}</For>;
 
+/** The symbol, when that's all there is: PaperUI has a look of its own for one that's only named. */
+const plainSymbol = ([own, more]: Node[]) => (own?.is === "PaperIcon" && !more && !own.src && !own.color && !own.size && own.symbol) || undefined;
+
 /** Sent by a newer panel. */
 function Unknown(props: { node: Node }) {
     console.error(`this version can't draw ${props.node.is}`);
@@ -914,7 +917,7 @@ const PARTS: Record<string, Part> = {
     PaperSelectorItem: (props) => (
         <PaperSelectorItem
             value={props.node.value}
-            icon={props.node.icon.length ? <Children of={props.node.icon} /> : undefined}
+            icon={plainSymbol(props.node.icon) ?? (props.node.icon.length ? <Children of={props.node.icon} /> : undefined)}
             description={props.node.description ? <Styled text={props.node.description} /> : undefined}
             disabled={props.node.disabled}
         >

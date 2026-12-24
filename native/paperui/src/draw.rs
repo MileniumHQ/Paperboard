@@ -958,7 +958,11 @@ impl Pen<'_, '_> {
             AvatarSize::Large => t::AVATAR_SIZE_LARGE,
             AvatarSize::Xlarge => t::AVATAR_SIZE_XLARGE,
         };
-        let round = if avatar.shape == AvatarShape::Square { t::BORDER_RADIUS_HALF } else { size / 2. };
+        let round = match avatar.shape {
+            AvatarShape::Circle => size / 2.,
+            AvatarShape::Square => t::BORDER_RADIUS_HALF,
+            AvatarShape::Sharp => 0.,
+        };
         let (size, round) = fit.unwrap_or((size, round));
         let glyph = match avatar.size {
             AvatarSize::Small => t::ICON_SIZE_SMALL,

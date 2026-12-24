@@ -177,6 +177,7 @@ impl Pen<'_, '_> {
         let stop = self.stop(at);
         let across = list.direction == Direction::Horizontal;
         let chosen = !item.value.is_empty() && item.value == list.value;
+        let plain = matches!(item.icon.as_slice(), [Node::PaperIcon(_)]);
         let icons: Vec<AnyElement> = item
             .icon
             .iter()
@@ -207,7 +208,8 @@ impl Pen<'_, '_> {
                 true => vec![raised(theme.primary_deep), shadow(0., 0., t::BORDER_WIDTH, theme.primary_deep)],
                 false => vec![raised(theme.border_strong)],
             })
-            .child(div().flex_none().flex().items_center().text_color(theme.primary_ink).children(icons))
+            // A symbol doesn't make it any higher
+            .child(div().flex_none().flex().items_center().text_color(theme.primary_ink).when(plain, |own| own.h_0()).children(icons))
             .child(
                 div()
                     .flex()
