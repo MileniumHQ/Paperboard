@@ -255,6 +255,24 @@ It says "Allow the server to transfer players to other servers". The setting is 
 - **Rewrite:** says what it does.
 - **Fix on `main`:** yes, it's three lines of text, one for each language.
 
+### 29. Undoing an interrupted install can delete a file it had saved
+`panels/dev.paperboard.gameserver/src/service/activation.ts:174-200` (`rollbackStaging`)
+
+To undo, the new files go back to the install's folder, the old ones return, and then the folder is deleted with its journal still in it. When that deletion is cut off after `server/x` is gone but the journal isn't, the next start undoes again. `x` isn't in the folder, so the `x` in the server's folder counts as new, is moved out and deleted. It was the old one. Found by reading, not tried.
+
+- **Causes:** loses a file the server had before, such as a script of the user's. It takes a crash within a moment, so it's rare.
+- **Rewrite:** the journal is deleted first. Without one, the folder is only leftovers.
+- **Fix on `main`:** yes, it's one line. The same holds for finishing an install, where it does no harm.
+
+### 30. A Paper server never gets a newer build of its version
+`panels/dev.paperboard.gameserver/src/components/Versions.tsx:78`
+
+The button is off when the version that's chosen is the one that's installed. Paper publishes many builds for each version of Minecraft, and the first ones are often marked as experimental.
+
+- **Causes:** bug and security fixes for that version can only be had by switching to another version and back.
+- **Rewrite:** the button says "Reinstall" then and gets the newest build, and the page shows which one is installed.
+- **Fix on `main`:** yes, small.
+
 ## PaperUI
 
 The whole review, big and small, is in `native/docs/paperui-review.md`; its bigger points were read again in the code and hold. The three most worth fixing on `main`:
