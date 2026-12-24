@@ -113,6 +113,11 @@ fn holds(root: &Node, wanted: impl Fn(&Node) -> bool) -> bool {
     found
 }
 
+/// Words in a row, as the web has them wherever a text isn't laid out by its own line breaks.
+fn flowing(text: &str) -> SharedString {
+    if text.contains('\n') { text.split_whitespace().collect::<Vec<_>>().join(" ").into() } else { text.to_string().into() }
+}
+
 fn space(step: PaperSpacing) -> Pixels {
     px(match step {
         PaperSpacing::None => 0.,
@@ -603,7 +608,7 @@ impl Pen<'_, '_> {
             .when(!over.is_empty(), |own| own.pt(px(t::UIGAP + ICON / 2.)))
             .when(!first.is_empty(), |own| own.child(div().flex().children(first)))
             .child(div().flex().items_start().justify_between().gap(px(t::UIGAP_HALF)).child(words).children(badge))
-            .when(!card.description.is_empty(), |own| own.child(description.child(SharedString::from(&card.description))))
+            .when(!card.description.is_empty(), |own| own.child(description.text_ellipsis().child(flowing(&card.description))))
             .when(!left.is_empty() || !right.is_empty(), |own| {
                 own.child(footer.border_t_1().border_color(theme.border).child(side().children(left)).child(side().children(right)))
             });
@@ -1185,6 +1190,10 @@ impl Pen<'_, '_> {
             let draw = |(place, node): (usize, &Node)| match node {
                 Node::PaperListItem(item) => own.list_item(item, list, false, at.child(&item.value)),
                 Node::PaperListAction(action) => own.list_action(action, list, at.child(&action.key)),
+                // A line is between it and what's under it too
+                Node::PaperListLabel(label) if !menu && !across => {
+                    div().border_b_1().border_color(theme.border).child(own.list_label(label)).into_any_element()
+                }
                 node => own.node(node, at.child(place)),
             };
             list.children.iter().enumerate().map(draw).collect()
@@ -1361,7 +1370,7 @@ impl Pen<'_, '_> {
                                 .text_size(px(t::TEXT_SIZE_1))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(theme.text_subtle)
-                                .child(div().min_w_0().child(SharedString::from(&item.description))),
+                                .child(div().min_w_0().child(flowing(&item.description))),
                         )
                     }),
             )
