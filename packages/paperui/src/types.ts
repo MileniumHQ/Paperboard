@@ -95,6 +95,7 @@ export const textColors = [
     "primary-ink",
     "success-ink",
     "danger-ink",
+    "warning-ink",
     "contrast",
     "on-color",
     "on-primary",

@@ -235,7 +235,7 @@
 }
 
 .badge[data-tone="warning"] {
-    color: var(--paper-warning);
+    color: var(--paper-warning-ink);
 }
 
 .badge[data-tone="danger"] {
