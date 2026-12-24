@@ -8,7 +8,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use paper::problem::Problem;
+use paper::{blocks::Inputs, problem::Problem};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use tokio::{
@@ -17,7 +17,13 @@ use tokio::{
     time::{sleep, timeout},
 };
 
-use crate::{commands::Command, discord::Discord, slack::Slack, telegram::Telegram};
+use crate::{
+    commands::Command,
+    discord::{self, Discord},
+    platform::Platform,
+    slack::{self, Slack},
+    telegram::{self, Telegram},
+};
 
 /// How long it waits when it was just there, and how long until it logs in again after that: twice
 /// as long each time.
@@ -25,7 +31,7 @@ const PAUSE: Duration = Duration::from_secs(1);
 const FIRST_WAIT: Duration = Duration::from_secs(5);
 const LONGEST_WAIT: Duration = Duration::from_secs(5 * 60);
 /// How long it may take to say goodbye.
-const GOODBYE: Duration = Duration::from_secs(2);
+pub const GOODBYE: Duration = Duration::from_secs(2);
 
 /// In milliseconds since 1970.
 pub fn now() -> u64 {
@@ -187,6 +193,14 @@ macro_rules! each {
 }
 
 impl Session {
+    pub fn new(platform: Platform, root: &str, token: &str, tells: Tells) -> Result<Self, Problem> {
+        Ok(match platform {
+            Platform::Discord => Self::Discord(Arc::new(Discord::new(root, token, tells))),
+            Platform::Telegram => Self::Telegram(Arc::new(Telegram::new(root, token, tells))),
+            Platform::Slack => Self::Slack(Arc::new(Slack::new(root, token, tells)?)),
+        })
+    }
+
     pub fn tells(&self) -> &Tells {
         each!(self, own => &own.tells)
     }
@@ -207,6 +221,25 @@ impl Session {
     /// The message's ID.
     pub async fn send(&self, place: &str, content: &str) -> Result<String, Problem> {
         each!(self, own => own.send(place, content).await)
+    }
+
+    /// Has what a flow wants done.
+    pub async fn does(&self, block: &str, inputs: &Inputs) -> Result<Value, Problem> {
+        each!(self, own => own.does(block, inputs).await)
+    }
+
+    /// What a flow reads. Slack's values are all known here.
+    pub async fn read(&self, block: &str, inputs: &Inputs) -> Result<Value, Problem> {
+        match self {
+            Self::Discord(own) => own.read(block, inputs).await,
+            Self::Telegram(own) => own.read(block, inputs).await,
+            Self::Slack(own) => Ok(own.workspace().into()),
+        }
+    }
+
+    /// What the platform says of a value of one of its types.
+    pub async fn field(&self, kind: &str, field: &str, of: &Value) -> Result<Value, Problem> {
+        each!(self, own => own.field(kind, field, of).await)
     }
 
     /// Has the platform know these commands, and none in the servers `without`.
@@ -281,5 +314,37 @@ async fn live(session: &Session) {
         tells.say(News::Offline { why, again: Some(wait).filter(|wait| *wait > PAUSE), is_new: failures == 0 });
         failures += 1;
         sleep(wait).await;
+    }
+}
+
+/// Asks a platform with a token alone who it's for, so that a bot that runs with another one isn't touched.
+pub async fn check(platform: Platform, root: &str, token: &str) -> Result<String, Problem> {
+    match platform {
+        Platform::Discord => discord::check(root, token).await,
+        Platform::Telegram => telegram::check(root, token).await,
+        Platform::Slack => slack::check(root, token).await,
+    }
+}
+
+/// What a flow makes to be sent later, such as a button, or `None` for a block that has something done.
+pub fn build(platform: Platform, block: &str, inputs: &Inputs) -> Option<Result<Value, Problem>> {
+    match platform {
+        Platform::Discord => discord::build(block, inputs),
+        Platform::Telegram => telegram::build(block, inputs),
+        Platform::Slack => slack::build(block, inputs),
+    }
+}
+
+/// What a value says about itself, or `None` when its platform has to be asked.
+pub fn known(kind: &str, field: &str, of: &Value) -> Option<Result<Value, Problem>> {
+    discord::known(kind, field, of).or_else(|| telegram::known(kind, field, of)).or_else(|| slack::known(kind, field, of))
+}
+
+/// The same as `Session::set_commands`, for a bot that's off.
+pub async fn set_commands(platform: Platform, root: &str, token: &str, commands: &[Command], without: &[String]) -> Result<(), Vec<Problem>> {
+    match platform {
+        Platform::Discord => discord::set_commands(root, token, commands, without).await,
+        Platform::Telegram => telegram::set_commands(root, token, commands).await.map_err(|why| vec![why]),
+        Platform::Slack => Ok(()),
     }
 }

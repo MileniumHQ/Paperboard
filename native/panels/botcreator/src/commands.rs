@@ -126,6 +126,53 @@ pub fn check_option(options: &[CommandOption], at: usize) -> Result<()> {
     if is_late { Err(problem("command.requiredFirst")) } else { Ok(()) }
 }
 
+/// Checks one that someone made, and puts it with the others.
+pub fn add(commands: &mut Vec<Command>, mut new: Command, platform: Platform) -> Result<Command> {
+    new.name = plain(&new.name);
+    new.description = new.description.trim().into();
+    new.scope = Some(new.scope.trim()).filter(|scope| !scope.is_empty()).unwrap_or(GLOBAL).into();
+    check_name(&new.name, platform)?;
+    check_description(&new.description)?;
+    if platform != Platform::Discord && (new.scope != GLOBAL || new.user_install || !new.options.is_empty()) {
+        return Err(problem("command.noServerFeatures").with("platform", platform.name()));
+    }
+    if new.scope != GLOBAL && !is_snowflake(&new.scope) {
+        return Err(problem("command.unknownScope").with("scope", new.scope));
+    }
+    if new.user_install && new.scope != GLOBAL {
+        return Err(problem("command.userAppGlobalOnly"));
+    }
+    if new.options.len() > MOST_OPTIONS {
+        return Err(problem("command.tooManyParameters").with("max", MOST_OPTIONS));
+    }
+    for own in &mut new.options {
+        own.id = new_id()?;
+        own.name = plain(&own.name);
+        own.description = own.description.trim().into();
+    }
+    for at in 0..new.options.len() {
+        check_option(&new.options, at).map_err(|why| problem("command.parameterProblem").with("number", at + 1).because("problem", why))?;
+    }
+    let mut beside = commands.iter().filter(|own| own.scope == new.scope);
+    if beside.clone().any(|own| own.name == new.name) {
+        return Err(problem("command.alreadyExists").with("name", new.name));
+    }
+    if beside.nth(MOST_COMMANDS - 1).is_some() {
+        let key = if platform == Platform::Discord { "command.limitDiscord" } else { "command.limit" };
+        return Err(problem(key).with("platform", platform.name()).with("max", MOST_COMMANDS));
+    }
+    new.id = new_id()?;
+    commands.push(new.clone());
+    Ok(new)
+}
+
+/// One that nothing else has.
+pub fn new_id() -> Result<String> {
+    let mut random = [0; 8];
+    getrandom::fill(&mut random).map_err(Problem::system)?;
+    Ok(random.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
 /// The command that's meant by one used in a server: Discord takes the server's own over one of the
 /// same name that's everywhere.
 pub fn used<'a>(commands: &'a [Command], name: &str, server: Option<&str>) -> Option<&'a Command> {
@@ -142,7 +189,7 @@ fn is_on(from: &Value, name: &str) -> bool {
     from.get(name).and_then(Value::as_bool).unwrap_or_default()
 }
 
-fn read_options(saved: Option<&Value>, lang: &str) -> Result<Vec<CommandOption>> {
+fn read_options(saved: Option<&Value>) -> Result<Vec<CommandOption>> {
     let options = match saved {
         None | Some(Value::Null) => return Ok(Vec::new()),
         Some(Value::Array(own)) if own.len() > MOST_OPTIONS => return Err(problem("stored.tooManyOptions").with("max", MOST_OPTIONS)),
@@ -164,8 +211,8 @@ fn read_options(saved: Option<&Value>, lang: &str) -> Result<Vec<CommandOption>>
     let options = options.iter().enumerate().map(read).collect::<Result<Vec<_>>>()?;
     for (at, own) in options.iter().enumerate() {
         check_option(&options, at).map_err(|why| {
-            let name = if own.name.is_empty() { WORDS.get(lang, "errors.stored.optionUnnamed", &[]) } else { own.name.clone() };
-            problem("stored.optionProblem").with("number", at + 1).with("name", name).with("problem", why.say(lang))
+            let whole = problem("stored.optionProblem").with("number", at + 1).because("problem", why);
+            if own.name.is_empty() { whole.because("name", problem("stored.optionUnnamed")) } else { whole.with("name", &own.name) }
         })?;
     }
     Ok(options)
@@ -173,7 +220,7 @@ fn read_options(saved: Option<&Value>, lang: &str) -> Result<Vec<CommandOption>>
 
 /// Reads a bot's saved commands. One that's damaged refuses them all, and which it is and why is said:
 /// leaving it out would lose it for good at the next save.
-pub fn read(saved: Option<&Value>, platform: Platform, lang: &str) -> Result<Vec<Command>> {
+pub fn read(saved: Option<&Value>, platform: Platform) -> Result<Vec<Command>> {
     let all = match saved {
         None | Some(Value::Null) => return Ok(Vec::new()),
         Some(Value::Array(own)) => own,
@@ -213,7 +260,7 @@ pub fn read(saved: Option<&Value>, platform: Platform, lang: &str) -> Result<Vec
             name,
             description: description.into(),
             scope: scope.into(),
-            options: read_options(own.get("options"), lang)?,
+            options: read_options(own.get("options"))?,
             user_install,
             rest: rest.map(|(key, value)| (key.clone(), value.clone())).collect(),
         })
@@ -221,10 +268,10 @@ pub fn read(saved: Option<&Value>, platform: Platform, lang: &str) -> Result<Vec
     let whole = |(at, own): (usize, &Value)| {
         read(own).map_err(|why| {
             let which = match text(own, "name").filter(|name| !name.is_empty()) {
-                Some(name) => WORDS.get(lang, "errors.stored.commandLabelNamed", &[("number", &(at + 1)), ("name", &name)]),
-                None => WORDS.get(lang, "errors.stored.commandLabel", &[("number", &(at + 1))]),
+                Some(name) => problem("stored.commandLabelNamed").with("name", name),
+                None => problem("stored.commandLabel"),
             };
-            problem("stored.damaged").with("label", which).with("why", why.say(lang))
+            problem("stored.damaged").because("label", which.with("number", at + 1)).because("why", why)
         })
     };
     all.iter().enumerate().map(whole).collect()
@@ -241,7 +288,7 @@ mod tests {
     }
 
     fn why(saved: Value, platform: Platform) -> String {
-        read(Some(&saved), platform, "en").unwrap_err().say("en")
+        read(Some(&saved), platform).unwrap_err().say("en")
     }
 
     const SERVER: &str = "123456789012345678";
@@ -252,7 +299,7 @@ mod tests {
         own["options"] = json!([{ "id": "o1", "name": "Times ", "description": "How many", "type": "integer", "required": true }]);
         own["userInstall"] = json!(true);
         own["later"] = json!(7);
-        let read_back = read(Some(&json!([own, command("ping", SERVER)])), Platform::Discord, "en").unwrap();
+        let read_back = read(Some(&json!([own, command("ping", SERVER)])), Platform::Discord).unwrap();
         assert_eq!((read_back[0].name.as_str(), read_back[0].scope.as_str(), read_back[0].user_install), ("ping", GLOBAL, true));
         assert_eq!((read_back[0].options[0].name.as_str(), read_back[0].options[0].r#type), ("times", OptionType::Integer));
         // What this version doesn't know is saved again

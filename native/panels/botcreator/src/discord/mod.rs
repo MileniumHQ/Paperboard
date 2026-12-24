@@ -5,8 +5,10 @@ use std::{
     time::{Duration, Instant},
 };
 
+use jiff::Timestamp;
 use paper::problem::{Problem, Result};
 use reqwest::Url;
+use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::{
     sync::{mpsc, oneshot},
@@ -22,12 +24,18 @@ use crate::{
     web::{self, Ask, Ended, Socket, Trouble, Web},
 };
 
+mod does;
 mod happenings;
 mod interactions;
+pub mod permissions;
+mod sends;
 mod servers;
 
+pub use does::known;
 pub use interactions::Answers;
-use servers::Server;
+pub use sends::build;
+use servers::User;
+pub use servers::{Channel, Role, Server};
 
 /// Servers, members, bans, reactions in them, who's in voice, messages with their text, and direct
 /// messages. Those that Discord only gives when they're on in its portal are members and text.
@@ -56,9 +64,8 @@ struct State {
     servers: HashMap<String, Server>,
     /// Those that it's in and wasn't told of yet, or that Discord can't show now.
     away: HashSet<String>,
-    /// Everyone it saw, and which of them are bots.
-    users: HashSet<u64>,
-    bots: HashSet<u64>,
+    /// Everyone it saw.
+    users: HashMap<u64, User>,
     latency: Option<Duration>,
     /// Who waits for members, by number.
     searches: HashMap<String, oneshot::Sender<Vec<Value>>>,
@@ -74,11 +81,8 @@ impl State {
     /// Someone was seen. Whether it's a bot.
     fn note(&mut self, user: &Value) -> bool {
         let is_bot = user["bot"] == true;
-        if let Some(id) = user["id"].as_str().and_then(|id| id.parse().ok()) {
-            self.users.insert(id);
-            if is_bot {
-                self.bots.insert(id);
-            }
+        if let (Some(id), Ok(user)) = (user["id"].as_str().and_then(|id| id.parse().ok()), User::deserialize(user)) {
+            self.users.insert(id, user);
         }
         is_bot
     }
@@ -146,6 +150,11 @@ pub fn made(id: &str) -> u64 {
     (id.parse::<u64>().unwrap_or_default() >> 22) + 1_420_070_400_000
 }
 
+/// A moment as Discord writes it, in milliseconds since 1970.
+pub fn moment(written: &str) -> Option<u64> {
+    written.parse::<Timestamp>().ok()?.as_millisecond().try_into().ok()
+}
+
 fn text(from: &Value, key: &str) -> String {
     from[key].as_str().unwrap_or_default().into()
 }
@@ -189,9 +198,12 @@ impl Discord {
     }
 
     /// Everyone has a picture, if only one of Discord's.
-    fn avatar(&self, user: &Value) -> String {
-        let id = text(user, "id");
-        match user["avatar"].as_str() {
+    pub fn avatar(&self, user: &Value) -> String {
+        self.picture(&text(user, "id"), user["avatar"].as_str())
+    }
+
+    fn picture(&self, id: &str, avatar: Option<&str>) -> String {
+        match avatar {
             Some(own) => format!("{}/avatars/{id}/{own}.webp?size={PICTURE}", self.pictures),
             None => format!("{}/embed/avatars/{}.png", self.pictures, (id.parse::<u64>().unwrap_or_default() >> 22) % 6),
         }
@@ -372,6 +384,13 @@ impl Discord {
         Ok(text(&sent, "id"))
     }
 
+    /// One that it's in, as it was last told of it.
+    pub fn known_server(&self, id: &str) -> Option<(Server, String)> {
+        let own = self.state().servers.get(id)?.clone();
+        let icon = self.icon(id, own.icon.as_deref());
+        Some((own, icon))
+    }
+
     /// Up to so many members whose name begins with this, or any.
     pub async fn members(&self, server: &str, name: &str, most: usize) -> Result<Vec<Value>> {
         let found = {
@@ -423,10 +442,10 @@ async fn set_all(web: &Web, application: &str, names: &HashMap<String, String>, 
         };
         let Err(trouble) = web.ask(Ask::put(path).with(Value::Array(own))).await else { continue };
         wrong.push(match (scope, names.get(scope)) {
-            (GLOBAL, _) => problem("sync.globalFailed").with("error", explain(trouble)),
+            (GLOBAL, _) => problem("sync.globalFailed").because("error", explain(trouble)),
             // It isn't there, or may not have commands
             (_, None) if is_refusal(&trouble, 50001) => problem("sync.notInServers").with("scope", scope),
-            (_, name) => problem("sync.guildFailed").with("guild", name.map_or(scope, String::as_str)).with("error", explain(trouble)),
+            (_, name) => problem("sync.guildFailed").with("guild", name.map_or(scope, String::as_str)).because("error", explain(trouble)),
         });
     }
     if wrong.is_empty() { Ok(()) } else { Err(wrong) }
@@ -455,8 +474,9 @@ fn definition(command: &Command) -> Value {
     all
 }
 
-/// Something's ID, which goes in an address.
+/// Something's ID, which goes in an address. It can be written as a mention too.
 pub fn id(id: &str) -> Result<&str> {
     let id = id.trim();
+    let id = id.strip_prefix('<').and_then(|own| own.strip_suffix('>')).map_or(id, |own| own.trim_start_matches(['#', '@', '!', '&']));
     if is_snowflake(id) { Ok(id) } else { Err(problem("discord.notAnId").with("text", id)) }
 }

@@ -79,10 +79,8 @@ fn read_bot(saved: &Value, number: usize, lang: &str) -> Result<Bot> {
         Some(own) => serde_json::from_value(own.clone())
             .map_err(|_| problem("saved.unknownPlatform").with("number", number).with("platform", own.as_str().map_or_else(|| own.to_string(), Into::into)))?,
     };
-    let commands = commands::read(saved.get("commands"), platform, lang).map_err(|why| {
-        let whose = WORDS.get(lang, "errors.saved.whoseBot", &[("number", &number)]);
-        problem("saved.whose").with("whose", whose).with("error", why.say(lang))
-    })?;
+    let commands = commands::read(saved.get("commands"), platform)
+        .map_err(|why| problem("saved.whose").because("whose", problem("saved.whoseBot").with("number", number)).because("error", why))?;
     Ok(Bot {
         id: id.into(),
         platform,
@@ -129,7 +127,7 @@ impl Bots {
         let mut whole = self.rest.clone();
         whole.insert("version".into(), VERSION.into());
         whole.insert("bots".into(), json!(self.list));
-        store::save(file, &whole).map_err(|why| problem("saved.couldNotSave").with("error", why))
+        store::save(file, &whole).map_err(|why| problem("saved.couldNotSave").because("error", why.into()))
     }
 
     pub fn get(&self, id: &str) -> Option<&Bot> {

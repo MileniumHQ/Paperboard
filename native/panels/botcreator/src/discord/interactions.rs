@@ -132,7 +132,7 @@ impl Discord {
             }
             if let Err(trouble) = own.say_heard(&answers).await {
                 let late = now().saturating_sub(made(&answers.id));
-                own.trouble(problem("discord.anInteractionNoFlowAnswered").with("ms", late).with("error", explain(trouble)));
+                own.trouble(problem("discord.anInteractionNoFlowAnswered").with("ms", late).because("error", explain(trouble)));
             }
         });
         match kind {

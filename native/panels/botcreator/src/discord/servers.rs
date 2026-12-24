@@ -14,6 +14,7 @@ pub struct Channel {
     pub kind: u8,
     pub parent_id: Option<String>,
     pub position: i64,
+    pub topic: Option<String>,
 }
 
 impl Channel {
@@ -41,6 +42,16 @@ pub struct Role {
     pub managed: bool,
 }
 
+/// Someone that it saw.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct User {
+    pub username: String,
+    pub global_name: Option<String>,
+    pub avatar: Option<String>,
+    pub bot: bool,
+}
+
 /// What's known of a member, to tell what's different later.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default)]
@@ -55,6 +66,8 @@ pub struct Server {
     pub icon: Option<String>,
     pub owner: String,
     pub members: u64,
+    /// How far its members boost it, up to 3.
+    pub boosts: u64,
     pub channels: HashMap<String, Channel>,
     pub roles: HashMap<String, Role>,
     /// Those it was told of, by user.
@@ -74,6 +87,9 @@ impl Server {
     pub fn read(all: &Value) -> Self {
         let mut own = Self { members: all["member_count"].as_u64().unwrap_or_default(), channels: by_id(&all["channels"]), ..Self::default() };
         own.update(all);
+        // They're told of without it here
+        let id = all["id"].as_str().unwrap_or_default();
+        own.channels.values_mut().for_each(|own| own.guild_id = id.into());
         for member in all["members"].as_array().into_iter().flatten() {
             own.know(member);
         }
@@ -89,6 +105,7 @@ impl Server {
     pub fn update(&mut self, all: &Value) {
         self.name = all["name"].as_str().unwrap_or_default().into();
         self.icon = all["icon"].as_str().map(Into::into);
+        self.boosts = all["premium_tier"].as_u64().unwrap_or_default();
         self.owner = all["owner_id"].as_str().unwrap_or_default().into();
         self.roles = by_id(&all["roles"]);
     }

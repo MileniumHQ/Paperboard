@@ -10,6 +10,7 @@ pub mod life;
 pub mod platform;
 pub mod slack;
 pub mod telegram;
+pub mod uses;
 pub mod web;
 
 pub static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));

@@ -18,6 +18,15 @@ pub enum Platform {
 impl Platform {
     pub const ALL: [Self; 3] = [Self::Discord, Self::Telegram, Self::Slack];
 
+    /// Of its address in the manifest too.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Discord => "discord",
+            Self::Telegram => "telegram",
+            Self::Slack => "slack",
+        }
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Self::Discord => "Discord",

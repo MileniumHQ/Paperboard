@@ -17,6 +17,10 @@ use crate::{
     web::{Ask, Trouble, Web},
 };
 
+mod does;
+
+pub use does::{build, known};
+
 /// How long Telegram waits until it says that there's nothing.
 const POLL: Duration = Duration::from_secs(30);
 /// What else than messages it's asked for, which it doesn't tell of by itself.
@@ -266,7 +270,7 @@ impl Telegram {
             Ok::<_, Problem>(format!("data:{kind};base64,{}", STANDARD.encode(bytes)))
         };
         own.await.unwrap_or_else(|why| {
-            self.trouble(problem("telegram.itsProfilePictureCouldntBe").with("error", why));
+            self.trouble(problem("telegram.itsProfilePictureCouldntBe").because("error", why));
             String::new()
         })
     }
@@ -328,7 +332,7 @@ impl Telegram {
             let Some(own) = own.upgrade() else { return };
             let waits = own.state().presses.get(&press).is_some_and(|(_, is_answered)| !is_answered);
             if waits && let Err(why) = own.answer_press(&press, "", false).await {
-                own.trouble(problem("telegram.aButtonPressNoFlow").with("error", why));
+                own.trouble(problem("telegram.aButtonPressNoFlow").because("error", why));
             }
         });
     }

@@ -173,7 +173,7 @@ impl Discord {
         let user = [&said["author"], &said["user"], &said["member"]["user"]].into_iter().find(|own| own["id"].is_string());
         match user {
             Some(user) => state.note(user),
-            None => said["user_id"].as_str().and_then(|id| id.parse().ok()).is_some_and(|id| state.bots.contains(&id)),
+            None => said["user_id"].as_str().and_then(|id| id.parse().ok()).is_some_and(|id: u64| state.users.get(&id).is_some_and(|own| own.bot)),
         }
     }
 

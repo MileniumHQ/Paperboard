@@ -874,16 +874,21 @@ dependencies = [
 name = "botcreator"
 version = "0.6.0-exp"
 dependencies = [
+ "anyhow",
  "axum",
  "base64 0.22.1",
  "fetch",
  "futures-util",
  "getrandom 0.4.4",
+ "jiff",
  "paper",
+ "percent-encoding",
  "reqwest",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "tempfile",
+ "testkit",
  "tokio",
  "tokio-tungstenite",
 ]

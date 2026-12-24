@@ -1,0 +1,13 @@
+{
+    "id": "dev.paperboard.botcreator",
+    "name": "Bot Creator",
+    "description": "Make Discord, Telegram and Slack bots without writing code",
+    "version": "0.6.0",
+    "icon": "icon.png",
+    "program": "botcreator",
+    "endpoints": {
+        "discord": { "name": "Discord", "url": "https://discord.com/api" },
+        "telegram": { "name": "Telegram", "url": "https://api.telegram.org" },
+        "slack": { "name": "Slack", "url": "https://slack.com/api" }
+    }
+}

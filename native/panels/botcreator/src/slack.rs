@@ -18,6 +18,10 @@ use crate::{
     web::{self, Ask, Ended, Socket, Trouble, Web},
 };
 
+mod does;
+
+pub use does::{build, known};
+
 /// Slack shows that it's there more often than this.
 const SILENCE: Duration = Duration::from_secs(60);
 /// How long something that someone did can be answered.
@@ -286,7 +290,7 @@ impl Slack {
                 let asks = json!({ "types": "public_channel,private_channel", "exclude_archived": true, "limit": 200, "cursor": some(&json!(next)) });
                 let page = match own.call("users.conversations", asks).await {
                     Ok(page) => page,
-                    Err(why) => return own.trouble(problem("slack.theChannelsItsInCouldnt").with("error", why)),
+                    Err(why) => return own.trouble(problem("slack.theChannelsItsInCouldnt").because("error", why)),
                 };
                 found.extend(page["channels"].as_array().into_iter().flatten().filter_map(|own| {
                     let id = some(&own["id"])?;

@@ -4,35 +4,145 @@
     },
     "errors": {
         "command": {
+            "alreadyExists": "A command named /{name} already exists in this scope.",
             "descriptionRequired": "A description is required.",
             "descriptionTooLong": "Descriptions are {max} characters or fewer.",
+            "limit": "{platform} allows at most {max} commands.",
+            "limitDiscord": "{platform} allows at most {max} commands per scope.",
             "nameRequired": "A command name is required.",
             "nameShape": "Names are 1–32 lowercase characters: letters, numbers, hyphens and underscores.",
             "nameShapeTelegram": "Names are 1–32 lowercase characters: letters, numbers and underscores.",
+            "noServerFeatures": "{platform} commands have no server, parameters or user install: they take whatever is typed after them.",
+            "noToken": "No token is saved for this bot.",
+            "notStored": "No command with id {id} is stored.",
             "optionDescriptionRequired": "A parameter description is required.",
             "optionNameRequired": "A parameter name is required.",
             "optionNameShape": "Parameter names are 1–32 lowercase characters: letters, numbers, hyphens and underscores.",
             "optionNameUnique": "Parameter names must be unique.",
-            "requiredFirst": "Required parameters must come before optional ones."
+            "parameterProblem": "Parameter {number}: {problem}",
+            "requiredFirst": "Required parameters must come before optional ones.",
+            "staysOn": "{error} /{name} stays on {platform}.",
+            "tooManyParameters": "Discord allows at most {max} parameters per command.",
+            "unknownScope": "Unknown command scope \"{scope}\".",
+            "userAppGlobalOnly": "User apps are only available for global commands: Discord ignores installation contexts on server-scoped commands."
         },
         "discord": {
+            "aButtonNeedsALabel": "A button needs a label",
+            "aComponentRowCannotHold": "A Component Row cannot hold another Component Row",
+            "aComponentRowHoldsAt": "A Component Row holds at most {max} buttons (got {length})",
+            "aComponentRowNeedsAt": "A Component Row needs at least one button or select menu",
+            "aMessageHoldsAtMost": "A message holds at most {max} rows of components (this one needs {length})",
             "aModalCanOnlyAnswer": "A modal can only answer a slash command, a button, or a select menu — not another modal",
+            "aModalHasAtMost": "A modal has at most {max} text fields (this one has {length})",
+            "aModalNeedsATitle": "A modal needs a title",
+            "aModalNeedsAtLeast": "A modal needs at least one text field",
+            "aModalsTextFieldsMust": "A modal's Text Fields must come from the Text Field block",
+            "aPollHasAtMost": "A poll has at most {max} answers",
+            "aPollNeedsAQuestion": "A poll needs a question",
+            "aPollNeedsAtLeast": "A poll needs at least one answer, one per line",
+            "aSelectMenuFillsIts": "A select menu fills its whole row; put buttons in a separate Component Row",
+            "aTextFieldNeedsA": "A text field needs a label",
+            "aTextSelectMenuNeeds": "A text select menu needs at least one option",
+            "anEventEndsAfterIt": "An event ends after it starts",
+            "anEventOutsideAVoice": "An event outside a voice channel needs a location",
+            "anEventOutsideAVoice2": "An event outside a voice channel needs an end",
+            "anEventStartsInThe": "An event starts in the future",
             "anInteractionNoFlowAnswered": "An interaction no flow answered couldn't be acknowledged {ms} ms after Discord sent it, so Discord showed it as failed: {error}",
+            "buttonSubject": "The {style} button \"{label}\"",
+            "channelHasNoNameIts": "Channel {id} has no name: it's a direct message",
+            "channelIsntAForumOr": "Channel {forumId} isn't a forum or media channel",
+            "channelIsntAServerChannel": "Channel {channel} isn't a server channel with permissions",
+            "channelIsntATextOr": "Channel {channelId} isn't a text or announcement channel, so a thread can't start in it",
+            "channelIsntAThread": "Channel {threadId} isn't a thread",
+            "channelIsntAVoiceOr": "Channel {channel} isn't a voice or stage channel",
+            "channelIsntInAServer": "Channel {id} isn't in a server: it's a direct message",
+            "channelIsntInAServer2": "Channel {channelId} isn't in a server",
+            "channelNotFound": "Channel {channelId} not found",
             "closed": "Discord closed the gateway ({code})",
+            "componentId": "Component ID",
+            "componentsMustComeFromThe": "Components must come from the Button, Select Menu or Component Row blocks",
+            "couldntGetTheFileTo": "Couldn't get the file to send: {error}",
             "disallowedIntents": "Discord closed the gateway ({code}): the bot asked for a privileged intent that is not enabled in the Discord Developer Portal",
+            "discordDidntSayWhenJoined": "Discord didn't say when {username} joined",
             "discordDidntSendTheMembers": "Discord didn't send the members within {seconds} seconds. The bot may have lost its connection to Discord; try again.",
+            "discordHasntAnsweredTheBots": "Discord hasn't answered the bot's first heartbeat yet",
+            "editMessageNeedsNewContent": "Edit Message needs new content, embeds, or components",
+            "hasntBeenUsedSinceBot": "/{name} hasn't been used since Bot Creator started",
             "interactionIsNotPendingIt": "Interaction {interactionId} is not pending. It was never recorded or its 15-minute window expired.",
             "invalidIntents": "Discord closed the gateway ({code}): the requested intents are invalid",
             "invalidShard": "Discord closed the gateway ({code}): the shard was invalid",
+            "isLongerThanThe55": "\"{answer}…\" is longer than the 55 characters a poll answer can be",
+            "isNamedInMoreThan": "{name} is named in more than one list",
+            "isntInAVoiceChannel": "{username} isn't in a voice channel",
+            "lookups": {
+                "channel": "channel {id}",
+                "role": "role {id}",
+                "server": "server {id}",
+                "user": "user {id}"
+            },
             "lost": "The connection to Discord dropped",
+            "maximumPicksIsMoreThan": "Maximum picks ({maxValues}) is more than the {length} options",
+            "messageIsntAPoll": "Message {messageId} isn't a poll",
+            "minimumLengthCannotBeMore": "Minimum length cannot be more than maximum length",
+            "minimumPicksCannotBeMore": "Minimum picks cannot be more than maximum picks",
+            "modalId": "Modal ID",
+            "modalSubject": "A modal",
+            "nameAtLeastOnePermission": "Name at least one permission to allow, deny, or reset",
+            "needsASoAFlow": "{what} needs a {field}, so a flow can react to it",
             "noBotForToken": "Discord didn't say which bot the token is for.",
+            "noBotIsConnectedTo": "No bot is connected to look up {what}",
+            "noneOfTheConnectedBots2": "None of the connected bots can see {what}: {problems}",
+            "notATime": "That isn't a time",
             "notAnId": "\"{text}\" isn't a Discord ID",
+            "onlyATextChannelHas": "Only a text channel has private threads",
+            "reactionNotFoundOnThat": "Reaction {emoji} not found on that message",
+            "roleIsntInAnyServer": "Role {roleId} isn't in any server this bot is in",
+            "sayWhoseNameToLook": "Say whose name to look for",
+            "selectMenuOptionsMustBe": "Select menu options must be unique",
+            "selectMenuSubject": "A select menu",
             "shardingRequired": "Discord closed the gateway ({code}): the bot is in too many servers to run without sharding",
             "showModalMustBeThe": "Show Modal must be the first answer to an interaction, within 2.5 seconds. Move it before any Respond or slow step.",
+            "theBotHasNoSuch": "The bot has no such slash command any more. Pick one again",
+            "theBotIsntInServer": "The bot isn't in server {server}",
+            "theBotOwnsAndDiscord": "The bot owns {name}, and Discord doesn't let a server's owner leave it",
+            "theLinkButtonNeedsA": "The link button \"{label}\" needs a Link instead of a Component ID",
+            "thisBotIsInMore": "This bot is in more than one server; say which one in Server",
+            "thisBotIsntInAny": "This bot isn't in any server yet",
             "tokenRefused": "Discord doesn't accept this bot's token. It was mistyped or reset in the Discord Developer Portal.",
             "tokenRejected": "Discord closed the gateway ({code}): the bot token was rejected",
             "tooManyLogins": "Discord lets this bot log in again in {minutes} minutes: it did so too often today.",
+            "twoComponentsInOneMessage": "Two components in one message share the Component ID \"{id}\"; Discord needs each to be unique",
+            "unknownDiscordPermissionS": "Unknown Discord permission(s): {unknown}",
+            "userIsNotAMember": "User {userId} is not a member of any server this bot is in",
+            "userIsNotConnectedTo": "User {userId} is not connected to a voice channel",
             "versionNotSupported": "Discord closed the gateway ({code}): the gateway version is not supported"
+        },
+        "life": {
+            "alreadyAdded": "This bot is already added.",
+            "anotherBeingAdded": "Another bot being added",
+            "botDeleted": "This bot was deleted from Bot Creator.",
+            "both": "{first} {second}",
+            "cantSaveList": "Couldn't save the bot list: {error}",
+            "differentBot": "That token is for a different bot. Add it as a new bot instead.",
+            "discordOnly": "{name} is a {platform} bot. Servers, invite links and user installs are Discord's.",
+            "isOff": "{name} is turned off. Turn it on instead.",
+            "isSavedButItsPlatform": "{what} is saved, but its platform refused it: {syncError}",
+            "keptBecauseRefused": "Couldn't remove its commands from its platform, so the bot is kept: {refused} Delete it in Bot Creator to remove it anyway.",
+            "needsAppToken": "A Slack bot needs its app-level token as its App Token. It starts with xapp-.",
+            "noAppIdInstall": "Cannot build a user-install URL: no application ID is known.",
+            "noAppIdInvite": "Cannot build an invite URL: no application ID is known.",
+            "noAppToken": "A {platform} bot has no app token. Leave App Token empty.",
+            "noTokenSaved": "No token is saved for this bot. Replace its token in Configuration.",
+            "notBotToken": "That isn't a {platform} bot token.",
+            "pickBot": "Pick a bot with the Bot block.",
+            "refusedNewToken": "{platform} refused the new token, so the saved one is kept: {error}",
+            "someoneUsedWhichIsntOne": "Someone used /{commandName}, which isn't one of this bot's commands, so no flow ran.",
+            "tokenNotKept": "The bot's token couldn't be saved, so the bot won't come back when Paperboard restarts.",
+            "tokenUnreadable": "Its token couldn't be read from Paperboard's vault: {error}",
+            "tooMany": "Bot Creator runs at most {max} bots.",
+            "twin": "{name} already uses this bot. One bot can only run once.",
+            "unreachableWhy": "{platform} couldn't be reached, so Bot Creator tries again {when}. {detail}",
+            "unreadable": "Bot Creator couldn't read its saved bots, so nothing is changed: {error}"
         },
         "notConnected": "This bot is not connected. Turn it on in Bot Creator.",
         "platforms": {
@@ -52,14 +162,31 @@
             "whoseBot": "bot {number} in the saved list"
         },
         "slack": {
+            "aButtonNeedsALabel": "A button needs a label",
             "aGlobalShortcutOrA": "A global shortcut or a modal can't be answered with a message. Open a modal, or send a message instead.",
+            "aMessageHasAtMost": "A message has at most {max} buttons",
+            "aMessageWithButtonsHas": "A message with buttons has at most {max} characters",
+            "aModalHas1To": "A modal has 1 to {max} text fields, not {length}",
+            "aTextFieldNeedsA": "A text field needs a label",
+            "buttonsOnlyTakesSlacksButton": "Buttons only takes Slack's Button",
             "closedBeforeReady": "Slack closed the connection before it was ready",
             "closedBeforeReadyWhy": "Slack closed the connection before it was ready: {why}",
             "damaged": "The saved Slack tokens are damaged.",
             "dropped": "The connection to Slack dropped",
             "droppedWhy": "The connection to Slack dropped: {why}",
             "interactionCantBeAnsweredIt": "Interaction {id} can't be answered. It was never heard, or its 30 minutes passed.",
+            "isntALinkASlack": "\"{url}\" isn't a link a Slack button can open: it starts with https:// or http://",
+            "isntASlackChannelId": "\"{text}\" isn't a Slack channel ID",
+            "isntASlackMessageId": "\"{id}\" isn't a Slack message ID",
+            "isntASlackUserId": "\"{text}\" isn't a Slack user ID",
+            "lookups": {
+                "channel": "channel {id}",
+                "message": "message {id}",
+                "user": "user {id}"
+            },
             "missingScope": "The Slack app is missing the {scope} scope. Add it in the app's OAuth & Permissions, then reinstall the app",
+            "noSlackBotIsConnected": "No Slack bot is connected to look up {what}",
+            "noneOfTheConnectedSlack": "None of the connected Slack bots can see {what}: {problems}",
             "notAppToken": "That isn't a Slack app-level token. It starts with xapp-.",
             "notBotToken": "That isn't a Slack bot token. It starts with xoxb-.",
             "refusals": {
@@ -92,14 +219,23 @@
             },
             "refused": "Slack refused it: {code}",
             "revoked": "The bot's Slack token was revoked",
+            "slackCantFindMessageIn": "Slack can't find message {id} in {channel}",
+            "slackDidntOpenADirect": "Slack didn't open a direct message",
+            "slackDidntSayItScheduled": "Slack didn't say it scheduled the message",
             "slackDidntSayWhichApp": "Slack didn't say which app the bot token belongs to",
+            "slackDidntSayWhichChannel": "Slack didn't say which channel it made",
             "slackDidntSayWhichMessage": "Slack didn't say which message it sent",
             "slackDidntSayWhoThe": "Slack didn't say who the bot is",
             "slackDidntTakeTheAnswer": "Slack didn't take the answer ({status}): {reason}",
+            "slackDoesntCountTheMembers": "Slack doesn't count the members of {id}",
+            "slackHasNoLinkFor": "Slack has no link for message {id}",
             "slackSentWithoutATrigger": "Slack sent /{name} without a trigger",
             "slacksAnswerAddressForThis": "Slack's answer address for this interaction isn't Slack's.",
+            "textFieldsOnlyTakesSlacks": "Text Fields only takes Slack's Text Field",
             "thatSlackTokenIsntA": "That Slack token isn't a bot's. Copy the Bot User OAuth Token, which starts with xoxb-",
+            "theBotHasNoSuch": "The bot has no such command any more. Pick one again",
             "theBotTokenAndThe": "The bot token and the app-level token are for different Slack apps",
+            "theButtonNeedsAnAction": "The button \"{label}\" needs an Action ID",
             "theChannelsItsInCouldnt": "The channels it's in couldn't be listed: {error}",
             "uninstalled": "The Slack app was removed from its workspace"
         },
@@ -130,15 +266,1840 @@
             "notInServers": "Guild {scope} is not in this bot's server list; its commands were not registered."
         },
         "telegram": {
+            "aButtonNeedsALabel": "A button needs a label",
             "aButtonPressNoFlow": "A button press no flow answered couldn't be answered, so its button kept spinning: {error}",
+            "aButtonRowHoldsButtons": "A button row holds buttons, not other rows",
+            "aButtonRowNeedsAt": "A button row needs at least one button",
+            "aMessageHasAtMost": "A message has at most 100 buttons",
+            "aPollHas2To": "A poll has 2 to 10 answers, not {length}",
+            "aReplyKeyboardNeedsAt": "A reply keyboard needs at least one key",
+            "aRowHasAtMost": "A row has at most 8 buttons",
             "buttonPressIsntWaitingFor": "Button press {id} isn't waiting for an answer. It was never heard, or it's too old.",
             "buttonPressWasAlreadyAnswered": "Button press {id} was already answered. One no flow answers within {seconds} seconds is answered for it.",
+            "buttonsOnlyTakesTelegramsButton": "Buttons only takes Telegram's Button and Button Row",
+            "cantBeAStartLinks": "\"{payload}\" can't be a start link's payload: 1 to 64 letters, digits, _ and -",
             "conflict": "Another program is running this bot with the same token. Stop it, or reset the token in BotFather.",
+            "isntALinkATelegram": "\"{link}\" isn't a link a Telegram button can open: it starts with https://, http:// or tg://",
+            "isntATelegramChatId": "\"{text}\" isn't a Telegram chat ID",
+            "isntATelegramMessageId": "\"{text}\" isn't a Telegram message ID",
+            "isntATelegramUserId": "\"{text}\" isn't a Telegram user ID",
             "itsProfilePictureCouldntBe": "Its profile picture couldn't be loaded from Telegram: {error}",
+            "lookups": {
+                "chat": "chat {id}",
+                "user": "user {id}"
+            },
+            "noTelegramBotIsConnected": "No Telegram bot is connected to look up {what}",
+            "noneOfTheConnectedTelegram": "None of the connected Telegram bots can see {what}: {problems}",
+            "reactionNotAllowed": "{emoji} isn't one of the reactions Telegram allows, or this chat turned it off",
             "refused": "Telegram refused it ({code})",
             "revoked": "Telegram doesn't accept this bot's token. It was mistyped, reset or revoked in BotFather.",
             "telegramDidntSayWhereThe": "Telegram didn't say where the picture is",
+            "theButtonHasAButton": "The button \"{shown}\" has a Button ID and a link. A button does one: starts a flow, or opens a link",
+            "theButtonIdIsLonger": "The Button ID \"{id}\" is longer than Telegram's 64 bytes",
+            "theButtonNeedsAButton": "The button \"{shown}\" needs a Button ID, or a link",
+            "theRightAnswerIsBut": "The right answer is {correct}, but the quiz has {length} answers",
             "webhook": "Another program gets this bot's messages through a webhook. Stop it and remove its webhook, or reset the token in BotFather."
+        }
+    },
+    // what flows and agents can do here. Each block has a name, what it says with its {gaps}, and names for what goes in those
+    "blocks": {
+        "commandInServer": "/{name} in its server",
+        "notGiven": "{description}. None when not given",
+        "noArguments": "Empty when nothing followed the command",
+        "discord": {
+            "used": {
+                "name": "When /{name} Is Used",
+                "nameInServer": "When /{name} Is Used in Its Server",
+                "descriptionEverywhere": "Anywhere /{name} is installed: servers, DMs and group chats. Answer it with Respond to Interaction",
+                "descriptionAnyServer": "In any server. Answer it with Respond to Interaction",
+                "descriptionOneServer": "In the server it's registered to. Answer it with Respond to Interaction"
+            },
+            "type": {
+                "server": {
+                    "name": "Server",
+                    "description": "A Discord server, by its ID",
+                    "about": {
+                        "roles": "Highest first, without the everyone role"
+                    }
+                },
+                "channel": {
+                    "name": "Channel",
+                    "description": "A Discord channel or thread, by its ID",
+                    "about": {
+                        "kind": "text, voice, category, announcement, stage, forum, media or other",
+                        "topic": "None when it has none",
+                        "pinned-messages": "Newest pin first"
+                    }
+                },
+                "user": {
+                    "name": "User",
+                    "description": "A Discord user, by their ID"
+                },
+                "member": {
+                    "name": "Member",
+                    "description": "A user as a member of one server",
+                    "about": {
+                        "nickname": "None when they have none",
+                        "roles": "Highest first, without the everyone role"
+                    }
+                },
+                "role": {
+                    "name": "Role",
+                    "description": "A role in a Discord server, by its ID",
+                    "about": {
+                        "members": "The first 100"
+                    }
+                },
+                "message": {
+                    "name": "Message",
+                    "description": "A Discord message, by its ID and its channel",
+                    "with": {
+                        "author": "Author"
+                    }
+                },
+                "reaction": {
+                    "name": "Reaction",
+                    "description": "One emoji on a message, how many reacted with it, and who (the first 100)"
+                },
+                "poll": {
+                    "name": "Poll"
+                },
+                "poll-answer": {
+                    "name": "Poll Answer"
+                },
+                "interaction": {
+                    "name": "Interaction",
+                    "description": "A slash command, click or form waiting for the bot's answer"
+                },
+                "embed": {
+                    "name": "Embed",
+                    "description": "A rich box of text for a message"
+                },
+                "component": {
+                    "name": "Component",
+                    "description": "A button, a menu, or a row of them, for a message"
+                },
+                "text-field": {
+                    "name": "Text Field",
+                    "description": "A question in a modal"
+                }
+            },
+            "command": {
+                "send-message": {
+                    "name": "Send Message",
+                    "text": "Send {content} to {channel} with {embeds} and {components}"
+                },
+                "reply-to-message": {
+                    "name": "Reply to Message",
+                    "text": "Reply to {message} with {content}, {embeds} and {components}"
+                },
+                "send-dm": {
+                    "name": "Send Direct Message",
+                    "text": "Send {content} to {user} directly with {embeds} and {components}",
+                    "description": "Discord only lets a bot message people who share a server with it, or who installed it"
+                },
+                "edit-message": {
+                    "name": "Edit Message",
+                    "text": "Edit {message} to say {content} with {embeds} and {components}",
+                    "description": "Edits a message the bot sent. What is left empty stays as it was"
+                },
+                "delete-message": {
+                    "name": "Delete Message",
+                    "text": "Delete message {message}"
+                },
+                "purge-messages": {
+                    "name": "Purge Messages",
+                    "text": "Delete the last {count} messages in {channel}",
+                    "description": "Deletes a channel's newest messages and gives how many went. Discord only bulk-deletes messages under two weeks old",
+                    "gives": "Messages Deleted"
+                },
+                "pin-message": {
+                    "name": "Pin Message",
+                    "text": "Pin message {message}"
+                },
+                "unpin-message": {
+                    "name": "Unpin Message",
+                    "text": "Unpin message {message}"
+                },
+                "crosspost-message": {
+                    "name": "Crosspost Message",
+                    "text": "Crosspost message {message}",
+                    "description": "Publishes a message in an announcement channel to every server following it"
+                },
+                "send-poll": {
+                    "name": "Send Poll",
+                    "text": "Send poll {question} to {channel} with {answers} for {hours} hours, {multiple}"
+                },
+                "send-file": {
+                    "name": "Send File",
+                    "text": "Send the file at {url} to {channel}, named {name}, with {content}",
+                    "description": "Bot Creator downloads the file from its web address, which must be on the public internet, and uploads it to Discord; at most 10 MB unless the server is boosted",
+                    "with": {
+                        "name": "File Name"
+                    }
+                },
+                "show-typing": {
+                    "name": "Show Typing",
+                    "text": "Show typing in {channel}",
+                    "description": "For about ten seconds, or until the bot sends a message"
+                },
+                "add-reaction": {
+                    "name": "Add Reaction",
+                    "text": "React to {message} with {emoji}"
+                },
+                "remove-reaction": {
+                    "name": "Remove Reaction",
+                    "text": "Remove {emoji} from {message} for {user}",
+                    "description": "Without a user, the emoji goes for everyone"
+                },
+                "respond-to-interaction": {
+                    "name": "Respond to Interaction",
+                    "text": "Respond to {interaction} with {content}, {embeds} and {components}, {ephemeral}",
+                    "description": "Answers a slash command, button, menu or modal. Responding again edits the answer"
+                },
+                "follow-up-interaction": {
+                    "name": "Follow Up to Interaction",
+                    "text": "Follow up {interaction} with {content}, {embeds} and {components}, {ephemeral}",
+                    "description": "Sends another message after the answer to an interaction"
+                },
+                "show-modal": {
+                    "name": "Show Modal",
+                    "text": "Show modal {title} with ID {modal-id} and {fields} for {interaction}",
+                    "description": "Opens a form for whoever used a slash command, button or menu. It must be the first answer; the reply starts When a Modal Is Submitted"
+                },
+                "create-channel": {
+                    "name": "Create Channel",
+                    "text": "Create {kind} channel {name} in {server} about {topic}",
+                    "description": "A topic is only for a text channel",
+                    "about": {
+                        "server": "Needed only when the bot is in more than one server"
+                    }
+                },
+                "delete-channel": {
+                    "name": "Delete Channel",
+                    "text": "Delete channel {channel}"
+                },
+                "rename-channel": {
+                    "name": "Rename Channel",
+                    "text": "Rename channel {channel} to {name}",
+                    "description": "Threads too"
+                },
+                "set-channel-topic": {
+                    "name": "Set Channel Topic",
+                    "text": "Set the topic of {channel} to {topic}",
+                    "description": "An empty topic clears it"
+                },
+                "set-slowmode": {
+                    "name": "Set Slowmode",
+                    "text": "Set slowmode in {channel} to {seconds} seconds",
+                    "description": "How long each person waits between messages; 0 turns it off"
+                },
+                "set-channel-permissions": {
+                    "name": "Set Channel Permissions",
+                    "text": "In {channel}, allow {allow}, deny {deny} and reset {reset} for {target} because {reason}",
+                    "description": "Discord's permission names, like ViewChannel, SendMessages or Connect. Role or User is a role, a user, or everyone (denying everyone SendMessages locks the channel). Permissions in no list stay as they are; Reset ones go back to the server's"
+                },
+                "create-invite": {
+                    "name": "Create Invite",
+                    "text": "Create an invite to {channel} for {uses} uses",
+                    "description": "An invite that never expires; 0 uses is no limit",
+                    "gives": "Invite Link"
+                },
+                "create-thread": {
+                    "name": "Create Thread",
+                    "text": "Start thread {name} from {message}"
+                },
+                "edit-thread": {
+                    "name": "Archive or Lock Thread",
+                    "text": "Set {thread} to {archived} and {locked}",
+                    "description": "A locked thread only moderators can reopen"
+                },
+                "start-channel-thread": {
+                    "name": "Start Thread in Channel",
+                    "text": "Start {visibility} thread {name} in {channel}",
+                    "description": "A thread with no message above it. Anyone in the channel can join a public one; a private one only has who's added",
+                    "gives": "Thread"
+                },
+                "create-forum-post": {
+                    "name": "Create Forum Post",
+                    "text": "Post {title} in {forum} saying {content} with {embeds} and {components}",
+                    "description": "A post in a forum or media channel: a thread that starts with this message",
+                    "gives": "Thread"
+                },
+                "add-thread-member": {
+                    "name": "Add to Thread",
+                    "text": "Add {user} to {thread}"
+                },
+                "remove-thread-member": {
+                    "name": "Remove from Thread",
+                    "text": "Remove {user} from {thread}"
+                },
+                "kick-member": {
+                    "name": "Kick Member",
+                    "text": "Kick {user} from {server} because {reason}",
+                    "about": {
+                        "server": "Needed only when the bot is in more than one server"
+                    }
+                },
+                "ban-user": {
+                    "name": "Ban User",
+                    "text": "Ban {user} from {server}, deleting {days} days of their messages, because {reason}",
+                    "about": {
+                        "server": "Needed only when the bot is in more than one server"
+                    }
+                },
+                "unban-user": {
+                    "name": "Unban User",
+                    "text": "Unban {user} in {server}",
+                    "about": {
+                        "server": "Needed only when the bot is in more than one server"
+                    }
+                },
+                "timeout-member": {
+                    "name": "Time Out Member",
+                    "text": "Time out {user} in {server} for {minutes} minutes because {reason}",
+                    "description": "At most 28 days (40320 minutes)",
+                    "about": {
+                        "server": "Needed only when the bot is in more than one server"
+                    }
+                },
+                "remove-timeout": {
+                    "name": "End Timeout",
+                    "text": "End the timeout of {user} in {server} because {reason}",
+                    "about": {
+                        "server": "Needed only when the bot is in more than one server"
+                    }
+                },
+                "set-nickname": {
+                    "name": "Set Nickname",
+                    "text": "Set the nickname of {user} in {server} to {nickname} because {reason}",
+                    "description": "An empty nickname clears it. The bot's own user renames the bot in that server",
+                    "about": {
+                        "server": "Needed only when the bot is in more than one server"
+                    }
+                },
+                "move-member": {
+                    "name": "Move Member",
+                    "text": "Move {user} to {channel}",
+                    "description": "Moves someone already in voice to another voice channel",
+                    "with": {
+                        "channel": "Voice Channel"
+                    }
+                },
+                "disconnect-member": {
+                    "name": "Disconnect Member",
+                    "text": "Disconnect {user} from voice in {server}",
+                    "about": {
+                        "server": "Needed only when the bot is in more than one server"
+                    }
+                },
+                "add-role": {
+                    "name": "Give Role",
+                    "text": "Give {role} to {user}"
+                },
+                "remove-role": {
+                    "name": "Take Role",
+                    "text": "Take {role} from {user}"
+                },
+                "create-role": {
+                    "name": "Create Role",
+                    "text": "Create role {name} in {color} in {server}",
+                    "about": {
+                        "server": "Needed only when the bot is in more than one server"
+                    }
+                },
+                "delete-role": {
+                    "name": "Delete Role",
+                    "text": "Delete role {role}"
+                },
+                "rename-role": {
+                    "name": "Rename Role",
+                    "text": "Rename role {role} to {name}"
+                },
+                "set-role-color": {
+                    "name": "Set Role Color",
+                    "text": "Set the color of {role} to {color}"
+                },
+                "set-role-display": {
+                    "name": "Set How a Role Shows",
+                    "text": "Show {role} {hoist} in the member list, {mentionable}"
+                },
+                "create-event": {
+                    "name": "Schedule Event",
+                    "text": "Schedule {name} from {start} to {end} in {channel} at {location} in {server}: {description}",
+                    "description": "A server event people can say they're going to. In a voice or stage channel it needs only a start; anywhere else a location and an end. An end of 0 is none. Gives the event's link",
+                    "gives": "Event Link",
+                    "with": {
+                        "channel": "Voice Channel"
+                    },
+                    "about": {
+                        "server": "Needed only when the bot is in more than one server"
+                    }
+                },
+                "leave-server": {
+                    "name": "Leave Server",
+                    "text": "Leave server {server}",
+                    "description": "The bot leaves the server. It can only come back through an invite link"
+                },
+                "set-activity": {
+                    "name": "Set Bot Activity",
+                    "text": "Set the bot's activity to {activity} and its status to {status}"
+                }
+            },
+            "value": {
+                "connected": {
+                    "name": "Connected",
+                    "description": "Whether the bot is online in Discord"
+                },
+                "servers": {
+                    "name": "Servers",
+                    "description": "The servers the bot is in; none while it's offline"
+                },
+                "server-count": {
+                    "name": "Server Count"
+                },
+                "bot-user": {
+                    "name": "Bot User",
+                    "description": "The bot's own Discord user"
+                },
+                "latency": {
+                    "name": "Latency",
+                    "description": "How long Discord takes to answer the bot's heartbeat"
+                },
+                "status": {
+                    "name": "Status",
+                    "description": "online, connecting, offline or turned off"
+                },
+                "uptime": {
+                    "name": "Uptime",
+                    "description": "How long the bot has been online; 0 while it's offline"
+                },
+                "commands-last-day": {
+                    "name": "Slash Commands Used Today",
+                    "description": "Slash commands used in the last 24 hours. Counted since Bot Creator started, so it starts again from 0 after a restart"
+                },
+                "command-uses": {
+                    "name": "Times a Slash Command Was Used",
+                    "text": "Times {command} was used",
+                    "description": "Counted since Bot Creator started",
+                    "with": {
+                        "command": "Slash Command"
+                    }
+                },
+                "command-last-used": {
+                    "name": "When a Slash Command Was Last Used",
+                    "text": "When {command} was last used",
+                    "description": "Since Bot Creator started",
+                    "with": {
+                        "command": "Slash Command"
+                    }
+                },
+                "message": {
+                    "name": "Message by ID",
+                    "text": "Message {id} in {channel}"
+                },
+                "recent-messages": {
+                    "name": "Recent Messages",
+                    "text": "Last {count} messages in {channel}",
+                    "description": "Oldest first"
+                },
+                "member": {
+                    "name": "Member",
+                    "text": "{user} as a member of {server}",
+                    "about": {
+                        "server": "Needed only when the bot is in more than one server"
+                    }
+                },
+                "find-members": {
+                    "name": "Find Members",
+                    "text": "Members named {name} in {server}",
+                    "description": "People whose username or nickname starts with the name, exact names first, at most 25. Without a server, every server the bot is in",
+                    "about": {
+                        "server": "Every server the bot is in, when left empty"
+                    }
+                },
+                "create-embed": {
+                    "name": "Embed",
+                    "text": "Embed {title} saying {description} in {color}, linking {url}, with footer {footer} and image {image}",
+                    "description": "A rich box of text for Send, Reply, Respond or Follow Up"
+                },
+                "create-button": {
+                    "name": "Button",
+                    "text": "{style} button {label} with ID {component-id}, link {url} and emoji {emoji}, {disabled}",
+                    "description": "A button for a message's Components. A click starts When a Button or Menu Is Used with its Component ID; a link button opens its link instead"
+                },
+                "create-select-menu": {
+                    "name": "Select Menu",
+                    "text": "Menu of {menu} with ID {component-id}: {options}, {min-picks} to {max-picks} picks, hint {placeholder}",
+                    "description": "A dropdown for a message's Components. It fills a row of its own; a pick starts When a Button or Menu Is Used with its Component ID. Options are only for a menu of options"
+                },
+                "create-interaction-row": {
+                    "name": "Component Row",
+                    "text": "Row of {components}",
+                    "description": "Up to five buttons, or one select menu, on one row. Components before or after it go on their own rows"
+                },
+                "create-text-field": {
+                    "name": "Text Field",
+                    "text": "{style} text field {label}, hint {placeholder}, prefilled with {value}, {required}, {min-length} to {max-length} characters",
+                    "description": "A question for Show Modal. Answers arrive in order as Answer to Field 1 to Answer to Field 5 of When a Modal Is Submitted. A length of 0 is no limit"
+                }
+            },
+            "event": {
+                "message-received": {
+                    "name": "When a Message Is Received",
+                    "text": "When a message is received in {channel}",
+                    "with": {
+                        "content": "Message Text"
+                    },
+                    "about": {
+                        "server": "None in a direct message"
+                    }
+                },
+                "message-edited": {
+                    "name": "When a Message Is Edited",
+                    "text": "When a message is edited in {channel}",
+                    "with": {
+                        "content": "Message Text"
+                    },
+                    "about": {
+                        "server": "None in a direct message"
+                    }
+                },
+                "message-deleted": {
+                    "name": "When a Message Is Deleted",
+                    "text": "When a message is deleted in {channel}",
+                    "about": {
+                        "server": "None in a direct message"
+                    }
+                },
+                "reaction-added": {
+                    "name": "When a Reaction Is Added",
+                    "text": "When {emoji} is added to a message",
+                    "with": {
+                        "emoji": "Reaction Emoji",
+                        "user": "Reacting User",
+                        "message": "Message Reacted To"
+                    }
+                },
+                "reaction-removed": {
+                    "name": "When a Reaction Is Removed",
+                    "text": "When {emoji} is removed from a message",
+                    "with": {
+                        "emoji": "Reaction Emoji",
+                        "user": "Reacting User",
+                        "message": "Message Reacted To"
+                    }
+                },
+                "component-used": {
+                    "name": "When a Button or Menu Is Used",
+                    "text": "When {component-id} is used",
+                    "description": "A click on a button, or a pick from a menu, of a message this bot sent. Answer it with Respond to Interaction",
+                    "about": {
+                        "server": "None in a direct message",
+                        "pick": "The first pick; none for a button",
+                        "picks": "Every pick; none for a button"
+                    }
+                },
+                "modal-submitted": {
+                    "name": "When a Modal Is Submitted",
+                    "text": "When modal {modal-id} is submitted",
+                    "description": "Answer to Field 1 is the first text field's answer, and so on",
+                    "about": {
+                        "server": "None in a direct message",
+                        "field-1": "None when the modal has fewer fields",
+                        "field-2": "None when the modal has fewer fields",
+                        "field-3": "None when the modal has fewer fields",
+                        "field-4": "None when the modal has fewer fields",
+                        "field-5": "None when the modal has fewer fields"
+                    }
+                },
+                "member-joined": {
+                    "name": "When a Member Joins",
+                    "text": "When a member joins {server}"
+                },
+                "member-left": {
+                    "name": "When a Member Leaves",
+                    "text": "When a member leaves {server}"
+                },
+                "member-banned": {
+                    "name": "When a User Is Banned",
+                    "text": "When a user is banned from {server}",
+                    "with": {
+                        "reason": "Ban Reason"
+                    },
+                    "about": {
+                        "reason": "None when none was given"
+                    }
+                },
+                "voice-changed": {
+                    "name": "When Someone Joins, Moves or Leaves Voice",
+                    "with": {
+                        "channel": "Voice Channel"
+                    },
+                    "about": {
+                        "channel": "None when they left voice",
+                        "previous-channel": "None when they just joined"
+                    }
+                },
+                "member-unbanned": {
+                    "name": "When a User Is Unbanned",
+                    "text": "When a user is unbanned in {server}"
+                },
+                "nickname-changed": {
+                    "name": "When a Nickname Changes",
+                    "text": "When a nickname changes in {server}",
+                    "with": {
+                        "nickname": "New Nickname"
+                    },
+                    "about": {
+                        "nickname": "None when it was cleared",
+                        "previous-nickname": "None when they had none"
+                    }
+                },
+                "role-added": {
+                    "name": "When a Member Gets a Role",
+                    "text": "When a member gets {role}"
+                },
+                "role-removed": {
+                    "name": "When a Member Loses a Role",
+                    "text": "When a member loses {role}"
+                },
+                "member-roles-changed": {
+                    "name": "When a Member's Roles Change",
+                    "text": "When a member's roles change in {server}",
+                    "description": "Once for each change, however many roles it gave and took",
+                    "with": {
+                        "added": "Roles Given"
+                    }
+                },
+                "role-created": {
+                    "name": "When a Role Is Created",
+                    "text": "When a role is created in {server}",
+                    "with": {
+                        "name": "Role Name"
+                    }
+                },
+                "role-deleted": {
+                    "name": "When a Role Is Deleted",
+                    "text": "When a role is deleted in {server}",
+                    "description": "The role is gone, so only its name and server can be read",
+                    "with": {
+                        "name": "Role Name"
+                    }
+                },
+                "channel-created": {
+                    "name": "When a Channel Is Created",
+                    "text": "When a channel is created in {server}",
+                    "description": "Threads start When a Thread Is Started",
+                    "with": {
+                        "name": "Channel Name",
+                        "kind": "Channel Kind"
+                    },
+                    "about": {
+                        "kind": "text, voice, category, announcement, stage, forum, media or other"
+                    }
+                },
+                "channel-deleted": {
+                    "name": "When a Channel Is Deleted",
+                    "text": "When a channel is deleted in {server}",
+                    "description": "The channel is gone, so only its name, kind and server can be read",
+                    "with": {
+                        "name": "Channel Name",
+                        "kind": "Channel Kind"
+                    },
+                    "about": {
+                        "kind": "text, voice, category, announcement, stage, forum, media or other"
+                    }
+                },
+                "thread-created": {
+                    "name": "When a Thread Is Started",
+                    "text": "When a thread is started in {channel}",
+                    "with": {
+                        "name": "Thread Name",
+                        "channel": "Thread's Channel",
+                        "owner": "Thread Owner"
+                    },
+                    "about": {
+                        "channel": "The channel it was started in"
+                    }
+                },
+                "bot-joined-server": {
+                    "name": "When the Bot Joins a Server",
+                    "description": "Someone added the bot to a server while it was online",
+                    "with": {
+                        "name": "Server Name"
+                    },
+                    "about": {
+                        "name": "The server's name"
+                    }
+                },
+                "bot-left-server": {
+                    "name": "When the Bot Leaves a Server",
+                    "description": "It left, was removed, or the server was deleted. The bot can't see the server any more, so only its ID and name can be read",
+                    "with": {
+                        "name": "Server Name"
+                    },
+                    "about": {
+                        "name": "The server's name; none when Discord didn't say"
+                    }
+                },
+                "bot-ready": {
+                    "name": "When the Bot Is Ready",
+                    "description": "Each time the bot's connection to Discord goes live",
+                    "with": {
+                        "bot": "Bot User"
+                    }
+                },
+                "connection-failed": {
+                    "name": "When the Connection Fails"
+                }
+            }
+        },
+        "telegram": {
+            "used": {
+                "description": "In any chat with the bot. Arguments is the text typed after the command",
+                "name": "When /{name} Is Used"
+            },
+            "type": {
+                "telegram-chat": {
+                    "name": "Chat",
+                    "description": "A Telegram chat (private, group, supergroup or channel), by its ID",
+                    "about": {
+                        "name": "A group's title, or the person's name in a private chat",
+                        "kind": "private, group, supergroup or channel",
+                        "username": "None when it has none",
+                        "description": "None when it has none",
+                        "link": "None for a chat without a public username"
+                    }
+                },
+                "telegram-user": {
+                    "name": "User",
+                    "description": "A Telegram user, by their ID. The bot can look up only people who have talked to it",
+                    "about": {
+                        "username": "None when they have none",
+                        "link": "Opens their profile in Telegram"
+                    }
+                },
+                "telegram-message": {
+                    "name": "Message",
+                    "description": "A Telegram message, by its ID and its chat. Telegram doesn't let a bot read a message again, so only these can be read",
+                    "about": {
+                        "link": "Only supergroups and channels have message links"
+                    }
+                },
+                "telegram-press": {
+                    "name": "Button Press",
+                    "description": "A press on one of the bot's buttons, waiting for its answer"
+                },
+                "telegram-button": {
+                    "name": "Button",
+                    "description": "A button, or a row of them, under a Telegram message"
+                }
+            },
+            "command": {
+                "send-message": {
+                    "name": "Send Message",
+                    "text": "Send {text} to {chat} {format} with {buttons} in topic {topic}",
+                    "about": {
+                        "topic": "A forum topic's ID; none for the chat itself"
+                    }
+                },
+                "reply-to-message": {
+                    "name": "Reply to Message",
+                    "text": "Reply to {message} with {text} {format} and {buttons}"
+                },
+                "edit-message": {
+                    "name": "Edit Message",
+                    "text": "Edit {message} to say {text} {format} with {buttons}",
+                    "description": "Edits a message the bot sent. Without buttons, its buttons go"
+                },
+                "delete-message": {
+                    "name": "Delete Message",
+                    "text": "Delete {message}",
+                    "description": "The bot's own messages, or anyone's where it's an admin. Telegram only deletes messages under two days old"
+                },
+                "forward-message": {
+                    "name": "Forward Message",
+                    "text": "Forward {message} to {chat}"
+                },
+                "pin-message": {
+                    "name": "Pin Message",
+                    "text": "Pin {message}, {notify}",
+                    "description": "In a group the bot must be an admin that can pin"
+                },
+                "unpin-message": {
+                    "name": "Unpin Message",
+                    "text": "Unpin {message}"
+                },
+                "send-photo": {
+                    "name": "Send Photo",
+                    "text": "Send the photo at {url} to {chat} with caption {caption}",
+                    "description": "Telegram downloads the photo from its web address itself: at most 5 MB, on the public internet"
+                },
+                "send-file": {
+                    "name": "Send File",
+                    "text": "Send the file at {url} to {chat} with caption {caption}",
+                    "description": "Telegram downloads the file from its web address itself: at most 20 MB, on the public internet"
+                },
+                "send-location": {
+                    "name": "Send Location",
+                    "text": "Send the location {latitude}, {longitude} to {chat}"
+                },
+                "send-dice": {
+                    "name": "Roll Dice",
+                    "text": "Roll {emoji} in {chat}",
+                    "description": "Telegram rolls it, animated, and gives what it landed on: 1 to 6, or 1 to 64 for the slot machine",
+                    "gives": "Result",
+                    "with": {
+                        "emoji": "Dice"
+                    }
+                },
+                "show-typing": {
+                    "name": "Show Typing",
+                    "text": "Show typing in {chat}",
+                    "description": "For about five seconds, or until the bot sends a message"
+                },
+                "send-poll": {
+                    "name": "Send Poll",
+                    "text": "Send poll {question} to {chat} with {answers}, {anonymous}, {multiple}",
+                    "about": {
+                        "answers": "2 to 10"
+                    }
+                },
+                "send-quiz": {
+                    "name": "Send Quiz",
+                    "text": "Send quiz {question} to {chat} with {answers}, the right one {correct}, explaining {explanation}, {anonymous}",
+                    "description": "A poll with one right answer, counted from 1. The explanation shows to whoever picks a wrong one",
+                    "about": {
+                        "answers": "2 to 10"
+                    }
+                },
+                "add-reaction": {
+                    "name": "React to Message",
+                    "text": "React to {message} with {emoji}",
+                    "description": "One of the emoji Telegram allows as a reaction. It replaces the bot's earlier reaction"
+                },
+                "answer-button-press": {
+                    "name": "Answer Button Press",
+                    "text": "Answer {press} with {text}, {alert}",
+                    "description": "Shows a short note, or an alert they close, to whoever pressed. A press no flow answers in 2.5 seconds is answered for it"
+                },
+                "ask-for-reply": {
+                    "name": "Ask for a Reply",
+                    "text": "Ask {text} in {chat}, hinting {hint}",
+                    "description": "Opens a reply to this message on their keyboard; their answer arrives as a message replying to it"
+                },
+                "show-reply-keyboard": {
+                    "name": "Show Reply Keyboard",
+                    "text": "Send {text} to {chat} with keyboard {keys}, {one-time}",
+                    "description": "Buttons in place of their keyboard, one per row; pressing one sends its text as a message"
+                },
+                "hide-reply-keyboard": {
+                    "name": "Hide Reply Keyboard",
+                    "text": "Send {text} to {chat} and hide the keyboard",
+                    "description": "Telegram hides it with a message"
+                },
+                "ban-user": {
+                    "name": "Ban User",
+                    "text": "Ban {user} from {chat}",
+                    "description": "They leave the group and can't come back until they're unbanned. The bot must be an admin"
+                },
+                "unban-user": {
+                    "name": "Unban User",
+                    "text": "Unban {user} in {chat}",
+                    "description": "They can join again by a link; they aren't added back"
+                },
+                "restrict-user": {
+                    "name": "Mute User",
+                    "text": "Mute {user} in {chat} for {minutes} minutes",
+                    "description": "They can read but not send anything, for at most a year (525600 minutes). Only in supergroups"
+                },
+                "unrestrict-user": {
+                    "name": "Let User Talk Again",
+                    "text": "Let {user} talk again in {chat}",
+                    "description": "Lifts every restriction on them; the group's own rules still apply"
+                },
+                "promote-user": {
+                    "name": "Make Admin",
+                    "text": "Make {user} an admin of {chat} titled {title}",
+                    "description": "They can manage the chat, delete messages, restrict members, invite, pin and manage topics, but not change the chat's info or make admins. A title shows only in supergroups"
+                },
+                "approve-join-request": {
+                    "name": "Approve Join Request",
+                    "text": "Let {user} join {chat}"
+                },
+                "decline-join-request": {
+                    "name": "Decline Join Request",
+                    "text": "Turn down {user} joining {chat}"
+                },
+                "set-chat-title": {
+                    "name": "Rename Chat",
+                    "text": "Rename {chat} to {title}"
+                },
+                "set-chat-description": {
+                    "name": "Set Chat Description",
+                    "text": "Set the description of {chat} to {description}",
+                    "description": "An empty description clears it"
+                },
+                "create-invite-link": {
+                    "name": "Create Invite Link",
+                    "text": "Create invite link {name} to {chat} for {limit} people, expiring in {hours} hours",
+                    "description": "A limit of 0 is no limit, and 0 hours never expires. The bot must be an admin that can invite",
+                    "gives": "Invite Link"
+                },
+                "leave-chat": {
+                    "name": "Leave Chat",
+                    "text": "Leave {chat}"
+                },
+                "create-topic": {
+                    "name": "Create Topic",
+                    "text": "Create topic {name} in {chat}",
+                    "description": "In a forum supergroup, where the bot is an admin that can manage topics. Gives the topic's ID",
+                    "gives": "Topic"
+                },
+                "close-topic": {
+                    "name": "Close Topic",
+                    "text": "Close topic {topic} in {chat}"
+                },
+                "rename-topic": {
+                    "name": "Rename Topic",
+                    "text": "Rename topic {topic} in {chat} to {name}"
+                }
+            },
+            "value": {
+                "username": {
+                    "name": "Bot Username",
+                    "description": "Without the @"
+                },
+                "start-link": {
+                    "name": "Start Link",
+                    "text": "Start link with payload {payload}",
+                    "description": "Opens a chat with the bot and starts it with the payload: When Someone Starts the Bot gets it. 1 to 64 letters, digits, _ and -"
+                },
+                "add-to-group-link": {
+                    "name": "Add to Group Link",
+                    "description": "Opens Telegram's group picker to add the bot"
+                },
+                "chat-member-count": {
+                    "name": "Chat Member Count",
+                    "text": "Members of {chat}"
+                },
+                "status": {
+                    "name": "Status",
+                    "description": "online, connecting, offline or turned off"
+                },
+                "uptime": {
+                    "name": "Uptime",
+                    "description": "How long the bot has been online; 0 while it's offline"
+                },
+                "commands-last-day": {
+                    "name": "Commands Used Today",
+                    "description": "Commands used in the last 24 hours. Counted since Bot Creator started, so it starts again from 0 after a restart"
+                },
+                "command-uses": {
+                    "name": "Times a Command Was Used",
+                    "text": "Times {command} was used",
+                    "description": "Counted since Bot Creator started"
+                },
+                "command-last-used": {
+                    "name": "When a Command Was Last Used",
+                    "text": "When {command} was last used",
+                    "description": "Since Bot Creator started"
+                },
+                "create-button": {
+                    "name": "Button",
+                    "text": "Button {label} with ID {button-id} or link {url}",
+                    "description": "A button under a message. A press starts When a Button Is Pressed with its Button ID; a link button opens its link instead"
+                },
+                "create-button-row": {
+                    "name": "Button Row",
+                    "text": "Row of {buttons}",
+                    "description": "Buttons side by side on one row. Any other button goes on a row of its own"
+                }
+            },
+            "event": {
+                "message-received": {
+                    "name": "When a Message Is Received",
+                    "text": "When a message is received in {chat}",
+                    "with": {
+                        "chat": "Chat",
+                        "text": "Message Text",
+                        "topic": "Forum Topic"
+                    },
+                    "about": {
+                        "text": "A photo's or file's caption; none for a message with neither",
+                        "replying-to": "None when it isn't a reply",
+                        "topic": "The forum topic it's in; none outside a forum's topics"
+                    }
+                },
+                "message-edited": {
+                    "name": "When a Message Is Edited",
+                    "text": "When a message is edited in {chat}",
+                    "with": {
+                        "chat": "Chat",
+                        "text": "Message Text",
+                        "topic": "Forum Topic"
+                    },
+                    "about": {
+                        "text": "A photo's or file's caption; none for a message with neither",
+                        "replying-to": "None when it isn't a reply",
+                        "topic": "The forum topic it's in; none outside a forum's topics"
+                    }
+                },
+                "bot-started": {
+                    "name": "When Someone Starts the Bot",
+                    "description": "Someone pressed Start, or opened the bot's start link. Payload is what the link carried",
+                    "with": {
+                        "payload": "Start Payload"
+                    },
+                    "about": {
+                        "payload": "The text after /start; none when there was none"
+                    }
+                },
+                "button-pressed": {
+                    "name": "When a Button Is Pressed",
+                    "text": "When {button-id} is pressed",
+                    "description": "A press on a button of a message this bot sent. Answer it with Answer Button Press; one no flow answers is answered for it",
+                    "with": {
+                        "press": "Button Press"
+                    },
+                    "about": {
+                        "chat": "None for a button on an inline message",
+                        "message": "None for a button on an inline message"
+                    }
+                },
+                "poll-answered": {
+                    "name": "When a Poll Is Answered",
+                    "description": "Telegram only tells the bot about polls that aren't anonymous. Chosen numbers count from 1; none when the answer was taken back",
+                    "with": {
+                        "answers": "Chosen Answers"
+                    },
+                    "about": {
+                        "poll": "None for a poll the bot didn't send since Bot Creator started",
+                        "answers": "The choices' text; none for a poll the bot didn't send since Bot Creator started"
+                    }
+                },
+                "member-joined": {
+                    "name": "When a Member Joins",
+                    "text": "When a member joins {chat}",
+                    "with": {
+                        "chat": "Chat",
+                        "user": "User"
+                    }
+                },
+                "member-left": {
+                    "name": "When a Member Leaves",
+                    "text": "When a member leaves {chat}",
+                    "with": {
+                        "chat": "Chat",
+                        "user": "User"
+                    }
+                },
+                "join-requested": {
+                    "name": "When Someone Asks to Join",
+                    "text": "When someone asks to join {chat}",
+                    "description": "For a chat whose invite link needs approval. Answer with Approve or Decline Join Request; the bot must be an admin",
+                    "with": {
+                        "chat": "Chat",
+                        "user": "User"
+                    },
+                    "about": {
+                        "bio": "None when they have none"
+                    }
+                },
+                "reaction-added": {
+                    "name": "When a Reaction Is Added",
+                    "text": "When {emoji} is added to a message",
+                    "description": "Telegram only tells a bot that is an admin of the chat",
+                    "with": {
+                        "emoji": "Reaction Emoji"
+                    }
+                },
+                "reaction-removed": {
+                    "name": "When a Reaction Is Removed",
+                    "text": "When {emoji} is removed from a message",
+                    "description": "Telegram only tells a bot that is an admin of the chat",
+                    "with": {
+                        "emoji": "Reaction Emoji"
+                    }
+                },
+                "bot-added": {
+                    "name": "When the Bot Is Added to a Chat"
+                },
+                "bot-removed": {
+                    "name": "When the Bot Is Removed from a Chat",
+                    "description": "It left, was removed, or was blocked in a private chat",
+                    "with": {
+                        "by": "Removed By"
+                    }
+                },
+                "bot-ready": {
+                    "name": "When the Bot Is Ready",
+                    "description": "Each time the bot logs in to Telegram",
+                    "with": {
+                        "username": "Bot Username"
+                    }
+                },
+                "connection-failed": {
+                    "name": "When the Connection Fails"
+                }
+            }
+        },
+        "slack": {
+            "used": {
+                "description": "Once the command is added in the Slack app's settings. Arguments is the text typed after it. Answer it with Respond to Interaction",
+                "name": "When /{name} Is Used"
+            },
+            "type": {
+                "slack-channel": {
+                    "name": "Channel",
+                    "description": "A Slack channel or direct message, by its ID",
+                    "about": {
+                        "name": "None for a direct message",
+                        "topic": "None when it has none",
+                        "purpose": "None when it has none"
+                    }
+                },
+                "slack-user": {
+                    "name": "User",
+                    "description": "A Slack user, by their ID",
+                    "with": {
+                        "name": "Username"
+                    },
+                    "about": {
+                        "display-name": "Their display name, or their full name when they set none",
+                        "avatar": "None when Slack has none"
+                    }
+                },
+                "slack-message": {
+                    "name": "Message",
+                    "description": "A Slack message, by its timestamp ID and its channel",
+                    "with": {
+                        "author": "Author"
+                    },
+                    "about": {
+                        "author": "None for a message an app posted without a user"
+                    }
+                },
+                "slack-interaction": {
+                    "name": "Interaction",
+                    "description": "A command, button, shortcut or modal waiting for the bot's answer"
+                },
+                "slack-button": {
+                    "name": "Button",
+                    "description": "A button under a Slack message"
+                },
+                "slack-text-field": {
+                    "name": "Text Field",
+                    "description": "A question in a Slack modal"
+                }
+            },
+            "command": {
+                "send-message": {
+                    "name": "Send Message",
+                    "text": "Send {text} to {channel} with {buttons}",
+                    "description": "The bot must be in the channel, or the channel public"
+                },
+                "reply-in-thread": {
+                    "name": "Reply in Thread",
+                    "text": "Reply to {message} in its thread with {text}, {broadcast}"
+                },
+                "send-ephemeral": {
+                    "name": "Send Message Only One Person Sees",
+                    "text": "Show {text} to {user} in {channel}",
+                    "description": "Only they see it, until they reload Slack. It can't be edited or deleted afterwards"
+                },
+                "send-dm": {
+                    "name": "Send Direct Message",
+                    "text": "Send {text} to {user} directly with {buttons}"
+                },
+                "edit-message": {
+                    "name": "Edit Message",
+                    "text": "Edit {message} to say {text} with {buttons}",
+                    "description": "Edits a message the bot sent. Without buttons, its buttons go"
+                },
+                "delete-message": {
+                    "name": "Delete Message",
+                    "text": "Delete {message}",
+                    "description": "A message the bot sent"
+                },
+                "schedule-message": {
+                    "name": "Schedule Message",
+                    "text": "Send {text} to {channel} at {at}",
+                    "description": "Slack sends it at the time, even while Paperboard is off: at most 120 days ahead. Gives its scheduled ID",
+                    "gives": "Scheduled Message ID"
+                },
+                "pin-message": {
+                    "name": "Pin Message",
+                    "text": "Pin {message}"
+                },
+                "unpin-message": {
+                    "name": "Unpin Message",
+                    "text": "Unpin {message}"
+                },
+                "add-reaction": {
+                    "name": "Add Reaction",
+                    "text": "React to {message} with {emoji}",
+                    "about": {
+                        "emoji": "Its name, as thumbsup"
+                    }
+                },
+                "remove-reaction": {
+                    "name": "Remove Reaction",
+                    "text": "Remove {emoji} from {message}",
+                    "description": "The bot's own reaction",
+                    "about": {
+                        "emoji": "Its name, as thumbsup"
+                    }
+                },
+                "respond-to-interaction": {
+                    "name": "Respond to Interaction",
+                    "text": "Respond to {interaction} with {text} and {buttons}, {ephemeral}, {replace}",
+                    "description": "Answers a command, button or message shortcut, for 30 minutes after it, at most five times. Replacing edits the message the button was on"
+                },
+                "open-modal": {
+                    "name": "Open Modal",
+                    "text": "Open modal {title} with callback ID {callback-id} and {fields} for {interaction}",
+                    "description": "Opens a form for whoever used a command, button or shortcut, within 3 seconds of it. Up to 10 text fields; the answer starts When a Modal Is Submitted"
+                },
+                "create-channel": {
+                    "name": "Create Channel",
+                    "text": "Create {kind} channel {name}",
+                    "description": "Lowercase letters, numbers, hyphens and underscores, at most 80"
+                },
+                "archive-channel": {
+                    "name": "Archive Channel",
+                    "text": "Archive {channel}"
+                },
+                "invite-to-channel": {
+                    "name": "Invite to Channel",
+                    "text": "Invite {user} to {channel}",
+                    "description": "The bot must be in the channel"
+                },
+                "remove-from-channel": {
+                    "name": "Remove from Channel",
+                    "text": "Remove {user} from {channel}"
+                },
+                "set-channel-topic": {
+                    "name": "Set Channel Topic",
+                    "text": "Set the topic of {channel} to {topic}",
+                    "description": "An empty topic clears it"
+                },
+                "set-channel-purpose": {
+                    "name": "Set Channel Description",
+                    "text": "Set the description of {channel} to {purpose}",
+                    "description": "Slack calls it the channel's purpose. An empty one clears it",
+                    "with": {
+                        "purpose": "Description"
+                    }
+                }
+            },
+            "value": {
+                "status": {
+                    "name": "Status",
+                    "description": "online, connecting, offline or turned off"
+                },
+                "uptime": {
+                    "name": "Uptime",
+                    "description": "How long the bot has been online; 0 while it's offline"
+                },
+                "workspace": {
+                    "name": "Workspace Name",
+                    "description": "The Slack workspace the bot is in"
+                },
+                "commands-last-day": {
+                    "name": "Slash Commands Used Today",
+                    "description": "Slash commands used in the last 24 hours. Counted since Bot Creator started, so it starts again from 0 after a restart"
+                },
+                "command-uses": {
+                    "name": "Times a Slash Command Was Used",
+                    "text": "Times {command} was used",
+                    "description": "Counted since Bot Creator started"
+                },
+                "command-last-used": {
+                    "name": "When a Slash Command Was Last Used",
+                    "text": "When {command} was last used",
+                    "description": "Since Bot Creator started"
+                },
+                "create-button": {
+                    "name": "Button",
+                    "text": "{style} button {label} with action ID {action-id}, link {url}",
+                    "description": "A button under a message. A click starts When a Button Is Used with its Action ID; a link button opens its link too"
+                },
+                "create-text-field": {
+                    "name": "Text Field",
+                    "text": "{style} text field {label}, hint {hint}, {required}",
+                    "description": "A question for Open Modal. Answers arrive in order as Answer to Field 1 to Answer to Field 10 of When a Modal Is Submitted"
+                }
+            },
+            "event": {
+                "message-received": {
+                    "name": "When a Message Is Received",
+                    "text": "When a message is received in {channel}",
+                    "with": {
+                        "channel": "Channel",
+                        "text": "Message Text"
+                    },
+                    "about": {
+                        "thread": "The message the thread started from; none outside a thread"
+                    }
+                },
+                "message-edited": {
+                    "name": "When a Message Is Edited",
+                    "text": "When a message is edited in {channel}",
+                    "with": {
+                        "channel": "Channel",
+                        "text": "Message Text"
+                    },
+                    "about": {
+                        "thread": "The message the thread started from; none outside a thread"
+                    }
+                },
+                "message-deleted": {
+                    "name": "When a Message Is Deleted",
+                    "text": "When a message is deleted in {channel}",
+                    "with": {
+                        "channel": "Channel"
+                    }
+                },
+                "bot-mentioned": {
+                    "name": "When the Bot Is Mentioned",
+                    "text": "When the bot is mentioned in {channel}",
+                    "with": {
+                        "channel": "Channel",
+                        "text": "Message Text"
+                    },
+                    "about": {
+                        "thread": "The message the thread started from; none outside a thread"
+                    }
+                },
+                "reaction-added": {
+                    "name": "When a Reaction Is Added",
+                    "text": "When {emoji} is added to a message",
+                    "with": {
+                        "emoji": "Reaction Emoji"
+                    },
+                    "about": {
+                        "emoji": "Its name, as thumbsup"
+                    }
+                },
+                "reaction-removed": {
+                    "name": "When a Reaction Is Removed",
+                    "text": "When {emoji} is removed from a message",
+                    "with": {
+                        "emoji": "Reaction Emoji"
+                    },
+                    "about": {
+                        "emoji": "Its name, as thumbsup"
+                    }
+                },
+                "member-joined": {
+                    "name": "When a Member Joins a Channel",
+                    "text": "When a member joins {channel}",
+                    "with": {
+                        "channel": "Channel"
+                    }
+                },
+                "member-left": {
+                    "name": "When a Member Leaves a Channel",
+                    "text": "When a member leaves {channel}",
+                    "with": {
+                        "channel": "Channel"
+                    }
+                },
+                "channel-created": {
+                    "name": "When a Channel Is Created",
+                    "with": {
+                        "name": "Channel Name"
+                    }
+                },
+                "button-used": {
+                    "name": "When a Button Is Used",
+                    "text": "When {action-id} is used",
+                    "description": "A click on a button of a message this bot sent. Answer it with Respond to Interaction",
+                    "about": {
+                        "channel": "None for a button in a modal",
+                        "message": "None for a button in a modal"
+                    }
+                },
+                "modal-submitted": {
+                    "name": "When a Modal Is Submitted",
+                    "text": "When modal {callback-id} is submitted",
+                    "description": "Answer to Field 1 is the first text field's answer, and so on",
+                    "about": {
+                        "field-1": "None when the modal has fewer fields or it was left empty",
+                        "field-2": "None when the modal has fewer fields or it was left empty",
+                        "field-3": "None when the modal has fewer fields or it was left empty",
+                        "field-4": "None when the modal has fewer fields or it was left empty",
+                        "field-5": "None when the modal has fewer fields or it was left empty",
+                        "field-6": "None when the modal has fewer fields or it was left empty",
+                        "field-7": "None when the modal has fewer fields or it was left empty",
+                        "field-8": "None when the modal has fewer fields or it was left empty",
+                        "field-9": "None when the modal has fewer fields or it was left empty",
+                        "field-10": "None when the modal has fewer fields or it was left empty"
+                    }
+                },
+                "shortcut-used": {
+                    "name": "When a Shortcut Is Used",
+                    "text": "When shortcut {callback-id} is used",
+                    "description": "A global shortcut, from Slack's shortcut menu. Add it with its Callback ID in the app's Interactivity settings"
+                },
+                "message-shortcut-used": {
+                    "name": "When a Message Shortcut Is Used",
+                    "text": "When message shortcut {callback-id} is used",
+                    "description": "A shortcut from a message's menu. Add it with its Callback ID in the app's Interactivity settings"
+                },
+                "bot-added": {
+                    "name": "When the Bot Is Added to a Channel",
+                    "about": {
+                        "by": "None when it joined by itself"
+                    }
+                },
+                "bot-removed": {
+                    "name": "When the Bot Is Removed from a Channel",
+                    "description": "It left, or was removed"
+                },
+                "bot-ready": {
+                    "name": "When the Bot Is Ready",
+                    "description": "Each time the bot logs in to Slack",
+                    "with": {
+                        "bot": "Bot User"
+                    }
+                },
+                "connection-failed": {
+                    "name": "When the Connection Fails"
+                }
+            }
+        },
+        "categories": {
+            "bots": "Bots",
+            "bot": "Bot",
+            "server": "Server",
+            "channels": "Channels",
+            "threads": "Threads",
+            "chats": "Chats",
+            "messages": "Messages",
+            "reactions": "Reactions",
+            "embeds": "Embeds",
+            "members": "Members",
+            "roles": "Roles",
+            "slash-commands": "Slash Commands",
+            "responses": "Responses",
+            "buttons-menus": "Buttons & Menus",
+            "modals": "Modals"
+        },
+        "names": {
+            "action-id": "Action ID",
+            "activity": "Activity",
+            "added": "Date Added",
+            "alert": "Shown As",
+            "allow": "Allow",
+            "anonymous": "Anonymous",
+            "answers": "Answers",
+            "app-token": "App Token",
+            "archived": "Archived",
+            "at": "Time",
+            "author": "Message Author",
+            "avatar": "Avatar",
+            "bio": "Bio",
+            "bot": "Bot",
+            "broadcast": "Also in Channel",
+            "button-id": "Button ID",
+            "buttons": "Buttons",
+            "by": "Added By",
+            "callback-id": "Callback ID",
+            "caption": "Caption",
+            "channel": "Channel",
+            "channels": "Channels",
+            "chat": "Chat",
+            "choices": "Chosen Numbers",
+            "closed": "Is Closed",
+            "color": "Color",
+            "command": "Command",
+            "component-id": "Component ID",
+            "components": "Components",
+            "content": "Content",
+            "correct": "Right Answer",
+            "count": "Count",
+            "creator": "Channel Creator",
+            "days": "Days",
+            "deny": "Deny",
+            "description": "Description",
+            "disabled": "Disabled",
+            "display-name": "Display Name",
+            "dms": "Usable in DMs",
+            "embeds": "Embeds",
+            "emoji": "Emoji",
+            "end": "End",
+            "ephemeral": "Visibility",
+            "error": "Connection Error",
+            "explanation": "Explanation",
+            "field-1": "Answer to Field 1",
+            "field-10": "Answer to Field 10",
+            "field-2": "Answer to Field 2",
+            "field-3": "Answer to Field 3",
+            "field-4": "Answer to Field 4",
+            "field-5": "Answer to Field 5",
+            "field-6": "Answer to Field 6",
+            "field-7": "Answer to Field 7",
+            "field-8": "Answer to Field 8",
+            "field-9": "Answer to Field 9",
+            "fields": "Text Fields",
+            "footer": "Footer",
+            "format": "Format",
+            "forum": "Forum",
+            "hint": "Hint",
+            "hoist": "Listed Apart",
+            "hours": "Hours",
+            "id": "ID",
+            "image": "Image",
+            "in-voice": "Is in Voice",
+            "interaction": "Interaction",
+            "is-bot": "Is a Bot",
+            "joined-at": "Joined At",
+            "keys": "Keys",
+            "kind": "Kind",
+            "label": "Label",
+            "latitude": "Latitude",
+            "limit": "Limit",
+            "link": "Link",
+            "location": "Location",
+            "locked": "Locked",
+            "longitude": "Longitude",
+            "max-length": "Longest",
+            "max-picks": "Most Picks",
+            "member": "Member",
+            "member-count": "Member Count",
+            "members": "Members",
+            "mention": "Mention",
+            "mentionable": "Mentionable",
+            "menu": "Menu",
+            "message": "Message",
+            "min-length": "Shortest",
+            "min-picks": "Fewest Picks",
+            "minutes": "Minutes",
+            "modal-id": "Modal ID",
+            "multiple": "Answers Each",
+            "name": "Name",
+            "nickname": "Nickname",
+            "notify": "Notify",
+            "one-time": "Hides",
+            "online": "Is Online",
+            "options": "Options",
+            "owner": "Owner",
+            "payload": "Payload",
+            "permissions": "Permissions",
+            "pick": "First Pick",
+            "picks": "All Picks",
+            "pinned": "Is Pinned",
+            "pinned-messages": "Pinned Messages",
+            "placeholder": "Hint",
+            "platform": "Platform",
+            "poll": "Poll",
+            "press": "Press",
+            "previous-channel": "Previous Voice Channel",
+            "previous-nickname": "Previous Nickname",
+            "private": "Is Private",
+            "purpose": "Purpose",
+            "question": "Question",
+            "reactions": "Reactions",
+            "reason": "Reason",
+            "removed": "Roles Taken",
+            "replace": "Replace",
+            "replying-to": "Replying To",
+            "required": "Required",
+            "reset": "Reset",
+            "role": "Role",
+            "roles": "Roles",
+            "seconds": "Seconds",
+            "sent-at": "Sent At",
+            "server": "Server",
+            "server-count": "Server Count",
+            "servers": "Servers",
+            "slash-commands": "Slash Commands",
+            "start": "Start",
+            "status": "Status",
+            "style": "Style",
+            "target": "Role or User",
+            "text": "Text",
+            "thread": "Thread",
+            "timed-out": "Is Timed Out",
+            "title": "Title",
+            "token": "Token",
+            "topic": "Topic",
+            "turned-on": "Is Turned On",
+            "type": "Type",
+            "uptime": "Uptime",
+            "url": "Link",
+            "usable-in-dms": "Usable in DMs",
+            "user": "User",
+            "user-install-link": "User Install Link",
+            "username": "Username",
+            "users": "Users",
+            "uses": "Uses",
+            "value": "Answer",
+            "visibility": "Private",
+            "voice-channel": "Voice Channel",
+            "votes": "Votes",
+            "arguments": "Command Arguments"
+        },
+        "choices": {
+            "platform": {
+                "discord": "Discord",
+                "telegram": "Telegram",
+                "slack": "Slack"
+            },
+            "dms": {
+                "false": "in servers only",
+                "true": "in DMs too"
+            },
+            "type": {
+                "string": "Text",
+                "integer": "Integer",
+                "number": "Number",
+                "boolean": "True / False",
+                "user": "User",
+                "channel": "Channel",
+                "role": "Role",
+                "mentionable": "User or Role"
+            },
+            "required": {
+                "true": "required",
+                "false": "optional"
+            },
+            "multiple": {
+                "false": "one answer each",
+                "true": "several answers each"
+            },
+            "ephemeral": {
+                "false": "for everyone",
+                "true": "only for them"
+            },
+            "kind": {
+                "text": "a text",
+                "voice": "a voice",
+                "announcement": "an announcement",
+                "category": "a category",
+                "false": "a public",
+                "true": "a private"
+            },
+            "archived": {
+                "true": "archived",
+                "false": "open"
+            },
+            "locked": {
+                "false": "unlocked",
+                "true": "locked"
+            },
+            "visibility": {
+                "false": "public",
+                "true": "private"
+            },
+            "hoist": {
+                "true": "apart",
+                "false": "with everyone"
+            },
+            "mentionable": {
+                "true": "mentionable by anyone",
+                "false": "not mentionable"
+            },
+            "status": {
+                "online": "Online",
+                "idle": "Idle",
+                "dnd": "Do Not Disturb",
+                "invisible": "Invisible"
+            },
+            "style": {
+                "primary": "Primary",
+                "secondary": "Secondary",
+                "success": "Success",
+                "danger": "Danger",
+                "link": "Link",
+                "short": "One-line",
+                "paragraph": "Paragraph",
+                "default": "Default",
+                "false": "One-line",
+                "true": "Paragraph"
+            },
+            "disabled": {
+                "false": "enabled",
+                "true": "disabled"
+            },
+            "menu": {
+                "text": "options",
+                "user": "users",
+                "role": "roles",
+                "channel": "channels"
+            },
+            "format": {
+                "plain": "as plain text",
+                "Markdown": "as Markdown",
+                "HTML": "as HTML"
+            },
+            "notify": {
+                "true": "telling everyone",
+                "false": "quietly"
+            },
+            "anonymous": {
+                "true": "anonymous",
+                "false": "showing who answered"
+            },
+            "alert": {
+                "false": "as a note",
+                "true": "as an alert"
+            },
+            "one-time": {
+                "true": "hidden once used",
+                "false": "kept until hidden"
+            },
+            "broadcast": {
+                "false": "in the thread only",
+                "true": "also sent to the channel"
+            },
+            "replace": {
+                "false": "as a new message",
+                "true": "replacing the original"
+            }
+        },
+        "type": {
+            "bot": {
+                "name": "Bot",
+                "description": "One of Bot Creator's bots",
+                "with": {
+                    "error": "Last Error",
+                    "user": "Discord User"
+                },
+                "about": {
+                    "name": "Its username, as of its last login",
+                    "platform": "Discord, Telegram, Slack",
+                    "online": "Connected to its platform right now",
+                    "turned-on": "Goes online whenever Paperboard runs, until it's turned off",
+                    "status": "online, connecting, offline or turned off",
+                    "error": "Why it last failed to connect or run; none when nothing failed",
+                    "user": "None until it has logged in once, and none for a Telegram or Slack bot",
+                    "avatar": "None for its platform's default avatar",
+                    "servers": "The Discord servers it is in; none while it's offline",
+                    "uptime": "0 while it's offline",
+                    "added": "When it was added to Bot Creator",
+                    "user-install-link": "Adds a Discord bot's slash commands to someone's own account. User Install must be on in Discord's developer portal. None for a Telegram or Slack bot"
+                }
+            },
+            "slash-command": {
+                "name": "Slash Command",
+                "description": "One of a bot's slash commands",
+                "about": {
+                    "server": "None when it's in every server"
+                }
+            },
+            "command-option": {
+                "name": "Command Option",
+                "description": "Something a slash command asks for"
+            }
+        },
+        "command": {
+            "add-bot": {
+                "name": "Add Bot",
+                "text": "Add a {platform} bot with {token} {app-token}",
+                "description": "Adds a bot with its token, once it logs in with it. It's turned on, and stays on whenever Paperboard runs",
+                "gives": "Bot",
+                "about": {
+                    "app-token": "A Slack bot's app-level token (xapp-…), beside its bot token (xoxb-…). Only Slack bots have one"
+                }
+            },
+            "replace-bot-token": {
+                "name": "Replace Token",
+                "text": "Replace {bot}'s token with {token} {app-token}",
+                "description": "Gives the bot a new token for the same bot. The saved one is kept unless its platform takes the new one. A bot that's on logs in with it",
+                "about": {
+                    "app-token": "A Slack bot's app-level token (xapp-…), beside its bot token (xoxb-…). Only Slack bots have one"
+                }
+            },
+            "turn-on-bot": {
+                "name": "Turn On Bot",
+                "text": "Turn on bot {bot}",
+                "description": "Logs the bot in. It stays on whenever Paperboard runs, until it's turned off"
+            },
+            "turn-off-bot": {
+                "name": "Turn Off Bot",
+                "text": "Turn off bot {bot}",
+                "description": "Logs the bot out. It stays off until it's turned on again"
+            },
+            "restart-bot": {
+                "name": "Restart Bot",
+                "text": "Restart bot {bot}",
+                "description": "Logs a bot that's on out and back in"
+            },
+            "delete-bot": {
+                "name": "Delete Bot",
+                "text": "Delete bot {bot}",
+                "description": "Removes the bot's commands from its platform, stops it, and removes it and its token from Bot Creator. Its flows stop working. If its platform won't take its commands off, the bot is kept"
+            },
+            "create-slash-command": {
+                "name": "Add Slash Command",
+                "text": "Add /{name} to {bot} saying {description} in {server} with {options}, {dms}",
+                "description": "Adds a command to a bot and registers it with its platform. Its name is lowercase; required options come first. Server, options and DMs are Discord's. The bot's When /name Is Used starts a flow from it",
+                "about": {
+                    "server": "Left empty, it's in every server",
+                    "dms": "Also usable by people who added the bot to their own account. Only for a command in every server"
+                }
+            },
+            "delete-slash-command": {
+                "name": "Delete Slash Command",
+                "text": "Delete slash command {command}",
+                "description": "Removes the command from its bot and from its platform. Flows that start from it stop firing",
+                "with": {
+                    "command": "Slash Command"
+                }
+            }
+        },
+        "value": {
+            "create-command-option": {
+                "name": "Command Option",
+                "text": "{type} option {name} saying {description}, {required}",
+                "description": "Something Add Slash Command asks for. Its name is lowercase"
+            },
+            "bots": {
+                "name": "Bots",
+                "description": "Every bot in Bot Creator, oldest first"
+            },
+            "bot": {
+                "name": "Bot",
+                "text": "Bot {bot}"
+            },
+            "invite-link": {
+                "name": "Invite Link",
+                "text": "Invite link for {bot} asking for {permissions}",
+                "description": "Adds a Discord bot to a server, asking for these permissions by Discord's names (SendMessages, ManageRoles...). Left out, it asks for the ones Bot Creator's Invite page starts with"
+            }
+        },
+        "event": {
+            "bot-added": {
+                "name": "When a Bot Is Added"
+            },
+            "bot-online": {
+                "name": "When a Bot Goes Online"
+            },
+            "bot-offline": {
+                "name": "When a Bot Goes Offline",
+                "with": {
+                    "error": "Why It Went Offline"
+                },
+                "about": {
+                    "error": "None when it was turned off"
+                }
+            },
+            "bot-connection-failed": {
+                "name": "When a Bot's Connection Fails"
+            },
+            "bot-deleted": {
+                "name": "When a Bot Is Deleted",
+                "with": {
+                    "name": "Deleted Bot's Name"
+                },
+                "about": {
+                    "name": "What the bot was called"
+                }
+            }
         }
     }
 }

@@ -149,7 +149,7 @@ async fn answer(State(own): State<Platforms>, request: Request) -> Response {
         "apps.connections.open" => json!({ "ok": true, "url": format!("{socket}/socket/slack") }),
         "users.conversations" => json!({ "ok": true, "channels": [{ "id": "C1", "name": "general", "num_members": 4 }] }),
         "callback" => json!({ "resource": { "message": { "id": "900" } } }),
-        _ => json!({ "ok": true, "result": { "message_id": 5, "chat": { "id": 9 } }, "id": "901", "ts": "5.5" }),
+        _ => json!({ "ok": true, "result": { "message_id": 5, "chat": { "id": 9 } }, "id": "901", "channel_id": "300000000000000001", "ts": "5.5" }),
     };
     said.to_string().into_response()
 }
