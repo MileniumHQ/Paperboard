@@ -2,6 +2,7 @@
 mod addons;
 mod install;
 mod launch;
+mod loader;
 mod message;
 mod modrinth;
 mod nbt;
@@ -22,7 +23,10 @@ use paper::{ConsoleLineType, StyledColor, styled::Styled};
 use serde_json::{Map, Value, json};
 
 use self::properties::Properties;
-use super::{Addons, Agreement, Endpoints, Job, Launch, Listing, Packs, Pending, Players, Rules, Runs, Said, Software, Version, Worlds, options::Field, swap};
+use super::{
+    Addons, Agreement, Endpoints, Job, Launch, Listing, Packs, Pending, Players, Rules, Runs, Said, Software, Version, Worlds, config::File, options::Field,
+    swap,
+};
 use crate::{
     list::Saved,
     words::{Facts, Moved, Order},
@@ -208,6 +212,10 @@ impl Runs for Minecraft {
 
     fn packs(&self) -> Option<&'static dyn Packs> {
         Some(&packs::Minecraft)
+    }
+
+    fn loader(&self, software: &str) -> Option<&'static [File]> {
+        loader::files(software)
     }
 
     fn fields(&self, version: &str) -> Vec<Field> {

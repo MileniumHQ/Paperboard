@@ -226,6 +226,7 @@ impl Window {
             title: name,
             family: TextFamily::Code,
             description: own.description.clone(),
+            warning: String::new(),
             children: nodes![PaperFlex { wrap: true, ..row(PaperSpacing::Half, controls) }],
         }
         .into()

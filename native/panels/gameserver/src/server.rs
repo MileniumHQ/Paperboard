@@ -1,6 +1,7 @@
 //! One server's life: started, read, stopped, and started again after a crash.
 mod addons;
 mod backups;
+mod configs;
 mod daily;
 mod files;
 mod logs;
@@ -46,6 +47,7 @@ use addons::{Shelf, Shelved};
 pub use addons::{icon, picture};
 use backups::{Backed, Under};
 pub use backups::{CALLED_OFF, Ended, ROUTINE, Routine};
+use configs::Configs;
 use daily::Daily;
 pub use files::text_in;
 use logs::Logs;
@@ -183,6 +185,7 @@ pub struct Server {
     unread: bool,
     pub known: Known,
     options: Options,
+    configs: Configs,
     book: Book,
     atlas: Atlas,
     shelf: Shelf,
@@ -229,6 +232,7 @@ impl Server {
             unread: false,
             known: Known::default(),
             options: Options::default(),
+            configs: Configs::default(),
             book: Book::default(),
             atlas: Atlas::default(),
             shelf: Shelf::default(),
@@ -276,6 +280,7 @@ impl Server {
     fn changed(&mut self) {
         (self.known.stale, self.unread) = (true, true);
         self.options.stale();
+        self.configs.stale();
         self.book.stale();
         self.atlas.stale();
         self.shelf.stale();
@@ -431,6 +436,7 @@ impl Server {
         match look {
             Look::Players { .. } => self.known.stale = true,
             Look::Options { .. } => self.options.stale(),
+            Look::Config { .. } => self.configs.stale(),
             Look::Rules { .. } => self.book.stale(),
             Look::Worlds { .. } => self.atlas.stale(),
             Look::Logs { .. } => self.logs.stale(),

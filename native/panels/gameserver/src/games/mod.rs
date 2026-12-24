@@ -1,4 +1,5 @@
 //! The games, and what a server of each needs.
+pub mod config;
 mod minecraft;
 pub mod options;
 mod swap;
@@ -399,6 +400,8 @@ pub trait Runs: Sync {
     fn worlds(&self) -> Option<&'static dyn Worlds>;
     fn addons(&self) -> Option<&'static dyn Addons>;
     fn packs(&self) -> Option<&'static dyn Packs>;
+    /// The files that this software keeps its own settings in, which can be none. `None` when there's nothing to it.
+    fn loader(&self, software: &str) -> Option<&'static [config::File]>;
     /// What can be set about one of this version.
     fn fields(&self, version: &str) -> Vec<Field>;
     /// How they're set, by their ID. One that can't be what it is comes as the text that's there.

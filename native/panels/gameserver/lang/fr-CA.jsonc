@@ -278,6 +278,7 @@
         "kill": "Impossible de tuer le joueur",
         "forget": "Impossible de supprimer les données du joueur",
         "option": "Impossible d’enregistrer l’option",
+        "setting": "Impossible d’enregistrer le paramètre",
         "rule": "Impossible de changer la règle du jeu",
         "backUp": "Impossible de sauvegarder le serveur",
         "restore": "Impossible de restaurer la sauvegarde",
@@ -784,7 +785,9 @@
         "liveMany": "{names} s’appliquent maintenant. Les autres changements s’appliquent au prochain démarrage du serveur.",
         "nameList": "{first} et {last}",
         "unreadable": "Impossible de charger les options",
-        "wholeNumber": "{label} doit être un nombre entier de {min} à {max}",
+        "wholeAtLeast": "Doit être un nombre entier d’au moins {min}.",
+        "wholeNumber": "Doit être un nombre entier de {min} à {max}.",
+        "number": "Doit être un nombre de {min} à {max}.",
         "minecraft": {
             "motd": {
                 "name": "Message de la liste des serveurs"
@@ -937,6 +940,195 @@
         "when": "Quand les changements s’appliquent",
         "loading": "Chargement des paramètres…"
     },
+    "loader": {
+        "title": "Chargeur",
+        "none": "Aucun paramètre {software}",
+        "empty": {
+            "fabric": "Le chargeur de Fabric n’a pas de paramètres de serveur propres. Les mods gardent les leurs dans le dossier config."
+        },
+        "restartTitle": "S’applique après un redémarrage",
+        "restart": "Ce sont les fichiers de paramètres propres à {software}. Les changements prennent effet au prochain démarrage du serveur.",
+        "restartRunning": "Ce sont les fichiers de paramètres propres à {software}. Les changements prennent effet au prochain démarrage du serveur : redémarrez-le pour les appliquer.",
+        "notCreatedTitle": "Paramètres pas encore créés",
+        "notCreated": "Démarrez le serveur une fois pour que {software} crée ses fichiers de paramètres, puis revenez ici.",
+        "notYet": "{file} n’existe pas encore. Démarrez le serveur une fois pour qu’il le crée."
+    },
+    "configs": {
+        "files": {
+            "neoforge": "Configuration de serveur NeoForge"
+        },
+        "warnings": {
+            "exploit": "Non pris en charge par Paper : réactive une faille de vanilla.",
+            "crash": "L’avertissement du logiciel lui-même : cela pourrait tout casser, à utiliser avec parcimonie. Cela cache le plantage au lieu de réparer le mod."
+        },
+        "unreadable": "Impossible de charger {path}",
+        "paper": {
+            "antiXray": {
+                "name": "Anti-Xray",
+                "about": "Cache les minerais aux clients x-ray et aux packs de textures."
+            },
+            "antiXrayMode": {
+                "name": "Mode Anti-Xray",
+                "about": "La façon dont les minerais cachés sont déguisés.",
+                "1": "Cacher les minerais derrière la pierre",
+                "2": "Remplir de faux minerais",
+                "3": "Faux minerais par couche de chunk"
+            },
+            "redstone": {
+                "name": "Implémentation de la redstone",
+                "about": "L’implémentation de la redstone utilisée par le serveur. Les alternatives sont plus rapides, mais peuvent se comporter différemment de vanilla.",
+                "VANILLA": "Vanilla",
+                "EIGENCRAFT": "Eigencraft",
+                "ALTERNATE_CURRENT": "Alternate Current"
+            },
+            "perPlayerMobSpawns": {
+                "name": "Apparition de créatures par joueur",
+                "about": "Compte la limite de créatures par joueur plutôt que pour tout le serveur."
+            },
+            "optimizeExplosions": {
+                "name": "Optimiser les explosions",
+                "about": "Met en cache la recherche d’entités pendant une explosion au lieu de la recalculer sans cesse."
+            },
+            "maxEntityCollisions": {
+                "name": "Maximum de collisions d’entités",
+                "about": "Cesse de traiter les collisions d’une entité après ce nombre."
+            },
+            "mobSpawnerTickRate": {
+                "name": "Fréquence des ticks des générateurs de créatures",
+                "about": "Tous les combien de ticks les générateurs de créatures agissent. -1 désactive tous les générateurs."
+            },
+            "lootReplenish": {
+                "name": "Remplir les coffres à butin",
+                "about": "Remplit automatiquement les conteneurs à butin."
+            },
+            "treasureMaps": {
+                "name": "Cartes au trésor",
+                "about": "Les villageois échangent des cartes au trésor, et les cartes au trésor trouvées dans les coffres mènent à une structure."
+            },
+            "enderpearlExploit": {
+                "name": "Corriger les perles d’Ender dans les chunks non chargés",
+                "about": "Les perles d’Ender dans les chunks non chargés cessent de se souvenir de qui les a lancées."
+            },
+            "endCredits": {
+                "name": "Ignorer les crédits de l’End",
+                "about": "N’affiche jamais les crédits en quittant l’End."
+            },
+            "maxJoinsPerTick": {
+                "name": "Maximum de connexions par tick",
+                "about": "Les joueurs qui se joignent au-delà de ce nombre en un tick attendent le suivant; ils ne sont pas expulsés."
+            },
+            "chunkLoadRate": {
+                "name": "Vitesse de chargement des chunks par joueur",
+                "about": "Le plus grand nombre de chunks par seconde chargés (ou générés) pour un joueur. -1 retire la limite."
+            },
+            "chunkSendRate": {
+                "name": "Vitesse d’envoi des chunks par joueur",
+                "about": "Le plus grand nombre de chunks par seconde envoyés à un joueur. -1 retire la limite."
+            },
+            "pistonDuplication": {
+                "name": "Autoriser la duplication par pistons",
+                "about": "Permet de dupliquer le TNT, les tapis et les rails avec des pistons. Ne contrôle pas la duplication du sable."
+            },
+            "headlessPistons": {
+                "name": "Autoriser les pistons sans tête",
+                "about": "Permet de créer des pistons sans tête, souvent utilisés pour casser des blocs permanents."
+            },
+            "permanentBlockBreak": {
+                "name": "Autoriser la destruction des blocs permanents",
+                "about": "Permet les failles de vanilla qui détruisent la bedrock, les cadres de portail de l’End et des blocs semblables."
+            }
+        },
+        "spigot": {
+            "itemDespawnRate": {
+                "name": "Délai de disparition des objets",
+                "about": "Ticks avant qu’un objet jeté disparaisse (20 ticks = 1 seconde)."
+            },
+            "itemMergeRadius": {
+                "name": "Rayon de fusion des objets",
+                "about": "Portée en blocs dans laquelle les objets jetés se combinent."
+            },
+            "mobSpawnRange": {
+                "name": "Portée d’apparition des créatures",
+                "about": "Portée en chunks autour d’un joueur où des créatures peuvent apparaître."
+            },
+            "maxTntPerTick": {
+                "name": "Maximum de TNT par tick",
+                "about": "Combien de TNT traiter par tick. 0 ou moins désactive la limite."
+            }
+        },
+        "bukkit": {
+            "allowEnd": {
+                "name": "Autoriser l’End",
+                "about": "Charge les dimensions de l’End."
+            },
+            "monsterLimit": {
+                "name": "Limite d’apparition des monstres",
+                "about": "Le plafond de créatures pour les monstres."
+            },
+            "animalLimit": {
+                "name": "Limite d’apparition des animaux",
+                "about": "Le plafond de créatures pour les animaux."
+            }
+        },
+        "forgeFamily": {
+            "removeErroringBlockEntities": {
+                "name": "Retirer les entités de bloc défectueuses",
+                "about": "Retire une entité de bloc qui lance une erreur pendant son tick plutôt que de faire planter le serveur."
+            },
+            "removeErroringEntities": {
+                "name": "Retirer les entités défectueuses",
+                "about": "Retire une entité qui lance une erreur pendant son tick plutôt que de faire planter le serveur."
+            },
+            "fullBoundingBoxLadders": {
+                "name": "Échelles à boîte de collision complète",
+                "about": "Vérifie toute la boîte de collision d’une entité pour trouver des échelles, plutôt que seulement le bloc où elle se trouve. Modifie l’escalade par rapport à vanilla."
+            },
+            "advertiseToLan": {
+                "name": "Afficher sur le réseau local",
+                "about": "Annonce le serveur aux joueurs du même réseau pour qu’il apparaisse dans leur liste multijoueur."
+            }
+        },
+        "forge": {
+            "useItemDurationZero": {
+                "name": "Utiliser des objets de durée zéro",
+                "about": "Permet aux entités vivantes d’utiliser des objets d’une durée de 0. Empêche d’utiliser les Yeux d’Ender de façon répétée en gardant le bouton enfoncé."
+            },
+            "zombieSummonChance": {
+                "name": "Probabilité de renforts de zombie",
+                "about": "Probabilité de base qu’un zombie blessé invoque des renforts (de 0 à 1)."
+            },
+            "zombieBabyChance": {
+                "name": "Probabilité de bébé zombie",
+                "about": "Probabilité qu’un zombie (ou une sous-classe) apparaisse comme bébé (de 0 à 1)."
+            }
+        },
+        "forgeCfg": {
+            "removeErroringEntities": {
+                "name": "Retirer les entités défectueuses",
+                "about": "Retire une entité qui lance une erreur pendant sa mise à jour plutôt que de faire planter le serveur."
+            },
+            "removeErroringTileEntities": {
+                "name": "Retirer les entités de bloc défectueuses",
+                "about": "Retire une entité de bloc qui lance une erreur pendant sa mise à jour plutôt que de faire planter le serveur."
+            },
+            "fullBoundingBoxLadders": {
+                "name": "Échelles à boîte de collision complète",
+                "about": "Vérifie toute la boîte de collision d’une entité pour trouver des échelles, plutôt que seulement le bloc où elle se trouve. Modifie l’escalade par rapport à vanilla."
+            },
+            "zombieSummonChance": {
+                "name": "Probabilité de renforts de zombie",
+                "about": "Probabilité de base qu’un zombie blessé invoque des renforts (de 0 à 1)."
+            },
+            "zombieBabyChance": {
+                "name": "Probabilité de bébé zombie",
+                "about": "Probabilité qu’un zombie (ou une sous-classe) apparaisse comme bébé (de 0 à 1)."
+            },
+            "fixVanillaCascading": {
+                "name": "Corriger la génération en cascade de vanilla",
+                "about": "Corrige les problèmes de génération de monde de vanilla qui chargent des chunks en trop. Cela modifie la génération de monde de vanilla."
+            }
+        }
+    },
     "tabs": {
         "overview": "Aperçu",
         "players": "Joueurs",
@@ -949,7 +1141,8 @@
         "backups": "Sauvegardes",
         "automation": "Automatisation",
         "advanced": "Avancé",
-        "modpacks": "Modpacks"
+        "modpacks": "Modpacks",
+        "loader": "Chargeur"
     },
     "tabGroups": {
         "play": "Jouer",

@@ -278,6 +278,7 @@
         "kill": "No se pudo matar al jugador",
         "forget": "No se pudieron eliminar los datos del jugador",
         "option": "No se pudo guardar la opción",
+        "setting": "No se pudo guardar el ajuste",
         "rule": "No se pudo cambiar la regla del juego",
         "backUp": "No se pudo hacer la copia de seguridad del servidor",
         "restore": "No se pudo restaurar la copia de seguridad",
@@ -784,7 +785,9 @@
         "liveMany": "{names} se aplican ahora. Los demás cambios se aplican la próxima vez que inicie el servidor.",
         "nameList": "{first} y {last}",
         "unreadable": "No se pudieron cargar las opciones",
-        "wholeNumber": "{label} debe ser un número entero de {min} a {max}",
+        "wholeAtLeast": "Debe ser un número entero de al menos {min}.",
+        "wholeNumber": "Debe ser un número entero de {min} a {max}.",
+        "number": "Debe ser un número de {min} a {max}.",
         "minecraft": {
             "motd": {
                 "name": "Mensaje de la lista de servidores"
@@ -937,6 +940,195 @@
         "when": "Cuándo se aplican los cambios",
         "loading": "Cargando configuración…"
     },
+    "loader": {
+        "title": "Cargador",
+        "none": "Sin ajustes de {software}",
+        "empty": {
+            "fabric": "El cargador de Fabric no tiene ajustes de servidor propios. Los mods guardan los suyos en la carpeta config."
+        },
+        "restartTitle": "Se aplica tras reiniciar",
+        "restart": "Estos son los archivos de configuración propios de {software}. Los cambios surten efecto la próxima vez que inicie el servidor.",
+        "restartRunning": "Estos son los archivos de configuración propios de {software}. Los cambios surten efecto la próxima vez que inicie el servidor, así que reinícialo para aplicarlos.",
+        "notCreatedTitle": "Configuración aún sin crear",
+        "notCreated": "Inicia el servidor una vez para que {software} cree sus archivos de configuración y luego vuelve aquí.",
+        "notYet": "{file} aún no existe. Inicia el servidor una vez para que lo cree."
+    },
+    "configs": {
+        "files": {
+            "neoforge": "Configuración de servidor de NeoForge"
+        },
+        "warnings": {
+            "exploit": "Sin soporte de Paper: vuelve a activar un exploit de vanilla.",
+            "crash": "La advertencia del propio software: esto podría romper todo, úsalo con moderación. Oculta la falla en lugar de arreglar el mod."
+        },
+        "unreadable": "No se pudo cargar {path}",
+        "paper": {
+            "antiXray": {
+                "name": "Anti-Xray",
+                "about": "Oculta los minerales a los clientes con x-ray y a los paquetes de texturas."
+            },
+            "antiXrayMode": {
+                "name": "Modo Anti-Xray",
+                "about": "Cómo se disfrazan los minerales ocultos.",
+                "1": "Ocultar minerales tras la piedra",
+                "2": "Rellenar con minerales falsos",
+                "3": "Minerales falsos por capa de chunk"
+            },
+            "redstone": {
+                "name": "Implementación de redstone",
+                "about": "La implementación de redstone que usa el servidor. Las alternativas son más rápidas, pero pueden comportarse distinto que en vanilla.",
+                "VANILLA": "Vanilla",
+                "EIGENCRAFT": "Eigencraft",
+                "ALTERNATE_CURRENT": "Alternate Current"
+            },
+            "perPlayerMobSpawns": {
+                "name": "Aparición de criaturas por jugador",
+                "about": "Cuenta el límite de criaturas por jugador en lugar de para todo el servidor."
+            },
+            "optimizeExplosions": {
+                "name": "Optimizar explosiones",
+                "about": "Guarda en caché la búsqueda de entidades durante una explosión en lugar de recalcularla todo el tiempo."
+            },
+            "maxEntityCollisions": {
+                "name": "Máximo de colisiones de entidades",
+                "about": "Deja de procesar colisiones de una entidad después de esta cantidad."
+            },
+            "mobSpawnerTickRate": {
+                "name": "Frecuencia de ticks de los generadores de criaturas",
+                "about": "Cada cuántos ticks actúan los generadores de criaturas. -1 desactiva todos los generadores."
+            },
+            "lootReplenish": {
+                "name": "Rellenar cofres de botín",
+                "about": "Rellena automáticamente los contenedores con botín."
+            },
+            "treasureMaps": {
+                "name": "Mapas del tesoro",
+                "about": "Los aldeanos comercian mapas del tesoro, y los mapas del tesoro de los cofres llevan a una estructura."
+            },
+            "enderpearlExploit": {
+                "name": "Corregir perlas de Ender en chunks sin cargar",
+                "about": "Las perlas de Ender en chunks sin cargar dejan de recordar quién las lanzó."
+            },
+            "endCredits": {
+                "name": "Omitir los créditos del End",
+                "about": "Nunca muestra los créditos al salir del End."
+            },
+            "maxJoinsPerTick": {
+                "name": "Máximo de entradas por tick",
+                "about": "Los jugadores que entren por encima de esta cifra en un tick esperan al siguiente; no se les expulsa."
+            },
+            "chunkLoadRate": {
+                "name": "Velocidad de carga de chunks por jugador",
+                "about": "La mayor cantidad de chunks por segundo que se cargan (o generan) para un jugador. -1 quita el límite."
+            },
+            "chunkSendRate": {
+                "name": "Velocidad de envío de chunks por jugador",
+                "about": "La mayor cantidad de chunks por segundo que se envían a un jugador. -1 quita el límite."
+            },
+            "pistonDuplication": {
+                "name": "Permitir duplicación con pistones",
+                "about": "Permite duplicar TNT, alfombras y rieles con pistones. No controla la duplicación de arena."
+            },
+            "headlessPistons": {
+                "name": "Permitir pistones sin cabeza",
+                "about": "Permite crear pistones sin cabeza, que suelen usarse para romper bloques permanentes."
+            },
+            "permanentBlockBreak": {
+                "name": "Permitir romper bloques permanentes",
+                "about": "Permite los exploits de vanilla que rompen la roca madre, los marcos de portal del End y bloques similares."
+            }
+        },
+        "spigot": {
+            "itemDespawnRate": {
+                "name": "Tiempo de desaparición de objetos",
+                "about": "Ticks antes de que desaparezca un objeto soltado (20 ticks = 1 segundo)."
+            },
+            "itemMergeRadius": {
+                "name": "Radio de fusión de objetos",
+                "about": "Alcance en bloques dentro del cual se combinan los objetos soltados."
+            },
+            "mobSpawnRange": {
+                "name": "Alcance de aparición de criaturas",
+                "about": "Alcance en chunks desde un jugador donde pueden aparecer criaturas."
+            },
+            "maxTntPerTick": {
+                "name": "Máximo de TNT por tick",
+                "about": "Cuántos TNT procesar por tick. 0 o menos desactiva el límite."
+            }
+        },
+        "bukkit": {
+            "allowEnd": {
+                "name": "Permitir el End",
+                "about": "Carga las dimensiones del End."
+            },
+            "monsterLimit": {
+                "name": "Límite de aparición de monstruos",
+                "about": "El tope de criaturas para monstruos."
+            },
+            "animalLimit": {
+                "name": "Límite de aparición de animales",
+                "about": "El tope de criaturas para animales."
+            }
+        },
+        "forgeFamily": {
+            "removeErroringBlockEntities": {
+                "name": "Quitar entidades de bloque que fallan",
+                "about": "Quita una entidad de bloque que lanza un error durante el tick en lugar de hacer fallar el servidor."
+            },
+            "removeErroringEntities": {
+                "name": "Quitar entidades que fallan",
+                "about": "Quita una entidad que lanza un error durante el tick en lugar de hacer fallar el servidor."
+            },
+            "fullBoundingBoxLadders": {
+                "name": "Escaleras con caja de colisión completa",
+                "about": "Revisa toda la caja de colisión de una entidad en busca de escaleras en lugar de solo el bloque en que está. Cambia la forma de trepar respecto a vanilla."
+            },
+            "advertiseToLan": {
+                "name": "Mostrar en la red local",
+                "about": "Anuncia el servidor a los jugadores de la misma red para que aparezca en su lista multijugador."
+            }
+        },
+        "forge": {
+            "useItemDurationZero": {
+                "name": "Usar objetos con duración cero",
+                "about": "Permite que las entidades vivas usen objetos con una duración de 0. Evita que los Ojos de Ender se usen repetidamente al mantener el botón."
+            },
+            "zombieSummonChance": {
+                "name": "Probabilidad de refuerzos de zombi",
+                "about": "Probabilidad base de que un zombi herido invoque refuerzos (de 0 a 1)."
+            },
+            "zombieBabyChance": {
+                "name": "Probabilidad de zombi bebé",
+                "about": "Probabilidad de que un zombi (o subclase) aparezca como bebé (de 0 a 1)."
+            }
+        },
+        "forgeCfg": {
+            "removeErroringEntities": {
+                "name": "Quitar entidades que fallan",
+                "about": "Quita una entidad que lanza un error al actualizarse en lugar de hacer fallar el servidor."
+            },
+            "removeErroringTileEntities": {
+                "name": "Quitar entidades de bloque que fallan",
+                "about": "Quita una entidad de bloque que lanza un error al actualizarse en lugar de hacer fallar el servidor."
+            },
+            "fullBoundingBoxLadders": {
+                "name": "Escaleras con caja de colisión completa",
+                "about": "Revisa toda la caja de colisión de una entidad en busca de escaleras en lugar de solo el bloque en que está. Cambia la forma de trepar respecto a vanilla."
+            },
+            "zombieSummonChance": {
+                "name": "Probabilidad de refuerzos de zombi",
+                "about": "Probabilidad base de que un zombi herido invoque refuerzos (de 0 a 1)."
+            },
+            "zombieBabyChance": {
+                "name": "Probabilidad de zombi bebé",
+                "about": "Probabilidad de que un zombi (o subclase) aparezca como bebé (de 0 a 1)."
+            },
+            "fixVanillaCascading": {
+                "name": "Corregir la generación en cascada de vanilla",
+                "about": "Corrige problemas de generación de mundo de vanilla que cargan chunks de más. Esto cambia la generación de mundo de vanilla."
+            }
+        }
+    },
     "tabs": {
         "overview": "Resumen",
         "players": "Jugadores",
@@ -949,7 +1141,8 @@
         "backups": "Copias de seguridad",
         "automation": "Automatización",
         "advanced": "Avanzado",
-        "modpacks": "Modpacks"
+        "modpacks": "Modpacks",
+        "loader": "Cargador"
     },
     "tabGroups": {
         "play": "Jugar",

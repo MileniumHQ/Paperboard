@@ -70,6 +70,8 @@ pub enum Act {
     Find,
     /// An option of a server, by its ID.
     Set(String, String),
+    /// One of its software, in a file of that.
+    Configure(String, String),
     /// A rule of its world.
     SetRule(String, String),
     /// What was picked is the value.
@@ -286,6 +288,7 @@ pub enum Tab {
     Worlds,
     GameRules,
     Versions,
+    Loader,
     Modpacks,
     /// Those of this kind.
     Addons(String),
@@ -527,6 +530,7 @@ impl Window {
             Tab::GameRules => vec![self.looks_at_rules(server)],
             Tab::Addons(kind) => self.looks_at_addons(computer, server, kind),
             Tab::Modpacks => vec![self.look_at_addons(server)],
+            Tab::Loader => vec![Self::looks_at_configs(server)],
             Tab::Options | Tab::Advanced => vec![Look::Options { server: server.id.clone() }],
         };
         looks.into_iter().map(|look| (computer.info.id.clone(), look)).collect()
@@ -558,6 +562,7 @@ impl Window {
         let has_tab = self.shown(computers).is_none_or(|(_, server)| match &self.tab {
             Tab::Addons(kind) => Self::addons_of(server).is_some_and(|(_, kinds)| kinds.iter().any(|own| own.id == kind)),
             Tab::Modpacks => Self::packs_of(server).is_some(),
+            Tab::Loader => Self::loader_of(server).is_some(),
             _ => true,
         });
         if !has_tab {
@@ -767,12 +772,13 @@ impl Window {
         let id = key(&computer.info.id, &server.id);
         let kinds = Self::addons_of(server).map(|(_, kinds)| kinds).unwrap_or_default();
         let kinds = |of_world: bool| kinds.iter().filter(move |kind| kind.of_world == of_world).map(|kind| (Tab::Addons(kind.id.into()), kind.symbol));
+        let loader = Self::loader_of(server).map(|_| (Tab::Loader, "settings_applications"));
         let packs = Self::packs_of(server).map(|_| (Tab::Modpacks, modpacks::SYMBOL));
         let groups = [
             ("", vec![(Tab::Overview, "dashboard")]),
             ("play", vec![(Tab::Players, "group")]),
             ("world", [(Tab::Worlds, "public"), (Tab::GameRules, "list_alt_check")].into_iter().chain(kinds(true)).collect()),
-            ("software", [(Tab::Versions, "deployed_code")].into_iter().chain(kinds(false)).chain(packs).collect()),
+            ("software", [(Tab::Versions, "deployed_code")].into_iter().chain(loader).chain(kinds(false)).chain(packs).collect()),
             (
                 "server",
                 vec![
@@ -816,6 +822,7 @@ impl Window {
             Tab::Addons(kind) => self.addons_page(&id, computer, server, kind),
             Tab::Modpacks => self.packs_page(&id, computer, server, art, catalog),
             Tab::Versions => self.versions_page(computer, server, catalog),
+            Tab::Loader => self.loader_page(&id, computer, server),
             Tab::Backups => self.backups_page(&id, computer, server),
             Tab::Automation => self.automation_page(&id, computer, server),
             Tab::Options | Tab::Advanced => self.options_page(&id, computer, server),

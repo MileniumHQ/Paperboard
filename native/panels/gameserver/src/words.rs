@@ -312,6 +312,10 @@ pub enum Look {
     Options {
         server: String,
     },
+    /// How its software is set, in files of its own.
+    Config {
+        server: String,
+    },
     /// The rules of its world.
     Rules {
         server: String,
@@ -374,6 +378,7 @@ impl Look {
             Self::Players { server }
             | Self::Player { server, .. }
             | Self::Options { server }
+            | Self::Config { server }
             | Self::Worlds { server }
             | Self::Logs { server }
             | Self::Rules { server }
@@ -402,6 +407,7 @@ pub enum Seen {
         /// Why they couldn't be read.
         trouble: Option<String>,
     },
+    Config(Vec<ConfigFile>),
     Rules {
         all: Vec<Rule>,
         /// Why they couldn't be read.
@@ -427,6 +433,21 @@ pub enum Seen {
     Project(Result<Box<Project>, String>),
     Plan(Result<Plan, String>),
     Backups(Versions),
+}
+
+/// How something is set that has a file for that.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ConfigFile {
+    pub id: String,
+    /// From the server's folder.
+    pub path: String,
+    /// It's there.
+    pub made: bool,
+    /// As with options, by their ID.
+    pub all: Map<String, Value>,
+    /// Why it couldn't be read.
+    pub trouble: Option<String>,
 }
 
 /// What a server wrote down of one of its runs.
@@ -735,6 +756,11 @@ pub enum To {
     Order(Order),
     Set {
         option: String,
+        value: Value,
+    },
+    /// Sets something in the files of its software.
+    Configure {
+        id: String,
         value: Value,
     },
     Rule {

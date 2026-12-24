@@ -273,6 +273,7 @@ impl Server {
                 Some(Seen::Players { all, trouble: self.known.trouble.clone() })
             }
             Look::Options { .. } => self.seen_options(),
+            Look::Config { .. } => self.seen_configs(),
             Look::Worlds { .. } => self.seen_worlds(),
             Look::Logs { .. } => self.seen_logs(),
             Look::Rules { .. } => self.seen_rules(),

@@ -474,10 +474,10 @@ async fn options_are_set_from_another_computer_and_kept_from_a_server_that_runs(
 
     // What it can't be stays where it was typed
     set(&at_a, "PaperInput", "max-players", "0".into());
-    at_a.until(|own| own.all("PaperInput").iter().any(|own| own["value"] == "0" && own["error"].as_str().unwrap().contains("from 1 to"))).await;
+    at_a.until(|own| own.all("PaperInput").iter().any(|own| own["value"] == "0" && own["error"].as_str().unwrap().contains("at least 1"))).await;
     assert!(properties().contains("max-players=many"));
     set(&at_a, "PaperInput", "max-players", "30".into());
-    at_a.until(|own| !has(own, "many") && !has(own, "from 1 to")).await;
+    at_a.until(|own| !has(own, "many") && !has(own, "at least 1")).await;
     soon(|| properties().starts_with("#Mine\n") && properties().contains("max-players=30\n")).await;
     // A world keeps this to itself, so the server is told too once it runs
     set(&at_a, "PaperSelectMenu", "difficulty", "hard".into());
@@ -509,6 +509,33 @@ async fn options_are_set_from_another_computer_and_kept_from_a_server_that_runs(
     soon(|| properties().contains("max-players=40\n") && properties().contains("white-list=false")).await;
     press_soon(&mut at_a, "Start").await;
     soon(|| fs::read_to_string(b.server.join("args")).unwrap().contains("-Xmx1536M")).await;
+    assert!(at_a.toasts.is_empty(), "{:?}", at_a.toasts);
+}
+
+#[tokio::test]
+async fn what_the_software_keeps_in_its_own_files_is_set_from_another_computer() {
+    let (a, b) = (host("a"), host("b"));
+    let (mut at_a, mut at_b) = (a.computer.window().await, b.computer.window().await);
+    pair(&mut at_a, &mut at_b, &b.computer).await;
+    at_a.open();
+    show_soon(&mut at_a, "Server b").await;
+    at_a.until(|own| has(own, "\"loader\"")).await;
+    choose(&at_a, "pages", "loader");
+    at_a.until(|own| has(own, "Settings not created yet")).await;
+
+    // They're there once the server ran
+    let file = b.server.join("spigot.yml");
+    let text = "# Mine\nworld-settings:\n  default:\n    merge-radius:\n      item: 0.5\n    max-tnt-per-tick: 100.0\n";
+    fs::write(&file, text).unwrap();
+    let input = |own: &Window, key: &str| own.all("PaperInput").into_iter().find(|own| own["key"] == key);
+    at_a.until(|own| input(own, "spigot.max-tnt-per-tick").is_some_and(|own| own["value"] == "100" && own["error"] == "")).await;
+    let set = |own: &Window, value: &str| own.act("PaperInput", |own| own["key"] == "spigot.max-tnt-per-tick", "onChange", value.into());
+    set(&at_a, "many");
+    at_a.until(|own| input(own, "spigot.max-tnt-per-tick").unwrap()["error"].as_str().unwrap().contains("whole number")).await;
+    assert_eq!(fs::read_to_string(&file).unwrap(), text);
+    set(&at_a, "20");
+    soon(|| fs::read_to_string(&file).unwrap() == text.replace("100.0", "20")).await;
+    at_a.until(|own| input(own, "spigot.max-tnt-per-tick").is_some_and(|own| own["value"] == "20" && own["error"] == "")).await;
     assert!(at_a.toasts.is_empty(), "{:?}", at_a.toasts);
 }
 

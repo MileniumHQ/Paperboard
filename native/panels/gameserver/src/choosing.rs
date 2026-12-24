@@ -11,6 +11,8 @@ use crate::{
     words::{Look, Rule, Seen, Server, Status, To},
 };
 
+/// The most that a number can be to Java.
+const UNLIMITED: i64 = i32::MAX as i64;
 /// From how many on there's a field to search them.
 const MANY: usize = 12;
 
@@ -27,23 +29,33 @@ pub struct Choosing {
 
 /// Something to set.
 pub struct Row {
-    id: String,
-    title: String,
-    about: String,
-    kind: Kind,
-    value: Value,
+    pub id: String,
+    pub title: String,
+    pub about: String,
+    /// What can go wrong with it.
+    pub warning: String,
+    pub kind: Kind,
+    pub value: Value,
     /// How a slider says its value.
-    format: String,
+    pub format: String,
     /// What's to be typed, where nothing is yet.
-    placeholder: String,
+    pub placeholder: String,
     /// What there is to pick, by name.
-    picks: Vec<(&'static str, String)>,
-    act: Act,
+    pub picks: Vec<(&'static str, String)>,
+    pub act: Act,
+}
+
+impl Row {
+    /// One that nothing is said of yet.
+    pub fn new(id: &str, kind: Kind, value: Value, act: Act) -> Self {
+        let (title, about, warning) = Default::default();
+        Self { id: id.into(), title, about, warning, kind, value, format: String::new(), placeholder: String::new(), picks: Vec::new(), act }
+    }
 }
 
 impl Choosing {
     /// Shows this at once, until it's done. Nothing, when it can't be that.
-    fn choose(&mut self, kind: Kind, id: &str, value: &Value) -> Option<(Value, Then)> {
+    pub fn choose(&mut self, kind: Kind, id: &str, value: &Value) -> Option<(Value, Then)> {
         let Some(value) = kind.fit(value) else {
             self.drafts.insert(id.into(), text(value));
             return None;
@@ -111,15 +123,9 @@ impl Window {
                 children.extend(trouble.iter().flat_map(|why| nodes![self.trouble_with("rules.unreadable", why)]));
                 let online = server.live.status == Status::Online;
                 let row = |rule: &Rule| Row {
-                    id: rule.id.clone(),
                     title: rule.name.clone(),
                     about: rule.about.clone(),
-                    kind: kind(rule),
-                    value: rule.value.clone(),
-                    format: String::new(),
-                    placeholder: String::new(),
-                    picks: Vec::new(),
-                    act: Act::SetRule(id.into(), rule.id.clone()),
+                    ..Row::new(&rule.id, kind(rule), rule.value.clone(), Act::SetRule(id.into(), rule.id.clone()))
                 };
                 if !all.is_empty() {
                     children.push(self.search("rules.search"));
@@ -208,21 +214,18 @@ impl Window {
     pub fn row_of(&self, server: &Server, field: &Field, value: Value, act: Act) -> Row {
         let named = |own: &&'static str| (*own, self.of_option(server, field.id, own).unwrap_or_else(|| (*own).into()));
         Row {
-            id: field.id.into(),
             title: self.name_of(server, field),
             about: self.of_option(server, field.id, "about").unwrap_or_default(),
-            kind: field.kind,
-            value,
             format: self.of_option(server, field.id, "format").unwrap_or_else(|| "{value}".into()),
             placeholder: self.of_option(server, field.id, "placeholder").unwrap_or_default(),
             picks: if let Kind::Pick { of, .. } = field.kind { of.iter().map(named).collect() } else { Vec::new() },
-            act,
+            ..Row::new(field.id, field.kind, value, act)
         }
     }
 
     pub fn setting(&self, computer: &Computer, own: Row) -> Node {
-        let (key, title, description) = (own.id.clone(), own.title.clone(), own.about.clone());
-        PaperSettingItem { key, title, description, children: vec![self.control(computer, own)], ..Default::default() }.into()
+        let (key, title, description, warning) = (own.id.clone(), own.title.clone(), own.about.clone(), own.warning.clone());
+        PaperSettingItem { key, title, description, warning, children: vec![self.control(computer, own)], ..Default::default() }.into()
     }
 
     /// Where someone says which ones they look for.
@@ -258,9 +261,19 @@ impl Window {
         match kind {
             Kind::Switch { usual } => PaperToggle { key, checked: value.as_bool().unwrap_or(usual), disabled, on_change, ..Default::default() }.into(),
             Kind::Number { least, most, .. } => {
-                let words = if least == i64::MIN { "rules.wholeNumber" } else { "options.wholeNumber" };
+                let words = match (least, most) {
+                    (i64::MIN, _) => "rules.wholeNumber",
+                    // The game has no limit of its own
+                    (_, UNLIMITED) => "options.wholeAtLeast",
+                    _ => "options.wholeNumber",
+                };
                 let wrong = draft.is_some() || kind.fit(value).is_none();
                 let error = if wrong { WORDS.get(&self.lang, words, &[("label", &title), ("min", &least), ("max", &most)]) } else { String::new() };
+                PaperInput { key, r#type: InputType::Number, value: typed, error, disabled, on_change, ..Default::default() }.into()
+            }
+            Kind::Decimal { least, most, .. } => {
+                let wrong = draft.is_some() || kind.fit(value).is_none();
+                let error = if wrong { WORDS.get(&self.lang, "options.number", &[("label", &title), ("min", &least), ("max", &most)]) } else { String::new() };
                 PaperInput { key, r#type: InputType::Number, value: typed, error, disabled, on_change, ..Default::default() }.into()
             }
             Kind::Slider { least, most, step, marks, usual } => PaperRange {
@@ -275,7 +288,9 @@ impl Window {
                 on_change,
             }
             .into(),
-            Kind::Text { .. } => PaperInput { key, value: typed, placeholder, disabled, on_change, ..Default::default() }.into(),
+            Kind::Text { longest, .. } => {
+                PaperInput { key, value: typed, placeholder, max_length: u32::try_from(longest).ok(), disabled, on_change, ..Default::default() }.into()
+            }
             // Never among them
             Kind::Message => Node::Text(String::new()),
             Kind::Pick { .. } => {
@@ -292,7 +307,7 @@ fn kind(rule: &Rule) -> Kind {
     match rule.value {
         Value::Bool(usual) => Kind::Switch { usual },
         Value::Number(ref number) if number.is_i64() => Kind::Number { least: i64::MIN, most: i64::MAX, usual: 0 },
-        _ => Kind::Text { usual: "", optional: false },
+        _ => Kind::Text { usual: "", optional: false, longest: usize::MAX },
     }
 }
 

@@ -282,6 +282,7 @@
         "kill": "Couldn't kill the player",
         "forget": "Couldn't delete the player's data",
         "option": "Couldn't save the option",
+        "setting": "Couldn't save the setting",
         "rule": "Couldn't change the game rule",
         "backUp": "Couldn't back up the server",
         "restore": "Couldn't restore the backup",
@@ -785,7 +786,9 @@
         "liveMany": "{names} apply now. Other changes apply the next time the server starts.",
         "nameList": "{first} and {last}",
         "unreadable": "Couldn't load the options",
-        "wholeNumber": "{label} must be a whole number from {min} to {max}",
+        "wholeAtLeast": "Must be a whole number of at least {min}.",
+        "wholeNumber": "Must be a whole number from {min} to {max}.",
+        "number": "Must be a number from {min} to {max}.",
         "minecraft": {
             "motd": {
                 "name": "Server list message"
@@ -938,6 +941,195 @@
         "when": "When changes apply",
         "loading": "Loading settings…"
     },
+    "loader": {
+        "title": "Loader",
+        "none": "No {software} settings",
+        "empty": {
+            "fabric": "Fabric's loader has no server settings of its own. Mods keep theirs in the config folder."
+        },
+        "restartTitle": "Applies after a restart",
+        "restart": "These are {software}'s own settings files. Changes take effect the next time the server starts.",
+        "restartRunning": "These are {software}'s own settings files. Changes take effect the next time the server starts, so restart it to apply them.",
+        "notCreatedTitle": "Settings not created yet",
+        "notCreated": "Start the server once so {software} creates its settings files, then come back here.",
+        "notYet": "{file} does not exist yet. Start the server once so it creates it."
+    },
+    "configs": {
+        "files": {
+            "neoforge": "NeoForge server config"
+        },
+        "warnings": {
+            "exploit": "Unsupported by Paper: re-enables a vanilla exploit.",
+            "crash": "The software's own warning: this could break everything, use sparingly. It hides the crash instead of fixing the mod."
+        },
+        "unreadable": "Couldn't load {path}",
+        "paper": {
+            "antiXray": {
+                "name": "Anti-Xray",
+                "about": "Hides ores from x-ray clients and texture packs."
+            },
+            "antiXrayMode": {
+                "name": "Anti-Xray mode",
+                "about": "How hidden ores are disguised.",
+                "1": "Hide ores behind stone",
+                "2": "Fill with fake ores",
+                "3": "Fake ores per chunk layer"
+            },
+            "redstone": {
+                "name": "Redstone implementation",
+                "about": "The redstone implementation the server uses. The alternatives are faster but can behave differently from vanilla.",
+                "VANILLA": "Vanilla",
+                "EIGENCRAFT": "Eigencraft",
+                "ALTERNATE_CURRENT": "Alternate Current"
+            },
+            "perPlayerMobSpawns": {
+                "name": "Per-player mob spawns",
+                "about": "Count the mob limit per player instead of for the whole server."
+            },
+            "optimizeExplosions": {
+                "name": "Optimize explosions",
+                "about": "Cache entity lookups during an explosion instead of recalculating them throughout."
+            },
+            "maxEntityCollisions": {
+                "name": "Max entity collisions",
+                "about": "Stop processing collisions for an entity after this many."
+            },
+            "mobSpawnerTickRate": {
+                "name": "Mob spawner tick rate",
+                "about": "How often mob spawners tick, in ticks. -1 disables all spawners."
+            },
+            "lootReplenish": {
+                "name": "Refill loot chests",
+                "about": "Automatically replenish lootable containers."
+            },
+            "treasureMaps": {
+                "name": "Treasure maps",
+                "about": "Villagers trade treasure maps, and treasure maps from chests lead to a feature."
+            },
+            "enderpearlExploit": {
+                "name": "Fix unloaded-chunk ender pearls",
+                "about": "Ender pearls in unloaded chunks stop remembering who threw them."
+            },
+            "endCredits": {
+                "name": "Skip end credits",
+                "about": "Never show the end credits when leaving the End."
+            },
+            "maxJoinsPerTick": {
+                "name": "Max joins per tick",
+                "about": "Players joining beyond this in one tick wait for the next tick; they are not kicked."
+            },
+            "chunkLoadRate": {
+                "name": "Chunk load rate per player",
+                "about": "The most chunks per second loaded (or generated) for one player. -1 removes the limit."
+            },
+            "chunkSendRate": {
+                "name": "Chunk send rate per player",
+                "about": "The most chunks per second sent to one player. -1 removes the limit."
+            },
+            "pistonDuplication": {
+                "name": "Allow piston duplication",
+                "about": "Allow duplicating TNT, carpets and rails with pistons. Does not control sand duplication."
+            },
+            "headlessPistons": {
+                "name": "Allow headless pistons",
+                "about": "Allow creating headless pistons, often used to break permanent blocks."
+            },
+            "permanentBlockBreak": {
+                "name": "Allow breaking permanent blocks",
+                "about": "Allow vanilla exploits that break bedrock, end portal frames and similar blocks."
+            }
+        },
+        "spigot": {
+            "itemDespawnRate": {
+                "name": "Item despawn time",
+                "about": "Ticks before a dropped item despawns (20 ticks = 1 second)."
+            },
+            "itemMergeRadius": {
+                "name": "Item merge radius",
+                "about": "Range in blocks within which dropped items combine."
+            },
+            "mobSpawnRange": {
+                "name": "Mob spawn range",
+                "about": "Range in chunks from a player where mobs can spawn."
+            },
+            "maxTntPerTick": {
+                "name": "Max TNT per tick",
+                "about": "How many TNT to process per tick. 0 or less disables the limit."
+            }
+        },
+        "bukkit": {
+            "allowEnd": {
+                "name": "Allow the End",
+                "about": "Load End dimensions."
+            },
+            "monsterLimit": {
+                "name": "Monster spawn limit",
+                "about": "The mob cap for monsters."
+            },
+            "animalLimit": {
+                "name": "Animal spawn limit",
+                "about": "The mob cap for animals."
+            }
+        },
+        "forgeFamily": {
+            "removeErroringBlockEntities": {
+                "name": "Remove crashing block entities",
+                "about": "Remove a block entity that throws an error while ticking instead of crashing the server."
+            },
+            "removeErroringEntities": {
+                "name": "Remove crashing entities",
+                "about": "Remove an entity that throws an error while ticking instead of crashing the server."
+            },
+            "fullBoundingBoxLadders": {
+                "name": "Full bounding box ladders",
+                "about": "Check an entity's whole collision box for ladders instead of only the block it is in. Changes climbing from vanilla."
+            },
+            "advertiseToLan": {
+                "name": "Show on local network",
+                "about": "Advertise the server to players on the same network so it appears in their multiplayer list."
+            }
+        },
+        "forge": {
+            "useItemDurationZero": {
+                "name": "Use items with zero duration",
+                "about": "Let living entities use items with a duration of 0. Stops Eyes of Ender being used repeatedly by holding the button."
+            },
+            "zombieSummonChance": {
+                "name": "Zombie reinforcement chance",
+                "about": "Base chance that a hurt zombie summons reinforcements (0 to 1)."
+            },
+            "zombieBabyChance": {
+                "name": "Baby zombie chance",
+                "about": "Chance that a zombie (or subclass) spawns as a baby (0 to 1)."
+            }
+        },
+        "forgeCfg": {
+            "removeErroringEntities": {
+                "name": "Remove crashing entities",
+                "about": "Remove an entity that throws an error while updating instead of crashing the server."
+            },
+            "removeErroringTileEntities": {
+                "name": "Remove crashing block entities",
+                "about": "Remove a tile entity that throws an error while updating instead of crashing the server."
+            },
+            "fullBoundingBoxLadders": {
+                "name": "Full bounding box ladders",
+                "about": "Check an entity's whole collision box for ladders instead of only the block it is in. Changes climbing from vanilla."
+            },
+            "zombieSummonChance": {
+                "name": "Zombie reinforcement chance",
+                "about": "Base chance that a hurt zombie summons reinforcements (0 to 1)."
+            },
+            "zombieBabyChance": {
+                "name": "Baby zombie chance",
+                "about": "Chance that a zombie (or subclass) spawns as a baby (0 to 1)."
+            },
+            "fixVanillaCascading": {
+                "name": "Fix vanilla cascading generation",
+                "about": "Fix vanilla world generation issues that load extra chunks. This changes vanilla world generation."
+            }
+        }
+    },
     "tabs": {
         "overview": "Overview",
         "players": "Players",
@@ -950,7 +1142,8 @@
         "backups": "Backups",
         "automation": "Automation",
         "advanced": "Advanced",
-        "modpacks": "Modpacks"
+        "modpacks": "Modpacks",
+        "loader": "Loader"
     },
     "tabGroups": {
         "play": "Play",

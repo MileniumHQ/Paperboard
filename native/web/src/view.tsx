@@ -1029,6 +1029,8 @@ const PARTS: Record<string, Part> = {
                 icon={some(props.node.icon)}
                 size={props.node.size === "tiny" ? "small" : props.node.size}
                 type={props.node.type}
+                // The panel says what's wrong with a number, not the browser
+                step={props.node.type === "number" ? "any" : undefined}
                 fullWidth={props.node.fullWidth || !!setting()}
                 disabled={props.node.disabled}
                 error={some(props.node.error)}
@@ -1062,7 +1064,7 @@ const PARTS: Record<string, Part> = {
         </PaperSettingList>
     ),
     PaperSettingItem: (props) => (
-        <PaperSettingItem title={props.node.family === "code" ? <PaperText as="span" preset="label" family="code">{props.node.title}</PaperText> : props.node.title} description={some(props.node.description)}>
+        <PaperSettingItem title={props.node.family === "code" ? <PaperText as="span" preset="label" family="code">{props.node.title}</PaperText> : props.node.title} description={props.node.warning ? <>{props.node.description} <strong>{props.node.warning}</strong></> : some(props.node.description)}>
             <Setting.Provider value={() => props.node.title}>
                 <For each={props.node.children as Node[]}>
                     {(child) =>

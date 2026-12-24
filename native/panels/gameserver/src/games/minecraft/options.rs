@@ -35,15 +35,17 @@ const STILL: [u32; 3] = [u32::MAX; 3];
 /// These became game rules.
 const RULES: [u32; 3] = [1, 21, 9];
 
-const fn switch(usual: bool) -> Kind {
+pub(super) const fn switch(usual: bool) -> Kind {
     Kind::Switch { usual }
 }
 
-const fn number(least: i64, most: i64, usual: i64) -> Kind {
+pub(super) const fn number(least: i64, most: i64, usual: i64) -> Kind {
     Kind::Number { least, most, usual }
 }
 
-const TEXT: Kind = Kind::Text { usual: "", optional: true };
+/// Of a text that the game has no limit for.
+const LONGEST: usize = 4000;
+const TEXT: Kind = Kind::Text { usual: "", optional: true, longest: LONGEST };
 const CHUNKS: Kind = Kind::Slider { least: 2., most: 32., step: 1., marks: &[], usual: 10. };
 
 /// Each with the first version that has it, and the first that doesn't anymore.
@@ -85,7 +87,7 @@ const TYPES: &[&str] = &["default", "flat", "largeBiomes", "amplified"];
 const PRESETS_SINCE: [u32; 3] = [1, 19, 0];
 
 const NEW_WORLD: [(&str, Kind, [u32; 3], [u32; 3]); 7] = [
-    ("level-name", Kind::Text { usual: "world", optional: false }, ALWAYS, STILL),
+    ("level-name", Kind::Text { usual: "world", optional: false, longest: LONGEST }, ALWAYS, STILL),
     ("level-seed", TEXT, ALWAYS, STILL),
     ("level-type", Kind::Pick { of: PRESETS, usual: "normal" }, PRESETS_SINCE, STILL),
     ("level-type", Kind::Pick { of: TYPES, usual: "default" }, ALWAYS, PRESETS_SINCE),

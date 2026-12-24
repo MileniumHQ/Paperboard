@@ -150,7 +150,6 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - **The window**: the system draws its title bar, and it has no icon.
 - **Phones**: the pages fit, but split terminals stay side by side. In the native window, a page that covers
   a list appears at once instead of sliding in.
-- **Toasts**: no time line, and they don't wait while the pointer is on them.
 - **PaperUI in Rust**: only the components in `paper/src/component.rs`.
 
 ## Missing

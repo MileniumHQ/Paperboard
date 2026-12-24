@@ -370,6 +370,7 @@ impl Own {
         for server in &mut self.servers {
             let own: Vec<&Look> = looks.iter().filter(|look| look.server() == server.saved.id && !matches!(look, Look::Backups { .. })).collect();
             let options = if own.iter().any(|look| matches!(look, Look::Options { .. })) { server.watch_options() } else { None };
+            let configs = if own.iter().any(|look| matches!(look, Look::Config { .. })) { server.watch_configs() } else { None };
             let rules = if own.iter().any(|look| matches!(look, Look::Rules { .. })) { server.watch_rules() } else { None };
             let worlds = if own.iter().any(|look| matches!(look, Look::Worlds { .. })) { server.watch_worlds() } else { None };
             let shelf: Vec<&Look> = own
@@ -380,7 +381,7 @@ impl Own {
             let logs = if own.iter().any(|look| matches!(look, Look::Logs { .. })) { server.watch_logs() } else { None };
             let addons = server.watch_addons(panel, &shelf);
             let players: Vec<&Look> = own.iter().copied().filter(|look| matches!(look, Look::Players { .. } | Look::Player { .. })).collect();
-            next = next.into_iter().chain(options).chain(rules).chain(worlds).chain(logs).chain(addons).chain(server.watch(&players)).min();
+            next = next.into_iter().chain(options).chain(configs).chain(rules).chain(worlds).chain(logs).chain(addons).chain(server.watch(&players)).min();
             if let Some(runs) = server.runs().filter(|_| server.known.news && !own.is_empty()) {
                 let endpoints = panel.endpoints();
                 server.first(FACES).for_each(|id| self.images.want(id, || runs.players().face(id, endpoints)));
@@ -524,6 +525,7 @@ impl Own {
                 self.list.edit(&Panel::settings(), &id, |own| own.settings.clone_from(&settings))?;
                 return Ok(done);
             }
+            To::Configure { id: setting, value } => server.configure(&setting, &value)?,
             To::Rule { id: rule, value } => {
                 let done = server.set_rule(&rule, &value, ticket)?;
                 self.keep(&id);

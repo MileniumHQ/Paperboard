@@ -62,8 +62,12 @@ impl Pen<'_, '_> {
         let (size, weight) = preset(PaperTextPreset::Label);
         let title = div().text_size(px(TEXT_SIZES[usize::from(size)])).font_weight(FontWeight(weight)).child(SharedString::from(&own.title));
         let title = title.when(own.family == TextFamily::Code, |title| title.font_family(FONT_CODE));
-        let about = (!own.description.is_empty())
-            .then(|| div().text_size(px(t::TEXT_SIZE_2)).text_color(self.theme.text_subtle).child(SharedString::from(&own.description)));
+        let words = [&own.description, &own.warning].into_iter().filter(|own| !own.is_empty()).cloned().collect::<Vec<_>>().join(" ");
+        let bold = words.len() - own.warning.len()..words.len();
+        let highlights = (!bold.is_empty()).then(|| (bold, FontWeight::BOLD.into()));
+        let about = (!words.is_empty())
+            .then(|| StyledText::new(words).with_highlights(highlights))
+            .map(|words| div().text_size(px(t::TEXT_SIZE_2)).text_color(self.theme.text_subtle).child(words));
         let control = div().flex().items_center().justify_end().max_w_full().children(controls);
         let row = div().id(at.id()).flex();
         let row = match narrow {

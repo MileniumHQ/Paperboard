@@ -4,6 +4,7 @@ mod automation;
 mod blocks;
 mod catalog;
 mod choosing;
+mod configs;
 mod console;
 mod files;
 mod games;
@@ -320,6 +321,11 @@ impl GameServer {
                     self.change(view, &server, "errors.option", to, then);
                 }
             }
+            Act::Configure(server, id) => {
+                if let Some((to, then)) = window.configure(self.all.computers(), &server, id, &value) {
+                    self.change(view, &server, "errors.setting", to, then);
+                }
+            }
             Act::SetRule(server, id) => {
                 if let Some((to, then)) = window.set_rule(self.all.computers(), &server, id, value) {
                     self.change(view, &server, "errors.rule", to, then);
@@ -502,6 +508,7 @@ impl GameServer {
                     To::World(ref deed) => worlds::failed(deed),
                     To::Addon(ref errand) => addons::failed(errand),
                     To::Files(ref filing) => files::failed(filing),
+                    To::Configure { .. } => "errors.setting",
                     To::Rule { .. } => "errors.rule",
                     To::Restore(_) | To::Adopt { .. } => "errors.restore",
                     To::RemoveBackup(_) => "errors.removeBackup",

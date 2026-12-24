@@ -617,6 +617,8 @@ props! {
         /// Of that, such as for a command.
         family: TextFamily,
         description: String,
+        /// What can go wrong with it, in bold after that.
+        warning: String,
         children: Vec<Node>,
     }
     /// A number that's dragged to what it should be.
