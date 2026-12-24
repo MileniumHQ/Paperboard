@@ -101,7 +101,14 @@ impl Panel {
     }
 
     pub fn stream(&self, view: u64, stream: u32, bytes: &[u8]) {
-        self.sender.send(Frame::stream(view, stream, bytes));
+        // An empty one says that the stream has ended
+        if !bytes.is_empty() {
+            self.sender.send(Frame::stream(view, stream, bytes));
+        }
+    }
+
+    pub fn end_stream(&self, view: u64, stream: u32) {
+        self.sender.send(Frame::stream(view, stream, &[]));
     }
 }
 

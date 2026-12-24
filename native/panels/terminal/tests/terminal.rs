@@ -1,7 +1,7 @@
 //! Runs the panel with real shells, with this test as the daemon and the windows.
 #![cfg(unix)]
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs,
     io::Write,
     path::{Path, PathBuf},
@@ -32,6 +32,7 @@ struct Terminal {
     shown: HashMap<u64, Node>,
     printed: HashMap<(u64, u32), String>,
     sizes: HashMap<(u64, u32), (u16, u16)>,
+    ended: HashSet<(u64, u32)>,
     /// Whether what's printed is said to be drawn.
     draws: bool,
 }
@@ -79,7 +80,7 @@ impl Terminal {
         };
         let hello: Control = reader.next().await.unwrap().unwrap().read_json().unwrap();
         assert!(matches!(hello, Control::HelloPanel { token, .. } if token == "token"));
-        Self { dir, process, sender, reader, shown: HashMap::new(), printed: HashMap::new(), sizes: HashMap::new(), draws: true }
+        Self { dir, process, sender, reader, shown: HashMap::new(), printed: HashMap::new(), sizes: HashMap::new(), ended: HashSet::new(), draws: true }
     }
 
     /// Its panel crashes and starts again.
@@ -136,6 +137,11 @@ impl Terminal {
                 let frame = self.reader.next().await.unwrap().expect("the panel ended");
                 let view = frame.view;
                 if let Some((stream, bytes)) = frame.read_stream().filter(|_| frame.kind == FrameKind::Stream) {
+                    // An empty one says it ended, and a window forgets it then
+                    assert!(!self.ended.contains(&(view, stream)), "a terminal that ended printed on");
+                    if bytes.is_empty() {
+                        self.ended.insert((view, stream));
+                    }
                     self.printed.entry((view, stream)).or_default().push_str(&String::from_utf8_lossy(bytes));
                     if self.draws {
                         self.say(view, &ViewMessage::Drawn { stream, bytes: bytes.len() as u64 });

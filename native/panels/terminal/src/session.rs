@@ -331,7 +331,7 @@ impl Session {
 
     /// Ends its shell, and its terminal in every window.
     pub fn close(self, panel: &Panel) {
-        self.watching.keys().for_each(|view| panel.stream(*view, self.stream, &[]));
+        self.watching.keys().for_each(|view| panel.end_stream(*view, self.stream));
         if let Some(shell) = self.shell {
             end(&shell.kept);
         }
@@ -347,10 +347,8 @@ fn replay(panel: &Panel, view: u64, stream: u32, history: &History, watch: &mut 
     watch.skipped = false;
     for run in history.runs() {
         panel.say(view, &ViewMessage::Screen { stream, cols: run.cols, rows: run.rows, past: true });
-        if !run.bytes.is_empty() {
-            panel.stream(view, stream, &run.bytes);
-            watch.undrawn += run.bytes.len() as u64;
-        }
+        panel.stream(view, stream, &run.bytes);
+        watch.undrawn += run.bytes.len() as u64;
     }
     let (cols, rows) = history.size();
     panel.say(view, &ViewMessage::Screen { stream, cols, rows, past: false });

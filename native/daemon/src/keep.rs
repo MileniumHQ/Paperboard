@@ -318,7 +318,7 @@ impl Keeper {
             let _ = events.send(Event::Gone(number));
         });
         self.listener = Some(Listener { to, writer });
-        for run in self.history.runs() {
+        for run in self.history.runs().iter().filter(|run| !run.bytes.is_empty()) {
             self.tell(&Tell::Past { cols: run.cols, rows: run.rows });
             self.send(Frame::stream(0, 0, &run.bytes));
         }
