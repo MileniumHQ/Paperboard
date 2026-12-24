@@ -349,6 +349,8 @@ props! {
         on_input: Action,
         /// Sent with the text, at Enter.
         on_submit: Action,
+        /// Sent at Escape.
+        on_escape: Action,
         /// Sent with the text, at Enter or when it's left, if that's something else than before.
         on_change: Action,
     }
@@ -582,6 +584,10 @@ props! {
         checked: bool,
         /// As a button's.
         picks: Option<FileKind>,
+        /// In a `PaperFileView`'s menus, it's only there when all it's about have this tag. Or with
+        /// `untagged`, when not all of them do.
+        tag: String,
+        untagged: bool,
         /// In a `PaperFileView`'s menus, sent with the `FileRef`s that it's about.
         on_click: Action,
         children: String,
@@ -644,6 +650,10 @@ pub struct FileRows {
     pub gone: Vec<String>,
     /// All that's there now has been said.
     pub whole: bool,
+    /// Said below them until there's another one, such as that there are more. With one that isn't empty,
+    /// they're shown before it's `whole`: it's still looked for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -676,6 +686,9 @@ pub struct FileRow {
     pub icon: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub badge: Option<FileBadge>,
+    /// For the items of the view's menus that are only for some, by their `tag`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
     /// It's shown, and that's all.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub disabled: bool,

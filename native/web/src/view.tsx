@@ -555,8 +555,11 @@ const PARTS: Record<string, Part> = {
         let field: HTMLInputElement | undefined;
         onMount(() => {
             if (!props.node.autoFocus) return;
+            const before = document.activeElement;
             field?.focus();
             field?.select();
+            // Whatever had the keyboard has it back once this is gone
+            onCleanup(() => setTimeout(() => document.activeElement === document.body && before instanceof HTMLElement && before.focus({ preventScroll: true })));
         });
         return (
             <PaperInput
@@ -576,7 +579,13 @@ const PARTS: Record<string, Part> = {
                     view.act(props.node.onInput, event.currentTarget.value);
                 }}
                 onKeyDown={(event) => {
-                    if (event.key !== "Enter" || event.isComposing) return;
+                    if (event.isComposing) return;
+                    if (event.key === "Escape" && props.node.onEscape !== null) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        return view.act(props.node.onEscape);
+                    }
+                    if (event.key !== "Enter") return;
                     view.act(props.node.onSubmit, text());
                     done();
                 }}

@@ -6,7 +6,9 @@ import {
     PaperContextMenu,
     PaperFileView,
     PaperIcon,
+    PaperLoader,
     PaperPreviewModal,
+    PaperText,
     paperFileViewKind,
     previewKind,
     previewMediaType,
@@ -14,7 +16,7 @@ import {
     type PaperFileViewEntry,
     type PaperFileViewRef,
 } from "@mileniumhq/paperui";
-import { createEffect, createMemo, createSignal, Index, on, onCleanup, onMount, Show, type JSX } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Index, on, onCleanup, onMount, Show, type JSX } from "solid-js";
 import { lend, whole } from "./files";
 import { Listing, type Ref } from "./listing";
 import type { Node } from "./tree";
@@ -174,8 +176,12 @@ export function FileView(props: { view: View; node: Node; draw: (nodes: Node[], 
             },
         ),
     );
+    const [about, setAbout] = createSignal<ReturnType<Listing["about"]>>({ looking: false, notes: [] });
     const list = async (folder: string) => {
-        const entries = await listing().list(folder);
+        let [from, entries] = [listing(), [] as PaperFileViewEntry[]];
+        // Other lists may be shown by the time it's known what's in these
+        while ((entries = await from.list(folder)) && from !== listing()) from = listing();
+        if (folder === props.node.folder) setAbout(from.about(folder));
         setTimeout(choose);
         return entries;
     };
@@ -191,24 +197,26 @@ export function FileView(props: { view: View; node: Node; draw: (nodes: Node[], 
     };
 
     /** What can be done with what's chosen. */
-    const menuOfChosen = () => {
+    const menuOfChosen = (): Node[] => {
         const [first, second] = chosen();
-        return !first ? "spaceMenu" : second ? "severalMenu" : first.kind === "folder" ? "folderMenu" : "fileMenu";
+        const slot = !first ? "spaceMenu" : second ? "severalMenu" : first.kind === "folder" ? "folderMenu" : "fileMenu";
+        const all = (tag: string) => selection().every((path) => listing().tags(path).includes(tag));
+        return props.node[slot].filter((item: Node) => !item.tag || all(item.tag) !== item.untagged);
     };
     /** Does what a menu says that these keys do. The browser has a cut, a copy and a paste of its own. */
     const menuKey = (event: KeyboardEvent) => {
         const key = event.key.toUpperCase();
         if (!mod(event) || event.altKey || "XCV".includes(key)) return false;
         const keys = `Mod+${event.shiftKey ? "Shift+" : ""}${key}`;
-        const items: Node[] = [...props.node[menuOfChosen()], ...props.node.spaceMenu];
+        const items: Node[] = [...menuOfChosen(), ...props.node.spaceMenu];
         const item = items.find((item) => item.keybind === keys && !item.disabled);
         if (item) view.act(item.onClick, chosen());
         return !!item;
     };
 
     const openMenu = (event: MouseEvent, entry: PaperFileViewEntry | null) => {
-        const slot = entry ? menuOfChosen() : "spaceMenu";
-        if (props.node[slot].length) setMenu({ x: event.clientX, y: event.clientY, items: () => props.node[slot] });
+        const items = () => (entry ? menuOfChosen() : props.node.spaceMenu);
+        if (items().length) setMenu({ x: event.clientX, y: event.clientY, items });
     };
 
     // ---------- the keys that the view itself has no use for ----------
@@ -237,6 +245,8 @@ export function FileView(props: { view: View; node: Node; draw: (nodes: Node[], 
         view.act(event.type === "cut" ? props.node.onCut : props.node.onCopy, chosen());
     };
     onMount(() => {
+        // The keys work without a click first, once what was here before has let go of them
+        setTimeout(() => document.activeElement === document.body && own?.focus());
         window.addEventListener("keydown", onKey);
         for (const kind of ["copy", "cut", "paste"] as const) document.addEventListener(kind, onClipboard);
     });
@@ -296,8 +306,13 @@ export function FileView(props: { view: View; node: Node; draw: (nodes: Node[], 
                 onDrop={on_("onPut", (drop: PaperFileViewDrop) => put(view, drop))}
                 dropRule={(drag, _folder, asked) => asked ?? (drag.from === source() ? "move" : "copy")}
                 onContextMenu={openMenu}
-                empty={props.node.empty.length ? props.draw(props.node.empty) : undefined}
+                empty={about().looking ? <PaperLoader loaderStatus="indeterminate" /> : props.node.empty.length ? props.draw(props.node.empty) : undefined}
             />
+            <Show when={about().notes.length}>
+                <div class="notes" role="status">
+                    <For each={about().notes}>{(note) => <PaperText preset="caption">{note}</PaperText>}</For>
+                </div>
+            </Show>
             <Look
                 view={view}
                 entry={look()}

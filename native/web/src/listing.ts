@@ -13,6 +13,7 @@ interface Row {
     icon?: string;
     picture?: string;
     badge?: { icon: string; label: string; tone?: "success" | "warning" | "danger" };
+    tags?: string[];
     disabled?: boolean;
 }
 
@@ -27,6 +28,8 @@ export interface Ref {
 class List {
     readonly rows = new Map<string, Row>();
     whole = false;
+    /** Said below the files. While it isn't `whole`, they're still looked for. */
+    note = "";
     why = "";
     private rest = "";
     private text = new TextDecoder();
@@ -42,19 +45,24 @@ class List {
                 const lines = (this.rest + this.text.decode(bytes, { stream: true })).split("\n");
                 this.rest = lines.pop()!;
                 for (const line of lines) {
-                    const { put, gone, whole } = JSON.parse(line) as { put: Row[]; gone: string[]; whole: boolean };
+                    const { put, gone, whole, note } = JSON.parse(line) as { put: Row[]; gone: string[]; whole: boolean; note?: string };
                     for (const path of gone) this.rows.delete(path);
                     for (const row of put) this.rows.set(row.path, row);
                     this.whole ||= whole;
+                    this.note = note ?? this.note;
                 }
                 taken();
-                if (this.whole && lines.length) changed();
+                if (this.isKnown() && lines.length) changed();
             },
             failed: (why) => {
                 this.why = why;
                 changed();
             },
         });
+    }
+
+    isKnown() {
+        return this.whole || !!this.why || !!this.note;
     }
 
     dispose() {
@@ -69,6 +77,7 @@ interface Folder {
 
 export class Listing {
     private readonly folders = new Map<string, Folder>();
+    private gone = false;
 
     constructor(
         private readonly files: Files,
@@ -77,7 +86,7 @@ export class Listing {
         private readonly changed: (folder: string) => void,
     ) {}
 
-    /** What's in a folder now, once that's known. */
+    /** What's in a folder now, once that's known. Nothing once this was let go. */
     async list(folder: string): Promise<PaperFileViewEntry[]> {
         let own = this.folders.get(folder);
         if (!own || own.lists.every((list) => list.why)) {
@@ -88,13 +97,21 @@ export class Listing {
             own.lists = this.names.map((name) => new List(this.files, `${name}/${folder}`, changed));
         }
         const { lists, waiting } = own;
-        while (!lists.every((list) => list.whole || list.why)) await new Promise<void>((go) => waiting.push(go));
+        while (!this.gone && !lists.every((list) => list.isKnown())) await new Promise<void>((go) => waiting.push(go));
         if (lists.length && lists.every((list) => list.why)) throw new Error(lists[0].why);
         return lists.flatMap((list, at) => [...list.rows.values()].map((row) => this.entry(at, row)));
     }
 
+    /** Whether some of what's in a folder is still looked for, and what's said below it: also why some isn't there. */
+    about(folder: string): { looking: boolean; notes: string[] } {
+        const lists = this.folders.get(folder)?.lists ?? [];
+        if (lists.every((list) => list.why)) return { looking: false, notes: [] };
+        const notes = lists.map((list) => list.why || list.note).filter(Boolean);
+        return { looking: lists.some((list) => !list.whole && !list.why), notes: [...new Set(notes)] };
+    }
+
     /** Where several lists are shown as one, each has its own paths. */
-    private entry(at: number, { path, name, place, ...row }: Row): PaperFileViewEntry {
+    private entry(at: number, { path, name, place, tags: _, ...row }: Row): PaperFileViewEntry {
         return { ...row, path: this.names.length > 1 ? `${at}/${path}` : path, name: name ?? path.slice(path.lastIndexOf("/") + 1), where: place || undefined } as PaperFileViewEntry;
     }
 
@@ -110,6 +127,10 @@ export class Listing {
     ref(path: string): Ref | undefined {
         const [at, row] = this.row(path) ?? [];
         return row && { list: this.names[at!], path: row.path, kind: row.kind };
+    }
+
+    tags(path: string): string[] {
+        return this.row(path)?.[1].tags ?? [];
     }
 
     /** What to get the small picture of one by, when it has one. */
@@ -128,7 +149,11 @@ export class Listing {
     }
 
     dispose() {
-        for (const { lists } of this.folders.values()) for (const list of lists) list.dispose();
+        this.gone = true;
+        for (const { lists, waiting } of this.folders.values()) {
+            for (const list of lists) list.dispose();
+            waiting.forEach((go) => go());
+        }
         this.folders.clear();
     }
 }

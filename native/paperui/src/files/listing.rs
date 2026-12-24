@@ -17,6 +17,8 @@ struct List {
     /// The start of a line whose end hasn't come yet.
     rest: Vec<u8>,
     whole: bool,
+    /// Said below the files. While it isn't `whole`, they're still looked for.
+    note: String,
     why: Option<String>,
 }
 
@@ -58,7 +60,7 @@ impl Listing {
     pub fn open(&mut self, key: Key, cx: &mut App) {
         let (stream, file) = (self.fetches.number(), format!("{}/{}", self.names[key.0], key.1));
         self.fetches.say(ViewMessage::Fetch { stream, file, from: 0, upto: None, lang: self.lang.clone() }, cx);
-        self.folders.insert(key, List { stream, rows: HashMap::new(), rest: Vec::new(), whole: false, why: None });
+        self.folders.insert(key, List { stream, rows: HashMap::new(), rest: Vec::new(), whole: false, note: String::new(), why: None });
     }
 
     pub fn is_open(&self, key: &Key) -> bool {
@@ -124,6 +126,7 @@ impl Listing {
                     news.gone.iter().for_each(|path| drop(list.rows.remove(path)));
                     list.rows.extend(news.put.into_iter().map(|row| (row.path.clone(), Rc::new(row))));
                     list.whole |= news.whole;
+                    list.note = news.note.unwrap_or_else(|| std::mem::take(&mut list.note));
                 }
                 Err(error) => list.why = Some(error.to_string()),
             }
@@ -135,9 +138,27 @@ impl Listing {
         self.folders.iter().filter(|(key, _)| self.is_top(key)).map(|(_, list)| list)
     }
 
-    /// It's known what's in the folder that's shown, or why not.
+    /// It's known what's in the folder that's shown, or why not, or that it's still looked for.
     pub fn is_known(&self) -> bool {
+        self.top().all(|list| list.whole || list.why.is_some() || !list.note.is_empty())
+    }
+
+    /// Nothing is still looked for.
+    pub fn is_whole(&self) -> bool {
         self.top().all(|list| list.whole || list.why.is_some())
+    }
+
+    /// What's said below the files: also why some of them aren't there, when others are.
+    pub fn notes(&self) -> Vec<String> {
+        let mut top: Vec<_> = self.folders.iter().filter(|(key, _)| self.is_top(key)).collect();
+        top.sort_by_key(|(key, _)| key.0);
+        let mut notes: Vec<String> = Vec::new();
+        for note in top.into_iter().map(|(_, list)| list.why.as_ref().unwrap_or(&list.note)) {
+            if !note.is_empty() && !notes.contains(note) {
+                notes.push(note.clone());
+            }
+        }
+        notes
     }
 
     /// Why nothing can be shown.
@@ -156,6 +177,8 @@ impl Listing {
     }
 
     fn walk(&self, mut rows: Vec<(usize, &Rc<FileRow>)>, depth: usize, sort: FileSort, tree: bool, all: &mut Vec<Listed>) {
+        // Those that are otherwise the same keep their order
+        rows.sort_by(|a, b| (a.0, &a.1.path).cmp(&(b.0, &b.1.path)));
         rows.sort_by_cached_key(|(_, row)| Order::of(row, sort, &self.lang));
         for (list, row) in rows {
             let key = (list, row.path.clone());

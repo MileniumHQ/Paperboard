@@ -336,10 +336,15 @@ impl FileView {
         } else if !self.shown.is_known() {
             if self.since.elapsed() < PATIENCE { Filling::Files } else { Filling::Loading }
         } else if self.items.is_empty() {
-            Filling::Empty
+            if self.shown.is_whole() { Filling::Empty } else { Filling::Loading }
         } else {
             Filling::Files
         }
+    }
+
+    /// What's said below the files. Why there are none of them at all is said in their place.
+    pub fn notes(&self) -> Vec<String> {
+        if self.shown.why().is_some() { Vec::new() } else { self.shown.notes() }
     }
 
     pub fn try_again(&mut self, cx: &mut Context<Self>) {
@@ -790,20 +795,25 @@ impl FileView {
             }
             None => self.choose(Vec::new(), cx),
         }
-        let items = self.menu_of_chosen().clone();
+        let items = self.menu_of_chosen();
         self.above.update(cx, |above, _| above.pointer = event.position);
         self.show_menu(items, cx);
     }
 
     /// What can be done with what's chosen.
-    fn menu_of_chosen(&self) -> &Vec<Node> {
-        let mut chosen = self.items.iter().filter(|item| self.chosen.contains(&item.key));
-        match (chosen.next(), chosen.next()) {
-            (None, _) => &self.own.space_menu,
-            (Some(item), None) if item.row.kind == FileKind::Folder => &self.own.folder_menu,
-            (Some(_), None) => &self.own.file_menu,
+    fn menu_of_chosen(&self) -> Vec<Node> {
+        let chosen: Vec<_> = self.items.iter().filter(|item| self.chosen.contains(&item.key)).collect();
+        let menu = match chosen.as_slice() {
+            [] => &self.own.space_menu,
+            [item] if item.row.kind == FileKind::Folder => &self.own.folder_menu,
+            [_] => &self.own.file_menu,
             _ => &self.own.several_menu,
-        }
+        };
+        let is_for = |node: &&Node| match node {
+            Node::PaperContextMenuItem(own) if !own.tag.is_empty() => chosen.iter().all(|item| item.row.tags.contains(&own.tag)) != own.untagged,
+            _ => true,
+        };
+        menu.iter().filter(is_for).cloned().collect()
     }
 
     /// Does what a menu says that these keys do.
@@ -812,7 +822,8 @@ impl FileView {
             let (held, key) = keybind.rsplit_once('+').unwrap_or(("", keybind));
             held.contains("Mod") && held.contains("Shift") == own.modifiers.shift && key.to_lowercase() == own.key
         };
-        let mut items = self.menu_of_chosen().iter().chain(&self.own.space_menu);
+        let chosen = self.menu_of_chosen();
+        let mut items = chosen.iter().chain(&self.own.space_menu);
         let found = items.find_map(|node| match node {
             Node::PaperContextMenuItem(item) if !item.disabled && pressed(&item.keybind) => Some(item),
             _ => None,

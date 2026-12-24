@@ -256,8 +256,10 @@ impl PaperView {
     }
 
     /// Forgets what the window knew of components that are gone.
-    pub(crate) fn keep(&mut self, seen: &HashSet<ElementId>, streams: &HashSet<u32>, cx: &mut Context<Self>) {
+    pub(crate) fn keep(&mut self, seen: &HashSet<ElementId>, streams: &HashSet<u32>, window: &mut Window, cx: &mut Context<Self>) {
         self.scrolls.retain(|id, _| seen.contains(id));
+        let typed_in = |own: &Entity<Input>, cx: &App| own.focus_handle(cx).is_focused(window);
+        let left = self.inputs.iter().any(|(id, own)| !seen.contains(id) && typed_in(own, cx));
         self.inputs.retain(|id, _| seen.contains(id));
         self.files.retain(|id, own| {
             let stays = seen.contains(id);
@@ -266,6 +268,11 @@ impl PaperView {
             }
             stays
         });
+        if left {
+            // The keys go on working without a field that was typed in
+            let focus = self.files.values().next().map_or_else(|| self.focus.clone(), |own| own.read(cx).focus.clone());
+            window.focus(&focus, cx);
+        }
         for (stream, terminal) in &self.terminals {
             if !streams.contains(stream) {
                 terminal.update(cx, |terminal, _| terminal.hide());

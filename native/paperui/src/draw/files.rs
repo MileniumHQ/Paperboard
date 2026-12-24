@@ -161,6 +161,13 @@ impl Pen<'_, '_> {
             }
         };
         let filled = filled.map(|filled| div().absolute().inset_0().flex().flex_col().items_center().justify_center().children(filled));
-        div().relative().flex().flex_col().flex_1().min_w_0().min_h_0().w_full().child(view).children(filled).into_any_element()
+        let notes = view.read(self.cx).notes();
+        let below = (!notes.is_empty()).then(|| {
+            let line = |note: &String| div().child(SharedString::from(note));
+            let own = div().id(at.child("notes").id()).role(Role::Status).flex_none().px(px(t::UIGAP)).py(px(t::UIGAP_HALF));
+            own.border_t_1().border_color(theme.border).text_size(px(t::TEXT_SIZE_1)).text_color(theme.text_muted).children(notes.iter().map(line))
+        });
+        let files = div().relative().flex().flex_col().flex_1().min_h_0().w_full().child(view).children(filled);
+        div().flex().flex_col().flex_1().min_w_0().min_h_0().w_full().child(files).children(below).into_any_element()
     }
 }

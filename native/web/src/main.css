@@ -144,8 +144,15 @@
 /* A file view, and the way to its folder */
 .files {
     display: flex;
+    flex-direction: column;
     flex: 1;
     min-height: 0;
+}
+
+.files > .notes {
+    padding: var(--paper-uigap-half) var(--paper-uigap);
+    border-top: var(--paper-border-width) solid var(--paper-border);
+    color: var(--paper-text-muted);
 }
 
 .crumbs {

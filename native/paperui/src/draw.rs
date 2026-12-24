@@ -95,7 +95,7 @@ impl PaperView {
         }
         let Pen { seen, streams, .. } = pen;
         self.tabbed = false;
-        self.keep(&seen, &streams, cx);
+        self.keep(&seen, &streams, window, cx);
         drawn
     }
 }
@@ -1047,6 +1047,15 @@ impl Pen<'_, '_> {
             .gap(px(t::UIGAP_ONEFOURTH))
             .map(|field| if own.full_width || alone { field.w_full() } else { field.w(px(t::SIZE_FIELD_WIDE)) })
             .when(!own.label.is_empty(), |field| field.pt(px(name::HEIGHT / 2.)))
+            .when(!own.on_escape.is_none(), |field| {
+                let (act, on) = (self.act.clone(), own.on_escape.clone());
+                field.on_key_down(move |event, _, cx| {
+                    if event.keystroke.key == "escape" {
+                        cx.stop_propagation();
+                        act.send(&on, Value::Null, cx);
+                    }
+                })
+            })
             .child(entity)
             .children(error)
             .children(follow)
