@@ -414,7 +414,24 @@
         "allTime": "Temps de jeu total",
         "unknown": "inconnu",
         "hoursMinutes": "{hours} h {minutes} min",
-        "minutes": "{minutes} min"
+        "minutes": "{minutes} min",
+        "gamertag": "Gamertag",
+        "aboutGamertag": "Fonctionne une fois que la personne s’est jointe à un serveur Geyser.",
+        "badGamertag": "Les gamertags sont composés de lettres, de chiffres et d’espaces.",
+        "aboutOperatorBedrock": "Accès complet aux commandes et à l’administration. Tant que le serveur est en cours d’exécution, seul un joueur Bedrock qui s’est déjà joint une fois peut devenir opérateur.",
+        "unreadableNames": "Impossible de lire les noms Bedrock",
+        "noXboxAccount": "GeyserMC n’a aucun compte Xbox nommé « {gamertag} » dans ses dossiers. Il apprend un gamertag quand ce joueur se joint pour la première fois à un serveur Geyser; demandez-lui de se joindre une fois, puis réessayez.",
+        "notJoinedMakeOperator": "{name} ne s’est pas encore joint à ce serveur, et un serveur en cours d’exécution ne peut nommer opérateurs que les joueurs de Bedrock qu’il a déjà vus. Arrêtez le serveur pour en faire un opérateur maintenant.",
+        "notJoinedTakeOperator": "{name} ne s’est pas encore joint à ce serveur; le serveur en cours d’exécution ne peut donc pas le trouver. Arrêtez le serveur pour lui retirer le rôle d’opérateur maintenant.",
+        "badNameCrossplay": "« {name} » n’est pas un nom de joueur. Les noms Java sont composés de lettres, de chiffres et de tirets bas, et les noms Bedrock commencent par « {prefix} ».",
+        "badJavaName": "« {name} » n’est pas un nom de joueur Java : ce sont des lettres, des chiffres et des tirets bas. Activez le jeu multiplateforme pour ajouter des joueurs de Bedrock.",
+        "lookupsFailed": {
+            "one": "Impossible de rechercher le nom de {count} joueur : {error}",
+            "many": "Impossible de rechercher les noms de {count} de joueurs : {error}",
+            "other": "Impossible de rechercher les noms de {count} joueurs : {error}"
+        },
+        "headFailed": "Impossible de chercher la tête",
+        "headUnknown": "Impossible de charger la tête de {player} : {reason}"
     },
     "packs": {
         "gone": "Ce modpack n’existe plus.",

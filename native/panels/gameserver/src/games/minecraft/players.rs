@@ -20,6 +20,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use super::{
+    at, bedrock,
     options::SHUT_SINCE,
     output::{self, VITALS, message},
     properties::Properties,
@@ -28,7 +29,7 @@ use crate::{
     WORDS,
     games::{Endpoints, Pending, Players},
     list::new_name,
-    words::{Order, Player, Record, Shut, Who},
+    words::{Naming, Order, Player, Record, Shut, Who},
 };
 
 const WHITELIST: &str = "whitelist.json";
@@ -177,16 +178,19 @@ struct Account {
     name: String,
 }
 
-async fn find(folder: PathBuf, name: String, endpoints: Endpoints, lang: String) -> Result<Who> {
+async fn find(folder: PathBuf, name: String, naming: Option<Naming>, endpoints: Endpoints, lang: String) -> Result<Who> {
     if let Some((id, name)) = names(&folder)?.into_iter().find(|(_, own)| own.eq_ignore_ascii_case(&name)) {
         return Ok(Who { id, name });
+    }
+    if let Some((naming, gamertag)) = naming.as_ref().and_then(|own| Some((own, own.gamertag(&name)?))) {
+        return bedrock::find(&gamertag, naming, &endpoints, &lang).await;
     }
     let checks = Properties::load(&folder.join("server.properties"))?.get("online-mode").is_none_or(|own| !own.trim().eq_ignore_ascii_case("false"));
     if !checks {
         return Ok(Who { id: made_up(&name), name });
     }
     let missing = || WORDS.get(&lang, "players.noAccount", &[("name", &name)]);
-    let host = endpoints.get("mojang-accounts").context("no address for accounts")?;
+    let host = at(&endpoints, "mojang-accounts")?;
     // Of a name that can't be one, it says so with either
     let account: Account = match fetch::json(&format!("{host}/users/profiles/minecraft/{name}")).await {
         Err(Trouble::Refused { status: 404 | 400, .. }) => bail!(missing()),
@@ -217,13 +221,15 @@ fn face(skin: &[u8]) -> Result<Vec<u8>> {
     Ok(file)
 }
 
-async fn look_up_face(profile: String, textures: String) -> Result<Option<Vec<u8>>> {
-    let own = fetch::text(&profile).await?;
-    // An account that's gone has nothing to say
-    if own.is_empty() {
-        return Ok(None);
-    }
-    let own: Value = serde_json::from_str(&own)?;
+/// `None` for an account that's gone.
+async fn profile(id: &str, endpoints: &Endpoints) -> Result<Option<Value>> {
+    let own = fetch::text(&format!("{}/session/minecraft/profile/{}", at(endpoints, "mojang-sessions")?, id.replace('-', ""))).await?;
+    Ok(if own.is_empty() { None } else { Some(serde_json::from_str(&own)?) })
+}
+
+/// The name of the skin that they chose.
+async fn skin(id: &str, endpoints: &Endpoints) -> Result<Option<String>> {
+    let Some(own) = profile(id, endpoints).await? else { return Ok(None) };
     let looks = own["properties"].as_array().into_iter().flatten().find(|own| own["name"] == "textures");
     let Some(looks) = looks.and_then(|own| own["value"].as_str()) else { return Ok(None) };
     let looks: Value = serde_json::from_slice(&BASE64.decode(looks)?)?;
@@ -232,7 +238,21 @@ async fn look_up_face(profile: String, textures: String) -> Result<Option<Vec<u8
     if !name.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         bail!("{name} isn't a skin's name");
     }
-    face(&fetch::bytes(&format!("{textures}/texture/{name}")).await?).map(Some)
+    Ok(Some(name.into()))
+}
+
+async fn look_up_face(id: String, endpoints: Endpoints) -> Result<Option<Vec<u8>>> {
+    let skin = match bedrock::xuid(&id) {
+        Some(xuid) => bedrock::skin(xuid, &endpoints).await?,
+        None => skin(&id, &endpoints).await?,
+    };
+    let Some(skin) = skin else { return Ok(None) };
+    face(&fetch::bytes(&format!("{}/texture/{skin}", at(&endpoints, "minecraft-textures")?)).await?).map(Some)
+}
+
+/// Whether it's of an account of Java, and not made up by a server that doesn't check them. Only those have a 4 here.
+fn is_java(id: &str) -> bool {
+    is_id(id) && id[14..].starts_with('4')
 }
 
 impl Players for Minecraft {
@@ -240,7 +260,11 @@ impl Players for Minecraft {
         output::name(name).is_some()
     }
 
-    fn read(&self, folder: &Path, online: &[String]) -> Result<Vec<Player>> {
+    fn is_account(&self, name: &str, naming: Option<&Naming>) -> bool {
+        self.is_name(name) && (naming.is_some_and(|own| own.gamertag(name).is_some()) || !name.contains(['.', '+', '-']))
+    }
+
+    fn read(&self, folder: &Path, online: &[String], naming: Option<&Naming>) -> Result<Vec<Player>> {
         let names = names(folder)?;
         let mut all: BTreeMap<String, Player> = BTreeMap::new();
         fn of<'a>(all: &'a mut BTreeMap<String, Player>, names: &HashMap<String, String>, id: String, name: &str) -> &'a mut Player {
@@ -271,15 +295,40 @@ impl Players for Minecraft {
                 }
             }
         }
+        for own in all.values_mut() {
+            own.crosses = bedrock::xuid(&own.who.id).is_some() || naming.is_some_and(|naming| naming.gamertag(&own.who.name).is_some());
+        }
         Ok(all.into_values().collect())
     }
 
-    fn find(&self, folder: PathBuf, name: String, endpoints: Endpoints, lang: String) -> Pending<Who> {
-        Box::pin(find(folder, name, endpoints, lang))
+    fn find(&self, folder: PathBuf, name: String, naming: Option<Naming>, endpoints: Endpoints, lang: String) -> Pending<Who> {
+        Box::pin(find(folder, name, naming, endpoints, lang))
     }
 
-    fn command(&self, order: &Order) -> String {
-        match order {
+    fn name(&self, id: &str, naming: Option<&Naming>, endpoints: &Endpoints) -> Option<Pending<Option<String>>> {
+        let endpoints = endpoints.clone();
+        if let Some(xuid) = bedrock::xuid(id) {
+            return Some(Box::pin(bedrock::name(xuid, naming?.clone(), endpoints)));
+        }
+        let id = is_java(id).then(|| id.to_string())?;
+        Some(Box::pin(async move { Ok(profile(&id, &endpoints).await?.and_then(|own| Some(own["name"].as_str()?.into()))) }))
+    }
+
+    fn command(&self, folder: &Path, order: &Order, naming: Option<&Naming>, lang: &str) -> Result<String> {
+        let gamertag = |who: &Who| naming.and_then(|own| own.gamertag(&who.name));
+        Ok(match order {
+            // The game's own command only finds accounts of Java
+            Order::Allow { who, on } if let Some(gamertag) = gamertag(who) => {
+                let id = if who.id.is_empty() { names(folder)?.into_iter().find(|(_, own)| who.is(own)).map(|(id, _)| id) } else { Some(who.id.clone()) };
+                match id.filter(|id| !on && bedrock::xuid(id).is_some()) {
+                    Some(id) => format!("fwhitelist remove {id}"),
+                    None => format!("fwhitelist {} \"{gamertag}\"", if *on { "add" } else { "remove" }),
+                }
+            }
+            // Of those of Bedrock, it only finds who was there before
+            Order::Operator { who, on } if gamertag(who).is_some() && !list(folder, NAMES)?.iter().any(|own| who.is(text(own, "name"))) => {
+                bail!(WORDS.get(lang, if *on { "players.notJoinedMakeOperator" } else { "players.notJoinedTakeOperator" }, &[("name", &who.name)]))
+            }
             Order::Whitelist(on) => format!("whitelist {}", if *on { "on" } else { "off" }),
             Order::Allow { who, on } => format!("whitelist {} {}", if *on { "add" } else { "remove" }, who.name),
             Order::Operator { who, on } => format!("{} {}", if *on { "op" } else { "deop" }, who.name),
@@ -288,7 +337,7 @@ impl Players for Minecraft {
             Order::Pardon(who) => format!("pardon {}", who.name),
             Order::Kill(who) => format!("kill {}", who.name),
             Order::Forget(who) => format!("kick {}", who.name),
-        }
+        })
     }
 
     fn answer(&self, order: &Order, line: &str) -> Option<Result<(), String>> {
@@ -312,11 +361,27 @@ impl Players for Minecraft {
             Order::Forget(_) => false,
         };
         // It was that way already
-        if done || line.starts_with("Nothing changed") || line.starts_with("Whitelist is already") || line.starts_with("Player is ") {
+        if done
+            || line.starts_with("Nothing changed")
+            || line.starts_with("Nothing has changed")
+            || line.starts_with("Whitelist is already")
+            || line.starts_with("Player is ")
+        {
             return Some(Ok(()));
         }
-        let refused =
-            ["That player does not exist", "Unknown player", "No player was found", "No entity was found", "That player cannot be found", "Could not "];
+        let refused = [
+            "That player does not exist",
+            "Unknown player",
+            "No player was found",
+            "No entity was found",
+            "That player cannot be found",
+            "Could not ",
+            // Floodgate's
+            "The given username",
+            "The Global API is",
+            "We were unable to find",
+            "An unexpected error happened",
+        ];
         refused.iter().any(|own| line.starts_with(own)).then(|| Err(line.into()))
     }
 
@@ -369,12 +434,7 @@ impl Players for Minecraft {
     }
 
     fn face(&self, id: &str, endpoints: &Endpoints) -> Option<Pending<Option<Vec<u8>>>> {
-        // Only the IDs of accounts have a 4 here
-        if !is_id(id) || !id[14..].starts_with('4') {
-            return None;
-        }
-        let profile = format!("{}/session/minecraft/profile/{}", endpoints.get("mojang-sessions")?, id.replace('-', ""));
-        Some(Box::pin(look_up_face(profile, endpoints.get("minecraft-textures")?.clone())))
+        (is_java(id) || bedrock::xuid(id).is_some()).then(|| Box::pin(look_up_face(id.into(), endpoints.clone())) as _)
     }
 }
 

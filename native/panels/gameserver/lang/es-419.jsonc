@@ -414,7 +414,24 @@
         "allTime": "Tiempo de juego total",
         "unknown": "desconocido",
         "hoursMinutes": "{hours} h {minutes} min",
-        "minutes": "{minutes} min"
+        "minutes": "{minutes} min",
+        "gamertag": "Gamertag",
+        "aboutGamertag": "Funciona cuando ya haya entrado a cualquier servidor con Geyser.",
+        "badGamertag": "Los gamertags son letras, números y espacios.",
+        "aboutOperatorBedrock": "Acceso completo a comandos y administración. Mientras el servidor está en ejecución, solo se puede hacer operador a un jugador de Bedrock que ya haya entrado una vez.",
+        "unreadableNames": "No se pudieron leer los nombres de Bedrock",
+        "noXboxAccount": "GeyserMC no tiene registrada ninguna cuenta de Xbox llamada “{gamertag}”. Conoce un gamertag cuando ese jugador entra por primera vez a cualquier servidor con Geyser, así que pídele que entre una vez e inténtalo de nuevo.",
+        "notJoinedMakeOperator": "{name} aún no ha entrado a este servidor, y un servidor en ejecución solo puede hacer operadores a jugadores de Bedrock que ya ha visto. Detén el servidor para hacerlo operador ahora.",
+        "notJoinedTakeOperator": "{name} aún no ha entrado a este servidor, así que el servidor en ejecución no puede encontrarlo. Detén el servidor para quitarle el rol de operador ahora.",
+        "badNameCrossplay": "“{name}” no es un nombre de jugador. Los nombres de Java son letras, números y guiones bajos, y los de Bedrock empiezan con “{prefix}”.",
+        "badJavaName": "“{name}” no es un nombre de jugador de Java: son letras, números y guiones bajos. Activa el juego multiplataforma para agregar jugadores de Bedrock.",
+        "lookupsFailed": {
+            "one": "No se pudo buscar el nombre de {count} jugador: {error}",
+            "many": "No se pudieron buscar los nombres de {count} de jugadores: {error}",
+            "other": "No se pudieron buscar los nombres de {count} jugadores: {error}"
+        },
+        "headFailed": "No se pudo buscar la cabeza",
+        "headUnknown": "No se pudo cargar la cabeza de {player}: {reason}"
     },
     "packs": {
         "gone": "Este modpack ya no existe.",

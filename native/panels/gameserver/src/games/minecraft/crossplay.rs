@@ -22,11 +22,13 @@ use crate::{
         config::{File, Format, Setting},
         options::Kind,
     },
-    words::{Choice, Wanted},
+    words::{Choice, Naming, Wanted},
 };
 
 const PORT: &str = "geyser.port";
 const OTHER_PORT: &str = "geyser.webrtc-port";
+const PREFIX: &str = "floodgate.username-prefix";
+const SPACES: &str = "floodgate.replace-spaces";
 /// What Modrinth calls them.
 const GEYSER: &str = "wKkoqHrH";
 const FLOODGATE: &str = "bWrNNfkb";
@@ -91,8 +93,8 @@ const OF_GEYSER: &[Setting] = &[
 ];
 
 const OF_FLOODGATE: &[Setting] = &[
-    setting("floodgate.username-prefix", "floodgate.usernamePrefix", &["username-prefix"], text(".", 16), ""),
-    setting("floodgate.replace-spaces", "floodgate.replaceSpaces", &["replace-spaces"], switch(true), ""),
+    setting(PREFIX, "floodgate.usernamePrefix", &["username-prefix"], text(".", 16), ""),
+    setting(SPACES, "floodgate.replaceSpaces", &["replace-spaces"], switch(true), ""),
     setting("floodgate.global-linking", "floodgate.globalLinking", &["player-link", "enable-global-linking"], switch(true), ""),
     setting("floodgate.require-link", "floodgate.requireLink", &["player-link", "require-link"], switch(false), ""),
 ];
@@ -186,6 +188,14 @@ impl games::Crossplay for Crossplay {
         }
         let ways = self.ways(folder, lang)?;
         if *value == if id == PORT { ways.other } else { ways.port } { refused("crossplay.otherBedrockPort") } else { Ok(()) }
+    }
+
+    fn naming(&self, folder: &Path) -> Result<Naming> {
+        let own = self.files[1].read(folder, "");
+        if let Some(why) = own.trouble {
+            bail!("{}: {why}", own.path);
+        }
+        Ok(Naming { prefix: own.all[PREFIX].as_str().unwrap_or_default().into(), replaces_spaces: own.all[SPACES] == true })
     }
 
     fn listens(&self, folder: &Path, lang: &str) -> Result<Vec<Listens>> {

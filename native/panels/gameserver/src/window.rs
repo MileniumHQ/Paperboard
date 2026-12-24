@@ -22,11 +22,14 @@ use crate::{
     modpacks::{self, Packing},
     roster::{Filter, Roster},
     setup::{At, Draft},
-    words::{Choice, Deed, Filing, Look, NewIcon, Order, Server, Setup, Shut, State, Status, To, Updated, WantedLog, Who},
+    words::{Choice, Deed, Filing, Look, Naming, NewIcon, Order, Seen, Server, Setup, Shut, State, Status, To, Updated, WantedLog, Who},
     worlds,
 };
 
 pub type Computer = everywhere::Computer<State, Then>;
+
+/// The other edition of the game, when someone new on the whitelist is chosen from both.
+pub const BEDROCK: &str = "bedrock";
 
 /// Everything a person can do here. Servers go by their `key`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -113,6 +116,7 @@ pub enum Act {
     ReadLogAgain,
     /// What the dialog that's open is about.
     Allow,
+    Edition,
     Send,
     /// Asks whether to give the server that's shown the software that's chosen.
     Change,
@@ -204,6 +208,8 @@ pub enum Dialog {
     Allow {
         server: String,
         name: String,
+        /// It's one of another edition of the game.
+        crosses: bool,
         /// Nobody can be called this.
         wrong: bool,
     },
@@ -1098,6 +1104,13 @@ impl Window {
         under.into_iter().chain(self.dialog(computers, catalog)).collect()
     }
 
+    /// How players of another edition are named on a server, when they're let in.
+    pub fn naming<'a>(computers: &'a [Computer], id: &str) -> Option<&'a Naming> {
+        let (computer, server) = find(computers, id)?;
+        let Some(Seen::Players { naming, .. }) = computer.seen(&Look::Players { server: server.id.clone() }) else { return None };
+        naming.as_ref().ok()?.as_ref()
+    }
+
     /// The dialog that this one was opened from, and is over.
     fn under(dialog: &Dialog) -> Option<Dialog> {
         match dialog {
@@ -1186,21 +1199,42 @@ impl Window {
                 let (title, input, does) = self.name_file_dialog(named, name);
                 (title, vec![input], does, PaperButtonVariant::Primary, Act::Files(FilesAct::Name))
             }
-            Dialog::Allow { name, wrong, .. } => {
+            Dialog::Allow { server, name, crosses, wrong } => {
+                let own = |java: &'static str, bedrock: &'static str| self.say(if *crosses { bedrock } else { java });
                 let input = PaperInput {
                     key: "username".into(),
                     icon: "person".into(),
-                    label: self.say("players.username"),
+                    label: own("players.username", "players.gamertag"),
                     value: name.clone(),
-                    error: if *wrong { self.say("players.badName") } else { String::new() },
+                    error: if *wrong { own("players.badName", "players.badGamertag") } else { String::new() },
                     full_width: true,
                     auto_focus: true,
                     on_input: Action::new(Act::Typed),
                     on_submit: Action::new(Act::Allow),
                     ..Default::default()
                 };
-                let about = PaperText { size: Some(2), color: Some(PaperColor::TextSubtle), children: self.say("players.aboutUsername"), ..Default::default() };
-                (self.say("players.allowTitle"), nodes![input, about], "players.add", PaperButtonVariant::Primary, Act::Allow)
+                let about = PaperText {
+                    size: Some(2),
+                    color: Some(PaperColor::TextSubtle),
+                    children: own("players.aboutUsername", "players.aboutGamertag"),
+                    ..Default::default()
+                };
+                let mut children = nodes![PaperFlex { gap: PaperSpacing::Half, children: nodes![input, about], ..Default::default() }];
+                if Self::naming(computers, server).is_some() {
+                    let item = |value: &str, icon: &str, name: &str| {
+                        Node::from(PaperSelectorItem { value: value.into(), icon: nodes![self::icon(icon)], children: name.into(), ..Default::default() })
+                    };
+                    let edition = PaperSelector {
+                        key: "edition".into(),
+                        direction: Direction::Horizontal,
+                        value: if *crosses { BEDROCK } else { "java" }.into(),
+                        on_value_change: Action::new(Act::Edition),
+                        children: vec![item("java", "computer", "Java"), item(BEDROCK, "sports_esports", "Bedrock")],
+                    };
+                    children.insert(0, edition.into());
+                }
+                let children = nodes![PaperFlex { gap: PaperSpacing::Full, children, ..Default::default() }];
+                (self.say("players.allowTitle"), children, "players.add", PaperButtonVariant::Primary, Act::Allow)
             }
             Dialog::Send { who, ban, why, .. } => {
                 let input = PaperInput {

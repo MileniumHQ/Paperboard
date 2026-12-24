@@ -25,8 +25,8 @@ pub type Looking = Pin<Box<dyn Future<Output = Result<Option<Vec<u8>>, String>> 
 struct Image {
     /// Its name, or nothing for one that isn't there.
     picture: String,
-    /// There may be one, and it couldn't be had.
-    lost: bool,
+    /// There may be one, and this is why it couldn't be had.
+    lost: Option<String>,
     /// When to look it up again. Never while that's going on.
     again: Option<Instant>,
 }
@@ -51,9 +51,9 @@ impl Images {
         self.known.get(id).map(|own| own.picture.clone()).unwrap_or_default()
     }
 
-    /// It couldn't be had, and none that was here before is shown.
-    pub fn is_lost(&self, id: &str) -> bool {
-        self.known.get(id).is_some_and(|own| own.lost && own.picture.is_empty())
+    /// Why it couldn't be had, unless one that was here before is shown.
+    pub fn lost(&self, id: &str) -> Option<&str> {
+        self.known.get(id).filter(|own| own.picture.is_empty())?.lost.as_deref()
     }
 
     /// Looks one up, unless that's known. `look` says how, when there's something to look up.
@@ -62,7 +62,7 @@ impl Images {
             return;
         }
         let Some(looking) = look() else { return };
-        self.known.entry(id.into()).or_insert_with(|| Image { picture: String::new(), lost: false, again: None }).again = None;
+        self.known.entry(id.into()).or_insert_with(|| Image { picture: String::new(), lost: None, again: None }).again = None;
         let (news, turns, id) = (self.news.clone(), self.turns.clone(), id.to_string());
         tokio::spawn(async move {
             let _turn = turns.acquire().await;
@@ -85,7 +85,7 @@ impl Images {
     pub fn hear(&mut self, panel: &mut Panel, Found(id, went): Found) {
         let Some(own) = self.known.get_mut(&id) else { return };
         own.again = Some(Instant::now() + if went.is_ok() { FRESH } else { TROUBLE });
-        own.lost = went.is_err();
+        own.lost = went.as_ref().err().cloned();
         match went {
             Ok(file) => own.picture = file.map(|file| panel.picture(file)).unwrap_or_default(),
             // What stands for those without a picture stands for this one

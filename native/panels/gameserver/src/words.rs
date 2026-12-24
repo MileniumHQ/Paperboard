@@ -243,10 +243,14 @@ pub struct Player {
     pub who: Who,
     /// Their face, by a picture's name.
     pub face: String,
+    /// Why that couldn't be looked up.
+    pub faceless: Option<String>,
     pub operator: bool,
     pub whitelisted: bool,
     /// Why, which can be nothing.
     pub banned: Option<String>,
+    /// They're of another edition of the game.
+    pub crosses: bool,
     /// `None` for one who hasn't played in this world.
     pub record: Option<Record>,
 }
@@ -266,6 +270,30 @@ impl Who {
 
     pub fn is(&self, name: &str) -> bool {
         self.name.eq_ignore_ascii_case(name)
+    }
+}
+
+/// How a server names players of another edition of the game, who could otherwise have the name of one of its own.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Naming {
+    pub prefix: String,
+    pub replaces_spaces: bool,
+}
+
+impl Naming {
+    /// The longest name.
+    const LONGEST: usize = 16;
+
+    /// What someone is called there, when this is the name of such a player here.
+    pub fn gamertag(&self, name: &str) -> Option<String> {
+        let own = name.strip_prefix(&self.prefix).filter(|own| !own.is_empty() && !self.prefix.is_empty())?;
+        // No gamertag has any of its own
+        Some(if self.replaces_spaces { own.replace('_', " ") } else { own.into() })
+    }
+
+    pub fn name_of(&self, gamertag: &str) -> String {
+        let name: String = self.prefix.chars().chain(gamertag.chars()).take(Self::LONGEST).collect();
+        if self.replaces_spaces { name.replace(' ', "_") } else { name }
     }
 }
 
@@ -406,6 +434,8 @@ pub enum Seen {
         all: Vec<Player>,
         /// Why they couldn't be read. Those that were read before are still there.
         trouble: Option<String>,
+        /// How those of another edition are named, when they're let in, or why that couldn't be read.
+        naming: Result<Option<Naming>, String>,
     },
     Player(Vitals),
     Options {

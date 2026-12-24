@@ -418,7 +418,23 @@
         "allTime": "Total playtime",
         "unknown": "unknown",
         "hoursMinutes": "{hours}h {minutes}m",
-        "minutes": "{minutes}m"
+        "minutes": "{minutes}m",
+        "gamertag": "Gamertag",
+        "aboutGamertag": "Works once they have joined any Geyser server.",
+        "badGamertag": "Gamertags are letters, numbers and spaces.",
+        "aboutOperatorBedrock": "Full command and administration access. While the server runs, only a Bedrock player who has joined once can be made an operator.",
+        "unreadableNames": "Couldn't read the Bedrock names",
+        "noXboxAccount": "GeyserMC has no Xbox account named \"{gamertag}\" on record. It learns a gamertag when that player first joins any Geyser server, so ask them to join once and try again.",
+        "notJoinedMakeOperator": "{name} has not joined this server yet, and a running server can only make Bedrock players it has seen operators. Stop the server to make them an operator now.",
+        "notJoinedTakeOperator": "{name} has not joined this server yet, so the running server cannot find them. Stop the server to take operator away now.",
+        "badNameCrossplay": "\"{name}\" is not a player name. Java names are letters, numbers and underscores, and Bedrock names start with \"{prefix}\".",
+        "badJavaName": "\"{name}\" is not a Java player name: those are letters, numbers and underscores. Turn crossplay on to add Bedrock players.",
+        "lookupsFailed": {
+            "one": "{count} player's name couldn't be looked up: {error}",
+            "other": "{count} players' names couldn't be looked up: {error}"
+        },
+        "headFailed": "Couldn't look up the head",
+        "headUnknown": "{player}'s head could not be loaded: {reason}"
     },
     "packs": {
         "gone": "This modpack isn't there anymore.",

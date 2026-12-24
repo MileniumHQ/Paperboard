@@ -11,7 +11,7 @@ use crate::{
         options::Kind,
     },
     listing::icon_in,
-    words::{Addon, ConfigFile, Deed, Errand, Given, NewIcon, Order, Pack, Player, Project, Release, Rule, Wanted, Who, World},
+    words::{Addon, ConfigFile, Deed, Errand, Given, Naming, NewIcon, Order, Pack, Player, Project, Release, Rule, Wanted, Who, World},
     world_files,
 };
 
@@ -330,8 +330,14 @@ impl OnServer {
     }
 
     async fn players(&self) -> Went<Vec<Player>> {
-        let Seen::Players { all, .. } = self.see(Look::Players { server: self.id.clone() }).await? else { return Ok(Vec::new()) };
-        Ok(all)
+        Ok(self.players_and_naming().await?.0)
+    }
+
+    async fn players_and_naming(&self) -> Went<(Vec<Player>, Option<Naming>)> {
+        match self.see(Look::Players { server: self.id.clone() }).await? {
+            Seen::Players { all, naming, .. } => Ok((all, naming?)),
+            _ => Ok(Default::default()),
+        }
     }
 
     /// A picture of a player's face, when they have one of their own.
@@ -342,7 +348,7 @@ impl OnServer {
         }
         let trouble = |error: anyhow::Error| explain(&error, &self.lang);
         let folder = self.with_files(|place| place.at("")).await?;
-        let who = players.find(folder, name.into(), self.endpoints.clone(), self.lang.clone()).await.map_err(trouble)?;
+        let who = players.find(folder, name.into(), self.players_and_naming().await?.1, self.endpoints.clone(), self.lang.clone()).await.map_err(trouble)?;
         let Some(looking) = players.face(&who.id, &self.endpoints) else { return Ok(Value::Null) };
         let Some(face) = looking.await.map_err(trouble)? else { return Ok(Value::Null) };
         let to = world_files::folder_of(&self.id).join("heads");

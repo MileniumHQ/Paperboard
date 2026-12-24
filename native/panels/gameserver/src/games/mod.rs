@@ -23,7 +23,7 @@ use self::options::Field;
 use crate::{
     WORDS,
     list::Saved,
-    words::{Choice, Facts, Known, Moved, Offer, Order, Plan, Player, Project, Rule, Setup, Step, Wanted, Who, World},
+    words::{Choice, Facts, Known, Moved, Naming, Offer, Order, Plan, Player, Project, Rule, Setup, Step, Wanted, Who, World},
 };
 
 pub type Pending<T> = Pin<Box<dyn Future<Output = Result<T>> + Send>>;
@@ -197,12 +197,16 @@ pub enum Vital {
 pub trait Players: Sync {
     /// Whether this can be a player's name, so that it's safe in a command.
     fn is_name(&self, name: &str) -> bool;
+    /// Whether an account can have it. With `naming`, players of another edition have names here too.
+    fn is_account(&self, name: &str, naming: Option<&Naming>) -> bool;
     /// Everyone the server's files know, and those who are on now.
-    fn read(&self, folder: &Path, online: &[String]) -> Result<Vec<Player>>;
+    fn read(&self, folder: &Path, online: &[String], naming: Option<&Naming>) -> Result<Vec<Player>>;
     /// Whoever has this name.
-    fn find(&self, folder: PathBuf, name: String, endpoints: Endpoints, lang: String) -> Pending<Who>;
-    /// The command that has a running server do it. For `Forget`, the one that sends them away.
-    fn command(&self, order: &Order) -> String;
+    fn find(&self, folder: PathBuf, name: String, naming: Option<Naming>, endpoints: Endpoints, lang: String) -> Pending<Who>;
+    /// What whoever has this ID is called now, when it's someone who can change that. `None` when they're gone.
+    fn name(&self, id: &str, naming: Option<&Naming>, endpoints: &Endpoints) -> Option<Pending<Option<String>>>;
+    /// The command that has a running server do it, or why it can't. For `Forget`, the one that sends them away.
+    fn command(&self, folder: &Path, order: &Order, naming: Option<&Naming>, lang: &str) -> Result<String>;
     /// What a line says about whether that was done, or why not.
     fn answer(&self, order: &Order, line: &str) -> Option<Result<(), String>>;
     /// Whether the server's files say that it was.
@@ -348,6 +352,8 @@ pub trait Crossplay: Sync {
     fn prepare(&self, folder: &Path, lang: &str) -> Result<Map<String, Value>>;
     /// Fails with why a setting can't be this. `port` is the server's own.
     fn check(&self, folder: &Path, port: u16, id: &str, value: &Value, lang: &str) -> Result<()>;
+    /// How the names of those players are made, while the last of those parts is there.
+    fn naming(&self, folder: &Path) -> Result<Naming>;
     /// What they listen on once the server starts.
     fn listens(&self, folder: &Path, lang: &str) -> Result<Vec<Listens>>;
 }

@@ -36,6 +36,9 @@ while read -r line; do
         # It writes all of the file, as it read it when it started
         "whitelist off") echo "$file" | sed s/white-list=true/white-list=false/ > server.properties; say "Whitelist is now turned off" ;;
         "whitelist add "*) name=${line##* }; listed "$name" > whitelist.json; say "Added $name to the whitelist" ;;
+        # Floodgate has a command of its own, and writes the list a moment later
+        "fwhitelist add \"Oak Leaf\"") sleep 0.5; echo '[{"uuid": "00000000-0000-0000-0009-01f74363c7c3", "name": ".Oak_Leaf"}]' > whitelist.json ;;
+        "fwhitelist remove 00000000-0000-0000-0009-01f74363c7c3") echo '[]' > whitelist.json ;;
         "op "*) say "No player was found" ;;
         "ban "*) set -- $line; listed "$2" > banned-players.json; say "A plugin says that $2 is gone" ;;
         "kick "*) set -- $line; say "$2 left the game"; say "Kicked $2: Kicked by an operator" ;;

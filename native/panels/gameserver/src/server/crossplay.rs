@@ -2,12 +2,29 @@
 use super::{addons::is_one, *};
 use crate::{
     games::{AddonKind, Addons, Crossplay},
-    words::{self, Seen},
+    words::{self, Naming, Seen},
     world_files,
 };
 
 /// The parts that are here, each with its file.
 type Parts = Vec<(&'static str, PathBuf)>;
+
+/// Those of its parts that are in this folder of a server's.
+fn parts(own: &dyn Crossplay, addons: &dyn Addons, kind: &AddonKind, software: &str, server: &Path, place: &Path) -> Result<Parts> {
+    let entries = match fs::read_dir(server.join(place)) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        entries => entries.with_context(|| place.display().to_string())?,
+    };
+    let mut all = Vec::new();
+    for entry in entries {
+        let entry = entry?;
+        let Some(file) = entry.file_name().to_str().filter(|file| is_one(kind, file)).map(|file| place.join(file)) else { continue };
+        // quiet: one that can't be read is none of these, and is shown as such among the add-ons
+        let Ok(label) = addons.label(kind, software, &entry.path()) else { continue };
+        all.extend(own.parts().iter().find(|id| **id == label.id).map(|id| (*id, file)));
+    }
+    Ok(all)
+}
 
 impl Server {
     pub(super) fn crossplay(&self) -> Option<&'static dyn Crossplay> {
@@ -22,20 +39,23 @@ impl Server {
     fn parts(&self, own: &dyn Crossplay) -> Result<Parts> {
         let addons = self.addons()?;
         let kind = self.kind_of_parts(addons)?;
-        let place = addons.folder(kind, &self.facts.world);
-        let entries = match fs::read_dir(self.folder.join(&place)) {
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-            entries => entries.with_context(|| place.display().to_string())?,
-        };
-        let mut all = Vec::new();
-        for entry in entries {
-            let entry = entry?;
-            let Some(file) = entry.file_name().to_str().filter(|file| is_one(kind, file)).map(|file| place.join(file)) else { continue };
-            // quiet: one that can't be read is none of these, and is shown as such among the add-ons
-            let Ok(label) = addons.label(kind, self.saved.text("software"), &entry.path()) else { continue };
-            all.extend(own.parts().iter().find(|id| **id == label.id).map(|id| (*id, file)));
+        parts(own, addons, kind, self.saved.text("software"), &self.folder, &addons.folder(kind, &self.facts.world))
+    }
+
+    /// What finds out how the names of those players are made here. There's `None` when they aren't let in.
+    pub(super) fn naming(&self) -> impl FnOnce() -> Result<Option<Naming>> + Send + use<> {
+        let own = self.crossplay().and_then(|own| Some((own, self.addons().ok()?)));
+        let own = own.and_then(|(own, addons)| {
+            let kind = self.kind_of_parts(addons).ok()?;
+            Some((own, addons, kind, addons.folder(kind, &self.facts.world)))
+        });
+        let (software, server) = (self.saved.text("software").to_string(), self.folder.clone());
+        move || {
+            let Some((own, addons, kind, place)) = own else { return Ok(None) };
+            let here = parts(own, addons, kind, &software, &server, &place)?;
+            let is_here = here.iter().any(|(id, _)| Some(id) == own.parts().last());
+            is_here.then(|| own.naming(&server)).transpose()
         }
-        Ok(all)
     }
 
     pub(super) fn lacks(&self, own: &dyn Crossplay) -> Result<Vec<&'static str>> {

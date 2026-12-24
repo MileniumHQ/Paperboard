@@ -1,5 +1,6 @@
 //! Minecraft's servers: a folder with a jar, run by Java.
 mod addons;
+mod bedrock;
 mod crossplay;
 mod install;
 mod launch;

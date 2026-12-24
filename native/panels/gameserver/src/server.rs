@@ -17,7 +17,7 @@ use std::{
     fmt::Display,
     fs, io,
     net::{Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, UdpSocket},
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::Arc,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -26,6 +26,7 @@ use anyhow::{Context, Error, Result, bail};
 use paper::{
     BackupInfo, ConsoleLineType,
     backups::Backups,
+    images::Images,
     keep::{Ask, Found, Heard, Hearing, Kept, Tell},
     panel::Panel,
     styled::Styled,
@@ -43,7 +44,7 @@ use crate::{
     games::{self, Game, Job, Lacks, Pending, Runs, Said, Told},
     list::Saved,
     restore::{Journal, Restoring},
-    words::{self, Choice, Facts, Live, Look, Moved, Order, Player, Setup, Status, Step, Who},
+    words::{self, Choice, Facts, Live, Look, Moved, Naming, Order, Player, Setup, Status, Step, Who},
 };
 use addons::{Shelf, Shelved};
 pub use addons::{icon, picture};
@@ -95,7 +96,9 @@ enum What {
     /// What it needed is here. The settings are those that are different.
     Ready(Result<Map<String, Value>>),
     /// Everyone its files know.
-    Read(Result<Vec<Player>>),
+    Read(Result<Vec<Player>>, Result<Option<Naming>, String>),
+    /// What some of them are called now, by their ID.
+    Named(Vec<(String, Result<Option<String>>)>),
     Rules(Learned),
     Worlds(Charted),
     Addons(Shelved),
@@ -602,8 +605,12 @@ impl Server {
     pub fn on_news(&mut self, panel: &mut Panel, news: News) -> Next {
         match news.what {
             // These are as good in the next run
-            What::Read(went) => {
-                self.read_them(went);
+            What::Read(went, naming) => {
+                self.read_them(went, naming);
+                return Next::Nothing;
+            }
+            What::Named(names) => {
+                self.named(names);
                 return Next::Nothing;
             }
             What::Rules(learned) => {
@@ -681,7 +688,7 @@ impl Server {
                 self.did(ticket, went);
                 Next::Nothing
             }
-            What::Read(_) | What::Rules(_) | What::Worlds(_) | What::Addons(_) | What::Files(..) | What::Found { .. } => Next::Nothing,
+            What::Read(..) | What::Named(_) | What::Rules(_) | What::Worlds(_) | What::Addons(_) | What::Files(..) | What::Found { .. } => Next::Nothing,
             What::Again if self.is_offline() => Next::Start,
             What::Again => Next::Nothing,
         };

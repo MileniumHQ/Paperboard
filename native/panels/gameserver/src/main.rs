@@ -9,7 +9,6 @@ mod console;
 mod crossplay;
 mod files;
 mod games;
-mod images;
 mod keeping;
 mod list;
 mod listing;
@@ -34,6 +33,7 @@ use paper::{
     FilesOffered, Toast, ToastVariant, ViewMessage,
     blocks::Blocks,
     everywhere::{self, Asked, Asker, Everywhere, News, place_of},
+    images::Images,
     lang::Strings,
     panel::{Event, Panel},
     strings,
@@ -46,9 +46,8 @@ use crate::{
     blocks::Flows,
     catalog::{Catalog, Found},
     choosing::Choosing,
-    images::Images,
     listing::{icon_of, without_codes},
-    own::{OfBackups, Own},
+    own::{OfBackups, Own, looking},
     server::CALLED_OFF,
     setup::{At, Draft},
     window::{Act, Art, Dialog, Notice, Page, Tab, Then, Window},
@@ -235,7 +234,7 @@ impl GameServer {
         let queries = self.windows.values().flat_map(|window| window.queries(self.all.computers()).into_iter().map(|own| (own, window.lang.clone())));
         self.catalog.want(&self.panel, queries.chain(self.flows.queries()));
         self.show_flows();
-        self.catalog.icons().for_each(|own| self.own.images.want(own, || Some(server::icon(own.into()))));
+        self.catalog.icons().for_each(|own| self.own.images.want(own, || Some(looking(server::icon(own.into()), self.own.lang.clone()))));
         self.art.web = self.catalog.icons().map(|own| (own.into(), self.own.images.of(own))).collect();
         for (view, window) in &mut self.windows {
             let root = window.draw(self.all.computers(), &self.art, &self.catalog);
@@ -421,15 +420,24 @@ impl GameServer {
             }
             Act::Files(act) => self.on_files(view, act, value),
             Act::Allow => {
-                if let Some(Dialog::Allow { server, name, wrong }) = &mut window.dialog {
+                if let Some(Dialog::Allow { server, name, crosses, wrong }) = &mut window.dialog {
                     let players = window::find(self.all.computers(), server).and_then(|(_, own)| Some(Window::game(own)?.runs?.players()));
-                    *wrong = players.is_some_and(|own| !own.is_name(name.trim()));
+                    let naming = Window::naming(self.all.computers(), server).filter(|_| *crosses);
+                    // They may have typed what they're called here
+                    let typed = naming.map_or(name.trim(), |own| name.trim().strip_prefix(&own.prefix).unwrap_or(name.trim()));
+                    let name = naming.map_or_else(|| typed.into(), |own| own.name_of(typed));
+                    *wrong = typed.is_empty() || players.is_some_and(|own| if *crosses { !own.is_name(&name) } else { !own.is_account(&name, None) });
                     if *wrong {
                         return;
                     }
-                    let (server, who) = (server.clone(), Who { id: String::new(), name: name.trim().into() });
+                    let (server, who) = (server.clone(), Who { id: String::new(), name });
                     let then = Then::Player(who.name.clone());
                     self.change(view, &server, "errors.allow", To::Order(Order::Allow { who, on: true }), then);
+                }
+            }
+            Act::Edition => {
+                if let Some(Dialog::Allow { crosses, wrong, .. }) = &mut window.dialog {
+                    (*crosses, *wrong) = (value == window::BEDROCK, false);
                 }
             }
             Act::Send => {

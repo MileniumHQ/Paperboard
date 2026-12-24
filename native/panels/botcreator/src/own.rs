@@ -688,7 +688,7 @@ impl BotCreator {
                 name: bot.name.clone(),
                 has_picture: !bot.avatar.is_empty(),
                 picture: self.pictures.of(&bot.avatar),
-                picture_lost: self.pictures.is_lost(&bot.avatar),
+                picture_lost: self.pictures.lost(&bot.avatar).is_some(),
                 application_id: bot.application_id.clone(),
                 enabled: bot.enabled,
                 has_token: self.panel.secrets().is_ok_and(|own| own.contains_key(&token_name(&bot.id))),

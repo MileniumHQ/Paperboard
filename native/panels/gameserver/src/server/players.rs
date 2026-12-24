@@ -2,8 +2,8 @@
 //! about them.
 use super::*;
 use crate::{
-    games::{Players, Vital},
-    words::{Order, Player, Seen, Vitals, Who},
+    games::{Endpoints, Players, Vital},
+    words::{Naming, Order, Player, Seen, Vitals, Who},
 };
 
 /// How often they're read again, which finds what nothing said, and how often it's asked how one is.
@@ -15,13 +15,20 @@ const LEAVING: Duration = Duration::from_secs(60);
 /// How long after someone left the server has surely written what they did.
 const WRITTEN: Duration = Duration::from_secs(2);
 const CHECK: Duration = Duration::from_millis(250);
+/// How long what someone is called is good for, how many are asked for in one go, and how many of them at once.
+const NAMED: Duration = Duration::from_secs(3600);
+const NAMES: usize = 100;
+const AT_ONCE: usize = 4;
 /// The longest reason, in characters.
 const WHY: usize = 200;
 
-#[derive(Default)]
 pub struct Known {
     all: Vec<Player>,
     trouble: Option<String>,
+    naming: Result<Option<Naming>, String>,
+    /// What they're called now, by their ID, and when that was asked. Files only have what they were called.
+    names: HashMap<String, (Option<String>, Instant)>,
+    naming_them: bool,
     read: Option<Instant>,
     reading: bool,
     /// Something is different by now.
@@ -43,6 +50,25 @@ struct Waiting {
     left: bool,
     /// What finds it in the server's files, or gives up. It ends when this goes.
     _watch: JoinSet<()>,
+}
+
+impl Default for Known {
+    fn default() -> Self {
+        Self {
+            all: Vec::new(),
+            trouble: None,
+            naming: Ok(None),
+            names: HashMap::new(),
+            naming_them: false,
+            read: None,
+            reading: false,
+            stale: false,
+            later: None,
+            news: false,
+            vitals: HashMap::new(),
+            waiting: Vec::new(),
+        }
+    }
 }
 
 impl Known {
@@ -70,13 +96,25 @@ impl Server {
             Order::Ban { .. } => status == Status::Offline,
             _ => false,
         };
+        let listed = matches!(order, Order::Allow { .. } | Order::Operator { .. });
+        let gives = matches!(order, Order::Allow { on: true, .. } | Order::Operator { on: true, .. });
+        let allows = matches!(order, Order::Allow { on: true, .. });
+        let naming = if listed { self.naming()()? } else { None };
         if let Some(who) = order.who() {
             who.name = who.name.trim().into();
             if !players.is_name(&who.name) {
                 bail!(self.word("players.badName", &[]));
             }
-            if writes && who.id.is_empty() {
-                let finding = players.find(self.folder.clone(), who.name.clone(), panel.endpoints().clone(), self.lang.clone());
+            if gives && !players.is_account(&who.name, naming.as_ref()) {
+                bail!(match &naming {
+                    Some(own) => self.word("players.badNameCrossplay", &[("name", &who.name), ("prefix", &own.prefix)]),
+                    None => self.word("players.badJavaName", &[("name", &who.name)]),
+                });
+            }
+            // One of another edition who can't be found is told here, and not only in the console
+            let crosses = allows && naming.as_ref().is_some_and(|own| own.gamertag(&who.name).is_some());
+            if (writes || crosses) && who.id.is_empty() {
+                let finding = players.find(self.folder.clone(), who.name.clone(), naming, panel.endpoints().clone(), self.lang.clone());
                 let (news, server, run) = (self.news.clone(), self.saved.id.clone(), self.run);
                 tokio::spawn(async move {
                     let what = What::Found { ticket, order, who: finding.await };
@@ -92,7 +130,7 @@ impl Server {
             // It has nothing of them in mind that it could write again
             (Order::Forget(who), Status::Online) if !is_on(who) => {}
             (_, Status::Online) => {
-                self.tell(players, order, ticket);
+                self.tell(players, order, naming.as_ref(), ticket)?;
                 return Ok(false);
             }
             _ => {}
@@ -103,8 +141,8 @@ impl Server {
         Ok(true)
     }
 
-    fn tell(&mut self, players: &'static dyn Players, order: Order, ticket: u64) {
-        let command = players.command(&order);
+    fn tell(&mut self, players: &'static dyn Players, order: Order, naming: Option<&Naming>, ticket: u64) -> Result<()> {
+        let command = players.command(&self.folder, &order, naming, &self.lang)?;
         self.console.add(ConsoleLineType::Command, &command);
         self.write(&command);
         // A plugin may say it in words of its own, so its files count too
@@ -132,6 +170,7 @@ impl Server {
             let _ = news.send(News { server, run, what: What::Did { ticket, went } }).await;
         });
         self.known.waiting.push(Waiting { ticket, order, left: false, _watch: watch });
+        Ok(())
     }
 
     pub(super) fn found(&mut self, panel: &mut Panel, ticket: u64, mut order: Order, found: Result<Who>) {
@@ -200,19 +239,84 @@ impl Server {
         *place = Some(value);
     }
 
-    pub(super) fn read_them(&mut self, went: Result<Vec<Player>>) {
+    pub(super) fn read_them(&mut self, went: Result<Vec<Player>>, naming: Result<Option<Naming>, String>) {
         let known = &mut self.known;
+        known.naming = naming;
         (known.reading, known.read, known.news) = (false, Some(Instant::now()), true);
         match went {
             Ok(all) => (known.all, known.trouble) = (all, None),
             Err(error) => known.trouble = Some(format!("{error:#}")),
         }
+        self.name_them();
+    }
+
+    /// Some were asked what they're called now.
+    pub(super) fn named(&mut self, names: Vec<(String, Result<Option<String>>)>) {
+        self.known.naming_them = false;
+        let (mut lost, mut last) = (0, None);
+        for (id, went) in names {
+            let name = went.unwrap_or_else(|error| {
+                (lost, last) = (lost + 1, Some(error));
+                None
+            });
+            self.known.names.insert(id, (name, Instant::now()));
+        }
+        if let Some(error) = last {
+            let why = explain(&error, &self.lang);
+            self.say(ConsoleLineType::Error, "players.lookupsFailed", &[("count", &lost), ("error", &why)]);
+        }
+        self.name_them();
+    }
+
+    /// Whoever is on keeps the name that they joined with.
+    fn name_them(&mut self) {
+        for own in &mut self.known.all {
+            if let Some((Some(name), _)) = self.known.names.get(&own.who.id)
+                && own.who.name != *name
+                && !self.live.players.iter().any(|name| own.who.is(name))
+            {
+                own.who.name.clone_from(name);
+                self.known.news = true;
+            }
+        }
+    }
+
+    /// Asks what those are called whose names are too old, some at a time.
+    fn ask_names(&mut self, players: &'static dyn Players, endpoints: &Endpoints) {
+        if self.known.naming_them || self.known.read.is_none() {
+            return;
+        }
+        let naming = self.known.naming.as_ref().ok().and_then(Option::as_ref);
+        let is_old = |id: &&str| self.known.names.get(*id).is_none_or(|(_, at)| at.elapsed() >= NAMED);
+        let ask = |id: &str| Some((id.to_string(), players.name(id, naming, endpoints)?));
+        let mut asks: Vec<_> = self.first(usize::MAX).filter(is_old).filter_map(ask).take(NAMES).collect();
+        if asks.is_empty() {
+            return;
+        }
+        self.known.naming_them = true;
+        let (news, server, run) = (self.news.clone(), self.saved.id.clone(), self.run);
+        tokio::spawn(async move {
+            let (mut going, mut names) = (JoinSet::new(), Vec::new());
+            loop {
+                while going.len() < AT_ONCE
+                    && let Some((id, asking)) = asks.pop()
+                {
+                    going.spawn(async move { (id, asking.await) });
+                }
+                let Some(went) = going.join_next().await else { break };
+                names.push(went.expect("it's never called off"));
+            }
+            // quiet: fails only when this program is ending
+            let _ = news.send(News { server, run, what: What::Named(names) }).await;
+        });
     }
 
     /// Finds out what those who look at this want to know. Returns when to do so again.
-    pub fn watch(&mut self, looks: &[&Look]) -> Option<Duration> {
+    pub fn watch(&mut self, looks: &[&Look], endpoints: &Endpoints) -> Option<Duration> {
         let players = self.runs().filter(|_| !looks.is_empty())?.players();
+        self.ask_names(players, endpoints);
         let mut next = AGAIN;
+        let naming = self.naming();
         let known = &mut self.known;
         if let Some(later) = known.later {
             match later.checked_duration_since(Instant::now()) {
@@ -228,9 +332,13 @@ impl Server {
                 let (folder, online) = (self.folder.clone(), self.live.players.clone());
                 let (news, server, run) = (self.news.clone(), self.saved.id.clone(), self.run);
                 tokio::spawn(async move {
-                    let went = spawn_blocking(move || players.read(&folder, &online)).await.unwrap_or_else(|error| Err(error.into()));
+                    let read = move || {
+                        let naming = naming().map_err(|error| format!("{error:#}"));
+                        (players.read(&folder, &online, naming.as_ref().ok().and_then(Option::as_ref)), naming)
+                    };
+                    let (went, naming) = spawn_blocking(read).await.unwrap_or_else(|error| (Err(error.into()), Ok(None)));
                     // quiet: fails only when this program is ending
-                    let _ = news.send(News { server, run, what: What::Read(went) }).await;
+                    let _ = news.send(News { server, run, what: What::Read(went, naming) }).await;
                 });
             }
         }
@@ -265,12 +373,13 @@ impl Server {
     }
 
     /// `None` until it's known.
-    pub fn seen(&self, look: &Look, face: impl Fn(&str) -> String) -> Option<Seen> {
+    pub fn seen(&self, look: &Look, images: &Images) -> Option<Seen> {
         match look {
             Look::Players { .. } => {
                 self.known.read?;
-                let all = self.known.all.iter().map(|own| Player { face: face(&own.who.id), ..own.clone() }).collect();
-                Some(Seen::Players { all, trouble: self.known.trouble.clone() })
+                let faced = |own: &Player| Player { face: images.of(&own.who.id), faceless: images.lost(&own.who.id).map(String::from), ..own.clone() };
+                let all = self.known.all.iter().map(faced).collect();
+                Some(Seen::Players { all, trouble: self.known.trouble.clone(), naming: self.known.naming.clone() })
             }
             Look::Options { .. } => self.seen_options(),
             Look::Config { .. } => self.seen_configs(),
@@ -278,7 +387,7 @@ impl Server {
             Look::Worlds { .. } => self.seen_worlds(),
             Look::Logs { .. } => self.seen_logs(),
             Look::Rules { .. } => self.seen_rules(),
-            Look::Addons { .. } | Look::Library { .. } | Look::Project { .. } | Look::Plan { .. } => self.seen_addons(look, face),
+            Look::Addons { .. } | Look::Library { .. } | Look::Project { .. } | Look::Plan { .. } => self.seen_addons(look, |id| images.of(id)),
             // `Own` looks these up, as they aren't only of servers that are here
             Look::Backups { .. } | Look::AllBackups { .. } => None,
             Look::Player { name, .. } => Some(Seen::Player(self.known.vitals.get(&name.to_lowercase()).map(|(_, own)| *own).unwrap_or_default())),
@@ -288,7 +397,12 @@ impl Server {
     /// It doesn't run anymore, so nothing it was told to do gets done.
     pub(super) fn give_up(&mut self) {
         let why = self.word("players.stopped", &[]);
-        let tickets = self.known.waiting.drain(..).map(|own| own.ticket).chain(self.book.over()).chain(self.savers.drain(..));
+        let players = self.runs().map(|own| own.players());
+        // It may just not have been noticed yet that it was
+        let is_done = |order: &Order| players.is_some_and(|own| own.is_so(&self.folder, order).unwrap_or(false));
+        let (done, lost): (Vec<_>, Vec<_>) = self.known.waiting.drain(..).partition(|own| is_done(&own.order));
+        self.answers.extend(done.into_iter().map(|own| (own.ticket, Ok(Value::Null))));
+        let tickets = lost.into_iter().map(|own| own.ticket).chain(self.book.over()).chain(self.savers.drain(..));
         self.answers.extend(tickets.map(|ticket| (ticket, Err(why.clone()))));
         self.known.stale = true;
     }

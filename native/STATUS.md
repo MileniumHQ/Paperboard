@@ -133,7 +133,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   warns that plugins and mods may not survive, but only the Add-ons page says which, afterwards. A plugin that needs a newer
   Java isn't noticed before the server says so. After a restart
   of the panel, the console has what the server printed, but not the panel's own lines. Players from
-  Bedrock Edition can join through Crossplay, but nobody can put them on the whitelist by name yet, and Floodgate for Paper isn't updated from the Plugins page. Players of a world from before 1.13 have no stats.
+  Bedrock Edition join through Crossplay and are whitelisted by their gamertag, which no real server was tried with. Floodgate for Paper isn't updated from the Plugins page. Players of a world from before 1.13 have no stats.
 - **Looking at files in the app**: text that's being edited is lost when the window closes, and has no search. No colors in code, no selecting text in PDFs and Markdown, and video, audio,
   fonts, 3D models and archives open with the computer's own programs instead. What's behind isn't blurred.
 - **Drive**: missing are finding people, pets and things in photos, disks on macOS and Windows, and widgets. Emptying the trash is offered when it's empty too. Closing the app during a transfer

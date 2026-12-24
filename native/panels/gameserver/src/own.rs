@@ -8,6 +8,7 @@ use paper::{
     BackupAt, BackupPlace, as_is,
     backups::{Backups, HOURS, Looked, MOST, NoBackup, Versions},
     files::{Source, Why},
+    images::{Found as Pictured, Images, Looking},
     keep::{Ask, Found, Kept},
     panel::Panel,
     problem::Problem,
@@ -17,8 +18,8 @@ use serde_json::{Map, Value};
 use tokio::sync::{mpsc, watch};
 
 use crate::{
-    WORDS, console, files, games,
-    images::{self, Images},
+    WORDS, console, files,
+    games::{self, Pending},
     list::{Last, List, NAME_MAX, PACK, Saved, Schedule, settings_of},
     restore::{self, Journal, Restoring},
     server::{self, Ended, LOG, News, Next, Routine, Server},
@@ -57,6 +58,11 @@ pub enum OfBackups {
     /// Those that someone looks at: whose and in which language, the number of the look, and what there is.
     Found((String, String), u64, Versions),
     Done(u64, Result<(), String>),
+}
+
+/// A picture on its way, with why it couldn't be had in words.
+pub fn looking(own: Pending<Option<Vec<u8>>>, lang: String) -> Looking {
+    Box::pin(async move { own.await.map_err(|error| server::explain(&error, &lang)) })
 }
 
 impl Own {
@@ -391,13 +397,14 @@ impl Own {
                 .chain(worlds)
                 .chain(logs)
                 .chain(addons)
-                .chain(server.watch(&players))
+                .chain(server.watch(&players, panel.endpoints()))
                 .min();
             if let Some(runs) = server.runs().filter(|_| server.known.news && !own.is_empty()) {
-                let endpoints = panel.endpoints();
-                server.first(FACES).for_each(|id| self.images.want(id, || runs.players().face(id, endpoints)));
-                server.icons().for_each(|own| self.images.want(own, || Some(server::icon(own.into()))));
-                server.pictures().for_each(|own| self.images.want(own, || Some(server::picture(own.into()))));
+                let (endpoints, lang) = (panel.endpoints(), &self.lang);
+                let say = |own| looking(own, lang.clone());
+                server.first(FACES).for_each(|id| self.images.want(id, || runs.players().face(id, endpoints).map(say)));
+                server.icons().for_each(|own| self.images.want(own, || Some(say(server::icon(own.into())))));
+                server.pictures().for_each(|own| self.images.want(own, || Some(say(server::picture(own.into())))));
             }
         }
         let of_backups = looks.iter().filter_map(Look::of_backups).collect();
@@ -412,7 +419,7 @@ impl Own {
             return self.looked.iter().find(|(look, _)| **look == own).map(|(_, versions)| Seen::Backups(versions.clone()));
         }
         let server = self.servers.iter().find(|own| own.saved.id == look.server()).filter(|own| own.known.news || !knows)?;
-        server.seen(look, |id| self.images.of(id))
+        server.seen(look, &self.images)
     }
 
     /// Whoever looks at something here knows all of it now.
@@ -420,7 +427,7 @@ impl Own {
         self.servers.iter_mut().for_each(|server| server.known.news = false);
     }
 
-    pub fn on_image<'a>(&mut self, panel: &mut Panel, found: images::Found, used: impl Iterator<Item = &'a str>) {
+    pub fn on_image<'a>(&mut self, panel: &mut Panel, found: Pictured, used: impl Iterator<Item = &'a str>) {
         self.images.hear(panel, found);
         let used = self
             .servers

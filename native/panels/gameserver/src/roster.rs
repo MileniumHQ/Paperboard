@@ -133,7 +133,7 @@ impl Window {
             PaperFlex { min_width: Some(PaperSize::Field), children: nodes![sort], ..Default::default() },
             PaperButton {
                 disabled: !able,
-                on_click: Action::new(Act::Ask(Dialog::Allow { server: id.into(), name: String::new(), wrong: false })),
+                on_click: Action::new(Act::Ask(Dialog::Allow { server: id.into(), name: String::new(), crosses: false, wrong: false })),
                 children: nodes![icon("how_to_reg"), self.say("players.allow")],
                 ..Default::default()
             },
@@ -141,10 +141,9 @@ impl Window {
         let mut children = nodes![PaperPageHeader { icon: "group".into(), title: self.say("players.title"), children: above, ..Default::default() }];
         children.extend(self.away(computer));
         match computer.seen(&look) {
-            Some(Seen::Players { all, trouble }) => {
-                if let Some(trouble) = trouble {
-                    children.extend(nodes![self.trouble_with("players.unreadable", trouble)]);
-                }
+            Some(Seen::Players { all, trouble, naming }) => {
+                let wrong = [("players.unreadable", trouble.as_ref()), ("players.unreadableNames", naming.as_ref().err())];
+                children.extend(wrong.into_iter().filter_map(|(words, why)| Some(self.trouble_with(words, why?).into())));
                 children.push(self.beside(id, computer, server, all));
             }
             _ if computer.away.is_some() => {}
@@ -252,8 +251,9 @@ impl Window {
     }
 
     fn face(player: &Player, size: AvatarSize) -> Node {
-        let alt = player.who.name.clone();
-        PaperAvatar { src: player.face.clone(), alt, size, shape: AvatarShape::Square, fallback_icon: "person".into(), ..Default::default() }.into()
+        let (src, alt) = (player.face.clone(), player.who.name.clone());
+        let (icon, accent) = if player.faceless.is_some() { ("error", Some(PaperRole::Danger)) } else { ("person", None) };
+        PaperAvatar { src, alt, size, shape: AvatarShape::Sharp, fallback_icon: icon.into(), accent, ..Default::default() }.into()
     }
 
     fn mark(&self, words: &str, variant: PaperBadgeVariant) -> Node {
@@ -302,6 +302,9 @@ impl Window {
         }];
         badges.extend(player.operator.then(|| self.mark("players.op", PaperBadgeVariant::Primary)));
         badges.extend(player.whitelisted.then(|| self.mark("players.whitelisted", PaperBadgeVariant::Monochrome)));
+        if player.crosses {
+            badges.extend(nodes![PaperBadge { variant: PaperBadgeVariant::Monochrome, children: "Bedrock".into(), ..Default::default() }]);
+        }
         let mut words = nodes![
             PaperText { size: Some(7), weight: Some(700), children: who.name.clone(), ..Default::default() },
             PaperFlex { wrap: true, ..row(PaperSpacing::Onefourth, badges) }
@@ -347,10 +350,11 @@ impl Window {
             let (title, description) = (self.say(words), self.say(about));
             Node::from(PaperSettingItem { key: words.into(), title, description, children: nodes![toggle], ..Default::default() })
         };
+        let about_operator = if player.crosses { "players.aboutOperatorBedrock" } else { "players.aboutOperator" };
         let rights = PaperSettingList {
             key: format!("rights {}", who.key()),
             children: vec![
-                setting("players.operator", "players.aboutOperator", player.operator, Order::Operator { who: who.clone(), on: !player.operator }),
+                setting("players.operator", about_operator, player.operator, Order::Operator { who: who.clone(), on: !player.operator }),
                 setting("players.whitelisted", "players.aboutWhitelisted", player.whitelisted, Order::Allow { who: who.clone(), on: !player.whitelisted }),
             ],
         };
@@ -364,8 +368,12 @@ impl Window {
         ];
         let forget = PaperFlex { justify: Justify::SpaceBetween, ..row(PaperSpacing::Full, forget) };
         let quiet = PaperColor::TextSubtle;
-        let children = nodes![
-            PaperFlex { wrap: true, ..row(PaperSpacing::Full, vec![Self::face(player, AvatarSize::Xlarge), words.into()]) },
+        let mut children = nodes![PaperFlex { wrap: true, ..row(PaperSpacing::Full, vec![Self::face(player, AvatarSize::Xlarge), words.into()]) }];
+        children.extend(player.faceless.as_ref().map(|why| {
+            let why = WORDS.get(&self.lang, "players.headUnknown", &[("player", &who.name), ("reason", why)]);
+            Node::from(self.trouble_with("players.headFailed", &why))
+        }));
+        children.extend(nodes![
             PaperSeparator::default(),
             PaperFlex { wrap: true, ..row(PaperSpacing::Half, buttons) },
             PaperSeparator::default(),
@@ -377,7 +385,7 @@ impl Window {
             PaperSeparator::default(),
             heading("players.danger", PaperColor::DangerInk),
             PaperCard { accent: Some(PaperRole::Danger), padding: Some(PaperSpacing::Full), children: nodes![forget], ..Default::default() }
-        ];
+        ]);
         let (gap, padding) = (PaperSpacing::Full, PaperSpacing::Full);
         PaperFlex { key: format!("player {}", who.key()), gap, padding, grow: true, scrollable: true, children, ..Default::default() }.into()
     }

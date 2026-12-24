@@ -409,6 +409,7 @@ async fn players_of_another_computer_are_let_in_and_sent_away() {
     at_a.until(|own| own.all("PaperModal").is_empty() && has(own, "Kick") && has(own, "Cedar")).await;
     assert_eq!(list("whitelist.json"), json!([{"uuid": ash, "name": "Ash"}]));
     assert!(has(&at_a, "Offline (2)") && has(&at_a, "Played 1h 2m"));
+    at_a.until(|own| has(own, "Couldn't look up the head") && has(own, "Ash's head could not be loaded: 127.0.0.1")).await;
     choose(&at_a, "pages", "overview");
     at_a.until(|own| !own.all("PaperConsole").is_empty()).await;
     assert!(!has(&at_a, "no one can join"));
@@ -620,6 +621,106 @@ async fn players_of_bedrock_are_let_in_from_another_computer_and_shut_out_again(
     switch(&at_a, false);
     at_a.until(|own| !has(own, "Bedrock address") && !has(own, "Turning off")).await;
     assert!(here() == [false; 2] && fs::read_to_string(&config).unwrap().contains(&format!("port: {port}")));
+    assert!(at_a.toasts.is_empty(), "{:?}", at_a.toasts);
+}
+
+#[tokio::test]
+async fn players_of_bedrock_are_known_by_what_they_are_called_there() {
+    let (a, b) = (host("a"), host("b"));
+    let services = service(|_, path| {
+        let text = |value: Value| value.to_string().into_bytes();
+        Some(match path {
+            "/xbox/xuid/Oak%20Leaf" => text(json!({"xuid": 2535436289558467_u64})),
+            "/xbox/gamertag/2535436289558467" => text(json!({"gamertag": "Oak Leaf"})),
+            "/xbox/gamertag/5" => text(json!({"gamertag": "New Elm"})),
+            "/skin/2535436289558467" => text(json!({"texture_id": "abc1"})),
+            "/skin/5" => text(json!({})),
+            "/texture/abc1" => fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/icon.png")).unwrap(),
+            "/session/minecraft/profile/00000000000040008000000000000009" => text(json!({"name": "Cypress"})),
+            _ => return None,
+        })
+    })
+    .await;
+    let urls = json!({ID: {"geysermc-api": services, "mojang-accounts": services, "mojang-sessions": services, "minecraft-textures": services}});
+    fs::write(b.computer.dir.path().join("local/endpoints.json"), urls.to_string()).unwrap();
+    // One of each edition was there before, and has another name by now
+    let (oak, elm, cedar) = ("00000000-0000-0000-0009-01f74363c7c3", "00000000-0000-0000-0000-000000000005", "00000000-0000-4000-8000-000000000009");
+    fs::create_dir_all(b.server.join("world/stats")).unwrap();
+    for id in [elm, cedar] {
+        fs::write(b.server.join(format!("world/stats/{id}.json")), json!({"stats": {"minecraft:custom": {}}}).to_string()).unwrap();
+    }
+    fs::write(b.server.join("usercache.json"), json!([{"uuid": cedar, "name": "Cedar"}]).to_string()).unwrap();
+    let list = |file: &str| fs::read(b.server.join(file)).map_or(Value::Null, |own| serde_json::from_slice::<Value>(&own).unwrap_or_default());
+
+    let (mut at_a, mut at_b) = (a.computer.window().await, b.computer.window().await);
+    pair(&mut at_a, &mut at_b, &b.computer).await;
+    at_a.open();
+    show_soon(&mut at_a, "Server b").await;
+    at_a.until(|own| has(own, "\"players\"")).await;
+    choose(&at_a, "pages", "players");
+    at_a.until(|own| has(own, "Cypress")).await;
+    let typed = |own: &Window, name: &str| {
+        own.act("PaperInput", |own| own["key"] == "username", "onInput", name.into());
+        own.act("PaperInput", |own| own["key"] == "username", "onSubmit", Value::Null);
+    };
+    let wrong = |own: &Window, words: &str| own.all("PaperInput").iter().any(|own| own["error"].as_str().unwrap().contains(words));
+    press(&at_a, "Whitelist");
+    at_a.until(|own| has(own, "Add to whitelist")).await;
+    assert!(!has(&at_a, "Bedrock"), "nothing lets them in");
+    typed(&at_a, ".Oak_Leaf");
+    at_a.until(|own| wrong(own, "Usernames are")).await;
+    press(&at_a, "Cancel");
+
+    let plugins = b.server.join("plugins");
+    fs::create_dir_all(&plugins).unwrap();
+    fs::write(plugins.join("floodgate-spigot.jar"), plugin("floodgate", "2.2.5")).unwrap();
+    // It's read again when someone looks for the first time in a while
+    choose(&at_a, "pages", "overview");
+    press_soon(&mut at_a, "Start").await;
+    press_soon(&mut at_a, "Accept & Start").await;
+    at_a.until(|own| has(own, "0 / 20")).await;
+    at_a.act("PaperConsole", |_| true, "onCommand", "Ash joined the game".into());
+    choose(&at_a, "pages", "players");
+    at_a.until(|own| has(own, "Online (1)") && has(own, ".New_Elm")).await;
+    press(&at_a, "Whitelist");
+    at_a.until(|own| own.all("PaperSelectorItem").len() == 2).await;
+    at_a.act("PaperSelector", |_| true, "onValueChange", "bedrock".into());
+    at_a.until(|own| has(own, "Gamertag")).await;
+    typed(&at_a, "Oak!");
+    at_a.until(|own| wrong(own, "Gamertags are")).await;
+    // The server is only told of those who exist
+    typed(&at_a, "Nobody");
+    at_a.until(|own| own.toasts.iter().any(|toast| toast.contains("no Xbox account named"))).await;
+    at_a.toasts.clear();
+    typed(&at_a, "Oak Leaf");
+    at_a.until(|own| own.all("PaperModal").is_empty() && has(own, "\"Bedrock\"") && has(own, "only a Bedrock player who has joined once")).await;
+    assert_eq!(list("whitelist.json"), json!([{"uuid": oak, "name": ".Oak_Leaf"}]));
+    at_a.until(|own| own.all("PaperAvatar").iter().any(|own| own["alt"] == ".Oak_Leaf" && own["src"] != "")).await;
+
+    // A running server can't make them an operator before it has seen them
+    let set = |own: &Window, key: &str, on: bool| own.act("PaperToggle", |own| own["key"] == key, "onChange", on.into());
+    set(&at_a, "players.operator", true);
+    at_a.until(|own| own.toasts.iter().any(|toast| toast.contains(".Oak_Leaf has not joined this server yet"))).await;
+    at_a.toasts.clear();
+    set(&at_a, "players.whitelisted", false);
+    soon(|| list("whitelist.json") == json!([])).await;
+
+    // Stopped, both are written by hand
+    choose(&at_a, "pages", "overview");
+    at_a.until(|own| !own.all("PaperConsole").is_empty()).await;
+    at_a.act("PaperConsole", |_| true, "onCommand", "Ash left the game".into());
+    at_a.until(|own| has(own, "0 / 20")).await;
+    press_soon(&mut at_a, "Stop").await;
+    at_a.until(|own| has(own, "\"Start\"")).await;
+    choose(&at_a, "pages", "players");
+    press_soon(&mut at_a, "Whitelist").await;
+    at_a.until(|own| own.all("PaperSelectorItem").len() == 2).await;
+    at_a.act("PaperSelector", |_| true, "onValueChange", "bedrock".into());
+    typed(&at_a, ".Oak Leaf");
+    at_a.until(|own| own.all("PaperModal").is_empty() && has(own, "\"Bedrock\"")).await;
+    set(&at_a, "players.operator", true);
+    soon(|| list("ops.json") == json!([{"uuid": oak, "name": ".Oak_Leaf", "level": 4, "bypassesPlayerLimit": false}])).await;
+    assert_eq!(list("whitelist.json"), json!([{"uuid": oak, "name": ".Oak_Leaf"}]));
     assert!(at_a.toasts.is_empty(), "{:?}", at_a.toasts);
 }
 
