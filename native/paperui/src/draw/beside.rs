@@ -3,14 +3,16 @@
 use super::*;
 
 /// The narrowest that a menu, and a list, have what's chosen beside them.
-const PANEL: f32 = 520.;
+pub(super) const PANEL: f32 = 520.;
 const SPLIT: f32 = 680.;
 
 type Back = Box<dyn Fn(&mut Window, &mut App)>;
+/// A symbol, or none, and the words.
+type Title = (String, String);
 
 /// What covers the page that it's in.
 pub(super) struct Over {
-    title: String,
+    title: Title,
     back: Back,
     page: Div,
 }
@@ -38,7 +40,7 @@ impl Pen<'_, '_> {
                 })
             });
             let title = chosen(&own.menu);
-            let before = std::mem::replace(&mut self.named, title.clone());
+            let before = std::mem::replace(&mut self.named, title.1.clone());
             let page = column().children(self.nodes(&own.children, at));
             self.named = before;
             return root.child(self.whole(Some((title, back)), page, at)).into_any_element();
@@ -57,7 +59,7 @@ impl Pen<'_, '_> {
                 let (act, on) = (self.act.clone(), own.on_detail_close.clone());
                 let back: Back = Box::new(move |_, cx| act.send(&on, Value::Null, cx));
                 let page = column().p(px(t::UIGAP)).children(self.nodes(&own.children, at));
-                self.over = Some(Over { title: own.detail_title.clone(), back, page });
+                self.over = Some(Over { title: (String::new(), own.detail_title.clone()), back, page });
             }
             return root.child(side).into_any_element();
         }
@@ -66,7 +68,7 @@ impl Pen<'_, '_> {
     }
 
     /// Whether it has less room than this, and what finds that out.
-    fn is_narrow(&mut self, least: f32, at: Place) -> (bool, Div) {
+    pub(super) fn is_narrow(&mut self, least: f32, at: Place) -> (bool, Div) {
         // Until it's known, it's as wide as the window
         let width = self.window.viewport_size().width;
         let state = self.window.use_keyed_state(at.child("narrow").id(), self.cx, |_, _| width < px(least));
@@ -90,9 +92,9 @@ impl Pen<'_, '_> {
 
     /// A page, with what covers it if something in it does. Its bar has the way back from whichever
     /// is on top, and names both. One that's always there has a bar only while it's covered.
-    pub(super) fn whole(&mut self, own: Option<(String, Back)>, page: Div, at: Place) -> Div {
+    pub(super) fn whole(&mut self, own: Option<(Title, Back)>, page: Div, at: Place) -> Div {
         let (title, back) = own.unzip();
-        let mut titles: Vec<String> = title.into_iter().collect();
+        let mut titles: Vec<Title> = title.into_iter().collect();
         let Some(over) = self.over.take() else {
             return column().children(back.map(|back| self.bar(titles, back, at))).child(page);
         };
@@ -102,7 +104,7 @@ impl Pen<'_, '_> {
         column().child(self.bar(titles, over.back, at)).child(column().relative().child(page).child(over.page))
     }
 
-    fn bar(&mut self, titles: Vec<String>, back: Back, at: Place) -> Div {
+    fn bar(&mut self, titles: Vec<Title>, back: Back, at: Place) -> Div {
         let theme = self.theme;
         let button = PaperButton {
             variant: PaperButtonVariant::Text,
@@ -113,10 +115,11 @@ impl Pen<'_, '_> {
         };
         let button = self.button_that(&button, at.child("back"), back);
         let last = titles.len().saturating_sub(1);
-        let titles = titles.into_iter().enumerate().flat_map(|(place, title)| {
+        let titles = titles.into_iter().enumerate().flat_map(|(place, (symbol, title))| {
             let between = (place > 0).then(|| div().flex_none().text_color(theme.text_subtle).child("›"));
             let title = div().min_w_0().truncate().child(SharedString::from(title));
-            [between, Some(if place == last { title } else { title.flex_none() })].into_iter().flatten()
+            let symbol = (!symbol.is_empty()).then(|| div().flex_none().child(icon(symbol, t::ICON_SIZE_MEDIUM)));
+            [between, symbol, Some(if place == last { title } else { title.flex_none() })].into_iter().flatten()
         });
         div()
             .flex()
@@ -135,7 +138,7 @@ impl Pen<'_, '_> {
     }
 
     pub(super) fn chip(&mut self, own: &PaperChip, at: Place) -> AnyElement {
-        let (theme, tabs) = (self.theme, self.tabs);
+        let (theme, stop) = (self.theme, self.stop(at));
         let (act, on) = (self.act.clone(), own.on_click.clone());
         let (background, border, ink): (Hsla, Hsla, Hsla) = match own.selected {
             true => (tint(theme.primary, 0.12), tint(theme.primary, 0.4), theme.primary_ink.into()),
@@ -161,10 +164,9 @@ impl Pen<'_, '_> {
             .font_weight(FontWeight(t::WEIGHT_SEMIBOLD))
             .whitespace_nowrap()
             .cursor_pointer()
-            .tab_stop(tabs)
+            .map(|own| stop.on(own))
             .focus_visible(ring(theme))
             .when(!own.selected, |own| own.hover(move |style| style.bg(theme.surface_inset).text_color(theme.text)))
-            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
             .on_click(move |_, _, cx| act.send(&on, Value::Null, cx))
             .child(SharedString::from(&own.children))
             .children(own.count.map(|count| div().font_weight(FontWeight::BOLD).opacity(0.75).child(count.to_string())))
@@ -177,10 +179,14 @@ fn column() -> Div {
 }
 
 /// The words of what's chosen in a menu.
-fn chosen(menu: &[Node]) -> String {
+fn chosen(menu: &[Node]) -> Title {
     let items = menu.iter().filter_map(|node| if let Node::PaperList(list) = node { Some(list) } else { None });
     let mut items = items.flat_map(|list| list.children.iter().map(move |node| (list, node)));
     items
-        .find_map(|(list, node)| if let Node::PaperListItem(item) = node { (item.value == list.value).then(|| item.children.clone()) } else { None })
+        .find_map(
+            |(list, node)| {
+                if let Node::PaperListItem(item) = node { (item.value == list.value).then(|| (item.icon.clone(), item.children.clone())) } else { None }
+            },
+        )
         .unwrap_or_default()
 }

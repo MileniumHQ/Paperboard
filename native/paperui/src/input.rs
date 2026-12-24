@@ -94,11 +94,17 @@ pub fn bind_keys(cx: &mut App) {
 pub enum Typed {
     Changed,
     Submitted,
+    /// It isn't what it was, and that's how it's to stay.
+    Done,
 }
 
 pub struct Input {
     pub own: PaperInput,
+    /// What it's for, as far as something around it says so.
+    pub name: String,
     pub text: String,
+    /// What it was when that was last said.
+    said: String,
     /// Where the selection was started, and where it is now: the caret.
     from: usize,
     caret: usize,
@@ -110,6 +116,8 @@ pub struct Input {
     /// How far a line too long for the field has moved.
     scroll: Pixels,
     selecting: bool,
+    /// It had the keyboard when it was last drawn.
+    used: bool,
 }
 
 impl EventEmitter<Typed> for Input {}
@@ -119,6 +127,8 @@ impl Input {
         let text = own.value.clone();
         Self {
             own: own.clone(),
+            name: String::new(),
+            said: text.clone(),
             from: 0,
             caret: text.len(),
             text,
@@ -128,14 +138,18 @@ impl Input {
             bounds: Bounds::default(),
             scroll: px(0.),
             selecting: false,
+            used: false,
         }
     }
 
     pub fn describe(&mut self, own: &PaperInput) {
-        if own.value != self.own.value && own.value != self.text {
-            self.text.clone_from(&own.value);
-            self.marked = None;
-            (self.from, self.caret) = (self.text.len(), self.text.len());
+        if own.value != self.own.value {
+            self.said.clone_from(&own.value);
+            if own.value != self.text {
+                self.text.clone_from(&own.value);
+                self.marked = None;
+                (self.from, self.caret) = (self.text.len(), self.text.len());
+            }
         }
         if own != &self.own {
             self.own.clone_from(own);
@@ -146,6 +160,13 @@ impl Input {
         (self.from, self.caret, self.marked) = (text.len(), text.len(), None);
         self.text = text;
         cx.notify();
+    }
+
+    fn done(&mut self, cx: &mut Context<Self>) {
+        if self.text != self.said {
+            self.said.clone_from(&self.text);
+            cx.emit(Typed::Done);
+        }
     }
 
     pub fn select_all(&mut self) {
@@ -272,7 +293,8 @@ impl Input {
             }
             2 if self.own.r#type != InputType::Password => {
                 self.caret = at;
-                let word = self.text.split_word_bound_indices().find(|(start, word)| (*start..start + word.len()).contains(&at));
+                // Past the end it's the last one
+                let word = self.text.split_word_bound_indices().find(|(start, word)| at < start + word.len() || start + word.len() == self.text.len());
                 if let Some((start, word)) = word {
                     (self.from, self.caret) = (start, start + word.len());
                 }
@@ -392,6 +414,9 @@ impl Render for Input {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::now(cx);
         let focused = self.focus.is_focused(window);
+        if std::mem::replace(&mut self.used, focused) && !focused {
+            self.done(cx);
+        }
         let own = &self.own;
         let (height, size) = match own.size {
             ControlSize::Tiny | ControlSize::Small => (t::FIELD_SIZE_SMALL, t::TEXT_SIZE_2),
@@ -401,7 +426,7 @@ impl Render for Input {
         let field = div()
             .id("field")
             .role(if own.r#type == InputType::Password { Role::PasswordInput } else { Role::TextInput })
-            .aria_label(if own.label.is_empty() { own.placeholder.clone() } else { own.label.clone() })
+            .aria_label([&self.name, &own.label, &own.placeholder].into_iter().find(|name| !name.is_empty()).cloned().unwrap_or_default())
             .key_context("Input")
             .track_focus(&self.focus)
             .relative()
@@ -463,8 +488,13 @@ impl Render for Input {
                     own.replace_text_in_range(None, text.trim_end_matches(['\r', '\n']), window, cx);
                 }
             }))
-            .on_action(cx.listener(|_, _: &Submit, _, cx| cx.emit(Typed::Submitted)))
+            .on_action(cx.listener(|own, _: &Submit, _, cx| {
+                cx.emit(Typed::Submitted);
+                own.done(cx);
+            }))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
+            // What's pressed doesn't take the keyboard, but may take this away
+            .on_mouse_down_out(cx.listener(|own, _, _, cx| own.done(cx)))
             .on_mouse_move(cx.listener(|own, event: &MouseMoveEvent, window, cx| {
                 if own.selecting && event.dragging() {
                     own.go(own.at(event.position), true, window, cx);

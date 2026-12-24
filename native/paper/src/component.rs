@@ -49,7 +49,7 @@ components! {
     PaperTerminal, PaperQuote, PaperPage, PaperSectionHeader, PaperPageHeader, PaperGrid,
     PaperMediaCard, PaperAvatar, PaperStatTile, PaperCopyButton, PaperConsole, PaperLink, PaperSelector,
     PaperSelectorItem, PaperSelectMenu, PaperSelectMenuItem, PaperProgress, PaperPanel, PaperSplit,
-    PaperChip,
+    PaperChip, PaperSettingList, PaperSettingItem, PaperRange,
 }
 
 impl Node {
@@ -114,7 +114,7 @@ choices! {
     ModalSize { Medium, Small, Large, Full }
     CardSurface { Front, Frontest, Back, Element, Transparent }
     TextFamily { Body, Code }
-    InputType { Text, Password, Search }
+    InputType { Text, Password, Search, Number }
     ListVariant { Separated, Menu }
     PageWidth { Normal, Wide }
     AvatarSize { Medium, Small, Large, Xlarge }
@@ -341,6 +341,38 @@ props! {
         on_input: Action,
         /// Sent with the text, at Enter.
         on_submit: Action,
+        /// Sent with the text, at Enter or when it's left, if that's something else than before.
+        on_change: Action,
+    }
+    /// Things to set, one under the other.
+    PaperSettingList {
+        key: String,
+        /// `PaperSettingItem`s.
+        children: Vec<Node>,
+    }
+    /// One of them, and what sets it: that gets its title as its name. What's typed in or dragged is
+    /// as wide as a field, or as the list where it's as narrow as a phone.
+    PaperSettingItem {
+        key: String,
+        title: String,
+        description: String,
+        children: Vec<Node>,
+    }
+    /// A number that's dragged to what it should be.
+    PaperRange {
+        key: String,
+        value: f64,
+        min: f64,
+        max: f64,
+        /// 1 unless this says otherwise.
+        step: Option<f64>,
+        /// How it's told, such as `{value} GB`.
+        format_value: String,
+        /// Where there's a tick under it.
+        marks: Vec<f64>,
+        disabled: bool,
+        /// Sent with the number once it's let go of, and at each key.
+        on_change: Action,
     }
     /// A filter, or another way to look at something, that's on or off.
     PaperChip {

@@ -29,6 +29,7 @@ import {
     PaperPageHeader,
     PaperPanel,
     PaperProgress,
+    PaperRange,
     PaperQuote,
     PaperSectionHeader,
     PaperSelectMenu,
@@ -36,6 +37,8 @@ import {
     PaperSelector,
     PaperSelectorItem,
     PaperSeparator,
+    PaperSettingItem,
+    PaperSettingList,
     PaperSplit,
     PaperStatTile,
     PaperText,
@@ -50,7 +53,7 @@ import { Dynamic } from "solid-js/web";
 import { Lines } from "./lines";
 import { Screen, type Wire } from "./screen";
 import type { Node } from "./tree";
-import { say } from "./words";
+import { lang, say } from "./words";
 
 /** What the components of one view share. */
 export class View {
@@ -143,6 +146,9 @@ function Unknown(props: { node: Node }) {
     console.error(`this version can't draw ${props.node.is}`);
     return null;
 }
+
+/** The title of the setting that a control is in, which PaperUI's gives it no other way. */
+const Setting = createContext<() => string>(() => "");
 
 /** What a prop left empty is to PaperUI. */
 const some = <T,>(value: T | null | ""): T | undefined => value || undefined;
@@ -309,7 +315,8 @@ const PARTS: Record<string, Part> = {
     },
     PaperPageHeader: (props) => (
         <PaperPageHeader icon={some(props.node.icon)} title={props.node.title} subtitle={some(props.node.subtitle)}>
-            <Children of={props.node.children} />
+            {/* An empty list would still be something to show */}
+            {props.node.children.length ? <Children of={props.node.children} /> : undefined}
         </PaperPageHeader>
     ),
     PaperGrid: (props) => (
@@ -473,16 +480,21 @@ const PARTS: Record<string, Part> = {
                 checked={props.node.checked}
                 disabled={props.node.disabled}
                 title={some(props.node.title)}
-                aria-label={some(props.node.title)}
+                aria-label={some(useContext(Setting)() || props.node.title)}
                 onChange={(on) => view.act(props.node.onChange, on)}
             />
         );
     },
     PaperInput: (props) => {
         const view = useView();
+        const setting = useContext(Setting);
         // What's typed is the window's: the panel's value counts when it changes
         const [text, setText] = createSignal(props.node.value);
-        createEffect(on(() => props.node.value, setText, { defer: true }));
+        let said = props.node.value;
+        createEffect(on(() => props.node.value, (value) => setText((said = value)), { defer: true }));
+        const done = () => {
+            if (text() !== said) view.act(props.node.onChange, (said = text()));
+        };
         let field: HTMLInputElement | undefined;
         onMount(() => {
             if (!props.node.autoFocus) return;
@@ -493,12 +505,13 @@ const PARTS: Record<string, Part> = {
             <PaperInput
                 ref={(element: HTMLInputElement) => (field = element)}
                 value={text()}
+                aria-label={some(setting())}
                 label={some(props.node.label)}
                 placeholder={some(props.node.placeholder)}
                 icon={some(props.node.icon)}
                 size={props.node.size === "tiny" ? "small" : props.node.size}
                 type={props.node.type}
-                fullWidth={props.node.fullWidth}
+                fullWidth={props.node.fullWidth || !!setting()}
                 disabled={props.node.disabled}
                 error={some(props.node.error)}
                 onInput={(event) => {
@@ -506,7 +519,58 @@ const PARTS: Record<string, Part> = {
                     view.act(props.node.onInput, event.currentTarget.value);
                 }}
                 onKeyDown={(event) => {
-                    if (event.key === "Enter" && !event.isComposing) view.act(props.node.onSubmit, text());
+                    if (event.key !== "Enter" || event.isComposing) return;
+                    view.act(props.node.onSubmit, text());
+                    done();
+                }}
+                onBlur={done}
+            />
+        );
+    },
+    PaperSettingList: (props) => (
+        <PaperSettingList autoHeight>
+            <Children of={props.node.children} />
+        </PaperSettingList>
+    ),
+    PaperSettingItem: (props) => (
+        <PaperSettingItem title={props.node.title} description={some(props.node.description)}>
+            <Setting.Provider value={() => props.node.title}>
+                <For each={props.node.children as Node[]}>
+                    {(child) =>
+                        child.is === "PaperInput" || child.is === "PaperRange" ? (
+                            <PaperFlex width="field-wide">
+                                <Paint node={child} />
+                            </PaperFlex>
+                        ) : (
+                            <Paint node={child} />
+                        )
+                    }
+                </For>
+            </Setting.Provider>
+        </PaperSettingItem>
+    ),
+    PaperRange: (props) => {
+        const view = useView();
+        // Where it was dragged to, until the panel says something else
+        const [at, setAt] = createSignal<number | null>(null);
+        createEffect(on(() => props.node.value, () => setAt(null), { defer: true }));
+        return (
+            <PaperRange
+                aria-label={some(useContext(Setting)())}
+                value={at() ?? props.node.value}
+                min={props.node.min}
+                max={props.node.max}
+                step={some(props.node.step)}
+                formatValue={
+                    props.node.formatValue
+                        ? (value) => props.node.formatValue.replace("{value}", value.toLocaleString(lang, { useGrouping: false }))
+                        : undefined
+                }
+                marks={props.node.marks}
+                disabled={props.node.disabled}
+                onInput={setAt}
+                onChange={(value) => {
+                    if (value !== props.node.value) view.act(props.node.onChange, value);
                 }}
             />
         );

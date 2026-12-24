@@ -43,6 +43,8 @@ pub struct PaperView {
     over: bool,
     /// Terminals are about to say how much they drew.
     telling: bool,
+    /// Tab was just pressed.
+    pub(crate) tabbed: bool,
 }
 
 impl PaperView {
@@ -63,6 +65,7 @@ impl PaperView {
             before: None,
             over: false,
             telling: false,
+            tabbed: false,
         }
     }
 
@@ -206,6 +209,10 @@ impl PaperView {
         Act(self.send.clone())
     }
 
+    pub(crate) fn lang(&self) -> SharedString {
+        self.lang.clone()
+    }
+
     pub(crate) fn say(&self, key: &str) -> String {
         WORDS.get(&self.lang, key, &[])
     }
@@ -249,8 +256,14 @@ impl Render for PaperView {
                     }
                 }),
             )
-            .on_action(|_: &FocusNext, window, cx| window.focus_next(cx))
-            .on_action(|_: &FocusPrevious, window, cx| window.focus_prev(cx))
+            .on_action(cx.listener(|own, _: &FocusNext, window, cx| {
+                own.tabbed = true;
+                window.focus_next(cx);
+            }))
+            .on_action(cx.listener(|own, _: &FocusPrevious, window, cx| {
+                own.tabbed = true;
+                window.focus_prev(cx);
+            }))
             .flex()
             .flex_col()
             .font_family(FONT)

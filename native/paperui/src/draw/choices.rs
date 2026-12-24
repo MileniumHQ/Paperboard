@@ -49,6 +49,7 @@ impl Select {
                     cx.notify();
                 }
                 Typed::Submitted => own.choose(own.picked, window, cx),
+                Typed::Done => {}
             })
             .detach();
             field
@@ -126,7 +127,7 @@ impl Pen<'_, '_> {
 
     pub(super) fn selector_item(&mut self, item: &PaperSelectorItem, list: &PaperSelector, at: Place) -> AnyElement {
         let theme = self.theme;
-        let tabs = self.tabs;
+        let stop = self.stop(at);
         let across = list.direction == Direction::Horizontal;
         let chosen = !item.value.is_empty() && item.value == list.value;
         let icons: Vec<AnyElement> = item
@@ -173,10 +174,9 @@ impl Pen<'_, '_> {
                 true => own.opacity(t::OPACITY_DISABLED).cursor_not_allowed(),
                 false => own
                     .cursor_pointer()
-                    .tab_stop(tabs)
+                    .map(|own| stop.on(own))
                     .focus_visible(ring(theme))
                     .hover(move |style| style.bg(mix(theme.contrast, 0.03, theme.surface_raised)))
-                    .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
                     .on_click(move |_, _, cx| {
                         if !chosen {
                             act.send(&on, value.clone(), cx);
@@ -210,6 +210,7 @@ impl Pen<'_, '_> {
             None => div().text_color(theme.text_faint).child(SharedString::from(&own.placeholder)),
         };
         let (open, focus) = (state.read(self.cx).open && !own.disabled, state.read(self.cx).button.clone());
+        let follow = self.follow(&focus);
         let front = chosen.filter(|item| !item.icon.is_empty()).map(|item| icon(item.icon.clone(), t::ICON_SIZE_MEDIUM));
         let place = canvas(
             {
@@ -228,7 +229,7 @@ impl Pen<'_, '_> {
         let button = div()
             .id(at.id())
             .role(Role::ComboBox)
-            .aria_label(if own.label.is_empty() { own.placeholder.clone() } else { own.label.clone() })
+            .aria_label(self.name_of(if own.label.is_empty() { &own.placeholder } else { &own.label }))
             .aria_expanded(open)
             .relative()
             .flex()
@@ -265,6 +266,7 @@ impl Pen<'_, '_> {
             .map(|field| if own.full_width { field.w_full() } else { field.min_w(px(t::SIZE_FIELD)) })
             .when(!own.label.is_empty(), |field| field.pt(px(name::HEIGHT / 2.)))
             .child(button)
+            .children(follow)
             .when(open, |field| field.child(self.options(own, &items, &state, at)))
             .into_any_element()
     }

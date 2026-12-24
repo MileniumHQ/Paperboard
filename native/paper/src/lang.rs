@@ -27,10 +27,15 @@ impl Strings {
     /// The string at `key` in the language closest to `lang`, with its `{gaps}` filled. A number
     /// named `count` picks between its plural forms.
     pub fn get(&self, lang: &str, key: &str, values: &[(&str, &dyn Display)]) -> String {
+        self.find(lang, key, values).unwrap_or_else(|| panic!("no string {key}"))
+    }
+
+    /// The same for one that there may not be.
+    pub fn find(&self, lang: &str, key: &str, values: &[(&str, &dyn Display)]) -> Option<String> {
         let base = |tag: &str| tag.split(['-', '_']).next().unwrap_or_default().to_lowercase();
         let place = |tree: &Value| key.split('.').try_fold(tree, |node, part| node.get(part)).cloned();
         let own = self.0.iter().find(|(tag, _)| base(tag) == base(lang)).and_then(|(tag, tree)| Some((*tag, place(tree)?)));
-        let (tag, found) = own.or_else(|| Some(("en", place(&self.0[0].1)?))).unwrap_or_else(|| panic!("no string {key}"));
+        let (tag, found) = own.or_else(|| Some(("en", place(&self.0[0].1)?)))?;
         let text = match &found {
             Value::String(text) => text,
             forms => {
@@ -40,8 +45,14 @@ impl Strings {
                 form.or(forms.get("other")).and_then(Value::as_str).unwrap_or_else(|| panic!("{key} is a group of strings"))
             }
         };
-        values.iter().fold(text.to_string(), |text, (name, value)| text.replace(&format!("{{{name}}}"), &value.to_string()))
+        Some(values.iter().fold(text.to_string(), |text, (name, value)| text.replace(&format!("{{{name}}}"), &value.to_string())))
     }
+}
+
+/// A number with its decimals the way `lang` has them.
+pub fn decimal(lang: &str, number: impl Display) -> String {
+    let text = number.to_string();
+    if lang.starts_with("fr") { text.replace('.', ",") } else { text }
 }
 
 fn without_comments(text: &str) -> String {
