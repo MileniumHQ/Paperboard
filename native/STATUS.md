@@ -73,6 +73,10 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   every place. Tried with stand-ins for all three, never with the real services.
 - **Looking at files**: photos, drawings, PDFs, Markdown, tables, text and code open over the page, with arrows
   to the next, zoom and details, and folders show small pictures of them. The browser also plays video and audio.
+- **Photos in Drive**: the photos and videos of every computer as one timeline by day, with what's in a month, albums, trips,
+  places, cameras, screenshots and copies as collections. An album can hold photos of several computers, and a photo stays
+  in it when it's moved or renamed. A search reads dates, places, kinds and names in all three languages ("Paris last
+  year"). v0.5's albums are used as they are. Tried with drawn photos on two computers, not with a library of thousands.
 - **Packages**: Java comes from Paperboard's registry when a server needs it, and only when it's signed.
 - **PaperUI** in Rust, as far as these need it, in light and dark. The web page uses
   `packages/paperui`.
@@ -90,8 +94,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   Bedrock Edition (Floodgate) can't be added, and players of a world from before 1.13 have no stats.
 - **Looking at files in the app**: no colors in code, no selecting text in PDFs and Markdown, and video, audio,
   fonts, 3D models and archives open with the computer's own programs instead. What's behind isn't blurred.
-  HEIC photos have no small pictures.
-- **Drive**: missing are disks on macOS and Windows, Photos, widgets
+- **Drive**: missing are finding people, pets and things in photos, disks on macOS and Windows, widgets
   and Blocks bindings. Emptying the trash is offered when it's empty too. Closing the app during a transfer
   ends it without a question, which a browser asks.
 - **Packages**: v0.5 made some of them on the computer, from a recipe. Those can't be got yet, nor can any

@@ -256,6 +256,18 @@ it is, so nothing else in Drive knows of such lists. A list that takes long says
 before it's whole. A row's `tags` choose between menu items that are only for some files (`tag`, `untagged`), such as
 adding a star and removing it.
 
+**Photos** are lists of files as well, so they have the same menus, keys and preview. Which ones a list holds is a `Which`,
+in the list's name: all of them, an album, a day, a city, what a search asks for. Each computer answers it for its own photos,
+and the window shows the answers as one, under a heading per day. A collection's card is a `Sum`: how many, from when to when,
+and a few of its photos, added up over the computers. The rows only say how wide a photo is, so the page has its shape before
+any picture is there.
+
+**A search of photos is read once**, by the panel of the window it's typed in, since only that one knows the language and the
+names of all albums. What it means goes to the others as a `Which`, not as text. So two computers can't read it differently.
+
+**An album** is kept by every computer that has photos in it, under the same ID, with only its own photos. Nothing has to be
+in step when one is away. Of its name, or that it's deleted, the latest change counts.
+
 **Choosing a folder** is a `PaperFileView` in a `PaperModal` that it fills, since another computer's folders are
 in no system dialog. What someone chooses in a view is sent to a panel that asks for it (`on_choose`).
 
@@ -300,6 +312,12 @@ again ten seconds after it ended by itself. Other panels run while they're open.
 
 **A time** goes into a text as a mark (`paper::lang::when`), and the window writes it out: "today at 9:41 AM", on
 the clock and in the words of whoever reads it.
+
+## Mistakes in a program
+
+A panic ends the program (`paper::end_on_mistakes`), so nothing goes on with half a state: the daemon starts a panel again, and
+what matters outlives it in keepers and on disk. The exception is reading files from anywhere, such as a photo's decoder, which
+runs on a thread where a panic only means that this file has no picture (`pictures::careful`).
 
 ## The data folder
 

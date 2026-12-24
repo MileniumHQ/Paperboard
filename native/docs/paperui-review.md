@@ -200,6 +200,11 @@ Leave filtering and submission with the caller.
 - **Main** · `components/PaperMarkdown` shows a task list's `[x]` as text with the words under it, and starts a new line wherever the source has one, which suits a chat but not a document. Draw tick boxes, and join lines in a file. `paperui/src/files/preview/document.rs` does both.
 - **Main** · `components/PaperPreview` shows a file with nothing in it as a bar of a few pixels with a cut button. Say what it is instead, as `native/web` makes it do.
 - **Main** · `components/PaperFileView` has no Home and End, though its arrows work. `paperui/src/files/view.rs` has them.
+- **Main** · `components/PaperList` without a border paints its inset background over that of the card or page it's in. Leave it clear there.
+- **Main** · `components/PaperMediaCard` has no banner until one of its tiles has loaded, so the page jumps. Keep its height from the start.
+- **Rewrite** · `components/PaperSectionHeader` pads its title by 12px and inset `PaperText` by 19px, so a title and the words under it never line up. Take both from one value.
+- **Main** · `components/PaperChip` always says `aria-pressed`, so a chip that does something once is read as a switch that's off. Say it only for a chip that can stay chosen. Its icon is also as small as its text, which no other button's is.
+- **Rewrite** · PaperUI had no row that scrolls across, so Drive's photos bring their own CSS for one. `PaperGrid` has `across` on this branch.
 
 ## Limits
 
