@@ -14,6 +14,7 @@ use serde_json::Value;
 use crate::{
     FONT, FocusNext, FocusPrevious, Picture, Theme, WORDS,
     console::Console,
+    draw::beside::Place,
     files::{Fetches, FileView, Handed},
     input::Input,
     terminal::Terminal,
@@ -43,6 +44,8 @@ pub enum Out {
     },
     /// Gets this file, and opens it with whatever this computer has for such a one.
     Open(String),
+    /// Where someone is in it is another place now (`PaperView::places`).
+    Moved,
 }
 
 /// How many small pictures are kept that aren't in view.
@@ -79,6 +82,7 @@ pub struct PaperView {
     pub(crate) pointer: Point<Pixels>,
     /// What had the keyboard before a menu or dialog took it.
     before: Option<FocusHandle>,
+    stands: Vec<Place>,
     /// A menu or dialog is open.
     pub(crate) layered: bool,
     /// It's drawn over something else, so it has no background and is as large as what's in it.
@@ -109,6 +113,7 @@ impl PaperView {
             places: Rc::default(),
             pointer: Point::default(),
             before: None,
+            stands: Vec::new(),
             layered: false,
             over: false,
             telling: false,
@@ -137,6 +142,20 @@ impl PaperView {
         });
         self.root = Some(root);
         cx.notify();
+    }
+
+    /// Where someone is in it, from the top.
+    pub fn places(&self) -> &[Place] {
+        &self.stands
+    }
+
+    pub(crate) fn stand(&mut self, now: Vec<Place>, cx: &mut Context<Self>) {
+        let known = |own: &[Place]| own.iter().map(|place| (place.title.clone(), place.back.is_some())).collect::<Vec<_>>();
+        let moved = known(&self.stands) != known(&now);
+        self.stands = now;
+        if moved {
+            (self.send)(Out::Moved, cx);
+        }
     }
 
     /// Nothing has been shown yet.

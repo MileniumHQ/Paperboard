@@ -116,7 +116,8 @@ impl Window {
                 key: "upload menu".into(),
                 target: "upload world".into(),
                 on_close: Action::new(Act::CloseMenu),
-                children: items
+                children: items,
+                ..Default::default()
             }]);
         }
         PaperPage { key: "worlds".into(), children, ..Default::default() }.into()

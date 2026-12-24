@@ -102,6 +102,48 @@ impl Select {
 }
 
 impl Pen<'_, '_> {
+    pub(super) fn checkbox(&mut self, own: &PaperCheckbox, at: Place) -> AnyElement {
+        let (theme, checked, disabled, stop) = (self.theme, own.checked, own.disabled, self.stop(at));
+        let (act, on) = (self.act.clone(), own.on_change.clone());
+        let edge = if checked { theme.primary } else { theme.border_strong };
+        let square = div()
+            .flex_none()
+            .size(px(t::ICON_SIZE_SMALL))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(t::BORDER_RADIUS_HALF))
+            .border_1()
+            .border_color(edge)
+            .bg(if checked { theme.primary } else { theme.surface_inset })
+            .when(checked, |own| own.child(icon("check", t::TEXT_SIZE_3).text_color(theme.on_primary)));
+        let label = (!own.label.is_empty()).then(|| {
+            let line = div().text_size(px(t::TEXT_SIZE_2)).line_height(relative(1.25)).font_weight(FontWeight(t::WEIGHT_SEMIBOLD));
+            line.child(SharedString::from(&own.label))
+        });
+        let description = (!own.description.is_empty()).then(|| {
+            let line = div().text_size(px(t::TEXT_SIZE_1)).line_height(relative(1.35)).text_color(theme.text_subtle);
+            line.child(SharedString::from(&own.description))
+        });
+        let words = div().flex().flex_col().min_w_0().gap(px(t::UIGAP_ONEFOURTH)).children(label).children(description);
+        div()
+            .id(at.id())
+            .role(Role::CheckBox)
+            .aria_toggled(if checked { Toggled::True } else { Toggled::False })
+            .aria_label(own.label.clone())
+            .flex()
+            .flex_none()
+            .items_start()
+            .gap(px(t::UIGAP_THREEFOURTHS))
+            .child(square)
+            .child(words)
+            .map(|own| match disabled {
+                true => own.opacity(t::OPACITY_DISABLED).cursor_not_allowed(),
+                false => stop.on(own).cursor_pointer().focus_visible(ring(theme)).on_click(move |_, _, cx| act.send(&on, !checked, cx)),
+            })
+            .into_any_element()
+    }
+
     pub(super) fn selector(&mut self, own: &PaperSelector, at: Place) -> AnyElement {
         let across = own.direction == Direction::Horizontal;
         let mut children = Vec::new();

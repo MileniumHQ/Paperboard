@@ -9,6 +9,11 @@
     flex-direction: column;
 }
 
+/* On a phone, a place in a panel is a page of its own */
+.page {
+    background: var(--paper-surface);
+}
+
 /* It scrolls before anything in it gets smaller */
 .scrolls > * {
     flex-shrink: 0;
@@ -112,21 +117,15 @@
     height: calc(var(--paper-uigap) * 7);
 }
 
+/* The window's own bar, over a panel */
 .bar {
-    display: flex;
-    flex: none;
-    align-items: center;
-    gap: var(--paper-uigap-half);
-    height: calc(38px + env(safe-area-inset-top));
-    box-sizing: border-box;
-    padding: env(safe-area-inset-top) var(--paper-uigap-half) 0;
-    background: var(--paper-surface-sunken);
-    border-bottom: var(--paper-border-width) solid var(--paper-border);
+    height: 38px;
+    padding-left: var(--paper-uigap-half);
+    padding-right: var(--paper-uigap);
 }
 
-.bar img {
-    width: var(--paper-icon-size-small);
-    height: var(--paper-icon-size-small);
+.rounded img {
+    border-radius: var(--paper-border-radius-half);
 }
 
 .screen {
@@ -153,12 +152,16 @@
     border-radius: var(--paper-border-radius);
 }
 
+.styled {
+    line-height: var(--paper-leading-normal);
+}
+
 /* Colors with a shade for each theme */
 .shaded {
     color-scheme: light;
 }
 
-[data-theme="dark"] .shaded {
+[data-paperui-theme="dark"] .shaded {
     color-scheme: dark;
 }
 

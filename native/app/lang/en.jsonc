@@ -1,5 +1,6 @@
 {
     "version": "Version {version}",
+    "beta": "Beta {version}",
     "settings": "Settings",
     "back": "Back",
     "failed": {

@@ -24,6 +24,8 @@ static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
 const LOGO: &str = include_str!("../assets/logo.svg");
 
 const BAR: f32 = 38.;
+/// Narrower than this, a window is laid out as a phone is.
+const NARROW: f32 = 520.;
 /// Loading isn't worth showing before this.
 const PATIENCE: Duration = Duration::from_millis(400);
 const TOAST: Duration = Duration::from_secs(6);
@@ -357,6 +359,7 @@ impl Shell {
                     let _ = own.update(cx, |own: &mut Self, cx| match out {
                         Out::Say(message) => own.say_to(view, &message),
                         Out::Stream(stream, bytes) => own.send(Frame::stream(view, stream, &bytes)),
+                        Out::Moved => cx.notify(),
                         Out::Open(file) => own.open_file(view, file, cx),
                         Out::Save { on, file, now, was, done } => own.put_in(view, &on, file, [now, was], done),
                         Out::Offer { on, put, files } => own.offer(view, on, put, files, cx),
@@ -372,6 +375,11 @@ impl Shell {
     }
 
     fn go_back(&mut self, _: &GoBack, window: &mut Window, cx: &mut Context<Self>) {
+        // Out of where someone is in the panel first
+        let places = self.open.as_ref().filter(|open| !open.lost).map(|open| open.paper.read(cx).places());
+        if let Some(back) = places.and_then(|places| places.iter().rev().find_map(|place| place.back.clone())) {
+            return back(window, cx);
+        }
         if let Some(open) = self.open.take() {
             if !open.lost {
                 self.leaving.push(open);
@@ -440,6 +448,18 @@ impl Shell {
         }
     }
 
+    /// The versions before 1.0 are betas that go by their second number: 0.6.0 is "Beta 6", and 0.6.0-exp is "Beta 6 Exp".
+    fn version_label(&self, version: &str) -> String {
+        let (number, tags) = version.split_once('-').unwrap_or((version, ""));
+        let number = number.strip_suffix(".0").unwrap_or(number);
+        let mut words = vec![match number.strip_prefix("0.") {
+            Some(number) => self.say_of("beta", &[("version", &number)]),
+            None => number.into(),
+        }];
+        words.extend(tags.split(['-', '.']).filter(|tag| !tag.is_empty()).map(|tag| tag[..1].to_uppercase() + &tag[1..]));
+        words.join(" ")
+    }
+
     fn picture(&self, panel: &PanelInfo, size: f32) -> AnyElement {
         let picture = self.icons.get(&panel.icon).cloned();
         div().size(px(size)).flex_none().children(picture.map(|own| own.cover(Corners::default()))).into_any_element()
@@ -471,7 +491,7 @@ impl Shell {
                 .child(div().text_size(px(ui::TEXT_SIZE_4)).font_weight(FontWeight::BOLD).whitespace_nowrap().child(SharedString::from(&panel.name)))
                 .on_click(cx.listener(move |shell, _, _, cx| shell.open(id.clone(), cx)))
         });
-        let version = env!("CARGO_PKG_VERSION").replacen(".0-", "-", 1);
+        let version = self.version_label(env!("CARGO_PKG_VERSION"));
         let settings = self.panels.iter().any(|panel| panel.id == SETTINGS).then(|| {
             div()
                 .id("settings")
@@ -515,35 +535,39 @@ impl Shell {
             )
     }
 
-    fn draw_bar(&self, open: &Open, cx: &mut Context<Self>) -> Div {
+    fn draw_bar(&self, open: &Open, window: &Window, cx: &mut Context<Self>) -> Div {
         let theme = Theme::now(cx);
         let picture = match self.panels.iter().find(|panel| panel.id == open.panel) {
             _ if open.panel == SETTINGS => Some(icon("settings", ui::ICON_SIZE_SMALL).into_any_element()),
             panel => panel.map(|panel| self.picture(panel, ui::ICON_SIZE_SMALL)),
         };
+        let narrow = window.viewport_size().width < px(NARROW);
+        let glyph = if narrow { ui::ICON_SIZE_MEDIUM } else { ui::ICON_SIZE_SMALL };
         let back = div()
             .id("back")
             .role(Role::Button)
             .aria_label(self.say("back"))
             .flex()
+            .flex_none()
             .items_center()
             .justify_center()
-            .size(px(ui::CONTROL_SIZE_TINY))
-            .rounded(px(ui::BORDER_RADIUS_HALF))
-            .text_color(theme.text_subtle)
+            .size(px(if narrow { ui::FIELD_SIZE_MEDIUM } else { ui::CONTROL_SIZE_TINY }))
+            .rounded(px(if narrow { ui::CONTROL_RADIUS } else { ui::BORDER_RADIUS_HALF }))
+            .text_color(if narrow { theme.text } else { theme.text_subtle })
             .cursor_pointer()
             .tab_index(0)
             .focus_visible(move |style| style.bg(tint(theme.primary, 0.14)))
-            .hover(move |style| style.bg(tint(theme.contrast, 0.08)))
-            .child(icon("arrow_back", ui::ICON_SIZE_SMALL))
+            .hover(move |style| style.bg(tint(theme.contrast, 0.08)).text_color(theme.text))
+            .child(icon("arrow_back", glyph))
             .on_click(cx.listener(|shell, _, window, cx| shell.go_back(&GoBack, window, cx)));
         div()
             .flex()
             .flex_none()
             .items_center()
             .gap(px(ui::UIGAP_HALF))
-            .h(px(BAR))
-            .px(px(ui::UIGAP_HALF))
+            .h(px(if narrow { ui::CONTROL_SIZE_LARGE } else { BAR }))
+            .pl(px(ui::UIGAP_HALF))
+            .pr(px(if narrow { ui::UIGAP_HALF } else { ui::UIGAP }))
             .bg(theme.surface_sunken)
             .border_b_1()
             .border_color(theme.border)
@@ -551,7 +575,42 @@ impl Shell {
             .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
             .child(back)
             .children(picture)
-            .child(div().text_size(px(ui::TEXT_SIZE_2)).font_weight(FontWeight::BOLD).child(self.name_of(&open.panel)))
+            .child(self.draw_trail(open, narrow, cx))
+    }
+
+    /// The panel, and where someone is in it. PaperUI's `PaperBreadcrumbs`.
+    fn draw_trail(&self, open: &Open, narrow: bool, cx: &mut Context<Self>) -> Div {
+        let theme = Theme::now(cx);
+        let name = self.name_of(&open.panel);
+        let places = if open.lost { &[] } else { open.paper.read(cx).places() };
+        // A first place named as the panel is (Drive's own folder) isn't said twice
+        let unsaid = usize::from(places.first().is_some_and(|place| place.title == name && place.back.is_none()));
+        let places = &places[unsaid..];
+        let last = places.len();
+        // On a phone, those between the panel and the last are behind one
+        let hidden = if narrow && last > 2 { 1..last - 1 } else { 0..0 };
+        let titles = std::iter::once(&name).chain(places.iter().map(|place| &place.title)).enumerate();
+        let steps = titles.filter(|(at, _)| !hidden.contains(at)).map(|(at, title)| {
+            let title = if hidden.end > 0 && at == hidden.end { SharedString::from("…") } else { title.clone() };
+            let words = div().id(("step", at)).min_w_0().truncate().child(title);
+            let words = match at {
+                0 => words.font_weight(FontWeight::BOLD),
+                _ if at == last => words.font_weight(FontWeight::BOLD),
+                _ => words.font_weight(FontWeight::SEMIBOLD).text_color(theme.text_subtle),
+            };
+            // The nearest one after it that can be left brings someone back to it
+            let back = places[at..].iter().find_map(|place| place.back.clone());
+            let words = words.when_some(back.filter(|_| at < last), |own, back| {
+                let own = own.role(Role::Button).cursor_pointer().tab_index(0);
+                own.focus_visible(move |style| style.bg(tint(theme.primary, 0.14)))
+                    .hover(|style| style.underline())
+                    .on_click(move |_, window, cx| back(window, cx))
+            });
+            let step = div().flex().items_center().gap(px(ui::UIGAP_SIXTH)).min_w_0();
+            let step = if at == last && at > 0 { step.flex_none().max_w(relative(0.65)) } else { step.flex_shrink(if at == 0 { 1. } else { 2. }) };
+            step.when(at > 0, |own| own.child(icon("chevron_right", ui::ICON_SIZE_SMALL).text_color(theme.text_faint))).child(words)
+        });
+        div().flex_1().min_w_0().overflow_hidden().flex().items_center().gap(px(ui::UIGAP_SIXTH)).text_size(px(ui::TEXT_SIZE_2)).children(steps)
     }
 
     fn draw_toasts(&self, window: &Window, cx: &mut Context<Self>) -> Div {
@@ -635,7 +694,7 @@ impl Render for Shell {
                     false if open.paper.read(cx).is_empty() => waiting(open.since),
                     false => div().size_full().child(open.paper.clone()),
                 };
-                div().size_full().flex().flex_col().child(self.draw_bar(open, cx)).child(div().flex_1().min_h_0().child(inside))
+                div().size_full().flex().flex_col().child(self.draw_bar(open, window, cx)).child(div().flex_1().min_h_0().child(inside))
             }
             None if self.views.is_none() => waiting(self.since),
             None => self.draw_home(cx),

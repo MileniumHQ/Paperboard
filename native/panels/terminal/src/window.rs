@@ -425,7 +425,7 @@ impl Window {
                 ("shells", children)
             }
         };
-        Some(PaperContextMenu { key: "menu".into(), target: target.into(), on_close: Action::new(Act::CloseMenu), children }.into())
+        Some(PaperContextMenu { key: "menu".into(), target: target.into(), on_close: Action::new(Act::CloseMenu), children, ..Default::default() }.into())
     }
 
     /// Opens a tab on a computer, or says why it can't take one.

@@ -34,7 +34,7 @@ impl Window {
         if let Some(section) = page.section {
             let children = page.all(section).map(|own| self.card(own)).collect();
             let grid = PaperGrid { key: "all".into(), min: Some(PaperSize::FieldWide), children, ..Default::default() };
-            return PaperPage { key: format!("{section:?}"), width: PageWidth::Wide, children: nodes![grid] }.into();
+            return PaperPage { key: format!("{section:?}"), width: PageWidth::Wide, children: nodes![grid], ..Default::default() }.into();
         }
         let mut children: Vec<Node> = page.troubles().into_iter().map(|why| self.trouble(why)).collect();
         for section in [Section::Days, Section::Albums, Section::Trips, Section::Places] {
@@ -60,7 +60,7 @@ impl Window {
         let lists: Vec<_> = [Section::Kinds, Section::More].into_iter().filter_map(|section| self.list_of(section)).collect();
         children.push(PaperGrid { key: "lists".into(), min: Some(PaperSize::CardMin), fit: true, children: lists, ..Default::default() }.into());
         let all = PaperFlex { gap: PaperSpacing::Double, children, ..Default::default() };
-        PaperPage { key: "collections".into(), width: PageWidth::Wide, children: nodes![all] }.into()
+        PaperPage { key: "collections".into(), width: PageWidth::Wide, children: nodes![all], ..Default::default() }.into()
     }
 
     fn section(&self, section: Section, tools: Vec<Node>, inside: Node) -> Node {

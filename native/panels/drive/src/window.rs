@@ -870,7 +870,9 @@ impl Window {
         };
         if let Menu::Album(album, above) = self.menu.as_ref()? {
             let target = if *above { "album menu".into() } else { String::new() };
-            return Some(PaperContextMenu { key: format!("menu of {}", album.id), target, on_close, children: self.album_menu(album) }.into());
+            return Some(
+                PaperContextMenu { key: format!("menu of {}", album.id), target, on_close, children: self.album_menu(album), ..Default::default() }.into(),
+            );
         }
         if let Some((id, children)) = of {
             return Some(PaperContextMenu { key: format!("menu of {id}"), on_close, children, ..Default::default() }.into());
@@ -886,7 +888,7 @@ impl Window {
             down(false, "files.ascending"),
             down(true, "files.descending")
         ];
-        Some(PaperContextMenu { key: "sort menu".into(), target: "sort".into(), on_close, children }.into())
+        Some(PaperContextMenu { key: "sort menu".into(), target: "sort".into(), on_close, children, ..Default::default() }.into())
     }
 
     /// What's on its way into this place.

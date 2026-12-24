@@ -1,5 +1,5 @@
 //! What each component looks like: `packages/paperui`'s styles, in GPUI's words.
-mod beside;
+pub(crate) mod beside;
 mod choices;
 mod files;
 pub(crate) mod name;
@@ -43,6 +43,8 @@ pub(crate) struct Pen<'a, 'b> {
     pages: Option<Entity<bool>>,
     /// What the bar over the page that's being drawn calls it.
     named: String,
+    /// Where someone is in what's drawn, from the top.
+    stands: Vec<beside::Place>,
     /// What covers the page that's being drawn.
     over: Option<beside::Over>,
     /// The setting that's being drawn, which says what its control is for.
@@ -90,6 +92,7 @@ impl PaperView {
             streams: HashSet::new(),
             pages: None,
             named: String::new(),
+            stands: Vec::new(),
             over: None,
             setting: None,
             scrolled: None,
@@ -98,9 +101,10 @@ impl PaperView {
         };
         let mut drawn = pen.node(root, Place(0));
         if pen.over.is_some() {
-            drawn = pen.whole(None, div().flex().flex_col().child(drawn), Place(0)).into_any_element();
+            drawn = pen.whole(div().flex().flex_col().child(drawn)).into_any_element();
         }
-        let Pen { seen, streams, .. } = pen;
+        let Pen { seen, streams, stands, .. } = pen;
+        self.stand(stands.into_iter().filter(|place| !place.title.trim().is_empty()).collect(), cx);
         self.tabbed = false;
         self.keep(&seen, &streams, window, cx);
         drawn
@@ -158,7 +162,23 @@ fn length(size: PaperSize) -> Pixels {
     })
 }
 
-/// A role's color, and what's drawn on it.
+/// The edge of what stands out in a role's color.
+fn deep(theme: &Theme, variant: PaperButtonVariant) -> Rgba {
+    match variant {
+        PaperButtonVariant::Primary => theme.primary_deep,
+        PaperButtonVariant::Brand => theme.brand_deep,
+        PaperButtonVariant::Success => theme.success_deep,
+        PaperButtonVariant::Danger => theme.danger_deep,
+        PaperButtonVariant::Warning => theme.warning_deep,
+        PaperButtonVariant::Attention => theme.attention_deep,
+        PaperButtonVariant::Extra1 => theme.extra_1_deep,
+        PaperButtonVariant::Extra2 => theme.extra_2_deep,
+        PaperButtonVariant::Extra3 => theme.extra_3_deep,
+        PaperButtonVariant::Text | PaperButtonVariant::Outline => theme.border_strong,
+    }
+}
+
+/// A role's color.
 fn role(theme: &Theme, variant: PaperButtonVariant) -> Option<Rgba> {
     Some(match variant {
         PaperButtonVariant::Primary => theme.primary,
@@ -184,7 +204,19 @@ fn raised(color: impl Into<Hsla>) -> BoxShadow {
     BoxShadow { offset: point(px(DEPTH), px(DEPTH)), ..shadow(0., 0., 0., color) }
 }
 
-const DEPTH: f32 = t::UIGAP_ONEFOURTH;
+const DEPTH: f32 = t::EFFECT_DEPTH;
+
+/// What `PaperEffect` makes of something that can be pressed.
+fn lifted(own: Stateful<Div>, color: Rgba, able: bool, edge: Option<Rgba>) -> Stateful<Div> {
+    let depth = |by: f32| BoxShadow { offset: point(px(by), px(by)), ..shadow(0., 0., 0., color) };
+    let own = own.mr(px(DEPTH)).mb(px(DEPTH)).shadow(vec![depth(DEPTH)]);
+    // It moves by that much in PaperUI. Here only how far it stands out changes
+    let hovered = move |style: StyleRefinement| {
+        let style = style.shadow(vec![depth(DEPTH + 2. * t::BORDER_WIDTH)]);
+        if let Some(edge) = edge { style.border_color(edge) } else { style }
+    };
+    own.when(able, |own| own.hover(hovered).active(move |style| style.shadow(vec![depth(0.)])))
+}
 
 /// A symbol someone may have picked: a glyph of the icon font by its name, in the color of the text
 /// around it, or `emoji:` or `monogram:` with what to show.
@@ -298,6 +330,7 @@ impl Pen<'_, '_> {
             Node::PaperEmptyState(state) => self.empty_state(state, at),
             Node::PaperButton(button) => self.button(button, at),
             Node::PaperToggle(toggle) => self.toggle(toggle, at),
+            Node::PaperCheckbox(own) => self.checkbox(own, at),
             Node::PaperStyledInput(own) => self.styled_input(own, at),
             Node::PaperInput(input) => self.input(input, at),
             Node::PaperList(list) => self.list(list, at),
@@ -312,7 +345,7 @@ impl Pen<'_, '_> {
             Node::PaperPageHeader(header) => self.page_header(header, at),
             Node::PaperGrid(grid) => self.grid(grid, at),
             Node::PaperMediaCard(card) => self.media_card(card, at),
-            Node::PaperAvatar(avatar) => self.avatar(avatar, None),
+            Node::PaperAvatar(avatar) => self.avatar(avatar, at, None),
             Node::PaperStatTile(tile) => self.stat_tile(tile, at),
             Node::PaperCopyButton(button) => self.copy_button(button, at),
             Node::PaperConsole(console) => self.console(console, at),
@@ -323,6 +356,7 @@ impl Pen<'_, '_> {
             Node::PaperSelectMenuItem(item) => div().child(SharedString::from(&item.children)).into_any_element(),
             Node::PaperProgress(progress) => self.progress(progress, at),
             Node::PaperPanel(panel) => self.panel(panel, at),
+            Node::PaperPlaces(own) => self.places(own, at),
             Node::PaperSplit(split) => self.split(split, at),
             Node::PaperChip(chip) => self.chip(chip, at),
             Node::PaperSettingList(list) => self.setting_list(list, at),
@@ -384,24 +418,21 @@ impl Pen<'_, '_> {
         let scroll = self.scroll(at);
         let (narrow, measure) = self.is_narrow(beside::PANEL, at);
         let around = if narrow { t::UIGAP } else { t::UIGAP_DOUBLE };
+        let fills = page.fill == PageFill::Always || page.fill == PageFill::Wide && !narrow;
         self.edge = around;
-        let children = self.within(Some(&scroll), |own| own.nodes(&page.children, at));
+        let children = self.within((!fills).then_some(&scroll), |own| own.nodes(&page.children, at));
         self.edge = 0.;
-        let width = if page.width == PageWidth::Wide { t::PAGE_WIDTH_WIDE } else { t::PAGE_WIDTH };
-        let column = div().flex().flex_col().flex_none().w_full().max_w(px(width)).p(px(around)).gap(px(t::UIGAP)).children(children);
-        div()
-            .id(at.id())
-            .relative()
-            .flex()
-            .flex_col()
-            .items_center()
-            .flex_1()
-            .min_h_0()
-            .track_scroll(&scroll)
-            .overflow_y_scroll()
-            .child(measure)
-            .child(column)
-            .into_any_element()
+        let width = match page.width {
+            PageWidth::Normal => Some(t::PAGE_WIDTH),
+            PageWidth::Wide => Some(t::PAGE_WIDTH_WIDE),
+            PageWidth::Full => None,
+        };
+        let column = div().flex().flex_col().w_full().when_some(width, |own, width| own.max_w(px(width))).p(px(around)).gap(px(t::UIGAP)).children(children);
+        let own = div().id(at.id()).relative().flex().flex_col().items_center().flex_1().min_h_0().child(measure);
+        match fills {
+            true => own.child(column.flex_1().min_h_0()).into_any_element(),
+            false => own.track_scroll(&scroll).overflow_y_scroll().child(column.flex_none()).into_any_element(),
+        }
     }
 
     fn section_header(&mut self, header: &PaperSectionHeader, at: Place) -> AnyElement {
@@ -414,13 +445,11 @@ impl Pen<'_, '_> {
             .flex_none()
             .w_full()
             .items_center()
-            // PaperUI's lets the actions cover the title instead
-            .flex_wrap()
             .gap(px(t::UIGAP_HALF))
             .pl(px(t::UIGAP))
             .text_color(theme.text_subtle)
             .when(!header.icon.is_empty(), |own| own.child(icon(header.icon.clone(), t::ICON_SIZE_MEDIUM)))
-            .child(div().flex_grow(1.).max_w_full().flex().child(title.child(SharedString::from(&header.title))))
+            .child(div().flex_1().min_w_0().flex().child(title.child(SharedString::from(&header.title))))
             .children(actions)
             .into_any_element()
     }
@@ -579,7 +608,7 @@ impl Pen<'_, '_> {
             .icon
             .iter()
             .map(|node| match node {
-                Node::PaperAvatar(avatar) if has_banner => self.avatar(avatar, Some((icon_in, t::BORDER_RADIUS - t::THICK_BORDER_WIDTH))),
+                Node::PaperAvatar(avatar) if has_banner => self.avatar(avatar, at.child("icon"), Some((icon_in, t::BORDER_RADIUS - t::THICK_BORDER_WIDTH))),
                 node => self.node(node, at.child("icon")),
             })
             .collect();
@@ -634,7 +663,6 @@ impl Pen<'_, '_> {
             .flex()
             .flex_col()
             .flex_grow(1.)
-            .w_full()
             .rounded(px(t::BORDER_RADIUS))
             .border_1()
             .border_color(theme.border)
@@ -644,18 +672,19 @@ impl Pen<'_, '_> {
             .when(!over.is_empty(), |own| own.child(badge_of.children(over)))
             .when(card.disabled, |own| own.opacity(t::OPACITY_DISABLED))
             .when(!card.disabled && !on.is_none(), |own| {
-                own.cursor_pointer()
-                    .map(|own| stop.on(own))
-                    .focus_visible(ring(theme))
-                    .hover(move |style| style.border_color(theme.primary))
-                    .on_click(move |_, _, cx| act.send(&on, Value::Null, cx))
+                own.cursor_pointer().map(|own| stop.on(own)).focus_visible(ring(theme)).on_click(move |_, _, cx| act.send(&on, Value::Null, cx))
+            })
+            .map(|own| match card.effect {
+                Some(false) if card.disabled || card.on_click.is_none() => own,
+                Some(false) => own.hover(move |style| style.border_color(theme.primary)),
+                _ => lifted(own, theme.border_strong, !card.disabled && !card.on_click.is_none(), Some(theme.primary)),
             })
             .map(|own| self.asks_menu(own, &card.on_context_menu))
             .into_any_element()
     }
 
     /// `fit` is a size and corners other than its own.
-    fn avatar(&mut self, avatar: &PaperAvatar, fit: Option<(f32, f32)>) -> AnyElement {
+    fn avatar(&mut self, avatar: &PaperAvatar, at: Place, fit: Option<(f32, f32)>) -> AnyElement {
         let theme = self.theme;
         let size = match avatar.size {
             AvatarSize::Small => t::AVATAR_SIZE_SMALL,
@@ -665,19 +694,43 @@ impl Pen<'_, '_> {
         };
         let round = if avatar.shape == AvatarShape::Square { t::BORDER_RADIUS_HALF } else { size / 2. };
         let (size, round) = fit.unwrap_or((size, round));
-        let own = div().flex_none().size(px(size)).rounded(px(round)).flex().items_center().justify_center();
-        match self.view.picture_of(&avatar.src, self.cx) {
+        let glyph = match avatar.size {
+            AvatarSize::Small => t::ICON_SIZE_SMALL,
+            AvatarSize::Medium => t::ICON_SIZE_MEDIUM,
+            AvatarSize::Large | AvatarSize::Xlarge => t::ICON_SIZE_LARGE,
+        };
+        let own = div().id(at.id()).relative().flex_none().size(px(size)).rounded(px(round)).flex().items_center().justify_center();
+        let own = self.asks_menu(own, &avatar.on_context_menu);
+        let own = match self.view.picture_of(&avatar.src, self.cx) {
             Some(picture) => own.child(picture.cover(Corners::all(px(round)))),
-            None => own.bg(theme.surface_element).text_color(theme.text_faint).child(icon(
-                avatar.fallback_icon.clone(),
-                match avatar.size {
-                    AvatarSize::Small => t::ICON_SIZE_SMALL,
-                    AvatarSize::Medium => t::ICON_SIZE_MEDIUM,
-                    AvatarSize::Large | AvatarSize::Xlarge => t::ICON_SIZE_LARGE,
-                },
-            )),
+            None => own.bg(theme.surface_element).text_color(theme.text_faint).child(icon(avatar.fallback_icon.clone(), glyph)),
+        };
+        if avatar.on_edit.is_none() {
+            return own.into_any_element();
         }
-        .into_any_element()
+        // Over all of it, and seen while the pointer or the keyboard is on it
+        let (act, on, picks, stop) = (self.act.clone(), avatar.on_edit.clone(), avatar.picks, self.stop(at.child("edit")));
+        let edit = div()
+            .id(at.child("edit").id())
+            .role(Role::Button)
+            .aria_label(avatar.edit_label.clone())
+            .absolute()
+            .inset_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(round))
+            .bg(theme.scrim)
+            .text_color(theme.on_color)
+            .cursor_pointer()
+            .opacity(0.)
+            .map(|own| stop.on(own))
+            .hover(|style| style.opacity(1.))
+            .focus_visible(|style| style.opacity(1.))
+            .on_click(move |_, _, cx| act.press(&on, picks, cx))
+            .when(self.hints && !avatar.edit_label.is_empty(), |own| own.tooltip(hint(&avatar.edit_label)))
+            .child(icon("edit", glyph));
+        own.child(edit).into_any_element()
     }
 
     fn stat_tile(&self, tile: &PaperStatTile, at: Place) -> AnyElement {
@@ -844,7 +897,10 @@ impl Pen<'_, '_> {
                 Align::End => own.text_right(),
                 Align::Start | Align::Stretch => own,
             })
-            .map(|own| if looks.is_empty() { own.child(words) } else { own.child(StyledText::new(words).with_highlights(looks)) })
+            .map(|own| match looks.is_empty() {
+                true => own.child(words),
+                false => own.line_height(relative(t::LEADING_NORMAL)).child(StyledText::new(words).with_highlights(looks)),
+            })
             .into_any_element()
     }
 
@@ -1043,6 +1099,7 @@ impl Pen<'_, '_> {
                     .map(|own| stop.on(own))
                     .focus_visible(ring(theme))
                     .map(|own| match fill {
+                        Some(_) if button.effect => own,
                         Some(_) => own.hover(|style| style.opacity(0.8)).active(|style| style.opacity(1.)),
                         None => own.hover(move |style| style.bg(tint(theme.contrast, 0.08))).active(move |style| style.bg(tint(theme.contrast, 0.14))),
                     })
@@ -1051,6 +1108,7 @@ impl Pen<'_, '_> {
                         press(window, cx);
                     })
             })
+            .when(button.effect && fill.is_some(), |own| lifted(own, if able { deep(&theme, button.variant) } else { theme.border_strong }, able, None))
             .when(self.hints && !button.title.is_empty(), |own| own.tooltip(hint(&button.title)))
             .children(children)
             .when_some(places, |own, (places, key)| {
@@ -1528,8 +1586,13 @@ impl Pen<'_, '_> {
 
     fn menu(&mut self, menu: &PaperContextMenu, at: Place) -> AnyElement {
         let theme = self.theme;
-        let under = self.view.places.borrow().get(&menu.target).map(|bounds| bounds.bottom_left() + point(px(0.), px(t::UIGAP_ONEFOURTH)));
+        let at_right = menu.placement == MenuPlacement::BelowRight && !menu.target.is_empty();
+        let under = self.view.places.borrow().get(&menu.target).map(|bounds| {
+            let corner = if at_right { bounds.bottom_right() } else { bounds.bottom_left() };
+            corner + point(px(0.), px(t::UIGAP_ONEFOURTH))
+        });
         let position = under.unwrap_or(self.view.pointer);
+        let corner = if at_right { Anchor::TopRight } else { Anchor::TopLeft };
         // Which one the arrow keys are on
         let handle = self.window.use_keyed_state(at.child("focus").id(), self.cx, |window, cx| {
             let handle = cx.focus_handle();
@@ -1602,7 +1665,7 @@ impl Pen<'_, '_> {
         let cover = self.over(at, "cover", menu.on_close.clone());
         div()
             .child(deferred(anchored().position(point(px(0.), px(0.))).child(cover)).with_priority(2))
-            .child(deferred(anchored().position(position).snap_to_window_with_margin(px(t::UIGAP)).child(list)).with_priority(3))
+            .child(deferred(anchored().anchor(corner).position(position).snap_to_window_with_margin(px(t::UIGAP)).child(list)).with_priority(3))
             .into_any_element()
     }
 

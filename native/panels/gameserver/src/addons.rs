@@ -335,7 +335,7 @@ impl Window {
         if let Some(Seen::Library { more: true, .. }) = found {
             children.extend(nodes![self.more(Act::MoreOffers)]);
         }
-        PaperPage { key: "library".into(), width: PageWidth::Wide, children }.into()
+        PaperPage { key: "library".into(), width: PageWidth::Wide, children, ..Default::default() }.into()
     }
 
     /// The button under the ones that are shown.

@@ -51,6 +51,7 @@ components! {
     PaperMediaCard, PaperAvatar, PaperStatTile, PaperCopyButton, PaperConsole, PaperLink, PaperSelector,
     PaperSelectorItem, PaperSelectMenu, PaperSelectMenuItem, PaperProgress, PaperPanel, PaperSplit,
     PaperChip, PaperSettingList, PaperSettingItem, PaperRange, PaperBreadcrumbs, PaperFileView,
+    PaperPlaces, PaperCheckbox,
 }
 
 impl Node {
@@ -64,6 +65,7 @@ impl Node {
             Self::PaperGrid(own) => &own.children,
             Self::PaperPanel(own) => &own.children,
             Self::PaperSplit(own) => &own.children,
+            Self::PaperPlaces(own) => &own.children,
             _ => return,
         };
         children.iter().for_each(|child| child.each(see));
@@ -117,7 +119,9 @@ choices! {
     TextFamily { Body, Code }
     InputType { Text, Password, Search, Number }
     ListVariant { Separated, Menu }
-    PageWidth { Normal, Wide }
+    PageWidth { Normal, Wide, Full }
+    MenuPlacement { Below, BelowRight }
+    PageFill { Never, Wide, Always }
     AvatarSize { Medium, Small, Large, Xlarge }
     AvatarShape { Circle, Square }
     FileViewMode { Icons, List, Photos }
@@ -150,6 +154,9 @@ props! {
     PaperPage {
         key: String,
         width: PageWidth,
+        /// The column is just as tall as the view, and what's in it scrolls by itself: always, or only
+        /// where it's wider than a phone.
+        fill: PageFill,
         children: Vec<Node>,
     }
     /// A menu, and beside it what's chosen there. Where there's no room for both, the menu has it
@@ -170,6 +177,13 @@ props! {
         detail_title: String,
         /// Someone goes back to the list.
         on_detail_close: Action,
+        children: Vec<Node>,
+    }
+    /// Where someone is in the panel, from its top: a server, a folder. The bar over the panel names
+    /// them after it, and then what's chosen in a `PaperPanel` and a `PaperSplit` that are in it.
+    PaperPlaces {
+        key: String,
+        places: Vec<Place>,
         children: Vec<Node>,
     }
     /// The name of a page. Its children stand at its end.
@@ -230,10 +244,13 @@ props! {
         footer_left: Vec<Node>,
         footer_right: Vec<Node>,
         disabled: bool,
+        /// It stands out from the page unless this says otherwise.
+        effect: Option<bool>,
         on_click: Action,
         on_context_menu: Action,
     }
     PaperAvatar {
+        key: String,
         /// A picture, by its name.
         src: String,
         alt: String,
@@ -241,6 +258,12 @@ props! {
         shape: AvatarShape,
         /// Shown without a picture, and until it's there.
         fallback_icon: String,
+        /// As a button's.
+        picks: Option<FileKind>,
+        /// What a press on it does, for `on_edit`.
+        edit_label: String,
+        on_edit: Action,
+        on_context_menu: Action,
     }
     /// One thing worth knowing at a glance.
     PaperStatTile {
@@ -315,6 +338,8 @@ props! {
         disabled: bool,
         busy: bool,
         done: bool,
+        /// It stands out from the page, as a `PaperEffect` makes it.
+        effect: bool,
         /// It's one that stays pressed, and whether it is.
         pressed: Option<bool>,
         /// Said on hover, and to a screen reader.
@@ -342,6 +367,15 @@ props! {
         disabled: bool,
         title: String,
         /// Sent with whether it's on now.
+        on_change: Action,
+    }
+    PaperCheckbox {
+        key: String,
+        checked: bool,
+        disabled: bool,
+        label: String,
+        description: String,
+        /// Sent with whether it's checked now.
         on_change: Action,
     }
     /// Keeps what's typed itself: `value` replaces it only when it changes here.
@@ -623,6 +657,8 @@ props! {
     PaperContextMenu {
         key: String,
         target: String,
+        /// Of `target`: with their left edges in line, or their right ones.
+        placement: MenuPlacement,
         on_close: Action,
         children: Vec<Node>,
     }
@@ -674,6 +710,15 @@ props! {
         /// Shown while there are no lines.
         empty: Vec<Node>,
     }
+}
+
+/// One of a `PaperPlaces`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Place {
+    pub title: String,
+    /// Leaves it for the one before. Without it, it can't be left.
+    pub on_back: Action,
 }
 
 /// One step of a `PaperBreadcrumbs`.

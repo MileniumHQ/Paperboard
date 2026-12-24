@@ -4,6 +4,7 @@ import {
     PaperBadge,
     PaperButton,
     PaperCard,
+    PaperCheckbox,
     PaperChip,
     PaperCode,
     PaperConsole,
@@ -11,6 +12,7 @@ import {
     PaperContextMenuHeader,
     PaperContextMenuItem,
     PaperCopyButton,
+    PaperEffect,
     PaperEmptyState,
     PaperFlex,
     PaperGrid,
@@ -46,11 +48,14 @@ import {
     PaperText,
     PaperToggle,
     ansiStyle,
+    createPaperCompact,
+    createPlace,
     getVarCss,
     paperFileViewPicked,
     pasteText,
     readAnsi,
     showError,
+    usePaperPanel,
 } from "@mileniumhq/paperui";
 import { createContext, createEffect, createMemo, createSignal, createUniqueId, For, Index, on, onCleanup, onMount, Show, untrack, useContext, type JSX } from "solid-js";
 import { createStore } from "solid-js/store";
@@ -66,8 +71,18 @@ import { lang, say } from "./words";
 /** How many small pictures are kept. */
 const SMALLS = 500;
 
+/** Where someone is in a panel. */
+export interface Place {
+    title: () => string;
+    /** Whether it can be left. */
+    canBack: () => boolean;
+}
+
 /** What the components of one view share. */
 export class View {
+    /** From the panel's top. PaperUI knows them by the same order. */
+    readonly places = createSignal<(Place & { made: number })[]>([]);
+    private made = 0;
     readonly screens = new Map<number, Screen>();
     /** The consoles in view. */
     /** By name. Empty for one that was asked for and hasn't come. */
@@ -85,6 +100,18 @@ export class View {
 
     constructor(readonly wire: Wire) {
         this.files = new Files(wire, lang);
+    }
+
+    /** Names a place in the bar for as long as it's `open`. Whatever is at it has PaperUI know it too. */
+    place(place: Place & { open: () => boolean }) {
+        const own = { ...place, made: this.made++ };
+        const isOpen = createMemo(() => place.open() && !!place.title().trim());
+        const [, set] = this.places;
+        createEffect(() => {
+            if (!isOpen()) return;
+            set((all) => [...all, own].sort((a, b) => a.made - b.made));
+            onCleanup(() => set((all) => all.filter((other) => other !== own)));
+        });
     }
 
     act(on: unknown, value: unknown = null) {
@@ -177,6 +204,28 @@ export function ViewRoot(props: { view: View; root: Node }) {
             </div>
         </Current.Provider>
     );
+}
+
+/** One of a `PaperPlaces`. */
+function Step(props: { place: { title: string; onBack: unknown } }) {
+    const view = useView();
+    const canBack = () => props.place.onBack !== null;
+    const own = { open: () => true, title: () => props.place.title, canBack };
+    view.place(own);
+    createPlace({ ...own, onBack: () => view.act(props.place.onBack) });
+    return null;
+}
+
+/** What's chosen in a `PaperPanel`, which PaperUI has as a place of its own. */
+function ChosenStep(props: { value: string }) {
+    const panel = usePaperPanel()!;
+    const entry = () => panel.entry!(props.value);
+    useView().place({
+        open: () => (panel.compact!() ? panel.pageOpen!() : !!entry()),
+        title: () => entry()?.title() ?? "",
+        canBack: () => panel.compact!(),
+    });
+    return null;
 }
 
 type Part = (props: { node: Node }) => JSX.Element;
@@ -326,6 +375,7 @@ const PARTS: Record<string, Part> = {
             truncate={props.node.truncate}
             inset={props.node.inset}
             align={props.node.align === "stretch" ? undefined : props.node.align}
+            class={props.node.children.includes("\x1b") ? "styled" : undefined}
         >
             <Show when={props.node.children.includes("\x1b")} fallback={props.node.children}>
                 <Index each={readAnsi(props.node.children)}>{(part) => <span class="shaded" style={ansiStyle(part().look, props.node.colors)}>{part().look.hidden ? part().text.replace(/\S/gu, "▒") : part().text}</span>}</Index>
@@ -362,19 +412,24 @@ const PARTS: Record<string, Part> = {
             <Children of={props.node.children} />
         </PaperQuote>
     ),
-    PaperPage: (props) => (
-        <PaperFlex flex minHeight={0} scrollable>
-            <PaperPage width={props.node.width === "wide" ? "wide" : "standard"}>
-                <Children of={props.node.children} />
-            </PaperPage>
-        </PaperFlex>
-    ),
+    PaperPage: (props) => {
+        const phone = createPaperCompact();
+        const fills = () => props.node.fill === "always" || (props.node.fill === "wide" && !phone());
+        return (
+            <PaperFlex direction={fills() ? "column" : undefined} flex minHeight={0} scrollable={!fills()}>
+                <PaperPage width={props.node.width === "normal" ? "standard" : props.node.width} fullHeight={fills() || undefined} minHeight={fills() ? 0 : undefined}>
+                    <Children of={props.node.children} />
+                </PaperPage>
+            </PaperFlex>
+        );
+    },
     PaperPanel: (props) => {
         // Its interface is named after what's chosen in the menu
         const chosen = () => props.node.menu.find((node: Node) => node.is === "PaperList")?.value ?? "";
         return (
             <PaperPanel>
                 <Children of={props.node.menu} />
+                <ChosenStep value={chosen()} />
                 <PaperInterfaceGroup value={chosen()}>
                     <PaperInterfaceItem value={chosen()} variant="full">
                         {/* A page in it stays under the bar of this one */}
@@ -386,9 +441,19 @@ const PARTS: Record<string, Part> = {
             </PaperPanel>
         );
     },
+    PaperPlaces: (props) => {
+        const phone = createPaperCompact();
+        return (
+            <div class="view" classList={{ page: phone() && !!props.node.places.length }}>
+                <Index each={props.node.places as { title: string; onBack: unknown }[]}>{(place) => <Step place={place()} />}</Index>
+                <Children of={props.node.children} />
+            </div>
+        );
+    },
     PaperSplit: (props) => {
         const view = useView();
         const [covers, setCovers] = createSignal(false);
+        view.place({ open: () => props.node.detailActive, title: () => props.node.detailTitle, canBack: covers });
         return (
             <PaperFlex flex minHeight={0} fullWidth>
                 <PaperSplit
@@ -446,7 +511,6 @@ const PARTS: Record<string, Part> = {
         const held = (name: string) => (props.node[name].length ? <Children of={props.node[name]} /> : undefined);
         return (
             <PaperMediaCard
-                effect={false}
                 banner={props.node.tiles.length ? <Tiles names={props.node.tiles} /> : view.picture(props.node.banner)}
                 bannerAlt={props.node.bannerAlt}
                 icon={held("icon")}
@@ -459,6 +523,7 @@ const PARTS: Record<string, Part> = {
                 footerLeft={held("footerLeft")}
                 footerRight={held("footerRight")}
                 disabled={props.node.disabled}
+                effect={props.node.effect ?? undefined}
                 onClick={props.node.onClick === null ? undefined : () => view.act(props.node.onClick)}
                 onContextMenu={(event) => asksMenu(view, props.node.onContextMenu, event)}
                 data-key={some(props.node.key)}
@@ -467,6 +532,7 @@ const PARTS: Record<string, Part> = {
     },
     PaperAvatar: (props) => {
         const view = useView();
+        const edit = () => (props.node.picks ? pick(view, props.node.picks, props.node.onEdit) : view.act(props.node.onEdit));
         return (
             <PaperAvatar
                 src={view.picture(props.node.src)}
@@ -474,6 +540,10 @@ const PARTS: Record<string, Part> = {
                 size={props.node.size}
                 shape={props.node.shape}
                 fallbackIcon={some(props.node.fallbackIcon)}
+                editLabel={some(props.node.editLabel)}
+                onEdit={props.node.onEdit === null ? undefined : edit}
+                onContextMenu={(event) => asksMenu(view, props.node.onContextMenu, event)}
+                data-key={some(props.node.key)}
             />
         );
     },
@@ -504,7 +574,7 @@ const PARTS: Record<string, Part> = {
         );
     },
     PaperSectionHeader: (props) => (
-        <PaperSectionHeader icon={some(props.node.icon)} title={props.node.title} style={{ "flex-wrap": "wrap" }}>
+        <PaperSectionHeader icon={some(props.node.icon)} title={props.node.title}>
             <Children of={props.node.children} />
         </PaperSectionHeader>
     ),
@@ -521,7 +591,7 @@ const PARTS: Record<string, Part> = {
             if (picks) pick(view, picks, onClick);
             else view.act(onClick, of ? (view.chosen.get(of)?.() ?? []) : about());
         };
-        return (
+        const button = (
             <PaperButton
                 size={props.node.size}
                 variant={props.node.variant}
@@ -540,6 +610,14 @@ const PARTS: Record<string, Part> = {
             >
                 <Children of={props.node.children} />
             </PaperButton>
+        );
+        const role = () => (props.node.variant === "text" || props.node.variant === "outline" ? undefined : props.node.variant);
+        return (
+            <Show when={props.node.effect} fallback={button}>
+                <PaperEffect variant={role()} disabled={props.node.disabled} fullWidth={props.node.fullWidth}>
+                    {button}
+                </PaperEffect>
+            </Show>
         );
     },
     PaperLink: (props) => <PaperLink href={props.node.href.startsWith("https:") ? props.node.href : undefined}>{props.node.children}</PaperLink>,
@@ -598,6 +676,18 @@ const PARTS: Record<string, Part> = {
                 disabled={props.node.disabled}
                 title={some(props.node.title)}
                 aria-label={some(useContext(Setting)() || props.node.title)}
+                onChange={(on) => view.act(props.node.onChange, on)}
+            />
+        );
+    },
+    PaperCheckbox: (props) => {
+        const view = useView();
+        return (
+            <PaperCheckbox
+                checked={props.node.checked}
+                disabled={props.node.disabled}
+                label={some(props.node.label)}
+                description={some(props.node.description)}
                 onChange={(on) => view.act(props.node.onChange, on)}
             />
         );
@@ -838,7 +928,7 @@ const PARTS: Record<string, Part> = {
             <PaperContextMenu
                 open
                 target={target()}
-                placement={props.node.target ? "below" : "mouse"}
+                placement={props.node.target ? props.node.placement : "mouse"}
                 onClose={() => view.act(props.node.onClose)}
             >
                 <Children of={props.node.children} />

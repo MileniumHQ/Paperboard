@@ -1,24 +1,28 @@
 //! Something to choose from, and beside it what's chosen. Where there's no room for both, what's
 //! chosen covers the rest, with a way back.
-use super::*;
+use std::rc::Rc;
+
+use super::{Place as At, *};
 
 /// The narrowest that a menu, and a list, have what's chosen beside them.
 pub(super) const PANEL: f32 = 520.;
 const SPLIT: f32 = 680.;
 
-type Back = Box<dyn Fn(&mut Window, &mut App)>;
-/// A symbol, or none, and the words.
-type Title = (String, String);
+type Back = Rc<dyn Fn(&mut Window, &mut App)>;
 
-/// What covers the page that it's in.
-pub(super) struct Over {
-    title: Title,
-    back: Back,
-    page: Div,
+/// Where someone is in what's drawn: the bar over it names these.
+#[derive(Clone)]
+pub struct Place {
+    pub title: SharedString,
+    /// Leaves it for the one before.
+    pub back: Option<Back>,
 }
 
+/// What covers the page that it's in.
+pub(super) struct Over(Div);
+
 impl Pen<'_, '_> {
-    pub(super) fn panel(&mut self, own: &PaperPanel, at: Place) -> AnyElement {
+    pub(super) fn panel(&mut self, own: &PaperPanel, at: At) -> AnyElement {
         let (narrow, measure) = self.is_narrow(PANEL, at);
         let open = self.window.use_keyed_state(at.child("open").id(), self.cx, |_, _| false);
         if !narrow {
@@ -32,34 +36,41 @@ impl Pen<'_, '_> {
             self.pages = before;
             return root.flex_col().children(menu).into_any_element();
         }
+        let title = chosen(&own.menu);
         if narrow {
-            let back: Back = Box::new(move |_, cx| {
+            let back: Back = Rc::new(move |_, cx| {
                 open.update(cx, |open, cx| {
                     *open = false;
                     cx.notify();
                 })
             });
-            let title = chosen(&own.menu);
-            let before = std::mem::replace(&mut self.named, title.1.clone());
+            self.stands.push(Place { title: title.clone().into(), back: Some(back) });
+            let before = std::mem::replace(&mut self.named, title);
             let page = column().children(self.nodes(&own.children, at));
             self.named = before;
-            return root.child(self.whole(Some((title, back)), page, at)).into_any_element();
+            return root.child(self.whole(page)).into_any_element();
         }
         let menu = self.nodes(&own.menu, at.child("menu"));
+        self.stands.push(Place { title: title.into(), back: None });
         let page = column().children(self.nodes(&own.children, at));
-        root.children(menu).child(self.whole(None, page, at)).into_any_element()
+        root.children(menu).child(self.whole(page)).into_any_element()
     }
 
-    pub(super) fn split(&mut self, own: &PaperSplit, at: Place) -> AnyElement {
+    pub(super) fn split(&mut self, own: &PaperSplit, at: At) -> AnyElement {
         let (narrow, measure) = self.is_narrow(SPLIT, at);
         let root = div().id(at.id()).relative().flex().flex_1().min_w_0().min_h_0().gap(px(t::UIGAP)).child(measure);
         let side = column().children(self.nodes(&own.side, at.child("side")));
+        if own.detail_active {
+            let (act, on) = (self.act.clone(), own.on_detail_close.clone());
+            let back = narrow.then(|| Rc::new(move |_: &mut Window, cx: &mut App| act.send(&on, Value::Null, cx)) as Back);
+            self.stands.push(Place { title: own.detail_title.clone().into(), back });
+        }
         if narrow {
             if own.detail_active {
-                let (act, on) = (self.act.clone(), own.on_detail_close.clone());
-                let back: Back = Box::new(move |_, cx| act.send(&on, Value::Null, cx));
+                let before = std::mem::replace(&mut self.named, own.detail_title.clone());
                 let page = column().p(px(t::UIGAP)).children(self.nodes(&own.children, at));
-                self.over = Some(Over { title: (String::new(), own.detail_title.clone()), back, page });
+                self.named = before;
+                self.over = Some(Over(page));
             }
             return root.child(side).into_any_element();
         }
@@ -68,7 +79,7 @@ impl Pen<'_, '_> {
     }
 
     /// Whether it has less room than this, and what finds that out.
-    pub(super) fn is_narrow(&mut self, least: f32, at: Place) -> (bool, Div) {
+    pub(super) fn is_narrow(&mut self, least: f32, at: At) -> (bool, Div) {
         // Until it's known, it's as wide as the window
         let width = self.window.viewport_size().width;
         let state = self.window.use_keyed_state(at.child("narrow").id(), self.cx, |_, _| width < px(least));
@@ -90,54 +101,27 @@ impl Pen<'_, '_> {
         (narrow, div().absolute().inset_0().child(measure.size_full()))
     }
 
-    /// A page, with what covers it if something in it does. Its bar has the way back from whichever
-    /// is on top, and names both. One that's always there has a bar only while it's covered.
-    pub(super) fn whole(&mut self, own: Option<(Title, Back)>, page: Div, at: Place) -> Div {
-        let (title, back) = own.unzip();
-        let mut titles: Vec<Title> = title.into_iter().collect();
-        let Some(over) = self.over.take() else {
-            return column().children(back.map(|back| self.bar(titles, back, at))).child(page);
-        };
-        titles.push(over.title);
+    /// A page, with what covers it if something in it does.
+    pub(super) fn whole(&mut self, page: Div) -> Div {
+        let Some(Over(over)) = self.over.take() else { return column().child(page) };
         // It's still laid out, as that tells whether there's room for both by now
         let page = page.absolute().inset_0().invisible();
-        column().child(self.bar(titles, over.back, at)).child(column().relative().child(page).child(over.page))
+        column().relative().child(page).child(over)
     }
 
-    fn bar(&mut self, titles: Vec<Title>, back: Back, at: Place) -> Div {
-        let theme = self.theme;
-        let button = PaperButton {
-            variant: PaperButtonVariant::Text,
-            icon: true,
-            title: self.view.say("back"),
-            children: nodes![PaperIcon { symbol: "arrow_back".into(), ..Default::default() }],
-            ..Default::default()
-        };
-        let button = self.button_that(&button, at.child("back"), back);
-        let last = titles.len().saturating_sub(1);
-        let titles = titles.into_iter().enumerate().flat_map(|(place, (symbol, title))| {
-            let between = (place > 0).then(|| div().flex_none().text_color(theme.text_subtle).child("›"));
-            let title = div().min_w_0().truncate().child(SharedString::from(title));
-            let symbol = (!symbol.is_empty()).then(|| div().flex_none().child(icon(symbol, t::ICON_SIZE_MEDIUM)));
-            [between, symbol, Some(if place == last { title } else { title.flex_none() })].into_iter().flatten()
-        });
-        div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(px(t::UIGAP_HALF))
-            .h(px(t::SIZE_BAR))
-            .px(px(t::UIGAP_HALF))
-            .bg(theme.surface_sunken)
-            .border_b_1()
-            .border_color(theme.border)
-            .text_size(px(t::TEXT_SIZE_4))
-            .font_weight(FontWeight::BOLD)
-            .child(button)
-            .children(titles)
+    pub(super) fn places(&mut self, own: &PaperPlaces, at: At) -> AnyElement {
+        for place in &own.places {
+            let (act, on) = (self.act.clone(), place.on_back.clone());
+            let back: Option<Back> = (!on.is_none()).then(|| Rc::new(move |_: &mut Window, cx: &mut App| act.send(&on, Value::Null, cx)) as Back);
+            self.stands.push(Place { title: place.title.clone().into(), back });
+        }
+        let (narrow, measure) = self.is_narrow(PANEL, at);
+        // Where it's as narrow as a phone, a place is a page of its own
+        let page = column().relative().child(measure).when(narrow && !own.places.is_empty(), |own| own.bg(self.theme.surface));
+        page.children(self.nodes(&own.children, at)).into_any_element()
     }
 
-    pub(super) fn chip(&mut self, own: &PaperChip, at: Place) -> AnyElement {
+    pub(super) fn chip(&mut self, own: &PaperChip, at: At) -> AnyElement {
         let (theme, stop) = (self.theme, self.stop(at));
         let (act, on) = (self.act.clone(), own.on_click.clone());
         let (background, border, ink): (Hsla, Hsla, Hsla) = match own.selected {
@@ -180,14 +164,10 @@ fn column() -> Div {
 }
 
 /// The words of what's chosen in a menu.
-fn chosen(menu: &[Node]) -> Title {
+fn chosen(menu: &[Node]) -> String {
     let items = menu.iter().filter_map(|node| if let Node::PaperList(list) = node { Some(list) } else { None });
     let mut items = items.flat_map(|list| list.children.iter().map(move |node| (list, node)));
     items
-        .find_map(
-            |(list, node)| {
-                if let Node::PaperListItem(item) = node { (item.value == list.value).then(|| (item.icon.clone(), item.children.clone())) } else { None }
-            },
-        )
+        .find_map(|(list, node)| if let Node::PaperListItem(item) = node { (item.value == list.value).then(|| item.children.clone()) } else { None })
         .unwrap_or_default()
 }

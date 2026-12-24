@@ -8,12 +8,16 @@ import {
     PaperFlex,
     PaperIcon,
     PaperLoader,
+    PaperPageBar,
     PaperProvider,
     PaperText,
+    GO_TO_PLACE_EVENT,
+    HOST_BARS_ATTRIBUTE,
     copyText,
+    createPaperCompact,
     showToast,
 } from "@mileniumhq/paperui";
-import { createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
+import { createMemo, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 import { render } from "solid-js/web";
 import logo from "../../app/assets/logo.svg?raw";
@@ -35,6 +39,15 @@ function takePass(): string {
     return sessionStorage.getItem(PASS) ?? "";
 }
 
+/** The versions before 1.0 are betas that go by their second number: 0.6.0 is "Beta 6", and 0.6.0-exp is "Beta 6 Exp". */
+function versionLabel(version: string): string {
+    const [, major, minor, patch, tags = ""] = /^(\d+)\.(\d+)\.(\d+)(?:-(.+))?$/.exec(version) ?? [];
+    if (!major) return version;
+    const number = [major === "0" ? "" : major, minor, patch === "0" ? "" : patch].filter(Boolean).join(".");
+    const words = tags.split(/[-.]/).filter(Boolean).map((word) => (/\d/.test(word) ? word : word[0].toUpperCase() + word.slice(1)));
+    return [major === "0" ? say("app", "beta", { version: number }) : number, ...words].join(" ");
+}
+
 interface Open {
     panel: PanelInfo;
     id: number;
@@ -51,6 +64,7 @@ function Shell() {
     const [version, setVersion] = createSignal("");
     /** Those that were closed while something is being saved or fetched by them. */
     const leaving = new Map<number, View>();
+    const phone = createPaperCompact();
     let base = 0;
     let views = 0;
 
@@ -58,7 +72,7 @@ function Shell() {
 
     function onControl(message: Control) {
         if (message.is === "welcome") {
-            setVersion(message.version.replace(".0-", "-"));
+            setVersion(versionLabel(message.version));
             const back = message.views === base;
             base = message.views;
             if (back) return [open()?.view, ...leaving.values()].forEach((view) => view?.reconnected());
@@ -174,18 +188,7 @@ function Shell() {
             <Match when={open()} keyed>
                 {(open) => (
                     <PaperFlex fullWidth fullHeight>
-                        <header class="bar">
-                            <PaperButton size="tiny" icon title={say("app", "back")} aria-label={say("app", "back")} onClick={close}>
-                                <PaperIcon symbol="arrow_back" />
-                            </PaperButton>
-                            {icon(open.panel)}
-                            <PaperText size={2} weight={700}>
-                                {nameOf(open.panel)}
-                            </PaperText>
-                            <Show when={link.state() === "away"}>
-                                <PaperBadge variant="warning">{say("app", "reconnecting")}</PaperBadge>
-                            </Show>
-                        </header>
+                        <Bar open={open} />
                         <Show
                             when={lost()}
                             fallback={
@@ -209,6 +212,36 @@ function Shell() {
             </Match>
         </Switch>
     );
+
+    /** Names the panel, and where someone is in it. */
+    function Bar(props: { open: Open }) {
+        const all = () => (lost() ? [] : props.open.view.places[0]());
+        // A first place named as the panel is (Drive's own folder) isn't said twice
+        const unsaid = () => (all()[0]?.title() === nameOf(props.open.panel) && !all()[0].canBack() ? 1 : 0);
+        const crumbs = createMemo(() => all().slice(unsaid()).map((place) => place.title()), [], { equals: (a, b) => a.join("\n") === b.join("\n") });
+        const go = (index: number) => window.dispatchEvent(new CustomEvent(GO_TO_PLACE_EVENT, { detail: { index: unsaid() + index } }));
+        const back = () => {
+            // What's open in the panel hears it first
+            if (lost() || window.dispatchEvent(new Event("paperboard:back", { cancelable: true }))) close();
+        };
+        return (
+            <PaperPageBar
+                class={phone() ? undefined : "bar"}
+                dense={!phone()}
+                slim={phone()}
+                title={nameOf(props.open.panel)}
+                crumbs={crumbs()}
+                onSelectCrumb={go}
+                canSelectCrumb={(index) => all().slice(unsaid() + index + 1).some((place) => place.canBack())}
+                icon={props.open.panel.id === SETTINGS ? "settings" : <PaperIcon src={icons[props.open.panel.icon]} alt="" class="rounded" />}
+                onBack={back}
+            >
+                <Show when={link.state() === "away"}>
+                    <PaperBadge variant="warning">{say("app", "reconnecting")}</PaperBadge>
+                </Show>
+            </PaperPageBar>
+        );
+    }
 
     function Home() {
         return (
@@ -245,6 +278,8 @@ function Shell() {
 const root = document.getElementById("app");
 if (!root) throw new Error("the page has no #app");
 document.documentElement.lang = lang;
+// The bar over a panel names its pages too, so they have none of their own
+document.documentElement.setAttribute(HOST_BARS_ATTRIBUTE, "");
 render(
     () => (
         <PaperProvider fullWidth fullHeight>
