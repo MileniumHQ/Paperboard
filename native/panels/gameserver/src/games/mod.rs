@@ -248,6 +248,8 @@ pub struct AddonKind {
     pub symbol: &'static str,
     /// What their files' names end with.
     pub ending: &'static str,
+    /// Its page is among those about the world, instead of the software.
+    pub of_world: bool,
     /// Players get it from a link, so the server only says where that leads. It has one at most.
     pub linked: bool,
 }

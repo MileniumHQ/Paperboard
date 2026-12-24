@@ -48,8 +48,8 @@ use crate::{
 
 static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
 
-/// The window it's for, what that offered, and the icon.
-type Icon = (u64, String, Result<Vec<u8>, String>);
+/// The window it's from, what that offered, the server, and the icon.
+type Icon = (u64, String, String, Result<Vec<u8>, String>);
 
 struct GameServer {
     panel: Panel,
@@ -61,7 +61,7 @@ struct GameServer {
     /// Whoever wants something that isn't done yet, by its ticket.
     asked: HashMap<u64, Asker<Then>>,
     last_ticket: u64,
-    /// Hears of the icons that are made for a dialog.
+    /// Hears of the icons that are made for servers.
     icons: mpsc::UnboundedSender<Icon>,
     /// When to find out again what someone looks at.
     due: Option<Duration>,
@@ -251,17 +251,8 @@ impl GameServer {
                 let (server, name, game) = (window.draft.key(), window.draft.name.clone(), window.draft.game.clone());
                 self.change(view, &server, "errors.create", To::Create { name, game, choice }, Then::Show(server.clone()));
             }
-            Act::Tab => {
-                if value == "back" {
-                    window.page = Page::All;
-                } else if let Ok(tab) = serde_json::from_value(value) {
-                    if tab == Tab::Versions {
-                        self.catalog.forget_failures();
-                        window.draft = window.draft_of_shown(self.all.computers()).unwrap_or_default();
-                    }
-                    (window.tab, window.choosing) = (tab, Choosing::default());
-                }
-            }
+            Act::Tab => self.go_to(view, Tab::named(&text())),
+            Act::GoTo(tab) => self.go_to(view, tab),
             Act::Search => window.roster.search = text(),
             Act::Sort => window.roster.sort = serde_json::from_value(value).unwrap_or_default(),
             Act::Filter(filter) => window.roster.filter = filter,
@@ -363,7 +354,7 @@ impl GameServer {
                     window.dialog = Some(Dialog::Change { server: server.clone(), choice });
                 }
             }
-            Act::Menu(server) => window.menu = Some(server),
+            Act::Menu(menu) => window.menu = Some(menu),
             Act::CloseMenu => {}
             Act::CloseDialog => {
                 let offer = match window.dialog.take() {
@@ -386,21 +377,16 @@ impl GameServer {
                 {
                     *typed = text();
                 }
-                if let Some(Dialog::Listing { server, draft }) = &mut window.dialog {
+                if let Some(Dialog::Message { server, message }) = &mut window.dialog {
                     let runs = window::find(self.all.computers(), server).and_then(|(_, own)| Window::game(own)?.runs);
-                    draft.message = runs.map(|runs| without_codes(runs, text()));
+                    *message = runs.map(|runs| without_codes(runs, text()));
                 }
             }
-            Act::PickIcon => self.pick_icon(view, value),
-            Act::NoIcon => {
-                if let Some(Dialog::Listing { draft, .. }) = &mut window.dialog {
-                    draft.icon = NewIcon::Remove;
-                }
-            }
-            Act::List => {
-                if let Some(Dialog::Listing { server, draft }) = &window.dialog {
-                    let (server, to) = (server.clone(), To::List { message: draft.message.clone(), icon: draft.icon.clone() });
-                    self.change(view, &server, "errors.listing", to, Then::CloseDialog);
+            Act::PickIcon(server) => self.pick_icon(view, server, value),
+            Act::Message => {
+                if let Some(Dialog::Message { server, message }) = &window.dialog {
+                    let (server, to) = (server.clone(), To::List { message: message.clone(), icon: NewIcon::Stay });
+                    self.change(view, &server, "errors.message", to, Then::CloseDialog);
                 }
             }
             Act::Rename => {
@@ -419,7 +405,7 @@ impl GameServer {
                     To::Save => "errors.save",
                     To::Command(_) => "errors.command",
                     To::Rename(_) => "errors.rename",
-                    To::List { .. } => "errors.listing",
+                    To::List { .. } => "errors.noIcon",
                     To::Remove => "errors.remove",
                     To::Create { .. } => "errors.create",
                     To::SetUp(_) => "errors.setUp",
@@ -473,31 +459,39 @@ impl GameServer {
         }
     }
 
+    fn go_to(&mut self, view: u64, tab: Tab) {
+        let Some(window) = self.windows.get_mut(&view) else { return };
+        if tab == Tab::Versions {
+            self.catalog.forget_failures();
+            window.draft = window.draft_of_shown(self.all.computers()).unwrap_or_default();
+        }
+        (window.tab, window.choosing) = (tab, Choosing::default());
+    }
+
     /// Makes the icon here, where the window with the picture is.
-    fn pick_icon(&mut self, view: u64, value: Value) {
-        let Some(Window { dialog: Some(Dialog::Listing { server, draft }), lang, .. }) = self.windows.get_mut(&view) else { return };
-        let listing = window::find(self.all.computers(), server).and_then(|(_, own)| Window::game(own)?.runs?.listing());
+    fn pick_icon(&mut self, view: u64, server: String, value: Value) {
+        let Some(Window { lang, .. }) = self.windows.get(&view) else { return };
+        let listing = window::find(self.all.computers(), &server).and_then(|(_, own)| Window::game(own)?.runs?.listing());
         let offered: Option<FilesOffered> = serde_json::from_value(value).ok();
         let Some((offered, listing)) = offered.zip(listing) else { return };
         let Some(file) = offered.files.first().map(|own| everywhere::offered(&self.all.computers()[0].info.id, view, &own.file)) else { return };
-        draft.busy = true;
         let making = icon_of(self.panel.fetcher(), file, listing.icon, lang.clone());
         let icons = self.icons.clone();
         tokio::spawn(async move {
             // quiet: fails only when this program is ending
-            let _ = icons.send((view, offered.offer, making.await));
+            let _ = icons.send((view, offered.offer, server, making.await));
         });
     }
 
-    fn on_icon(&mut self, (view, offer, went): Icon) {
+    fn on_icon(&mut self, (view, offer, server, went): Icon) {
         self.let_go(view, Some(offer), false);
-        let Some(window) = self.windows.get_mut(&view) else { return };
-        let title = window.say("errors.icon");
-        let Some(Dialog::Listing { draft, .. }) = &mut window.dialog else { return };
-        draft.busy = false;
+        let Some(window) = self.windows.get(&view) else { return };
         match went {
-            Ok(png) => (draft.icon, draft.picture) = (NewIcon::put(&png), self.panel.picture(png)),
-            Err(message) => self.panel.say(view, &ViewMessage::Toast { title, message, variant: ToastVariant::Danger }),
+            Ok(png) => self.change(view, &server, "errors.icon", To::List { message: None, icon: NewIcon::put(&png) }, Then::Nothing),
+            Err(message) => {
+                let toast = ViewMessage::Toast { title: window.say("errors.icon"), message, variant: ToastVariant::Danger };
+                self.panel.say(view, &toast);
+            }
         }
     }
 

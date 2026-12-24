@@ -59,18 +59,16 @@
         "emptyDescription": "Ce que le serveur affiche apparaît ici.",
         "portMoved": "Le port {from} était occupé; cette exécution utilise donc {to}",
         "playersJoinOn": "Les joueurs se joignent par {port} jusqu’à l’arrêt du serveur.",
-        "nextStart": "Le prochain démarrage demande de nouveau {span}.",
-        "overview": "Aperçu"
+        "nextStart": "Le prochain démarrage demande de nouveau {span}."
     },
     "listing": {
-        "edit": "Modifier l’icône et le message",
-        "title": "Dans la liste des serveurs",
-        "chooseIcon": "Choisir une icône…",
-        "removeIcon": "Retirer l’icône",
-        "message": "Message",
-        "later": "Les joueurs verront les changements au redémarrage du serveur.",
+        "edit": "Modifier le message de la liste des serveurs",
+        "title": "Message de la liste des serveurs",
         "unreadable": "Impossible d’ouvrir cette image.",
-        "tooLarge": "L’image dépasse {size}."
+        "tooLarge": "L’image dépasse {size}.",
+        "icon": "Icône du serveur",
+        "changeIcon": "Modifier l’icône du serveur",
+        "change": "Modifier"
     },
     "colors": {
         "black": "Noir",
@@ -100,7 +98,8 @@
         "stopTitle": "Arrêter {name}?",
         "playersOnline": {
             "one": "{count} joueur est en ligne. Arrêter le serveur le déconnecte.",
-            "other": "{count} joueurs sont en ligne. Arrêter le serveur les déconnecte."
+            "other": "{count} joueurs sont en ligne. Arrêter le serveur les déconnecte.",
+            "many": "{count} de joueurs sont en ligne. Arrêter le serveur les déconnecte."
         },
         "renameTitle": "Renommer le serveur",
         "name": "Nom du serveur",
@@ -109,7 +108,8 @@
         "agreementRequired": "{holder} exige l’acceptation de son contrat avant que le serveur puisse s’exécuter.",
         "readAgreement": "Lire le contrat",
         "acceptAndStart": "Accepter et démarrer",
-        "removeBody": "Le serveur s’arrêtera et quittera cette liste. Ses fichiers et ses sauvegardes seront conservés."
+        "removeBody": "Le serveur s’arrêtera et quittera cette liste ainsi que Blocs. Ses fichiers et ses sauvegardes seront conservés.",
+        "saveName": "Enregistrer le nom"
     },
     "setup": {
         "title": "Nouveau serveur",
@@ -212,8 +212,7 @@
         "command": "Impossible d’exécuter la commande",
         "save": "Impossible d’enregistrer le monde",
         "rename": "Impossible de renommer le serveur",
-        "listing": "Impossible de modifier l’icône ou le message",
-        "icon": "Impossible d’utiliser cette image",
+        "icon": "Impossible de modifier l’icône du serveur",
         "remove": "Impossible de retirer le serveur",
         "nameLength": "Donnez au serveur un nom de 1 à {max} caractères",
         "damaged": "Les serveurs enregistrés sont endommagés",
@@ -259,7 +258,9 @@
             "putBack": "Impossible de remettre le monde",
             "add": "Impossible de téléverser le monde",
             "pack": "Impossible de télécharger le monde"
-        }
+        },
+        "noIcon": "Impossible de retirer l’icône du serveur",
+        "message": "Impossible d’enregistrer le message"
     },
     "launch": {
         "notSetUp": "{name} n’est pas encore configuré. Terminez sa configuration dans le Serveur de jeu, ou installez son jeu avec ses propres blocs, puis démarrez-le.",
@@ -297,7 +298,8 @@
         "everyone": "Personne n’est sur la liste blanche : personne ne peut se joindre.",
         "allButOperators": "Personne n’est sur la liste blanche : seuls les opérateurs peuvent se joindre.",
         "add": "Ajouter des joueurs",
-        "off": "Désactiver la liste blanche"
+        "advice": "Ajoutez des joueurs à la liste blanche, ou désactivez-la dans Options.",
+        "options": "Ouvrir Options"
     },
     "players": {
         "title": "Joueurs",
@@ -423,7 +425,7 @@
             "plugin": "Plugins",
             "mod": "Mods",
             "datapack": "Paquets de données",
-            "resourcepack": "Paquet de ressources"
+            "resourcepack": "Pack de ressources"
         },
         "ofWorld": "{kind} dans « {world} »",
         "about": {
@@ -715,5 +717,24 @@
                 "about": "Inclut les adresses IP des joueurs dans le journal du serveur."
             }
         }
+    },
+    "tabs": {
+        "overview": "Aperçu",
+        "players": "Joueurs",
+        "worlds": "Mondes",
+        "gamerules": "Règles du jeu",
+        "versions": "Versions",
+        "options": "Options",
+        "files": "Fichiers",
+        "logs": "Journaux",
+        "backups": "Sauvegardes",
+        "automation": "Automatisation",
+        "advanced": "Avancé"
+    },
+    "tabGroups": {
+        "play": "Jouer",
+        "world": "Monde",
+        "software": "Logiciel",
+        "server": "Serveur"
     }
 }

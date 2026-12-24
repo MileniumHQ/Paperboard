@@ -1,33 +1,20 @@
-//! How a server looks in the game's own list of servers, and the dialog that changes it.
+//! How a server looks in the game's own list of servers.
 use std::io::Cursor;
 
 use anyhow::{Result, ensure};
 use base64::{Engine, prelude::BASE64_STANDARD};
 use image::{ImageFormat, imageops::FilterType};
 use paper::{files::Fetcher, *};
-use serde::{Deserialize, Serialize};
 
 use crate::{
     WORDS,
     games::Runs,
-    window::{Act, Art, Computer, Dialog, Window, icon, row},
-    words::{NewIcon, Server, Status},
+    window::{Act, Dialog, Window, icon, row},
+    words::{NewIcon, Server},
 };
 
 /// The largest file an icon is made from.
 const LARGEST: usize = 64 * 1024 * 1024;
-
-/// What the dialog has, on top of how the server is.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct Draft {
-    /// The message with its looks, once someone wrote another.
-    pub message: Option<String>,
-    pub icon: NewIcon,
-    /// The new icon by its name, to show it.
-    pub picture: String,
-    /// The icon is being made.
-    pub busy: bool,
-}
 
 /// The icon as the game wants it: the middle of a picture that a window offers.
 pub async fn icon_of(fetcher: Fetcher, file: String, side: u32, lang: String) -> Result<Vec<u8>, String> {
@@ -80,24 +67,8 @@ pub fn without_codes(runs: &dyn Runs, typed: String) -> String {
 }
 
 impl Window {
-    /// Opens the dialog, from the server's page.
-    pub fn edit_listing(&self, id: &str, computer: &Computer, server: &Server) -> Option<PaperButton> {
-        Self::game(server)?.runs?.listing()?;
-        Some(PaperButton {
-            key: "listing".into(),
-            size: ControlSize::Small,
-            variant: PaperButtonVariant::Text,
-            icon: true,
-            disabled: computer.away.is_some() || !server.is_set_up,
-            title: self.say("listing.edit"),
-            on_click: Action::new(Act::Ask(Dialog::Listing { server: id.into(), draft: Draft::default() })),
-            children: nodes![icon("edit")],
-            ..Default::default()
-        })
-    }
-
-    /// The message as the game's list has it.
-    pub fn message(&self, server: &Server) -> Option<PaperFlex> {
+    /// The message as the game's list has it, and the button to change it.
+    pub fn message(&self, id: &str, server: &Server, away: bool) -> Option<PaperFlex> {
         let listing = Self::game(server)?.runs?.listing()?;
         let own = styled::Styled::read(&server.facts.message);
         let mut shown = styled::Styled::default();
@@ -105,44 +76,28 @@ impl Window {
             shown.push(&own.text[range], styled::Look { ink: look.ink.or(styled::Ink::from_hex(&listing.default_color)), ..look });
         }
         let line = |children| PaperText { family: TextFamily::Code, truncate: true, children, colors: listing.colors.clone(), ..Default::default() };
-        Some(PaperFlex { children: shown.lines().into_iter().map(|own| line(own).into()).collect(), ..Default::default() })
-    }
-
-    pub fn listing_dialog(&self, server: &Server, art: &Art, draft: &Draft) -> Option<Vec<Node>> {
-        let listing = Self::game(server)?.runs?.listing()?;
-        let has_icon = match draft.icon {
-            NewIcon::Stay => !server.facts.icon.is_empty(),
-            NewIcon::Remove => false,
-            NewIcon::Put(_) => true,
-        };
-        let src = match draft.icon {
-            NewIcon::Stay => art.icon(server),
-            NewIcon::Remove => art.of_game(server),
-            NewIcon::Put(_) => draft.picture.clone(),
-        };
-        let button = |key: &str, words: &str, act| PaperButton {
-            key: key.into(),
-            size: ControlSize::Small,
-            variant: PaperButtonVariant::Outline,
-            on_click: Action::new(act),
-            children: nodes![self.say(words)],
+        let lines = PaperFlex { children: shown.lines().into_iter().map(|own| line(own).into()).collect(), ..Default::default() };
+        let edit = PaperButton {
+            key: "message".into(),
+            size: ControlSize::Tiny,
+            icon: true,
+            disabled: away || !server.is_set_up,
+            title: self.say("listing.edit"),
+            on_click: Action::new(Act::Ask(Dialog::Message { server: id.into(), message: None })),
+            children: nodes![icon("edit")],
             ..Default::default()
         };
-        let mut row = row(
-            PaperSpacing::Half,
-            nodes![
-                PaperAvatar { src, size: AvatarSize::Large, shape: AvatarShape::Square, fallback_icon: "image".into(), ..Default::default() },
-                PaperButton { picks: Some(FileKind::File), busy: draft.busy, ..button("choose icon", "listing.chooseIcon", Act::PickIcon) }
-            ],
-        );
-        if has_icon {
-            row.children.extend(nodes![PaperButton { variant: PaperButtonVariant::Text, ..button("remove icon", "listing.removeIcon", Act::NoIcon) }]);
-        }
+        Some(row(PaperSpacing::Half, nodes![lines, edit]))
+    }
+
+    /// Where it's written. `None` is the one it has.
+    pub fn message_input(&self, server: &Server, message: Option<String>) -> Option<PaperStyledInput> {
+        let listing = Self::game(server)?.runs?.listing()?;
         let color = |own: StyledColor| StyledColor { name: self.say(&format!("colors.{}", own.name)), ..own };
-        let message = PaperStyledInput {
+        Some(PaperStyledInput {
             key: "message".into(),
-            value: draft.message.clone().unwrap_or_else(|| server.facts.message.clone()),
-            label: self.say("listing.message"),
+            value: message.unwrap_or_else(|| server.facts.message.clone()),
+            label: self.say("listing.title"),
             lines: Some(listing.lines),
             max_length: Some(listing.longest),
             colors: listing.colors.into_iter().map(color).collect(),
@@ -150,12 +105,7 @@ impl Window {
             hides: true,
             auto_focus: true,
             on_input: Action::new(Act::Typed),
-        };
-        let mut children = nodes![row, message];
-        if server.live.status != Status::Offline {
-            children.extend(nodes![PaperText { preset: PaperTextPreset::Hint, children: self.say("listing.later"), ..Default::default() }]);
-        }
-        Some(children)
+        })
     }
 }
 

@@ -18,10 +18,9 @@ use crate::{
     console,
     files::{After, Browsing, FilesAct},
     games::{self, Game, Icon},
-    listing,
     roster::{Filter, Roster},
     setup::{Catalog, Draft},
-    words::{Choice, Deed, Errand, Filing, Look, Order, Server, Setup, Shut, State, Status, To, WantedLog, Who},
+    words::{Choice, Deed, Errand, Filing, Look, NewIcon, Order, Server, Setup, Shut, State, Status, To, WantedLog, Who},
     worlds,
 };
 
@@ -50,6 +49,7 @@ pub enum Act {
     Create,
     /// The one that's chosen in the menu of a server's pages is the value.
     Tab,
+    GoTo(Tab),
     /// These are about the players of the server that's shown.
     Search,
     Sort,
@@ -98,16 +98,16 @@ pub enum Act {
     Send,
     /// Asks whether to give the server that's shown the software that's chosen.
     Change,
-    Menu(String),
+    Menu(Menu),
     CloseMenu,
     Ask(Dialog),
     CloseDialog,
     /// A letter in a dialog.
     Typed,
-    /// Of the dialog about how a server is listed. The picture that was picked is the value.
-    PickIcon,
-    NoIcon,
-    List,
+    /// Of this server in the game's list. The picture that was picked is the value.
+    PickIcon(String),
+    /// Says what the dialog that's open has.
+    Message,
     Rename,
     Do(String, To),
     /// The command is the value.
@@ -129,6 +129,13 @@ pub enum Act {
     Adopt,
 }
 
+/// What a menu is about.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Menu {
+    Server(String),
+    IconOf(String),
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Dialog {
     Agree(String),
@@ -139,10 +146,10 @@ pub enum Dialog {
         name: String,
     },
     Remove(String),
-    /// How it looks in the game's list of servers.
-    Listing {
+    /// What it says in the game's list of servers, once someone wrote something else.
+    Message {
         server: String,
-        draft: listing::Draft,
+        message: Option<String>,
     },
     Change {
         server: String,
@@ -222,22 +229,37 @@ pub enum Dialog {
 }
 
 /// The pages of a server.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Tab {
     #[default]
     Overview,
     Players,
     Worlds,
-    Rules,
+    GameRules,
     Versions,
-    Addons,
+    /// Those of this kind.
+    Addons(String),
     Backups,
     Automation,
     Options,
     Files,
     Logs,
     Advanced,
+}
+
+impl Tab {
+    /// What it goes by in the menu.
+    pub fn name(&self) -> String {
+        match self {
+            Self::Addons(kind) => kind.clone(),
+            own => serde_json::to_value(own).ok().and_then(|own| own.as_str().map(Into::into)).unwrap_or_default(),
+        }
+    }
+
+    pub fn named(name: &str) -> Self {
+        serde_json::from_value(name.into()).unwrap_or_else(|_| Self::Addons(name.into()))
+    }
 }
 
 /// What to do in a window once something is done.
@@ -338,7 +360,7 @@ pub struct Window {
     pub choosing: Choosing,
     /// Of the new server, or for the one that's shown.
     pub draft: Draft,
-    pub menu: Option<String>,
+    pub menu: Option<Menu>,
     /// The menu of what a world can be uploaded as is open.
     pub uploads: bool,
     /// A world of this server, by its name, that's shown once it's there.
@@ -413,14 +435,14 @@ impl Window {
             return vec![self.looks_for_servers()];
         }
         let Some((computer, server)) = self.shown(computers).filter(|(_, own)| own.is_set_up) else { return Vec::new() };
-        let looks = match self.tab {
+        let looks = match &self.tab {
             Tab::Overview | Tab::Versions | Tab::Automation | Tab::Files => Vec::new(),
             Tab::Logs => vec![Self::looks_at_logs(server)],
             Tab::Players => self.looks_at(server, computer.seen(&Look::Players { server: server.id.clone() })),
             Tab::Backups => vec![self.looks_at_backups(server)],
             Tab::Worlds => vec![Look::Worlds { server: server.id.clone() }],
-            Tab::Rules => vec![self.looks_at_rules(server)],
-            Tab::Addons => self.looks_at_addons(computer, server),
+            Tab::GameRules => vec![self.looks_at_rules(server)],
+            Tab::Addons(_) => self.looks_at_addons(computer, server),
             Tab::Options | Tab::Advanced => vec![Look::Options { server: server.id.clone() }],
         };
         looks.into_iter().map(|look| (computer.info.id.clone(), look)).collect()
@@ -448,7 +470,13 @@ impl Window {
         } else if let Some((server, name)) = self.added.take_if(|(server, name)| Self::world_of(computers, server, name).is_some()) {
             self.dialog = Some(Dialog::World { server, name });
         }
-        if self.tab != Tab::Addons {
+        if let Tab::Addons(kind) = &self.tab
+            && !self.shown(computers).and_then(|(_, server)| Self::addons_of(server)).is_some_and(|(_, kinds)| kinds.iter().any(|own| own.id == kind))
+        {
+            // The server's software is another one now
+            self.tab = Tab::default();
+        }
+        if !matches!(self.tab, Tab::Addons(_)) {
             self.library = None;
         }
         self.remember_offers(computers);
@@ -464,7 +492,7 @@ impl Window {
                 Dialog::Stop(server) => !is(server, Status::Online),
                 Dialog::Rename { server, .. }
                 | Dialog::Remove(server)
-                | Dialog::Listing { server, .. }
+                | Dialog::Message { server, .. }
                 | Dialog::Allow { server, .. }
                 | Dialog::Send { server, .. }
                 | Dialog::Backup { server, .. }
@@ -481,7 +509,7 @@ impl Window {
         });
         self.waits &= self.dialog.is_some();
         let page = match (self.shown(computers), &self.page) {
-            (Some((computer, server)), _) if server.is_set_up => self.server(computers, computer, server, art, catalog),
+            (Some((computer, server)), _) if server.is_set_up => self.server(computer, server, art, catalog),
             (Some((computer, server)), _) => self.unready(computers, computer, server, art, catalog),
             (None, Page::FromBackup) => self.adopting(computers),
             (None, Page::New) => self.new_server(computers, art, catalog),
@@ -489,13 +517,20 @@ impl Window {
         };
         let mut children = vec![page];
         children.extend(self.menu(computers));
-        children.extend(self.dialog(computers, art));
-        PaperFlex { key: "view".into(), grow: true, children, ..Default::default() }.into()
+        children.extend(self.dialog(computers));
+        let places = self.shown(computers).map(|(_, server)| Place { title: server.name.clone(), on_back: Action::new(Act::Back) });
+        PaperPlaces { key: "view".into(), places: places.into_iter().collect(), children }.into()
     }
 
     fn servers(&self, computers: &[Computer], art: &Art) -> Node {
-        let new =
-            PaperButton { key: "new".into(), on_click: Action::new(Act::New), children: nodes![icon("add"), self.say("servers.new")], ..Default::default() };
+        let new = PaperButton {
+            key: "new".into(),
+            variant: PaperButtonVariant::Success,
+            effect: true,
+            on_click: Action::new(Act::New),
+            children: nodes![icon("add"), self.say("servers.new")],
+            ..Default::default()
+        };
         // The button is where there's nothing else to look at
         let empty = computers.iter().all(|own| own.state.servers.is_empty() && own.state.unreadable.is_none());
         let (above, below) = if empty { (Vec::new(), nodes![new]) } else { (nodes![new], Vec::new()) };
@@ -526,7 +561,7 @@ impl Window {
                 children: below
             }]);
         }
-        PaperPage { key: "servers".into(), width: PageWidth::Wide, children }.into()
+        PaperPage { key: "servers".into(), width: PageWidth::Wide, children, ..Default::default() }.into()
     }
 
     pub fn game(server: &Server) -> Option<&'static Game> {
@@ -590,11 +625,11 @@ impl Window {
         let port = PaperText { size: Some(2), color: Some(PaperColor::TextSubtle), children: port, ..Default::default() };
         let more = PaperButton {
             key: format!("more {id}"),
-            size: ControlSize::Small,
             variant: PaperButtonVariant::Text,
             icon: true,
             title: self.say("common.more"),
-            on_click: Action::new(Act::Menu(id.clone())),
+            disabled: computer.away.is_some(),
+            on_click: Action::new(Act::Menu(Menu::Server(id.clone()))),
             children: nodes![icon("more_vert")],
             ..Default::default()
         };
@@ -623,6 +658,7 @@ impl Window {
             footer_left: if game.is_some() && server.is_set_up { nodes![port] } else { Vec::new() },
             footer_right: nodes![more],
             disabled: computer.away.is_some(),
+            effect: Some(false),
             on_click: if game.is_some() || server.arriving { Action::new(Act::Show(id.clone())) } else { Action::default() },
             key: id,
             ..Default::default()
@@ -631,44 +667,56 @@ impl Window {
     }
 
     /// A server's pages, and the menu to choose one of them.
-    fn server(&self, computers: &[Computer], computer: &Computer, server: &Server, art: &Art, catalog: &Catalog) -> Node {
+    fn server(&self, computer: &Computer, server: &Server, art: &Art, catalog: &Catalog) -> Node {
         let id = key(&computer.info.id, &server.id);
-        let item = |value: &str, symbol: &str, words: &str| {
-            Node::from(PaperListItem { value: value.into(), icon: symbol.into(), children: self.say(words), ..Default::default() })
-        };
+        let kinds = Self::addons_of(server).map(|(_, kinds)| kinds).unwrap_or_default();
+        let kinds = |of_world: bool| kinds.iter().filter(move |kind| kind.of_world == of_world).map(|kind| (Tab::Addons(kind.id.into()), kind.symbol));
+        let groups = [
+            ("", vec![(Tab::Overview, "dashboard")]),
+            ("play", vec![(Tab::Players, "group")]),
+            ("world", [(Tab::Worlds, "public"), (Tab::GameRules, "list_alt_check")].into_iter().chain(kinds(true)).collect()),
+            ("software", [(Tab::Versions, "deployed_code")].into_iter().chain(kinds(false)).collect()),
+            (
+                "server",
+                vec![
+                    (Tab::Options, "tune"),
+                    (Tab::Files, "folder"),
+                    (Tab::Logs, "description"),
+                    (Tab::Backups, "backup"),
+                    (Tab::Automation, "schedule"),
+                    (Tab::Advanced, "settings"),
+                ],
+            ),
+        ];
+        let mut children = Vec::new();
+        for (group, tabs) in groups {
+            if !group.is_empty() {
+                children.extend(nodes![PaperListLabel { children: self.say(&format!("tabGroups.{group}")) }]);
+            }
+            for (tab, symbol) in tabs {
+                let value = tab.name();
+                let words = match tab {
+                    Tab::Addons(kind) => format!("addons.kinds.{kind}"),
+                    _ => format!("tabs.{value}"),
+                };
+                children.extend(nodes![PaperListItem { value, icon: symbol.into(), children: self.say(&words), ..Default::default() }]);
+            }
+        }
         let menu = PaperList {
             key: "pages".into(),
             variant: ListVariant::Menu,
-            value: serde_json::to_value(self.tab).ok().and_then(|own| own.as_str().map(String::from)).unwrap_or_default(),
+            value: self.tab.name(),
             scrollable: true,
             on_value_change: Action::new(Act::Tab),
-            children: vec![
-                item("back", "arrow_back", "servers.back"),
-                PaperListLabel { children: server.name.clone() }.into(),
-                item("overview", "dashboard", "server.overview"),
-                item("players", "group", "players.title"),
-                PaperListLabel { children: self.say("server.world") }.into(),
-                item("worlds", "public", "worlds.title"),
-                item("rules", "list_alt_check", "rules.title"),
-                PaperListLabel { children: self.say("versions.group") }.into(),
-                item("versions", "deployed_code", "versions.title"),
-                item("addons", "extension", "addons.title"),
-                PaperListLabel { children: self.say("options.server") }.into(),
-                item("options", "tune", "options.title"),
-                item("files", "folder", "files.title"),
-                item("logs", "article", "logs.title"),
-                item("backups", "backup", "backups.title"),
-                item("automation", "schedule", "automation.title"),
-                item("advanced", "settings", "options.advanced"),
-            ],
+            children,
             ..Default::default()
         };
-        let page = match self.tab {
-            Tab::Overview => self.overview(&id, computers, computer, server, art),
+        let page = match &self.tab {
+            Tab::Overview => self.overview(&id, computer, server, art),
             Tab::Players => self.players_page(&id, computer, server),
             Tab::Worlds => self.worlds_page(&id, computer, server),
-            Tab::Rules => self.rules_page(&id, computer, server),
-            Tab::Addons => self.addons_page(&id, computer, server),
+            Tab::GameRules => self.rules_page(&id, computer, server),
+            Tab::Addons(_) => self.addons_page(&id, computer, server),
             Tab::Versions => self.versions_page(&id, computer, server, art, catalog),
             Tab::Backups => self.backups_page(&id, computer, server),
             Tab::Automation => self.automation_page(&id, computer, server),
@@ -679,8 +727,8 @@ impl Window {
         PaperPanel { key: format!("server {id}"), menu: nodes![menu], children: vec![page] }.into()
     }
 
-    fn overview(&self, id: &str, computers: &[Computer], computer: &Computer, server: &Server, art: &Art) -> Node {
-        let mut above = nodes![self.address(id, computer, server, art), self.controls(id, computers.len() > 1, computer, server)];
+    fn overview(&self, id: &str, computer: &Computer, server: &Server, art: &Art) -> Node {
+        let mut above = nodes![self.address(id, computer, server, art), self.controls(id, computer, server)];
         above.extend(self.setup(id, server, computer.away.is_some()));
         above.extend(self.backing(id, server, computer.away.is_some()));
         if is_online(computer, server) {
@@ -692,7 +740,7 @@ impl Window {
         } else if let Some(trouble) = self.trouble(server) {
             above.extend(nodes![PaperQuote { variant: Some(PaperRole::Danger), icon: "error".into(), title: trouble, ..Default::default() }]);
         }
-        above.extend(self.shut(id, computer, server));
+        above.extend(self.shut(server));
         if let Some(moved) = server.live.moved {
             let title = WORDS.get(&self.lang, "server.portMoved", &[("from", &moved.from), ("to", &moved.to)]);
             let join = WORDS.get(&self.lang, "server.playersJoinOn", &[("port", &moved.to)]);
@@ -724,31 +772,20 @@ impl Window {
             PaperFlex { key: "above".into(), gap: PaperSpacing::Full, scrollable: true, children: above, ..Default::default() },
             PaperCard { key: "console".into(), flex: true, min_height: Some(PaperSize::FieldWide), children: nodes![console], ..Default::default() },
         ];
-        PaperFlex { key: "overview".into(), gap: PaperSpacing::Full, padding: PaperSpacing::Full, grow: true, children, ..Default::default() }.into()
+        PaperPage { key: "overview".into(), fill: PageFill::Wide, children, ..Default::default() }.into()
     }
 
     /// Nobody can join, as nobody is on its whitelist.
-    fn shut(&self, id: &str, computer: &Computer, server: &Server) -> Option<Node> {
+    fn shut(&self, server: &Server) -> Option<Node> {
         let words = match server.facts.shut? {
             Shut::Everyone => "shut.everyone",
             Shut::AllButOperators => "shut.allButOperators",
         };
-        let disabled = computer.away.is_some() || !matches!(server.live.status, Status::Online | Status::Offline);
-        let button = |words: &str, variant, act: Act| PaperButton {
-            size: ControlSize::Small,
-            variant,
-            disabled,
-            on_click: Action::new(act),
-            children: nodes![self.say(words)],
-            ..Default::default()
-        };
-        let buttons = nodes![
-            button("shut.add", PaperButtonVariant::Primary, Act::Ask(Dialog::Allow { server: id.into(), name: String::new() })),
-            button("shut.off", PaperButtonVariant::Outline, Act::Order(id.into(), Order::Whitelist(false))),
-        ];
-        let children = nodes![self.say(words), PaperFlex { wrap: true, ..row(PaperSpacing::Half, buttons) }];
+        let button = |words: &str, tab: Tab| PaperButton { on_click: Action::new(Act::GoTo(tab)), children: nodes![self.say(words)], ..Default::default() };
+        let buttons = nodes![button("shut.add", Tab::Players), button("shut.options", Tab::Options)];
+        let children = nodes![format!("{} {}", self.say(words), self.say("shut.advice")), PaperFlex { wrap: true, ..row(PaperSpacing::Half, buttons) }];
         let children = nodes![PaperFlex { gap: PaperSpacing::Half, children, ..Default::default() }];
-        Some(PaperQuote { variant: Some(PaperRole::Warning), icon: "lock_person".into(), title: self.say("shut.title"), children }.into())
+        Some(PaperQuote { variant: Some(PaperRole::Warning), icon: "lock".into(), title: self.say("shut.title"), children }.into())
     }
 
     pub fn back(&self) -> PaperButton {
@@ -824,13 +861,22 @@ impl Window {
             ],
         );
         let mut words = nodes![place];
-        words.extend(self.message(server).map(Node::from));
-        let avatar =
-            PaperAvatar { src: art.icon(server), size: AvatarSize::Xlarge, shape: AvatarShape::Square, fallback_icon: "image".into(), ..Default::default() };
-        let words = PaperFlex { gap: PaperSpacing::Onefourth, children: words, ..Default::default() };
-        let mut children = nodes![PaperFlex { grow: true, ..row(PaperSpacing::Threefourths, nodes![avatar, words]) }];
-        children.extend(self.edit_listing(id, computer, server).map(Node::from));
-        PaperCard { children: nodes![row(PaperSpacing::Half, children)], ..Default::default() }
+        words.extend(self.message(id, server, computer.away.is_some()).map(Node::from));
+        let listed = Self::game(server).and_then(|game| game.runs?.listing()).is_some_and(|_| server.is_set_up && computer.away.is_none());
+        let avatar = PaperAvatar {
+            key: "icon".into(),
+            src: art.icon(server),
+            alt: self.say("listing.icon"),
+            size: AvatarSize::Xlarge,
+            shape: AvatarShape::Square,
+            fallback_icon: "image".into(),
+            picks: Some(FileKind::File),
+            edit_label: self.say("listing.changeIcon"),
+            on_edit: if listed { Action::new(Act::PickIcon(id.into())) } else { Action::default() },
+            on_context_menu: if listed { Action::new(Act::Menu(Menu::IconOf(id.into()))) } else { Action::default() },
+        };
+        let words = PaperFlex { gap: PaperSpacing::Onefourth, grow: true, children: words, ..Default::default() };
+        PaperCard { children: nodes![row(PaperSpacing::Threefourths, nodes![avatar, words])], ..Default::default() }
     }
 
     /// Stops it, once that's sure when there are players on it.
@@ -839,7 +885,7 @@ impl Window {
         Action::new(if asks { Act::Ask(Dialog::Stop(id.into())) } else { Act::Do(id.into(), To::Stop) })
     }
 
-    fn controls(&self, id: &str, several: bool, computer: &Computer, server: &Server) -> PaperFlex {
+    fn controls(&self, id: &str, computer: &Computer, server: &Server) -> PaperFlex {
         let away = computer.away.is_some();
         let does = |to: To| Action::new(Act::Do(id.into(), to));
         let status = server.live.status;
@@ -852,7 +898,13 @@ impl Window {
                     .and_then(|runs| runs.agreement())
                     .filter(|_| server.is_set_up && !server.facts.agreed && server.trouble.is_none());
                 let start = if asks.is_some() { Action::new(Act::Ask(Dialog::Agree(id.into()))) } else { does(To::Start { agree: false }) };
-                nodes![PaperButton { disabled: away, on_click: start, children: nodes![icon("play_arrow"), self.say("common.start")], ..Default::default() }]
+                nodes![PaperButton {
+                    disabled: away,
+                    effect: true,
+                    on_click: start,
+                    children: nodes![icon("power"), self.say("common.start")],
+                    ..Default::default()
+                }]
             }
             _ => {
                 let stopping = status == Status::Stopping;
@@ -888,9 +940,6 @@ impl Window {
                 badges.extend(nodes![PaperBadge { children: words.clone(), ..Default::default() }]);
             }
         }
-        if several {
-            badges.extend(nodes![PaperBadge { icon: computer.info.icon.clone(), children: computer.info.name.clone(), ..Default::default() }]);
-        }
         let group = |gap, children| PaperFlex { wrap: true, ..row(gap, children) };
         PaperFlex {
             justify: Justify::SpaceBetween,
@@ -924,7 +973,8 @@ impl Window {
     }
 
     fn menu(&self, computers: &[Computer]) -> Option<Node> {
-        let id = self.menu.as_ref()?;
+        let menu = self.menu.as_ref()?;
+        let (Menu::Server(id) | Menu::IconOf(id)) = menu;
         let (computer, server) = find(computers, id)?;
         let away = computer.away.is_some();
         let item = |symbol: &str, words: &str, disabled: bool, act: Act| PaperContextMenuItem {
@@ -934,16 +984,24 @@ impl Window {
             children: self.say(words),
             ..Default::default()
         };
+        let on_close = Action::new(Act::CloseMenu);
+        if let Menu::IconOf(_) = menu {
+            let change = PaperContextMenuItem { picks: Some(FileKind::File), ..item("image", "listing.change", away, Act::PickIcon(id.clone())) };
+            let gone = Act::Do(id.clone(), To::List { message: None, icon: NewIcon::Remove });
+            let remove = PaperContextMenuItem { danger: true, ..item("delete", "common.remove", away || server.facts.icon.is_empty(), gone) };
+            return Some(PaperContextMenu { key: "icon menu".into(), on_close, children: nodes![change, remove], ..Default::default() }.into());
+        }
         let runs = Self::game(server).is_some_and(|game| game.runs.is_some());
         let children = nodes![
-            item("open_in_full", "common.open", away || !runs, Act::Show(id.clone())),
+            item("open_in_new", "common.open", away || !runs, Act::Show(id.clone())),
             item("edit", "common.rename", away, Act::Ask(Dialog::Rename { server: id.clone(), name: server.name.clone() })),
+            PaperSeparator::default(),
             PaperContextMenuItem { danger: true, ..item("delete", "common.remove", away, Act::Ask(Dialog::Remove(id.clone()))) }
         ];
-        Some(PaperContextMenu { key: format!("menu {id}"), target: format!("more {id}"), on_close: Action::new(Act::CloseMenu), children }.into())
+        Some(PaperContextMenu { key: format!("menu {id}"), target: format!("more {id}"), placement: MenuPlacement::BelowRight, on_close, children }.into())
     }
 
-    fn dialog(&self, computers: &[Computer], art: &Art) -> Option<Node> {
+    fn dialog(&self, computers: &[Computer]) -> Option<Node> {
         let text = |words: String| Node::from(PaperText { preset: PaperTextPreset::Body, children: words, ..Default::default() });
         let named = |server: &str, words: &str| {
             let (_, server) = find(computers, server)?;
@@ -1029,7 +1087,7 @@ impl Window {
                     on_submit: Action::new(Act::Rename),
                     ..Default::default()
                 };
-                (self.say("dialogs.renameTitle"), nodes![input], "common.save", PaperButtonVariant::Primary, Act::Rename)
+                (self.say("dialogs.renameTitle"), nodes![input], "dialogs.saveName", PaperButtonVariant::Primary, Act::Rename)
             }
             Dialog::Allow { name, .. } => {
                 let input = PaperInput {
@@ -1077,13 +1135,19 @@ impl Window {
                 };
                 (self.say(title), vec![text(lang::when(*made)), text(self.say(body))], sure, PaperButtonVariant::Danger, act(to))
             }
-            Dialog::Listing { server, draft } => {
-                let (_, server) = find(computers, server)?;
-                (self.say("listing.title"), self.listing_dialog(server, art, draft)?, "common.save", PaperButtonVariant::Primary, Act::List)
+            Dialog::Message { server, message } => {
+                let input = self.message_input(find(computers, server)?.1, message.clone())?;
+                (self.say("listing.title"), nodes![input], "common.save", PaperButtonVariant::Primary, Act::Message)
             }
             Dialog::Remove(id) => {
                 let (_, title) = named(id, "dialogs.removeTitle")?;
-                (title, vec![text(self.say("dialogs.removeBody"))], "dialogs.remove", PaperButtonVariant::Danger, Act::Do(id.clone(), To::Remove))
+                (
+                    title,
+                    nodes![PaperText { children: self.say("dialogs.removeBody"), ..Default::default() }],
+                    "dialogs.remove",
+                    PaperButtonVariant::Primary,
+                    Act::Do(id.clone(), To::Remove),
+                )
             }
         };
         let close = Action::new(Act::CloseDialog);
@@ -1100,9 +1164,10 @@ impl Window {
             ..Default::default()
         };
         let children = nodes![PaperFlex { gap: PaperSpacing::Half, children, ..Default::default() }];
-        Some(
-            PaperModal { key: "dialog".into(), title, size: ModalSize::Small, on_close: close, children, footer: nodes![cancel, sure], ..Default::default() }
-                .into(),
-        )
+        let size = match self.dialog {
+            Some(Dialog::Rename { .. } | Dialog::Remove(_) | Dialog::Message { .. }) => ModalSize::Medium,
+            _ => ModalSize::Small,
+        };
+        Some(Self::modal(title, size, children, nodes![cancel, sure]))
     }
 }

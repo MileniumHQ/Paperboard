@@ -9,7 +9,7 @@ use std::{
     process::Command,
 };
 
-use paper::store;
+use paper::{Action, ViewMessage, store};
 use serde_json::{Value, json};
 use testkit::{Computer, Window, pair, service};
 
@@ -100,6 +100,11 @@ async fn show_soon(window: &mut Window, server: &str) {
 /// Chooses something of the list with this key.
 fn choose(window: &Window, list: &str, value: &str) {
     window.act("PaperList", |own| own["key"] == list, "onValueChange", value.into());
+}
+
+/// Back to all of them, from the bar.
+fn leave(window: &Window) {
+    window.say(&ViewMessage::Act { on: Action::new(&window.all("PaperPlaces")[0]["places"][0]["onBack"]), value: Value::Null });
 }
 
 /// Presses it once it's there.
@@ -279,7 +284,7 @@ async fn the_servers_of_every_computer_are_in_one_list() {
     assert!(b.server.join("world.dat").exists());
 
     // Named from there, it's named here
-    choose(&at_a, "pages", "back");
+    leave(&at_a);
     at_a.until(|own| own.all("PaperMediaCard").len() == 2).await;
     let more = at_a.all("PaperMediaCard").into_iter().find(|card| card["title"] == "Server b").unwrap()["footerRight"][0]["PaperButton"].clone();
     at_a.act("PaperButton", |button| *button == more, "onClick", Value::Null);
@@ -408,7 +413,7 @@ async fn a_new_server_is_made_on_another_computer_once_all_it_needs_is_there() {
     soon(|| fs::read_to_string(folder.join("server.jar")).is_ok_and(|own| own == "a server") && names() == before).await;
 
     // The next has a port of its own
-    choose(&at_a, "pages", "back");
+    leave(&at_a);
     at_a.until(|own| has(own, "New server")).await;
     press(&at_a, "New server");
     at_a.until(|own| version(own) == Some("1.21.4".into())).await;
@@ -467,7 +472,9 @@ async fn players_of_another_computer_are_let_in_and_sent_away() {
         window.act("PaperInput", |own| own["key"] == "username", "onInput", name.into());
         window.act("PaperInput", |own| own["key"] == "username", "onSubmit", Value::Null);
     };
-    allow(&mut at_a, "Add players", "nobody").await;
+    press(&at_a, "Add players");
+    at_a.until(|own| has(own, "\"Whitelist\"") && own.all("PaperConsole").is_empty()).await;
+    allow(&mut at_a, "Whitelist", "nobody").await;
     at_a.until(|own| own.toasts.iter().any(|toast| format!("{toast:?}").contains("No Minecraft account is named “nobody”"))).await;
     at_a.toasts.clear();
     at_a.act("PaperInput", |own| own["key"] == "username", "onInput", "ash".into());
@@ -609,8 +616,8 @@ async fn the_rules_of_a_world_are_set_from_another_computer_in_all_of_its_dimens
     pair(&mut at_a, &mut at_b, &b.computer).await;
     at_a.open();
     show_soon(&mut at_a, "Server b").await;
-    at_a.until(|own| has(own, "\"rules\"")).await;
-    choose(&at_a, "pages", "rules");
+    at_a.until(|own| has(own, "\"gamerules\"")).await;
+    choose(&at_a, "pages", "gamerules");
     at_a.until(|own| has(own, "No world yet")).await;
 
     // Paper has rules for each dimension
@@ -620,7 +627,7 @@ async fn the_rules_of_a_world_are_set_from_another_computer_in_all_of_its_dimens
     }
     choose(&at_a, "pages", "overview");
     at_a.until(|own| own.all("PaperButton").iter().any(|own| own["children"].to_string().contains("\"Start\""))).await;
-    choose(&at_a, "pages", "rules");
+    choose(&at_a, "pages", "gamerules");
     at_a.until(|own| has(own, "Keep inventory after death") && has(own, "Nothing is lost") && has(own, "Max entity cramming")).await;
     let is = |window: &Window, kind: &str, rule: &str, value: Value| {
         window.all(kind).iter().any(|own| own["key"] == rule && own[if kind == "PaperToggle" { "checked" } else { "value" }] == value)
@@ -637,7 +644,7 @@ async fn the_rules_of_a_world_are_set_from_another_computer_in_all_of_its_dimens
     at_a.until(|own| has(own, "0 / 20")).await;
 
     // While it runs, what it says counts, whoever changed it
-    choose(&at_a, "pages", "rules");
+    choose(&at_a, "pages", "gamerules");
     at_a.until(|own| is(own, "PaperToggle", "keepInventory", true.into())).await;
     set(&at_a, "PaperInput", "maxEntityCramming", "many".into());
     at_a.until(|own| has(own, "must be a whole number")).await;
@@ -647,7 +654,7 @@ async fn the_rules_of_a_world_are_set_from_another_computer_in_all_of_its_dimens
     choose(&at_a, "pages", "overview");
     console(&mut at_a).await;
     type_in(&at_a, "gamerule keepInventory false");
-    choose(&at_a, "pages", "rules");
+    choose(&at_a, "pages", "gamerules");
     at_a.until(|own| is(own, "PaperToggle", "keepInventory", false.into())).await;
     assert!(at_a.toasts.is_empty(), "{:?}", at_a.toasts);
 }
@@ -714,7 +721,7 @@ async fn a_server_is_backed_up_while_it_runs_and_comes_back_here_or_elsewhere() 
     assert!(saved(&at_a)[1]["description"].as_str().unwrap().contains("Made by hand"), "the routine one before is gone");
 
     // Another computer makes a server of it
-    choose(&at_a, "pages", "back");
+    leave(&at_a);
     press_soon(&mut at_a, "New server").await;
     press_soon(&mut at_a, "From a Backup").await;
     at_a.until(|own| own.all("PaperSelector").iter().any(|own| own["key"] == "server")).await;
@@ -742,9 +749,9 @@ async fn how_a_server_looks_in_the_games_list_is_changed_from_another_computer()
     at_a.open();
     at_a.until(|own| own.all("PaperMediaCard").len() == 2 && has(own, "Server b")).await;
     show(&at_a, "Server b");
-    let edit = async |window: &mut Window, message: &str| {
-        window.until(|own| own.all("PaperButton").iter().any(|button| button["key"] == "listing") && own.all("PaperModal").is_empty()).await;
-        press(window, "Edit icon and message");
+    let write = async |window: &mut Window, message: &str| {
+        window.until(|own| own.all("PaperButton").iter().any(|button| button["key"] == "message") && own.all("PaperModal").is_empty()).await;
+        press(window, "Edit server list message");
         window.until(|own| !own.all("PaperStyledInput").is_empty()).await;
         window.act("PaperStyledInput", |_| true, "onInput", message.into());
     };
@@ -753,30 +760,33 @@ async fn how_a_server_looks_in_the_games_list_is_changed_from_another_computer()
     let icon = b.server.join("server-icon.png");
 
     // Codes of the game that are typed in are what they stand for, also on the next line
-    edit(&mut at_a, "§6Isl\u{e9}\n\u{1b}[1mfor all").await;
+    write(&mut at_a, "§6Isl\u{e9}\n\u{1b}[1mfor all").await;
     at_a.until(|own| own.all("PaperStyledInput")[0]["value"] == "\u{1b}[0;38;2;255;170;0mIsl\u{e9}\n\u{1b}[0;1;38;2;255;170;0mfor all").await;
+    assert_eq!(motd(), "motd=Hi from b");
+    save(&at_a);
+    soon(|| motd() == "motd=\\u00A76Isl\\u00E9\\n\\u00A7lfor all").await;
     let picture = a.computer.dir.path().join("picture.png");
     image::RgbaImage::from_pixel(300, 200, image::Rgba([0, 200, 0, 255])).save(&picture).unwrap();
     let offered = at_a.offer(&[("picture.png", &picture)], &[]);
-    at_a.act("PaperButton", |button| button["key"] == "choose icon", "onClick", serde_json::to_value(&offered).unwrap());
-    at_a.until(|own| own.all("PaperButton").iter().any(|button| button["key"] == "remove icon")).await;
-    assert!(!icon.exists() && motd() == "motd=Hi from b");
-    save(&at_a);
-    soon(|| icon.exists() && motd() == "motd=\\u00A76Isl\\u00E9\\n\\u00A7lfor all").await;
-    assert_eq!(image::image_dimensions(&icon).unwrap(), (64, 64));
+    at_a.act("PaperAvatar", |own| own["key"] == "icon", "onEdit", serde_json::to_value(&offered).unwrap());
+    at_a.until(|own| !own.has_offers()).await;
+    soon(|| image::image_dimensions(&icon).is_ok_and(|size| size == (64, 64))).await;
 
     // While it runs its settings aren't touched, as it writes them itself
     press_soon(&mut at_a, "Start").await;
     press_soon(&mut at_a, "Accept & Start").await;
     at_a.until(|own| has(own, "0 / 20")).await;
-    edit(&mut at_a, "Later").await;
-    press(&at_a, "Remove Icon");
-    at_a.until(|own| own.all("PaperButton").iter().all(|button| button["key"] != "remove icon")).await;
+    write(&mut at_a, "Later").await;
     save(&at_a);
+    at_a.act("PaperAvatar", |own| own["key"] == "icon", "onContextMenu", Value::Null);
+    let remove = |own: &Value| own["children"] == "Remove" && own["disabled"] != true;
+    at_a.until(|own| own.all("PaperContextMenuItem").iter().any(remove)).await;
+    at_a.act("PaperContextMenuItem", remove, "onClick", Value::Null);
     at_b.open();
     show_soon(&mut at_b, "Server b").await;
     at_b.until(|own| has(own, "Later")).await;
-    assert!(!icon.exists() && motd().contains("for all"));
+    soon(|| !icon.exists()).await;
+    assert!(motd().contains("for all"));
     press(&at_a, "Stop");
     soon(|| motd() == "motd=Later").await;
     assert!(at_a.toasts.is_empty(), "{:?}", at_a.toasts);
@@ -1086,7 +1096,7 @@ async fn add_ons_of_another_computer_come_with_what_they_need_and_only_as_they_w
     at_a.open();
     show_soon(&mut at_a, "Server b").await;
     at_a.until(|own| own.all("PaperList").iter().any(|own| own["key"] == "pages")).await;
-    choose(&at_a, "pages", "addons");
+    choose(&at_a, "pages", "plugin");
 
     // The newer one is there instead of the old one, with what it needs by now
     press_soon(&mut at_a, "Update").await;
@@ -1323,7 +1333,7 @@ async fn players_get_a_resource_pack_from_a_link_or_the_library_once_the_server_
     press_soon(&mut at_a, "Start").await;
     press_soon(&mut at_a, "Accept & Start").await;
     at_a.until(|own| has(own, "0 / 20")).await;
-    choose(&at_a, "pages", "addons");
+    choose(&at_a, "pages", "plugin");
     let link = async |window: &mut Window, url: &str| {
         window.act("PaperInput", |own| own["key"] == "url", "onInput", url.into());
         window.until(|own| own.all("PaperButton").iter().any(|own| own["key"] == "sure" && own["disabled"] != true)).await;
@@ -1331,7 +1341,7 @@ async fn players_get_a_resource_pack_from_a_link_or_the_library_once_the_server_
     };
     press_soon(&mut at_a, "Add").await;
     at_a.until(|own| !own.all("PaperChip").is_empty()).await;
-    at_a.act("PaperChip", |own| own["children"].to_string().contains("Resource pack"), "onClick", Value::Null);
+    at_a.act("PaperChip", |own| own["children"].to_string().contains("Resource Pack"), "onClick", Value::Null);
     press_soon(&mut at_a, "Use a Link").await;
     at_a.until(|own| own.all("PaperInput").iter().any(|own| own["key"] == "url")).await;
     link(&mut at_a, &format!("{library}/other.zip")).await;
@@ -1350,10 +1360,10 @@ async fn players_get_a_resource_pack_from_a_link_or_the_library_once_the_server_
     assert_eq!(set("resource-pack-sha1"), Some(own_sum));
 
     // There's only one, and nothing else comes with it
-    choose(&at_a, "pages", "addons");
+    choose(&at_a, "pages", "plugin");
     press_soon(&mut at_a, "Add").await;
     at_a.until(|own| !own.all("PaperChip").is_empty()).await;
-    at_a.act("PaperChip", |own| own["children"].to_string().contains("Resource pack"), "onClick", Value::Null);
+    at_a.act("PaperChip", |own| own["children"].to_string().contains("Resource Pack"), "onClick", Value::Null);
     show_soon(&mut at_a, "Clear Sky").await;
     at_a.until(|own| has(own, "Replaces My Own") && own.all("PaperButton").iter().any(|own| own["key"] == "sure" && own["disabled"] != true)).await;
     sure(&at_a);

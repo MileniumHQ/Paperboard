@@ -59,18 +59,16 @@
         "emptyDescription": "Lo que imprima el servidor aparecerá aquí.",
         "portMoved": "El puerto {from} estaba ocupado, así que esta ejecución usa {to}",
         "playersJoinOn": "Los jugadores entran por {port} hasta que el servidor se detenga.",
-        "nextStart": "El próximo inicio vuelve a pedir {span}.",
-        "overview": "Resumen"
+        "nextStart": "El próximo inicio vuelve a pedir {span}."
     },
     "listing": {
-        "edit": "Editar ícono y mensaje",
-        "title": "En la lista de servidores",
-        "chooseIcon": "Elegir ícono…",
-        "removeIcon": "Quitar ícono",
-        "message": "Mensaje",
-        "later": "Los jugadores verán los cambios cuando el servidor se reinicie.",
+        "edit": "Editar mensaje de la lista de servidores",
+        "title": "Mensaje de la lista de servidores",
         "unreadable": "No se puede abrir esta imagen.",
-        "tooLarge": "La imagen supera los {size}."
+        "tooLarge": "La imagen supera los {size}.",
+        "icon": "Ícono del servidor",
+        "changeIcon": "Cambiar ícono del servidor",
+        "change": "Cambiar"
     },
     "colors": {
         "black": "Negro",
@@ -100,7 +98,8 @@
         "stopTitle": "¿Detener {name}?",
         "playersOnline": {
             "one": "Hay {count} jugador en línea. Al detener el servidor se desconectará.",
-            "other": "Hay {count} jugadores en línea. Al detener el servidor se desconectarán."
+            "other": "Hay {count} jugadores en línea. Al detener el servidor se desconectarán.",
+            "many": "Hay {count} de jugadores en línea. Al detener el servidor se desconectarán."
         },
         "renameTitle": "Renombrar servidor",
         "name": "Nombre del servidor",
@@ -109,7 +108,8 @@
         "agreementRequired": "{holder} requiere aceptar su acuerdo antes de que el servidor pueda ejecutarse.",
         "readAgreement": "Leer el acuerdo",
         "acceptAndStart": "Aceptar e iniciar",
-        "removeBody": "El servidor se detendrá y saldrá de esta lista. Sus archivos y copias de seguridad se conservarán."
+        "removeBody": "El servidor se detendrá y saldrá de esta lista y de Bloques. Sus archivos y copias de seguridad se conservarán.",
+        "saveName": "Guardar nombre"
     },
     "setup": {
         "title": "Nuevo servidor",
@@ -212,8 +212,7 @@
         "command": "No se pudo ejecutar el comando",
         "save": "No se pudo guardar el mundo",
         "rename": "No se pudo renombrar el servidor",
-        "listing": "No se pudo cambiar el ícono o el mensaje",
-        "icon": "No se pudo usar esta imagen",
+        "icon": "No se pudo cambiar el ícono del servidor",
         "remove": "No se pudo quitar el servidor",
         "nameLength": "Dale al servidor un nombre de 1 a {max} caracteres",
         "damaged": "Los servidores guardados están dañados",
@@ -259,7 +258,9 @@
             "putBack": "No se pudo restaurar el mundo",
             "add": "No se pudo subir el mundo",
             "pack": "No se pudo descargar el mundo"
-        }
+        },
+        "noIcon": "No se pudo quitar el ícono del servidor",
+        "message": "No se pudo guardar el mensaje"
     },
     "launch": {
         "notSetUp": "{name} aún no está configurado. Termina su configuración en el Servidor de juego, o instala su juego con sus propios bloques, y luego inícialo.",
@@ -297,7 +298,8 @@
         "everyone": "No hay nadie en la lista blanca, así que nadie puede entrar.",
         "allButOperators": "No hay nadie en la lista blanca, así que solo los operadores pueden entrar.",
         "add": "Agregar jugadores",
-        "off": "Desactivar lista blanca"
+        "advice": "Agrega jugadores a la lista blanca o desactívala en Opciones.",
+        "options": "Abrir Opciones"
     },
     "players": {
         "title": "Jugadores",
@@ -715,5 +717,24 @@
                 "about": "Incluye las direcciones IP de los jugadores en el registro del servidor."
             }
         }
+    },
+    "tabs": {
+        "overview": "Resumen",
+        "players": "Jugadores",
+        "worlds": "Mundos",
+        "gamerules": "Reglas del juego",
+        "versions": "Versiones",
+        "options": "Opciones",
+        "files": "Archivos",
+        "logs": "Registros",
+        "backups": "Copias de seguridad",
+        "automation": "Automatización",
+        "advanced": "Avanzado"
+    },
+    "tabGroups": {
+        "play": "Jugar",
+        "world": "Mundo",
+        "software": "Software",
+        "server": "Servidor"
     }
 }

@@ -16,10 +16,10 @@ use crate::{
     words::{Choice, Known, Offer, Project, Wanted},
 };
 
-static PLUGIN: AddonKind = AddonKind { id: "plugin", symbol: "extension", ending: "jar", linked: false };
-static MOD: AddonKind = AddonKind { id: "mod", symbol: "extension", ending: "jar", linked: false };
-static DATAPACK: AddonKind = AddonKind { id: "datapack", symbol: "dataset", ending: "zip", linked: false };
-static RESOURCEPACK: AddonKind = AddonKind { id: "resourcepack", symbol: "texture", ending: "zip", linked: true };
+static PLUGIN: AddonKind = AddonKind { id: "plugin", symbol: "extension", ending: "jar", of_world: false, linked: false };
+static MOD: AddonKind = AddonKind { id: "mod", symbol: "extension", ending: "jar", of_world: false, linked: false };
+static DATAPACK: AddonKind = AddonKind { id: "datapack", symbol: "dataset", ending: "zip", of_world: true, linked: false };
+static RESOURCEPACK: AddonKind = AddonKind { id: "resourcepack", symbol: "texture", ending: "zip", of_world: true, linked: true };
 
 /// The largest resource pack that the game takes.
 const LARGEST_PACK: u64 = 250 << 20;

@@ -59,19 +59,17 @@
         "emptyDescription": "What the server prints shows up here.",
         "portMoved": "Port {from} was taken, so this run uses {to}",
         "playersJoinOn": "Players join on {port} until the server stops.",
-        "nextStart": "The next start asks for {span} again.",
-        "overview": "Overview"
+        "nextStart": "The next start asks for {span} again."
     },
     "listing": {
-        "edit": "Edit icon and message",
+        "edit": "Edit server list message",
         // the game's own list of servers, where players see its icon and message
-        "title": "In the Server List",
-        "chooseIcon": "Choose Icon…",
-        "removeIcon": "Remove Icon",
-        "message": "Message",
-        "later": "Players see changes once the server restarts.",
+        "title": "Server list message",
         "unreadable": "This picture can't be opened.",
-        "tooLarge": "The picture is over {size}."
+        "tooLarge": "The picture is over {size}.",
+        "icon": "Server icon",
+        "changeIcon": "Change server icon",
+        "change": "Change"
     },
     "colors": {
         "black": "Black",
@@ -110,7 +108,8 @@
         "agreementRequired": "{holder} requires accepting its agreement before the server can run.",
         "readAgreement": "Read the agreement",
         "acceptAndStart": "Accept & Start",
-        "removeBody": "The server will stop and leave this list. Its files and backups will be kept."
+        "removeBody": "The server will stop and leave this list and Blocks. Its files and backups will be kept.",
+        "saveName": "Save name"
     },
     "setup": {
         "title": "New server",
@@ -217,8 +216,7 @@
         "command": "Couldn't run the command",
         "save": "Couldn't save the world",
         "rename": "Couldn't rename the server",
-        "listing": "Couldn't change the icon or the message",
-        "icon": "Couldn't use this picture",
+        "icon": "Couldn't change the server icon",
         "remove": "Couldn't remove the server",
         "nameLength": "Give the server a name of 1–{max} characters",
         "damaged": "The saved servers are damaged",
@@ -264,7 +262,9 @@
             "putBack": "Couldn't put the world back",
             "add": "Couldn't upload the world",
             "pack": "Couldn't download the world"
-        }
+        },
+        "noIcon": "Couldn't remove the server icon",
+        "message": "Couldn't save the message"
     },
     "launch": {
         "notSetUp": "{name} isn't set up yet. Finish its setup in Game Server, or install its game with its own blocks, then start it.",
@@ -302,7 +302,8 @@
         "everyone": "Nobody is on the whitelist, so no one can join.",
         "allButOperators": "Nobody is on the whitelist, so only operators can join.",
         "add": "Add players",
-        "off": "Turn off whitelist"
+        "advice": "Add players to the whitelist, or turn it off in Options.",
+        "options": "Open Options"
     },
     "players": {
         "title": "Players",
@@ -429,7 +430,7 @@
             "plugin": "Plugins",
             "mod": "Mods",
             "datapack": "Datapacks",
-            "resourcepack": "Resource pack"
+            "resourcepack": "Resource Pack"
         },
         "ofWorld": "{kind} in “{world}”",
         "about": {
@@ -722,5 +723,24 @@
                 "about": "Include player IP addresses in the server log."
             }
         }
+    },
+    "tabs": {
+        "overview": "Overview",
+        "players": "Players",
+        "worlds": "Worlds",
+        "gamerules": "Game Rules",
+        "versions": "Versions",
+        "options": "Options",
+        "files": "Files",
+        "logs": "Logs",
+        "backups": "Backups",
+        "automation": "Automation",
+        "advanced": "Advanced"
+    },
+    "tabGroups": {
+        "play": "Play",
+        "world": "World",
+        "software": "Software",
+        "server": "Server"
     }
 }
