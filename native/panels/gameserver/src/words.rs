@@ -32,6 +32,7 @@ pub struct Server {
     pub name: String,
     pub game: String,
     pub is_set_up: bool,
+    /// What it has, or is getting.
     pub choice: Choice,
     /// What it's getting before it can run, or why that didn't work.
     pub setup: Option<Setup>,
@@ -43,7 +44,7 @@ pub struct Server {
     pub saving: bool,
 }
 
-/// What runs it.
+/// What runs a server.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Choice {
@@ -61,8 +62,12 @@ pub enum Setup {
         /// Out of 100, when that's known.
         share: Option<u8>,
     },
-    /// In the language of whoever wanted it.
-    Failed { why: String },
+    Failed {
+        /// Or else it couldn't start.
+        installing: bool,
+        /// In the language of whoever wanted it.
+        why: String,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -104,6 +109,8 @@ pub struct Facts {
     /// Such as "Paper".
     pub software: String,
     pub version: String,
+    /// Of that version, when its makers number them.
+    pub build: String,
     pub port: u16,
     /// What it says in the game's own list of servers.
     pub message: String,
@@ -249,6 +256,8 @@ pub enum To {
     },
     /// Sets up one that isn't, or tries again.
     SetUp(Choice),
+    /// Gives a stopped one other software, or the same anew.
+    Change(Choice),
     /// `agree` accepts the agreement first.
     Start {
         agree: bool,

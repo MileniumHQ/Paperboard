@@ -113,6 +113,8 @@
         }
     },
     "errors": {
+        "change": "No se pudo cambiar de versión",
+        "unsettled": "No se pudo completar ni deshacer el último cambio del software del servidor",
         "start": "No se pudo iniciar el servidor",
         "command": "No se pudo ejecutar el comando",
         "save": "No se pudo guardar el mundo",
@@ -150,6 +152,7 @@
         "noPort": "El puerto {port} y los {count} siguientes están ocupados en esta computadora."
     },
     "console": {
+        "leftOver": "[Servidor] No se pudieron eliminar algunos archivos del software anterior: {error}",
         "failed": "[Servidor] No se pudo iniciar: {error}",
         "stopped": "[Servidor] Proceso detenido.",
         "forced": "[Servidor] La detención ordenada superó el tiempo de espera; se fuerza el cierre. No se confirmó el guardado del mundo.",
@@ -235,6 +238,25 @@
         "noAnswer": "El servidor no respondió.",
         "stopped": "El servidor se detuvo antes de terminar.",
         "noneDescription": "Los jugadores que entren aparecerán aquí."
+    },
+    "versions": {
+        "title": "Versiones",
+        "group": "Software",
+        "installed": "Instalado: {software} {version}",
+        "installedBuild": "Instalado: {software} {version}, compilación {build}",
+        "stopFirst": "Detén el servidor para cambiar su software o su versión.",
+        "switchTo": "Cambiar a {software} {version}",
+        "again": "Reinstalar {software} {version}",
+        "switchTitle": "¿Cambiar a {software} {version}?",
+        "switchBody": "Esto reemplaza los archivos del programa del servidor. Sus mundos, jugadores y opciones se conservan. Si la instalación falla, el servidor queda como estaba.",
+        "switchSure": "Cambiar",
+        "againTitle": "¿Reinstalar {software} {version}?",
+        "againBody": "Esto descarga la compilación más reciente de {software} {version} y reemplaza los archivos del programa del servidor. Sus mundos, jugadores y opciones se conservan.",
+        "againSure": "Reinstalar",
+        "backUpTitle": "Haz una copia de seguridad primero",
+        "backUpBody": "Los mundos, los plugins y los mods no sobreviven a todos los cambios de versión o de software, y no hay forma de deshacerlo.",
+        "olderTitle": "{version} es anterior a {from}",
+        "olderBody": "Minecraft no admite abrir un mundo en una versión anterior. Se pueden perder partes de él, o puede que no se abra. Haz una copia de seguridad primero."
     },
     "options": {
         "title": "Opciones",

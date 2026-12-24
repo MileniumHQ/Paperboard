@@ -252,6 +252,12 @@ async fn paper() -> String {
         Some(match path.split_once('/')?.1 {
             "projects/paper" => json!({"versions": {"1.21": ["1.21.9-rc1", "1.21.4", "1.21.3"]}}).to_string(),
             "projects/paper/versions/1.21.4" => json!({"builds": [231, 232]}).to_string(),
+            "projects/paper/versions/1.21.3" => json!({"builds": [83]}).to_string(),
+            "projects/paper/versions/1.21.3/builds/83" => {
+                // Of another file than the one that's there
+                let checksums = json!({"sha256": "0".repeat(64)});
+                json!({"downloads": {"server:default": {"url": format!("{own}/paper.jar"), "checksums": checksums}}}).to_string()
+            }
             "projects/paper/versions/1.21.4/builds/232" => {
                 let checksums = json!({"sha256": "4e7835a26e2b213d509314c72c423f425083f51ded2b7f0f3fb79a0bd1af4bce"});
                 json!({"downloads": {"server:default": {"url": format!("{own}/paper.jar"), "checksums": checksums}}}).to_string()
@@ -320,6 +326,27 @@ async fn a_new_server_is_made_on_another_computer_once_all_it_needs_is_there() {
     at_a.until(|own| has(own, "0 / 20")).await;
     press(&at_a, "Stop");
     at_a.until(|own| has(own, "\"offline\"")).await;
+
+    // It gets other software all at once, or not at all
+    let names = || {
+        let mut all: Vec<_> = fs::read_dir(&folder).unwrap().map(|entry| entry.unwrap().file_name().into_string().unwrap()).collect();
+        all.sort();
+        all
+    };
+    let before = names();
+    choose(&at_a, "pages", "versions");
+    at_a.until(|own| has(own, "Installed: Paper 1.21.4, build 232") && has(own, "\"Reinstall Paper 1.21.4\"")).await;
+    at_a.act("PaperSelectMenu", |menu| menu["key"] == "version", "onValueChange", "1.21.3".into());
+    press_soon(&mut at_a, "Switch to Paper 1.21.3").await;
+    at_a.until(|own| has(own, "1.21.3 is older than 1.21.4")).await;
+    press(&at_a, "Switch");
+    at_a.until(|own| has(own, "Couldn't change the version")).await;
+    assert_eq!((names(), &settings()["servers"][0]["settings"]["version"]), (before.clone(), &"1.21.4".into()));
+    fs::write(folder.join("server.jar"), "broken").unwrap();
+    at_a.act("PaperSelectMenu", |menu| menu["key"] == "version", "onValueChange", "1.21.4".into());
+    press_soon(&mut at_a, "Reinstall Paper 1.21.4").await;
+    press_soon(&mut at_a, "Reinstall").await;
+    soon(|| fs::read_to_string(folder.join("server.jar")).is_ok_and(|own| own == "a server") && names() == before).await;
 
     // The next has a port of its own
     choose(&at_a, "pages", "back");

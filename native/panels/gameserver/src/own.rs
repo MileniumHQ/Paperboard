@@ -60,6 +60,11 @@ impl Own {
             let mut server = Server::new(saved.clone(), folder(&saved.directory), self.news.clone(), &self.lang);
             if let Err(error) = server.go_on().await {
                 eprintln!("{} can't go on: {error:#}", saved.id);
+            } else if server.runs().is_some()
+                && server.is_offline()
+                && let Err(error) = server.settle()
+            {
+                server.fail(true, format!("{error:#}"));
             }
             server.look(panel);
             self.servers.push(server);
@@ -161,6 +166,7 @@ impl Own {
                 server.saved.settings = settings;
                 server.set_up(panel)?;
             }
+            To::Change(choice) => server.change(panel, choice)?,
             To::Stop => server.stop(panel, false),
             To::Restart => server.stop(panel, true),
             To::Save => server.save()?,
@@ -213,19 +219,26 @@ impl Own {
         Ok(())
     }
 
-    /// Its game was installed for the first time.
-    fn was_set_up(&mut self, panel: &mut Panel, id: &str, new: Map<String, Value>) -> Result<()> {
+    /// Puts the software that was made for one in its place.
+    fn take_in(&mut self, panel: &mut Panel, id: &str, new: Map<String, Value>) -> Result<()> {
+        let missing = || format!("no server {id}");
         let taken = self.servers.iter().filter_map(Server::port).collect();
-        let server = self.find(id).with_context(|| format!("no server {id}"))?;
-        let runs = games::find(&server.saved.game).and_then(|game| game.runs).context("no such game")?;
-        let mut settings = runs.settle(&folder(&server.saved.directory), &taken)?;
-        settings.extend(server.saved.settings.clone());
-        settings.extend(new);
-        self.list.edit(&Panel::settings(), id, |own| own.settings.clone_from(&settings))?;
-        let server = self.find(id).with_context(|| format!("no server {id}"))?;
-        server.saved.settings = settings;
+        let server = self.find(id).with_context(missing)?;
+        let runs = server.runs().context("no such game")?;
+        let (saved, folder) = (server.saved.clone(), folder(&server.saved.directory));
+        let mut settings = if saved.is_set_up() { Map::new() } else { runs.first(&folder, &taken)? };
+        settings.extend(saved.settings.clone());
+        settings.extend(new.clone());
+        runs.put(&saved, &folder, &new)?;
+        let kept = self.list.edit(&Panel::settings(), id, |own| own.settings.clone_from(&settings));
+        let server = self.find(id).with_context(missing)?;
+        if kept.is_ok() {
+            server.saved.settings = settings;
+        }
+        // It's as it was when that couldn't be written down
+        server.settle()?;
         server.look(panel);
-        Ok(())
+        kept
     }
 
     fn start(&mut self, panel: &mut Panel, id: &str, agree: bool) -> Result<()> {
@@ -247,11 +260,11 @@ impl Own {
         match server.on_news(panel, news) {
             Next::Nothing => {}
             Next::Over => self.forget(),
-            Next::SetUp(settings) => {
-                if let Err(error) = self.was_set_up(panel, &id, settings)
+            Next::Made(settings) => {
+                if let Err(error) = self.take_in(panel, &id, settings)
                     && let Some(server) = self.find(&id)
                 {
-                    server.fail(format!("{error:#}"));
+                    server.fail(true, format!("{error:#}"));
                 }
             }
             Next::Start => {

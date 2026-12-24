@@ -192,5 +192,5 @@ impl Window {
 
 fn fields(server: &Server) -> Vec<Field> {
     let runs = crate::games::find(&server.game).and_then(|game| game.runs);
-    runs.map(|runs| runs.fields(&server.choice.version)).unwrap_or_default()
+    runs.map(|runs| runs.fields(&server.facts.version)).unwrap_or_default()
 }

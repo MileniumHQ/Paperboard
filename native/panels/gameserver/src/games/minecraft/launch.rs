@@ -68,6 +68,11 @@ pub fn version(saved: &Saved) -> String {
     saved.settings.get("version").and_then(|own| own.as_str()).unwrap_or_default().into()
 }
 
+/// Which one of that version it is. Empty when its makers don't number them.
+pub fn build(saved: &Saved) -> String {
+    saved.settings.get("install").and_then(|own| own["build"].as_str()).unwrap_or_default().into()
+}
+
 pub fn memory(saved: &Saved) -> f64 {
     saved.settings.get("ramGB").and_then(|own| own.as_f64()).unwrap_or(MEMORY)
 }

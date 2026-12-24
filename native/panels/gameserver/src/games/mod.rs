@@ -1,6 +1,7 @@
 //! The games, and what a server of each needs.
 mod minecraft;
 pub mod options;
+mod swap;
 
 use std::{
     collections::{BTreeMap, HashSet},
@@ -67,7 +68,7 @@ pub struct Version {
     pub early: bool,
 }
 
-/// Setting a server up.
+/// Getting software for a server.
 pub struct Job {
     pub choice: Choice,
     /// The server's own.
@@ -181,11 +182,19 @@ pub trait Runs: Sync {
     fn software(&self) -> &'static [Software];
     /// Those that can be installed, the newest first.
     fn versions(&self, software: &str, endpoints: &Endpoints) -> Pending<Vec<Version>>;
-    /// Returns what's different in its settings.
+    /// Makes the software beside the server's files. Returns what's different in the settings of a
+    /// server that has it.
     fn install(&self, job: Job) -> Pending<Map<String, Value>>;
-    /// Gives one that was just installed for the first time a port that isn't one of these, and
-    /// returns settings that fit this computer.
-    fn settle(&self, folder: &Path, taken: &HashSet<u16>) -> Result<Map<String, Value>>;
+    /// Puts what `install` made in the place of what a stopped server has. It's `new` in its settings.
+    fn put(&self, saved: &Saved, folder: &Path, new: &Map<String, Value>) -> Result<()>;
+    /// Finishes a `put` that's in the server's settings by now, and undoes any other, also from a
+    /// time that this program ended too soon. Returns why something old is still there.
+    fn settle(&self, saved: &Saved, folder: &Path) -> Result<Option<String>>;
+    /// Whether a world of the second version may not open in the first.
+    fn is_older(&self, version: &str, than: &str) -> bool;
+    /// Gives a new server a port that isn't one of these, and returns settings that fit this
+    /// computer.
+    fn first(&self, folder: &Path, taken: &HashSet<u16>) -> Result<Map<String, Value>>;
     fn agreement(&self) -> Option<Agreement>;
     fn agree(&self, folder: &Path) -> Result<()>;
     /// The icon comes as the picture itself.

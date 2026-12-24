@@ -8,6 +8,7 @@ mod own;
 mod roster;
 mod server;
 mod setup;
+mod versions;
 mod window;
 mod words;
 
@@ -28,9 +29,8 @@ use crate::{
     choosing::Choosing,
     faces::Faces,
     own::Own,
-    roster::Roster,
     setup::{Catalog, Draft, Found},
-    window::{Act, Art, Dialog, Page, Tab, Then, Window, find},
+    window::{Act, Art, Dialog, Page, Tab, Then, Window},
     words::{Change, Order, State, To, Who},
 };
 
@@ -183,14 +183,8 @@ impl GameServer {
         let text = || value.as_str().unwrap_or_default().to_string();
         match act {
             Act::Show(server) => {
-                if let Some((_, own)) = find(self.all.computers(), &server).filter(|(_, own)| !own.is_set_up)
-                    && let Some(game) = games::find(&own.game)
-                {
-                    self.catalog.forget_failures();
-                    window.draft = Draft::of(game, own.choice.clone());
-                }
-                (window.page, window.tab) = (Page::Server(server), Tab::default());
-                (window.roster, window.choosing) = (Roster::default(), Choosing::default());
+                self.catalog.forget_failures();
+                window.open(self.all.computers(), server);
             }
             Act::Back => window.page = Page::All,
             Act::New => {
@@ -217,6 +211,10 @@ impl GameServer {
                 if value == "back" {
                     window.page = Page::All;
                 } else if let Ok(tab) = serde_json::from_value(value) {
+                    if tab == Tab::Versions {
+                        self.catalog.forget_failures();
+                        window.draft = window.draft_of_shown(self.all.computers()).unwrap_or_default();
+                    }
                     (window.tab, window.choosing) = (tab, Choosing::default());
                 }
             }
@@ -248,6 +246,11 @@ impl GameServer {
                     self.change(view, &server, order_failed(&order), To::Order(order), Then::Nothing);
                 }
             }
+            Act::Change => {
+                if let (Page::Server(server), Some(choice)) = (&window.page, window.draft.chosen(&self.catalog)) {
+                    window.dialog = Some(Dialog::Change { server: server.clone(), choice });
+                }
+            }
             Act::Menu(server) => window.menu = Some(server),
             Act::CloseMenu => {}
             Act::CloseDialog => window.dialog = None,
@@ -272,6 +275,7 @@ impl GameServer {
                     To::Remove => "errors.remove",
                     To::Create { .. } => "errors.create",
                     To::SetUp(_) => "errors.setUp",
+                    To::Change(_) => "errors.change",
                     To::Order(ref order) => order_failed(order),
                     To::Set { .. } => "errors.option",
                     To::Start { .. } | To::Stop | To::Restart => "errors.start",
@@ -320,7 +324,7 @@ impl GameServer {
                 window.tab = Tab::Players;
             }
             (Then::Set(id, number), Some(window)) => window.choosing.over(&id, number),
-            (Then::Show(server), Some(window)) if window.is_new() => window.page = Page::Server(server),
+            (Then::Show(server), Some(window)) if window.is_new() => window.open(self.all.computers(), server),
             (Then::Nothing | Then::Show(_), _) | (_, None) => {}
         }
     }

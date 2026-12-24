@@ -87,8 +87,8 @@ enum What {
 #[derive(Debug, PartialEq)]
 pub enum Next {
     Nothing,
-    /// It was set up, with these settings.
-    SetUp(Map<String, Value>),
+    /// Its software was made, which these settings are for.
+    Made(Map<String, Value>),
     Start,
     /// It stopped.
     Over,
@@ -101,6 +101,8 @@ pub struct Server {
     facts: Facts,
     trouble: Option<String>,
     setup: Option<Setup>,
+    /// The software it's getting.
+    wanted: Option<Choice>,
     /// What gets it ready. It ends when this goes.
     job: JoinSet<()>,
     live: Live,
@@ -137,6 +139,7 @@ impl Server {
             facts: Facts::default(),
             trouble: None,
             setup: None,
+            wanted: None,
             job: JoinSet::new(),
             live: Live::default(),
             noted: Live::default(),
@@ -168,13 +171,17 @@ impl Server {
             name: self.saved.name.clone(),
             game: self.saved.game.clone(),
             is_set_up: self.saved.is_set_up(),
-            choice: Choice { software: self.saved.text("software").into(), version: self.saved.text("version").into() },
+            choice: self.wanted.clone().unwrap_or_else(|| self.choice()),
             setup: self.setup.clone(),
             live: self.live.clone(),
             facts: self.facts.clone(),
             trouble: self.trouble.clone(),
             saving: self.saving,
         }
+    }
+
+    fn choice(&self) -> Choice {
+        Choice { software: self.saved.text("software").into(), version: self.saved.text("version").into() }
     }
 
     pub fn is_offline(&self) -> bool {
@@ -220,13 +227,40 @@ impl Server {
         self.console.add(kind, &self.word(key, values));
     }
 
-    /// Installs its game.
+    /// Its files are what its settings say, wherever the last change of software ended.
+    pub fn settle(&mut self) -> Result<()> {
+        let runs = self.runs().context("no such game")?;
+        let left = runs.settle(&self.saved, &self.folder).with_context(|| self.word("errors.unsettled", &[]))?;
+        if let Some(error) = left {
+            self.say(ConsoleLineType::Warn, "console.leftOver", &[("error", &error)]);
+        }
+        Ok(())
+    }
+
+    /// Gets it the software that its settings name.
     pub fn set_up(&mut self, panel: &Panel) -> Result<()> {
-        if self.saved.is_set_up() || self.is_busy() {
+        if self.saved.is_set_up() { Ok(()) } else { self.install(panel, self.choice()) }
+    }
+
+    /// Gets it other software, or the same anew.
+    pub fn change(&mut self, panel: &Panel, choice: Choice) -> Result<()> {
+        if !self.saved.is_set_up() {
+            bail!(self.word("launch.notSetUp", &[("name", &self.saved.name)]));
+        }
+        if !self.is_offline() {
+            bail!(self.word("versions.stopFirst", &[]));
+        }
+        self.install(panel, choice)
+    }
+
+    fn install(&mut self, panel: &Panel, choice: Choice) -> Result<()> {
+        if self.is_busy() {
             return Ok(());
         }
+        self.settle()?;
         let runs = self.runs().context("no such game")?;
-        let (choice, folder, lang) = (self.state().choice, self.folder.clone(), self.lang.clone());
+        self.wanted = Some(choice.clone());
+        let (folder, lang) = (self.folder.clone(), self.lang.clone());
         let (endpoints, packages) = (panel.endpoints().clone(), panel.packages());
         self.begin(Step::Looking, |news| runs.install(Job { choice, folder, endpoints, packages, lang, news }));
         Ok(())
@@ -274,8 +308,8 @@ impl Server {
         });
     }
 
-    pub fn fail(&mut self, why: String) {
-        self.setup = Some(Setup::Failed { why });
+    pub fn fail(&mut self, installing: bool, why: String) {
+        self.setup = Some(Setup::Failed { installing, why });
     }
 
     /// `taken` are the ports of others that may not have opened them yet.
@@ -310,6 +344,7 @@ impl Server {
         if agree {
             runs.agree(&self.folder)?;
         }
+        self.settle()?;
         // Nobody may have been here when its last run ended
         self.set_held()?;
         self.look(panel);
@@ -423,12 +458,13 @@ impl Server {
             }
             What::Ready(went) => {
                 self.setup = None;
+                let installing = self.wanted.take().is_some();
                 match went {
-                    Ok(settings) if !self.saved.is_set_up() => Next::SetUp(settings),
+                    Ok(settings) if installing => Next::Made(settings),
                     Ok(_) => Next::Start,
                     Err(error) => {
                         eprintln!("{} isn't ready: {error:#}", self.saved.id);
-                        self.fail(explain(&error, &self.lang));
+                        self.fail(installing, explain(&error, &self.lang));
                         Next::Nothing
                     }
                 }
@@ -470,15 +506,14 @@ impl Server {
         }
         let said = runs.read(&line);
         self.answered(runs, &line, &said);
+        let mut greets = false;
         let live = &mut self.live;
         self.known.stale |= matches!(said, Said::Joined(_) | Said::Left(_) | Said::Players { names: Some(_), .. } | Said::Lists);
         match said {
             Said::Ready if live.status == Status::Starting => {
                 live.status = Status::Online;
                 live.since = SystemTime::now().duration_since(UNIX_EPOCH).ok().map(|since| since.as_millis() as u64);
-                if !past {
-                    self.greet();
-                }
+                greets = !past;
             }
             // Someone typed it in the console or in the game
             Said::Stopping if live.status == Status::Online => live.status = Status::Stopping,
@@ -505,6 +540,9 @@ impl Server {
             Said::Ready | Said::Stopping | Said::Nothing => {}
         }
         self.console.add(runs.kind(&line), &line);
+        if greets {
+            self.greet();
+        }
     }
 
     fn write(&self, line: &str) {
@@ -536,7 +574,7 @@ impl Server {
 
     /// Stops it, and starts it again when `again`. Or it doesn't get ready anymore.
     pub fn stop(&mut self, panel: &Panel, again: bool) {
-        (self.setup, self.job) = (None, JoinSet::new());
+        (self.setup, self.wanted, self.job) = (None, None, JoinSet::new());
         match self.live.status {
             Status::Offline => self.run += 1,
             Status::Stopping => {}

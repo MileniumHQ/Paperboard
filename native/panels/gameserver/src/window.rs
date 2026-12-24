@@ -17,7 +17,7 @@ use crate::{
     games::{self, Game, Icon},
     roster::{Filter, Roster},
     setup::{Catalog, Draft},
-    words::{Look, Order, Server, Setup, Shut, State, Status, To, Who},
+    words::{Choice, Look, Order, Server, Setup, Shut, State, Status, To, Who},
 };
 
 pub type Computer = everywhere::Computer<State, Then>;
@@ -56,6 +56,8 @@ pub enum Act {
     /// What the dialog that's open is about.
     Allow,
     Send,
+    /// Asks whether to give the server that's shown the software that's chosen.
+    Change,
     Menu(String),
     CloseMenu,
     Ask(Dialog),
@@ -78,6 +80,10 @@ pub enum Dialog {
         name: String,
     },
     Remove(String),
+    Change {
+        server: String,
+        choice: Choice,
+    },
     /// Someone new on the whitelist.
     Allow {
         server: String,
@@ -103,6 +109,7 @@ pub enum Tab {
     #[default]
     Overview,
     Players,
+    Versions,
     Options,
     Advanced,
 }
@@ -175,7 +182,7 @@ pub struct Window {
     pub tab: Tab,
     pub roster: Roster,
     pub choosing: Choosing,
-    /// Of the new server, or of the one that's shown while it isn't set up.
+    /// Of the new server, or for the one that's shown.
     pub draft: Draft,
     pub menu: Option<String>,
     pub dialog: Option<Dialog>,
@@ -221,11 +228,24 @@ impl Window {
         if let Page::Server(id) = &self.page { find(computers, id) } else { None }
     }
 
+    /// Shows a server from its first page.
+    pub fn open(&mut self, computers: &[Computer], server: String) {
+        (self.page, self.tab) = (Page::Server(server), Tab::default());
+        (self.roster, self.choosing) = (Roster::default(), Choosing::default());
+        self.draft = self.draft_of_shown(computers).unwrap_or_default();
+    }
+
+    /// What it has, or is to have, to choose something else from there.
+    pub fn draft_of_shown(&self, computers: &[Computer]) -> Option<Draft> {
+        let (_, server) = self.shown(computers)?;
+        Some(Draft::of(Self::game(server)?, server.choice.clone()))
+    }
+
     /// What this looks at more closely, and on which computer.
     pub fn looks(&self, computers: &[Computer]) -> Vec<(String, Look)> {
         let Some((computer, server)) = self.shown(computers).filter(|(_, own)| own.is_set_up) else { return Vec::new() };
         let looks = match self.tab {
-            Tab::Overview => Vec::new(),
+            Tab::Overview | Tab::Versions => Vec::new(),
             Tab::Players => self.looks_at(server, computer.seen(&Look::Players { server: server.id.clone() })),
             Tab::Options | Tab::Advanced => vec![Look::Options { server: server.id.clone() }],
         };
@@ -234,7 +254,7 @@ impl Window {
 
     /// Whether there's something to choose for a server.
     pub fn chooses(&self, computers: &[Computer]) -> bool {
-        self.is_new() || self.shown(computers).is_some_and(|(_, server)| !server.is_set_up)
+        self.is_new() || self.shown(computers).is_some_and(|(_, server)| !server.is_set_up || self.tab == Tab::Versions)
     }
 
     pub fn next_tick(&self, computers: &[Computer]) -> Option<Duration> {
@@ -252,7 +272,7 @@ impl Window {
         self.dialog.take_if(|dialog| {
             let is = |server: &str, status: Status| find(computers, server).is_some_and(|(_, server)| server.live.status == status);
             match dialog {
-                Dialog::Agree(server) => !is(server, Status::Offline),
+                Dialog::Agree(server) | Dialog::Change { server, .. } => !is(server, Status::Offline),
                 Dialog::Stop(server) => !is(server, Status::Online),
                 Dialog::Rename { server, .. }
                 | Dialog::Remove(server)
@@ -262,7 +282,7 @@ impl Window {
             }
         });
         let page = match (self.shown(computers), &self.page) {
-            (Some((computer, server)), _) if server.is_set_up => self.server(computers, computer, server, art),
+            (Some((computer, server)), _) if server.is_set_up => self.server(computers, computer, server, art, catalog),
             (Some((computer, server)), _) => self.unready(computers, computer, server, art, catalog),
             (None, Page::New) => self.new_server(computers, art, catalog),
             (None, _) => self.servers(computers, art),
@@ -393,7 +413,7 @@ impl Window {
             subtitle: Self::subtitle(server),
             description: match &server.setup {
                 Some(Setup::Going { step, .. }) => self.step(server, *step),
-                Some(Setup::Failed { why }) => why.clone(),
+                Some(Setup::Failed { why, .. }) => why.clone(),
                 None => self.trouble(server).unwrap_or_default(),
             },
             badge: nodes![self.badge(computer, server)],
@@ -407,7 +427,7 @@ impl Window {
     }
 
     /// A server's pages, and the menu to choose one of them.
-    fn server(&self, computers: &[Computer], computer: &Computer, server: &Server, art: &Art) -> Node {
+    fn server(&self, computers: &[Computer], computer: &Computer, server: &Server, art: &Art, catalog: &Catalog) -> Node {
         let id = key(&computer.info.id, &server.id);
         let item = |value: &str, symbol: &str, words: &str| {
             Node::from(PaperListItem { value: value.into(), icon: symbol.into(), children: self.say(words), ..Default::default() })
@@ -423,6 +443,8 @@ impl Window {
                 PaperListLabel { children: server.name.clone() }.into(),
                 item("overview", "dashboard", "server.overview"),
                 item("players", "group", "players.title"),
+                PaperListLabel { children: self.say("versions.group") }.into(),
+                item("versions", "deployed_code", "versions.title"),
                 PaperListLabel { children: self.say("options.server") }.into(),
                 item("options", "tune", "options.title"),
                 item("advanced", "settings", "options.advanced"),
@@ -432,6 +454,7 @@ impl Window {
         let page = match self.tab {
             Tab::Overview => self.overview(&id, computers, computer, server, art),
             Tab::Players => self.players_page(&id, computer, server),
+            Tab::Versions => self.versions_page(&id, computer, server, art, catalog),
             Tab::Options | Tab::Advanced => self.options_page(&id, computer, server),
         };
         PaperPanel { key: format!("server {id}"), menu: nodes![menu], children: vec![page] }.into()
@@ -541,7 +564,8 @@ impl Window {
         children.extend(self.away(computer));
         children.extend(self.setup(&key(&computer.info.id, &server.id), server, away));
         if !matches!(server.setup, Some(Setup::Going { .. })) {
-            children.extend(self.form(art, catalog, away));
+            children.extend(self.form(art, catalog));
+            children.extend(nodes![self.create("setup.setUp", catalog, away)]);
         }
         PaperPage { key: "unready".into(), children, ..Default::default() }.into()
     }
@@ -566,6 +590,12 @@ impl Window {
         PaperCard { children: nodes![row(PaperSpacing::Threefourths, nodes![avatar, words])], ..Default::default() }
     }
 
+    /// Stops it, once that's sure when there are players on it.
+    pub fn stop(&self, id: &str, server: &Server) -> Action {
+        let asks = server.live.status == Status::Online && !server.live.players.is_empty();
+        Action::new(if asks { Act::Ask(Dialog::Stop(id.into())) } else { Act::Do(id.into(), To::Stop) })
+    }
+
     fn controls(&self, id: &str, several: bool, computer: &Computer, server: &Server) -> PaperFlex {
         let away = computer.away.is_some();
         let does = |to: To| Action::new(Act::Do(id.into(), to));
@@ -583,13 +613,11 @@ impl Window {
             }
             _ => {
                 let stopping = status == Status::Stopping;
-                let stop =
-                    if status == Status::Online && !server.live.players.is_empty() { Action::new(Act::Ask(Dialog::Stop(id.into()))) } else { does(To::Stop) };
                 nodes![PaperButton {
                     variant: PaperButtonVariant::Danger,
                     disabled: away,
                     busy: stopping,
-                    on_click: stop,
+                    on_click: self.stop(id, server),
                     children: nodes![icon("stop"), self.say(if stopping { "server.stopping" } else { "common.stop" })],
                     ..Default::default()
                 }]
@@ -739,6 +767,10 @@ impl Window {
                 let title = WORDS.get(&self.lang, "players.forgetTitle", &[("name", &who.name)]);
                 let act = Act::Order(server.clone(), Order::Forget(who.clone()));
                 (title, vec![text(self.say("players.forgetBody"))], "players.forgetSure", PaperButtonVariant::Danger, act)
+            }
+            Dialog::Change { server: id, choice } => {
+                let (_, server) = find(computers, id)?;
+                self.change_dialog(id, server, choice)?
             }
             Dialog::Remove(id) => {
                 let (_, title) = named(id, "dialogs.removeTitle")?;

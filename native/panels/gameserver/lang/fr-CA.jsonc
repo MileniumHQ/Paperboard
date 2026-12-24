@@ -113,6 +113,8 @@
         }
     },
     "errors": {
+        "change": "Impossible de changer de version",
+        "unsettled": "Le dernier changement du logiciel du serveur n’a pu être ni terminé ni annulé",
         "start": "Impossible de démarrer le serveur",
         "command": "Impossible d’exécuter la commande",
         "save": "Impossible d’enregistrer le monde",
@@ -150,6 +152,7 @@
         "noPort": "Le port {port} et les {count} suivants sont tous occupés sur cet ordinateur."
     },
     "console": {
+        "leftOver": "[Serveur] Certains fichiers du logiciel précédent n’ont pas pu être supprimés : {error}",
         "failed": "[Serveur] Échec du lancement : {error}",
         "stopped": "[Serveur] Processus arrêté.",
         "forced": "[Serveur] L’arrêt normal a dépassé le délai; arrêt forcé. L’enregistrement du monde n’est pas confirmé.",
@@ -235,6 +238,25 @@
         "noAnswer": "Le serveur n’a pas répondu.",
         "stopped": "Le serveur s’est arrêté avant que ce soit fait.",
         "noneDescription": "Les joueurs qui se joignent apparaissent ici."
+    },
+    "versions": {
+        "title": "Versions",
+        "group": "Logiciel",
+        "installed": "Installé : {software} {version}",
+        "installedBuild": "Installé : {software} {version}, build {build}",
+        "stopFirst": "Arrêtez le serveur pour changer son logiciel ou sa version.",
+        "switchTo": "Passer à {software} {version}",
+        "again": "Réinstaller {software} {version}",
+        "switchTitle": "Passer à {software} {version}?",
+        "switchBody": "Cela remplace les fichiers du programme du serveur. Ses mondes, ses joueurs et ses options sont conservés. Si l’installation échoue, le serveur reste tel quel.",
+        "switchSure": "Changer",
+        "againTitle": "Réinstaller {software} {version}?",
+        "againBody": "Cela télécharge le build le plus récent de {software} {version} et remplace les fichiers du programme du serveur. Ses mondes, ses joueurs et ses options sont conservés.",
+        "againSure": "Réinstaller",
+        "backUpTitle": "Sauvegardez d’abord",
+        "backUpBody": "Les mondes, les plugins et les mods ne survivent pas à tous les changements de version ou de logiciel, et il n’y a pas d’annulation possible.",
+        "olderTitle": "{version} est antérieure à {from}",
+        "olderBody": "Minecraft ne permet pas d’ouvrir un monde dans une version antérieure. Des parties peuvent être perdues, ou il pourrait ne pas s’ouvrir du tout. Sauvegardez d’abord."
     },
     "options": {
         "title": "Options",

@@ -136,6 +136,12 @@ impl Catalog {
     }
 }
 
+/// What its makers call it.
+pub fn software_name<'a>(server: &Server, choice: &'a Choice) -> &'a str {
+    let runs = games::find(&server.game).and_then(|game| game.runs);
+    runs.and_then(|runs| runs.software().iter().find(|own| own.id == choice.software)).map_or(&choice.software, |own| own.name)
+}
+
 impl Window {
     /// The page of a server that isn't there yet.
     pub fn new_server(&self, computers: &[Computer], art: &Art, catalog: &Catalog) -> Node {
@@ -172,7 +178,8 @@ impl Window {
             };
             children.extend(nodes![self.field("setup.runsOn", computer)]);
         }
-        children.extend(self.form(art, catalog, away));
+        children.extend(self.form(art, catalog));
+        children.extend(nodes![self.create("setup.create", catalog, away)]);
         PaperPage { key: "new".into(), children, ..Default::default() }.into()
     }
 
@@ -182,8 +189,8 @@ impl Window {
         PaperFlex { gap: PaperSpacing::Onefourth, children: nodes![name, selector], ..Default::default() }
     }
 
-    /// Which software, which version, and the button that begins.
-    pub fn form(&self, art: &Art, catalog: &Catalog, away: bool) -> Vec<Node> {
+    /// Which software, and which version.
+    pub fn form(&self, art: &Art, catalog: &Catalog) -> Vec<Node> {
         let Some(runs) = games::find(&self.draft.game).and_then(|game| game.runs) else { return Vec::new() };
         let items = runs.software().iter().map(|own| {
             let about = self.say(&format!("setup.about.{}", own.id));
@@ -221,15 +228,19 @@ impl Window {
             }],
             found => self.versions(found.and_then(|found| found.as_ref().ok())),
         });
+        children
+    }
+
+    /// The button that begins.
+    pub fn create(&self, words: &str, catalog: &Catalog, away: bool) -> PaperFlex {
         let button = PaperButton {
             key: "create".into(),
             disabled: away || self.draft.chosen(catalog).is_none(),
             on_click: Action::new(Act::Create),
-            children: nodes![self.say(if self.is_new() { "setup.create" } else { "setup.setUp" })],
+            children: nodes![self.say(words)],
             ..Default::default()
         };
-        children.extend(nodes![PaperFlex { direction: FlexDirection::Row, justify: Justify::End, children: nodes![button], ..Default::default() }]);
-        children
+        PaperFlex { justify: Justify::End, ..row(PaperSpacing::Half, nodes![button]) }
     }
 
     fn versions(&self, all: Option<&Vec<Version>>) -> Vec<Node> {
@@ -266,9 +277,7 @@ impl Window {
 
     /// What it's getting right now.
     pub fn step(&self, server: &Server, step: Step) -> String {
-        let choice = &server.choice;
-        let software = games::find(&server.game).and_then(|game| game.runs).and_then(|runs| runs.software().iter().find(|own| own.id == choice.software));
-        let software = software.map_or(choice.software.as_str(), |own| own.name);
+        let (choice, software) = (&server.choice, software_name(server, &server.choice));
         let words = match step {
             Step::Looking => "setup.going.looking",
             Step::Software => "setup.going.software",
@@ -295,10 +304,14 @@ impl Window {
                 let bar = PaperProgress { value: share.map(f32::from), variant: None };
                 PaperCard { key: "setup".into(), gap: PaperSpacing::Half, children: nodes![top, bar], ..Default::default() }.into()
             }
-            Setup::Failed { why } => PaperQuote {
+            Setup::Failed { installing, why } => PaperQuote {
                 variant: Some(PaperRole::Danger),
                 icon: "error".into(),
-                title: self.say(if server.is_set_up { "errors.start" } else { "errors.setUp" }),
+                title: self.say(match (server.is_set_up, installing) {
+                    (false, _) => "errors.setUp",
+                    (true, true) => "errors.change",
+                    (true, false) => "errors.start",
+                }),
                 children: nodes![why.as_str()],
             }
             .into(),

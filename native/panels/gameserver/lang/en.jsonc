@@ -113,6 +113,8 @@
         }
     },
     "errors": {
+        "change": "Couldn't change the version",
+        "unsettled": "The last change of the server's software couldn't be completed or undone",
         "start": "Couldn't start the server",
         "command": "Couldn't run the command",
         "save": "Couldn't save the world",
@@ -150,6 +152,7 @@
         "noPort": "Port {port} and the {count} after it are all taken on this computer."
     },
     "console": {
+        "leftOver": "[Server] Some files of the previous software couldn't be deleted: {error}",
         "failed": "[Server] Failed to launch: {error}",
         "stopped": "[Server] Process stopped.",
         "forced": "[Server] Graceful stop timed out; force-killing. World save not confirmed.",
@@ -235,6 +238,25 @@
         "noAnswer": "The server didn't answer.",
         "stopped": "The server stopped before it was done.",
         "noneDescription": "Players who join show up here."
+    },
+    "versions": {
+        "title": "Versions",
+        "group": "Software",
+        "installed": "Installed: {software} {version}",
+        "installedBuild": "Installed: {software} {version}, build {build}",
+        "stopFirst": "Stop the server to change its software or version.",
+        "switchTo": "Switch to {software} {version}",
+        "again": "Reinstall {software} {version}",
+        "switchTitle": "Switch to {software} {version}?",
+        "switchBody": "This replaces the server's program files. Its worlds, players and options are kept. If the install fails, the server stays as it was.",
+        "switchSure": "Switch",
+        "againTitle": "Reinstall {software} {version}?",
+        "againBody": "This downloads the newest build of {software} {version} and replaces the server's program files. Its worlds, players and options are kept.",
+        "againSure": "Reinstall",
+        "backUpTitle": "Back up first",
+        "backUpBody": "Worlds, plugins and mods don't survive every change of version or software, and there's no undo.",
+        "olderTitle": "{version} is older than {from}",
+        "olderBody": "Minecraft doesn't support opening a world in an older version. Parts of it can be lost, or it may not open at all. Back up first."
     },
     "options": {
         "title": "Options",

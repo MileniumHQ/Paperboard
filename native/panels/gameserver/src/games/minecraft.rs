@@ -14,7 +14,7 @@ use paper::ConsoleLineType;
 use serde_json::{Map, Value, json};
 
 use self::properties::Properties;
-use super::{Agreement, Endpoints, Job, Launch, Pending, Players, Runs, Said, Software, Version, options::Field};
+use super::{Agreement, Endpoints, Job, Launch, Pending, Players, Runs, Said, Software, Version, options::Field, swap};
 use crate::{
     list::Saved,
     words::{Facts, Moved, Order},
@@ -47,7 +47,20 @@ impl Runs for Minecraft {
         Box::pin(install::install(job))
     }
 
-    fn settle(&self, folder: &Path, taken: &HashSet<u16>) -> Result<Map<String, Value>> {
+    fn put(&self, saved: &Saved, folder: &Path, new: &Map<String, Value>) -> Result<()> {
+        let ((_, old), (own, names)) = (install::record(&saved.settings)?, install::record(new)?);
+        swap::swap(folder, &own, &names, &old)
+    }
+
+    fn settle(&self, saved: &Saved, folder: &Path) -> Result<Option<String>> {
+        swap::settle(folder, &install::record(&saved.settings)?.0)
+    }
+
+    fn is_older(&self, version: &str, than: &str) -> bool {
+        launch::numbers(version).zip(launch::numbers(than)).is_some_and(|(version, than)| version < than)
+    }
+
+    fn first(&self, folder: &Path, taken: &HashSet<u16>) -> Result<Map<String, Value>> {
         // The game writes the rest of it at its first start
         let mut own = Properties::load(&folder.join("server.properties"))?;
         if let Some(port) = (PORT..).find(|port| !taken.contains(port)).filter(|port| *port != PORT && own.get("server-port").is_none()) {
@@ -74,6 +87,7 @@ impl Runs for Minecraft {
         let facts = Facts {
             software: launch::software(saved, lang)?.into(),
             version: launch::version(saved),
+            build: launch::build(saved),
             port: port.unwrap_or(PORT),
             message: plain_message(&own.get("motd").unwrap_or_else(|| "A Minecraft Server".into())),
             world: world.unwrap_or_else(|| "world".into()),
