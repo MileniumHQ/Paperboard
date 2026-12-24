@@ -4,8 +4,8 @@ v0.6-exp, unreleased. Last checked 2026-12-24, on Linux only. How it's built is 
 [docs/design.md](docs/design.md).
 
 **In short:** Home, the Terminal and pairing computers work from end to end, in a native window and in
-a browser. Game Server sets up and runs Minecraft servers with most of v0.5's pages, and Drive has the files of every computer. Blocks, Bot
-Creator and Cloud aren't started.
+a browser. Game Server sets up and runs Minecraft servers with most of v0.5's pages, and Drive has the files of every computer. Bot Creator
+runs its bots but has no pages. The Blocks panel and Cloud aren't started, but what blocks do in the panels has begun.
 
 ## Try it
 
@@ -104,13 +104,20 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   in it when it's moved or renamed. A search reads dates, places, kinds and names in all three languages ("Paris last
   year"). v0.5's albums are used as they are. Tried with drawn photos on two computers, not with a library of thousands.
 - **Packages**: Java comes from Paperboard's registry when a server needs it, and only when it's signed.
+- **Secrets for panels**: kept by the daemon, in v0.5's file.
+- **Blocks, underneath**: a panel says what flows and agents can do with it, in any language that can read and write JSON, and
+  Paperboard checks what it's given. The Terminal and Bot Creator have theirs, with v0.5's names, so that saved flows
+  can go on. Nothing uses them yet but the tests.
+- **Bots, underneath**: bots for Discord, Telegram and Slack log in, come back after a dropped connection or a restart, have
+  their slash commands, and do all that v0.5's blocks did with them. v0.5's bots and tokens are used as they are. Only
+  tried with stand-ins for the three, never with a real token.
 - **PaperUI** in Rust, as far as these need it, in light and dark. The web page uses
   `packages/paperui`.
 - English, Spanish and French.
 
 ## Partly
 
-- **Terminal**: missing against v0.5 are saved commands, Blocks bindings,
+- **Terminal**: missing against v0.5 are saved commands and their blocks,
   the widget, jumping between prompts and Copy Last Output. Box-drawing lines come from the font, so they can have gaps.
 - **Game Server**: missing are every game but Minecraft (they're listed, and say so), modpacks from
   a file or CurseForge, resource packs from a file, choosing a loader's build, crossplay, and the pages for the map and the chat. A change of software
@@ -127,6 +134,10 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   be updated or removed. Zip files, which Windows gets, were only tried in tests.
 - **Settings**: only its Computers and Backups pages. Against v0.5, the first is missing choosing an
   icon, what a computer is and which ports it uses, and setting one up over SSH.
+- **Bot Creator**: its pages and widgets are missing, so bots can only be added by a test. v0.5 listed a bot's problems in the
+  app too, which needs a place for problems first.
+- **Paperboard's own blocks**: only what reads (computers, panels, version, how busy a computer is). Missing are its
+  problems, the library, updates, and adding, removing or restarting panels.
 - **The window**: the system draws its title bar, and it has no icon.
 - **Phones**: the pages fit, but split terminals stay side by side. In the native window, a page that covers
   a list appears at once instead of sliding in.
@@ -135,14 +146,14 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 
 ## Missing
 
-- Blocks and Bot Creator
+- The Blocks panel: its canvas, and what runs flows
 - Sharing Home and settings between computers; Cloud and its relay
 - Telling v0.5 computers which panels are here
 - Going on with shells that v0.5 left running. Without it, they'd end up without a window
 - Settings' other pages, themes, the library, installing and updating panels, widgets on Home
 - A page to choose other addresses for online services. The ones chosen in v0.5 are used
 - Backups of Blocks and Bot Creator
-- Secrets for panels, the CLI's other commands, running as a service
+- The CLI's other commands, running as a service
 - Windows: the daemon only has Unix sockets
 - Packages, updates and CI
 
