@@ -219,7 +219,8 @@
     flex: 1;
     align-self: stretch;
     width: 100%;
-    min-height: 100%;
+    /* all there is, or beside others in a column, what they leave */
+    height: 100%;
     box-sizing: border-box;
     flex-direction: column;
     justify-content: center;
