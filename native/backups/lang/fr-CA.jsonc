@@ -1,0 +1,9 @@
+{
+    "errors": {
+        "stopped": "L’opération a été arrêtée.",
+        "damaged": "Cette sauvegarde est endommagée.",
+        "tooLarge": "Il y a plus à sauvegarder que ce qu’une sauvegarde peut contenir.",
+        "cannotBe": "Cela ne peut pas être sauvegardé tel quel.",
+        "meanwhile": "Une ancienne sauvegarde sur laquelle celle-ci s’appuie a été supprimée entre-temps. Réessayez."
+    }
+}

@@ -703,6 +703,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "backups"
+version = "0.6.0-exp"
+dependencies = [
+ "flate2",
+ "fs4",
+ "getrandom 0.4.4",
+ "jiff",
+ "paper",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tar",
+ "tempfile",
+]
+
+[[package]]
 name = "base16ct"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

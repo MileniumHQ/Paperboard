@@ -1,0 +1,20 @@
+[package]
+name = "backups"
+description = "Copies of a panel's files, kept somewhere safe. Reads and writes what v0.5 does"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+paper.workspace = true
+fs4 = "0.13"
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
+getrandom.workspace = true
+jiff = { version = "0.2", default-features = false, features = ["std"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tar = { version = "0.4", default-features = false }
+
+[dev-dependencies]
+tempfile = "3"
