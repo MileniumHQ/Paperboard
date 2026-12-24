@@ -279,6 +279,7 @@
         "forget": "Impossible de supprimer les données du joueur",
         "option": "Impossible d’enregistrer l’option",
         "setting": "Impossible d’enregistrer le paramètre",
+        "crossplay": "Impossible de modifier le jeu multiplateforme",
         "rule": "Impossible de changer la règle du jeu",
         "backUp": "Impossible de sauvegarder le serveur",
         "restore": "Impossible de restaurer la sauvegarde",
@@ -953,6 +954,28 @@
         "notCreated": "Démarrez le serveur une fois pour que {software} crée ses fichiers de paramètres, puis revenez ici.",
         "notYet": "{file} n’existe pas encore. Démarrez le serveur une fois pour qu’il le crée."
     },
+    "crossplay": {
+        "title": "Jeu multiplateforme",
+        "unreadable": "Impossible de charger le jeu multiplateforme",
+        "turningOn": "Activation…",
+        "turningOff": "Désactivation…",
+        "status": "Les joueurs de Bedrock peuvent se joindre.",
+        "halfTitle": "Installation partielle",
+        "half": "Le jeu multiplateforme n’est installé qu’en partie. Activez-le pour terminer, ou désactivez-le pour le retirer.",
+        "restartTitle": "S’applique après un redémarrage",
+        "restart": "Redémarrez le serveur pour que les joueurs de Bedrock puissent se joindre et que ces paramètres prennent effet.",
+        "address": "Adresse Bedrock",
+        "addressAbout": "Ce que les joueurs de Bedrock ajoutent sous Serveurs.",
+        "copyAddress": "Copier l’adresse Bedrock",
+        "credit": "Le jeu multiplateforme repose sur Geyser et Floodgate de GeyserMC.",
+        "none": "Le jeu multiplateforme nécessite Paper, Fabric ou NeoForge, pas {software}.",
+        "javaPort": "Le port {port} est celui du serveur Java. Les joueurs de Bedrock ont besoin d’un port à eux.",
+        "otherBedrockPort": "Le port {port} est déjà l’autre port Bedrock de Geyser. NetherNet et RakNet ont chacun besoin de leur propre port UDP.",
+        "unreadableTransport": "Impossible de lire comment les joueurs de Bedrock se connectent depuis {path} : {error}",
+        "notAPort": "Dans {path} de Geyser, {setting} vaut {value}, ce qui n’est pas un port",
+        "noDownload": "La dernière version compilée de {project} de GeyserMC n’a aucun téléchargement pour {platform}",
+        "taken": "{label} ne peut pas utiliser le port {port} : autre chose l’occupe. Choisissez un autre port dans Jeu multiplateforme, ou fermez le programme qui l’utilise."
+    },
     "configs": {
         "files": {
             "neoforge": "Configuration de serveur NeoForge"
@@ -1127,11 +1150,71 @@
                 "name": "Corriger la génération en cascade de vanilla",
                 "about": "Corrige les problèmes de génération de monde de vanilla qui chargent des chunks en trop. Cela modifie la génération de monde de vanilla."
             }
+        },
+        "geyser": {
+            "port": {
+                "name": "Port Bedrock",
+                "about": "L’endroit où se connectent les joueurs de Bedrock. Pour jouer depuis l’extérieur de votre réseau, redirigez-le en UDP et en TCP."
+            },
+            "webrtcPort": {
+                "name": "Port NetherNet",
+                "about": "L’endroit où se connectent les versions plus récentes de Bedrock. Pour jouer depuis l’extérieur de votre réseau, redirigez-le en UDP."
+            },
+            "serverName": {
+                "name": "Nom du serveur",
+                "about": "Affiché aux joueurs de Bedrock dans les menus de pause et de paramètres."
+            },
+            "passthroughMotd": {
+                "name": "Même MOTD que Java",
+                "about": "Les joueurs de Bedrock voient le message propre au serveur dans leur liste de serveurs."
+            },
+            "showCoordinates": {
+                "name": "Afficher les coordonnées",
+                "about": "Les joueurs de Bedrock voient où ils se trouvent, comme dans l’écran de débogage de Java."
+            },
+            "cooldownType": {
+                "name": "Temps de recharge d’attaque",
+                "about": "L’endroit où les joueurs de Bedrock voient le temps de recharge d’attaque du combat de Java.",
+                "crosshair": "Sous le viseur",
+                "hotbar": "Au-dessus de la barre d’accès rapide",
+                "disabled": "Caché"
+            },
+            "emotes": {
+                "name": "Emotes",
+                "about": "Les joueurs de Bedrock voient les emotes des autres."
+            },
+            "commandSuggestions": {
+                "name": "Suggestions de commandes",
+                "about": "Désactivez-le si les joueurs de Bedrock se figent la première fois qu’ils ouvrent le clavardage sur un serveur comptant beaucoup de commandes."
+            },
+            "xboxAchievements": {
+                "name": "Succès Xbox",
+                "about": "Les joueurs de Bedrock peuvent débloquer des succès. Les commandes inconnues leur indiquent alors que les triches sont désactivées."
+            }
+        },
+        "floodgate": {
+            "usernamePrefix": {
+                "name": "Préfixe du nom d’utilisateur",
+                "about": "Placé devant les noms Bedrock pour qu’aucun ne corresponde à celui d’un joueur de Java."
+            },
+            "replaceSpaces": {
+                "name": "Remplacer les espaces dans les noms",
+                "about": "Les noms Bedrock peuvent contenir des espaces, pas ceux de Java; les espaces deviennent donc des tirets bas."
+            },
+            "globalLinking": {
+                "name": "Comptes liés",
+                "about": "Les joueurs qui ont lié leurs comptes Java et Bedrock avec GeyserMC jouent avec leur compte Java."
+            },
+            "requireLink": {
+                "name": "Exiger un compte lié",
+                "about": "Seuls les joueurs de Bedrock qui ont lié un compte Java peuvent se joindre."
+            }
         }
     },
     "tabs": {
         "overview": "Aperçu",
         "players": "Joueurs",
+        "crossplay": "Jeu multiplateforme",
         "worlds": "Mondes",
         "gamerules": "Règles du jeu",
         "versions": "Versions",

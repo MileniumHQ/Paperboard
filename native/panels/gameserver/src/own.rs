@@ -371,17 +371,28 @@ impl Own {
             let own: Vec<&Look> = looks.iter().filter(|look| look.server() == server.saved.id && !matches!(look, Look::Backups { .. })).collect();
             let options = if own.iter().any(|look| matches!(look, Look::Options { .. })) { server.watch_options() } else { None };
             let configs = if own.iter().any(|look| matches!(look, Look::Config { .. })) { server.watch_configs() } else { None };
+            let crossplay = if own.iter().any(|look| matches!(look, Look::Crossplay { .. })) { server.watch_crossplay() } else { None };
             let rules = if own.iter().any(|look| matches!(look, Look::Rules { .. })) { server.watch_rules() } else { None };
             let worlds = if own.iter().any(|look| matches!(look, Look::Worlds { .. })) { server.watch_worlds() } else { None };
             let shelf: Vec<&Look> = own
                 .iter()
                 .copied()
-                .filter(|look| matches!(look, Look::Addons { .. } | Look::Library { .. } | Look::Project { .. } | Look::Plan { .. }))
+                .filter(|look| matches!(look, Look::Addons { .. } | Look::Crossplay { .. } | Look::Library { .. } | Look::Project { .. } | Look::Plan { .. }))
                 .collect();
             let logs = if own.iter().any(|look| matches!(look, Look::Logs { .. })) { server.watch_logs() } else { None };
             let addons = server.watch_addons(panel, &shelf);
             let players: Vec<&Look> = own.iter().copied().filter(|look| matches!(look, Look::Players { .. } | Look::Player { .. })).collect();
-            next = next.into_iter().chain(options).chain(configs).chain(rules).chain(worlds).chain(logs).chain(addons).chain(server.watch(&players)).min();
+            next = next
+                .into_iter()
+                .chain(options)
+                .chain(configs)
+                .chain(crossplay)
+                .chain(rules)
+                .chain(worlds)
+                .chain(logs)
+                .chain(addons)
+                .chain(server.watch(&players))
+                .min();
             if let Some(runs) = server.runs().filter(|_| server.known.news && !own.is_empty()) {
                 let endpoints = panel.endpoints();
                 server.first(FACES).for_each(|id| self.images.want(id, || runs.players().face(id, endpoints)));

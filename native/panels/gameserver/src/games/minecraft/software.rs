@@ -6,7 +6,10 @@ use fetch::Check;
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::launch::{OLDEST, numbers};
+use super::{
+    at,
+    launch::{OLDEST, numbers},
+};
 use crate::{
     WORDS,
     games::{Endpoints, Icon, Software, Version},
@@ -47,10 +50,6 @@ pub enum Kind {
     /// A program that makes the server. It leaves files of arguments in `arguments` to start it
     /// with, or else one of these jars.
     Installer { arguments: String, jars: Vec<String> },
-}
-
-fn at<'a>(endpoints: &'a Endpoints, name: &str) -> Result<&'a str> {
-    endpoints.get(name).map(String::as_str).with_context(|| format!("no address for {name}"))
 }
 
 /// Those that are ready and safe to have in an address, the newest first.

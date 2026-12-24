@@ -1,5 +1,6 @@
 //! Minecraft's servers: a folder with a jar, run by Java.
 mod addons;
+mod crossplay;
 mod install;
 mod launch;
 mod loader;
@@ -24,8 +25,8 @@ use serde_json::{Map, Value, json};
 
 use self::properties::Properties;
 use super::{
-    Addons, Agreement, Endpoints, Job, Launch, Listing, Packs, Pending, Players, Rules, Runs, Said, Software, Version, Worlds, config::File, options::Field,
-    swap,
+    Addons, Agreement, Crossplay, Endpoints, Job, Launch, Listing, Packs, Pending, Players, Rules, Runs, Said, Software, Version, Worlds, config::File,
+    options::Field, swap,
 };
 use crate::{
     list::Saved,
@@ -39,6 +40,10 @@ const PORT: u16 = 25565;
 const ICON: &str = "server-icon.png";
 
 pub struct Minecraft;
+
+fn at<'a>(endpoints: &'a Endpoints, name: &str) -> Result<&'a str> {
+    endpoints.get(name).map(String::as_str).with_context(|| format!("no address for {name}"))
+}
 
 /// What's in a file, or `None` when there's no such file.
 fn read(path: &Path) -> Result<Option<Vec<u8>>> {
@@ -216,6 +221,10 @@ impl Runs for Minecraft {
 
     fn loader(&self, software: &str) -> Option<&'static [File]> {
         loader::files(software)
+    }
+
+    fn crossplay(&self, software: &str) -> Option<&'static dyn Crossplay> {
+        crossplay::on(software)
     }
 
     fn fields(&self, version: &str) -> Vec<Field> {

@@ -2,6 +2,7 @@
 mod addons;
 mod backups;
 mod configs;
+mod crossplay;
 mod daily;
 mod files;
 mod logs;
@@ -14,7 +15,8 @@ use std::{
     cmp::Reverse,
     collections::{HashMap, HashSet},
     fmt::Display,
-    net::{Ipv4Addr, Ipv6Addr, TcpListener},
+    fs, io,
+    net::{Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, UdpSocket},
     path::PathBuf,
     sync::Arc,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -186,6 +188,8 @@ pub struct Server {
     pub known: Known,
     options: Options,
     configs: Configs,
+    /// Those of what lets players of another edition in.
+    crossing: Configs,
     book: Book,
     atlas: Atlas,
     shelf: Shelf,
@@ -233,6 +237,7 @@ impl Server {
             known: Known::default(),
             options: Options::default(),
             configs: Configs::default(),
+            crossing: Configs::default(),
             book: Book::default(),
             atlas: Atlas::default(),
             shelf: Shelf::default(),
@@ -281,6 +286,7 @@ impl Server {
         (self.known.stale, self.unread) = (true, true);
         self.options.stale();
         self.configs.stale();
+        self.crossing.stale();
         self.book.stale();
         self.atlas.stale();
         self.shelf.stale();
@@ -303,7 +309,7 @@ impl Server {
     /// What it listens on now, or is about to.
     pub fn ports(&self) -> impl Iterator<Item = u16> {
         let moved = self.live.moved.map(|moved| moved.to);
-        [Some(self.facts.port), moved].into_iter().flatten().filter(|_| !self.is_offline())
+        [Some(self.facts.port), moved].into_iter().flatten().chain(self.live.also.iter().copied()).filter(|_| !self.is_offline())
     }
 
     /// Reads its files again.
@@ -437,6 +443,10 @@ impl Server {
             Look::Players { .. } => self.known.stale = true,
             Look::Options { .. } => self.options.stale(),
             Look::Config { .. } => self.configs.stale(),
+            Look::Crossplay { .. } => {
+                self.crossing.stale();
+                self.shelf.stale();
+            }
             Look::Rules { .. } => self.book.stale(),
             Look::Worlds { .. } => self.atlas.stale(),
             Look::Logs { .. } => self.logs.stale(),
@@ -452,6 +462,7 @@ impl Server {
             Look::Rules { .. } => self.book.is_fresh(),
             Look::Worlds { .. } => self.atlas.is_fresh(),
             Look::Addons { .. } => self.shelf.is_fresh(),
+            Look::Crossplay { .. } => self.shelf.is_read(),
             // The others are read at once, or looked up for this alone
             _ => true,
         }
@@ -503,9 +514,10 @@ impl Server {
         if let Some(agreement) = runs.agreement().filter(|_| !self.facts.agreed) {
             bail!(self.word("dialogs.agreementRequired", &[("holder", &agreement.holder)]));
         }
+        let also = self.listens(taken)?;
         let from = self.facts.port;
         let last = from.saturating_add(PORTS);
-        let Some(to) = (from..=last).find(|port| !taken.contains(port) && is_free(*port)) else {
+        let Some(to) = (from..=last).find(|port| !taken.contains(port) && !also.contains(port) && is_free(*port, tcp)) else {
             bail!(self.word("launch.noPort", &[("port", &from), ("count", &(last - from))]))
         };
         let moved = (to != from).then_some(Moved { from, to });
@@ -515,7 +527,7 @@ impl Server {
         if let Some(moved) = moved {
             self.say(ConsoleLineType::Warn, "console.portMoved", &[("from", &moved.from), ("to", &moved.to)]);
         }
-        self.live = Live { status: Status::Starting, moved, ..Default::default() };
+        self.live = Live { status: Status::Starting, moved, also, ..Default::default() };
         self.crashed = false;
         self.known.news = true;
         Ok(())
@@ -942,12 +954,16 @@ fn folder(directory: &str) -> PathBuf {
 }
 
 /// Whether nothing listens on it. Something else can take it until the server does.
-fn is_free(port: u16) -> bool {
-    let four = TcpListener::bind((Ipv4Addr::UNSPECIFIED, port));
+fn tcp(at: SocketAddr) -> io::Result<()> {
+    TcpListener::bind(at).map(drop)
+}
+
+fn udp(at: SocketAddr) -> io::Result<()> {
+    UdpSocket::bind(at).map(drop)
+}
+
+fn is_free(port: u16, open: impl Fn(SocketAddr) -> io::Result<()>) -> bool {
     // A computer may have no IPv6 at all
-    let taken = |error: &std::io::Error| error.kind() == std::io::ErrorKind::AddrInUse;
-    four.is_ok_and(|four| {
-        drop(four);
-        !TcpListener::bind((Ipv6Addr::UNSPECIFIED, port)).is_err_and(|error| taken(&error))
-    })
+    open((Ipv4Addr::UNSPECIFIED, port).into()).is_ok()
+        && !open((Ipv6Addr::UNSPECIFIED, port).into()).is_err_and(|error| error.kind() == io::ErrorKind::AddrInUse)
 }

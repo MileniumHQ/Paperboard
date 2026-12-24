@@ -13,10 +13,6 @@ use crate::{
     words::{ConfigFile, Look, Seen, Server, Status, To},
 };
 
-fn setting<'a>(files: &'a [File], id: &str) -> Option<&'a Setting> {
-    files.iter().flat_map(|own| own.settings).find(|own| own.id == id)
-}
-
 impl Window {
     pub fn loader_of(server: &Server) -> Option<&'static [File]> {
         Self::game(server)?.runs?.loader(&server.choice.software)
@@ -59,16 +55,18 @@ impl Window {
         let name = PaperText { size: Some(3), weight: Some(700), children: file.called(&self.lang), ..Default::default() };
         let path = PaperText { size: Some(2), color: Some(PaperColor::TextSubtle), children: own.path.clone(), ..Default::default() };
         let mut children = nodes![PaperFlex { justify: Justify::SpaceBetween, ..row(PaperSpacing::Full, nodes![name, path]) }];
-        if let Some(why) = &own.trouble {
-            let title = WORDS.get(&self.lang, "configs.unreadable", &[("path", &own.path)]);
-            children.extend(nodes![PaperError { title, error: why.clone(), ..Default::default() }]);
-        }
+        children.extend(self.unreadable(own));
         let rows = file.settings.iter().filter_map(|setting| Some(self.setting(computer, self.row_of_setting(id, setting, own.all.get(setting.id)?.clone()))));
         children.extend(nodes![PaperSettingList { key: own.id.clone(), children: rows.collect() }]);
         Some(PaperFlex { key: format!("file {}", own.id), gap: PaperSpacing::Half, children, ..Default::default() }.into())
     }
 
-    fn row_of_setting(&self, server: &str, own: &Setting, value: Value) -> Row {
+    pub fn unreadable(&self, own: &ConfigFile) -> Option<Node> {
+        let title = WORDS.get(&self.lang, "configs.unreadable", &[("path", &own.path)]);
+        Some(PaperError { title, error: own.trouble.clone()?, ..Default::default() }.into())
+    }
+
+    pub fn row_of_setting(&self, server: &str, own: &Setting, value: Value) -> Row {
         let say = |part: &str| WORDS.get(&self.lang, &format!("configs.{}.{part}", own.words), &[]);
         Row {
             title: say("name"),
@@ -82,7 +80,9 @@ impl Window {
     /// What's to be done when one was set, or typed. Nothing, when it can't be that.
     pub fn configure(&mut self, computers: &[Computer], server: &str, id: String, value: &Value) -> Option<(To, Then)> {
         let (_, own) = find(computers, server)?;
-        let kind = setting(Self::loader_of(own)?, &id)?.kind;
+        let crossplay = Self::crossplay_of(own).map(|own| own.files()).unwrap_or_default();
+        let mut all = Self::loader_of(own).unwrap_or_default().iter().chain(crossplay).flat_map(|file| file.settings);
+        let kind = all.find(|own| own.id == id)?.kind;
         let (value, then) = self.choosing.choose(kind, &id, value)?;
         Some((To::Configure { id, value }, then))
     }

@@ -279,6 +279,7 @@
         "forget": "No se pudieron eliminar los datos del jugador",
         "option": "No se pudo guardar la opción",
         "setting": "No se pudo guardar el ajuste",
+        "crossplay": "No se pudo cambiar el juego multiplataforma",
         "rule": "No se pudo cambiar la regla del juego",
         "backUp": "No se pudo hacer la copia de seguridad del servidor",
         "restore": "No se pudo restaurar la copia de seguridad",
@@ -953,6 +954,28 @@
         "notCreated": "Inicia el servidor una vez para que {software} cree sus archivos de configuración y luego vuelve aquí.",
         "notYet": "{file} aún no existe. Inicia el servidor una vez para que lo cree."
     },
+    "crossplay": {
+        "title": "Juego multiplataforma",
+        "unreadable": "No se pudo cargar el juego multiplataforma",
+        "turningOn": "Activando…",
+        "turningOff": "Desactivando…",
+        "status": "Los jugadores de Bedrock pueden unirse.",
+        "halfTitle": "Instalado a medias",
+        "half": "El juego multiplataforma está instalado solo en parte. Actívalo para terminar, o desactívalo para quitarlo.",
+        "restartTitle": "Se aplica tras reiniciar",
+        "restart": "Reinicia el servidor para que los jugadores de Bedrock puedan unirse y estos ajustes surtan efecto.",
+        "address": "Dirección de Bedrock",
+        "addressAbout": "Lo que los jugadores de Bedrock agregan en Servidores.",
+        "copyAddress": "Copiar dirección de Bedrock",
+        "credit": "El juego multiplataforma funciona con Geyser y Floodgate de GeyserMC.",
+        "none": "El juego multiplataforma necesita Paper, Fabric o NeoForge, no {software}.",
+        "javaPort": "El puerto {port} es el del servidor de Java. Los jugadores de Bedrock necesitan un puerto propio.",
+        "otherBedrockPort": "El puerto {port} ya es el otro puerto de Bedrock de Geyser. NetherNet y RakNet necesitan cada uno un puerto UDP propio.",
+        "unreadableTransport": "No se pudo leer cómo se conectan los jugadores de Bedrock desde {path}: {error}",
+        "notAPort": "En {path} de Geyser, {setting} tiene {value}, que no es un puerto",
+        "noDownload": "La compilación más reciente de {project} de GeyserMC no tiene descarga para {platform}",
+        "taken": "{label} no puede usar el puerto {port}: otra cosa lo tiene. Elige otro puerto en Juego multiplataforma, o cierra el programa que lo usa."
+    },
     "configs": {
         "files": {
             "neoforge": "Configuración de servidor de NeoForge"
@@ -1127,11 +1150,71 @@
                 "name": "Corregir la generación en cascada de vanilla",
                 "about": "Corrige problemas de generación de mundo de vanilla que cargan chunks de más. Esto cambia la generación de mundo de vanilla."
             }
+        },
+        "geyser": {
+            "port": {
+                "name": "Puerto de Bedrock",
+                "about": "Donde se conectan los jugadores de Bedrock. Para jugar desde fuera de tu red, redirígelo por UDP y TCP."
+            },
+            "webrtcPort": {
+                "name": "Puerto de NetherNet",
+                "about": "Donde se conectan las versiones más nuevas de Bedrock. Para jugar desde fuera de tu red, redirígelo por UDP."
+            },
+            "serverName": {
+                "name": "Nombre del servidor",
+                "about": "Se muestra a los jugadores de Bedrock en los menús de pausa y de ajustes."
+            },
+            "passthroughMotd": {
+                "name": "Mismo MOTD que Java",
+                "about": "Los jugadores de Bedrock ven el mensaje propio del servidor en su lista de servidores."
+            },
+            "showCoordinates": {
+                "name": "Mostrar coordenadas",
+                "about": "Los jugadores de Bedrock ven dónde están, como en la pantalla de depuración de Java."
+            },
+            "cooldownType": {
+                "name": "Enfriamiento de ataque",
+                "about": "Dónde ven los jugadores de Bedrock el enfriamiento de ataque que tiene el combate de Java.",
+                "crosshair": "Debajo de la mira",
+                "hotbar": "Sobre la barra de acceso rápido",
+                "disabled": "Oculto"
+            },
+            "emotes": {
+                "name": "Gestos",
+                "about": "Los jugadores de Bedrock ven los gestos de los demás."
+            },
+            "commandSuggestions": {
+                "name": "Sugerencias de comandos",
+                "about": "Desactívalo si los jugadores de Bedrock se congelan la primera vez que abren el chat en un servidor con muchos comandos."
+            },
+            "xboxAchievements": {
+                "name": "Logros de Xbox",
+                "about": "Los jugadores de Bedrock pueden desbloquear logros. Los comandos desconocidos les dicen entonces que los trucos están desactivados."
+            }
+        },
+        "floodgate": {
+            "usernamePrefix": {
+                "name": "Prefijo del nombre de usuario",
+                "about": "Se antepone a los nombres de Bedrock para que ninguno coincida con el de un jugador de Java."
+            },
+            "replaceSpaces": {
+                "name": "Reemplazar espacios en los nombres",
+                "about": "Los nombres de Bedrock pueden tener espacios y los de Java no, así que los espacios pasan a ser guiones bajos."
+            },
+            "globalLinking": {
+                "name": "Cuentas vinculadas",
+                "about": "Los jugadores que vincularon sus cuentas de Java y Bedrock con GeyserMC juegan con su cuenta de Java."
+            },
+            "requireLink": {
+                "name": "Exigir una cuenta vinculada",
+                "about": "Solo pueden entrar los jugadores de Bedrock que vincularon una cuenta de Java."
+            }
         }
     },
     "tabs": {
         "overview": "Resumen",
         "players": "Jugadores",
+        "crossplay": "Juego multiplataforma",
         "worlds": "Mundos",
         "gamerules": "Reglas del juego",
         "versions": "Versiones",

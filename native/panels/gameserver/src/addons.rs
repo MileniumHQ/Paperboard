@@ -92,6 +92,7 @@ pub fn capitalized(text: &str) -> String {
 pub fn failed(errand: &Errand) -> &'static str {
     match errand {
         Errand::Remove { .. } | Errand::RemoveAll => "errors.addon.remove",
+        Errand::Crossplay(_) => "errors.crossplay",
         Errand::Update(_) => "errors.addon.update",
         Errand::Add { .. } => "errors.addon.add",
         Errand::Get(_) | Errand::Link { .. } | Errand::Again => "errors.addon.get",

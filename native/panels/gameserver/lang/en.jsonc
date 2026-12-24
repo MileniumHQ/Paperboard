@@ -283,6 +283,7 @@
         "forget": "Couldn't delete the player's data",
         "option": "Couldn't save the option",
         "setting": "Couldn't save the setting",
+        "crossplay": "Couldn't change crossplay",
         "rule": "Couldn't change the game rule",
         "backUp": "Couldn't back up the server",
         "restore": "Couldn't restore the backup",
@@ -954,6 +955,28 @@
         "notCreated": "Start the server once so {software} creates its settings files, then come back here.",
         "notYet": "{file} does not exist yet. Start the server once so it creates it."
     },
+    "crossplay": {
+        "title": "Crossplay",
+        "unreadable": "Couldn't load crossplay",
+        "turningOn": "Turning on…",
+        "turningOff": "Turning off…",
+        "status": "Bedrock players can join.",
+        "halfTitle": "Half installed",
+        "half": "Crossplay is only partly installed. Turn crossplay on to finish, or off to remove it.",
+        "restartTitle": "Applies after a restart",
+        "restart": "Restart the server so Bedrock players can join and these settings take effect.",
+        "address": "Bedrock address",
+        "addressAbout": "What Bedrock players add under Servers.",
+        "copyAddress": "Copy Bedrock address",
+        "credit": "Crossplay runs on Geyser and Floodgate by GeyserMC.",
+        "none": "Crossplay needs Paper, Fabric or NeoForge, not {software}.",
+        "javaPort": "Port {port} is the Java server's port. Bedrock players need a port of their own.",
+        "otherBedrockPort": "Port {port} is already Geyser's other Bedrock port. NetherNet and RakNet each need a UDP port of their own.",
+        "unreadableTransport": "Could not read how Bedrock players connect from {path}: {error}",
+        "notAPort": "Geyser's {path} has {value} for {setting}, which is not a port",
+        "noDownload": "GeyserMC's latest {project} build has no {platform} download",
+        "taken": "{label} can't use port {port}: something else has it. Choose another port in Crossplay, or close the program using it."
+    },
     "configs": {
         "files": {
             "neoforge": "NeoForge server config"
@@ -1128,11 +1151,71 @@
                 "name": "Fix vanilla cascading generation",
                 "about": "Fix vanilla world generation issues that load extra chunks. This changes vanilla world generation."
             }
+        },
+        "geyser": {
+            "port": {
+                "name": "Bedrock port",
+                "about": "Where Bedrock players connect. To play from outside your network, forward it over UDP and TCP."
+            },
+            "webrtcPort": {
+                "name": "NetherNet port",
+                "about": "Where newer Bedrock versions connect. To play from outside your network, forward it over UDP."
+            },
+            "serverName": {
+                "name": "Server name",
+                "about": "Shown to Bedrock players in the pause and settings menus."
+            },
+            "passthroughMotd": {
+                "name": "Same MOTD as Java",
+                "about": "Bedrock players see the server's own message in their server list."
+            },
+            "showCoordinates": {
+                "name": "Show coordinates",
+                "about": "Bedrock players see where they are, like Java's debug screen."
+            },
+            "cooldownType": {
+                "name": "Attack cooldown",
+                "about": "Where Bedrock players see the attack cooldown Java combat has.",
+                "crosshair": "Under the crosshair",
+                "hotbar": "Above the hotbar",
+                "disabled": "Hidden"
+            },
+            "emotes": {
+                "name": "Emotes",
+                "about": "Bedrock players see each other's emotes."
+            },
+            "commandSuggestions": {
+                "name": "Command suggestions",
+                "about": "Turn this off if Bedrock players freeze the first time they open chat on a server with many commands."
+            },
+            "xboxAchievements": {
+                "name": "Xbox achievements",
+                "about": "Bedrock players can unlock achievements. Unknown commands then tell them cheats are off."
+            }
+        },
+        "floodgate": {
+            "usernamePrefix": {
+                "name": "Username prefix",
+                "about": "Put in front of Bedrock names so one never matches a Java player's."
+            },
+            "replaceSpaces": {
+                "name": "Replace spaces in names",
+                "about": "Bedrock names can have spaces and Java names can't, so spaces become underscores."
+            },
+            "globalLinking": {
+                "name": "Linked accounts",
+                "about": "Players who linked their Java and Bedrock accounts with GeyserMC play as their Java account."
+            },
+            "requireLink": {
+                "name": "Require a linked account",
+                "about": "Only Bedrock players who linked a Java account can join."
+            }
         }
     },
     "tabs": {
         "overview": "Overview",
         "players": "Players",
+        "crossplay": "Crossplay",
         "worlds": "Worlds",
         "gamerules": "Game Rules",
         "versions": "Versions",

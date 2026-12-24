@@ -15,7 +15,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::task::JoinSet;
 
-use super::{addons, launch::numbers, software};
+use super::{addons, at, launch::numbers, software};
 use crate::{
     WORDS,
     games::{AddonKind, Addons, Download, Endpoints, PackRelease},
@@ -101,10 +101,6 @@ struct Library {
     files: String,
     choice: Choice,
     lang: String,
-}
-
-fn at<'a>(endpoints: &'a Endpoints, name: &str) -> Result<&'a str> {
-    endpoints.get(name).map(String::as_str).with_context(|| format!("no address for {name}"))
 }
 
 /// Where everything that Modrinth has is.

@@ -28,5 +28,6 @@ toml = { version = "1", default-features = false, features = ["parse", "serde"] 
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [dev-dependencies]
+sha2.workspace = true
 testkit.workspace = true
 tempfile = "3"

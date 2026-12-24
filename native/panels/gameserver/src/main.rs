@@ -6,6 +6,7 @@ mod catalog;
 mod choosing;
 mod configs;
 mod console;
+mod crossplay;
 mod files;
 mod games;
 mod images;
@@ -324,6 +325,11 @@ impl GameServer {
             Act::Configure(server, id) => {
                 if let Some((to, then)) = window.configure(self.all.computers(), &server, id, &value) {
                     self.change(view, &server, "errors.setting", to, then);
+                }
+            }
+            Act::Crossplay(server) => {
+                if let Some((to, then)) = window.let_in(&value) {
+                    self.change(view, &server, "errors.crossplay", to, then);
                 }
             }
             Act::SetRule(server, id) => {

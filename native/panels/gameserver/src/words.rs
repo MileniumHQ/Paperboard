@@ -192,6 +192,8 @@ pub struct Live {
     pub max_players: Option<u32>,
     /// Its port was taken, so this run uses another.
     pub moved: Option<Moved>,
+    /// What it listens on for players of another edition.
+    pub also: Vec<u16>,
     /// It was told not to write its world to the disk by itself.
     pub paused: bool,
 }
@@ -316,6 +318,10 @@ pub enum Look {
     Config {
         server: String,
     },
+    /// Whether players of another edition can join, and what's set about that.
+    Crossplay {
+        server: String,
+    },
     /// The rules of its world.
     Rules {
         server: String,
@@ -379,6 +385,7 @@ impl Look {
             | Self::Player { server, .. }
             | Self::Options { server }
             | Self::Config { server }
+            | Self::Crossplay { server }
             | Self::Worlds { server }
             | Self::Logs { server }
             | Self::Rules { server }
@@ -408,6 +415,7 @@ pub enum Seen {
         trouble: Option<String>,
     },
     Config(Vec<ConfigFile>),
+    Crossplay(Crossplay),
     Rules {
         all: Vec<Rule>,
         /// Why they couldn't be read.
@@ -447,6 +455,18 @@ pub struct ConfigFile {
     /// As with options, by their ID.
     pub all: Map<String, Value>,
     /// Why it couldn't be read.
+    pub trouble: Option<String>,
+}
+
+/// Whether players of another edition of the game can join.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Crossplay {
+    pub on: bool,
+    /// Only some of what it takes is there.
+    pub half: bool,
+    pub files: Vec<ConfigFile>,
+    /// Why nobody can tell.
     pub trouble: Option<String>,
 }
 
@@ -625,6 +645,8 @@ pub enum Errand {
     RemoveAll,
     /// Gets the best ones there are of all of this kind. Answers with `Updated`.
     Update(String),
+    /// Lets players of another edition in, or not anymore.
+    Crossplay(bool),
     /// Something that players get from there.
     Link {
         kind: String,

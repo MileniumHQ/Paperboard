@@ -66,6 +66,11 @@ impl Choosing {
         Some((value, Then::Set(id.into(), self.last)))
     }
 
+    /// What was chosen for this, and isn't done yet.
+    pub fn sent(&self, id: &str) -> Option<&Value> {
+        self.sent.get(id).map(|(_, value)| value)
+    }
+
     /// It's done, or won't be.
     pub fn over(&mut self, id: &str, number: u32) {
         if self.sent.get(id).is_some_and(|(own, _)| *own == number) {
@@ -254,7 +259,7 @@ impl Window {
 
     fn control(&self, computer: &Computer, own: Row) -> Node {
         let Row { id: key, title, kind, format, placeholder, picks, act, .. } = own;
-        let value = self.choosing.sent.get(&key).map_or(&own.value, |(_, sent)| sent);
+        let value = self.choosing.sent(&key).unwrap_or(&own.value);
         let (disabled, on_change) = (computer.away.is_some(), Action::new(act));
         let draft = self.choosing.drafts.get(&key);
         let typed = draft.cloned().unwrap_or_else(|| text(value));

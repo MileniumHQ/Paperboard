@@ -15,6 +15,7 @@
         "minecraft-versions": { "name": "Minecraft versions", "url": "https://piston-meta.mojang.com" },
         "modrinth": { "name": "Modrinth", "url": "https://api.modrinth.com/v2" },
         "modrinth-files": { "name": "Modrinth files", "url": "https://cdn.modrinth.com" },
+        "geysermc-downloads": { "name": "GeyserMC downloads", "url": "https://download.geysermc.org/v2" },
         "mojang-accounts": { "name": "Mojang accounts", "url": "https://api.mojang.com" },
         "mojang-sessions": { "name": "Mojang sessions", "url": "https://sessionserver.mojang.com" },
         "minecraft-textures": { "name": "Minecraft skins", "url": "https://textures.minecraft.net" }

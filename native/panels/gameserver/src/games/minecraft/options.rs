@@ -15,6 +15,7 @@ use crate::{
 const MEMORY: &str = "ramGB";
 const PORT_OPTION: &str = "server-port";
 const WHITELIST: &str = "white-list";
+pub(super) const SECURE: &str = "enforce-secure-profile";
 pub const MESSAGE: &str = "motd";
 /// Where players get their resource pack.
 pub const PACK: &str = "resource-pack";
@@ -68,7 +69,7 @@ const ADVANCED: [(&str, Kind, [u32; 3], [u32; 3]); 17] = [
     ("online-mode", switch(true), ALWAYS, STILL),
     ("enable-command-block", switch(false), ALWAYS, RULES),
     ("function-permission-level", number(1, 4, 2), [1, 14, 4], STILL),
-    ("enforce-secure-profile", switch(true), [1, 19, 0], STILL),
+    (SECURE, switch(true), [1, 19, 0], STILL),
     ("allow-flight", switch(false), ALWAYS, STILL),
     ("op-permission-level", number(0, 4, 4), ALWAYS, STILL),
     ("sync-chunk-writes", switch(true), [1, 16, 0], STILL),

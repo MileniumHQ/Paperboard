@@ -129,11 +129,11 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - **Terminal**: missing against v0.5 are saved commands and their blocks,
   the widget, jumping between prompts and Copy Last Output. Box-drawing lines come from the font, so they can have gaps.
 - **Game Server**: missing are every game but Minecraft (they're listed, and say so), modpacks from
-  a file or CurseForge, resource packs from a file, choosing a loader's build, crossplay, updates by themselves, and the pages for the map and the chat. Blocks for these are missing too. A change of software
+  a file or CurseForge, resource packs from a file, choosing a loader's build, updates by themselves, and the pages for the map and the chat. Blocks for these are missing too. A change of software
   warns that plugins and mods may not survive, but only the Add-ons page says which, afterwards. A plugin that needs a newer
   Java isn't noticed before the server says so. After a restart
   of the panel, the console has what the server printed, but not the panel's own lines. Players from
-  Bedrock Edition (Floodgate) can't be added, and players of a world from before 1.13 have no stats.
+  Bedrock Edition can join through Crossplay, but nobody can put them on the whitelist by name yet, and Floodgate for Paper isn't updated from the Plugins page. Players of a world from before 1.13 have no stats.
 - **Looking at files in the app**: text that's being edited is lost when the window closes, and has no search. No colors in code, no selecting text in PDFs and Markdown, and video, audio,
   fonts, 3D models and archives open with the computer's own programs instead. What's behind isn't blurred.
 - **Drive**: missing are finding people, pets and things in photos, disks on macOS and Windows, and widgets. Emptying the trash is offered when it's empty too. Closing the app during a transfer

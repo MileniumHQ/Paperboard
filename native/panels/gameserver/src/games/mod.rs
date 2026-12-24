@@ -326,6 +326,32 @@ pub trait Addons: Sync {
     fn get(&self, choice: Choice, wanted: Vec<Wanted>, has: HashSet<String>, endpoints: Endpoints, lang: String) -> Pending<Vec<Download>>;
 }
 
+/// Something that a server listens on beside its own port. It's UDP, and TCP too for some.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Listens {
+    pub name: &'static str,
+    pub port: u16,
+    pub tcp: bool,
+}
+
+/// How players of another edition of the game join: through add-ons that let them in.
+pub trait Crossplay: Sync {
+    /// Those add-ons, by the IDs on their labels. The first is what they connect to.
+    fn parts(&self) -> &[&'static str];
+    /// The files that they keep their settings in.
+    fn files(&self) -> &[config::File];
+    /// The setting that's the port to connect to.
+    fn port(&self) -> &'static str;
+    /// The files of those parts that the server lacks, and of all they need beside what it `has`.
+    fn get(&self, choice: Choice, lacks: Vec<&'static str>, has: HashSet<String>, endpoints: Endpoints, lang: String) -> Pending<Vec<Download>>;
+    /// Sets them up to let those players in. Returns the options that the server needs for that.
+    fn prepare(&self, folder: &Path, lang: &str) -> Result<Map<String, Value>>;
+    /// Fails with why a setting can't be this. `port` is the server's own.
+    fn check(&self, folder: &Path, port: u16, id: &str, value: &Value, lang: &str) -> Result<()>;
+    /// What they listen on once the server starts.
+    fn listens(&self, folder: &Path, lang: &str) -> Result<Vec<Listens>>;
+}
+
 /// Sets of add-ons that go together, and come with the software they're for.
 pub trait Packs: Sync {
     /// Whether any are for this software.
@@ -402,6 +428,7 @@ pub trait Runs: Sync {
     fn packs(&self) -> Option<&'static dyn Packs>;
     /// The files that this software keeps its own settings in, which can be none. `None` when there's nothing to it.
     fn loader(&self, software: &str) -> Option<&'static [config::File]>;
+    fn crossplay(&self, software: &str) -> Option<&'static dyn Crossplay>;
     /// What can be set about one of this version.
     fn fields(&self, version: &str) -> Vec<Field>;
     /// How they're set, by their ID. One that can't be what it is comes as the text that's there.

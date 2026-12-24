@@ -67,8 +67,10 @@ pub struct Shelf {
     here: Vec<Here>,
     /// How many files its modpack brought.
     packed: usize,
-    trouble: Option<String>,
+    pub trouble: Option<String>,
     read: Option<Instant>,
+    /// It was read at least once.
+    known_here: bool,
     reading: bool,
     /// Something changed since that began.
     outdated: bool,
@@ -81,6 +83,8 @@ pub struct Shelf {
     finds: HashMap<Look, Finding>,
     /// These are on their way, by their project.
     going: Vec<String>,
+    /// How often someone let players of another edition in, or not anymore. Only the last one counts.
+    let_in: u32,
 }
 
 impl Shelf {
@@ -90,7 +94,17 @@ impl Shelf {
 
     /// The library may take a while to say what it knows of them, so that isn't waited for forever.
     pub fn is_fresh(&self) -> bool {
-        self.read.is_some() && !self.reading && self.waits().is_none()
+        self.is_read() && self.waits().is_none()
+    }
+
+    pub fn is_read(&self) -> bool {
+        self.read.is_some() && !self.reading
+    }
+
+    /// The IDs on the labels of this kind, once anything's known.
+    pub fn labelled(&self, kind: &AddonKind) -> Option<Vec<&str>> {
+        let all = self.here.iter().filter(|own| own.kind == kind).filter_map(|own| Some(own.label.as_ref().ok()?.id.as_str()));
+        self.known_here.then(|| all.collect())
     }
 
     /// How much longer until they're shown, the first time that someone looks.
@@ -118,6 +132,8 @@ pub enum Arrived {
     Files(Vec<New>, Value),
     /// Nothing came: it's players who get it.
     Link(Link),
+    /// What lets players of another edition in, for whoever wanted that by this number.
+    Crossplay(Vec<New>, u32),
 }
 
 /// What came of what took a while.
@@ -173,7 +189,7 @@ async fn download(all: Vec<Download>, hidden: &Path, to: impl Fn(&AddonKind) -> 
     Ok(files)
 }
 
-fn is_one(kind: &AddonKind, file: &str) -> bool {
+pub fn is_one(kind: &AddonKind, file: &str) -> bool {
     !kind.linked && file.to_lowercase().ends_with(&format!(".{}", kind.ending))
 }
 
@@ -251,7 +267,7 @@ fn put(new: &[New], olds: &[PathBuf], hidden: &Path) -> Result<()> {
 }
 
 impl Server {
-    fn addons(&self) -> Result<&'static dyn Addons> {
+    pub(super) fn addons(&self) -> Result<&'static dyn Addons> {
         self.runs().filter(|_| self.saved.is_set_up()).and_then(|runs| runs.addons()).context("it takes no add-ons")
     }
 
@@ -402,6 +418,37 @@ impl Server {
                 });
                 Ok(false)
             }
+            Errand::Crossplay(on) => {
+                let own = self.crossplay().with_context(|| self.word("crossplay.none", &[("software", &self.facts.software)]))?;
+                self.shelf.let_in += 1;
+                let lacks = if on { self.lacks(own)? } else { Vec::new() };
+                if lacks.is_empty() {
+                    if on {
+                        self.let_in(own)?
+                    } else {
+                        self.shut_out(own)?
+                    }
+                    self.changed_addons();
+                    return Ok(true);
+                }
+                let (packs, saved, folder, place) =
+                    (self.runs().and_then(|runs| runs.packs()), self.saved.clone(), self.folder.clone(), self.facts.world.clone());
+                let (fits, before, endpoints, number) = (self.fits(), self.shelf.here.clone(), panel.endpoints().clone(), self.shelf.let_in);
+                let kind = self.kind_of_parts(addons)?;
+                self.shelves(async move {
+                    let went = async {
+                        let (here, _) = spawn_blocking(move || read(addons, packs, &saved, &folder, &place, &before)).await??;
+                        // What those need may be here already
+                        let sums = here.iter().filter(|own| own.kind == kind).map(|own| (own.kind, own.sum.clone())).collect::<Vec<_>>();
+                        let known = if sums.is_empty() { BTreeMap::new() } else { addons.known(fits.clone(), sums, endpoints.clone()).await? };
+                        let has = known.into_values().map(|own| own.offer.project).collect();
+                        Ok(Arrived::Crossplay(download(own.get(fits, lacks, has, endpoints, lang).await?, &hidden, to).await?, number))
+                    };
+                    let went = went.await;
+                    Shelved::Came { ticket, hidden, going: Vec::new(), went }
+                });
+                Ok(false)
+            }
             Errand::Link { kind, url } => {
                 let (kind, url, software) = (self.kind(addons, &kind)?, url.trim().to_string(), self.saved.text("software").to_string());
                 self.shelves(async move {
@@ -475,7 +522,7 @@ impl Server {
     }
 
     /// Windows lets nobody take away what a program has open.
-    fn locked(&self, error: Error) -> Error {
+    pub(super) fn locked(&self, error: Error) -> Error {
         let is_locked = cfg!(windows) && !self.is_offline() && error.downcast_ref::<std::io::Error>().is_some();
         if is_locked { error.context(self.word("worlds.stopFirst", &[])) } else { error }
     }
@@ -493,6 +540,11 @@ impl Server {
         let addons = self.addons()?;
         let (new, said) = &match new {
             Arrived::Files(new, said) => (new, said),
+            Arrived::Crossplay(_, number) if number != self.shelf.let_in => return Ok(Value::Null),
+            Arrived::Crossplay(new, _) => {
+                self.let_in(self.crossplay().context("it's other software by now")?)?;
+                (new, Value::Null)
+            }
             Arrived::Link(link) => return self.set_for_next(addons.linked(Some(link))).map(|()| Value::Null),
         };
         let software = self.saved.text("software");
@@ -519,7 +571,7 @@ impl Server {
                 shelf.reading = false;
                 shelf.read = (!std::mem::take(&mut shelf.outdated)).then(Instant::now);
                 match went {
-                    Ok((here, packed)) => (shelf.here, shelf.packed, shelf.trouble) = (here, packed, None),
+                    Ok((here, packed)) => (shelf.here, shelf.packed, shelf.trouble, shelf.known_here) = (here, packed, None, true),
                     Err(error) => shelf.trouble = Some(format!("{error:#}")),
                 }
             }
@@ -567,7 +619,7 @@ impl Server {
         self.shelf.finds.retain(|look, _| looks.contains(&look));
         let addons = self.addons().ok().filter(|_| !looks.is_empty())?;
         for look in looks {
-            if !matches!(look, Look::Addons { .. }) && !self.shelf.finds.contains_key(*look) {
+            if !matches!(look, Look::Addons { .. } | Look::Crossplay { .. }) && !self.shelf.finds.contains_key(*look) {
                 let finding = self.finding(addons, look, panel);
                 self.shelf.finds.insert((*look).clone(), finding);
             }
@@ -587,6 +639,10 @@ impl Server {
                 return None;
             }
         };
+        if looks.iter().all(|look| matches!(look, Look::Crossplay { .. })) {
+            // The library isn't needed for that
+            return Some(next);
+        }
         let mut files: Vec<(&'static AddonKind, String)> =
             self.shelf.here.iter().filter(|own| !own.sum.is_empty()).map(|own| (own.kind, own.sum.clone())).collect();
         files.sort_by(|(_, a), (_, b)| a.cmp(b));

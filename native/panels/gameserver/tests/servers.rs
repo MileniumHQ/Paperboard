@@ -2,11 +2,18 @@
 #![cfg(unix)]
 mod common;
 
-use std::{fs, io::Write, net::TcpListener, path::Path, process::Command};
+use std::{
+    fs,
+    io::Write,
+    net::{TcpListener, UdpSocket},
+    path::Path,
+    process::Command,
+};
 
 use common::{Host, ID, PROGRAM, accounts, host, island, level, packed, paper, plugin, put_java, soon, zipped};
 use paper::{Action, ViewMessage, store};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use testkit::{Computer, Window, pair, service};
 
 fn has(window: &Window, words: &str) -> bool {
@@ -536,6 +543,83 @@ async fn what_the_software_keeps_in_its_own_files_is_set_from_another_computer()
     set(&at_a, "20");
     soon(|| fs::read_to_string(&file).unwrap() == text.replace("100.0", "20")).await;
     at_a.until(|own| input(own, "spigot.max-tnt-per-tick").is_some_and(|own| own["value"] == "20" && own["error"] == "")).await;
+    assert!(at_a.toasts.is_empty(), "{:?}", at_a.toasts);
+}
+
+#[tokio::test]
+async fn players_of_bedrock_are_let_in_from_another_computer_and_shut_out_again() {
+    let (a, b) = (host("a"), host("b"));
+    // Geyser is where Modrinth has it, and Floodgate for Paper only where its makers do
+    let (geyser, floodgate) = (plugin("Geyser-Spigot", "2.12.1"), plugin("floodgate", "2.2.5"));
+    let sha256: String = Sha256::digest(&floodgate).iter().map(|own| format!("{own:02x}")).collect();
+    let made = a.computer.dir.path().join("geyser");
+    fs::write(&made, &geyser).unwrap();
+    let sum = fetch::sha512(&made).unwrap();
+    let library = service(move |own, path| {
+        let version = json!({
+            "id": "g1", "project_id": "wKkoqHrH", "version_number": "2.12.1", "version_type": "release", "loaders": ["paper", "spigot"],
+            "game_versions": ["1.21.4"], "date_published": "2026-01-01T00:00:00Z", "dependencies": [],
+            "files": [{"url": format!("{own}/files/g1"), "filename": "Geyser-Spigot.jar", "primary": true, "hashes": {"sha512": sum}}],
+        });
+        let text = |value: Value| value.to_string().into_bytes();
+        Some(match path.split('?').next()? {
+            "/api/project/wKkoqHrH/version" => text(json!([version])),
+            "/api/version_files" | "/api/version_files/update" => text(json!({})),
+            "/api/projects" => text(json!([])),
+            "/files/g1" => geyser.clone(),
+            "/geyser/projects/floodgate/versions/latest/builds/latest" => {
+                text(json!({"version": "2.2.5", "build": 143, "downloads": {"spigot": {"name": "floodgate-spigot.jar", "sha256": sha256}}}))
+            }
+            "/geyser/projects/floodgate/versions/2.2.5/builds/143/downloads/spigot" => floodgate.clone(),
+            _ => return None,
+        })
+    })
+    .await;
+    let urls =
+        json!({ID: {"modrinth": format!("{library}/api"), "modrinth-files": format!("{library}/files"), "geysermc-downloads": format!("{library}/geyser")}});
+    fs::write(b.computer.dir.path().join("local/endpoints.json"), urls.to_string()).unwrap();
+    let (jars, config) = (["Geyser-Spigot.jar", "floodgate-spigot.jar"], b.server.join("plugins/Geyser-Spigot/config.yml"));
+    let here = || jars.map(|own| b.server.join("plugins").join(own).exists());
+
+    let (mut at_a, mut at_b) = (a.computer.window().await, b.computer.window().await);
+    pair(&mut at_a, &mut at_b, &b.computer).await;
+    at_a.open();
+    show_soon(&mut at_a, "Server b").await;
+    at_a.until(|own| has(own, "\"crossplay\"")).await;
+    choose(&at_a, "pages", "crossplay");
+    at_a.until(|own| has(own, "Bedrock players can join.")).await;
+    let switch = |own: &Window, on: bool| own.act("PaperToggle", |own| own["key"] == "", "onChange", on.into());
+    switch(&at_a, true);
+    at_a.until(|own| has(own, ":19132") && !has(own, "Turning on")).await;
+    assert_eq!(here(), [true; 2]);
+    let text = fs::read_to_string(&config).unwrap();
+    assert!(text.contains("auth-type: floodgate") && text.contains("webrtc-port: 19133"), "{text}");
+    assert!(fs::read_to_string(b.server.join("server.properties")).unwrap().contains("enforce-secure-profile=false"));
+
+    // Its ports are its own, or it doesn't start
+    let set = |own: &Window, value: u16| own.act("PaperInput", |own| own["key"] == "geyser.port", "onChange", value.to_string().into());
+    set(&at_a, b.port);
+    at_a.until(|own| own.toasts.iter().any(|toast| toast.contains("is the Java server's port"))).await;
+    at_a.toasts.clear();
+    let taken = UdpSocket::bind("0.0.0.0:0").unwrap();
+    let port = taken.local_addr().unwrap().port();
+    set(&at_a, port);
+    at_a.until(|own| has(own, &format!(":{port}"))).await;
+    choose(&at_a, "pages", "overview");
+    press_soon(&mut at_a, "Start").await;
+    press_soon(&mut at_a, "Accept & Start").await;
+    at_a.until(|own| own.toasts.iter().any(|toast| toast.contains(&format!("Minecraft Bedrock can't use port {port}")))).await;
+    at_a.toasts.clear();
+    drop(taken);
+    press_soon(&mut at_a, "Start").await;
+    at_a.until(|own| has(own, "0 / 20")).await;
+
+    // How it was set stays for the next time
+    choose(&at_a, "pages", "crossplay");
+    at_a.until(|own| has(own, "Applies after a restart")).await;
+    switch(&at_a, false);
+    at_a.until(|own| !has(own, "Bedrock address") && !has(own, "Turning off")).await;
+    assert!(here() == [false; 2] && fs::read_to_string(&config).unwrap().contains(&format!("port: {port}")));
     assert!(at_a.toasts.is_empty(), "{:?}", at_a.toasts);
 }
 

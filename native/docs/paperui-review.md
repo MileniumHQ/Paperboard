@@ -258,6 +258,7 @@ Game Server:
 - The Nether and the End are only looked for in `<world>_nether` and `<world>_the_end`.
 - "This moves the overworld, nether directories…" misses an "and", and Close is that dialog's blue button.
 - In a player's page Delete works while the server is off and the buttons beside it don't.
+- Crossplay's switch says "Bedrock players can join." also while it's off.
 - Update plugins failed on the test stage with "Refusing unsafe trash directory". That may be the stage. I didn't try a real install.
 
 Drive:

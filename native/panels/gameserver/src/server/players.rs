@@ -274,6 +274,7 @@ impl Server {
             }
             Look::Options { .. } => self.seen_options(),
             Look::Config { .. } => self.seen_configs(),
+            Look::Crossplay { .. } => self.seen_crossplay(),
             Look::Worlds { .. } => self.seen_worlds(),
             Look::Logs { .. } => self.seen_logs(),
             Look::Rules { .. } => self.seen_rules(),
