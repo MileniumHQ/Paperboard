@@ -1,19 +1,25 @@
 // The files of a folder, and the way to it. PaperUI draws them, and what's in them comes from the panel.
 import {
     createPaperFileViewDropTarget,
+    formatBytes,
     PaperButton,
     PaperContextMenu,
     PaperFileView,
     PaperIcon,
+    PaperPreviewModal,
+    paperFileViewKind,
+    previewKind,
+    previewMediaType,
     type PaperFileViewDrop,
     type PaperFileViewEntry,
     type PaperFileViewRef,
 } from "@mileniumhq/paperui";
 import { createEffect, createMemo, createSignal, Index, on, onCleanup, onMount, Show, type JSX } from "solid-js";
+import { lend, whole } from "./files";
 import { Listing, type Ref } from "./listing";
 import type { Node } from "./tree";
 import type { View } from "./view";
-import { say } from "./words";
+import { lang, say } from "./words";
 
 const mac = /Mac|iPhone|iPad/.test(navigator.platform);
 const mod = (event: KeyboardEvent) => (mac ? event.metaKey : event.ctrlKey);
@@ -21,6 +27,85 @@ const mod = (event: KeyboardEvent) => (mac ? event.metaKey : event.ctrlKey);
 /** Someone is typing, or something else has the keyboard. */
 const elsewhere = (target: EventTarget | null) =>
     target instanceof Element && !!target.closest("input:not([type=radio], [type=checkbox]), textarea, [contenteditable], [role=dialog], [role=menu]");
+
+/** A file larger than this is a card, unless it's played, which doesn't take all of it at once. */
+const SHOWN = 500 * 1024 * 1024;
+
+/** A file over the page. */
+function Look(props: {
+    view: View;
+    entry?: PaperFileViewEntry;
+    /** What to get it by. */
+    file?: string;
+    where: string;
+    onStep: (delta: 1 | -1) => void;
+    onClose: () => void;
+    children: JSX.Element;
+}) {
+    const [src, setSrc] = createSignal<string>();
+    const [error, setError] = createSignal<string>();
+    const kind = (entry: PaperFileViewEntry) => {
+        const own = previewKind(entry.name);
+        return own === "video" || own === "audio" || (entry.size ?? 0) <= SHOWN ? own : null;
+    };
+    // What a closed one showed is let go once it has left the screen
+    let letGo = () => {};
+    createEffect(
+        on(
+            () => props.file,
+            (file) => {
+                if (!file) return;
+                letGo();
+                setSrc();
+                setError();
+                const { name, ...entry } = props.entry!;
+                const own = kind({ name, ...entry });
+                if (!own) return;
+                const stop = new AbortController();
+                let back = () => stop.abort();
+                letGo = () => back();
+                const got =
+                    own === "video" || own === "audio"
+                        ? lend(props.view.files, file, false)
+                        : whole(props.view.files, file, previewMediaType(name), stop.signal).then((blob) => {
+                              const address = URL.createObjectURL(blob);
+                              return [address, () => URL.revokeObjectURL(address)] as const;
+                          });
+                got.then(
+                    ([address, end]) => {
+                        if (stop.signal.aborted) return end();
+                        back = end;
+                        setSrc(address);
+                    },
+                    (error) => stop.signal.aborted || setError(error.message),
+                );
+            },
+        ),
+    );
+    onCleanup(() => letGo());
+    const say_ = (key: string) => say("paperui", `files.${key}`);
+    const details = (entry: PaperFileViewEntry) => [
+        { label: say_("kind"), value: paperFileViewKind(entry).label },
+        ...(entry.size === undefined ? [] : [{ label: say_("size"), value: formatBytes(entry.size) }]),
+        ...(entry.modified === undefined ? [] : [{ label: say_("modified"), value: new Date(entry.modified).toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" }) }]),
+        ...(props.where ? [{ label: say_("place"), value: props.where }] : []),
+    ];
+    return (
+        <PaperPreviewModal
+            open={!!props.entry}
+            name={props.entry?.name ?? ""}
+            src={src()}
+            error={error()}
+            kind={props.entry && kind(props.entry)}
+            size={props.entry?.size}
+            details={props.entry && details(props.entry)}
+            actions={props.children}
+            onStep={props.onStep}
+            onClose={props.onClose}
+            onExited={() => letGo()}
+        />
+    );
+}
 
 /** What was let go on a folder, as `FilesPut`. */
 function put(view: View, drop: PaperFileViewDrop) {
@@ -157,6 +242,26 @@ export function FileView(props: { view: View; node: Node; draw: (nodes: Node[], 
     });
 
     const on_ = <T,>(name: string, value: (given: T) => unknown) => (props.node[name] === null ? undefined : (given: T) => view.act(props.node[name], value(given)));
+    // ---------- a file that's shown over the page ----------
+    const [look, setLook] = createSignal<PaperFileViewEntry>();
+    const open = (entry: PaperFileViewEntry) => {
+        const file = ref(entry.path);
+        if (file?.kind === "file" && props.node.sources.length) setLook(entry);
+        view.act(props.node.onOpen, file);
+    };
+    // The arrows go through the files under it
+    createEffect(
+        on(selection, ([path], before) => {
+            const entry = path && before && look() && own?.entry(path);
+            if (entry && entry.kind === "file") open(entry);
+        }),
+    );
+    const place = (entry?: PaperFileViewEntry) => entry?.where ?? entry?.path.split("/").slice(props.node.lists.length > 1 ? 1 : 0, -1).join("/") ?? "";
+    const address = (entry: PaperFileViewEntry) => {
+        const file = ref(entry.path);
+        return file && `${props.node.sources[props.node.lists.indexOf(file.list)]}/${file.path}`;
+    };
+
     return (
         <div class="files" onDragStart={() => (view.dragged = chosen())}>
             <PaperFileView
@@ -176,8 +281,12 @@ export function FileView(props: { view: View; node: Node; draw: (nodes: Node[], 
                     waiting = undefined;
                     setSelection(paths);
                 }}
-                onOpen={(entry) => view.act(props.node.onOpen, ref(entry.path))}
-                onQuickLook={on_("onLook", (entry: PaperFileViewEntry) => ref(entry.path))}
+                onOpen={open}
+                onQuickLook={open}
+                thumbnail={async (entry, { signal }) => {
+                    const name = listing().picture(entry.path);
+                    return name ? view.small(`${name}`, `${entry.modified} ${entry.size}`, signal) : null;
+                }}
                 onRename={props.node.onRename === null ? undefined : (entry, name) => view.act(props.node.onRename, { file: ref(entry.path), name })}
                 onDelete={on_("onDelete", (entries: PaperFileViewEntry[]) => entries.map((entry) => ref(entry.path)))}
                 onDrop={on_("onPut", (drop: PaperFileViewDrop) => put(view, drop))}
@@ -185,6 +294,19 @@ export function FileView(props: { view: View; node: Node; draw: (nodes: Node[], 
                 onContextMenu={openMenu}
                 empty={props.node.empty.length ? props.draw(props.node.empty) : undefined}
             />
+            <Look
+                view={view}
+                entry={look()}
+                file={look() && address(look()!)}
+                where={place(look())}
+                onStep={(delta) => own?.step(delta)}
+                onClose={() => {
+                    setLook();
+                    own?.focus();
+                }}
+            >
+                {props.draw(props.node.fileTools, chosen)}
+            </Look>
             <PaperContextMenu open={!!menu()} target={menu() ?? null} onClose={() => setMenu()}>
                 <Show when={menu()}>{(menu) => props.draw(menu().items(), chosen)}</Show>
             </PaperContextMenu>

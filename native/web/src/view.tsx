@@ -51,13 +51,16 @@ import {
 import { createContext, createEffect, createSignal, createUniqueId, For, on, onCleanup, onMount, Show, untrack, useContext, type JSX } from "solid-js";
 import { createStore } from "solid-js/store";
 import { Dynamic } from "solid-js/web";
-import { Files, isFile } from "./files";
+import { Files, isFile, whole } from "./files";
 import { Crumbs, dropTarget, FileView, shortcut } from "./fileview";
 import { Lines } from "./lines";
 import { Screen, type Wire } from "./screen";
 import type { Ref } from "./listing";
 import type { Node } from "./tree";
 import { lang, say } from "./words";
+
+/** How many small pictures are kept. */
+const SMALLS = 500;
 
 /** What the components of one view share. */
 export class View {
@@ -71,6 +74,7 @@ export class View {
     /** Where a menu with no target opens. */
     pointer = { x: 0, y: 0 };
     readonly files: Files;
+    private readonly smalls = new Map<string, Blob | null>();
     /** What of a file view is being dragged. */
     dragged: Ref[] = [];
 
@@ -86,6 +90,23 @@ export class View {
         let screen = this.screens.get(stream);
         if (!screen) this.screens.set(stream, (screen = new Screen(stream, this.wire)));
         return screen;
+    }
+
+    /** The small picture of a file, as the file was at `when`. Those seen last are kept. */
+    async small(name: string, when: string, signal: AbortSignal): Promise<Blob | null> {
+        const key = `${name} ${when}`;
+        const own = this.smalls.get(key);
+        this.smalls.delete(key);
+        const blob =
+            own ??
+            (await whole(this.files, name, "", signal).catch(() => {
+                // quiet: a file that no picture can be made of keeps its icon, and says what's wrong when it's opened
+                return null;
+            }));
+        if (signal.aborted) return null;
+        this.smalls.set(key, blob);
+        if (this.smalls.size > SMALLS) this.smalls.delete(this.smalls.keys().next().value!);
+        return blob;
     }
 
     /** Has the person save a file. */

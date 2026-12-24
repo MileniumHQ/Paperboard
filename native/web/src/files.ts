@@ -1,5 +1,5 @@
 // Files on their way between a panel and this window. See native/paper/src/files.rs.
-import type { PaperFileViewFiles } from "@mileniumhq/paperui";
+import { previewMediaType, type PaperFileViewFiles } from "@mileniumhq/paperui";
 import type { Wire } from "./screen";
 
 /** A stream with a number from here on is a file. */
@@ -32,6 +32,9 @@ export interface Taker {
 
 interface Coming {
     file: string;
+    /** The part of it that's wanted. */
+    from: number;
+    upto: number | null;
     taker: Taker;
     got: number;
     info?: FileInfo;
@@ -55,17 +58,17 @@ export class Files {
         private readonly lang: string,
     ) {}
 
-    /** Gets a file. Returns what stops that. */
-    fetch(file: string, taker: Taker): () => void {
+    /** Gets a file, or a part of it. Returns what stops that. */
+    fetch(file: string, taker: Taker, { from, upto }: { from: number; upto: number | null } = { from: 0, upto: null }): () => void {
         const stream = OPENER + ++this.last;
-        this.coming.set(stream, { file, taker, got: 0 });
+        this.coming.set(stream, { file, from, upto, taker, got: 0 });
         this.ask(stream);
         return () => this.coming.delete(stream) && this.wire.message({ is: "unwatch", stream });
     }
 
     private ask(stream: number) {
-        const { file, got } = this.coming.get(stream)!;
-        this.wire.message({ is: "fetch", stream, file, from: got, lang: this.lang });
+        const { file, from, upto, got } = this.coming.get(stream)!;
+        this.wire.message({ is: "fetch", stream, file, from: from + got, upto, lang: this.lang });
     }
 
     /** Lets the panel fetch files of this window, until it says that they're `Taken`. */
@@ -204,67 +207,119 @@ export class Files {
 
 const HEARTBEAT = 10_000;
 
-/** Saves a file with the browser's own downloads. Rejects when it breaks off. */
-async function save(files: Files, file: string): Promise<void> {
+/**
+ * Gives a file an address that the browser reads as it likes, until it's taken back with what this returns.
+ * `ended` hears that a read is over, with why when it broke off.
+ */
+export async function lend(files: Files, file: string, save: boolean, ended?: (why?: string) => void): Promise<[address: string, back: () => void]> {
     if (!navigator.serviceWorker) throw new Error("this browser has no service workers");
-    await navigator.serviceWorker.register("/save.js");
+    await navigator.serviceWorker.register("/files.js");
     const { active: worker } = await navigator.serviceWorker.ready;
-    // A page that was loaded past its cache has none until it's asked for
     if (!worker) throw new Error("the service worker isn't there");
     const { port1: port, port2: theirs } = new MessageChannel();
     const id = crypto.randomUUID();
-    const frame = document.createElement("iframe");
+    const reads = new Set<() => void>();
+    await new Promise((ready) => {
+        port.onmessage = ready;
+        worker.postMessage({ id }, [theirs]);
+    });
+    port.onmessage = ({ data, ports: [to] }) => {
+        const stop = pass(files, file, data, to, save, (why) => {
+            reads.delete(stop);
+            ended?.(why);
+        });
+        reads.add(stop);
+    };
     // It sleeps when it hears nothing, also while a file is on its way
     const heart = setInterval(() => worker.postMessage({}), HEARTBEAT);
+    const back = () => {
+        clearInterval(heart);
+        worker.postMessage({ gone: id });
+        for (const stop of reads) stop();
+    };
+    return [`/file/${id}`, back];
+}
+
+/** Sends a part of a file to `to`, which asks for each piece with "more". Returns what stops that. */
+function pass(files: Files, file: string, part: { from: number; upto: number | null }, to: MessagePort, save: boolean, ended: (why?: string) => void): () => void {
+    const waiting: [Uint8Array, () => void][] = [];
+    let [wanted, whole] = [false, false];
+    const give = () => {
+        if (!wanted) return;
+        const next = waiting.shift();
+        if (next) {
+            wanted = false;
+            to.postMessage({ bytes: next[0] });
+            next[1]();
+        } else if (whole) {
+            to.postMessage({});
+            ended();
+        }
+    };
+    const taker: Taker = {
+        info: ({ name, size }) => to.postMessage({ name, size, save, type: save ? "application/octet-stream" : previewMediaType(name) }),
+        bytes: (bytes, taken) => {
+            waiting.push([bytes.slice(), taken]);
+            give();
+        },
+        end: () => {
+            whole = true;
+            give();
+        },
+        failed: (why) => {
+            to.postMessage({ why: why || "it broke off" });
+            ended(why);
+        },
+    };
+    const stop = files.fetch(file, taker, part);
+    to.onmessage = ({ data }) => {
+        if (data === "more") {
+            wanted = true;
+            return give();
+        }
+        // Whoever read it has enough
+        stop();
+        ended();
+    };
+    return stop;
+}
+
+/** Saves a file with the browser's own downloads. Rejects when it breaks off. */
+async function save(files: Files, file: string): Promise<void> {
+    const frame = document.createElement("iframe");
+    let back = () => {};
     try {
         await new Promise<void>((done, reject) => {
-            const waiting: [Uint8Array, () => void][] = [];
-            let [wanted, ended] = [false, false];
-            const give = () => {
-                if (!wanted) return;
-                const next = waiting.shift();
-                if (next) {
-                    wanted = false;
-                    port.postMessage({ bytes: next[0] });
-                    next[1]();
-                } else if (ended) {
-                    port.postMessage({});
-                    done();
-                }
-            };
-            const stop = files.fetch(file, {
-                info: ({ name, size }) => worker.postMessage({ id, name, size }, [theirs]),
-                bytes: (bytes, taken) => {
-                    waiting.push([bytes.slice(), taken]);
-                    give();
-                },
-                end: () => {
-                    ended = true;
-                    give();
-                },
-                failed: (why) => {
-                    port.postMessage({ why: why || "it broke off" });
-                    reject(new Error(why));
-                },
-            });
-            port.onmessage = ({ data }) => {
-                if (data === "ready") {
-                    frame.hidden = true;
-                    frame.src = `/save/${id}`;
-                    document.body.append(frame);
-                } else if (data === "more") {
-                    wanted = true;
-                    give();
-                } else if (data === "stop") {
-                    // The person stopped it themselves
-                    stop();
-                    done();
-                }
-            };
+            const ended = (why?: string) => (why === undefined ? done() : reject(new Error(why)));
+            lend(files, file, true, ended).then(([address, end]) => {
+                back = end;
+                frame.hidden = true;
+                frame.src = address;
+                document.body.append(frame);
+            }, reject);
         });
     } finally {
-        clearInterval(heart);
+        back();
         // The browser may still be taking the last of it
         setTimeout(() => frame.remove(), HEARTBEAT);
     }
+}
+
+/** All of a file, for what can only be shown whole. */
+export function whole(files: Files, file: string, type: string, signal: AbortSignal): Promise<Blob> {
+    return new Promise((done, reject) => {
+        const parts: BlobPart[] = [];
+        const stop = files.fetch(file, {
+            bytes: (bytes, taken) => {
+                parts.push(bytes.slice());
+                taken();
+            },
+            end: () => done(new Blob(parts, { type })),
+            failed: (why) => reject(new Error(why)),
+        });
+        signal.addEventListener("abort", () => {
+            stop();
+            reject(signal.reason);
+        });
+    });
 }

@@ -11,6 +11,7 @@ interface Row {
     modified?: number;
     place?: string;
     icon?: string;
+    picture?: string;
     badge?: { icon: string; label: string; tone?: "success" | "warning" | "danger" };
     disabled?: boolean;
 }
@@ -97,13 +98,24 @@ export class Listing {
         return { ...row, path: this.names.length > 1 ? `${at}/${path}` : path, name: name ?? path.slice(path.lastIndexOf("/") + 1), where: place || undefined } as PaperFileViewEntry;
     }
 
-    /** The one with this path in the view. */
-    ref(path: string): Ref | undefined {
+    private row(path: string): [at: number, row: Row] | undefined {
         const cut = path.indexOf("/");
         const [at, own] = this.names.length > 1 ? [Number(path.slice(0, cut)), path.slice(cut + 1)] : [0, path];
         const folders = [...this.folders.values()];
         const row = folders.map((folder) => folder.lists[at]?.rows.get(own)).find((row) => row);
-        return row && { list: this.names[at], path: own, kind: row.kind };
+        return row && [at, row];
+    }
+
+    /** The one with this path in the view. */
+    ref(path: string): Ref | undefined {
+        const [at, row] = this.row(path) ?? [];
+        return row && { list: this.names[at!], path: row.path, kind: row.kind };
+    }
+
+    /** What to get the small picture of one by, when it has one. */
+    picture(path: string): string | undefined {
+        const [at, row] = this.row(path) ?? [];
+        return row?.picture && `${this.names[at!].split("/", 1)}/${row.picture}`;
     }
 
     /** Lets go of every folder that isn't in this one. */
