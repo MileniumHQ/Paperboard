@@ -102,6 +102,11 @@
         "remove": "Remove from Starred"
     },
     "photos": {
+        "all": "Library",
+        "count": {
+            "one": "{count} photo",
+            "other": "{count} photos"
+        },
         "title": "Photos",
         "select": "Select",
         "choose": "Select photos",
@@ -118,6 +123,51 @@
         "camera": "Camera",
         "dimensions": "Dimensions",
         "pixels": "{width} × {height}"
+    },
+    "collections": {
+        "title": "Collections",
+        "days": "Recent Days",
+        "trips": "Trips",
+        "places": "Places",
+        // above a list with stars, new ones and duplicates
+        "more": "More",
+        "seeAll": "See All",
+        "added": "Recently Added",
+        "copies": "Duplicates",
+        // selects all but one of each set of duplicates
+        "selectExtra": "Select Extras",
+        // a trip to two cities
+        "twoCities": "{one} & {other}"
+    },
+    "kinds": {
+        "title": "Media Types",
+        "selfies": "Selfies",
+        "portraits": "Portraits",
+        "panoramas": "Panoramas",
+        "screenshots": "Screenshots"
+    },
+    "albums": {
+        "title": "Albums",
+        "none": "Select photos, then add them to a new album.",
+        "add": "Add to Album…",
+        "addTitle": {
+            "one": "Add {count} photo to an album",
+            "other": "Add {count} photos to an album"
+        },
+        "new": "New album",
+        "create": "Create",
+        "name": "Album name",
+        "remove": "Remove from Album",
+        "options": "Album options",
+        "renameTitle": "Rename album",
+        "delete": "Delete Album",
+        "deleteTitle": "Delete “{name}”?",
+        "deleteNote": "Its photos stay in Drive.",
+        "added": {
+            "one": "Added {count} photo to “{name}”",
+            "other": "Added {count} photos to “{name}”"
+        },
+        "unreadable": "Some albums can't be read"
     },
     "search": {
         "title": "Search",
@@ -274,6 +324,7 @@
         "putBack": "Couldn't put it back",
         "copy": "Couldn't copy it",
         "move": "Couldn't move it",
+        "album": "Couldn't change the album",
         "leave": "The originals are still where they were",
         "upload": "Couldn't upload it",
         "undo": "Couldn't undo that",
@@ -286,6 +337,7 @@
         "notGuarded": "That folder isn't backed up.",
         "guardedAlready": "That folder is backed up already.",
         "stillGuarded": "That folder is still backed up. Stop that first.",
+        "albumDeleted": "“{name}” was deleted.",
         "goneNow": "“{name}” isn't there anymore.",
         "emptyNow": "“{name}” is empty, so it wasn't backed up.",
         "notPruned": "It was backed up, but older backups weren't removed: {error}",

@@ -91,6 +91,12 @@
         "remove": "Retirer des favoris"
     },
     "photos": {
+        "all": "Bibliothèque",
+        "count": {
+            "one": "{count} photo",
+            "other": "{count} photos",
+            "many": "{count} de photos"
+        },
         "title": "Photos",
         "select": "Sélectionner",
         "choose": "Sélectionnez des photos",
@@ -107,6 +113,50 @@
         "camera": "Appareil photo",
         "dimensions": "Dimensions",
         "pixels": "{width} × {height}"
+    },
+    "collections": {
+        "title": "Collections",
+        "days": "Jours récents",
+        "trips": "Voyages",
+        "places": "Lieux",
+        "more": "Autres",
+        "seeAll": "Tout voir",
+        "added": "Ajouts récents",
+        "copies": "Doublons",
+        "selectExtra": "Sélectionner les surplus",
+        "twoCities": "{one} et {other}"
+    },
+    "kinds": {
+        "title": "Types de contenu",
+        "selfies": "Égoportraits",
+        "portraits": "Portraits",
+        "panoramas": "Panoramas",
+        "screenshots": "Captures d’écran"
+    },
+    "albums": {
+        "title": "Albums",
+        "none": "Sélectionnez des photos, puis ajoutez-les à un nouvel album.",
+        "add": "Ajouter à un album…",
+        "addTitle": {
+            "one": "Ajouter {count} photo à un album",
+            "other": "Ajouter {count} photos à un album",
+            "many": "Ajouter {count} de photos à un album"
+        },
+        "new": "Nouvel album",
+        "create": "Créer",
+        "name": "Nom de l’album",
+        "remove": "Retirer de l’album",
+        "options": "Options de l’album",
+        "renameTitle": "Renommer l’album",
+        "delete": "Supprimer l’album",
+        "deleteTitle": "Supprimer « {name} »?",
+        "deleteNote": "Ses photos restent dans Drive.",
+        "added": {
+            "one": "{count} photo ajoutée à « {name} »",
+            "other": "{count} photos ajoutées à « {name} »",
+            "many": "{count} de photos ajoutées à « {name} »"
+        },
+        "unreadable": "Certains albums ne peuvent pas être lus"
     },
     "search": {
         "title": "Rechercher",
@@ -254,6 +304,7 @@
         "putBack": "Impossible de remettre en place",
         "copy": "Impossible de copier",
         "move": "Impossible de déplacer",
+        "album": "Impossible de modifier l’album",
         "leave": "Les originaux sont restés où ils étaient",
         "upload": "Impossible de téléverser",
         "undo": "Impossible d’annuler",
@@ -266,6 +317,7 @@
         "notGuarded": "Ce dossier n’est pas sauvegardé.",
         "guardedAlready": "Ce dossier est déjà sauvegardé.",
         "stillGuarded": "Ce dossier est encore sauvegardé. Arrêtez d’abord sa sauvegarde.",
+        "albumDeleted": "« {name} » a été supprimé.",
         "goneNow": "« {name} » n’est plus là.",
         "emptyNow": "« {name} » est vide; il n’a donc pas été sauvegardé.",
         "notPruned": "Il a été sauvegardé, mais les anciennes sauvegardes n’ont pas été supprimées : {error}",

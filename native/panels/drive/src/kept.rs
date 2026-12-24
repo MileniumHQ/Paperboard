@@ -1,9 +1,14 @@
-//! Files that something is kept of, as v0.5 keeps it: those that were opened last, and those with a star.
-use std::{collections::HashSet, path::PathBuf, time::SystemTime};
+//! Files that something is kept of, as v0.5 keeps it: those that were opened last, those with a star, and the
+//! photos in albums.
+use std::{collections::HashSet, path::PathBuf, sync::Arc, time::SystemTime};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{folder::milliseconds, problem::Result, saved::Saved};
+use crate::{
+    folder::{Folder, milliseconds},
+    problem::Result,
+    saved::Saved,
+};
 
 /// How many of the last ones are kept.
 const LAST: usize = 100;
@@ -15,6 +20,9 @@ pub struct Entry {
     /// When it was opened, in milliseconds since 1970.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<u64>,
+    /// The album it's in, among those that are for albums.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub album: Option<String>,
     /// It's in the trash.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trash: Option<InTrash>,
@@ -30,7 +38,7 @@ pub struct InTrash {
 
 impl Entry {
     fn new(place: &str, path: &str) -> Self {
-        Self { place: place.into(), path: path.into(), at: None, trash: None }
+        Self { place: place.into(), path: path.into(), at: None, album: None, trash: None }
     }
 }
 
@@ -65,7 +73,7 @@ impl Kept {
         self.0.change(|all| {
             how(all);
             let mut seen = HashSet::new();
-            all.retain(|own| seen.insert((own.place.clone(), own.path.clone(), own.trash.as_ref().map(|trash| trash.id.clone()))));
+            all.retain(|own| seen.insert((own.place.clone(), own.path.clone(), own.album.clone(), own.trash.as_ref().map(|trash| trash.id.clone()))));
         })
     }
 
@@ -79,14 +87,19 @@ impl Kept {
         })
     }
 
-    /// Puts these in, or takes them out.
-    pub fn set(&self, place: &str, paths: &[String], on: bool) -> Result<()> {
+    /// Puts these in, or takes them out. Those of an album are apart from the others.
+    pub fn set(&self, album: Option<&str>, place: &str, paths: &[String], on: bool) -> Result<()> {
         self.change(|all| {
-            all.retain(|own| own.trash.is_some() || own.place != place || !paths.contains(&own.path));
+            all.retain(|own| own.trash.is_some() || own.album.as_deref() != album || own.place != place || !paths.contains(&own.path));
             if on {
-                all.splice(0..0, paths.iter().map(|path| Entry::new(place, path)));
+                all.splice(0..0, paths.iter().map(|path| Entry { album: album.map(String::from), ..Entry::new(place, path) }));
             }
         })
+    }
+
+    /// This album is gone, and what was in it is in the trash or not.
+    pub fn end_album(&self, album: &str) -> Result<()> {
+        self.change(|all| all.retain(|own| own.album.as_deref() != Some(album)))
     }
 
     /// This is somewhere else now, with all that's in it.
@@ -112,9 +125,9 @@ impl Kept {
     }
 
     /// Those that are any of these, or in one.
-    pub fn under(&self, place: &str, paths: &[String]) -> Result<Vec<String>> {
+    pub fn under(&self, place: &str, paths: &[String]) -> Result<Vec<Entry>> {
         let is_in = |own: &Entry| own.trash.is_none() && own.place == place && paths.iter().any(|path| under(&own.path, path).is_some());
-        Ok(self.all()?.into_iter().filter(is_in).map(|own| own.path).collect())
+        Ok(self.all()?.into_iter().filter(is_in).collect())
     }
 
     /// What went by `id` in the trash is here again.
@@ -136,6 +149,27 @@ impl Kept {
     /// These were deleted for good, without the trash.
     pub fn deleted(&self, place: &str, paths: &[String]) -> Result<()> {
         self.change(|all| all.retain(|own| own.trash.is_some() || own.place != place || !paths.iter().any(|path| under(&own.path, path).is_some())))
+    }
+}
+
+/// All that follows files.
+#[derive(Clone)]
+pub struct Noted {
+    pub stars: Arc<Kept>,
+    pub albums: Arc<Kept>,
+}
+
+impl Noted {
+    pub fn follow(&self, how: impl Fn(&Kept) -> Result<()>) {
+        [&self.stars, &self.albums].into_iter().for_each(|own| follows(how(own)));
+    }
+
+    /// Some of the trash of this place may be gone for good.
+    pub fn left_in_trash(&self, id: &str, place: &Folder) {
+        match place.in_trash() {
+            Ok(left) => self.follow(|own| own.left_in_trash(id, &left)),
+            Err(why) => follows(Err(why)),
+        }
     }
 }
 
@@ -167,7 +201,7 @@ mod tests {
         // As v0.5 left it
         fs::write(&file, r#"[{"place":"drive","path":"Photos/beach.jpg"},{"place":"disk:x","path":"far.txt"}]"#).unwrap();
         let stars = Kept::new(file.clone());
-        stars.set("drive", &list(&["Photos", "Photos-old/x"]), true).unwrap();
+        stars.set(None, "drive", &list(&["Photos", "Photos-old/x"]), true).unwrap();
         assert_eq!(paths(&stars), ["drive/Photos", "drive/Photos-old/x", "drive/Photos/beach.jpg", "disk:x/far.txt"]);
         // A name that only begins the same isn't in it
         stars.moved(("drive", "Photos"), ("other", "Pictures")).unwrap();
@@ -194,11 +228,11 @@ mod tests {
         let file = dir.path().join("starred.json");
         fs::write(&file, "{ not json").unwrap();
         let stars = Kept::new(file.clone());
-        assert_eq!(stars.set("drive", &list(&["a"]), true).unwrap_err().key, "keptUnreadable");
+        assert_eq!(stars.set(None, "drive", &list(&["a"]), true).unwrap_err().key, "keptUnreadable");
         assert_eq!(fs::read_to_string(&file).unwrap(), "{ not json");
         // Once it's mended it's used again
         fs::write(&file, r#"[{"place":"drive","path":"b"}]"#).unwrap();
-        stars.set("drive", &list(&["a"]), true).unwrap();
+        stars.set(None, "drive", &list(&["a"]), true).unwrap();
         assert_eq!(paths(&stars), ["drive/a", "drive/b"]);
     }
 

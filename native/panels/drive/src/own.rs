@@ -20,7 +20,7 @@ use tokio::{
     io::AsyncWriteExt,
     sync::{mpsc, watch},
     task::{JoinHandle, spawn_blocking},
-    time::interval,
+    time::{interval, sleep},
 };
 
 use crate::{
@@ -29,17 +29,17 @@ use crate::{
     found::{Found, Here, Titles, searching},
     guard::{self, Guard, GuardNews, guards},
     host,
-    kept::{Entry, Kept, follows},
+    kept::{Entry, Kept, Noted, follows},
     listing::{Follow, listing},
     moving::{self, Bring, From, Going},
     past::{self, Past},
-    photos::{Photos, Which},
+    photos::{AlbumInfo, Marked, Photos, Sum, Which},
     problem::{Problem, Result, problem},
     saved::Saved,
     small::{self, Shape, Small},
     words::{
-        self, Brought, Change, DRAWN, Effect, FACTS, GUARDED, Guarded, HOST, Job, Kind, LIST, Look, OLD, OWN, OnDisk, PHOTOS, Place, Pulled, RECENT, SEARCH,
-        SMALL, SQUARE, STARRED, State, TREE, To, WAS, WAS_ZIP, What, ZIP,
+        self, Brought, COVER, Change, DRAWN, Effect, FACTS, GUARDED, Guarded, HOST, Job, Kind, LIST, Left, Look, OLD, OWN, OnDisk, PHOTOS, Place, Pulled,
+        RECENT, SEARCH, SMALL, SQUARE, STARRED, Seen, State, TREE, To, WAS, WAS_ZIP, What, ZIP,
     },
     zip::zip,
 };
@@ -66,7 +66,9 @@ pub enum News {
     Link(Ticket, String, Result<PathBuf, Why>),
     /// This place was ejected, or why it stays.
     Ejected(Ticket, String, Result<(), Why>),
-    Looked(HashMap<String, Seen>, Vec<Disk>),
+    Looked(HashMap<String, Looked>, Vec<Disk>),
+    /// What the photos add up to, in this language.
+    Sum(String, Sum),
     Guard(GuardNews),
     /// Everything that was in that folder of a backup is to be brought, and these are all.
     Filled(Ticket, Box<Change>),
@@ -79,7 +81,7 @@ pub enum JobNews {
 }
 
 /// How a place is now. Its folder is `None` when it isn't there.
-pub struct Seen {
+pub struct Looked {
     folder: Option<Arc<Folder>>,
     free: Option<u64>,
     volume: Option<u64>,
@@ -123,11 +125,13 @@ pub struct Own {
     /// The disks that are being ejected.
     leaving: HashSet<String>,
     pulled: Pulled,
-    found: HashMap<String, Seen>,
+    found: HashMap<String, Looked>,
     /// Those that are here, for lists of files from all of them.
     here: Here,
     recent: Arc<Kept>,
-    stars: Arc<Kept>,
+    noted: Noted,
+    /// What the albums are called.
+    albums: Arc<Saved<AlbumInfo>>,
     /// It's looking now, and whether it should again right after.
     looking: Option<bool>,
     jobs: Vec<Running>,
@@ -140,6 +144,8 @@ pub struct Own {
     fetcher: Fetcher,
     small: Small,
     photos: Photos,
+    /// What the photos add up to, in each language that someone looks at them in.
+    sums: HashMap<String, (Summing, Option<Sum>)>,
     pub guard: Guard,
     past: Past,
     /// Where backups can be kept, and where they are.
@@ -175,6 +181,19 @@ struct Marks {
     guarded: Arc<Saved<Guarded>>,
     /// What a star is called.
     badge: String,
+}
+
+/// Goes on until nobody has it anymore.
+struct Summing(JoinHandle<()>);
+
+impl Drop for Summing {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+fn marked(noted: &Noted) -> Result<Marked> {
+    Ok(Marked { starred: noted.stars.all()?, albums: noted.albums.all()? })
 }
 
 /// Adds what only Drive knows of these. They're from one place, or have theirs in their path.
@@ -237,7 +256,9 @@ impl Own {
             photos: Photos::new(data.join("photos.json"), here.clone(), changed.subscribe()),
             here,
             recent: Arc::new(Kept::or_none(data.join("recents.json"))),
-            stars: Arc::new(Kept::new(data.join("starred.json"))),
+            noted: Noted { stars: Arc::new(Kept::new(data.join("starred.json"))), albums: Arc::new(Kept::new(data.join("album-photos.json"))) },
+            albums: Arc::new(Saved::new(data.join("albums.json"))),
+            sums: HashMap::new(),
             looking: None,
             jobs: Vec::new(),
             tidied: None,
@@ -287,14 +308,14 @@ impl Own {
             self.tidied = Some(Instant::now());
         }
         let roots: Vec<_> = self.spots().into_iter().filter(|own| own.kind != Kind::Disk).map(|own| (own.id, own.root)).collect();
-        let (known, home, news, stars) = (self.disks.clone(), self.home.clone(), self.news.clone(), self.stars.clone());
+        let (known, home, news, noted) = (self.disks.clone(), self.home.clone(), self.news.clone(), self.noted.clone());
         spawn_blocking(move || {
             let disks = disks::all().unwrap_or_else(|error| {
                 eprintln!("which disks are plugged in can't be read: {error}");
                 known
             });
             let find =
-                |root: &Path| Seen { folder: Folder::open(root, &home).ok().map(Arc::new), free: fs4::available_space(root).ok(), volume: volume_of(root) };
+                |root: &Path| Looked { folder: Folder::open(root, &home).ok().map(Arc::new), free: fs4::available_space(root).ok(), volume: volume_of(root) };
             let roots = roots.into_iter().chain(disks.iter().map(|disk| (place_of(disk), disk.root.clone())));
             let found: HashMap<_, _> = roots.map(|(id, root)| (id, find(&root))).collect();
             let old: Vec<_> = if tidy { found.iter().filter_map(|(id, own)| Some((id.clone(), own.folder.clone()?))).collect() } else { Vec::new() };
@@ -302,7 +323,7 @@ impl Own {
             let _ = news.send(News::Looked(found, disks));
             for (id, place) in old {
                 let went = place.tidy_trash();
-                follows(place.in_trash().and_then(|left| stars.left_in_trash(&id, &left)));
+                noted.left_in_trash(&id, &place);
                 if let Err(why) = went {
                     eprintln!("what's old in the trash of {} can't be let go: {}", place.root().display(), why.say("en"));
                 }
@@ -346,8 +367,61 @@ impl Own {
                 eprintln!("a backup that failed waits for its time: {}", why.say("en"));
             }
         }
-        self.guard.look(looks);
+        let (mut of_backups, mut of_photos) = (HashSet::new(), HashSet::new());
+        for look in looks {
+            match look {
+                Look::Versions { target, lang } => drop(of_backups.insert((target, lang))),
+                Look::Photos { lang } => drop(of_photos.insert(lang)),
+            }
+        }
+        self.guard.look(of_backups);
+        self.sums.retain(|lang, _| of_photos.contains(lang));
+        for lang in of_photos {
+            if !self.sums.contains_key(&lang) {
+                self.sums.insert(lang.clone(), (self.sum(lang), None));
+            }
+        }
         self.back_up();
+    }
+
+    /// Adds the photos up, and again whenever they're different.
+    fn sum(&self, lang: String) -> Summing {
+        let (photos, noted, albums, news) = (self.photos.clone(), self.noted.clone(), self.albums.clone(), self.news.clone());
+        let (mut own, mut changed) = (self.photos.news(), self.changed.subscribe());
+        Summing(tokio::spawn(async move {
+            let _wanted = photos.wanted();
+            loop {
+                own.mark_unchanged();
+                changed.mark_unchanged();
+                let sum = spawn_blocking({
+                    let (photos, noted, albums, lang) = (photos.clone(), noted.clone(), albums.clone(), lang.clone());
+                    move || {
+                        let marked = marked(&noted);
+                        let (marked, infos, trouble) = match (marked, albums.all()) {
+                            (Ok(marked), Ok(infos)) => (marked, infos, None),
+                            (Err(why), _) | (_, Err(why)) => (Marked::default(), Vec::new(), Some(why.say(&lang))),
+                        };
+                        Sum { trouble, ..photos.sum(&marked, infos, &lang) }
+                    }
+                });
+                match sum.await {
+                    // quiet: the panel is ending
+                    Ok(sum) => drop(news.send(News::Sum(lang.clone(), sum))),
+                    Err(error) => eprintln!("photos can't be added up: {error}"),
+                }
+                tokio::select! { _ = own.changed() => {}, _ = changed.changed() => {} }
+                // Changes come in crowds
+                sleep(NEWS).await;
+            }
+        }))
+    }
+
+    /// What there is to know of what's looked at.
+    pub fn seen(&self) -> Vec<(Look, Seen)> {
+        let photos = self.sums.iter().filter_map(|(lang, (_, sum))| Some((Look::Photos { lang: lang.clone() }, Seen::Photos(sum.clone()?))));
+        let versions =
+            self.guard.versions().map(|((target, lang), own)| (Look::Versions { target: target.clone(), lang: lang.clone() }, Seen::Versions(own.clone())));
+        versions.chain(photos).collect()
     }
 
     pub fn state(&self) -> State {
@@ -408,12 +482,12 @@ impl Own {
         let titles = Titles { computer, own: WORDS.get(&lang, "places.own", &[]) };
         let title = titles.of(&place, &self.spots().into_iter().find(|own| own.id == place).map(|own| own.name).unwrap_or_default());
         let after = |what: &str| file.strip_prefix(what).map(|rest| rest.trim_matches('/').to_string());
-        let (anywhere, search, photos) = (after(HOST), after(SEARCH), after(PHOTOS));
-        let kept = if what == RECENT { Some(self.recent.clone()) } else { (what == STARRED).then(|| self.stars.clone()) };
+        let (anywhere, search, photos, cover) = (after(HOST), after(SEARCH), after(PHOTOS), after(COVER));
+        let kept = if what == RECENT { Some(self.recent.clone()) } else { (what == STARRED).then(|| self.noted.stars.clone()) };
         let (id, place) = (place.clone(), self.place(&place));
-        let marks = Marks { stars: self.stars.clone(), guarded: self.guard.saved(), badge: WORDS.get(&lang, "starred.badge", &[]) };
+        let marks = Marks { stars: self.noted.stars.clone(), guarded: self.guard.saved(), badge: WORDS.get(&lang, "starred.badge", &[]) };
         let (changed, small, here) = (self.changed.subscribe(), self.small.clone(), Found { here: self.here.clone(), titles });
-        let (past, all_photos) = (self.past.clone(), self.photos.clone());
+        let (past, all_photos, noted) = (self.past.clone(), self.photos.clone(), self.noted.clone());
         let was = [OLD, WAS, WAS_ZIP].iter().find_map(|what| past::named(file.strip_prefix(what)?.strip_prefix('/')?));
         // Where what's in the backup came from, for telling what's different now
         let now = was.as_ref().and_then(|(at, inside)| {
@@ -465,7 +539,7 @@ impl Own {
                     move || if photos.is_known() { String::new() } else { WORDS.get(&lang, "photos.looking", &[]) }
                 };
                 let list = move || {
-                    let mut rows = all_photos.list(&which);
+                    let mut rows = all_photos.list(&which, &marked(&noted)?);
                     here.say_where(&mut rows);
                     dress(&mut rows, "", &marks);
                     Ok(rows)
@@ -474,6 +548,19 @@ impl Own {
                     let _wanted = wanted;
                     Follow { path: None, changed, lang, known: None, going: Some(Arc::new(going)), again: HARDLY }.run(out, Arc::new(list)).await
                 }));
+            }
+            if let Some(cover) = cover {
+                // What's before the first line says which it was, so that another one goes by another name
+                let mut parts = cover.splitn(3, '/').skip(1);
+                let nth = parts.next().and_then(|own| own.parse().ok());
+                let which = parts.next().and_then(|own| serde_json::from_str::<Which>(own).ok());
+                let (Some(nth), Some(which)) = (nth, which) else { return Err(say(Problem::gone())) };
+                let find = spawn_blocking(move || Ok(all_photos.nth(&which, &marked(&noted)?, nth)));
+                let (place, path) = find.await.map_err(|error| error.to_string())?.map_err(say)?.ok_or_else(|| say(Problem::gone()))?;
+                let folder = here.here.read().unwrap_or_else(PoisonError::into_inner).get(&place).map(|own| own.1.clone());
+                let file = folder.ok_or(problem("placeGone")).and_then(|folder| folder.at(&path)).map_err(say)?;
+                let own = small.of(file, Shape::Square).await.map_err(say)?;
+                return Source::open(&own, from, upto).await.map_err(|error| say(error.into()));
             }
             if let Some(kept) = kept {
                 let list = move || {
@@ -567,14 +654,14 @@ impl Own {
             });
             Ok(())
         };
-        let (asked, stars, guarded) = (lang.to_string(), self.stars.clone(), self.guard.saved());
+        let (asked, noted, guarded, albums) = (lang.to_string(), self.noted.clone(), self.guard.saved(), self.albums.clone());
         match to {
             To::Make { place, folder, name } => work(&place, Box::new(move |own| own.make(&folder, &name).map(Value::from))),
             To::Rename { place, path, name } => work(&place.clone(), {
                 let disk = self.disk_under(&place);
                 Box::new(move |own| {
                     let to = own.rename(&path, &name)?;
-                    follows(stars.moved((&place, &path), (&place, &to)));
+                    noted.follow(|own| own.moved((&place, &path), (&place, &to)));
                     follows(guard::moved(&guarded, (&place, &path), (&place, &to), &disk));
                     Ok(to.into())
                 })
@@ -585,19 +672,20 @@ impl Own {
                     Err(why @ Problem { key: "noTrash" | "noTrashFor", .. }) => Ok(json!({ "cannot": why.say(&asked) })),
                     Err(why) => Err(why),
                     Ok(ids) => {
-                        follows(stars.trashed(&place, &outermost(&paths).into_iter().zip(&ids).collect::<Vec<_>>()));
+                        let items: Vec<_> = outermost(&paths).into_iter().zip(&ids).collect();
+                        noted.follow(|own| own.trashed(&place, &items));
                         Ok(ids.into())
                     }
                 }),
             ),
             To::PutBack { place, ids } => {
-                work(&place.clone(), Box::new(move |own| own.put_back(&ids, |id, path| follows(stars.put_back(&place, id, path))).map(Value::from)))
+                work(&place.clone(), Box::new(move |own| own.put_back(&ids, |id, path| noted.follow(|own| own.put_back(&place, id, path))).map(Value::from)))
             }
             To::Empty { place, ids } => work(
                 &place.clone(),
                 Box::new(move |own| {
                     let went = own.empty_trash(ids.as_deref());
-                    follows(own.in_trash().and_then(|left| stars.left_in_trash(&place, &left)));
+                    noted.left_in_trash(&place, own);
                     went.map(|()| Value::Null)
                 }),
             ),
@@ -605,17 +693,22 @@ impl Own {
                 &place.clone(),
                 Box::new(move |own| {
                     own.delete(&paths)?;
-                    follows(stars.deleted(&place, &paths));
+                    noted.follow(|own| own.deleted(&place, &paths));
                     Ok(Value::Null)
                 }),
             ),
             To::Leave { place, paths, was } => work(
                 &place.clone(),
                 Box::new(move |own| {
-                    let starred = stars.under(&place, &paths)?;
+                    let starred = noted.stars.under(&place, &paths)?.into_iter().map(|own| own.path).collect();
+                    let mut were: BTreeMap<_, Vec<_>> = BTreeMap::new();
+                    noted.albums.under(&place, &paths)?.into_iter().for_each(|own| were.entry(own.album).or_default().push(own.path));
+                    let infos = albums.all()?;
+                    let info = |id: Option<String>| infos.iter().find(|own| Some(&own.id) == id.as_ref()).cloned();
+                    let left = Left { starred, albums: were.into_iter().filter_map(|(id, paths)| Some((info(id)?, paths))).collect() };
                     moving::leave(own, &paths, &was)?;
-                    follows(stars.deleted(&place, &paths));
-                    Ok(json!(starred))
+                    noted.follow(|own| own.deleted(&place, &paths));
+                    Ok(json!(left))
                 }),
             ),
             To::Opened { place, path } => {
@@ -627,7 +720,26 @@ impl Own {
                 Ok(())
             }
             To::Star { place, paths, on } => {
-                self.stars.set(&place, &paths, on)?;
+                self.noted.stars.set(None, &place, &paths, on)?;
+                self.did(ticket, Ok(Value::Null));
+                Ok(())
+            }
+            To::PutInAlbum { album, place, paths } => {
+                self.set_album(&album)?;
+                if self.albums.all()?.iter().any(|own| own.id == album.id && own.deleted) {
+                    return Err(problem("albumDeleted").of(album.name));
+                }
+                self.noted.albums.set(Some(&album.id), &place, &paths, true)?;
+                self.did(ticket, Ok(Value::Null));
+                Ok(())
+            }
+            To::TakeFromAlbum { album, place, paths } => {
+                self.noted.albums.set(Some(&album), &place, &paths, false)?;
+                self.did(ticket, Ok(Value::Null));
+                Ok(())
+            }
+            To::SetAlbum(album) => {
+                self.set_album(&album)?;
                 self.did(ticket, Ok(Value::Null));
                 Ok(())
             }
@@ -730,7 +842,7 @@ impl Own {
                 };
                 let (at, disk) = (place.clone(), self.disk_under(&place));
                 let moved = Arc::new(move |from: &str, to: &str| {
-                    follows(stars.moved((&was, from), (&at, to)));
+                    noted.follow(|own| own.moved((&was, from), (&at, to)));
                     follows(guard::moved(&guarded, (&was, from), (&at, to), &disk));
                 });
                 let shown = Job { id, place, effect, name: names.first().cloned().unwrap_or_default(), count: names.len() as u32, ..Default::default() };
@@ -764,6 +876,16 @@ impl Own {
                 Ok(())
             }
         }
+    }
+
+    /// This is what an album is now, unless a later change is known.
+    fn set_album(&self, album: &AlbumInfo) -> Result<()> {
+        self.albums.change(|all| match all.iter_mut().find(|own| own.id == album.id) {
+            Some(own) if own.changed >= album.changed => {}
+            Some(own) => own.clone_from(album),
+            None => all.push(album.clone()),
+        })?;
+        if album.deleted { self.noted.albums.end_album(&album.id) } else { Ok(()) }
     }
 
     /// Which are linked can't be changed while it isn't known, or the rest would be lost.
@@ -859,6 +981,11 @@ impl Own {
                 }
                 if self.looking.take() == Some(true) {
                     self.look();
+                }
+            }
+            News::Sum(lang, sum) => {
+                if let Some(own) = self.sums.get_mut(&lang) {
+                    own.1 = Some(sum);
                 }
             }
             News::Guard(news) => return self.guard.on_news(news),

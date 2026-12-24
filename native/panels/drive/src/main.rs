@@ -18,10 +18,13 @@ mod words;
 mod zip;
 
 use std::{
+    cell::Cell,
     collections::{BTreeMap, HashMap},
     path::PathBuf,
     process::ExitCode,
+    rc::Rc,
     sync::LazyLock,
+    time::SystemTime,
 };
 
 use paper::{
@@ -38,8 +41,9 @@ use tokio::sync::mpsc;
 use crate::{
     folder::{Taken, outermost, split},
     own::{Own, Ticket},
+    photos::AlbumInfo,
     window::{Act, Back, Clip, Dialog, Finding, Liking, Past, Then, Window, place_in, settled},
-    words::{Brought, Change, FILE, Guarding, State, TRASH, To, WAS, WAS_ZIP, What, ZIP, in_past},
+    words::{Brought, Change, FILE, Guarding, Left, State, TRASH, To, WAS, WAS_ZIP, What, ZIP, in_past},
 };
 
 static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
@@ -156,12 +160,13 @@ impl Drive {
             self.undone(view, then);
         }
         for (view, window) in &self.windows {
-            self.all.look(&self.panel, *view, window.looks());
+            let looks = window.looks(self.all.computers());
+            self.all.look(&self.panel, *view, looks);
         }
         self.own.hears(&self.panel, self.all.looks());
         self.all.own_is(&self.panel, self.own.state());
-        for (look, seen) in self.own.guard.versions() {
-            self.all.seen_is(&self.panel, look.clone(), seen.clone());
+        for (look, seen) in self.own.seen() {
+            self.all.seen_is(&self.panel, look, seen);
         }
         self.panel.keep_running(self.own.guard.has_work());
         let computers = self.all.computers();
@@ -204,7 +209,10 @@ impl Drive {
         let (place, folder) = (window.liking.place.clone(), window.folder().to_string());
         let (computer, id) = place_of(&place);
         match act {
-            Act::Show => (window.liking.place, window.finding, window.past, window.choosing, window.count) = (read(value), None, None, false, 0),
+            Act::Show => {
+                (window.liking.place, window.finding, window.past) = (read(value), None, None);
+                window.photos.show(window.photos.collections);
+            }
             Act::AskLink => window.ask_link(self.all.computers()),
             Act::Go | Act::Up => {
                 let to: String = if act == Act::Up { split(&folder).0.into() } else { read(value) };
@@ -286,7 +294,7 @@ impl Drive {
                 if let Some(offered) = put.offered {
                     self.upload(view, &to, folder.clone(), offered);
                 }
-                for (from, paths) in by_place(put.files) {
+                for (from, paths) in by_place(put.files.into_iter().map(settled).collect()) {
                     self.bring(view, &to, folder.clone(), &from, paths, put.copy);
                 }
             }
@@ -323,8 +331,65 @@ impl Drive {
                     _ => finding.words = read(value),
                 }
             }
-            Act::Choosing(on) => (window.choosing, window.count) = (on, 0),
-            Act::Counted => window.counted(read(value)),
+            Act::Choosing(on) => window.photos.choose(on, false),
+            Act::ChooseExtra => window.photos.choose(true, true),
+            Act::Counted => window.photos.counted(read(value)),
+            Act::Collections(on) => window.photos.show(on),
+            Act::Section(section) => window.photos.show_section(section),
+            Act::Photos(which) => window.photos.open(which),
+            Act::PhotosUp => window.photos.up(),
+            Act::PhotosGo => window.photos.go_to(&read::<String>(value)),
+            Act::AskAlbum => {
+                let files = files(value);
+                if !files.is_empty() {
+                    window.dialogs.push_back(Dialog::ToAlbum { files, name: String::new() });
+                }
+            }
+            Act::AlbumName => {
+                if let Some(Dialog::ToAlbum { name, .. } | Dialog::RenameAlbum { name, .. }) = window.dialogs.front_mut() {
+                    *name = read(value);
+                }
+            }
+            Act::MakeAlbum | Act::PutIn(_) => {
+                let Some(Dialog::ToAlbum { files, name }) = window.dialogs.front() else { return };
+                let album = match act {
+                    Act::PutIn(album) => album,
+                    _ if name.trim().is_empty() => return,
+                    _ => match folder::random(16) {
+                        Ok(id) => AlbumInfo { id, name: name.trim().into(), changed: now(), deleted: false },
+                        Err(problem) => return self.all.toast(&self.panel, view, "failed.album", problem.say(&window.lang)),
+                    },
+                };
+                let files = files.clone();
+                window.dialogs.pop_front();
+                window.photos.choose(false, false);
+                let all = Rc::default();
+                for (place, paths) in by_place(files) {
+                    let (computer, id) = place_of(&place);
+                    let then = Then::InAlbum { name: album.name.clone(), count: paths.len(), all: Rc::clone(&all) };
+                    self.change(view, computer, "failed.album", To::PutInAlbum { album: album.clone(), place: id.into(), paths }, then);
+                }
+            }
+            Act::TakeOut(album) => {
+                let Some(album) = window.photos.album(&album) else { return };
+                for (place, paths) in by_place(files(value)) {
+                    let (computer, id) = place_of(&place);
+                    let back = To::PutInAlbum { album: album.clone(), place: id.into(), paths: paths.clone() };
+                    let to = To::TakeFromAlbum { album: album.id.clone(), place: id.into(), paths };
+                    self.change(view, computer, "failed.album", to, Then::OutOfAlbum { computer: computer.into(), to: back });
+                }
+            }
+            Act::AskRenameAlbum(album) => window.dialogs.push_back(Dialog::RenameAlbum { name: album.name.clone(), album }),
+            Act::AskDeleteAlbum(album) => window.dialogs.push_back(Dialog::DeleteAlbum(album)),
+            Act::RenameAlbum => {
+                if let Some(Dialog::RenameAlbum { album, name }) = window.dialogs.front()
+                    && !name.trim().is_empty()
+                {
+                    let album = AlbumInfo { name: name.trim().into(), ..album.clone() };
+                    window.dialogs.pop_front();
+                    self.set_album(view, album);
+                }
+            }
             Act::Menu(menu) => window.menu = Some(menu),
             Act::End(computer, job) => self.change(view, &computer, "failed.stop", To::End { job }, Then::Nothing),
             Act::Taken(what) => {
@@ -340,6 +405,7 @@ impl Drive {
                     let (computer, id) = place_of(&place);
                     self.change(view, computer, "failed.delete", To::Delete { place: id.into(), paths }, Then::Nothing);
                 }
+                Some(Dialog::DeleteAlbum(album)) => self.set_album(view, AlbumInfo { deleted: true, ..album }),
                 Some(Dialog::Empty(files)) if files.is_empty() => {
                     for computer in self.all.computers().iter().filter(|own| own.away.is_none()).map(|own| own.info.id.clone()).collect::<Vec<_>>() {
                         let place = self.all.place_of(&computer).unwrap_or_default();
@@ -549,6 +615,25 @@ impl Drive {
         true
     }
 
+    /// An album can have photos on any computer, so all that are here hear what became of it.
+    fn set_album(&mut self, view: u64, album: AlbumInfo) {
+        // The last change counts, also when a clock is behind
+        let album = AlbumInfo { changed: now().max(album.changed + 1), ..album };
+        for computer in self.all.computers().iter().filter(|own| own.away.is_none()).map(|own| own.info.id.clone()).collect::<Vec<_>>() {
+            self.change(view, &computer, "failed.album", To::SetAlbum(album.clone()), Then::Nothing);
+        }
+    }
+
+    /// Says how many photos are in an album now, once all that go there at once are.
+    fn say_added(&self, view: u64, name: &str, count: usize, all: Rc<Cell<usize>>) {
+        all.set(all.get() + count);
+        if let Some(window) = self.windows.get(&view)
+            && let Some(all) = Rc::into_inner(all).map(Cell::into_inner).filter(|own| *own > 0)
+        {
+            self.panel.say(view, &ViewMessage::Toast { title: window.added(all, name), message: String::new(), variant: ToastVariant::Success });
+        }
+    }
+
     fn trash(&mut self, view: u64, files: Vec<FileRef>) {
         for (place, paths) in by_place(files) {
             let (computer, id) = place_of(&place);
@@ -606,6 +691,7 @@ impl Drive {
                     window.ask_guard(self.all.computers(), place, path);
                 }
             }
+            Then::InAlbum { name, all, .. } => self.say_added(view, &name, 0, all),
             // The originals are still there, so it's a copy
             Then::Left { computer, to: To::Bring { place, .. }, paths, back: true } => {
                 if let Some(window) = self.windows.get_mut(&view) {
@@ -625,8 +711,8 @@ impl Drive {
         false
     }
 
-    /// They have a star where they are now, if they had one where they came from.
-    fn star(&mut self, view: u64, computer: &str, to: &To, paths: &[String], starred: &[String]) {
+    /// They have a star where they are now if they had one where they came from, and are in the same albums.
+    fn keep(&mut self, view: u64, computer: &str, to: &To, paths: &[String], left: Left) {
         let To::Bring { place, what: What::Files { paths: were, .. }, .. } = to else { return };
         let moved = outermost(were).into_iter().zip(paths);
         let now = |own: &String| {
@@ -634,9 +720,13 @@ impl Drive {
                 .clone()
                 .find_map(|(was, now)| own.strip_prefix(was).filter(|rest| rest.is_empty() || rest.starts_with('/')).map(|rest| format!("{now}{rest}")))
         };
-        let paths: Vec<_> = starred.iter().filter_map(now).collect();
+        let paths: Vec<_> = left.starred.iter().filter_map(now).collect();
         if !paths.is_empty() {
             self.change(view, computer, "failed.star", To::Star { place: place.clone(), paths, on: true }, Then::Nothing);
+        }
+        for (album, paths) in left.albums {
+            let to = To::PutInAlbum { album, place: place.clone(), paths: paths.iter().filter_map(now).collect() };
+            self.change(view, computer, "failed.album", to, Then::Nothing);
         }
     }
 
@@ -650,12 +740,14 @@ impl Drive {
                     return;
                 }
             }
-            Then::Left { computer, to, paths, .. } => self.star(view, computer, to, paths, &read::<Vec<String>>(said.clone())),
+            Then::Left { computer, to, paths, .. } => self.keep(view, computer, to, paths, read(said.clone())),
             _ => {}
         }
         let Some(window) = self.windows.get_mut(&view) else { return };
         match then {
             Then::Nothing | Then::Changed => {}
+            Then::InAlbum { name, count, all } => self.say_added(view, &name, count, all),
+            Then::OutOfAlbum { computer, to } => window.keep(Back { computer, to: vec![to] }),
             Then::Uploaded { offer } => self.panel.say(view, &ViewMessage::Taken { offer }),
             Then::Made { place } => {
                 let path: String = read(said);
@@ -744,6 +836,11 @@ fn back(computer: String, to: To, paths: Vec<String>) -> Back {
     let what = |paths| What::Files { computer: computer.clone(), place: place.clone(), paths, keep: false };
     let to = folders.into_iter().map(|(folder, paths)| To::Bring { place: was_in.clone(), folder, what: what(paths), taken: Some(Taken::Both) });
     Back { to: to.collect(), computer: from }
+}
+
+/// Milliseconds since 1970.
+fn now() -> u64 {
+    folder::milliseconds(SystemTime::now())
 }
 
 /// A view says one file, or all that are chosen.

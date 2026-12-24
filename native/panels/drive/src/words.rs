@@ -5,7 +5,10 @@ use paper::{BackupAt, BackupInfo, BackupPlace, FilesOffered, everywhere};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::folder::Taken;
+use crate::{
+    folder::Taken,
+    photos::{AlbumInfo, Sum},
+};
 
 /// Drive's own folder, among a computer's places.
 pub const OWN: &str = "drive";
@@ -30,6 +33,9 @@ pub const STARRED: &str = "starred";
 pub const SEARCH: &str = "search";
 /// Photos, by when they were taken: JSON of a `Which` goes after it. The place comes before the path here too.
 pub const PHOTOS: &str = "photos";
+/// The square of one of some photos, which are said the same way: `<the time it was taken>/<how many are
+/// later>/<Which>`. Another one that comes to its place has another name.
+pub const COVER: &str = "cover";
 /// A small square of a photo.
 pub const SQUARE: &str = "square";
 /// What a photo says of itself: JSON of `FileFact`s.
@@ -132,11 +138,21 @@ pub struct Backing {
     pub percent: Option<u8>,
 }
 
-/// Asks which versions there are of a folder. What goes wrong is said in this language.
+/// What there's more to know of. It's said in this language.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub struct Look {
-    pub target: String,
-    pub lang: String,
+#[serde(rename_all = "camelCase")]
+pub enum Look {
+    /// Which versions there are of a folder that's backed up.
+    Versions { target: String, lang: String },
+    /// What the photos add up to.
+    Photos { lang: String },
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Seen {
+    Versions(Versions),
+    Photos(Sum),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -274,8 +290,21 @@ pub enum To {
         paths: Vec<String>,
         on: bool,
     },
+    /// Puts photos in an album, which is new here when they're its first.
+    PutInAlbum {
+        album: AlbumInfo,
+        place: String,
+        paths: Vec<String>,
+    },
+    TakeFromAlbum {
+        album: String,
+        place: String,
+        paths: Vec<String>,
+    },
+    /// What an album is called now, or that it's gone.
+    SetAlbum(AlbumInfo),
     /// These were copied to another computer, where they're to be alone. They go if they're still as they were
-    /// then, by `was`. Answers with those that had a star.
+    /// then, by `was`. Answers with `Left`.
     Leave {
         place: String,
         paths: Vec<String>,
@@ -340,6 +369,13 @@ pub enum What {
     Was { at: BackupAt, folder: String, paths: Vec<String> },
 }
 
+/// What was kept of files that left for another computer.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Left {
+    pub starred: Vec<String>,
+    pub albums: Vec<(AlbumInfo, Vec<String>)>,
+}
+
 /// How bringing something went.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -354,7 +390,7 @@ pub enum Brought {
 
 impl everywhere::State for State {
     type Look = Look;
-    type Seen = Versions;
+    type Seen = Seen;
 
     fn streams(&self) -> impl Iterator<Item = &str> {
         std::iter::empty()

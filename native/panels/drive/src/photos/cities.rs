@@ -3,6 +3,7 @@
 //! v0.5's `update-cities.ts` makes the file.
 use std::{collections::BTreeSet, sync::LazyLock};
 
+use serde::{Deserialize, Serialize};
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
 /// The world is cut into squares of so many degrees, and the cities in the file are in their order.
@@ -20,15 +21,15 @@ const NEAR: f64 = 50.;
 pub type City = u32;
 
 /// What a city is called.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Named {
     pub name: String,
     /// The state, province or the like. Empty where there's none.
     pub region: String,
-    /// Two letters.
     pub country: String,
-    /// Its other names, which are worth searching for.
+    /// What else is worth searching for it and its country by.
     pub also: Vec<String>,
+    pub country_also: String,
 }
 
 struct One {
@@ -142,10 +143,17 @@ pub fn plain(name: &str) -> String {
     own
 }
 
-/// What a city is called in a language.
-pub fn named(city: City, lang: &str) -> Option<Named> {
+/// What these are called in a language.
+pub fn named(wanted: BTreeSet<City>, lang: &str) -> Vec<(City, Named)> {
+    if wanted.is_empty() {
+        return Vec::new();
+    }
+    let places = CITIES.all.iter().enumerate().filter(|(_, own)| wanted.contains(&own.id));
+    places.map(|(index, own)| (own.id, name_of(index, lang))).collect()
+}
+
+fn name_of(index: usize, lang: &str) -> Named {
     let Cities { all, names, regions, countries, .. } = &*CITIES;
-    let index = all.iter().position(|own| own.id == city)?;
     let language = match lang.get(..2) {
         Some("es") => 2,
         Some("fr") => 3,
@@ -157,7 +165,9 @@ pub fn named(city: City, lang: &str) -> Option<Named> {
     let mut also: BTreeSet<String> = all_names.flat_map(|own| [own.to_string(), plain(own)]).collect();
     also.remove(name);
     let region = all[index].region;
-    Some(Named { name: name.into(), region: of(regions, region).into(), country: countries[region].into(), also: also.into_iter().collect() })
+    let country = include_str!("../../data/countries.tsv").lines().find(|line| line.starts_with(countries[region])).unwrap_or_default();
+    let country = |language: usize| country.split('\t').nth(language).unwrap_or(countries[region]).to_string();
+    Named { name: name.into(), region: of(regions, region).into(), country: country(language), also: also.into_iter().collect(), country_also: country(1) }
 }
 
 #[cfg(test)]
@@ -165,7 +175,7 @@ mod tests {
     use super::*;
 
     fn at(latitude: f64, longitude: f64, lang: &str) -> Option<Named> {
-        nearest(latitude, longitude).and_then(|city| named(city, lang))
+        Some(named(nearest(latitude, longitude).into_iter().collect(), lang).pop()?.1)
     }
 
     #[test]
@@ -188,7 +198,13 @@ mod tests {
 
     #[test]
     fn names_are_in_the_language() {
-        let london = Named { name: "Londres".into(), region: "Angleterre".into(), country: "GB".into(), also: vec!["London".into()] };
+        let london = Named {
+            name: "Londres".into(),
+            region: "Angleterre".into(),
+            country: "Royaume-Uni".into(),
+            also: vec!["London".into()],
+            country_also: "United Kingdom".into(),
+        };
         assert_eq!(at(51.5007, -0.1246, "fr-CA"), Some(london));
         let cologne = at(50.9413, 6.9583, "es-419").unwrap();
         assert_eq!((cologne.name.as_str(), cologne.also), ("Colonia", vec!["Cologne".into(), "Koln".into(), "Köln".into()]));

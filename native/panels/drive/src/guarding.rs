@@ -10,7 +10,7 @@ use crate::{
     folder::{short, split},
     guard::{HOURS, SCHEDULED, guards, now},
     window::{Act, Computer, Dialog, Menu, Past, Window, find, icon, row},
-    words::{Guarded, Guarding, Kind, Look, OLD, Version, Versions, WAS, in_past},
+    words::{Guarded, Guarding, Kind, Look, OLD, Seen, Version, Versions, WAS, in_past},
 };
 
 /// How many can be kept, to choose from.
@@ -294,14 +294,15 @@ impl Window {
         self.past = Some(Past { computer: computer.info.id.clone(), target: own.id.clone(), at: None, folder, chosen });
     }
 
-    /// What it looks at, for hearing which versions there are.
-    pub fn looks(&self) -> Vec<(String, Look)> {
-        self.past.iter().map(|past| (past.computer.clone(), Look { target: past.target.clone(), lang: self.lang.clone() })).collect()
+    /// Hears which versions there are of what's shown.
+    pub fn looks_back(&self) -> Option<(String, Look)> {
+        self.past.as_ref().map(|past| (past.computer.clone(), Look::Versions { target: past.target.clone(), lang: self.lang.clone() }))
     }
 
     fn versions<'a>(&self, computers: &'a [Computer]) -> Option<&'a Versions> {
-        let (computer, look) = self.looks().pop()?;
-        computers.iter().find(|own| own.info.id == computer)?.seen(&look)
+        let (computer, look) = self.looks_back()?;
+        let own = computers.iter().find(|own| own.info.id == computer)?;
+        if let Some(Seen::Versions(all)) = own.seen(&look) { Some(all) } else { None }
     }
 
     /// Stays with the version that's shown when there's a newer one.

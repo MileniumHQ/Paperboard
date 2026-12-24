@@ -91,6 +91,12 @@
         "remove": "Quitar de Destacados"
     },
     "photos": {
+        "all": "Biblioteca",
+        "count": {
+            "one": "{count} foto",
+            "other": "{count} fotos",
+            "many": "{count} de fotos"
+        },
         "title": "Fotos",
         "select": "Seleccionar",
         "choose": "Selecciona fotos",
@@ -107,6 +113,50 @@
         "camera": "Cámara",
         "dimensions": "Dimensiones",
         "pixels": "{width} × {height}"
+    },
+    "collections": {
+        "title": "Colecciones",
+        "days": "Días recientes",
+        "trips": "Viajes",
+        "places": "Lugares",
+        "more": "Más",
+        "seeAll": "Ver todo",
+        "added": "Agregadas recientemente",
+        "copies": "Duplicados",
+        "selectExtra": "Seleccionar sobrantes",
+        "twoCities": "{one} y {other}"
+    },
+    "kinds": {
+        "title": "Tipos de contenido",
+        "selfies": "Selfies",
+        "portraits": "Retratos",
+        "panoramas": "Panorámicas",
+        "screenshots": "Capturas de pantalla"
+    },
+    "albums": {
+        "title": "Álbumes",
+        "none": "Selecciona fotos y agrégalas a un álbum nuevo.",
+        "add": "Agregar a un álbum…",
+        "addTitle": {
+            "one": "Agregar {count} foto a un álbum",
+            "other": "Agregar {count} fotos a un álbum",
+            "many": "Agregar {count} de fotos a un álbum"
+        },
+        "new": "Álbum nuevo",
+        "create": "Crear",
+        "name": "Nombre del álbum",
+        "remove": "Quitar del álbum",
+        "options": "Opciones del álbum",
+        "renameTitle": "Renombrar álbum",
+        "delete": "Eliminar álbum",
+        "deleteTitle": "¿Eliminar “{name}”?",
+        "deleteNote": "Sus fotos se quedan en Drive.",
+        "added": {
+            "one": "Se agregó {count} foto a “{name}”",
+            "other": "Se agregaron {count} fotos a “{name}”",
+            "many": "Se agregaron {count} de fotos a “{name}”"
+        },
+        "unreadable": "No se pueden leer algunos álbumes"
     },
     "search": {
         "title": "Buscar",
@@ -254,6 +304,7 @@
         "putBack": "No se pudo volver a colocar",
         "copy": "No se pudo copiar",
         "move": "No se pudo mover",
+        "album": "No se pudo cambiar el álbum",
         "leave": "Los originales siguen donde estaban",
         "upload": "No se pudo subir",
         "undo": "No se pudo deshacer",
@@ -266,6 +317,7 @@
         "notGuarded": "Esa carpeta no tiene copias de seguridad.",
         "guardedAlready": "Esa carpeta ya tiene copias de seguridad.",
         "stillGuarded": "Aún se hacen copias de seguridad de esa carpeta. Primero deja de hacerlas.",
+        "albumDeleted": "“{name}” se eliminó.",
         "goneNow": "“{name}” ya no está ahí.",
         "emptyNow": "“{name}” está vacía, así que no se hizo copia de seguridad.",
         "notPruned": "Se hizo la copia de seguridad, pero no se quitaron las más antiguas: {error}",

@@ -1,5 +1,9 @@
 //! What a window shows of Drive: the places of every computer, and the files in one of them.
-use std::collections::{HashMap, VecDeque};
+use std::{
+    cell::Cell,
+    collections::{HashMap, VecDeque},
+    rc::Rc,
+};
 
 use paper::{
     everywhere::{self, Away, key, place_of},
@@ -12,7 +16,8 @@ use crate::{
     WORDS,
     folder::{Taken, short, split},
     found::Search,
-    words::{Effect, FILE, GUARDED, Guarding, HOST, Job, Kind, LIST, OLD, OWN, PHOTOS, Place, RECENT, SEARCH, STARRED, State, TRASH, To},
+    photos::{AlbumInfo, Page, Section, Which},
+    words::{Effect, FILE, GUARDED, Guarding, HOST, Job, Kind, LIST, Look, OLD, OWN, PHOTOS, Place, RECENT, SEARCH, STARRED, State, TRASH, To},
 };
 
 /// What the window shows for the folders that are backed up, instead of a place.
@@ -66,8 +71,30 @@ pub enum Act {
     StopFinding,
     /// Whether a press on a photo chooses it.
     Choosing(bool),
+    /// The same with all but one of each that's there twice chosen.
+    ChooseExtra,
     /// How many photos are chosen is the value.
     Counted,
+    /// Shows collections of photos, or else all photos.
+    Collections(bool),
+    /// All of one kind, or some of each.
+    Section(Option<Section>),
+    Photos(Which),
+    PhotosUp,
+    /// A step of the way there is the value.
+    PhotosGo,
+    /// Asks which album the photos that are the value go in.
+    AskAlbum,
+    /// What a new one is to be called is the value.
+    AlbumName,
+    MakeAlbum,
+    /// Puts what a dialog asked about in this one.
+    PutIn(AlbumInfo),
+    /// Takes the photos that are the value out of this one.
+    TakeOut(String),
+    AskRenameAlbum(AlbumInfo),
+    RenameAlbum,
+    AskDeleteAlbum(AlbumInfo),
     Menu(Menu),
     CloseMenu,
     Unlink(String),
@@ -126,25 +153,59 @@ pub enum Menu {
     Guarded(String),
     /// Of one of its backups, by its place and ID.
     Version(String),
+    /// Of an album. It's opened by the button above its photos, or else with the album itself.
+    Album(AlbumInfo, bool),
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Dialog {
     /// Which folders to link: those that are chosen, or else the one that's shown. It's a computer and a
     /// path, or nothing for the computers.
-    Link { at: String, chosen: Vec<FileRef> },
+    Link {
+        at: String,
+        chosen: Vec<FileRef>,
+    },
     /// These names are taken where that goes.
-    Taken { computer: String, to: To, names: Vec<String> },
+    Taken {
+        computer: String,
+        to: To,
+        names: Vec<String>,
+    },
     /// The trash can't have them. It says why.
-    Delete { place: String, paths: Vec<String>, why: String },
+    Delete {
+        place: String,
+        paths: Vec<String>,
+        why: String,
+    },
     /// For good, out of the trash.
     Empty(Vec<FileRef>),
     /// How a folder is backed up, or is to be.
-    Guard { place: String, path: String, every_hours: u32, keep: u32, at: String },
+    Guard {
+        place: String,
+        path: String,
+        every_hours: u32,
+        keep: u32,
+        at: String,
+    },
     /// All backups of one that's stopped.
-    Forget { computer: String, id: String },
+    Forget {
+        computer: String,
+        id: String,
+    },
     /// One backup, by its place and ID.
-    Remove { at: String },
+    Remove {
+        at: String,
+    },
+    /// Which album these go in, or what a new one is called.
+    ToAlbum {
+        files: Vec<FileRef>,
+        name: String,
+    },
+    RenameAlbum {
+        album: AlbumInfo,
+        name: String,
+    },
+    DeleteAlbum(AlbumInfo),
 }
 
 /// What to do in a window once something is done.
@@ -201,6 +262,17 @@ pub enum Then {
     },
     /// How a folder is backed up was changed in its dialog.
     Changed,
+    /// So many photos were put in an album. The others that go there at once count them in the same place.
+    InAlbum {
+        name: String,
+        count: usize,
+        all: Rc<Cell<usize>>,
+    },
+    /// These were taken out of an album. It's said again to put them back.
+    OutOfAlbum {
+        computer: String,
+        to: To,
+    },
     /// These were brought to a place, or their names are taken there.
     Brought {
         computer: String,
@@ -269,9 +341,7 @@ pub struct Window {
     pub past: Option<Past>,
     pub chosen: Vec<String>,
     pub renaming: bool,
-    /// Photos are being chosen, and how many are.
-    pub choosing: bool,
-    pub count: usize,
+    pub photos: Page,
     pub clip: Option<Clip>,
     pub done: Vec<Back>,
     pub menu: Option<Menu>,
@@ -350,6 +420,14 @@ impl Window {
             self.done.remove(0);
         }
         self.done.push(back);
+    }
+
+    /// What it shows that's found out only for whoever looks.
+    pub fn looks(&self, computers: &[Computer]) -> Vec<(String, Look)> {
+        match self.shows() {
+            PHOTOS => computers.iter().map(|own| (own.info.id.clone(), self.photos_look())).collect(),
+            _ => self.looks_back().into_iter().collect(),
+        }
     }
 
     /// What's shown.
@@ -787,13 +865,17 @@ impl Window {
     fn menu(&self, computers: &[Computer]) -> Option<Node> {
         let on_close = Action::new(Act::CloseMenu);
         let of = match self.menu.as_ref()? {
-            Menu::Sort => None,
+            Menu::Sort | Menu::Album(..) => None,
             Menu::Place(id) => Some((id, self.place_items(computers, id))),
             Menu::Guarded(id) => Some((id, self.guarded_items(computers, id))),
             Menu::Version(id) => {
                 Some((id, nodes![PaperContextMenuItem { danger: true, ..self.item("delete_forever", "versions.remove", "", Act::AskRemove(id.clone())) }]))
             }
         };
+        if let Menu::Album(album, above) = self.menu.as_ref()? {
+            let target = if *above { "album menu".into() } else { String::new() };
+            return Some(PaperContextMenu { key: format!("menu of {}", album.id), target, on_close, children: self.album_menu(album) }.into());
+        }
         if let Some((id, children)) = of {
             return Some(PaperContextMenu { key: format!("menu of {id}"), on_close, children, ..Default::default() }.into());
         }
@@ -1111,6 +1193,13 @@ impl Window {
                     ],
                 )
             }
+            Dialog::ToAlbum { files, name } => return Some(self.add_dialog(files.len(), name)),
+            Dialog::RenameAlbum { name, .. } => return Some(self.rename_dialog(name)),
+            Dialog::DeleteAlbum(album) => (
+                self.say_of("albums.deleteTitle", &short(&album.name)),
+                self.say("albums.deleteNote"),
+                nodes![cancel, button("delete", PaperButtonVariant::Danger, "albums.delete", Act::Delete)],
+            ),
             Dialog::Remove { .. } => (
                 self.say("versions.removeTitle"),
                 self.say("versions.removeBody"),

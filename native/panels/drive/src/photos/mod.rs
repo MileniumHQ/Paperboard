@@ -1,11 +1,17 @@
 //! The photos in the places of this computer, and what each says of itself. The places are looked through
 //! while someone looks at photos, and a photo is read only when it's new or different, so a second look is
 //! quick. What was found is kept the way v0.5 keeps it. It can always be found again.
+mod albums;
 mod cities;
+mod collected;
+mod made;
 mod names;
 mod shown;
+mod sum;
+mod which;
 
 use std::{
+    cmp::Reverse,
     collections::{HashMap, HashSet},
     fs::{self, File},
     io::BufReader,
@@ -31,6 +37,11 @@ use crate::{
     found::Here,
 };
 use cities::City;
+pub use made::Section;
+pub use shown::Page;
+pub use sum::{AlbumInfo, Sum};
+use which::One;
+pub use which::{Marked, Which};
 
 /// One whose shorter side is less than this is an icon or a texture, and not a photo.
 const SMALLEST: u32 = 320;
@@ -48,8 +59,6 @@ const FORGOTTEN: u64 = 90 * 24 * 60 * 60 * 1000;
 const KEPT: u64 = 24 * 60 * 60 * 1000;
 /// Folders of programs, whose pictures aren't anyone's photos.
 const NOT_PHOTOS: [&str; 4] = ["node_modules", "__pycache__", "$RECYCLE.BIN", "System Volume Information"];
-/// Those that came in for so long are the ones added recently.
-const ADDED: u64 = 30 * 24 * 60 * 60 * 1000;
 
 /// What's known of a photo.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -120,19 +129,6 @@ struct SavingPlace<'a> {
     id: &'a str,
     seen: u64,
     files: Vec<(&'a String, &'a Known)>,
-}
-
-/// Which photos a list has.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Which {
-    All,
-    City(City),
-    Kind(Special),
-    /// The last ones that came in, by when they did.
-    Added,
-    /// Those there are twice.
-    Copies,
 }
 
 /// Tags all but the first of the same photo.
@@ -233,8 +229,8 @@ impl Photos {
         here.iter().all(|(id, _)| places.as_ref().and_then(|own| own.get(id)).is_some_and(|own| own.seen > 0))
     }
 
-    /// The photos of the places that are here, with their place and path.
-    fn all<R>(&self, use_it: impl FnOnce(Vec<(&str, &str, &Known, &Photo)>) -> R) -> R {
+    /// The photos of the places that are here.
+    fn all<R>(&self, use_it: impl FnOnce(&[One]) -> R) -> R {
         if self.0.places.read().unwrap_or_else(PoisonError::into_inner).is_none() {
             self.with(|_| ());
         }
@@ -242,15 +238,15 @@ impl Photos {
         let places = self.0.places.read().unwrap_or_else(PoisonError::into_inner);
         let of = |id: &str| places.as_ref().and_then(|own| own.get_key_value(id));
         let files = here.iter().filter_map(|(id, _)| of(id)).flat_map(|(id, own)| own.files.iter().map(move |(path, known)| (id, path, known)));
-        use_it(files.filter_map(|(id, path, known)| Some((id.as_str(), path.as_str(), known, known.photo.as_ref()?))).collect())
+        use_it(&files.filter_map(|(place, path, known)| Some(One { place, path, known, photo: known.photo.as_ref()? })).collect::<Vec<_>>())
     }
 
     /// What's known of one, for whoever looks at it.
     pub fn facts(&self, place: &str, path: &str, lang: &str) -> Vec<FileFact> {
         let own = self.with(|places| places.get(place).and_then(|own| own.files.get(path)).and_then(|own| own.photo.clone()));
         let Some(own) = own else { return Vec::new() };
-        let city = own.at.and_then(|at| at.city).and_then(|city| cities::named(city, lang));
-        let city = city.map(|own| if own.region.is_empty() || own.region == own.name { own.name } else { format!("{}, {}", own.name, own.region) });
+        let city = cities::named(own.at.and_then(|at| at.city).into_iter().collect(), lang).pop();
+        let city = city.map(|(_, own)| if own.region.is_empty() || own.region == own.name { own.name } else { format!("{}, {}", own.name, own.region) });
         let size = WORDS.get(lang, "photos.pixels", &[("width", &own.width), ("height", &own.height)]);
         let facts = [("taken", Some(clock(own.taken))), ("place", city), ("camera", own.camera), ("dimensions", Some(size))];
         let fact = |(label, value): (&str, Option<String>)| Some(FileFact { label: WORDS.get(lang, &format!("photos.{label}"), &[]), value: value? });
@@ -377,39 +373,35 @@ impl Photos {
     }
 
     /// These photos, as a list of files from many folders has them.
-    pub fn list(&self, which: &Which) -> Vec<FileRow> {
-        let since = milliseconds(SystemTime::now()).saturating_sub(ADDED) as i64;
-        self.all(|mut all| {
-            let mut extra = HashSet::new();
-            match which {
-                Which::All => {}
-                Which::City(city) => all.retain(|own| own.3.at.is_some_and(|at| at.city == Some(*city))),
-                Which::Kind(kind) => all.retain(|own| own.3.kinds.contains(kind)),
-                Which::Added => all.retain(|own| own.3.added >= since),
-                Which::Copies => {
-                    let mut same: HashMap<_, Vec<_>> = HashMap::new();
-                    // Two photos never have all of these in common by chance
-                    all.iter().for_each(|own| same.entry((own.3.taken, own.2.size, own.3.width, own.3.height)).or_default().push(*own));
-                    all.clear();
-                    for mut own in same.into_values().filter(|own| own.len() > 1) {
-                        // The one that came first is the one to keep
-                        own.sort_by_key(|own| (own.3.added, own.0, own.1));
-                        extra.extend(own[1..].iter().map(|own| (own.0, own.1)));
-                        all.extend(own);
-                    }
-                }
-            }
-            let row = |(place, path, known, photo): (&str, &str, &Known, &Photo)| FileRow {
-                path: join(place, path),
+    pub fn list(&self, which: &Which, marked: &Marked) -> Vec<FileRow> {
+        self.all(|all| {
+            let copies = if *which == Which::Copies { which::copies(all) } else { Vec::new() };
+            let extra: HashSet<_> = copies.iter().flat_map(|own| &own[1..]).map(|own| (own.place, own.path)).collect();
+            let row = |own: &One| FileRow {
+                path: join(own.place, own.path),
                 kind: FileKind::File,
-                size: Some(known.size),
-                modified: Some(known.modified),
-                when: Some(if *which == Which::Added { photo.added } else { photo.taken }),
-                tags: if extra.contains(&(place, path)) { vec![EXTRA.into()] } else { Vec::new() },
+                size: Some(own.known.size),
+                modified: Some(own.known.modified),
+                when: Some(if *which == Which::Added { own.photo.added } else { own.photo.taken }),
+                tags: if extra.contains(&(own.place, own.path)) { vec![EXTRA.into()] } else { Vec::new() },
                 ..Default::default()
             };
-            all.into_iter().map(row).collect()
+            all.iter().zip(which.of(all, marked)).filter(|(_, is)| *is).map(|(own, _)| row(own)).collect()
         })
+    }
+
+    /// The place and path of one of these. The last one taken is the first.
+    pub fn nth(&self, which: &Which, marked: &Marked, nth: usize) -> Option<(String, String)> {
+        self.all(|all| {
+            let mut some: Vec<_> = all.iter().zip(which.of(all, marked)).filter(|(_, is)| *is).map(|(own, _)| own).collect();
+            some.sort_by_key(|own| (Reverse(own.photo.taken), own.place, own.path));
+            some.get(nth).map(|own| (own.place.into(), own.path.into()))
+        })
+    }
+
+    pub fn sum(&self, marked: &Marked, albums: Vec<AlbumInfo>, lang: &str) -> Sum {
+        let known = self.is_known();
+        Sum { known, ..self.all(|all| sum::of(all, marked, albums, lang)) }
     }
 }
 
@@ -443,7 +435,7 @@ mod tests {
     }
 
     fn paths(photos: &Photos, which: &Which) -> Vec<String> {
-        let mut rows = photos.list(which);
+        let mut rows = photos.list(which, &Marked::default());
         rows.sort_by(|a, b| b.when.cmp(&a.when).then_with(|| a.path.cmp(&b.path)));
         rows.into_iter().map(|row| row.path).collect()
     }
@@ -468,7 +460,7 @@ mod tests {
         std::fs::create_dir(root.join("stick")).unwrap();
         fs::copy(root.join("drive/Trip/IMG_20240720.png"), root.join("stick/IMG_20240720.png")).unwrap();
         let own = photos(root, &["drive", "stick", "drive/Linked"]);
-        assert!(own.list(&Which::All).is_empty() && !own.is_known());
+        assert!(own.list(&Which::All, &Marked::default()).is_empty() && !own.is_known());
         own.look();
         assert!(own.is_known());
         let all = [
@@ -480,7 +472,7 @@ mod tests {
         ];
         assert_eq!(paths(&own, &Which::All), all);
         assert_eq!(paths(&own, &Which::Kind(Special::Screenshot)), all[4..]);
-        assert_eq!(own.list(&Which::Copies).iter().filter(|own| own.tags == [EXTRA]).count(), 1);
+        assert_eq!(own.list(&Which::Copies, &Marked::default()).iter().filter(|own| own.tags == [EXTRA]).count(), 1);
         fs::rename(root.join("drive/Trip"), root.join("drive/Journey")).unwrap();
         fs::remove_file(root.join("stick/IMG_20240720.png")).unwrap();
         own.look();
@@ -497,7 +489,7 @@ mod tests {
         let saved = r#"{"version":1,"places":[{"id":"drive","seen":1735000000000,"files":[["a.jpg",{"size":5,"modified":1721412295123.4567,"photo":{"taken":1721412295000,"width":4000,"height":3000,"orientation":6,"camera":"iPhone 15","kinds":["selfie"],"at":{"latitude":45.5,"longitude":-73.5,"city":6077243},"added":1721412295123.4567}}],["b.png",{"size":6,"modified":1,"photo":null}]]}]}"#;
         fs::write(dir.path().join("photos.json"), saved).unwrap();
         let own = photos(dir.path(), &["drive"]);
-        let rows = own.list(&Which::City(6_077_243));
+        let rows = own.list(&Which::City(6_077_243), &Marked::default());
         assert_eq!((rows.len(), rows[0].when, rows[0].modified), (1, Some(1_721_412_295_000), Some(1_721_412_295_123)));
         assert!(own.is_known());
     }

@@ -23,7 +23,7 @@ use crate::{
     own::{News, Ticket},
     problem::{Problem, Result, problem},
     saved::Saved,
-    words::{Backing, Guarded, Guarding, Last, Look, OnDisk, Version, Versions},
+    words::{Backing, Guarded, Guarding, Last, OnDisk, Version, Versions},
 };
 
 /// How often one can be made, in hours.
@@ -64,6 +64,9 @@ pub struct Here {
     pub place: Arc<Folder>,
     pub name: String,
 }
+
+/// What someone looks back at, and in which language.
+type Look = (String, String);
 
 struct Looked {
     /// Of the last time it was asked for. An older answer doesn't count.
@@ -358,10 +361,10 @@ impl Guard {
             looked.number = number;
         }
         // One that isn't here anymore has none
-        let own = self.find(&look.target).unwrap_or_else(|_| Guarded { id: look.target.clone(), ..Default::default() });
+        let own = self.find(&look.0).unwrap_or_else(|_| Guarded { id: look.0.clone(), ..Default::default() });
         let (backups, news) = (self.backups.clone(), self.news.clone());
         tokio::spawn(async move {
-            let versions = find(&backups, &own, &look.lang).await;
+            let versions = find(&backups, &own, &look.1).await;
             // quiet: the panel is ending
             let _ = news.send(News::Guard(GuardNews::Found { look, number, versions }));
         });
