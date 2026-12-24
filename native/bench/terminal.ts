@@ -1,5 +1,5 @@
-// Terminal: click Home tile -> first prompt; "New Tab" -> prompt; cat of a 50 MB
-// text file, Enter -> last line on screen.
+// Terminal: click Home tile -> first prompt; "New Tab" -> prompt; cat of a text
+// file, Enter -> last line on screen.   terminal.ts [runs] [prompts|cat] [MiB, 50]
 import { closeSync, openSync, unlinkSync, existsSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { homeListed, launch, load, openTerminal, probe, PROMPT, ROOT, seen, shell, sleep, stats, stop } from "./lib";
