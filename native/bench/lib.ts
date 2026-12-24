@@ -189,3 +189,59 @@ export async function startDaemon(dataDir = join(ROOT, "daemon-data")) {
     const listeningMs = performance.now() - started;
     return { child, port, listeningMs, output: () => out, started };
 }
+
+/** Panel script: reports the page-clock time of the first frame after `condition` (a JS expression) holds. */
+export const probe = (condition: string, tag = "shown") => `(() => {
+    let done = false;
+    const check = () => {
+        if (done || !(${condition})) return;
+        done = true; seen.disconnect();
+        requestAnimationFrame(() => requestAnimationFrame(() => window.pbSeen(JSON.stringify({ tag: ${JSON.stringify(tag)}, t: Date.now() }))));
+    };
+    const seen = new MutationObserver(check);
+    const start = () => { seen.observe(document, { subtree: true, childList: true, characterData: true }); check(); };
+    if (document.documentElement) start(); else addEventListener("DOMContentLoaded", start);
+})()`;
+
+export const PROMPT = `[...document.querySelectorAll(".xterm-rows")].some((r) => /\\$\\s/.test(r.textContent))`;
+
+/** Resolves with the next `tag` a probe reports in any session of this connection. */
+export function seen(c: Cdp, tag = "shown", timeoutMs = 120_000): Promise<number> {
+    return new Promise((ok, no) => {
+        const timer = setTimeout(() => no(new Error(`never saw "${tag}"`)), timeoutMs);
+        const hear = (p: { name: string; payload: string }) => {
+            const m = JSON.parse(p.payload);
+            if (p.name !== "pbSeen" || m.tag !== tag) return;
+            clearTimeout(timer); c.off("Runtime.bindingCalled", hear); ok(m.t);
+        };
+        c.on("Runtime.bindingCalled", hear);
+    });
+}
+
+/**
+ * Clicks a panel's tile on Home. `ms` runs from the click to the first frame in
+ * which `condition` holds inside the panel's page; `session` talks to that page.
+ */
+export async function openPanel(c: Cdp, name: string, condition: string): Promise<{ session: string; ms: number }> {
+    let session = "";
+    const attached = async (p: { sessionId: string; targetInfo: { type: string } }) => {
+        const s = p.sessionId;
+        if (p.targetInfo.type === "iframe") {
+            session = s;
+            await c.send("Runtime.enable", {}, s);
+            await c.send("Runtime.addBinding", { name: "pbSeen" }, s);
+            await c.send("Page.enable", {}, s);
+            await c.send("Page.addScriptToEvaluateOnNewDocument", { source: probe(condition), runImmediately: true }, s);
+        }
+        await c.send("Runtime.runIfWaitingForDebugger", {}, s);
+    };
+    c.on("Target.attachedToTarget", attached);
+    await c.send("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: true, flatten: true });
+    const shown = seen(c);
+    const t0 = await c.eval<number>(`(() => { const b = [...document.querySelectorAll("button")].find((e) => e.textContent.trim() === ${JSON.stringify(name)}); const t = Date.now(); b.click(); return t; })()`);
+    const t = await shown;
+    c.off("Target.attachedToTarget", attached);
+    return { session, ms: t - t0 };
+}
+
+export const openTerminal = (c: Cdp) => openPanel(c, "Terminal", PROMPT);

@@ -36,6 +36,9 @@ export class Cdp {
         if (!this.listeners.has(method)) this.listeners.set(method, new Set());
         this.listeners.get(method)!.add(f);
     }
+    off(method: string, f: (p: any, session?: string) => void): void {
+        this.listeners.get(method)?.delete(f);
+    }
     /** Evaluates an expression (awaiting a promise) and returns its value. */
     async eval<T = any>(expression: string, sessionId?: string, contextId?: number): Promise<T> {
         const r = await this.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true, userGesture: true, contextId }, sessionId);
