@@ -1,6 +1,6 @@
 //! This computer's tabs and shells, for its own windows and for the Terminals of other computers.
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::HashMap,
     env,
     fmt::Display,
     path::{Path, PathBuf},
@@ -10,6 +10,7 @@ use std::{
 use anyhow::{Context, Result, bail, ensure};
 use paper::{
     ViewMessage,
+    everywhere::Watcher,
     keep::{Heard, Kept, Tell},
     panel::Panel,
     store,
@@ -19,7 +20,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use crate::{
     WORDS,
     marks::Mark,
-    session::{self, News, Session, Watcher},
+    session::{self, News, Session},
     shell::{self, Offered},
     tabs::{self, Split, Tab, Tabs},
     words::{Change, Part, State},
@@ -33,8 +34,6 @@ pub struct Own {
     unreadable: Option<String>,
     /// By session ID: every one there is has one.
     live: HashMap<String, Session>,
-    /// The Terminals of other computers, by line, and which session each of their streams is.
-    pub callers: HashMap<u64, HashMap<u32, String>>,
     /// What's said inside a terminal is in the language of whoever opened one last.
     pub lang: String,
     news: UnboundedSender<News>,
@@ -46,7 +45,7 @@ impl Own {
             Ok(tabs) => (tabs, None),
             Err(error) => (Tabs::default(), Some(error.to_string())),
         };
-        let mut own = Self { data, offered: shell::offered(), tabs, unreadable, live: HashMap::new(), callers: HashMap::new(), lang: "en".into(), news };
+        let mut own = Self { data, offered: shell::offered(), tabs, unreadable, live: HashMap::new(), lang: "en".into(), news };
         let sessions: Vec<String> = own.tabs.list.iter().flat_map(Tab::sessions).map(|session| session.id.clone()).collect();
         for id in sessions {
             own.add_session(id.clone());
@@ -66,7 +65,7 @@ impl Own {
     /// Goes on with the shell a session had when this panel last ran.
     async fn go_on(&mut self, panel: &Panel, id: &str) {
         let Some(live) = self.live.get_mut(id) else { return };
-        match live.go_on(id).await {
+        match live.go_on().await {
             Ok(Some(folder)) => {
                 if let Some(session) = self.tabs.session_mut(id) {
                     session.cwd = Some(folder);
@@ -88,29 +87,14 @@ impl Own {
         }
     }
 
-    pub fn streams(&self) -> BTreeMap<String, u32> {
-        self.live.iter().map(|(id, session)| (id.clone(), session.stream)).collect()
-    }
-
-    /// The session that a window, or another computer, knows by this stream.
-    fn id_of(&self, (view, stream): Watcher) -> Option<String> {
-        match self.callers.get(&view) {
-            Some(streams) => streams.get(&stream).cloned(),
-            None => self.live.iter().find(|(_, live)| live.stream == stream).map(|(id, _)| id.clone()),
-        }
-    }
-
     /// It's gone, or knows nothing anymore of what it showed.
     pub fn unwatch(&mut self, gone: impl Fn(Watcher) -> bool) {
         self.live.values_mut().for_each(|live| live.unwatch(&gone));
     }
 
-    /// What a window said about one of its terminals. True when something about the tabs is different.
-    pub fn hear(&mut self, panel: &Panel, view: u64, message: ViewMessage) -> bool {
-        let (ViewMessage::Resize { stream, .. } | ViewMessage::Drawn { stream, .. } | ViewMessage::Answer { stream, .. }) = message else { return false };
-        let at = (view, stream);
-        let Some(id) = self.id_of(at) else { return false };
-        let Some(live) = self.live.get_mut(&id) else { return false };
+    /// What whoever shows a terminal said about it. True when something about the tabs is different.
+    pub fn hear(&mut self, panel: &Panel, id: &str, at: Watcher, message: ViewMessage) -> bool {
+        let Some(live) = self.live.get_mut(id) else { return false };
         match message {
             ViewMessage::Resize { cols, rows, .. } => {
                 live.resize(panel, cols, rows);
@@ -118,7 +102,7 @@ impl Own {
                     live.watch(panel, at);
                     // Its shell starts when it's first seen
                     if !live.has_shell() && live.is_new() {
-                        self.start(panel, &id);
+                        self.start(panel, id);
                         return true;
                     }
                 }
@@ -131,11 +115,10 @@ impl Own {
     }
 
     /// True when something about the tabs is different.
-    pub fn typed(&mut self, panel: &Panel, at: Watcher, bytes: &[u8]) -> bool {
-        let Some(id) = self.id_of(at) else { return false };
-        let Some(live) = self.live.get_mut(&id) else { return false };
+    pub fn typed(&mut self, panel: &Panel, id: &str, bytes: &[u8]) -> bool {
+        let Some(live) = self.live.get_mut(id) else { return false };
         if !live.has_shell() {
-            self.start(panel, &id);
+            self.start(panel, id);
             return true;
         }
         let was = live.live.busy;
@@ -159,9 +142,9 @@ impl Own {
 
     /// True when something about the tabs is different.
     pub fn on_news(&mut self, panel: &Panel, news: News) -> bool {
-        let (News::Heard(stream, _) | News::Soon(stream) | News::Stalled(stream)) = news;
-        let Some((id, live)) = self.live.iter_mut().find(|(_, live)| live.stream == stream) else { return false };
+        let (News::Heard(id, _) | News::Soon(id) | News::Stalled(id)) = &news;
         let id = id.clone();
+        let Some(live) = self.live.get_mut(&id) else { return false };
         match news {
             News::Heard(_, Heard::Printed(bytes)) => {
                 let was = live.live.busy;
@@ -314,7 +297,7 @@ impl Own {
     }
 
     fn add_session(&mut self, id: String) {
-        self.live.insert(id, Session::new(self.news.clone()));
+        self.live.insert(id.clone(), Session::new(id, self.news.clone()));
     }
 }
 

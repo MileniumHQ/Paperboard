@@ -1,8 +1,7 @@
-//! What the Terminals of two computers say to each other. Each tells the others about its own tabs
-//! only, and changes them itself when asked to.
+//! What the Terminals of all computers know of each other's, and ask of each other.
 use std::collections::BTreeMap;
 
-use paper::ViewMessage;
+use paper::everywhere;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -10,37 +9,6 @@ use crate::{
     shell::Offered,
     tabs::{Beside, Tab},
 };
-
-#[derive(Debug, Serialize, Deserialize)]
-#[serde(tag = "is", rename_all = "camelCase", rename_all_fields = "camelCase")]
-#[allow(clippy::large_enum_variant, reason = "most of what's sent is the large one")]
-pub enum Say {
-    /// All of it, at first and whenever something is different.
-    State {
-        state: State,
-    },
-    Do {
-        ask: u32,
-        change: Change,
-    },
-    /// The answer to the `Do` with this number.
-    Did {
-        ask: u32,
-        error: Option<String>,
-    },
-    /// A window shows this session. Everything about it is said with this stream's number from
-    /// here on, in the words a panel and a window use.
-    Watch {
-        stream: u32,
-        session: String,
-        lang: String,
-    },
-    Unwatch {
-        stream: u32,
-    },
-    #[serde(untagged)]
-    Window(ViewMessage),
-}
 
 /// One computer's terminals.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -54,6 +22,12 @@ pub struct State {
     pub home: String,
     /// Why its tabs can't be read.
     pub unreadable: Option<String>,
+}
+
+impl everywhere::State for State {
+    fn streams(&self) -> impl Iterator<Item = &str> {
+        self.live.keys().map(String::as_str)
+    }
 }
 
 /// What a session is up to.
@@ -102,18 +76,4 @@ pub enum Change {
 pub enum Part {
     Tab,
     Second,
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_windows_words_travel_as_they_are() {
-        let said = ViewMessage::Drawn { stream: 3, bytes: 9 };
-        let text = serde_json::to_string(&Say::Window(said.clone())).unwrap();
-        assert_eq!(text, serde_json::to_string(&said).unwrap());
-        assert!(matches!(serde_json::from_str(&text).unwrap(), Say::Window(read) if read == said));
-        assert!(matches!(serde_json::from_str(r#"{"is":"unwatch","stream":4}"#).unwrap(), Say::Unwatch { stream: 4 }));
-    }
 }

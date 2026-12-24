@@ -2,13 +2,13 @@
 use std::{
     collections::HashMap,
     path::Path,
-    sync::atomic::{AtomicU32, Ordering::Relaxed},
     time::{Duration, Instant},
 };
 
 use anyhow::{Context, Result, bail};
 use paper::{
     ViewMessage,
+    everywhere::Watcher,
     history::History,
     keep::{Ask, Heard, Hearing, Kept, Tell},
     panel::Panel,
@@ -25,25 +25,15 @@ use crate::{
     words::Live,
 };
 
-/// Whoever shows a session: a window, or the Terminal of another computer for one of its windows.
-/// The view, and the number the session has there.
-pub type Watcher = (u64, u32);
-
-/// Every session has its own in all windows, also one on another computer.
-pub fn next_stream() -> u32 {
-    static NEXT: AtomicU32 = AtomicU32::new(1);
-    NEXT.fetch_add(1, Relaxed)
-}
-
-/// What happens to a session, by its stream.
+/// What happens to a session, by its ID.
 pub enum News {
     /// Its shell's keeper said something. What comes after something printed waits until this
     /// panel has dealt with that.
-    Heard(u32, Heard),
+    Heard(String, Heard),
     /// It's a moment later: see `Session::soon`.
-    Soon(u32),
+    Soon(String),
     /// No window has drawn anything for a while.
-    Stalled(u32),
+    Stalled(String),
 }
 
 /// How much may be on its way to a window that hasn't drawn it.
@@ -81,7 +71,7 @@ struct Shell {
 }
 
 pub struct Session {
-    pub stream: u32,
+    id: String,
     pub live: Live,
     shell: Option<Shell>,
     marks: Marks,
@@ -96,9 +86,9 @@ pub struct Session {
 }
 
 impl Session {
-    pub fn new(news: UnboundedSender<News>) -> Self {
+    pub fn new(id: String, news: UnboundedSender<News>) -> Self {
         Self {
-            stream: next_stream(),
+            id,
             live: Live::default(),
             shell: None,
             marks: Marks::default(),
@@ -122,14 +112,14 @@ impl Session {
         self.marks = Marks::default();
         self.live.doing = Doing::default();
         let command = shell::command(tab.shell.as_deref(), tab.cwd.as_deref().map(Path::new), scripts)?;
-        self.have(Kept::start(&tab.id, &command, Some(size))?);
+        self.have(Kept::start(&self.id, &command, Some(size))?);
         Ok(())
     }
 
     /// Goes on with the shell it had when this panel last ran, if that still has one. Returns the
     /// folder it's in, when it said so since.
-    pub async fn go_on(&mut self, id: &str) -> Result<Option<String>> {
-        let Some((kept, mut hearing)) = Kept::find(id).await? else { return Ok(None) };
+    pub async fn go_on(&mut self) -> Result<Option<String>> {
+        let Some((kept, mut hearing)) = Kept::find(&self.id).await? else { return Ok(None) };
         let mut marks = Vec::new();
         let note = loop {
             match timeout(ANSWER, hearing.next()).await.context("its keeper doesn't answer")? {
@@ -158,11 +148,11 @@ impl Session {
 
     fn have(&mut self, (kept, mut hearing): (Kept, Hearing)) {
         let (more, mut asked) = mpsc::unbounded_channel();
-        let (news, stream) = (self.news.clone(), self.stream);
+        let (news, id) = (self.news.clone(), self.id.clone());
         tokio::spawn(async move {
             while let Some(heard) = hearing.next().await {
                 let printed = matches!(heard, Heard::Printed(_));
-                if news.send(News::Heard(stream, heard)).is_err() || printed && asked.recv().await.is_none() {
+                if news.send(News::Heard(id.clone(), heard)).is_err() || printed && asked.recv().await.is_none() {
                     return;
                 }
             }
@@ -188,7 +178,7 @@ impl Session {
         self.paused = true;
         self.pace();
         if self.paused {
-            self.later(PATIENCE, News::Stalled(self.stream));
+            self.later(PATIENCE, News::Stalled(self.id.clone()));
         }
         self.marks.read(bytes)
     }
@@ -331,7 +321,7 @@ impl Session {
 
     fn expect(&mut self) {
         if !std::mem::replace(&mut self.expected, true) {
-            self.later(SOON, News::Soon(self.stream));
+            self.later(SOON, News::Soon(self.id.clone()));
         }
     }
 

@@ -5,6 +5,7 @@ mod frame;
 pub mod history;
 pub mod keep;
 pub mod lang;
+pub mod everywhere;
 pub mod link;
 mod message;
 mod names;

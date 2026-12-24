@@ -366,6 +366,10 @@ pub enum ViewMessage {
     },
     /// Panel to window: puts text on the clipboard.
     Copy { text: String },
+    /// Window to panel: what a picture in the view looks like. A name always means the same picture.
+    AskPicture { name: String },
+    /// The answer: its file in base64, as PNG, JPEG, WebP or GIF.
+    Picture { name: String, data: String },
     /// Panel to window: the size a terminal prints at from here on. `past` output is only shown:
     /// it rings no bell, and what it asks the terminal gets no answer. It starts the terminal
     /// anew, unless what came before was past too.
@@ -384,6 +388,10 @@ pub enum ViewMessage {
     },
     /// Window to panel: a terminal is in view, with room for this much.
     Resize { stream: u32, cols: u16, rows: u16 },
+    /// Window to panel: a console is in view and has no lines, so all there are should come.
+    Watch { stream: u32 },
+    /// Window to panel: and now it isn't anymore.
+    Unwatch { stream: u32 },
     /// Window to panel: this much more of a stream was drawn, so more can be sent.
     Drawn { stream: u32, bytes: u64 },
     /// Window to panel: a terminal's own answer to what its program asked it.

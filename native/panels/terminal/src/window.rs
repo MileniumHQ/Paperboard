@@ -1,15 +1,19 @@
 //! What a window shows of the terminals: its own tab, menu and dialog, and the tree of components.
 use std::collections::{HashMap, HashSet};
 
-use paper::*;
+use paper::{
+    everywhere::{self, Away},
+    *,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::{
     WORDS,
-    computer::{Away, Computer},
     tabs::{Beside, Layout, Session, Tab},
     words::{Part, State},
 };
+
+pub type Computer = everywhere::Computer<State, Asked>;
 
 /// A tab, or a session in it, by the names all computers know them by. A computer's ID has no slash.
 pub fn key(computer: &str, session: &str) -> String {
@@ -74,6 +78,23 @@ pub enum Dialog {
 pub struct Missed {
     pub ended: Option<LoaderStatus>,
     pub rang: bool,
+}
+
+/// What to do in a window once something is done.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Asked {
+    pub view: u64,
+    /// The words for when it can't be.
+    pub title: &'static str,
+    pub then: Then,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Then {
+    Nothing,
+    /// Shows this tab.
+    Show(String),
+    CloseDialog,
 }
 
 #[derive(Default)]
@@ -207,7 +228,7 @@ impl Window {
 
     /// What's wrong with the computer in front, and with the tabs of any.
     fn notices(&self, bar: &Bar, tab: &Placed) -> Vec<Node> {
-        let away = tab.computer.why_not(&self.lang).map(|(title, message)| ("cloud_off", title, message));
+        let away = tab.computer.why_not(&self.lang, "Terminal").map(|(title, message)| ("cloud_off", title, message));
         let unreadable = bar.computers.iter().filter_map(|computer| {
             let title = WORDS.get(&self.lang, "notices.tabsUnreadableOn", &[("computer", &computer.info.name)]);
             Some(("error", title, computer.state.unreadable.clone()?))
@@ -337,7 +358,7 @@ impl Window {
         let screen = |session: &Session| {
             Node::from(PaperTerminal {
                 key: placed.key_of(session),
-                stream: placed.computer.streams.get(&session.id).copied().unwrap_or_default(),
+                stream: placed.computer.stream(&session.id),
                 confirm_paste: placed.computer.state.live.get(&session.id).is_some_and(|live| live.doing.at_prompt),
                 focused: self.session(&placed.key, tab) == session,
                 on_focus: Action::new(Act::Focused(placed.key_of(session))),
