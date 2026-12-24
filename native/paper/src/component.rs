@@ -54,7 +54,7 @@ components! {
     PaperSelectorItem, PaperSelectMenu, PaperSelectMenuItem, PaperProgress, PaperPanel, PaperSplit,
     PaperChip, PaperSettingList, PaperSettingItem, PaperRange, PaperBreadcrumbs, PaperFileView,
     PaperPlaces, PaperCheckbox, PaperError, PaperLoaderGroup, PaperWizardStep,
-    PaperMarkdown, PaperTable,
+    PaperMarkdown, PaperTable, PaperSwatch,
 }
 
 impl Node {
@@ -292,6 +292,8 @@ props! {
     }
     PaperSeparator {
         direction: SeparatorDirection,
+        /// Without room around it, from end to end.
+        flush: bool,
     }
     PaperText {
         preset: PaperTextPreset,
@@ -338,6 +340,11 @@ props! {
         text: String,
         /// The names of the pictures in it, by their address. The others aren't shown.
         pictures: BTreeMap<String, String>,
+    }
+    /// A dot in a color that means something, such as that someone is online.
+    PaperSwatch {
+        color: PaperColor,
+        size: AvatarSize,
     }
     /// What there is to know of something: what each line is about, and what that is.
     PaperTable {
@@ -574,6 +581,8 @@ props! {
         borderless: bool,
         standalone: bool,
         full_width: bool,
+        /// What's behind the list shows where it has no rows.
+        clear: bool,
         scrollable: bool,
         /// Takes the room its siblings leave.
         flex: bool,
@@ -591,6 +600,8 @@ props! {
         loader_status: Option<LoaderStatus>,
         title: String,
         description: String,
+        /// That's on one line, ending in an ellipsis.
+        truncate: bool,
         /// A dot in this color before the description. New in this version: v0.5's app drew its own.
         status: Option<PaperRole>,
         disabled: bool,

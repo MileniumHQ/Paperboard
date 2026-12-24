@@ -193,7 +193,7 @@ impl Window {
         };
         let mut children = nodes![tools];
         if vertical {
-            children.extend(nodes![PaperSeparator { direction: SeparatorDirection::Vertical }]);
+            children.extend(nodes![PaperSeparator { direction: SeparatorDirection::Vertical, flush: true }]);
         }
         let mut under: Vec<Node> = self.notices(&bar, tab);
         under.extend(nodes![self.screens(tab)]);
@@ -357,7 +357,7 @@ impl Window {
             if split.direction == Beside::Down {
                 direction = FlexDirection::Column;
             }
-            children.extend(nodes![PaperSeparator { direction: line }]);
+            children.extend(nodes![PaperSeparator { direction: line, flush: true }]);
             children.push(screen(&split.session));
         }
         PaperFlex { key: format!("screens {}", placed.key), direction, grow: true, children, ..Default::default() }

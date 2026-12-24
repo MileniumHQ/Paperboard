@@ -68,7 +68,7 @@ impl Pen<'_, '_> {
         if narrow {
             if own.detail_active {
                 let before = std::mem::replace(&mut self.named, own.detail_title.clone());
-                let page = column().p(px(t::UIGAP)).children(self.nodes(&own.children, at));
+                let page = column().children(self.nodes(&own.children, at));
                 self.named = before;
                 self.over = Some(Over(page));
             }

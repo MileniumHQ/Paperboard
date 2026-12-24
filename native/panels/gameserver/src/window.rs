@@ -195,6 +195,8 @@ pub enum Dialog {
     Allow {
         server: String,
         name: String,
+        /// Nobody can be called this.
+        wrong: bool,
     },
     /// Away from the server, for good when it's a `ban`.
     Send {
@@ -1161,12 +1163,13 @@ impl Window {
                 };
                 (self.say("dialogs.renameTitle"), nodes![input], "dialogs.saveName", PaperButtonVariant::Primary, Act::Rename)
             }
-            Dialog::Allow { name, .. } => {
+            Dialog::Allow { name, wrong, .. } => {
                 let input = PaperInput {
                     key: "username".into(),
                     icon: "person".into(),
                     label: self.say("players.username"),
                     value: name.clone(),
+                    error: if *wrong { self.say("players.badName") } else { String::new() },
                     full_width: true,
                     auto_focus: true,
                     on_input: Action::new(Act::Typed),

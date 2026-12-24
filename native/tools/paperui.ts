@@ -137,6 +137,18 @@ pub fn dark() -> Theme {
 }
 
 impl Theme {
+    /// Every color as it would look without its color, like \`grayscale(1)\` in a browser.
+    pub fn grayed(&self) -> Self {
+        let gray = |own: Rgba| {
+            let level = own.r * 0.2126 + own.g * 0.7152 + own.b * 0.0722;
+            Rgba { r: level, g: level, b: level, a: own.a }
+        };
+        Self {
+            dark: self.dark,
+${colorNames.map((name) => `            ${snake(name)}: gray(self.${snake(name)}),`).join("\n")}
+        }
+    }
+
     /// The value of a color a prop names.
     pub fn color(&self, name: PaperColor) -> Rgba {
         match name {

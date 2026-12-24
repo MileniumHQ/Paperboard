@@ -283,7 +283,13 @@ impl GameServer {
             Act::GoTo(tab) => self.go_to(view, tab),
             Act::Search => window.roster.search = text(),
             Act::Sort => window.roster.sort = serde_json::from_value(value).unwrap_or_default(),
-            Act::Filter(filter) => window.roster.filter = filter,
+            Act::Filter(filter) => {
+                let hidden = &mut window.roster.hidden;
+                match hidden.iter().position(|own| *own == filter) {
+                    Some(place) => drop(hidden.remove(place)),
+                    None => hidden.push(filter),
+                }
+            }
             Act::Player => (window.roster.open, window.roster.covers) = (Some(text()), true),
             Act::Uncover => window.roster.covers = false,
             Act::Order(server, order) => {
@@ -388,7 +394,12 @@ impl GameServer {
             }
             Act::Files(act) => self.on_files(view, act, value),
             Act::Allow => {
-                if let Some(Dialog::Allow { server, name }) = &window.dialog {
+                if let Some(Dialog::Allow { server, name, wrong }) = &mut window.dialog {
+                    let players = window::find(self.all.computers(), server).and_then(|(_, own)| Some(Window::game(own)?.runs?.players()));
+                    *wrong = players.is_some_and(|own| !own.is_name(name.trim()));
+                    if *wrong {
+                        return;
+                    }
                     let (server, who) = (server.clone(), Who { id: String::new(), name: name.trim().into() });
                     let then = Then::Player(who.name.clone());
                     self.change(view, &server, "errors.allow", To::Order(Order::Allow { who, on: true }), then);
@@ -432,13 +443,15 @@ impl GameServer {
             Act::Typed => {
                 if let Some(
                     Dialog::Rename { name: typed, .. }
-                    | Dialog::Allow { name: typed, .. }
                     | Dialog::Send { why: typed, .. }
                     | Dialog::AddWorld { name: typed, .. }
                     | Dialog::NewWorld(worlds::Draft { name: typed, .. }),
                 ) = &mut window.dialog
                 {
                     *typed = text();
+                }
+                if let Some(Dialog::Allow { name, wrong, .. }) = &mut window.dialog {
+                    (*name, *wrong) = (text(), false);
                 }
                 if let Some(Dialog::Message { server, message }) = &mut window.dialog {
                     let runs = window::find(self.all.computers(), server).and_then(|(_, own)| Window::game(own)?.runs);

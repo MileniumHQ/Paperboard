@@ -331,6 +331,7 @@ impl Pen<'_, '_> {
             Node::PaperFlex(flex) => self.flex(flex, at),
             Node::PaperCard(card) => self.card(card, at),
             Node::PaperSeparator(separator) => self.separator(separator),
+            Node::PaperSwatch(swatch) => self.dot(swatch),
             Node::PaperText(text) => self.text(text),
             Node::PaperIcon(own) => self.icon(own, t::ICON_SIZE_MEDIUM, at),
             Node::PaperBadge(badge) => self.badge(badge),
@@ -347,9 +348,9 @@ impl Pen<'_, '_> {
             Node::PaperPage(page) => self.page(page, at),
             Node::PaperSectionHeader(header) => self.section_header(header, at),
             Node::PaperEmptyState(state) => self.empty_state(state, at),
-            Node::PaperButton(button) => self.button(button, at),
-            Node::PaperToggle(toggle) => self.toggle(toggle, at),
-            Node::PaperCheckbox(own) => self.checkbox(own, at),
+            Node::PaperButton(button) => self.grayed(button.disabled || button.busy, |own| own.button(button, at)),
+            Node::PaperToggle(toggle) => self.grayed(toggle.disabled, |own| own.toggle(toggle, at)),
+            Node::PaperCheckbox(checkbox) => self.grayed(checkbox.disabled, |own| own.checkbox(checkbox, at)),
             Node::PaperStyledInput(own) => self.styled_input(own, at),
             Node::PaperInput(input) => self.input(input, at),
             Node::PaperList(list) => self.list(list, at),
@@ -358,7 +359,7 @@ impl Pen<'_, '_> {
             Node::PaperListLabel(label) => self.list_label(label),
             Node::PaperModal(modal) => self.modal(modal, at),
             Node::PaperContextMenu(menu) => self.menu(menu, at),
-            Node::PaperContextMenuItem(item) => self.menu_item(item, false, at),
+            Node::PaperContextMenuItem(item) => self.grayed(item.disabled, |own| own.menu_item(item, false, at)),
             Node::PaperContextMenuHeader(header) => self.menu_header(header),
             Node::PaperTerminal(terminal) => self.terminal(terminal),
             Node::PaperPageHeader(header) => self.page_header(header, at),
@@ -384,6 +385,17 @@ impl Pen<'_, '_> {
             Node::PaperBreadcrumbs(own) => self.breadcrumbs(own, at),
             Node::PaperFileView(own) => self.file_view(own, at),
         }
+    }
+
+    /// Draws something without color while it can't be used.
+    fn grayed(&mut self, is_off: bool, draw: impl FnOnce(&mut Self) -> AnyElement) -> AnyElement {
+        let theme = self.theme;
+        if is_off {
+            self.theme = theme.grayed();
+        }
+        let drawn = draw(self);
+        self.theme = theme;
+        drawn
     }
 
     fn nodes(&mut self, nodes: &[Node], at: Place) -> Vec<AnyElement> {
@@ -838,7 +850,23 @@ impl Pen<'_, '_> {
 
     fn table(&self, own: &PaperTable) -> AnyElement {
         let theme = self.theme;
-        // What each line is about is as wide as the widest of them
+        // Both sides share the width by how long their longest words are, like a table in a browser
+        let widest = |side: usize, weight| {
+            let long = own.rows.iter().map(|row| {
+                let run = TextRun {
+                    len: row[side].len(),
+                    font: Font { weight, ..font(FONT) },
+                    color: theme.text.into(),
+                    background_color: None,
+                    underline: None,
+                    strikethrough: None,
+                };
+                let line = row[side].replace('\n', " ");
+                self.window.text_system().shape_line(line.into(), px(t::TEXT_SIZE_2), &[run], None).width()
+            });
+            f32::from(long.fold(px(0.), Pixels::max).ceil()) + t::UIGAP_THREEFOURTHS * 2.
+        };
+        let (name, value) = (widest(0, FontWeight(t::WEIGHT_BOLD)), widest(1, FontWeight::NORMAL).max(t::SIZE_SIDEBAR));
         let last = own.rows.len().saturating_sub(1);
         let cell = |place: usize, words: &String| {
             let own = div().px(px(t::UIGAP_THREEFOURTHS)).py(px(t::UIGAP_HALF)).when(place < last, |own| own.border_b_1().border_color(theme.border));
@@ -848,8 +876,8 @@ impl Pen<'_, '_> {
             cell(place, name).font_weight(FontWeight(t::WEIGHT_BOLD)).text_color(theme.text_muted).bg(theme.surface).whitespace_nowrap()
         });
         let values = own.rows.iter().enumerate().map(|(place, [_, value])| cell(place, value).truncate());
-        let names = div().flex().flex_col().flex_none().children(names.collect::<Vec<_>>());
-        let values = div().flex().flex_col().flex_1().min_w_0().children(values.collect::<Vec<_>>());
+        let names = div().flex().flex_col().flex_grow(name).flex_shrink_0().flex_basis(px(0.)).min_w(px(name)).children(names.collect::<Vec<_>>());
+        let values = div().flex().flex_col().flex_grow(value).flex_shrink(1.).flex_basis(px(0.)).min_w_0().children(values.collect::<Vec<_>>());
         let own = div().flex().w_full().rounded(px(t::BORDER_RADIUS)).border_1().border_color(theme.border).bg(theme.surface_raised).overflow_hidden();
         own.text_size(px(t::TEXT_SIZE_2)).child(names).child(values).into_any_element()
     }
@@ -961,11 +989,21 @@ impl Pen<'_, '_> {
             .into_any_element()
     }
 
+    fn dot(&self, swatch: &PaperSwatch) -> AnyElement {
+        let size = match swatch.size {
+            AvatarSize::Small => t::SWATCH_SIZE_SMALL,
+            AvatarSize::Medium => t::SWATCH_SIZE_MEDIUM,
+            AvatarSize::Large | AvatarSize::Xlarge => t::SWATCH_SIZE_LARGE,
+        };
+        div().flex_none().size(px(size)).rounded_full().bg(self.theme.color(swatch.color)).into_any_element()
+    }
+
     fn separator(&self, separator: &PaperSeparator) -> AnyElement {
         let line = div().flex_none().bg(self.theme.border);
         match separator.direction {
-            SeparatorDirection::Horizontal => line.h(px(t::BORDER_WIDTH)).w_full(),
-            SeparatorDirection::Vertical => line.w(px(t::BORDER_WIDTH)).self_stretch(),
+            SeparatorDirection::Horizontal => line.h(px(t::BORDER_WIDTH)).w_full().when(!separator.flush, |own| own.my(px(t::UIGAP_HALF))),
+            SeparatorDirection::Vertical if separator.flush => line.w(px(t::BORDER_WIDTH)).self_stretch(),
+            SeparatorDirection::Vertical => line.w(px(t::BORDER_WIDTH)).h(px(t::ICON_SIZE_SMALL)).self_center().mx(px(t::UIGAP_HALF)),
         }
         .into_any_element()
     }
@@ -1035,7 +1073,8 @@ impl Pen<'_, '_> {
             None => (theme.surface_sunken.into(), theme.text_subtle.into(), theme.border.into()),
             Some(role) => (tint(role, 0.12), mix(role, 0.7, theme.contrast), tint(role, 0.3)),
         };
-        div()
+        // As wide as its words in a column too, and still in the middle of a row
+        let words = div()
             .flex()
             .flex_none()
             .mx(px(t::UIGAP_ONEFOURTH))
@@ -1052,8 +1091,8 @@ impl Pen<'_, '_> {
             .line_height(relative(1.2))
             .font_weight(FontWeight::BOLD)
             .when(!badge.icon.is_empty(), |own| own.child(icon(badge.icon.clone(), t::ICON_SIZE_TINY)))
-            .child(SharedString::from(badge.children.to_uppercase()))
-            .into_any_element()
+            .child(SharedString::from(badge.children.to_uppercase()));
+        div().flex().flex_none().items_center().child(words).into_any_element()
     }
 
     fn loader(&self, own: &PaperLoader, at: Place) -> AnyElement {
@@ -1260,7 +1299,7 @@ impl Pen<'_, '_> {
                 (None, PaperButtonVariant::Outline) => own.border_1().border_color(theme.border).text_color(theme.text_subtle),
                 (None, _) => own.text_color(if tiny { theme.text_subtle } else { theme.text }),
             })
-            .when(button.disabled, |own| own.opacity(0.45).cursor_not_allowed())
+            .when(!able, |own| own.opacity(0.45).cursor_not_allowed())
             .when(able, |own| {
                 own.cursor_pointer()
                     .map(|own| stop.on(own))
@@ -1298,7 +1337,8 @@ impl Pen<'_, '_> {
         let (edge, glyph, color) = if checked { (theme.primary_deep, "check", theme.success_ink) } else { (theme.border_strong, "close", theme.text_faint) };
         let knob = div()
             .absolute()
-            .top(px(-t::THICK_BORDER_WIDTH))
+            // From inside the track's own line
+            .top(px(-t::THICK_BORDER_WIDTH - t::BORDER_WIDTH))
             .size(size)
             .flex()
             .items_center()
@@ -1313,7 +1353,7 @@ impl Pen<'_, '_> {
         let slide = Animation::new(Duration::from_millis(280)).with_easing(ease_out_quint());
         let was = self.window.use_keyed_state(at.child("was").id(), self.cx, |_, _| checked);
         let moved = *was.read(self.cx) != checked;
-        let left = move |knob: Div, share: f32| knob.left(size * if checked { share } else { 1. - share });
+        let left = move |knob: Div, share: f32| knob.left(size * if checked { share } else { 1. - share } - px(t::BORDER_WIDTH));
         let knob = if moved || self.window.use_keyed_state(at.child("moved").id(), self.cx, |_, _| false).read(self.cx) == &true {
             let done = self.window.use_keyed_state(at.child("moved").id(), self.cx, |_, _| false);
             done.update(self.cx, |done, _| *done = true);
@@ -1451,10 +1491,7 @@ impl Pen<'_, '_> {
             })
             .when(!across && !list.standalone && !list.flex, |own| own.h_full())
             .when(list.flex, |own| own.flex_1().min_w_0().min_h_0())
-            .bg(match (menu, list.standalone) {
-                (true, _) | (_, true) => theme.surface,
-                _ => theme.surface_inset,
-            })
+            .when(!list.clear, |own| own.bg(if menu || list.standalone { theme.surface } else { theme.surface_inset }))
             .when(menu, |own| own.p(px(t::UIGAP_HALF)).gap(px(t::UIGAP_ONEFOURTH)))
             .when(list.standalone, |own| own.border_1().border_color(theme.border).rounded(px(t::BORDER_RADIUS)).overflow_hidden().flex_none())
             .when(!across && !list.standalone && !list.borderless && !alone, |own| own.border_r_1().border_color(theme.border))
@@ -1475,7 +1512,7 @@ impl Pen<'_, '_> {
     fn list_action(&mut self, action: &PaperListAction, list: &PaperList, at: Place) -> AnyElement {
         let (value, icon, children) = (action.key.clone(), action.icon.clone(), action.children.clone());
         let row = PaperListItem { value, icon, children, disabled: action.disabled, on_click: action.on_click.clone(), ..Default::default() };
-        self.list_item(&row, list, true, at)
+        self.grayed(row.disabled, |own| own.list_item(&row, list, true, at))
     }
 
     /// One that `acts` isn't chosen, and opens no page.
@@ -1597,7 +1634,10 @@ impl Pen<'_, '_> {
                                 .text_size(px(t::TEXT_SIZE_1))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(theme.text_subtle)
-                                .child(div().min_w_0().child(flowing(&item.description))),
+                                .child(match item.truncate {
+                                    true => div().min_w_0().truncate().child(SharedString::from(&item.description)),
+                                    false => div().min_w_0().child(flowing(&item.description)),
+                                }),
                         )
                     }),
             )
@@ -1796,7 +1836,7 @@ impl Pen<'_, '_> {
             .iter()
             .enumerate()
             .map(|(place, node)| match node {
-                Node::PaperContextMenuItem(item) => self.menu_item(item, picked == Some(place), at.child(place)),
+                Node::PaperContextMenuItem(item) => self.grayed(item.disabled, |own| own.menu_item(item, picked == Some(place), at.child(place))),
                 node => self.node(node, at.child(place)),
             })
             .collect();

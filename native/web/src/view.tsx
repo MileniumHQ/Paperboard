@@ -51,6 +51,7 @@ import {
     PaperSplit,
     PaperStyledInput,
     PaperStatTile,
+    PaperSwatch,
     PaperTable,
     PaperText,
     PaperToggle,
@@ -401,7 +402,7 @@ const PARTS: Record<string, Part> = {
             </PaperCard>
         );
     },
-    PaperSeparator: (props) => <PaperSeparator direction={props.node.direction} flush />,
+    PaperSeparator: (props) => <PaperSeparator direction={props.node.direction} flush={props.node.flush} />,
     PaperText: (props) => (
         <PaperText
             preset={props.node.preset}
@@ -555,7 +556,7 @@ const PARTS: Record<string, Part> = {
                     detailTitle={props.node.detailTitle}
                     onDetailClose={() => view.act(props.node.onDetailClose)}
                 >
-                    <PaperFlex direction="column" flex minWidth={0} minHeight={0} padding={covers() ? "full" : undefined}>
+                    <PaperFlex direction="column" flex minWidth={0} minHeight={0}>
                         <Children of={props.node.children} />
                     </PaperFlex>
                 </PaperSplit>
@@ -654,6 +655,7 @@ const PARTS: Record<string, Part> = {
             meter={props.node.meter ? { value: props.node.meter.value ?? 0, max: 100, variant: some(props.node.meter.variant) } : undefined}
         />
     ),
+    PaperSwatch: (props) => <PaperSwatch color={props.node.color} size={props.node.size} />,
     PaperCopyButton: (props) => <PaperCopyButton text={props.node.text} title={some(props.node.title)} />,
     PaperConsole: (props) => {
         const view = useView();
@@ -935,6 +937,7 @@ const PARTS: Record<string, Part> = {
                 borderless={props.node.borderless}
                 standalone={props.node.standalone}
                 fullWidth={props.node.fullWidth}
+                background={props.node.clear ? "transparent" : undefined}
                 scrollable={props.node.scrollable}
                 flex={props.node.flex || undefined}
                 reorderable={props.node.onReorder !== null}
@@ -961,7 +964,10 @@ const PARTS: Record<string, Part> = {
                 loaderStatus={some(props.node.loaderStatus)}
                 title={some(props.node.title)}
                 description={
-                    <Show when={props.node.status} fallback={some(props.node.description)}>
+                    <Show
+                        when={props.node.status}
+                        fallback={props.node.truncate ? <PaperText as="div" truncate size={1} weight={600}>{props.node.description}</PaperText> : some(props.node.description)}
+                    >
                         <span class="status">
                             <span class="dot" style={{ background: getVarCss(props.node.status) }} />
                             {props.node.description}

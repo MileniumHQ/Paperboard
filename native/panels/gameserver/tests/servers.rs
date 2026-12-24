@@ -506,17 +506,20 @@ async fn players_of_another_computer_are_let_in_and_sent_away() {
         window.act("PaperInput", |own| own["key"] == "username", "onSubmit", Value::Null);
     };
     press(&at_a, "Add players");
-    at_a.until(|own| has(own, "\"Whitelist\"") && own.all("PaperConsole").is_empty()).await;
-    allow(&mut at_a, "Whitelist", "nobody").await;
+    at_a.until(|own| has(own, "\"Whitelist\"") && has(own, "No players yet") && own.all("PaperConsole").is_empty()).await;
+    allow(&mut at_a, "Whitelist", "no one").await;
+    at_a.until(|own| own.all("PaperInput").iter().any(|own| own["error"].as_str().unwrap().contains("Usernames are"))).await;
+    at_a.act("PaperInput", |own| own["key"] == "username", "onInput", "nobody".into());
+    at_a.act("PaperInput", |own| own["key"] == "username", "onSubmit", Value::Null);
     at_a.until(|own| own.toasts.iter().any(|toast| format!("{toast:?}").contains("No Minecraft account is named “nobody”"))).await;
     at_a.toasts.clear();
     at_a.act("PaperInput", |own| own["key"] == "username", "onInput", "ash".into());
     at_a.act("PaperInput", |own| own["key"] == "username", "onSubmit", Value::Null);
     // It shows whoever was added
     let ash = "00000000-0000-4000-8000-000000000003";
-    at_a.until(|own| own.all("PaperModal").is_empty() && has(own, "Copy UUID") && has(own, "Cedar")).await;
+    at_a.until(|own| own.all("PaperModal").is_empty() && has(own, "Kick") && has(own, "Cedar")).await;
     assert_eq!(list("whitelist.json"), json!([{"uuid": ash, "name": "Ash"}]));
-    assert!(has(&at_a, "Offline (2)") && has(&at_a, "Played 1h 02m"));
+    assert!(has(&at_a, "Offline (2)") && has(&at_a, "Played 1h 2m"));
     choose(&at_a, "pages", "overview");
     at_a.until(|own| !own.all("PaperConsole").is_empty()).await;
     assert!(!has(&at_a, "no one can join"));
@@ -527,8 +530,8 @@ async fn players_of_another_computer_are_let_in_and_sent_away() {
     choose(&at_a, "all", old);
     at_a.until(|own| has(own, "2.5 km")).await;
     press(&at_a, "Delete");
-    at_a.until(|own| has(own, "Delete Cedar's data?")).await;
-    press(&at_a, "Delete data");
+    at_a.until(|own| has(own, "Delete Cedar's data")).await;
+    press(&at_a, "Delete Data");
     at_a.until(|own| has(own, "Offline (1)")).await;
     let trash = fs::read_dir(&b.server).unwrap().map(|own| own.unwrap()).find(|own| own.file_name().to_string_lossy().starts_with(".trash-")).unwrap();
     assert_eq!(fs::read_to_string(trash.path().join(format!("world/playerdata/{old}.dat"))).unwrap(), "their things");
@@ -544,15 +547,15 @@ async fn players_of_another_computer_are_let_in_and_sent_away() {
     choose(&at_a, "pages", "players");
     at_a.until(|own| has(own, "Online (1)")).await;
     choose(&at_a, "all", ash);
-    at_a.until(|own| has(own, "Right now") && own.all("PaperStatTile").iter().any(|tile| tile["value"] == "14")).await;
+    at_a.until(|own| own.all("PaperStatTile").iter().any(|tile| tile["value"] == "14")).await;
     allow(&mut at_a, "Whitelist", "Birch").await;
     at_a.until(|own| own.all("PaperModal").is_empty() && has(own, "Birch")).await;
     assert_eq!(list("whitelist.json")[0]["name"], "Birch");
 
     // What it answers otherwise is an error, and what it only writes counts
     choose(&at_a, "all", ash);
-    at_a.until(|own| own.all("PaperToggle").iter().any(|toggle| toggle["title"] == "Operator")).await;
-    at_a.act("PaperToggle", |own| own["title"] == "Operator", "onChange", true.into());
+    at_a.until(|own| own.all("PaperToggle").iter().any(|toggle| toggle["key"] == "players.operator")).await;
+    at_a.act("PaperToggle", |own| own["key"] == "players.operator", "onChange", true.into());
     at_a.until(|own| own.toasts.iter().any(|toast| format!("{toast:?}").contains("The server refused: No player was found"))).await;
     at_a.toasts.clear();
     at_a.until(|own| own.all("PaperButton").iter().any(|button| button["children"].to_string().contains("\"Ban\""))).await;
@@ -565,7 +568,7 @@ async fn players_of_another_computer_are_let_in_and_sent_away() {
     press(&at_a, "Kick");
     at_a.until(|own| has(own, "Kick Ash?")).await;
     at_a.act("PaperInput", |own| own["key"] == "why", "onSubmit", Value::Null);
-    at_a.until(|own| !has(own, "Online (1)") && !has(own, "Right now")).await;
+    at_a.until(|own| !has(own, "Online (1)") && has(own, "Offline (")).await;
     assert!(at_a.toasts.is_empty(), "{:?}", at_a.toasts);
 }
 

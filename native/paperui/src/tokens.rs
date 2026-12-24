@@ -144,6 +144,58 @@ pub fn dark() -> Theme {
 }
 
 impl Theme {
+    /// Every color as it would look without its color, like `grayscale(1)` in a browser.
+    pub fn grayed(&self) -> Self {
+        let gray = |own: Rgba| {
+            let level = own.r * 0.2126 + own.g * 0.7152 + own.b * 0.0722;
+            Rgba { r: level, g: level, b: level, a: own.a }
+        };
+        Self {
+            dark: self.dark,
+            primary: gray(self.primary),
+            brand: gray(self.brand),
+            success: gray(self.success),
+            danger: gray(self.danger),
+            warning: gray(self.warning),
+            attention: gray(self.attention),
+            extra_1: gray(self.extra_1),
+            extra_2: gray(self.extra_2),
+            extra_3: gray(self.extra_3),
+            surface_raised: gray(self.surface_raised),
+            surface: gray(self.surface),
+            surface_sunken: gray(self.surface_sunken),
+            surface_app: gray(self.surface_app),
+            surface_inset: gray(self.surface_inset),
+            surface_element: gray(self.surface_element),
+            border_subtle: gray(self.border_subtle),
+            border: gray(self.border),
+            border_strong: gray(self.border_strong),
+            border_emphasis: gray(self.border_emphasis),
+            text: gray(self.text),
+            text_muted: gray(self.text_muted),
+            text_subtle: gray(self.text_subtle),
+            text_faint: gray(self.text_faint),
+            primary_ink: gray(self.primary_ink),
+            success_ink: gray(self.success_ink),
+            danger_ink: gray(self.danger_ink),
+            contrast: gray(self.contrast),
+            on_color: gray(self.on_color),
+            on_primary: gray(self.on_primary),
+            brand_deep: gray(self.brand_deep),
+            field: gray(self.field),
+            scrim: gray(self.scrim),
+            selection: gray(self.selection),
+            primary_deep: gray(self.primary_deep),
+            success_deep: gray(self.success_deep),
+            danger_deep: gray(self.danger_deep),
+            warning_deep: gray(self.warning_deep),
+            attention_deep: gray(self.attention_deep),
+            extra_1_deep: gray(self.extra_1_deep),
+            extra_2_deep: gray(self.extra_2_deep),
+            extra_3_deep: gray(self.extra_3_deep),
+        }
+    }
+
     /// The value of a color a prop names.
     pub fn color(&self, name: PaperColor) -> Rgba {
         match name {
