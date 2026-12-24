@@ -102,7 +102,7 @@ impl Shell {
             // quiet: the window has closed
             let _ = shell.update(cx, |shell, cx| match chosen {
                 Ok(Ok(Some(paths))) => shell.offer_paths(view, on, put, paths, cx),
-                Ok(Err(error)) => shell.toast(shell.say("files.noChooser"), error.to_string(), ToastVariant::Danger, cx),
+                Ok(Err(error)) => drop(shell.toast(shell.say("files.noChooser"), error.to_string(), ToastVariant::Danger, cx)),
                 // They chose nothing
                 Ok(Ok(None)) | Err(_) => {}
             });
@@ -120,7 +120,7 @@ impl Shell {
                     let files = files.into_iter().map(|(path, own)| (Offered::Path(path), own)).collect();
                     shell.say_offered(view, &on, put, files, folders);
                 }
-                Err(why) => shell.toast(shell.say("files.notRead"), why, ToastVariant::Danger, cx),
+                Err(why) => drop(shell.toast(shell.say("files.notRead"), why, ToastVariant::Danger, cx)),
             });
         })
         .detach();

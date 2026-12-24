@@ -1,9 +1,9 @@
 // Photos as squares, under the month they were taken in or another heading. There can be tens of thousands:
 // only the rows near the screen are drawn, and the others hold their place with a shape of their size.
-import { PaperContextMenu, PaperContextMenuItem, PaperIcon, useContextMenuState } from "@mileniumhq/paperui";
+import { PaperIcon, PaperText } from "@mileniumhq/paperui";
 import { createEffect, createMemo, createSignal, For, Index, on, onCleanup, onMount, Show, type JSX } from "solid-js";
 import type { Entry } from "./listing";
-import { clockOf, say } from "./words";
+import { clockOf } from "./words";
 
 /** How many rows are drawn, or not, together. */
 const ROWS = 6;
@@ -29,6 +29,8 @@ export interface PhotosRef {
     focus(): void;
     /** Goes this many further, and gives the one that's there. */
     step(by: number): Entry | undefined;
+    /** Goes to the first one of a year. */
+    year(year: number): void;
 }
 
 /** They're in order already. */
@@ -48,7 +50,6 @@ export function Photos(props: {
 }) {
     let scroller!: HTMLDivElement;
     const [columns, setColumns] = createSignal(4);
-    const years = useContextMenuState();
     const chosen = createMemo(() => new Set(props.chosen));
 
     const parts = createMemo(() => {
@@ -67,17 +68,9 @@ export function Photos(props: {
         });
         return found;
     });
-    const firstOfYears = createMemo(() => parts().filter(({ year }, at, all) => year !== all[at - 1]?.year));
     const blocksOf = (photos: Entry[]) => {
         const size = columns() * ROWS;
         return Array.from({ length: Math.ceil(photos.length / size) }, (_, at) => photos.slice(at * size, (at + 1) * size));
-    };
-
-    /** The one whose heading is at the top, which has the way to another year. */
-    const [top, setTop] = createSignal(0);
-    const onScroll = () => {
-        const headings = [...scroller.children] as HTMLElement[];
-        setTop(Math.max(headings.findLastIndex((own) => own.offsetTop - scroller.offsetTop <= scroller.scrollTop), 0));
     };
 
     // ---------- where the keys go on from ----------
@@ -117,6 +110,10 @@ export function Photos(props: {
     props.ref({
         focus: () => scroller.focus({ preventScroll: true }),
         step: (by) => go((places().get(lead()) ?? -1) + by),
+        year: (year) => {
+            const first = parts().find((part) => part.year === year)?.from;
+            scroller.querySelector(`[data-part="${first}"]`)?.scrollIntoView({ block: "start" });
+        },
     });
 
     // ---------- choosing ----------
@@ -209,7 +206,6 @@ export function Photos(props: {
                 tabIndex={0}
                 onClick={onClick}
                 onKeyDown={onKey}
-                onScroll={onScroll}
                 onContextMenu={(event) => {
                     const photo = photoAt(event);
                     if (!photo) return;
@@ -219,18 +215,12 @@ export function Photos(props: {
                 }}
             >
                 <Index each={parts()}>
-                    {(part, at) => (
+                    {(part) => (
                         <section role="group" aria-label={part().name || props.label} data-part={part().from}>
                             <Show when={part().name}>
-                                <header>
-                                    <span>{part().name}</span>
-                                    <Show when={at === top() && firstOfYears().length > 1}>
-                                        <button type="button" aria-label={say("paperui", "files.years")} aria-haspopup="menu" onClick={(event) => years.openBelow(event.currentTarget, { align: "right" })}>
-                                            {part().year}
-                                            <PaperIcon symbol="arrow_drop_down" />
-                                        </button>
-                                    </Show>
-                                </header>
+                                <PaperText preset="label" class="part-name">
+                                    {part().name}
+                                </PaperText>
                             </Show>
                             <Index each={blocksOf(part().photos)}>
                                 {(block, nth) => (
@@ -247,13 +237,6 @@ export function Photos(props: {
                     )}
                 </Index>
             </div>
-            <PaperContextMenu open={years.isOpen()} target={years.target()} placement={years.placement()} onClose={years.close}>
-                <For each={firstOfYears()}>
-                    {({ year, from }) => (
-                        <PaperContextMenuItem onClick={() => scroller.querySelector(`[data-part="${from}"]`)?.scrollIntoView({ block: "start" })}>{String(year)}</PaperContextMenuItem>
-                    )}
-                </For>
-            </PaperContextMenu>
         </>
     );
 }

@@ -71,6 +71,9 @@ pub struct Toast {
     title: SharedString,
     pub message: SharedString,
     variant: ToastVariant,
+    icon: Option<SharedString>,
+    /// What a panel offers in it, by the view it's from.
+    action: Option<(u64, SharedString, Action)>,
     /// It stays for as long as this goes on, which is something of this view.
     pub work: Option<(u64, Task<()>)>,
     /// None for one that stays.
@@ -291,7 +294,14 @@ impl Shell {
             },
             ViewMessage::Browse { address } if address.starts_with("https:") => cx.open_url(&address),
             ViewMessage::Copy { text } => cx.write_to_clipboard(ClipboardItem::new_string(text)),
-            ViewMessage::Toast { title, message, variant } => self.toast(title, message, variant, cx),
+            ViewMessage::Toast(own) => {
+                let id = self.toast(own.title, own.message, own.variant, cx);
+                let change = |toast: &mut Toast| {
+                    toast.icon = (!own.icon.is_empty()).then(|| own.icon.into());
+                    toast.action = own.action.map(|(words, on)| (view, words.into(), on));
+                };
+                self.change_toast(id, change, cx);
+            }
             ViewMessage::Save { file } => self.save(view, file, cx),
             // Said by windows
             _ => {}
@@ -457,7 +467,7 @@ impl Shell {
         }
     }
 
-    pub fn toast(&mut self, title: String, message: String, variant: ToastVariant, cx: &mut Context<Self>) {
+    pub fn toast(&mut self, title: String, message: String, variant: ToastVariant, cx: &mut Context<Self>) -> usize {
         // What goes wrong again is said once, with its newest reason
         let same = self.toasts.iter().find(|toast| variant == ToastVariant::Danger && toast.time.is_some() && toast.title == title).map(|toast| toast.id);
         let id = match same {
@@ -480,6 +490,7 @@ impl Shell {
         {
             self.dismiss(oldest, cx);
         }
+        id
     }
 
     /// Takes a notice away when its time is over.
@@ -513,7 +524,16 @@ impl Shell {
     /// One that stays. Returns what to change it by.
     pub fn toast_that(&mut self, title: String, message: String, variant: ToastVariant, cx: &mut Context<Self>) -> usize {
         self.last_toast += 1;
-        self.toasts.push(Toast { id: self.last_toast, title: title.into(), message: message.into(), variant, work: None, time: None });
+        self.toasts.push(Toast {
+            id: self.last_toast,
+            title: title.into(),
+            message: message.into(),
+            variant,
+            icon: None,
+            action: None,
+            work: None,
+            time: None,
+        });
         cx.notify();
         self.last_toast
     }
@@ -753,7 +773,34 @@ impl Shell {
                 .child(div().text_size(px(ui::TEXT_SIZE_4)).font_weight(FontWeight::SEMIBOLD).child(toast.title.clone()))
                 .when(!toast.message.is_empty(), |words| {
                     words.child(div().text_size(px(ui::TEXT_SIZE_2)).text_color(theme.text_subtle).child(toast.message.clone()))
-                });
+                })
+                .children(toast.action.as_ref().map(|(view, words, on)| {
+                    let (view, on) = (*view, on.clone());
+                    let button = div()
+                        .id(("offer", id))
+                        .role(Role::Button)
+                        .aria_label(words.clone())
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .h(px(ui::FIELD_SIZE_SMALL))
+                        .px(px(ui::UIGAP))
+                        .rounded(px(ui::CONTROL_RADIUS))
+                        .font_family(ui::FONT_ROUNDED)
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_size(px(ui::TEXT_SIZE_2))
+                        .bg(theme.primary)
+                        .text_color(theme.on_primary)
+                        .cursor_pointer()
+                        .hover(|style| style.opacity(0.8))
+                        .active(|style| style.opacity(1.))
+                        .child(words.clone())
+                        .on_click(cx.listener(move |shell, _, _, cx| {
+                            shell.dismiss(id, cx);
+                            shell.say_to(view, &ViewMessage::Act { on: on.clone(), value: serde_json::Value::Null });
+                        }));
+                    div().flex().pt(px(ui::UIGAP_ONEFOURTH)).child(button)
+                }));
             let close = div()
                 .id(("close", id))
                 .flex_none()
@@ -797,7 +844,11 @@ impl Shell {
                     spread_radius: px(1.),
                     inset: false,
                 }])
-                .child(icon(symbol, ui::ICON_SIZE_SMALL).text_color(accent).mt(px(ui::UIGAP_ONEFOURTH + ui::ICON_SIZE_SMALL * 0.1)))
+                .child(
+                    icon(toast.icon.as_ref().map_or(symbol, SharedString::as_str), ui::ICON_SIZE_SMALL)
+                        .text_color(accent)
+                        .mt(px(ui::UIGAP_ONEFOURTH + ui::ICON_SIZE_SMALL * 0.1)),
+                )
                 .child(words)
                 .child(close)
                 .children(toast.time.map(|time| time.line(accent)))

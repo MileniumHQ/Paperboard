@@ -29,7 +29,7 @@ use std::{collections::HashMap, process::ExitCode, sync::LazyLock, time::Duratio
 
 use anyhow::Result;
 use paper::{
-    FilesOffered, ToastVariant, ViewMessage,
+    FilesOffered, Toast, ToastVariant, ViewMessage,
     blocks::Blocks,
     everywhere::{self, Asked, Asker, Everywhere, News, place_of},
     lang::Strings,
@@ -613,7 +613,7 @@ impl GameServer {
         match went {
             Ok(png) => self.change(view, &server, "errors.icon", To::List { message: None, icon: NewIcon::put(&png) }, Then::Nothing),
             Err(message) => {
-                let toast = ViewMessage::Toast { title: window.say("errors.icon"), message, variant: ToastVariant::Danger };
+                let toast = ViewMessage::Toast(Toast { title: window.say("errors.icon"), message, variant: ToastVariant::Danger, ..Default::default() });
                 self.panel.say(view, &toast);
             }
         }
@@ -629,6 +629,10 @@ impl GameServer {
             }
             window.waits = true;
         }
+        let title = match self.windows.get(&view) {
+            Some(window) if !title.is_empty() => window.say(title),
+            _ => String::new(),
+        };
         let change = Change { server: id.into(), to };
         if let Some((asker, change)) = self.all.ask(&self.panel, place, change, Asked { view, title, then }) {
             self.carry_out(asker, change);

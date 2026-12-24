@@ -111,12 +111,12 @@ export class Listing {
         return lists.flatMap((list, at) => [...list.rows.values()].map((row) => this.entry(at, row)));
     }
 
-    /** Whether some of what's in a folder is still looked for, and what's said below it: also why some isn't there. */
-    about(folder: string): { looking: boolean; notes: string[] } {
+    /** Whether some of what's in a folder is still looked for, what's said of it, and why some isn't there. */
+    about(folder: string): { looking: boolean; notes: string[]; failed: string[] } {
         const lists = this.folders.get(folder)?.lists ?? [];
-        if (lists.every((list) => list.why)) return { looking: false, notes: [] };
-        const notes = lists.map((list) => list.why || list.note).filter(Boolean);
-        return { looking: lists.some((list) => !list.whole && !list.why), notes: [...new Set(notes)] };
+        if (lists.every((list) => list.why)) return { looking: false, notes: [], failed: [] };
+        const all = (what: "note" | "why") => [...new Set(lists.map((list) => list[what]).filter(Boolean))];
+        return { looking: lists.some((list) => !list.whole && !list.why), notes: all("note"), failed: all("why") };
     }
 
     /** Where several lists are shown as one, each has its own paths. */

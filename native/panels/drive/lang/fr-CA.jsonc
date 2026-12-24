@@ -1,7 +1,8 @@
 {
     "common": {
         "cancel": "Annuler",
-        "delete": "Supprimer"
+        "delete": "Supprimer",
+        "undo": "Annuler"
     },
     "places": {
         "own": "Mon lecteur",
@@ -18,12 +19,43 @@
         "stillOn": "Ses fichiers sont toujours sur {computer}.",
         "stillHere": "Ses fichiers sont toujours sur cet ordinateur.",
         "unreadable": "Impossible de lire les dossiers liés",
-        "connecting": "Connexion",
         "away": "Non connecté",
         "missing": "Absent pour l’instant",
         "free": "{size} libres",
         "missingTitle": "« {name} » est absent pour l’instant",
-        "missingNote": "Drive l’affichera de nouveau dès que {location} sera de retour."
+        "missingNote": "Drive l’affichera de nouveau dès que {location} sera de retour.",
+        "unlinkTitle": "Délier « {name} »?",
+        "unlinkOn": "Ses fichiers restent sur {computer}.",
+        "unlinkHere": "Ses fichiers restent sur cet ordinateur.",
+        "unlinkBackups": {
+            "one": "{count} dossier qu’il contient n’est plus sauvegardé. Les sauvegardes faites jusqu’ici sont conservées.",
+            "other": "{count} dossiers qu’il contient ne sont plus sauvegardés. Les sauvegardes faites jusqu’ici sont conservées.",
+            "many": "{count} de dossiers qu’il contient ne sont plus sauvegardés. Les sauvegardes faites jusqu’ici sont conservées."
+        },
+        "unlinkTrash": "Ce qui se trouve dans sa corbeille reste dans un dossier caché là-bas, et réapparaît quand vous le liez de nouveau.",
+        "busy": {
+            "failed": "Quelque chose ne s’est pas terminé",
+            "uploading": {
+                "one": "Téléversement de {count} fichier",
+                "other": "Téléversement de {count} fichiers",
+                "many": "Téléversement de {count} de fichiers"
+            },
+            "copying": {
+                "one": "Copie de {count} élément",
+                "other": "Copie de {count} éléments",
+                "many": "Copie de {count} d’éléments"
+            },
+            "moving": {
+                "one": "Déplacement de {count} élément",
+                "other": "Déplacement de {count} éléments",
+                "many": "Déplacement de {count} d’éléments"
+            },
+            "restoring": {
+                "one": "Restauration de {count} élément",
+                "other": "Restauration de {count} éléments",
+                "many": "Restauration de {count} d’éléments"
+            }
+        }
     },
     "link": {
         "link": "Lier",
@@ -34,9 +66,17 @@
         },
         "computers": "Ordinateurs",
         "home": "Dossier personnel",
-        "note": "Ses fichiers s’affichent dans Drive là où ils sont. Rien n’est copié ni déplacé.",
         "empty": "Aucun dossier ici",
-        "emptyNote": "Vous pouvez quand même lier celui-ci."
+        "emptyNote": "Vous pouvez quand même lier celui-ci.",
+        "note": {
+            "one": "Ses fichiers s’affichent dans Drive là où ils sont. Rien n’est copié ni déplacé.",
+            "other": "Leurs fichiers s’affichent dans Drive là où ils sont. Rien n’est copié ni déplacé.",
+            "many": "Leurs fichiers s’affichent dans Drive là où ils sont. Rien n’est copié ni déplacé."
+        },
+        "openComputer": "Ouvrez un ordinateur pour choisir ses dossiers.",
+        "label": "Dossiers dans {name}",
+        "noComputers": "Aucun ordinateur ne peut être interrogé pour l’instant",
+        "notConnected": "Les ordinateurs dotés de Drive ne sont pas connectés."
     },
     "files": {
         "path": "Chemin du dossier",
@@ -68,13 +108,24 @@
         "reveal": "Afficher dans le dossier",
         "trash": "Mettre à la corbeille",
         "deleteTitle": "Supprimer {what} définitivement?",
-        "deleteBody": "{why} La suppression serait immédiate, avec tout son contenu. Cette action est irréversible."
+        "deleteBody": "{why} La suppression serait immédiate, avec tout son contenu. Cette action est irréversible.",
+        "view": "Affichage",
+        "data": "Données de Paperboard",
+        "trashed": "{what} a été mis à la corbeille",
+        "uploaded": {
+            "one": "{count} fichier téléversé",
+            "other": "{count} fichiers téléversés",
+            "many": "{count} de fichiers téléversés"
+        },
+        "restored": "{what} restauré",
+        "restoredKept": "Ce qui s’y trouvait avant a été conservé."
     },
     "recents": {
         "title": "Récents",
         "date": "Dernière ouverture",
         "empty": "Aucun fichier récent",
-        "emptyNote": "Les fichiers que vous ouvrez ou ajoutez s’affichent ici."
+        "emptyNote": "Les fichiers que vous ouvrez ou ajoutez s’affichent ici.",
+        "failed": "Certains fichiers récents ne peuvent pas être affichés"
     },
     "starred": {
         "title": "Favoris",
@@ -82,7 +133,8 @@
         "empty": "Aucun favori",
         "emptyNote": "Ajoutez des fichiers et des dossiers aux favoris pour les retrouver ici.",
         "add": "Ajouter aux favoris",
-        "remove": "Retirer des favoris"
+        "remove": "Retirer des favoris",
+        "failed": "Certains fichiers favoris ne peuvent pas être affichés"
     },
     "photos": {
         "all": "Bibliothèque",
@@ -111,7 +163,10 @@
         "place": "Lieu",
         "camera": "Appareil photo",
         "dimensions": "Dimensions",
-        "pixels": "{width} × {height}"
+        "pixels": "{width} × {height}",
+        "goToYear": "Aller à une année",
+        "failed": "Certaines photos ne peuvent pas être affichées",
+        "ideas": "Suggestions"
     },
     "collections": {
         "title": "Collections",
@@ -123,7 +178,8 @@
         "added": "Ajouts récents",
         "copies": "Doublons",
         "selectExtra": "Sélectionner les surplus",
-        "twoCities": "{one} et {other}"
+        "twoCities": "{one} et {other}",
+        "options": "Options"
     },
     "kinds": {
         "title": "Types de contenu",
@@ -145,7 +201,6 @@
         "create": "Créer",
         "name": "Nom de l’album",
         "remove": "Retirer de l’album",
-        "options": "Options de l’album",
         "renameTitle": "Renommer l’album",
         "delete": "Supprimer l’album",
         "deleteTitle": "Supprimer « {name} »?",
@@ -154,8 +209,7 @@
             "one": "{count} photo ajoutée à « {name} »",
             "other": "{count} photos ajoutées à « {name} »",
             "many": "{count} de photos ajoutées à « {name} »"
-        },
-        "unreadable": "Certains albums ne peuvent pas être lus"
+        }
     },
     "search": {
         "title": "Rechercher",
@@ -163,124 +217,170 @@
         "in": "Dans",
         "everywhere": "Partout",
         "away": "Hors ligne : {computers}",
-        "searching": "Recherche…",
+        "searching": "Recherche",
         "empty": "Aucun résultat",
         "emptyNote": "Aucun fichier ni dossier ne s’appelle « {words} ».",
-        "more": "Il y en a d’autres. Cherchez avec plus de mots, ou dans un seul dossier."
+        "soFar": "Trouvés jusqu’ici : {count}",
+        "first": "Les {count} premiers sont affichés",
+        "found": "Trouvés : {count}",
+        "failed": "Tout n’a pas été recherché",
+        "label": "Résultats pour « {query} »",
+        "computerFailed": "Impossible de faire une recherche sur {computer} : {error}"
     },
     "trash": {
         "title": "Corbeille",
         "deleted": "Supprimé",
         "putBack": "Remettre",
         "delete": "Supprimer immédiatement…",
-        "empty": "Vider la corbeille…",
+        "empty": "Vider",
         "isEmpty": "La corbeille est vide",
         "emptyNote": "Ce que vous supprimez y reste 30 jours.",
         "emptyTitle": "Vider la corbeille?",
-        "deleteTitle": {
-            "one": "Supprimer {count} élément définitivement?",
-            "other": "Supprimer {count} éléments définitivement?"
+        "emptyAll": "Vider la corbeille…",
+        "summary": {
+            "one": "{count} élément, {size}",
+            "other": "{count} éléments, {size}",
+            "many": "{count} d’éléments, {size}"
         },
-        "deleteBody": "Cette action est irréversible."
+        "failed": "Une partie de la corbeille ne peut pas être affichée",
+        "emptyBody": {
+            "other": "Les {count} éléments qu’elle contient sont supprimés définitivement. Cette action est irréversible.",
+            "one": "L’élément qu’elle contient est supprimé définitivement. Cette action est irréversible.",
+            "many": "Les {count} d’éléments qu’elle contient sont supprimés définitivement. Cette action est irréversible."
+        },
+        "deleteOneBody": "Cette action est irréversible.",
+        "deleteManyBody": "Ils ne pourront plus être remis en place après cela.",
+        "openTitle": "« {name} » est dans la corbeille",
+        "openNote": "Remettez-le en place pour l’ouvrir.",
+        "wentBackNamed": "Remettre « {name} »",
+        "wentBack": {
+            "other": "Remettre {count} éléments",
+            "one": "Remettre {count} élément",
+            "many": "Remettre {count} d’éléments"
+        }
     },
     "guard": {
         "menu": "Sauvegarder…",
-        "menuOf": "Sauvegarder « {name} »",
-        "again": "Sauvegarder de nouveau…",
-        "change": "Paramètres de sauvegarde…",
+        "change": "Changer",
         "title": "Sauvegarder « {name} »",
         "titleOf": "Sauvegardes de « {name} »",
-        "about": "Seul ce qui a changé est copié chaque fois. Vous pouvez consulter n’importe quelle version antérieure et récupérer ce dont vous avez besoin.",
+        "about": "Tout ce qui se trouve dans « {name} » est copié selon un horaire, et seul ce qui a changé est copié de nouveau. Vous pouvez parcourir les versions antérieures et récupérer ce dont vous avez besoin.",
         "aFolder": "Un dossier",
         "begin": "Sauvegarder",
         "now": "Sauvegarder maintenant",
-        "stop": "Arrêter la sauvegarde",
+        "stop": "Arrêter",
         "begun": "« {name} » est en cours de sauvegarde",
         "stopped": "« {name} » n’est plus sauvegardé",
-        "stoppedNote": "Ses versions antérieures restent sous Sauvegardes.",
+        "stoppedNote": "Les sauvegardes existantes restent sous Sauvegardes.",
         "going": "Sauvegarde en cours…",
         "goingFar": "Sauvegarde en cours… {percent} %",
         "lastFailed": "La dernière sauvegarde a échoué : {error}",
-        "last": "Dernière sauvegarde : {when}",
+        "last": "Dernière sauvegarde : {when}.",
         "lastWithout": {
-            "one": "Dernière sauvegarde : {when}, sans {count} fichier qui ne peut pas être lu",
-            "many": "Dernière sauvegarde : {when}, sans {count} de fichiers qui ne peuvent pas être lus",
-            "other": "Dernière sauvegarde : {when}, sans {count} fichiers qui ne peuvent pas être lus"
+            "one": "Dernière sauvegarde : {when}, sans {count} fichier qui ne peut pas être lu.",
+            "many": "Dernière sauvegarde : {when}, sans {count} de fichiers qui ne peuvent pas être lus.",
+            "other": "Dernière sauvegarde : {when}, sans {count} fichiers qui ne peuvent pas être lus."
         },
-        "next": "Prochaine : {when}",
-        "nextSoon": "La prochaine est sur le point de commencer",
-        "waits": "Elle reprend dès que « {name} » est ici",
-        "noMore": "Ce dossier n’est plus sauvegardé"
+        "next": "Prochaine : {when}.",
+        "nextSoon": "La prochaine est sur le point de commencer.",
+        "noMore": "Ce dossier n’est plus sauvegardé.",
+        "backups": "Sauvegardes…",
+        "backingUp": "Sauvegarde en cours…",
+        "stopTitle": "Arrêter la sauvegarde de « {name} »?",
+        "stopBody": "Aucune nouvelle sauvegarde n’est faite. Les sauvegardes existantes sont conservées, sous Sauvegardes dans la barre latérale.",
+        "failing": {
+            "one": "{count} dossier n’a pas pu être sauvegardé",
+            "other": "{count} dossiers n’ont pas pu être sauvegardés",
+            "many": "{count} de dossiers n’ont pas pu être sauvegardés"
+        },
+        "badge": "Sauvegardé",
+        "lastFailedTitle": "La dernière sauvegarde a échoué",
+        "keptIn": "Conservées dans",
+        "location": "{name} : {detail}",
+        "chooseLocation": "Choisissez où vont ses sauvegardes.",
+        "choose": "Choisir",
+        "keep": "Conserver",
+        "keepNote": "Les anciennes sauvegardes planifiées sont supprimées. Celles faites avec Sauvegarder maintenant sont conservées."
     },
     "backups": {
         "title": "Sauvegardes",
-        "empty": "Rien n’est encore sauvegardé",
-        "emptyNote": "Tout dossier peut l’être : choisissez Sauvegarder dans son menu.",
-        "failed": "Une sauvegarde a échoué",
         "unreadable": "Impossible de lire ce qui est sauvegardé sur {computer}",
-        "open": "Afficher le dossier",
         "forget": "Supprimer toutes les sauvegardes…",
         "forgetTitle": "Supprimer toutes les sauvegardes de « {name} »?",
-        "forgetBody": "Ce qui ne se trouve que dans ces sauvegardes est perdu. Cette action est irréversible."
+        "forgetBody": "Ce qui ne se trouve que dans ces sauvegardes est perdu. Cette action est irréversible.",
+        "folders": "Dossiers sauvegardés",
+        "label": "Dossiers sauvegardés"
     },
     "versions": {
-        "menu": "Versions antérieures",
-        "title": "Versions antérieures",
-        "now": "Revenir à « {name} »",
-        "asOf": "Tel qu’il était : {when}",
+        "menu": "Versions antérieures…",
+        "title": "Versions antérieures de « {name} »",
+        "asOf": "Au {time}",
         "reading": "Lecture des sauvegardes",
-        "none": "Aucune sauvegarde pour l’instant",
-        "noneNote": "Ce dossier n’est pas sauvegardé.",
-        "unread": "Les sauvegardes ne peuvent pas être affichées",
+        "none": "Il n’y a aucune version antérieure",
+        "noneNote": "Ce dossier n’est plus sauvegardé.",
         "nothingThen": "Il n’y avait rien ici à ce moment-là",
         "nothingNew": "Rien de nouveau",
         "added": "{size} ajoutés",
-        "byHand": "Faite par vous",
+        "byHand": "Faite à la main",
         "damaged": "Endommagée",
         "deleted": "Supprimé depuis",
         "changed": "Modifié depuis",
         "restore": "Restaurer",
         "restoreAll": "Tout restaurer",
-        "remove": "Supprimer…",
-        "removeTitle": "Supprimer cette sauvegarde?",
-        "removeBody": "Ce qui ne se trouve que dans cette sauvegarde est perdu. Cette action est irréversible.",
-        "removeNow": "Supprimer"
+        "remove": "Retirer…",
+        "removeTitle": "Retirer cette sauvegarde?",
+        "removeBody": "« {name} » est retiré de {location} définitivement. Cette action est irréversible.",
+        "removeNow": "Retirer",
+        "button": "Versions antérieures",
+        "label": "Versions antérieures",
+        "noBackups": "Aucune sauvegarde pour l’instant",
+        "noBackupsNote": "La première sera faite dans un instant.",
+        "unreadable": "Les sauvegardes ne peuvent pas être affichées",
+        "unreadableWhere": "{where} ne peut pas être lu pour l’instant.",
+        "someUnread": "Certaines sauvegardes ne peuvent pas être affichées",
+        "restoreCopy": "Restaurer une copie"
     },
     "jobs": {
         "copying": "Copie de {what}",
         "moving": "Déplacement de {what}",
-        "uploading": "Téléversement de {what}",
+        "uploading": "Téléversement de « {name} »",
         "restoring": "Restauration de {what}",
-        "copyingFailed": "Impossible de copier {what}",
-        "movingFailed": "Impossible de déplacer {what}",
-        "uploadingFailed": "Impossible de téléverser {what}",
-        "restoringFailed": "Impossible de restaurer {what}",
-        "ofTotal": "{done} sur {total}",
-        "dismiss": "Ignorer"
+        "dismiss": "Ignorer",
+        "uploadingMany": {
+            "other": "Téléversement de {count} fichiers",
+            "one": "Téléversement de {count} fichier",
+            "many": "Téléversement de {count} de fichiers"
+        }
     },
     "failed": {
-        "guard": "Impossible de modifier la façon dont il est sauvegardé",
-        "restore": "Impossible de le restaurer",
-        "remove": "Impossible de la supprimer",
-        "open": "Impossible de l’ouvrir",
-        "star": "Impossible de modifier les favoris",
+        "guard": "Impossible de sauvegarder « {name} »",
+        "restore": "Impossible de restaurer {what}",
+        "remove": "Impossible de retirer « {name} »",
+        "star": "Impossible d’ajouter {what} aux favoris",
         "make": "Impossible de créer un dossier",
-        "rename": "Impossible de renommer",
-        "trash": "Impossible de mettre à la corbeille",
-        "delete": "Impossible de supprimer",
-        "putBack": "Impossible de remettre en place",
-        "copy": "Impossible de copier",
-        "move": "Impossible de déplacer",
-        "album": "Impossible de modifier l’album",
+        "rename": "Impossible de renommer « {name} »",
+        "delete": "Impossible de supprimer {what}",
+        "putBack": "Impossible de remettre {what}",
+        "copy": "Impossible de copier {what}",
+        "move": "Impossible de déplacer {what}",
         "leave": "Les originaux sont restés où ils étaient",
-        "upload": "Impossible de téléverser",
-        "undo": "Impossible d’annuler",
-        "stop": "Impossible d’arrêter",
-        "link": "Impossible de le lier",
-        "unlink": "Impossible de le délier",
-        "eject": "Impossible de l’éjecter"
+        "upload": "Impossible de téléverser « {name} »",
+        "stop": "Impossible d’arrêter {what}",
+        "link": "Impossible de lier « {name} »",
+        "unlink": "Impossible de délier « {name} »",
+        "eject": "Impossible d’éjecter « {name} »",
+        "guardStop": "Impossible d’arrêter la sauvegarde de « {name} »",
+        "guardChange": "Impossible d’enregistrer la façon dont il est sauvegardé",
+        "guardPlace": "Impossible de changer la destination des sauvegardes",
+        "unstar": "Impossible de retirer {what} des favoris",
+        "uploadMany": "Impossible de téléverser le dossier",
+        "addToAlbum": "Impossible d’ajouter à « {name} »",
+        "takeFromAlbum": "Impossible de retirer de « {name} »",
+        "renameAlbum": "Impossible de renommer « {name} »",
+        "deleteAlbum": "Impossible de supprimer « {name} »"
     },
     "errors": {
+        "pickOnDisk": "Choisissez un dossier sur l’un de ses disques.",
         "cantSweep": "Drive ne peut pas retirer de la corbeille ce qui est ancien",
         "cantLook": "Drive ne peut pas voir quels disques sont branchés",
         "cantWatch": "Drive ne peut pas surveiller les changements de « {name} »",
@@ -288,10 +388,10 @@
         "notGuarded": "Ce dossier n’est pas sauvegardé.",
         "guardedAlready": "Ce dossier est déjà sauvegardé.",
         "stillGuarded": "Ce dossier est encore sauvegardé. Arrêtez d’abord sa sauvegarde.",
-        "albumDeleted": "« {name} » a été supprimé.",
+        "albumDeleted": "L’album « {name} » a été supprimé.",
         "emptyNow": "« {name} » est vide; il n’a donc pas été sauvegardé.",
         "notPruned": "Il a été sauvegardé, mais les anciennes sauvegardes n’ont pas été supprimées : {error}",
-        "nothingThen": "Il n’y a rien à restaurer ici.",
+        "nothingThen": "Il n’y a rien à restaurer ici",
         "placeGone": "Cet emplacement n’est plus dans Drive.",
         "placeAway": "« {name} » n’est pas ici pour l’instant.",
         "inDrive": "« {name} » fait partie des fichiers propres à Drive : ils sont déjà dans Drive.",
@@ -591,5 +691,13 @@
                 }
             }
         }
+    },
+    "undo": {
+        "trash": "Impossible d’annuler la mise à la corbeille de {what}",
+        "move": "Impossible d’annuler le déplacement de {what}",
+        "copy": "Impossible d’annuler la copie de {what}",
+        "rename": "Impossible d’annuler le renommage de « {name} »",
+        "make": "Impossible d’annuler la création de « {name} »",
+        "cannotTrash": "{why} Supprimez-le vous-même si vous n’en voulez plus."
     }
 }

@@ -3,6 +3,7 @@ import {
     PaperAvatar,
     PaperBadge,
     PaperButton,
+    PaperButtonGroup,
     PaperCard,
     PaperCenteredInterface,
     PaperCheckbox,
@@ -34,6 +35,7 @@ import {
     PaperMediaCardGroup,
     PaperModal,
     PaperPage,
+    PaperPageBar,
     PaperPageHeader,
     PaperPanel,
     PaperProgress,
@@ -71,7 +73,7 @@ import { createStore } from "solid-js/store";
 import { Dynamic } from "solid-js/web";
 import { Files, isFile, whole } from "./files";
 import { FileBrowser } from "./browser";
-import { Crumbs, dropTarget, FileView, shortcut } from "./fileview";
+import { dropTarget, FileBar, FileView, shortcut } from "./fileview";
 import { Lines } from "./lines";
 import { Screen, type Wire } from "./screen";
 import type { Ref } from "./listing";
@@ -130,6 +132,7 @@ export class View {
     /** Tells the panel what someone did, once nothing is lost by that. */
     act(on: unknown, value: unknown = null) {
         if (on === null) return;
+        if (typeof on === "function") return on();
         if (!this.leaving) return this.tell(on, value);
         void this.leaving().then((go) => go && this.tell(on, value));
     }
@@ -392,7 +395,8 @@ const PARTS: Record<string, Part> = {
             minHeight={props.node.grow || props.node.share !== null || props.node.scrollable ? 0 : undefined}
             wrap={props.node.wrap}
             scrollable={props.node.scrollable}
-            class={props.node.scrollable ? "scrolls" : undefined}
+            class={[props.node.scrollable && "scrolls", props.node.upTo && "up-to"].filter(Boolean).join(" ") || undefined}
+            style={props.node.upTo ? { "--up-to": getVarCss(`size-${props.node.upTo as "field"}`) } : undefined}
             data-key={some(props.node.key)}
         >
             <Children of={props.node.children} />
@@ -427,7 +431,7 @@ const PARTS: Record<string, Part> = {
             truncate={props.node.truncate}
             inset={props.node.inset}
             align={props.node.align === "stretch" ? undefined : props.node.align}
-            class={props.node.children.includes("\x1b") ? "styled" : undefined}
+            class={props.node.children.includes("\x1b") ? "styled" : props.node.wide ? "wide-only" : undefined}
         >
             <Styled text={props.node.children} colors={props.node.colors} />
         </PaperText>
@@ -520,7 +524,12 @@ const PARTS: Record<string, Part> = {
         const fills = () => props.node.fill === "always" || (props.node.fill === "wide" && !phone());
         return (
             <PaperFlex direction={fills() ? "column" : undefined} flex minHeight={0} scrollable={!fills()}>
-                <PaperPage width={props.node.width === "normal" ? "standard" : props.node.width} fullHeight={fills() || undefined} minHeight={fills() ? 0 : undefined}>
+                <PaperPage
+                    width={props.node.width === "normal" ? "standard" : props.node.width === "photos" ? "full" : props.node.width}
+                    class={props.node.width === "photos" ? "photo-page" : undefined}
+                    fullHeight={fills() || undefined}
+                    minHeight={fills() ? 0 : undefined}
+                >
                     <Children of={props.node.children} />
                 </PaperPage>
             </PaperFlex>
@@ -542,6 +551,19 @@ const PARTS: Record<string, Part> = {
                     </PaperInterfaceItem>
                 </PaperInterfaceGroup>
             </PaperPanel>
+        );
+    },
+    PaperAside: (props) => {
+        const phone = createPaperCompact();
+        return (
+            <PaperFlex direction={phone() ? "column-reverse" : "row"} flex minHeight={0} fullWidth>
+                <div class="view">
+                    <Children of={props.node.children} />
+                </div>
+                <div class="aside" classList={{ over: phone() }}>
+                    <Children of={props.node.aside} />
+                </div>
+            </PaperFlex>
         );
     },
     PaperPlaces: (props) => {
@@ -597,15 +619,18 @@ const PARTS: Record<string, Part> = {
             {props.node.children.length ? <Children of={props.node.children} /> : undefined}
         </PaperPageHeader>
     ),
-    PaperGrid: (props) => (
+    PaperGrid: (props) => {
+        const phone = createPaperCompact();
+        return (
         <Show
             when={props.node.even}
             fallback={
                 <PaperGrid
                     min={some(props.node.min)}
-                    columns={props.node.columns ?? undefined}
+                    columns={(phone() && props.node.phone) || (props.node.columns ?? undefined)}
                     fit={props.node.fit}
                     across={props.node.across}
+                    style={props.node.gap ? { gap: getVarCss(`uigap-${props.node.gap as "double"}`) } : undefined}
                     data-key={some(props.node.key)}
                 >
                     <Children of={props.node.children} />
@@ -616,7 +641,8 @@ const PARTS: Record<string, Part> = {
                 <Children of={props.node.children} />
             </PaperMediaCardGroup>
         </Show>
-    ),
+        );
+    },
     PaperMediaCard: (props) => {
         const view = useView();
         // An empty list would still be something to show
@@ -628,7 +654,7 @@ const PARTS: Record<string, Part> = {
                 icon={held("icon")}
                 overline={some(props.node.overline)}
                 overlineIcon={some(props.node.overlineIcon)}
-                title={props.node.title}
+                title={props.node.tiles.length ? <PaperText size={3} weight={700}>{props.node.title}</PaperText> : props.node.title}
                 subtitle={some(props.node.subtitle)}
                 description={some(props.node.description)}
                 badge={held("badge")}
@@ -689,9 +715,21 @@ const PARTS: Record<string, Part> = {
         );
     },
     PaperSectionHeader: (props) => (
-        <PaperSectionHeader icon={some(props.node.icon)} title={props.node.title} count={props.node.count ?? undefined}>
-            <Children of={props.node.children} />
-        </PaperSectionHeader>
+        <Show
+            when={props.node.quiet}
+            fallback={
+                <PaperSectionHeader icon={some(props.node.icon)} title={props.node.title} count={props.node.count ?? undefined}>
+                    <Children of={props.node.children} />
+                </PaperSectionHeader>
+            }
+        >
+            <div class="quiet-header">
+                <PaperText preset="label">{props.node.title}</PaperText>
+                <div>
+                    <Children of={props.node.children} />
+                </div>
+            </div>
+        </Show>
     ),
     PaperEmptyState: (props) => (
         <PaperEmptyState icon={props.node.icon} title={props.node.title} description={some(props.node.description)}>
@@ -716,15 +754,22 @@ const PARTS: Record<string, Part> = {
                 disabled={props.node.disabled}
                 busy={props.node.busy}
                 done={props.node.done}
-                title={some(props.node.title)}
+                title={some(props.node.keybind ? `${props.node.title} (${shortcut(props.node.keybind)})` : props.node.title)}
                 aria-label={some(props.node.title)}
                 data-key={some(props.node.key)}
                 // The keyboard stays with the shell or field that has it
                 onMouseDown={(event) => event.preventDefault()}
                 aria-pressed={props.node.pressed ?? undefined}
+                autofocus={props.node.autoFocus || undefined}
                 onClick={press}
             >
-                <Children of={props.node.children} />
+                <For each={props.node.children as Node[]}>
+                    {(child) => (
+                        <Show when={props.node.wideWords && child.is === "Text"} fallback={<Paint node={child} />}>
+                            <span class="wide-only">{child.text}</span>
+                        </Show>
+                    )}
+                </For>
             </PaperButton>
         );
         const role = () => (props.node.variant === "text" || props.node.variant === "outline" ? undefined : props.node.variant);
@@ -736,6 +781,11 @@ const PARTS: Record<string, Part> = {
             </Show>
         );
     },
+    PaperButtonGroup: (props) => (
+        <PaperButtonGroup size={props.node.size} aria-label={some(props.node.label)}>
+            <Children of={props.node.children} />
+        </PaperButtonGroup>
+    ),
     PaperLink: (props) => {
         const link = <PaperLink href={props.node.href.startsWith("https:") ? props.node.href : undefined}>{props.node.children}</PaperLink>;
         return props.node.size === null ? link : <PaperText size={props.node.size}>{link}</PaperText>;
@@ -1001,7 +1051,19 @@ const PARTS: Record<string, Part> = {
             </PaperListItem>
         );
     },
-    PaperBreadcrumbs: (props) => <Crumbs view={useView()} node={props.node} />,
+    PaperFileBar: (props) => (
+        <FileBar view={useView()} node={props.node}>
+            <Children of={props.node.children} />
+        </FileBar>
+    ),
+    PaperPageBar: (props) => {
+        const view = useView();
+        return (
+            <PaperPageBar dense title={props.node.title} crumbs={props.node.crumbs} onSelectCrumb={(at) => view.act(props.node.onNavigate, at + 1)}>
+                <Children of={props.node.children} />
+            </PaperPageBar>
+        );
+    },
     PaperFileView: (props) => (
         <FileView
             view={useView()}
@@ -1053,7 +1115,7 @@ const PARTS: Record<string, Part> = {
                 footer={props.node.footer.length ? <Children of={props.node.footer} /> : undefined}
             >
                 <Show when={props.node.fill} fallback={<Children of={props.node.children} />}>
-                    <div class="fill">
+                    <div class="fill" classList={{ tall: props.node.size === "full" }}>
                         <Children of={props.node.children} />
                     </div>
                 </Show>

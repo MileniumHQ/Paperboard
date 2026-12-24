@@ -1,0 +1,130 @@
+//! The menu at the side: the places of every computer, and what gathers files from all of them.
+use paper::{everywhere::key, lang::size, *};
+
+use crate::{
+    WORDS,
+    window::{Act, BACKUPS, Computer, Menu, Window, find, list_of, places_of},
+    words::{Effect, Kind, PHOTOS, Place, RECENT, STARRED, TRASH},
+};
+
+impl Window {
+    /// What a place is busy with.
+    fn doing(&self, computer: &Computer, place: &Place) -> Option<String> {
+        let jobs = || computer.state.jobs.iter().filter(|job| job.place == place.id);
+        if jobs().any(|job| job.failed.is_some()) {
+            return Some(self.say("places.busy.failed"));
+        }
+        let of = |effect: Effect| jobs().filter(|job| job.effect == effect).map(|job| job.count).sum::<u32>();
+        let first = jobs().next()?.effect;
+        let (words, count) = match (of(Effect::Upload), jobs().map(|job| job.count).sum()) {
+            (0, all) if of(first) < all => ("copying", all),
+            (0, all) => match first {
+                Effect::Move => ("moving", all),
+                Effect::Restore => ("restoring", all),
+                _ => ("copying", all),
+            },
+            (uploading, _) => ("uploading", uploading),
+        };
+        Some(WORDS.get(&self.lang, &format!("places.busy.{words}"), &[("count", &count)]))
+    }
+
+    fn place(&self, computers: &[Computer], computer: &Computer, place: &Place) -> Node {
+        let several = computers.len() > 1;
+        let id = key(&computer.info.id, &place.id);
+        let on = (several && place.kind != Kind::Own).then(|| computer.info.name.clone());
+        let how = if computer.away.is_some() {
+            Some(self.say("places.away"))
+        } else if !place.available {
+            Some(self.say("places.missing"))
+        } else {
+            self.doing(computer, place).or_else(|| Some(WORDS.get(&self.lang, "places.free", &[("size", &size(&self.lang, place.free?))])))
+        };
+        let icon = match place.kind {
+            Kind::Own if several => computer.info.icon.clone(),
+            Kind::Own => "home_storage".into(),
+            Kind::Disk => "hard_drive".into(),
+            Kind::Folder => "folder".into(),
+        };
+        let beside = places_of(computer).into_iter().filter(|own| own.id == place.id || own.volume.is_some() && own.volume == place.volume);
+        PaperListItem {
+            value: id.clone(),
+            icon,
+            description: [on, how].into_iter().flatten().collect::<Vec<_>>().join(" · "),
+            on_context_menu: if computer.away.is_some() { Action::default() } else { Action::new(Act::Menu(Menu::Place(id.clone()))) },
+            on_put: if computer.away.is_none() && place.available { Action::new(Act::PutOn(id)) } else { Action::default() },
+            moves: beside.map(|own| list_of(computer, &own)).collect(),
+            children: self.title(computers, computer, place),
+            ..Default::default()
+        }
+        .into()
+    }
+
+    pub fn places(&self, computers: &[Computer]) -> Node {
+        let of = |kind: Kind| {
+            let places = computers.iter().flat_map(|computer| places_of(computer).into_iter().map(move |place| (computer, place)));
+            places.filter(|(_, place)| place.kind == kind).map(|(computer, place)| self.place(computers, computer, &place)).collect::<Vec<_>>()
+        };
+        let of_all =
+            |value: &str, icon: &str, words: &str| PaperListItem { value: value.into(), icon: icon.into(), children: self.say(words), ..Default::default() };
+        let label = |words: &str| Node::from(PaperListLabel { children: self.say(words) });
+        let mut children = of(Kind::Own);
+        children.extend(nodes![
+            of_all(RECENT, "schedule", "recents.title"),
+            of_all(STARRED, "star", "starred.title"),
+            of_all(PHOTOS, "photo_library", "photos.title"),
+            PaperListItem {
+                on_put: Action::new(Act::PutOn(TRASH.into())),
+                moves: computers.iter().flat_map(|computer| places_of(computer).into_iter().map(|place| list_of(computer, &place))).collect(),
+                ..of_all(TRASH, "delete", "trash.title")
+            }
+        ]);
+        let disks = of(Kind::Disk);
+        if !disks.is_empty() {
+            children.push(label("places.disks"));
+            children.extend(disks);
+        }
+        children.push(label("places.folders"));
+        children.extend(of(Kind::Folder));
+        children.push(
+            PaperListAction {
+                key: "link".into(),
+                icon: "add".into(),
+                on_click: Action::new(Act::AskLink),
+                children: self.say("places.link"),
+                ..Default::default()
+            }
+            .into(),
+        );
+        if self.has_backups(computers) {
+            let failed = computers.iter().flat_map(|own| &own.state.guarded).filter(|own| own.failed().is_some()).count();
+            let description = if failed > 0 { WORDS.get(&self.lang, "guard.failing", &[("count", &failed)]) } else { String::new() };
+            children.push(label("backups.title"));
+            children.push(PaperListItem { description, ..of_all(BACKUPS, "shield", "backups.folders") }.into());
+        }
+        PaperList {
+            key: "places".into(),
+            variant: ListVariant::Menu,
+            value: self.liking.place.clone(),
+            scrollable: true,
+            on_value_change: Action::new(Act::Show),
+            children,
+            ..Default::default()
+        }
+        .into()
+    }
+
+    /// What can be done with a place itself.
+    pub fn place_items(&self, computers: &[Computer], id: &str) -> Vec<Node> {
+        let Some((_, place)) = find(computers, id) else { return Vec::new() };
+        let mut items = Vec::new();
+        if place.available {
+            items.push(self.guard_item(computers, id, "").into());
+        }
+        match place.kind {
+            Kind::Own => {}
+            Kind::Disk => items.push(self.item("eject", "places.eject", "", Act::Eject(id.into())).into()),
+            Kind::Folder => items.push(self.item("link_off", "places.unlink", "", Act::AskUnlink(id.into())).into()),
+        }
+        items
+    }
+}

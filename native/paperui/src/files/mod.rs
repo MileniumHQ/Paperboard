@@ -25,6 +25,8 @@ use crate::{
 pub use browser::{Does, FileBrowser, Menu, Shown, dot};
 pub use fetch::Fetches;
 pub use ink::Language;
+pub(crate) use photos::photos_edge;
+pub(crate) use shape::NARROW;
 pub use view::{FileView, Filling};
 
 /// Files held over a folder for this long open it.

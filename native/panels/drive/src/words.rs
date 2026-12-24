@@ -42,14 +42,18 @@ pub const FACTS: &str = "facts";
 pub const DRAWN: &str = "drawn";
 /// The folders in one that's anywhere on the computer, which goes right after it.
 pub const HOST: &str = "host";
-/// What a folder held in one of its backups, a file of that, and some of it as one. The backup comes
-/// before the path, by `in_past`.
+/// What a folder held in one of its backups, and a file of that. The backup comes before the path, by `in_past`.
 pub const OLD: &str = "old";
 pub const WAS: &str = "was";
-pub const WAS_ZIP: &str = "waszip";
 
 /// The tag of files that are in a folder which has backups, and of that folder.
 pub const GUARDED: &str = "guarded";
+/// The tag of a folder that is backed up itself.
+pub const BACKED: &str = "backed";
+/// The note of a search that found more than it tells.
+pub const MORE: &str = "more";
+/// Lists the computers whose folders can be linked: JSON of the ID, name and icon of each goes after it.
+pub const COMPUTERS: &str = "computers";
 
 pub fn in_past(what: &str, at: &BackupAt) -> String {
     format!("{what}/{}/{}/{}", at.target.as_deref().unwrap_or_default(), at.place, at.id)
@@ -124,6 +128,13 @@ pub struct Last {
     pub left_out: usize,
 }
 
+impl Guarded {
+    /// Why its last backup failed.
+    pub fn failed(&self) -> Option<&str> {
+        self.last.as_ref().filter(|_| !self.stopped)?.error.as_deref()
+    }
+}
+
 fn is_none(count: &usize) -> bool {
     *count == 0
 }
@@ -144,6 +155,8 @@ pub enum Look {
     Versions { target: String, lang: String },
     /// What the photos add up to.
     Photos { lang: String },
+    /// Whether this folder of the computer can be linked.
+    Linkable { folder: String, lang: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -151,6 +164,8 @@ pub enum Look {
 pub enum Seen {
     Versions(Versions),
     Photos(Sum),
+    /// Why it can't be, or nothing.
+    Linkable(String),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -179,6 +194,8 @@ pub struct Place {
     pub location: String,
     /// Its disk is there now.
     pub available: bool,
+    /// Something is in its trash.
+    pub trashed: bool,
     /// In bytes, when that's known.
     pub free: Option<u64>,
     /// Which disk it's on. Files are moved between places on the same one, and copied to another.

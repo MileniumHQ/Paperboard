@@ -18,7 +18,7 @@ use serde_json::Value;
 use base64::{Engine, prelude::BASE64_STANDARD as BASE64};
 
 use crate::{
-    ComputerInfo, Loss, ToastVariant, Trouble, ViewMessage,
+    ComputerInfo, Loss, Toast, ToastVariant, Trouble, ViewMessage,
     files::{At, Files, GIVEN, OPENED, OPENER, Source, To, WINDOWS, Wanted, Way, Why},
     lang::Strings,
     panel::{Event, Panel},
@@ -57,8 +57,8 @@ pub fn place_of(key: &str) -> (&str, &str) {
 /// What a window wants done.
 pub struct Asked<A> {
     pub view: u64,
-    /// The key of the words for when it can't be.
-    pub title: &'static str,
+    /// What it's told when it can't be, in its own words. Empty when whoever asked has a place for that.
+    pub title: String,
     /// What the panel does in that window afterwards.
     pub then: A,
 }
@@ -364,7 +364,7 @@ impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
             why
         } else {
             if !why.is_empty() {
-                self.toast(panel, asked.view, asked.title, why);
+                Self::say_failed(panel, asked.view, asked.title, why);
             }
             String::new()
         };
@@ -380,9 +380,13 @@ impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
     /// Tells a window that something couldn't be done. `title` is the key of its words.
     pub fn toast(&self, panel: &Panel, view: u64, title: &str, message: String) {
         let Some(lang) = self.windows.get(&view) else { return };
-        let title = self.words.get(lang, title, &[]);
+        Self::say_failed(panel, view, self.words.get(lang, title, &[]), message);
+    }
+
+    /// The same in words of its own.
+    pub fn say_failed(panel: &Panel, view: u64, title: String, message: String) {
         eprintln!("{title}: {message}");
-        panel.say(view, &ViewMessage::Toast { title, message, variant: ToastVariant::Danger });
+        panel.say(view, &ViewMessage::Toast(Toast { title, message, variant: ToastVariant::Danger, ..Default::default() }));
     }
 
     /// Sends a file to whoever asked for it (`News::Fetch`).

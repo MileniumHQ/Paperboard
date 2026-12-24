@@ -8,6 +8,7 @@ use super::{
 use crate::{
     WORDS,
     window::{Act, Menu, Window},
+    words::TRASH,
 };
 
 /// A row has so many. The rest are behind "See All".
@@ -34,17 +35,14 @@ impl Window {
         if let Some(section) = page.section {
             let children = page.all(section).map(|own| self.card(own)).collect();
             let grid = PaperGrid { key: "all".into(), min: Some(PaperSize::FieldWide), even: true, children, ..Default::default() };
-            return PaperPage { key: format!("{section:?}"), width: PageWidth::Wide, children: nodes![grid], ..Default::default() }.into();
+            return PaperPage { key: format!("{section:?}"), width: PageWidth::Photos, children: nodes![grid], ..Default::default() }.into();
         }
-        let mut children: Vec<Node> = page.troubles().into_iter().map(|why| self.trouble(why)).collect();
+        let mut children = Vec::new();
         for section in [Section::Days, Section::Albums, Section::Trips, Section::Places] {
             let cards: Vec<_> = page.all(section).take(ROW).map(|own| self.card(own)).collect();
             let inside: Node = match (cards.is_empty(), section) {
                 (false, _) => PaperGrid { min: Some(PaperSize::FieldWide), across: true, children: cards, ..Default::default() }.into(),
-                (true, Section::Albums) => {
-                    let hint = PaperText { preset: PaperTextPreset::Hint, children: self.say("albums.none"), ..Default::default() };
-                    PaperFlex { padding_x: Some(PaperSpacing::Full), children: nodes![hint], ..Default::default() }.into()
-                }
+                (true, Section::Albums) => PaperText { preset: PaperTextPreset::Hint, children: self.say("albums.none"), ..Default::default() }.into(),
                 (true, _) => continue,
             };
             let more = (page.all(section).count() > FEW).then(|| PaperButton {
@@ -58,14 +56,14 @@ impl Window {
             children.push(self.section(section, more.into_iter().map(Node::from).collect(), inside));
         }
         let lists: Vec<_> = [Section::Kinds, Section::More].into_iter().filter_map(|section| self.list_of(section)).collect();
-        children.push(PaperGrid { key: "lists".into(), min: Some(PaperSize::CardMin), fit: true, children: lists, ..Default::default() }.into());
-        let all = PaperFlex { gap: PaperSpacing::Double, children, ..Default::default() };
-        PaperPage { key: "collections".into(), width: PageWidth::Wide, children: nodes![all], ..Default::default() }.into()
+        let gap = Some(PaperSpacing::Double);
+        children.push(PaperGrid { key: "lists".into(), min: Some(PaperSize::CardMin), fit: true, gap, children: lists, ..Default::default() }.into());
+        PaperPage { key: "collections".into(), width: PageWidth::Photos, children, ..Default::default() }.into()
     }
 
     fn section(&self, section: Section, tools: Vec<Node>, inside: Node) -> Node {
-        let header = PaperSectionHeader { title: self.say(name_of(section)), children: tools, ..Default::default() };
-        PaperFlex { key: format!("{section:?}"), gap: PaperSpacing::Half, children: nodes![header, inside], ..Default::default() }.into()
+        let header = PaperSectionHeader { title: self.say(name_of(section)), quiet: true, children: tools, ..Default::default() };
+        PaperFlex { key: format!("{section:?}"), gap: PaperSpacing::Threefourths, children: nodes![header, inside], ..Default::default() }.into()
     }
 
     fn list_of(&self, section: Section) -> Option<Node> {
@@ -81,7 +79,12 @@ impl Window {
                 ..Default::default()
             })
         };
-        let children: Vec<_> = self.photos.all(section).map(item).collect();
+        let mut children: Vec<_> = self.photos.all(section).map(item).collect();
+        if section == Section::More {
+            let on_click = Action::new(Act::ShowTrash);
+            children
+                .push(PaperListItem { value: TRASH.into(), icon: "delete".into(), on_click, children: self.say("trash.title"), ..Default::default() }.into());
+        }
         let list = PaperList { standalone: true, full_width: true, children, ..Default::default() };
         (!list.children.is_empty()).then(|| self.section(section, Vec::new(), list.into()))
     }
@@ -98,10 +101,6 @@ impl Window {
             ..Default::default()
         }
         .into()
-    }
-
-    fn trouble(&self, why: String) -> Node {
-        PaperQuote { variant: Some(PaperRole::Danger), icon: "error".into(), title: self.say("albums.unreadable"), children: nodes![why] }.into()
     }
 
     /// The albums that photos can be put in.

@@ -24,8 +24,8 @@ use super::{
 use crate::{
     FONT, PaperView, WORDS,
     console::Console,
-    dates::{date, read},
-    draw::{hint, icon, loader},
+    dates::{exact, read},
+    draw::{hint, icon, loader, rim},
     tint,
     tokens::{self as t, Theme},
 };
@@ -108,6 +108,8 @@ pub struct Preview {
     place: String,
     /// What more is known of it.
     facts: Vec<FileFact>,
+    /// Where it begins, under the window's bar.
+    pub top: Pixels,
     pub focus: FocusHandle,
     /// What's known of the file is shown beside it.
     has_details: bool,
@@ -149,6 +151,7 @@ impl Preview {
             tools: Vec::new(),
             place: String::new(),
             facts: Vec::new(),
+            top: px(0.),
             focus: cx.focus_handle(),
             has_details: false,
             owner,
@@ -184,7 +187,13 @@ impl Preview {
 
     /// `file` is what it's got by, and `facts` what more is known of it.
     pub fn show(&mut self, row: Rc<FileRow>, of: FileRef, file: String, facts: Option<String>, own: &PaperFileView, cx: &mut Context<Self>) {
-        self.place = if row.place.is_empty() { row.path.rsplit_once('/').map_or("", |(place, _)| place).into() } else { row.place.clone() };
+        self.place = if row.place.is_empty() {
+            let folders = row.path.rsplit_once('/').map_or("", |(place, _)| place);
+            let parts = [own.top.as_str()].into_iter().chain(folders.split('/')).filter(|part| !part.is_empty());
+            parts.collect::<Vec<_>>().join(" › ")
+        } else {
+            row.place.clone()
+        };
         (self.row, self.of, self.file, self.writes) = (row, of, file, !own.on_save.is_none());
         self.tools.clone_from(&own.file_tools);
         self.get(cx);
@@ -369,7 +378,7 @@ impl Preview {
         let say = |key: &str| WORDS.get(&self.lang, &format!("files.{key}"), &[]);
         let own = &self.row;
         let lines =
-            [("kind", kind(own, &self.lang)), ("size", amount(own, &self.lang)), ("modified", date(own.modified, &self.lang)), ("place", self.place.clone())];
+            [("kind", kind(own, &self.lang)), ("size", amount(own, &self.lang)), ("modified", exact(own.modified, &self.lang)), ("place", self.place.clone())];
         let lines = lines.into_iter().filter(|(_, value)| !value.is_empty()).map(|(key, value)| (say(key), value));
         let facts = self.facts.iter().map(|own| (own.label.clone(), own.value.clone()));
         let lines = facts.chain(lines).enumerate().map(|(place, (label, value))| {
@@ -495,7 +504,7 @@ impl Render for Preview {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (theme, size) = (Theme::now(cx), window.viewport_size());
         let narrow = size.width < px(NARROW);
-        let around = if narrow { t::UIGAP } else { t::UIGAP_DOUBLE };
+        let rim = rim(size.width);
         let shown = match &mut self.shown {
             Shown::Loading => loader("loading".into(), paper::LoaderStatus::Indeterminate, t::CONTROL_SIZE_LARGE, None, theme),
             Shown::Card => column(t::SIZE_PANEL_SMALL).child(paper(theme).child(self.card.clone())).into_any_element(),
@@ -543,10 +552,11 @@ impl Render for Preview {
             .on_key_down(cx.listener(Self::key))
             .occlude()
             .w(size.width)
-            .h(size.height)
+            .h(size.height - self.top)
             .font_family(FONT)
             .text_color(theme.text)
-            .bg(theme.scrim)
+            // What's behind it can't be blurred, so it fades into the page's color
+            .bg(tint(theme.surface, 0.8))
             .on_any_mouse_down(|_, window, cx| {
                 window.prevent_default();
                 cx.stop_propagation();
@@ -559,9 +569,7 @@ impl Render for Preview {
                     .flex()
                     .flex_col()
                     .gap(px(t::UIGAP_HALF))
-                    .px(px(around))
-                    .py(px(around))
-                    // Nothing behind it is blurred, so it's darker instead
+                    .p(rim)
                     .bg(theme.scrim)
                     .child(top)
                     .children(self.ask.then(|| self.asking.clone()))

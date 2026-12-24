@@ -707,13 +707,7 @@ pub enum ViewMessage {
     /// Panel to window: the whole view as it is now.
     Show { root: Node },
     /// Panel to window: a passing note.
-    Toast {
-        title: String,
-        #[serde(default)]
-        message: String,
-        #[serde(default)]
-        variant: ToastVariant,
-    },
+    Toast(Toast),
     /// Panel to window: opens a page in the person's browser, right after they asked for that.
     Browse { address: String },
     /// Panel to window: puts text on the clipboard.
@@ -787,6 +781,18 @@ pub struct FileInfo {
     pub modified: u64,
     /// It goes on for as long as someone wants it.
     pub live: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Toast {
+    pub title: String,
+    pub message: String,
+    pub variant: ToastVariant,
+    /// A Material Symbol instead of its variant's own.
+    pub icon: String,
+    /// What it offers, on a button with these words.
+    pub action: Option<(String, Action)>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

@@ -10,8 +10,8 @@ use super::{
 };
 use crate::{
     WORDS,
-    window::{Act, Computer, Menu, Window, icon, row},
-    words::{FACTS, FILE, Look, PHOTOS, SEARCH, SQUARE, STARRED, Seen},
+    window::{Act, Computer, Menu, Window, quiet},
+    words::{FACTS, FILE, Look, PHOTOS, SEARCH, SQUARE, Seen},
 };
 
 /// Where someone is among the photos.
@@ -43,7 +43,6 @@ struct Asked {
 /// A collection that's open. It's still called what it was once its last photo has left.
 pub struct Open {
     pub which: Which,
-    section: Section,
     name: String,
 }
 
@@ -65,7 +64,7 @@ impl Page {
 
     pub fn open(&mut self, which: Which) {
         if let Some(own) = self.all.iter().find(|own| own.which == which) {
-            self.open = Some(Open { which, section: own.section, name: own.name.clone() });
+            self.open = Some(Open { which, name: own.name.clone() });
             self.go();
         }
     }
@@ -74,15 +73,6 @@ impl Page {
     pub fn up(&mut self) {
         let section = self.section.filter(|_| self.open.is_some());
         self.show_section(section);
-    }
-
-    /// To a step of the way that's shown.
-    pub fn go_to(&mut self, step: &str) {
-        match step {
-            "" => self.show_section(None),
-            "section" => self.show_section(self.open.as_ref().map(|own| own.section).or(self.section)),
-            _ => {}
-        }
     }
 
     pub fn album(&self, id: &str) -> Option<AlbumInfo> {
@@ -106,6 +96,10 @@ impl Page {
     /// Every computer that can be asked has looked through its photos.
     pub(super) fn is_known(&self) -> bool {
         !self.sums.is_empty() && self.sums.iter().all(|(_, sum)| sum.known)
+    }
+
+    fn shows_collections(&self) -> bool {
+        self.collections && self.open.is_none() && self.asked.as_ref().is_none_or(|own| own.text.trim().is_empty())
     }
 
     pub(super) fn is_empty(&self) -> bool {
@@ -181,19 +175,29 @@ impl Window {
         }
     }
 
-    pub fn photos(&mut self, computers: &[Computer]) -> Vec<Node> {
+    /// Where someone is among the photos, and what's there.
+    pub fn photos(&mut self, computers: &[Computer]) -> (Vec<Place>, Vec<Node>) {
         self.collect(computers);
         self.photos.ask(self.finding.as_ref().map(|own| own.words.as_str()), &self.lang);
         let (away, here): (Vec<_>, Vec<_>) = computers.iter().partition(|own| own.away.is_some());
-        let mut children = nodes![self.photo_bar()];
-        if !away.is_empty() {
-            children.push(self.away_note(&away));
-        }
         let page = &self.photos;
-        let is_all = *page.shown().0 == Which::All && page.collections && page.asked.as_ref().is_none_or(|own| own.text.trim().is_empty());
-        children.extend(page.asked.as_ref().filter(|own| !own.ideas.is_empty() && !page.choosing).map(|own| self.ideas(&own.ideas)));
-        children.push(if is_all { self.collections() } else { self.photo_view(&here) });
-        children
+        let mut children = nodes![PaperFileBar { key: "bar".into(), photos: true, children: self.photo_tools(), ..Default::default() }];
+        if let Some(asked) = page.asked.as_ref().filter(|_| !page.choosing) {
+            let row = |row, key: &str, children| PaperFileBar { key: key.into(), photos: true, row, children, ..Default::default() };
+            if !asked.ideas.is_empty() {
+                children.push(row(FileBarRow::Chips, "ideas", self.ideas(&asked.ideas)).into());
+            }
+            if !asked.text.trim().is_empty() {
+                children.push(row(FileBarRow::Note, "found", nodes![quiet(self.found_note(&away))]).into());
+            }
+        }
+        let known = self.total(&page.shown().1);
+        let failed = page.troubles().into_iter().chain(known.failed).collect();
+        children.extend(self.warning("photos.failed", failed));
+        children.push(if page.shows_collections() { self.collections() } else { self.photo_view(&here) });
+        let section = page.section.filter(|_| page.open.is_none()).map(|own| self.say(name_of(own)));
+        let here = page.open.as_ref().map(|own| own.name.clone()).or(section).filter(|_| page.collections);
+        (here.map(|title| Place { title, on_back: Action::new(Act::PhotosUp) }).into_iter().collect(), children)
     }
 
     fn photo_view(&self, here: &[&Computer]) -> Node {
@@ -207,143 +211,139 @@ impl Window {
         };
         let empty = PaperEmptyState { icon: icon.into(), title: self.say(title), description: self.say(note), ..Default::default() };
         PaperFileView {
-            key: view,
             label: page.open.as_ref().filter(|_| !is_asked).map_or_else(|| self.say("photos.title"), |own| own.name.clone()),
             sources: on_each(FILE),
             facts: on_each(FACTS),
             squares: on_each(SQUARE),
             lists: on_each(&format!("{PHOTOS}/{}", json(which))),
             mode: FileViewMode::Photos,
-            headings: match which {
-                Which::Added => FileHeadings::Nothing,
-                Which::Copies => FileHeadings::Moment,
-                _ => FileHeadings::Month,
-            },
+            headings: which.headings(),
             choosing: page.choosing,
+            chosen: self.chosen.clone(),
             chosen_tag: if page.extra { EXTRA.into() } else { String::new() },
+            year: self.year,
+            on_known: Action::new(Act::Known(view.clone())),
             on_count: Action::new(Act::Counted),
             on_open: Action::new(Act::Open),
             on_delete: Action::new(Act::Trash),
-            on_copy: Action::new(Act::Copy),
-            on_undo: Action::new(Act::Undo),
+            on_undo: Action::new(Act::Undo(None)),
             on_up: if page.open.is_some() && !is_asked { Action::new(Act::PhotosUp) } else { Action::default() },
-            file_menu: self.photo_menu(1),
-            several_menu: self.photo_menu(2),
+            file_menu: self.photo_menu(true),
+            several_menu: self.photo_menu(false),
             file_tools: self.file_tools(),
-            space_menu: if self.finding.is_none() { nodes![self.find_item()] } else { Vec::new() },
+            space_menu: nodes![self.find_item()],
             empty: nodes![empty],
+            key: view,
             ..Default::default()
         }
         .into()
     }
 
-    fn photo_bar(&self) -> Node {
+    fn photo_tools(&self) -> Vec<Node> {
         let page = &self.photos;
-        let way = |items| PaperBreadcrumbs {
-            key: "way".into(),
-            label: self.say("photos.title"),
-            items,
-            on_navigate: Action::new(Act::PhotosGo),
-            ..Default::default()
-        };
-        let crumb = |value: &str, label| Crumb { value: value.into(), label };
-        let space = |children| PaperFlex { grow: true, children, ..Default::default() };
-        let words = |key: &str, act: Act| PaperButton { icon: false, title: String::new(), children: nodes![self.say(key)], ..self.tool(key, "", key, act) };
-        let find = self.tool("find", "search", "photos.search", Act::Find);
+        let words = |key: &str, act: Act| PaperButton { size: ControlSize::Small, ..self.button(key, PaperButtonVariant::Text, key, act) };
+        let space = || PaperFlex { grow: true, ..Default::default() };
         let (which, view) = page.shown();
-        let children = if page.choosing {
+        if page.choosing {
             let title = match page.count {
                 0 => self.say("photos.choose"),
                 count => WORDS.get(&self.lang, "photos.selected", &[("count", &count)]),
             };
+            let title = PaperText { preset: PaperTextPreset::Label, truncate: true, children: title, ..Default::default() };
             let of_chosen = |key: &str, symbol: &str, words: &str, act: Act| PaperButton {
                 of: view.clone(),
                 disabled: page.count == 0,
                 ..self.tool(key, symbol, words, act)
             };
-            nodes![
+            return nodes![
                 self.tool("stop choosing", "close", "common.cancel", Act::Choosing(false)),
-                space(nodes![way(vec![crumb("", title)])]),
+                PaperFlex { grow: true, children: nodes![title], ..Default::default() },
                 of_chosen("to album", "photo_album", "albums.add", Act::AskAlbum),
                 of_chosen("download", "download", "files.download", Act::Download),
                 of_chosen("trash", "delete", "files.trash", Act::Trash)
-            ]
-        } else if let Some(finding) = &self.finding {
-            self.find_field(finding, "photos.searchHint")
-        } else if page.open.is_some() || page.section.is_some() {
-            let mut way_there = vec![crumb("", self.say("collections.title"))];
-            let section = page.open.as_ref().map(|own| own.section).or(page.section);
-            let named = section.filter(|own| ![Section::Kinds, Section::More].contains(own));
-            way_there.extend(named.map(|own| crumb("section", self.say(name_of(own)))));
-            way_there.extend(page.open.as_ref().map(|own| crumb("open", own.name.clone())));
-            let mut children = nodes![space(nodes![way(way_there)]), find];
-            if let Some(album) = page.open.as_ref().and_then(|open| page.all.iter().find(|own| own.which == open.which)).and_then(|own| own.album.clone()) {
-                children.push(self.tool("album menu", "more_horiz", "albums.options", Act::Menu(Menu::Album(album, true))).into());
-            }
-            if *which == Which::Copies {
-                children.push(words("collections.selectExtra", Act::ChooseExtra).into());
-            }
-            if page.open.is_some() {
-                children.push(words("photos.select", Act::Choosing(true)).into());
-            }
-            children
-        } else {
-            let tab = |collections: bool, key: &str| {
-                let on = page.collections == collections;
-                let variant = if on { PaperButtonVariant::Primary } else { PaperButtonVariant::Text };
-                PaperButton { variant, pressed: Some(on), ..words(key, Act::Collections(collections)) }
+            ];
+        }
+        if let Some(finding) = &self.finding {
+            return nodes![self.find_field(&finding.words, "photos.searchHint"), self.close_search()];
+        }
+        let mut children = Vec::new();
+        if !page.collections || page.open.is_none() && page.section.is_none() {
+            let tab = |collections: bool, words: &str| PaperButton {
+                key: words.into(),
+                pressed: Some(page.collections == collections),
+                on_click: Action::new(Act::Collections(collections)),
+                children: nodes![self.say(words)],
+                ..Default::default()
             };
-            let tabs = row(PaperSpacing::Onefourth, nodes![tab(false, "photos.all"), tab(true, "collections.title")]);
-            let mut children = nodes![space(nodes![tabs]), find];
-            if !page.collections {
-                children.push(words("photos.select", Act::Choosing(true)).into());
-            }
-            children
-        };
-        PaperFlex { key: "bar".into(), padding: PaperSpacing::Half, ..row(PaperSpacing::Half, children) }.into()
+            let children_ = nodes![tab(false, "photos.all"), tab(true, "collections.title")];
+            children.push(PaperButtonGroup { label: self.say("files.view"), size: ControlSize::Small, children: children_ }.into());
+        }
+        children.push(space().into());
+        children.push(PaperButton { keybind: "Mod+F".into(), ..self.tool("find", "search", "photos.search", Act::Find) }.into());
+        if page.shows_collections() {
+            return children;
+        }
+        let known = self.total(&view);
+        if which.headings() == FileHeadings::Month && known.years.len() > 1 {
+            children.push(self.tool("years", "calendar_month", "photos.goToYear", Act::Menu(Menu::Years)).into());
+        }
+        let album = page.open.as_ref().and_then(|open| page.all.iter().find(|own| own.which == open.which)).and_then(|own| own.album.clone());
+        children.extend(album.map(|own| self.tool("album menu", "more_horiz", "collections.options", Act::Menu(Menu::Album(own, true))).into()));
+        if *which == Which::Copies {
+            children.push(words("collections.selectExtra", Act::ChooseExtra).into());
+        }
+        if known.count > 0 {
+            children.push(words("photos.select", Act::Choosing(true)).into());
+        }
+        children
+    }
+
+    /// The years to go to, the last one first.
+    pub fn year_items(&self) -> Vec<Node> {
+        let years = self.total(&self.photos.shown().1).years;
+        years
+            .into_iter()
+            .map(|year| PaperContextMenuItem { on_click: Action::new(Act::Year(year)), children: year.to_string(), ..Default::default() }.into())
+            .collect()
     }
 
     /// Ways to go on with what's typed.
-    fn ideas(&self, ideas: &[Idea]) -> Node {
+    fn ideas(&self, ideas: &[Idea]) -> Vec<Node> {
         let chip = |own: &Idea| PaperChip {
             icon: own.icon.into(),
             children: own.text.clone(),
             on_click: Action::new(Act::Idea(own.text.clone())),
             ..Default::default()
         };
-        let children = ideas.iter().map(|own| chip(own).into()).collect();
-        let padding_x = Some(PaperSpacing::Full);
-        PaperFlex { key: "ideas".into(), padding: PaperSpacing::Threefourths, padding_x, scrollable: true, ..row(PaperSpacing::Half, children) }.into()
+        ideas.iter().map(|own| chip(own).into()).collect()
     }
 
-    fn photo_menu(&self, count: usize) -> Vec<Node> {
+    /// How many a search found, and where it didn't look.
+    fn found_note(&self, away: &[&Computer]) -> String {
+        let known = self.total(&self.photos.shown().1);
+        let found = if known.whole { WORDS.get(&self.lang, "photos.count", &[("count", &known.count)]) } else { self.say("search.searching") };
+        let names: Vec<_> = away.iter().map(|own| own.info.name.as_str()).collect();
+        let off = (!names.is_empty()).then(|| WORDS.get(&self.lang, "search.away", &[("computers", &names.join(", "))]));
+        [found].into_iter().chain(off).collect::<Vec<_>>().join(" · ")
+    }
+
+    fn photo_menu(&self, is_one: bool) -> Vec<Node> {
         let mut items = Vec::new();
-        if count == 1 {
-            items.extend(nodes![self.item("visibility", "files.open", "Enter", Act::Open), self.item("folder", "files.reveal", "", Act::Reveal)]);
+        if is_one {
+            items.extend(nodes![
+                self.item("visibility", "files.open", "Enter", Act::Open),
+                PaperContextMenuItem { icon: "check_circle".into(), chooses: true, children: self.say("photos.select"), ..Default::default() },
+                self.item("folder", "files.reveal", "", Act::Reveal)
+            ]);
         }
         items.push(self.item("photo_album", "albums.add", "", Act::AskAlbum).into());
-        if let Some(Open { which: Which::Album(album), .. }) = &self.photos.open {
+        if let Which::Album(album) = self.photos.shown().0 {
             items.push(self.item("remove_circle", "albums.remove", "", Act::TakeOut(album.clone())).into());
         }
-        let star = |on: bool, words: &str| PaperContextMenuItem { tag: STARRED.into(), untagged: on, ..self.item("star", words, "", Act::Star(on)) };
-        items.extend(nodes![
-            self.item("download", if count == 1 { "files.download" } else { "files.downloadZip" }, "", Act::Download),
-            star(true, "starred.add"),
-            star(false, "starred.remove"),
-            self.item("content_copy", "files.copy", "Mod+C", Act::Copy),
-            PaperSeparator::default(),
-            PaperContextMenuItem { danger: true, ..self.item("delete", "files.trash", "Delete", Act::Trash) }
-        ]);
+        items.push(self.download_item(is_one.then_some(FileKind::File)).into());
+        items.extend(self.star_items());
+        items.extend(nodes![PaperSeparator::default(), self.trash_item()]);
         items
-    }
-
-    /// Says that what's shown isn't all there is.
-    fn away_note(&self, away: &[&Computer]) -> Node {
-        let names: Vec<_> = away.iter().map(|own| own.info.name.as_str()).collect();
-        let children = WORDS.get(&self.lang, "search.away", &[("computers", &names.join(", "))]);
-        let note = PaperText { preset: PaperTextPreset::Caption, color: Some(PaperColor::TextMuted), children, ..Default::default() };
-        let children = nodes![PaperIcon { color: Some(PaperColor::TextMuted), ..icon("cloud_off") }, note];
-        PaperFlex { key: "away".into(), padding: PaperSpacing::Half, padding_x: Some(PaperSpacing::Full), ..row(PaperSpacing::Half, children) }.into()
     }
 }
 

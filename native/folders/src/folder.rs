@@ -61,8 +61,13 @@ pub fn split(path: &str) -> (&str, &str) {
 
 /// A name for a place that has little room, without its middle if it's long.
 pub fn short(name: &str) -> String {
+    short_to(name, SHORT)
+}
+
+/// The same with at most this many letters.
+pub fn short_to(name: &str, most: usize) -> String {
     let letters: Vec<char> = name.chars().collect();
-    if letters.len() <= SHORT { name.into() } else { [&letters[..SHORT - 10], &['…'], &letters[letters.len() - 9..]].concat().into_iter().collect() }
+    if letters.len() <= most { name.into() } else { [&letters[..most - 10], &['…'], &letters[letters.len() - 9..]].concat().into_iter().collect() }
 }
 
 /// Without those in another of them: what's done to a folder is done to what's in it.

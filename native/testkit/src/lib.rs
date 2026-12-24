@@ -261,7 +261,7 @@ impl Window {
                         ViewMessage::File { stream, info } => self.files.insert(stream, Fetched { info: Some(info), ..Default::default() }).map_or((), drop),
                         ViewMessage::NoFile { stream, why } => self.files.entry(stream).or_default().ended = Some(Err(why)),
                         ViewMessage::Save { file } => self.saves.push(file),
-                        ViewMessage::Toast { title, message, .. } => self.toasts.push(format!("{title}: {message}")),
+                        ViewMessage::Toast(own) => self.toasts.push(format!("{}: {}", own.title, own.message)),
                         message => {
                             if let ViewMessage::Fetch { stream, .. } = message {
                                 assert!(stream & OPENED != 0, "the panel numbers what it wants as whoever was opened to");

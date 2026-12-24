@@ -107,7 +107,13 @@ function Shell() {
         if (message.is === "show") leaving.has(frame.view) || setShown("root", reconcile(tidy(message.root), { key: "id" }));
         else if (message.is === "screen") view.screen(message.stream).size(message.cols, message.rows, message.past);
         else if (message.is === "toast" && message.variant === "danger" && message.message) showError(message.title, message.message);
-        else if (message.is === "toast") showToast({ title: message.title, message: message.message || undefined, variant: message.variant });
+        else if (message.is === "toast") showToast({
+                title: message.title,
+                message: message.message || undefined,
+                variant: message.variant,
+                icon: message.icon || undefined,
+                action: message.action ? { label: message.action[0], onClick: () => view.act(message.action[1], null) } : undefined,
+            });
         else if (message.is === "picture") view.pictured(message.name, message.data);
         else if (message.is === "save") void view.save(message.file).then(letGo);
         else if (message.is === "copy") copyText(message.text);

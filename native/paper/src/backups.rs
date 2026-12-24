@@ -287,19 +287,6 @@ pub struct Routine<'a> {
 }
 
 impl Routine<'_> {
-    pub fn where_to(&self, lang: &str, on_choose: Action) -> Node {
-        let places = self.places.iter().map(|own| {
-            let name = match own.kind {
-                _ if own.here => own.name.clone(),
-                BackupPlaceKind::Service => WORDS.get(lang, "backups.keptLater", &[("name", &own.name)]),
-                _ => WORDS.get(lang, "backups.keptAway", &[("name", &own.name)]),
-            };
-            option(&own.id, &own.icon, name)
-        });
-        let on_itself = self.places.iter().any(|own| own.id == self.at && own.kind == BackupPlaceKind::Own);
-        setting(lang, "backups.keptIn", if on_itself { "backups.keptHere" } else { "" }, self.at.into(), on_choose, places.collect())
-    }
-
     /// What the backups of `panel` on `computer` are kept at, by the ID of what's chosen in it.
     pub fn chooser(&self, lang: &str, panel: &str, computer: &str, on_choose: Action, on_use: Action, on_close: Action) -> PaperModal {
         let say = |words: &str| WORDS.get(lang, words, &[("name", &panel), ("computer", &computer)]);

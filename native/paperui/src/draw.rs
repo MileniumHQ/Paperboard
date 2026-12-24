@@ -1,4 +1,5 @@
 //! What each component looks like: `packages/paperui`'s styles, in GPUI's words.
+mod bars;
 pub(crate) mod beside;
 mod choices;
 mod files;
@@ -58,6 +59,10 @@ pub(crate) struct Pen<'a, 'b> {
     across: Option<ScrollHandle>,
     /// How far what's drawn is from the edges of the page it's in.
     edge: f32,
+    /// The view has no more room than a phone's.
+    slim: bool,
+    /// Where everything but the photos themselves begins and ends in it.
+    photos_edge: Pixels,
 }
 
 /// A component's place in the tree, or its key: what it's known by from one frame to the next.
@@ -103,7 +108,11 @@ impl PaperView {
             scrolled: None,
             across: None,
             edge: 0.,
+            slim: false,
+            photos_edge: px(0.),
         };
+        let width = pen.window.viewport_size().width;
+        pen.has_room(width);
         let mut drawn = pen.node(root, Place(0));
         if pen.over.is_some() {
             drawn = pen.whole(div().flex().flex_col().child(drawn)).into_any_element();
@@ -205,7 +214,12 @@ fn role(theme: &Theme, variant: PaperButtonVariant) -> Option<Rgba> {
     })
 }
 
-fn shadow(y: f32, blur: f32, spread: f32, color: impl Into<Hsla>) -> BoxShadow {
+/// How far what's over the page stays from the window's edges. On a phone it takes nearly all of it.
+pub fn rim(window: Pixels) -> Pixels {
+    px(if window <= px(600.) { t::UIGAP_HALF } else { t::UIGAP_DOUBLE })
+}
+
+pub fn shadow(y: f32, blur: f32, spread: f32, color: impl Into<Hsla>) -> BoxShadow {
     BoxShadow { color: color.into(), offset: point(px(0.), px(y)), blur_radius: px(blur), spread_radius: px(spread), inset: false }
 }
 
@@ -423,7 +437,10 @@ impl Pen<'_, '_> {
             Node::PaperSettingList(list) => self.setting_list(list, at),
             Node::PaperSettingItem(item) => self.setting_item(item, false, at),
             Node::PaperRange(range) => self.range(range, at),
-            Node::PaperBreadcrumbs(own) => self.breadcrumbs(own, at),
+            Node::PaperFileBar(own) => self.file_bar(own, at),
+            Node::PaperPageBar(own) => self.page_bar(own, at),
+            Node::PaperButtonGroup(own) => self.button_group(own, at),
+            Node::PaperAside(own) => self.aside(own, at),
             Node::PaperFileView(own) => self.file_view(own, at),
             Node::PaperFileBrowser(own) => self.file_browser(own, at),
         }
@@ -486,7 +503,8 @@ impl Pen<'_, '_> {
             .when_some(flex.width, |own, width| own.w(length(width)).flex_none())
             .when_some(flex.height, |own, height| own.h(length(height)).flex_none())
             .when(flex.wrap, |own| own.flex_wrap())
-            .when(flex.grow, |own| own.flex_1().min_w_0().min_h_0())
+            .when(flex.grow || flex.up_to.is_some() && self.slim, |own| own.flex_1().min_w_0().min_h_0())
+            .when_some(flex.up_to.filter(|_| !self.slim), |own, width| own.flex_basis(length(width)).flex_shrink(1.).min_w_0())
             .when_some(flex.share, |own, share| own.flex_grow(f32::from(share)).flex_shrink(1.).min_w_0())
             .when_some(flex.min_width, |own, width| own.min_w(length(width)))
             .when_some(scroll, |own, scroll| match flex.direction {
@@ -501,7 +519,12 @@ impl Pen<'_, '_> {
     fn page(&mut self, page: &PaperPage, at: Place) -> AnyElement {
         let scroll = self.scroll(at);
         let (narrow, measure) = self.is_narrow(beside::PANEL, at);
-        let around = if narrow { t::UIGAP } else { t::UIGAP_DOUBLE };
+        let photos = page.width == PageWidth::Photos;
+        let around = match narrow {
+            _ if photos => f32::from(self.photos_edge),
+            true => t::UIGAP,
+            false => t::UIGAP_DOUBLE,
+        };
         let fills = page.fill == PageFill::Always || page.fill == PageFill::Wide && !narrow;
         self.edge = around;
         let children = self.within((!fills).then_some(&scroll), |own| own.nodes(&page.children, at));
@@ -509,10 +532,12 @@ impl Pen<'_, '_> {
         let width = match page.width {
             PageWidth::Normal => Some(t::PAGE_WIDTH),
             PageWidth::Wide => Some(t::PAGE_WIDTH_WIDE),
-            PageWidth::Full => None,
+            PageWidth::Full | PageWidth::Photos => None,
         };
-        let column = div().flex().flex_col().w_full().when_some(width, |own, width| own.max_w(px(width))).p(px(around)).gap(px(t::UIGAP)).children(children);
+        let column = div().flex().flex_col().w_full().when_some(width, |own, width| own.max_w(px(width))).p(px(around)).gap(px(t::UIGAP));
+        let column = column.when(photos, |own| own.pt(px(t::UIGAP_SIXFOURTHS)).pb(px(t::UIGAP_DOUBLE)).gap(px(t::UIGAP * 2.5))).children(children);
         let own = div().id(at.id()).relative().flex().flex_col().items_center().flex_1().min_h_0().child(measure);
+        let own = if photos { own.bg(self.theme.surface) } else { own };
         match fills {
             true => own.child(column.flex_1().min_h_0()).into_any_element(),
             false => own.track_scroll(&scroll).overflow_y_scroll().child(column.flex_none()).into_any_element(),
@@ -522,6 +547,12 @@ impl Pen<'_, '_> {
     fn section_header(&mut self, header: &PaperSectionHeader, at: Place) -> AnyElement {
         let actions = self.nodes(&header.children, at);
         let theme = self.theme;
+        if header.quiet {
+            let title = self.text(&PaperText { preset: PaperTextPreset::Label, truncate: true, children: header.title.clone(), ..Default::default() });
+            let own = div().flex().flex_none().w_full().items_center().justify_between().gap(px(t::UIGAP)).min_h(px(t::CONTROL_SIZE_SMALL));
+            // The words of its button end where the page does
+            return own.child(title).child(div().flex().flex_none().mr(px(-t::UIGAP)).children(actions)).into_any_element();
+        }
         let (size, weight) = preset(PaperTextPreset::Heading);
         let title = div().min_w_0().truncate().text_size(px(TEXT_SIZES[usize::from(size)])).font_weight(FontWeight(weight));
         div()
@@ -593,9 +624,9 @@ impl Pen<'_, '_> {
             return self.row_across(grid, at);
         }
         let children = self.nodes(&grid.children, at);
-        let gap = t::UIGAP;
+        let gap = grid.gap.map_or(t::UIGAP, |gap| f32::from(space(gap)));
         let own = div().id(at.id()).relative().w_full().flex_none().grid().gap(px(gap));
-        let (columns, own) = match grid.columns {
+        let (columns, own) = match grid.phone.filter(|_| self.slim).or(grid.columns) {
             Some(columns) => (columns.into(), own),
             None => {
                 let least = grid.min.map_or(t::GRID_MIN, |size| f32::from(length(size)));
@@ -709,7 +740,8 @@ impl Pen<'_, '_> {
             let line = line.text_color(theme.text_subtle);
             line.when(!card.overline_icon.is_empty(), |own| own.child(icon(card.overline_icon.clone(), t::ICON_SIZE_SMALL))).child(words)
         });
-        let title = div().text_size(px(t::TEXT_SIZE_4)).font_weight(FontWeight::BOLD).line_height(relative(1.25)).child(SharedString::from(&card.title));
+        let size = if card.tiles.is_empty() { t::TEXT_SIZE_4 } else { t::TEXT_SIZE_3 };
+        let title = div().text_size(px(size)).font_weight(FontWeight::BOLD).line_height(relative(1.25)).child(SharedString::from(&card.title));
         let subtitle = div().text_size(px(t::TEXT_SIZE_1)).text_color(theme.text_subtle).child(SharedString::from(&card.subtitle));
         let words = div().flex_1().min_w_0().flex().flex_col().gap(px(t::UIGAP_ONEFOURTH)).children(overline).child(title);
         let words = words.when(!card.subtitle.is_empty(), |own| own.child(subtitle));
@@ -1054,6 +1086,9 @@ impl Pen<'_, '_> {
     }
 
     fn text(&self, text: &PaperText) -> AnyElement {
+        if text.wide && self.slim {
+            return Empty.into_any_element();
+        }
         let (size, weight) = preset(text.preset);
         let default = match text.preset {
             PaperTextPreset::Heading | PaperTextPreset::Section | PaperTextPreset::Hint => self.theme.text_subtle,
@@ -1314,6 +1349,7 @@ impl Pen<'_, '_> {
                     children.push(div().mx(px(-t::UIGAP_ONEFOURTH)).child(self.icon(own, glyph, at.child(place))).into_any_element())
                 }
                 Node::PaperIcon(own) => children.push(self.icon(own, glyph, at.child(place))),
+                Node::Text(_) if button.wide_words && self.slim => {}
                 node => children.push(self.node(node, at.child(place))),
             }
         }
@@ -1360,7 +1396,13 @@ impl Pen<'_, '_> {
                     })
             })
             .when(button.effect && fill.is_some(), |own| lifted(own, if able { deep(&theme, button.variant) } else { theme.border_strong }, able, None))
-            .when(self.hints && !button.title.is_empty(), |own| own.tooltip(hint(&button.title)))
+            .when(self.hints && !button.title.is_empty(), |own| {
+                own.tooltip(hint(&if button.keybind.is_empty() {
+                    button.title.clone()
+                } else {
+                    format!("{} ({})", button.title, self.shortcut(&button.keybind))
+                }))
+            })
             .children(children)
             .when_some(places, |own, (places, key)| {
                 let note = canvas(
@@ -1778,8 +1820,23 @@ impl Pen<'_, '_> {
         self.tabs = !covered;
         self.hints = !self.menu && !covered;
         let scroll = self.scroll(at);
+        let (width, height) = match modal.size {
+            ModalSize::Small => (t::SIZE_PANEL_SMALL, t::SIZE_PANEL_HEIGHT),
+            ModalSize::Medium => (t::SIZE_PANEL_MEDIUM, t::SIZE_PANEL_HEIGHT),
+            ModalSize::Large => (t::SIZE_PANEL_LARGE, t::SIZE_PANEL_HEIGHT),
+            ModalSize::Full => (t::SIZE_PANEL_WIDE, t::SIZE_PANEL_HEIGHT_WIDE),
+        };
+        let window = self.window.viewport_size();
+        let rim = rim(window.width);
+        let within = window.height - self.view.top - rim * 2.;
+        let before = (self.slim, self.photos_edge);
+        self.has_room(px(width).min(window.width - rim * 2.));
         let children = self.within((!modal.fill).then_some(&scroll), |own| own.nodes(&modal.children, at));
+        (self.slim, self.photos_edge) = before;
         let footer = self.nodes(&modal.footer, at.child("footer"));
+        let answer =
+            modal.footer.iter().find_map(|node| if let Node::PaperButton(own) = node { Some(own).filter(|own| own.auto_focus && !own.disabled) } else { None });
+        let (answer, focus) = (answer.map(|own| own.on_click.clone()), handle.clone());
         let (act, on) = (self.act.clone(), modal.on_close.clone());
         let close = PaperButton {
             size: ControlSize::Tiny,
@@ -1809,33 +1866,32 @@ impl Pen<'_, '_> {
         self.tabs = false;
         let body = div().id("body").flex().flex_col().flex_1().min_h_0().children(children);
         let body = match modal.fill {
-            true => body,
+            true => {
+                let share = if modal.size == ModalSize::Full { 0.75 } else { 0.6 };
+                body.flex_none().h(px(height).min(window.height * share))
+            }
             false => body.gap(px(t::UIGAP)).p(px(t::UIGAP_DOUBLE)).track_scroll(&scroll).overflow_y_scroll(),
-        };
-        let width = match modal.size {
-            ModalSize::Small => t::SIZE_PANEL_SMALL,
-            ModalSize::Medium => t::SIZE_PANEL_MEDIUM,
-            ModalSize::Large => t::SIZE_PANEL_LARGE,
-            ModalSize::Full => t::SIZE_PANEL_WIDE,
         };
         let dialog = div()
             .id(at.id())
             .role(Role::Dialog)
             .aria_label(modal.title.clone())
             .track_focus(&handle)
-            .on_key_down(move |event, _, cx| {
-                if event.keystroke.key == "escape" {
-                    cx.stop_propagation();
-                    act.send(&on, Value::Null, cx);
-                }
+            .on_key_down(move |event, window, cx| {
+                let on = match (event.keystroke.key.as_str(), &answer) {
+                    ("escape", _) => &on,
+                    ("enter", Some(answer)) if focus.is_focused(window) => answer,
+                    _ => return,
+                };
+                cx.stop_propagation();
+                act.send(on, Value::Null, cx);
             })
             .occlude()
             .flex()
             .flex_col()
             .w_full()
             .max_w(px(width))
-            .when(modal.fill, |own| own.h(px(t::SIZE_PANEL_HEIGHT_WIDE)))
-            .max_h(relative(0.85))
+            .max_h(if rim < px(t::UIGAP) { within } else { within.min((window.height - self.view.top) * 0.85) })
             .overflow_hidden()
             .rounded(px(t::BORDER_RADIUS))
             .border_1()
@@ -1858,7 +1914,7 @@ impl Pen<'_, '_> {
             .flex()
             .items_center()
             .justify_center()
-            .p(px(t::UIGAP_DOUBLE))
+            .p(rim)
             .child(dialog);
         deferred(anchored().position(point(px(0.), top)).child(scrim)).with_priority(1).into_any_element()
     }
@@ -2091,7 +2147,8 @@ fn key_of(node: &Node) -> Option<&str> {
         Node::PaperSettingList(own) => &own.key,
         Node::PaperSettingItem(own) => &own.key,
         Node::PaperRange(own) => &own.key,
-        Node::PaperBreadcrumbs(own) => &own.key,
+        Node::PaperFileBar(own) => &own.key,
+        Node::PaperAside(own) => &own.key,
         Node::PaperFileView(own) => &own.key,
         Node::PaperFileBrowser(own) => &own.key,
         _ => return None,

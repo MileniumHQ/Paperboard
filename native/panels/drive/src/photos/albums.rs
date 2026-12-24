@@ -19,8 +19,7 @@ impl Window {
     fn album_name(&self, words: &str, name: &str, act: Act) -> PaperInput {
         PaperInput {
             key: "name".into(),
-            label: self.say(words),
-            placeholder: self.say("albums.name"),
+            placeholder: self.say(words),
             value: name.into(),
             full_width: true,
             auto_focus: true,
@@ -43,7 +42,7 @@ impl Window {
 
     /// Which album these go in: one there is, or a new one.
     pub fn add_dialog(&self, count: usize, name: &str) -> Node {
-        let field = PaperFlex { grow: true, children: nodes![self.album_name("albums.new", name, Act::MakeAlbum)], ..Default::default() };
+        let field = PaperInput { icon: "add".into(), ..self.album_name("albums.new", name, Act::MakeAlbum) };
         let children = nodes![field, self.do_it(name, "albums.create", Act::MakeAlbum)];
         let new = PaperFlex { direction: FlexDirection::Row, align: Align::Center, gap: PaperSpacing::Half, children, ..Default::default() };
         let mut children = nodes![new];
@@ -60,20 +59,13 @@ impl Window {
     }
 
     pub fn rename_dialog(&self, name: &str) -> Node {
-        let cancel = PaperButton {
-            key: "cancel".into(),
-            variant: PaperButtonVariant::Text,
-            on_click: Action::new(Act::CloseDialog),
-            children: nodes![self.say("common.cancel")],
-            ..Default::default()
-        };
         PaperModal {
             key: "rename album".into(),
             title: self.say("albums.renameTitle"),
             size: ModalSize::Small,
             on_close: Action::new(Act::CloseDialog),
             children: nodes![self.album_name("albums.name", name, Act::RenameAlbum)],
-            footer: nodes![cancel, self.do_it(name, "files.rename", Act::RenameAlbum)],
+            footer: nodes![self.cancel(), self.do_it(name, "files.rename", Act::RenameAlbum)],
             ..Default::default()
         }
         .into()

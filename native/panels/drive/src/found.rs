@@ -18,7 +18,11 @@ use tokio::{
 };
 use unicode_normalization::UnicodeNormalization;
 
-use crate::{WORDS, problem::Result, words::OWN};
+use crate::{
+    WORDS,
+    problem::Result,
+    words::{MORE, OWN},
+};
 
 /// More than anyone looks through. A search ends there and says so.
 pub const MOST: usize = 1000;
@@ -53,10 +57,15 @@ impl Titles {
         match (&self.computer, id == OWN) {
             (Some(computer), true) => computer.clone(),
             (None, true) => self.own.clone(),
-            (Some(computer), false) => format!("{computer}/{name}"),
+            (Some(computer), false) => format!("{computer} › {name}"),
             (None, false) => name.into(),
         }
     }
+}
+
+/// Where something is, from what its place is called.
+pub fn way(title: &str, folder: &str) -> String {
+    [title].into_iter().chain(folder.split('/')).filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" › ")
 }
 
 #[derive(Clone)]
@@ -70,7 +79,7 @@ impl Found {
     pub fn row(&self, place: &str, path: &str) -> Option<FileRow> {
         let (name, folder) = self.here.read().ok()?.get(place)?.clone();
         let (row, title) = (folder.row(path).ok()?, self.titles.of(place, &name));
-        Some(FileRow { path: join(place, path), place: join(&title, split(path).0).trim_end_matches('/').into(), ..row })
+        Some(FileRow { path: join(place, path), place: way(&title, split(path).0), ..row })
     }
 
     /// Says where these are, whose path has their place.
@@ -79,7 +88,7 @@ impl Found {
         let titles: HashMap<&str, String> = here.iter().map(|(id, (name, _))| (id.as_str(), self.titles.of(id, name))).collect();
         for row in rows {
             let (place, path) = row.path.split_once('/').unwrap_or_default();
-            row.place = join(titles.get(place).map_or("", String::as_str), split(path).0).trim_end_matches('/').into();
+            row.place = way(titles.get(place).map_or("", String::as_str), split(path).0);
         }
     }
 }
@@ -173,7 +182,7 @@ pub fn searching(all: Found, search: Search, dress: impl Fn(&mut [FileRow]) + Se
         }
         let put = ready(&mut put);
         let more = walk.await.map_err(|error| error.to_string())?;
-        let note = if more { WORDS.get(&lang, "search.more", &[]) } else { String::new() };
+        let note = if more { MORE.into() } else { String::new() };
         out.write_all(&line_of(&FileRows { put, whole: true, note: Some(note), ..Default::default() })?).await.map_err(|error| error.to_string())?;
         let paths: Vec<_> =
             known.keys().map(|path| path.split_once('/').map(|(place, path)| (place.to_string(), path.to_string())).unwrap_or_default()).collect();

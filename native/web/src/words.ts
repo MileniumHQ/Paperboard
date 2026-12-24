@@ -62,6 +62,12 @@ export function clockOf(time: number, of: "month" | "moment"): string {
     return say("paperui", "files.dateAt", { date: dateOnly(at, true), time: timeOf(at.getUTCHours(), at.getUTCMinutes()) });
 }
 
+/** "December 11, 2026", of such a time. */
+export function longDate(time: number): string {
+    const at = new Date(time);
+    return say("paperui", "files.longDate", { month: say("paperui", `files.wholeMonths.${at.getUTCMonth() + 1}`), day: at.getUTCDate(), year: at.getUTCFullYear() });
+}
+
 const DAY = 24 * 60 * 60 * 1000;
 
 function dateOnly(at: Date, withYear: boolean): string {

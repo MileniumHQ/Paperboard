@@ -72,7 +72,6 @@
         "dayOf": "{weekday}, {date}",
         "daysOf": "{day}–{last} {month} {year}",
         "fromTo": "{from} – {to}",
-        "years": "Años",
         "kinds": {
             "folder": "Carpeta",
             "image": "Imagen",
@@ -129,7 +128,17 @@
             "openAgain": "Abre el archivo de nuevo antes de guardarlo.",
             "notSaved": "No se pudo guardar el archivo.",
             "save": "Guardar"
-        }
+        },
+        "path": "Ruta de la carpeta",
+        "view": "Vista",
+        "icons": "Como íconos",
+        "list": "Como lista",
+        "chosen": {
+            "one": "{count} seleccionada",
+            "other": "{count} seleccionadas",
+            "many": "{count} de seleccionadas"
+        },
+        "longDate": "{day} de {month} de {year}"
     },
     "keys": {
         "Delete": "Supr",

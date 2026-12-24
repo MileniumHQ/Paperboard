@@ -4,6 +4,7 @@ import {
     formatBytes,
     PaperButton,
     PaperContextMenu,
+    PaperContextMenuHeader,
     PaperEmptyState,
     PaperFileView,
     PaperFlex,
@@ -24,7 +25,7 @@ import { Listing, type Entry, type Ref } from "./listing";
 import { inOrder, Photos, type PhotosRef } from "./photos";
 import type { Node } from "./tree";
 import type { View } from "./view";
-import { lang, readPanel, say } from "./words";
+import { lang, longDate, readPanel, say } from "./words";
 import { Editor, isWritten, SaveButton, Unsaved, Writing } from "./writing";
 
 const mac = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -183,6 +184,7 @@ export function dropTarget(view: View, on: () => unknown, moves: () => string[],
     });
     return {
         isOver: target.isOver,
+        dragging: target.dragging,
         handlers: (folder: string, list?: string) => (on() === null ? {} : target.handlers(folder, list)),
     };
 }
@@ -190,7 +192,7 @@ export function dropTarget(view: View, on: () => unknown, moves: () => string[],
 export function FileView(props: { view: View; node: Node; draw: (nodes: Node[], about?: () => unknown) => JSX.Element }) {
     const { view } = props;
     const [selection, setSelection] = createSignal<string[]>([]);
-    const [menu, setMenu] = createSignal<{ x: number; y: number; items: () => Node[] }>();
+    const [menu, setMenu] = createSignal<{ x: number; y: number; title: string; items: () => Node[] }>();
     let own: Pick<PaperFileViewRef, "reload" | "rename" | "entry" | "focus" | "step"> | undefined;
     const isPhotos = () => props.node.mode === "photos";
     let root!: HTMLDivElement;
@@ -234,12 +236,25 @@ export function FileView(props: { view: View; node: Node; draw: (nodes: Node[], 
             },
         ),
     );
-    const [about, setAbout] = createSignal<ReturnType<Listing["about"]>>({ looking: false, notes: [] });
+    const [about, setAbout] = createSignal<ReturnType<Listing["about"]>>({ looking: false, notes: [], failed: [] });
+    let told = "";
+    const tellTotal = (from: Listing, entries: Entry[]) => {
+        if (props.node.onKnown === null) return;
+        const { looking, ...rest } = from.about(props.node.folder);
+        const years = entries.flatMap(({ when }) => (when === undefined ? [] : [new Date(when).getUTCFullYear()]));
+        const size = entries.reduce((sum, own) => sum + (own.size ?? 0), 0);
+        const total = { count: entries.length, size, years: [...new Set(years)].sort((a, b) => b - a), ...rest, whole: !looking };
+        if (told === (told = JSON.stringify(total))) return;
+        view.act(props.node.onKnown, total);
+    };
     const list = async (folder: string) => {
         let [from, entries] = [listing(), [] as Entry[]];
         // Other lists may be shown by the time it's known what's in these
         while ((entries = await from.list(folder)) && from !== listing()) from = listing();
-        if (folder === props.node.folder) setAbout(from.about(folder));
+        if (folder === props.node.folder) {
+            setAbout(from.about(folder));
+            tellTotal(from, entries);
+        }
         // The one that's shown may not be what it was
         const now = untrack(look) && entries.find(({ path }) => path === untrack(look)!.path);
         if (now) setLook(now);
@@ -288,8 +303,10 @@ export function FileView(props: { view: View; node: Node; draw: (nodes: Node[], 
             { defer: true },
         ),
     );
+    createEffect(on(() => props.node.year, (year) => year && grid?.year(year), { defer: true }));
     /** The one that the menu is about, when it isn't those that are chosen. */
     const [aimed, setAimed] = createSignal<string>();
+    const chooseAimed = () => setSelection((paths) => [...paths, aimed()!]);
     const aimedAt = () => (aimed() === undefined ? selection() : [aimed()!]);
     const small = (entry: Entry, signal: AbortSignal) => {
         const { list, path } = ref(entry.path) ?? {};
@@ -309,7 +326,8 @@ export function FileView(props: { view: View; node: Node; draw: (nodes: Node[], 
         const [first, second] = about_();
         const slot = !first ? "spaceMenu" : second ? "severalMenu" : first.kind === "folder" ? "folderMenu" : "fileMenu";
         const all = (tag: string) => aimedAt().every((path) => listing().tags(path).includes(tag));
-        return props.node[slot].filter((item: Node) => !item.tag || all(item.tag) !== item.untagged);
+        const items = props.node[slot].filter((item: Node) => (!item.tag || all(item.tag) !== item.untagged) && (!item.chooses || aimed() !== undefined));
+        return items.map((item: Node) => (item.chooses ? { ...item, onClick: chooseAimed } : item));
     };
     /** Does what a menu says that these keys do. The browser has a cut, a copy and a paste of its own. */
     const menuKey = (event: KeyboardEvent) => {
@@ -324,8 +342,14 @@ export function FileView(props: { view: View; node: Node; draw: (nodes: Node[], 
 
     const openMenu = (event: MouseEvent, entry: PaperFileViewEntry | null) => {
         setAimed(isPhotos() && entry && !selection().includes(entry.path) ? entry.path : undefined);
-        const items = () => (entry ? menuOfChosen() : props.node.spaceMenu);
-        if (items().length) setMenu({ x: event.clientX, y: event.clientY, items });
+        const items = () => (entry ? menuOfChosen() : (props.node.spaceMenu as Node[])).filter((item) => !item.hidden);
+        const title = () => {
+            const count = aimedAt().length;
+            if (!entry) return "";
+            if (count > 1) return say("paperui", isPhotos() ? "files.chosen" : "files.items", { count });
+            return isPhotos() ? longDate((entry as Entry).when ?? 0) : entry.name;
+        };
+        if (items().length) setMenu({ x: event.clientX, y: event.clientY, items, title: title() });
     };
 
     // ---------- the keys that the view itself has no use for ----------
@@ -379,7 +403,10 @@ export function FileView(props: { view: View; node: Node; draw: (nodes: Node[], 
             if (entry && entry.kind === "file") open(entry);
         }),
     );
-    const place = (entry?: PaperFileViewEntry) => entry?.where ?? entry?.path.split("/").slice(props.node.lists.length > 1 ? 1 : 0, -1).join("/") ?? "";
+    const place = (entry?: PaperFileViewEntry) => {
+        const folders = entry?.path.split("/").slice(props.node.lists.length > 1 ? 1 : 0, -1) ?? [];
+        return entry?.where ?? [props.node.top, ...folders].filter(Boolean).join(" › ");
+    };
     const address = (entry: PaperFileViewEntry, of: "sources" | "facts") => {
         const file = ref(entry.path);
         const from = file && props.node[of][props.node.lists.indexOf(file.list)];
@@ -392,7 +419,7 @@ export function FileView(props: { view: View; node: Node; draw: (nodes: Node[], 
         if (next && next.path !== look()?.path) open(next);
     };
     const shown = () => [ref(look()?.path ?? "")].filter((file) => file !== undefined);
-    const empty = () => (about().looking ? <PaperLoader loaderStatus="indeterminate" label={isPhotos() ? about().notes[0] : undefined} /> : props.node.empty.length ? props.draw(props.node.empty) : undefined);
+    const empty = () => (about().looking ? <PaperLoader loaderStatus="indeterminate" label={about().notes[0]} /> : props.node.empty.length ? props.draw(props.node.empty) : undefined);
 
     const PhotosHere = () => (
         <Show
@@ -459,9 +486,9 @@ export function FileView(props: { view: View; node: Node; draw: (nodes: Node[], 
                     empty={empty()}
                 />
             </Show>
-            <Show when={about().notes.length && !(isPhotos() && !photos()?.length)}>
+            <Show when={props.node.onKnown === null && about().notes.length + about().failed.length && !(isPhotos() && !photos()?.length)}>
                 <div class="notes" role="status">
-                    <For each={about().notes}>{(note) => <PaperText preset="caption">{note}</PaperText>}</For>
+                    <For each={[...about().failed, ...about().notes]}>{(note) => <PaperText preset="caption">{note}</PaperText>}</For>
                 </div>
             </Show>
             <Look
@@ -486,50 +513,76 @@ export function FileView(props: { view: View; node: Node; draw: (nodes: Node[], 
                     // What was pressed in it is still about that one
                     setTimeout(() => setAimed());
                 }}>
-                <Show when={menu()}>{(menu) => props.draw(menu().items(), about_)}</Show>
+                <Show when={menu()}>
+                    {(menu) => (
+                        <>
+                            <Show when={menu().title}>
+                                <PaperContextMenuHeader>{menu().title}</PaperContextMenuHeader>
+                            </Show>
+                            {props.draw(menu().items(), about_)}
+                        </>
+                    )}
+                </Show>
             </PaperContextMenu>
         </div>
     );
 }
 
-export function Crumbs(props: { view: View; node: Node }) {
+/** The bar over files. The bar over the panel says the way to them, so it's only here to let files go on, or in a dialog. */
+export function FileBar(props: { view: View; node: Node; children: JSX.Element }) {
     const { view } = props;
     const items = () => props.node.items as { value: string; label: string }[];
-    // Of a long way it's the top and the end, with one step for what's between them
-    const steps = () => (items().length > 4 ? [items()[0], { value: items().at(-3)!.value, label: "…" }, ...items().slice(-2)] : items());
-    const go = (value: string) => value !== items().at(-1)?.value && view.act(props.node.onNavigate, value);
+    const last = () => items().at(-1)?.value;
+    const go = (value: string) => value !== last() && view.act(props.node.onNavigate, value);
     const target = dropTarget(view, () => props.node.onPut, () => [props.node.list], go);
-    const isLast = (at: number) => at === steps().length - 1;
+    const hasWay = () => items().length > 0 && (props.node.named || (props.node.onPut !== null && target.dragging()));
+    const mode = (mode: "icons" | "list", symbol: string) => {
+        const words = say("paperui", `files.${mode}`);
+        const on = () => props.node.mode === mode;
+        return (
+            <PaperButton icon size="small" variant={on() ? undefined : "text"} aria-pressed={on()} aria-label={words} title={words} onClick={() => view.act(props.node.onMode, mode)}>
+                <PaperIcon symbol={symbol} />
+            </PaperButton>
+        );
+    };
     return (
-        <div class="crumbs">
-            <Show when={items().at(-2)}>
-                {(above) => (
-                    <PaperButton class="up" icon variant="text" size="small" title={say("paperui", "files.up")} aria-label={say("paperui", "files.up")} onClick={() => go(above().value)}>
-                        <PaperIcon symbol="chevron_left" />
-                    </PaperButton>
-                )}
+        <div class="file-bar" classList={{ [props.node.row]: true, top: items().length === 1, "of-photos": props.node.photos }} data-key={props.node.key || undefined}>
+            <Show when={hasWay()}>
+                <PaperButton class="up" icon variant="text" size="small" title={say("paperui", "files.up")} aria-label={say("paperui", "files.up")} onClick={() => go(items().at(-2)!.value)}>
+                    <PaperIcon symbol="chevron_left" />
+                </PaperButton>
+                <nav aria-label={say("paperui", "files.path")}>
+                    <Index each={items()}>
+                        {(crumb, at) => (
+                            <>
+                                <Show when={at}>
+                                    <PaperIcon symbol="chevron_right" tint="text-faint" />
+                                </Show>
+                                <PaperButton
+                                    variant="text"
+                                    size="small"
+                                    classList={{ current: crumb().value === last(), dropHere: target.isOver(crumb().value, props.node.list) }}
+                                    aria-current={crumb().value === last() ? "location" : undefined}
+                                    onClick={() => go(crumb().value)}
+                                    {...target.handlers(crumb().value, props.node.list)}
+                                >
+                                    <span>{crumb().label}</span>
+                                </PaperButton>
+                            </>
+                        )}
+                    </Index>
+                </nav>
+                <PaperText preset="label" truncate class="here">
+                    {items().at(-1)?.label}
+                </PaperText>
             </Show>
-            <nav aria-label={props.node.label}>
-                <Index each={steps()}>
-                    {(crumb, at) => (
-                        <>
-                            <Show when={at}>
-                                <PaperIcon symbol="chevron_right" tint="text-faint" />
-                            </Show>
-                            <PaperButton
-                                variant="text"
-                                size="small"
-                                classList={{ dropHere: target.isOver(crumb().value, props.node.list) }}
-                                aria-current={isLast(at) ? "location" : undefined}
-                                onClick={() => go(crumb().value)}
-                                {...target.handlers(crumb().value, props.node.list)}
-                            >
-                                <span>{crumb().label}</span>
-                            </PaperButton>
-                        </>
-                    )}
-                </Index>
-            </nav>
+            <Show when={props.node.onMode !== null}>
+                <div class="modes" classList={{ alone: !hasWay() }} role="group" aria-label={say("paperui", "files.view")}>
+                    {mode("icons", "grid_view")}
+                    {mode("list", "view_list")}
+                </div>
+            </Show>
+            {props.children}
         </div>
     );
 }

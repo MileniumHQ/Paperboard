@@ -161,27 +161,27 @@ async fn a_folder_is_linked_where_it_is_and_unlinked_with_its_files_left_alone()
     let (host, home) = (shown["lists"][0].as_str().unwrap(), shown["folder"].as_str().unwrap());
     let chosen = |path: String| json!([FileRef { list: host.into(), path, kind: FileKind::Folder }]);
     window.act("PaperFileView", is_picker, "onChoose", chosen(plain(&work)));
-    window.until(|own| own.shown.to_string().contains("Link “Work”")).await;
+    let can = |own: &Value| own.to_string().contains("Link “Work”") && own["disabled"] == json!(false);
+    window.until(|own| own.all("PaperButton").iter().any(can)).await;
     link(&window);
     window.until(|own| picker(own).is_none() && list(own).contains("/folder-")).await;
     let top = follow(&mut window);
     lists(&mut window, top, &["plan.txt"]).await;
 
     // Neither twice, nor one that Paperboard has already
+    let cannot = |own: &Value| own["key"] == json!("link") && own["disabled"] == json!(true);
     for (path, why) in [(plain(&work), "already linked"), (plain(&root(&a)), "Drive already"), (format!("{home}/Work"), "data folder")] {
-        let before = window.toasts.len();
         ask(&mut window).await;
         window.act("PaperFileView", is_picker, "onChoose", chosen(path));
-        link(&window);
-        window.until(|own| own.toasts.len() > before && own.toasts.last().unwrap().contains(why)).await;
+        window.until(|own| own.shown.to_string().contains(why) && own.all("PaperButton").iter().any(cannot)).await;
         window.act("PaperModal", |_| true, "onClose", Value::Null);
         window.until(|own| picker(own).is_none()).await;
     }
 
     let place = list(&window).replace("/list/", "/");
     window.act("PaperListItem", |item| item["value"] == json!(place), "onContextMenu", Value::Null);
-    shows(&mut window, "PaperContextMenuItem").await;
-    window.act("PaperContextMenuItem", |item| item.to_string().contains("Unlink"), "onClick", Value::Null);
+    shows(&mut window, r#""children":"Unlink""#).await;
+    window.act("PaperContextMenuItem", |item| item["children"] == json!("Unlink"), "onClick", Value::Null);
     window.until(|own| !own.shown.to_string().contains(&place)).await;
     assert_eq!(content(work.join("plan.txt")), b"plan");
 }

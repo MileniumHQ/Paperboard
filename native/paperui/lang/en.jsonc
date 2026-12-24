@@ -78,7 +78,6 @@
         "wholeMonths": {"1": "January", "2": "February", "3": "March", "4": "April", "5": "May", "6": "June", "7": "July", "8": "August", "9": "September", "10": "October", "11": "November", "12": "December"},
         // the photos under it were taken then
         "monthOfYear": "{month} {year}",
-        // a button with one, that opens a menu of all of them
         // a day without its time, on its own
         "wholeDays": {"1": "Monday", "2": "Tuesday", "3": "Wednesday", "4": "Thursday", "5": "Friday", "6": "Saturday", "7": "Sunday"},
         "days": {"1": "Mon", "2": "Tue", "3": "Wed", "4": "Thu", "5": "Fri", "6": "Sat", "7": "Sun"},
@@ -88,7 +87,6 @@
         // days of one month
         "daysOf": "{month} {day} – {last}, {year}",
         "fromTo": "{from} – {to}",
-        "years": "Years",
         "kinds": {
             "folder": "Folder",
             "image": "Image",
@@ -146,7 +144,16 @@
             "openAgain": "Open the file again before saving it.",
             "notSaved": "The file couldn't be saved.",
             "save": "Save"
-        }
+        },
+        "path": "Folder path",
+        "view": "View",
+        "icons": "As icons",
+        "list": "As list",
+        "chosen": {
+            "one": "{count} selected",
+            "other": "{count} selected"
+        },
+        "longDate": "{month} {day}, {year}"
     },
     "keys": {
         "Delete": "Delete",

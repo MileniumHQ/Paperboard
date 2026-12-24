@@ -1,5 +1,5 @@
 //! A file the way people know it on sight: a folder, or a sheet of paper in its kind's color.
-use std::f32::consts::FRAC_PI_2;
+use std::f32::consts::{FRAC_PI_2, SQRT_2};
 
 use gpui::{prelude::FluentBuilder, *};
 use paper::{FileKind, FileRow};
@@ -7,7 +7,7 @@ use paper::{FileKind, FileRow};
 use super::kind::{extension, look};
 use crate::{
     Picture,
-    draw::icon,
+    draw::{icon, shadow},
     mix,
     tokens::{self as t, Theme},
 };
@@ -44,75 +44,89 @@ pub fn glyph(row: &FileRow, picture: Option<Picture>, size: f32, on_primary: boo
     };
     let Some(badge) = &row.badge else { return own };
     let ink = badge.tone.map_or(theme.success, |tone| theme.role(tone));
-    let mark = div().absolute().right_0().bottom(px(size * 0.04)).p(px(size * 0.04)).rounded_full().bg(theme.surface_raised);
+    let mark = div().absolute().right_0().bottom(px(size * 0.04)).p(px(size * 0.04)).rounded_full().bg(theme.surface_raised).shadow(vec![cast()]);
     own.child(mark.child(icon(badge.icon.clone(), (size * 0.26).max(t::TEXT_SIZE_1)).text_color(ink)))
 }
 
-/// Whole, as large as it fits.
+/// Whole and framed like a print. In a list it fills its square.
 fn photo(picture: Picture, size: f32, small: bool, theme: Theme) -> Div {
+    let ring = shadow(0., 0., t::BORDER_WIDTH, theme.border_subtle);
+    if small {
+        let round = px(t::BORDER_RADIUS_HALF);
+        return div().flex_none().size(px(size)).rounded(round).shadow(vec![cast(), ring]).child(picture.cover(Corners::all(round)));
+    }
     let own = picture.size();
-    // The edge is around it
-    let scale = (size - 2.) / f32::from(own.width.max(own.height)).max(1.);
-    let round = px(size * if small { 0.1 } else { 0.05 });
-    let own = own.map(|side| (side * scale).max(px(1.)) + px(2.));
-    let frame = div().flex_none().w(own.width).h(own.height).rounded(round).border_1().border_color(theme.border).bg(theme.surface_raised);
-    frame.child(picture.cover(Corners::all(round - px(1.))))
+    let scale = (size / f32::from(own.width.max(own.height)).max(1.)).min(1.);
+    let (edge, round) = (px(size * 0.03), px(size * 0.07));
+    let own = own.map(|side| (side * scale).max(px(1.)) + edge * 2.);
+    let frame = div().flex_none().w(own.width).h(own.height).rounded(round).border(edge).border_color(theme.surface_raised).bg(theme.surface_raised);
+    frame.shadow(vec![cast(), ring]).child(picture.cover(Corners::all(round - edge)))
+}
+
+/// What everything that lies on a page casts.
+fn cast() -> BoxShadow {
+    shadow(2., 4., 0., rgba(0x0000000d))
 }
 
 fn sheet(row: &FileRow, size: f32, small: bool, on_primary: bool, theme: Theme) -> Div {
     let own = look(row);
     let tone = theme.color(own.color);
     let (width, height) = (size * if small { 0.78 } else { 0.74 }, size * 0.94);
+    // Its edge is around it
+    let (width, height) = (width + 2. * t::BORDER_WIDTH, height + 2. * t::BORDER_WIDTH);
+    let round = px(size * if small { 0.14 } else { 0.09 });
+    let edge = if on_primary { rgba(0) } else { theme.border };
+    let fold = (!small).then(|| mix(tone, 0.22, theme.surface_element));
     let sheet = div().relative().flex_none().w(px(width)).h(px(height)).flex().flex_col().items_center().justify_center().text_color(tone);
+    let sheet = sheet.rounded(round).shadow(vec![cast()]).child(paper(size, round, theme.surface_raised, edge, fold));
     if small {
-        let edge = if on_primary { rgba(0) } else { theme.border };
-        return sheet.rounded(px(size * 0.14)).border_1().border_color(edge).bg(theme.surface_raised).child(icon(own.symbol, size * 0.56));
+        return sheet.child(icon(own.symbol, size * 0.56));
     }
     let extension = extension(row.name()).to_uppercase();
-    let words = div().max_w(relative(0.92)).truncate().text_size(px(size * 0.13)).font_weight(FontWeight(t::WEIGHT_BLACK)).line_height(relative(1.2));
+    let wide = size * 0.13;
+    let words = div().flex().max_w(relative(0.92)).overflow_hidden().gap(px(wide * 0.05)).text_size(px(wide)).font_weight(FontWeight(t::WEIGHT_BLACK));
+    let letters = extension.chars().map(|letter| SharedString::from(letter.to_string()));
     sheet
         .gap(px(size * 0.04))
-        .child(paper(size, theme.surface_raised, theme.border, mix(tone, 0.22, theme.surface_element)))
-        .child(icon(own.symbol, size * 0.36))
-        .when(!extension.is_empty(), |own| own.child(words.child(SharedString::from(extension))))
+        .child(icon(own.symbol, size * 0.36).h(px(size * 0.36 * 1.15)))
+        .when(!extension.is_empty(), |own| own.child(words.line_height(relative(1.2)).children(letters)))
 }
 
-/// The sheet itself, whose corner is folded over.
-fn paper(size: f32, fill: Rgba, edge: Rgba, fold: Hsla) -> Div {
+/// The sheet itself. A corner is missing within its edge, and folded over on a large one.
+fn paper(size: f32, round: Pixels, fill: Rgba, edge: Rgba, fold: Option<Hsla>) -> Div {
     let paint = canvas(
         |_, _, _| {},
         move |bounds, (), window, _| {
-            // The edge is as wide as a point, so its middle is half a point inside
-            let bounds = bounds.inset(px(0.5));
-            let (corner, round) = (px(size * 0.2), px(size * 0.09));
-            let (left, right, top, bottom) = (bounds.left(), bounds.right(), bounds.top(), bounds.bottom());
-            let outline = |mut path: PathBuilder| {
-                path.move_to(point(left + round, top));
-                path.line_to(point(right - corner, top));
-                path.line_to(point(right, top + corner));
-                path.line_to(point(right, bottom - round));
-                let radii = point(round, round);
-                path.arc_to(radii, px(FRAC_PI_2), false, true, point(right - round, bottom));
-                path.line_to(point(left + round, bottom));
-                path.arc_to(radii, px(FRAC_PI_2), false, true, point(left, bottom - round));
-                path.line_to(point(left, top + round));
-                path.arc_to(radii, px(FRAC_PI_2), false, true, point(left + round, top));
-                path.close();
-                path.build()
+            let draw = |path: PathBuilder, color: Hsla, window: &mut Window| match path.build() {
+                Ok(path) => window.paint_path(path, color),
+                Err(error) => eprintln!("paperboard: a sheet can't be drawn: {error}"),
             };
-            let mut folded = PathBuilder::fill();
-            let inner = px(size * 0.05);
-            folded.move_to(point(right - corner, top));
-            folded.line_to(point(right, top + corner));
-            folded.line_to(point(right - corner + inner, top + corner));
-            folded.curve_to(point(right - corner, top + corner - inner), point(right - corner, top + corner));
-            folded.close();
-            for (path, color) in [(outline(PathBuilder::fill()), fill.into()), (folded.build(), fold), (outline(PathBuilder::stroke(px(1.))), edge.into())] {
-                match path {
-                    Ok(path) => window.paint_path(path, color),
-                    Err(error) => eprintln!("paperboard: a sheet can't be drawn: {error}"),
-                }
-            }
+            let within = bounds.inset(px(t::BORDER_WIDTH));
+            let (corner, inner) = (px(size * 0.15 * SQRT_2), (round - px(t::BORDER_WIDTH)).max(px(0.)));
+            let (left, right, top, bottom) = (within.left(), within.right(), within.top(), within.bottom());
+            let radii = point(inner, inner);
+            let mut path = PathBuilder::fill();
+            path.move_to(point(left + inner, top));
+            path.line_to(point(right - corner, top));
+            path.line_to(point(right, top + corner));
+            path.line_to(point(right, bottom - inner));
+            path.arc_to(radii, px(FRAC_PI_2), false, true, point(right - inner, bottom));
+            path.line_to(point(left + inner, bottom));
+            path.arc_to(radii, px(FRAC_PI_2), false, true, point(left, bottom - inner));
+            path.line_to(point(left, top + inner));
+            path.arc_to(radii, px(FRAC_PI_2), false, true, point(left + inner, top));
+            path.close();
+            draw(path, fill.into(), window);
+            window.paint_quad(quad(bounds, Corners::all(round), rgba(0), px(t::BORDER_WIDTH), edge, BorderStyle::Solid));
+            let Some(fold) = fold else { return };
+            let (left, bottom, inner) = (bounds.right() - px(size * 0.21), bounds.top() + px(size * 0.21), px(size * 0.05));
+            let mut path = PathBuilder::fill();
+            path.move_to(point(left, bounds.top()));
+            path.line_to(point(bounds.right(), bottom));
+            path.line_to(point(left + inner, bottom));
+            path.curve_to(point(left, bottom - inner), point(left, bottom));
+            path.close();
+            draw(path, fold, window);
         },
     );
     div().absolute().inset_0().child(paint.size_full())

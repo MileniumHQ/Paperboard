@@ -151,7 +151,7 @@ async fn an_album_is_of_every_computer_and_follows_its_photos() {
         Value::Null,
     );
     shows(&mut at_a, "Its photos stay in Drive.").await;
-    press(&at_a, "PaperButton", "delete", Value::Null);
+    press(&at_a, "PaperButton", "go", Value::Null);
     for window in [&mut at_a, &mut at_b] {
         window.until(|own| !own.shown.to_string().contains("July") && cards(own).len() == 2).await;
     }

@@ -1,5 +1,5 @@
 //! Photos as squares, under the month they were taken in or another heading. The heading of those at the
-//! top stays in sight, with a way to go to another year.
+//! top stays in sight.
 use std::ops::Range;
 
 use gpui::{prelude::FluentBuilder, *};
@@ -52,6 +52,11 @@ impl Photos {
     }
 }
 
+/// Where the headings begin in a view of this width: further in where there's more room.
+pub fn photos_edge(width: Pixels) -> Pixels {
+    (width * 0.02).clamp(px(t::UIGAP), px(t::UIGAP_DOUBLE))
+}
+
 impl FileView {
     /// `at` is its square, and `is_current` whether the keys go on from it.
     pub(super) fn draw_photo(&self, at: Stateful<Div>, item: &Listed, chosen: bool, is_current: bool, theme: Theme) -> Stateful<Div> {
@@ -84,64 +89,30 @@ impl FileView {
             .when(is_current, |own| own.child(ring()))
     }
 
-    pub(super) fn draw_headings(&self, shape: &Shape, shown: Range<Pixels>, theme: Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let last = |place: usize, own: &[(usize, Pixels)]| place + 1 == own.len();
-        let headings = shape.headings(shown.start, shown.end);
-        let draw = |(place, (number, top)): (usize, &(usize, Pixels))| {
-            let years = (last(place, &headings) && self.photos.years.len() > 1).then(|| self.draw_years(*number, theme, cx));
+    pub(super) fn draw_headings(&self, shape: &Shape, shown: Range<Pixels>, theme: Theme) -> Vec<AnyElement> {
+        let draw = |(number, top): (usize, Pixels)| {
             div()
                 .absolute()
                 .left_0()
-                .top(*top)
+                .top(top)
                 .w_full()
                 .h(shape.head)
                 .flex()
-                .items_center()
-                .justify_between()
-                .px(px(t::UIGAP))
+                .items_end()
+                .px(photos_edge(self.width))
+                .pb(px(t::UIGAP_THREEFOURTHS))
                 .bg(theme.surface)
                 .child(
                     div()
                         .text_size(px(t::TEXT_SIZE_3))
                         .line_height(relative(t::LEADING_SNUG))
                         .font_weight(FontWeight::BOLD)
-                        .child(self.photos.names[*number].clone()),
+                        .child(self.photos.names[number].clone()),
                 )
-                .children(years)
                 // What's under it isn't pressed through it
                 .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
                 .into_any_element()
         };
-        headings.iter().enumerate().map(draw).collect()
-    }
-
-    fn draw_years(&self, heading: usize, theme: Theme, cx: &Context<Self>) -> Stateful<Div> {
-        let year = self.photos.years.iter().rfind(|(_, first)| *first <= heading).map_or(0, |(year, _)| *year);
-        div()
-            .id("years")
-            .role(Role::Button)
-            .aria_label(self.say("files.years"))
-            .flex()
-            .items_center()
-            .h(px(t::FIELD_SIZE_SMALL))
-            .pl(px(t::UIGAP_THREEFOURTHS))
-            .pr(px(t::UIGAP_HALF))
-            .rounded(px(t::CONTROL_RADIUS))
-            .text_size(px(t::TEXT_SIZE_2))
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_color(theme.text_muted)
-            .cursor_pointer()
-            .hover(move |style| style.bg(theme.surface_element).text_color(theme.text))
-            .child(year.to_string())
-            .child(icon("arrow_drop_down", t::ICON_SIZE_SMALL))
-            .on_mouse_down(MouseButton::Left, |_, window, cx| {
-                window.prevent_default();
-                cx.stop_propagation();
-            })
-            .on_click(cx.listener(|own, event: &ClickEvent, _, cx| {
-                cx.stop_propagation();
-                // Below the button
-                own.show_years(event.position() + point(px(0.), px(t::UIGAP)), cx);
-            }))
+        shape.headings(shown.start, shown.end).into_iter().map(draw).collect()
     }
 }

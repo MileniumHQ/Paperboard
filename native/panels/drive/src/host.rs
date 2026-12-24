@@ -19,8 +19,19 @@ pub fn path_of(full: &Path) -> String {
     full.to_string_lossy().replace('\\', "/").trim_matches('/').into()
 }
 
+/// The folders on the way to one, and itself.
+pub fn parts(path: &str) -> impl Iterator<Item = &str> {
+    path.split('/').filter(|part| !part.is_empty())
+}
+
 fn folder(path: String, name: Option<String>) -> FileRow {
     FileRow { path, name, kind: FileKind::Folder, ..Default::default() }
+}
+
+/// The computers to choose from, which the window names itself: JSON of the ID, name and icon of each.
+pub fn computers(all: &str) -> Result<Vec<FileRow>> {
+    let all: Vec<(String, String, String)> = serde_json::from_str(all).map_err(Problem::system)?;
+    Ok(all.into_iter().map(|(id, name, icon)| FileRow { icon, ..folder(id, Some(name)) }).collect())
 }
 
 /// The folders in one. Hidden ones aren't shown, nor are links that lead nowhere.
@@ -42,6 +53,9 @@ pub fn list(path: &str) -> Result<Vec<FileRow>> {
 
 /// Where a folder really is, if it can be linked. `home` is Paperboard's, and `own` has Drive's own files.
 pub fn linkable(path: &str, home: &Path, own: &Path) -> Result<PathBuf> {
+    if cfg!(windows) && path.is_empty() {
+        return Err(problem("pickOnDisk"));
+    }
     let full = at(path);
     let name = shown(&full);
     let real = real(&full).map_err(|error| Problem::from(error).of(&name))?;

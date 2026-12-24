@@ -158,7 +158,7 @@ impl Window {
         }
     }
 
-    fn say(&self, key: &str) -> String {
+    pub fn say(&self, key: &str) -> String {
         WORDS.get(&self.lang, key, &[])
     }
 

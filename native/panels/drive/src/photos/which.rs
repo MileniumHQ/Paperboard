@@ -9,6 +9,8 @@ use super::{
     Known, Photo,
     cities::{City, plain},
 };
+use paper::FileHeadings;
+
 use crate::kept::Entry;
 
 pub const DAY: i64 = 24 * 60 * 60 * 1000;
@@ -129,6 +131,17 @@ pub fn copies<'a>(all: &[One<'a>]) -> Vec<Vec<One<'a>>> {
 }
 
 impl Which {
+    /// What they're under. Those that were searched for by name aren't in the order of when they were taken.
+    pub fn headings(&self) -> FileHeadings {
+        match self {
+            Self::Words(_) => FileHeadings::Nothing,
+            Self::Every(all) if all.iter().any(|own| matches!(own, Self::Words(_))) => FileHeadings::Nothing,
+            Self::Added => FileHeadings::Nothing,
+            Self::Copies => FileHeadings::Moment,
+            _ => FileHeadings::Month,
+        }
+    }
+
     /// Whether each of these is one of them.
     pub(super) fn of(&self, all: &[One], marked: &Marked) -> Vec<bool> {
         let each = |is: &dyn Fn(&One) -> bool| all.iter().map(is).collect();

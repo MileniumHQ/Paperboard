@@ -8,9 +8,10 @@ use std::{
 
 use futures_channel::oneshot;
 use gpui::{prelude::FluentBuilder, *};
+use jiff::Timestamp;
 use paper::{
-    Action, ControlSize, FileKind, FileNamed, FileRef, FileSort, FileSortKey, FileViewMode, FilesPut, Node, PaperContextMenu, PaperContextMenuItem,
-    PaperFileView, PaperFlex, PaperInput, ViewMessage, nodes,
+    Action, ControlSize, FileKind, FileNamed, FileRef, FileSort, FileSortKey, FileTotal, FileViewMode, FilesPut, Node, PaperContextMenu,
+    PaperContextMenuHeader, PaperContextMenuItem, PaperFileView, PaperFlex, PaperInput, ViewMessage, nodes,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -27,7 +28,7 @@ use super::{
 };
 use crate::{
     Out, PaperView, Picture, WORDS,
-    dates::date,
+    dates::{date, long_date},
     draw::{hint, icon},
     input::{Input, Typed},
     mix, tint,
@@ -55,8 +56,8 @@ enum Own {
     Close,
     /// One of the panel's.
     Theirs(Action),
-    /// Goes to the photos of a year.
-    Year(i16),
+    /// Chooses what it's about too.
+    Choose,
 }
 
 /// What's there when there are no files to show.
@@ -118,6 +119,7 @@ pub struct FileView {
     /// Those that the panel knows of.
     said: Vec<FileRef>,
     counted: usize,
+    total: Option<FileTotal>,
     /// The one that the keys go on from, and the other end of what Shift chooses.
     pub(super) lead: Option<Key>,
     anchor: Option<Key>,
@@ -125,7 +127,7 @@ pub struct FileView {
     waiting: Option<(Vec<String>, bool)>,
     pub focus: FocusHandle,
     pub(super) scroll: ScrollHandle,
-    width: Pixels,
+    pub(super) width: Pixels,
     typed: (String, Instant),
     /// The one the pointer went down on, and whether it was chosen then.
     pressed: Option<(Key, bool)>,
@@ -146,6 +148,8 @@ pub struct FileView {
     smalls: HashMap<String, Small>,
     /// A file over the page, and what had the keyboard before it.
     preview: Option<Entity<Preview>>,
+    /// Where the page begins, under the window's bar.
+    top: Pixels,
     before: Option<FocusHandle>,
     /// Draws the menu.
     above: Entity<PaperView>,
@@ -173,6 +177,7 @@ impl FileView {
             fetches,
             smalls: HashMap::new(),
             preview: None,
+            top: px(0.),
             before: None,
             next: None,
             since: Instant::now(),
@@ -184,6 +189,7 @@ impl FileView {
             aimed: None,
             said: Vec::new(),
             counted: 0,
+            total: None,
             lead: None,
             anchor: None,
             waiting: (!own.chosen.is_empty()).then(|| (own.chosen.clone(), own.renaming)),
@@ -233,6 +239,9 @@ impl FileView {
         }
         if own.mode != self.own.mode {
             self.scroll.set_offset(Point::default());
+        }
+        if let Some((_, part)) = self.photos.years.iter().find(|(year, _)| own.year == Some(*year) && own.year != self.own.year) {
+            self.scroll.set_offset(point(px(0.), -self.shape.heading(*part)));
         }
         self.own.clone_from(own);
     }
@@ -297,7 +306,32 @@ impl FileView {
 
     /// What's said below the files. Why there are none of them at all is said in their place.
     pub fn notes(&self) -> Vec<String> {
-        if self.shown.why().is_some() { Vec::new() } else { self.shown.notes() }
+        if self.shown.why().is_some() || !self.own.on_known.is_none() {
+            return Vec::new();
+        }
+        let (notes, failed) = self.shown.notes();
+        failed.into_iter().chain(notes).collect()
+    }
+
+    /// What the lists say while nothing was found yet.
+    pub fn looks_for(&self) -> Option<String> {
+        self.shown.notes().0.into_iter().next()
+    }
+
+    /// Tells the panel how much there is.
+    fn tell_total(&mut self, cx: &mut Context<Self>) {
+        if self.own.on_known.is_none() || self.next.is_some() || !self.shown.is_known() {
+            return;
+        }
+        let (notes, failed) = if self.shown.why().is_some() { Default::default() } else { self.shown.notes() };
+        let size = self.items.iter().filter_map(|item| item.row.size).sum();
+        let years = self.photos.years.iter().map(|(year, _)| *year).collect();
+        let total = Some(FileTotal { count: self.items.len(), size, years, notes, failed, whole: self.shown.is_whole() });
+        if self.total != total {
+            let (act, on, said) = (self.act.clone(), self.own.on_known.clone(), json!(total));
+            self.total = total;
+            cx.defer(move |cx| act.send(&on, said, cx));
+        }
     }
 
     pub fn try_again(&mut self, cx: &mut Context<Self>) {
@@ -307,8 +341,14 @@ impl FileView {
     }
 
     /// Takes in what changed. The order is only worked out here, once a frame at most.
+    /// `top` is where the page begins in the window.
+    pub fn begins(&mut self, top: Pixels) {
+        self.top = top;
+    }
+
     pub fn settle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.take_in(window, cx);
+        self.tell_total(cx);
         if self.counted != self.chosen.len() {
             self.counted = self.chosen.len();
             let (act, on, count) = (self.act.clone(), self.own.on_count.clone(), self.counted);
@@ -884,9 +924,29 @@ impl FileView {
             }
             None => self.choose(Vec::new(), cx),
         }
-        let items = self.menu_of_chosen();
+        let mut items = self.menu_of_chosen();
+        items.retain(|node| !matches!(node, Node::PaperContextMenuItem(own) if own.hidden));
+        if !items.is_empty()
+            && let Some(title) = self.menu_title()
+        {
+            items.insert(0, PaperContextMenuHeader { children: title }.into());
+        }
         self.above.update(cx, |above, _| above.pointer = event.position);
         self.show_menu(items, cx);
+    }
+
+    /// What a menu is about, unless that's the folder.
+    fn menu_title(&self) -> Option<String> {
+        let chosen = self.aimed_at();
+        match chosen.as_slice() {
+            [] => None,
+            [item] if self.is_photos() => {
+                let when = Timestamp::from_millisecond(item.row.when.unwrap_or_default()).unwrap_or_default();
+                Some(long_date(when.to_zoned(jiff::tz::TimeZone::UTC).datetime(), &self.lang))
+            }
+            [item] => Some(item.row.name().into()),
+            all => Some(WORDS.get(&self.lang, if self.is_photos() { "files.chosen" } else { "files.items" }, &[("count", &all.len())])),
+        }
     }
 
     /// What can be done with what's chosen.
@@ -899,6 +959,7 @@ impl FileView {
             _ => &self.own.several_menu,
         };
         let is_for = |node: &&Node| match node {
+            Node::PaperContextMenuItem(own) if own.chooses => self.aimed.is_some(),
             Node::PaperContextMenuItem(own) if !own.tag.is_empty() => chosen.iter().all(|item| item.row.tags.contains(&own.tag)) != own.untagged,
             _ => true,
         };
@@ -925,18 +986,13 @@ impl FileView {
 
     fn show_menu(&mut self, items: Vec<Node>, cx: &mut Context<Self>) {
         let ours = |node| match node {
-            Node::PaperContextMenuItem(item) => PaperContextMenuItem { on_click: Action::new(Own::Theirs(item.on_click)), ..item }.into(),
+            Node::PaperContextMenuItem(item) => {
+                let on_click = if item.chooses { Own::Choose } else { Own::Theirs(item.on_click) };
+                PaperContextMenuItem { on_click: Action::new(on_click), ..item }.into()
+            }
             other => other,
         };
         self.show_own_menu(items.into_iter().map(ours).collect(), cx);
-    }
-
-    /// The years that there are photos of.
-    pub(super) fn show_years(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {
-        let item = |year: &i16| PaperContextMenuItem { on_click: Action::new(Own::Year(*year)), children: year.to_string(), ..Default::default() }.into();
-        let items = self.photos.years.iter().map(|(year, _)| item(year)).collect();
-        self.above.update(cx, |above, _| above.pointer = at);
-        self.show_own_menu(items, cx);
     }
 
     fn show_own_menu(&mut self, items: Vec<Node>, cx: &mut Context<Self>) {
@@ -954,10 +1010,9 @@ impl FileView {
                     let refs: Vec<_> = self.aimed_at().into_iter().map(|item| self.ref_of(item)).collect();
                     self.act.send(&on, json!(refs), cx);
                 }
-                Ok(Own::Year(year)) => {
-                    let part = self.photos.years.iter().find(|own| own.0 == year).map_or(0, |own| own.1);
-                    self.scroll.set_offset(point(px(0.), -self.shape.heading(part)));
-                    cx.notify();
+                Ok(Own::Choose) => {
+                    let keys = self.chosen.iter().chain(&self.aimed).cloned().collect();
+                    self.choose(keys, cx);
                 }
                 Ok(Own::Close) | Err(_) => {}
             },
@@ -1236,6 +1291,9 @@ impl FileView {
 
     /// Gives the keyboard to a file that opens over the page, and back.
     fn settle_preview(&mut self, window: &mut Window, cx: &mut App) {
+        if let Some(own) = &self.preview {
+            own.update(cx, |own, _| own.top = self.top);
+        }
         match &self.preview {
             Some(own) if self.before.is_none() => {
                 self.before = window.focused(cx).or(Some(self.focus.clone()));
@@ -1290,7 +1348,7 @@ impl FileView {
                 .font_weight(FontWeight::BOLD)
                 .text_color(ink)
                 .child(words)
-                .when(sorted, |own| own.child(icon(if down { "arrow_downward" } else { "arrow_upward" }, t::TEXT_SIZE_2)));
+                .when(sorted, |own| own.child(icon(if down { "arrow_downward" } else { "arrow_upward" }, t::TEXT_SIZE_2).mx(px(-t::UIGAP_ONEFOURTH))));
             let Some(key) = key.filter(|_| !self.own.on_sort.is_none()) else { return own };
             // The newest and the largest come first
             let first = matches!(key, FileSortKey::Modified | FileSortKey::Size);
@@ -1422,7 +1480,7 @@ impl Render for FileView {
                     .w_full()
                     .h(shape.height)
                     .children(drawn)
-                    .children(self.draw_headings(&shape, top..top + room, theme, cx))
+                    .children(self.draw_headings(&shape, top..top + room, theme))
                     .children(self.draw_lasso(theme, cx)),
             );
         div()
@@ -1436,6 +1494,6 @@ impl Render for FileView {
             .child(scrolled)
             .when(whole, |own| own.child(outline(theme).rounded_none()))
             .child(self.above.clone())
-            .children(self.preview.clone().map(|own| deferred(anchored().position(Point::default()).child(own)).with_priority(1)))
+            .children(self.preview.clone().map(|own| deferred(anchored().position(point(px(0.), self.top)).child(own)).with_priority(1)))
     }
 }

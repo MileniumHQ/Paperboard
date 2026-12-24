@@ -52,9 +52,9 @@ components! {
     PaperTerminal, PaperQuote, PaperPage, PaperSectionHeader, PaperPageHeader, PaperGrid,
     PaperMediaCard, PaperAvatar, PaperStatTile, PaperCopyButton, PaperConsole, PaperLink, PaperSelector,
     PaperSelectorItem, PaperSelectMenu, PaperSelectMenuItem, PaperProgress, PaperPanel, PaperSplit,
-    PaperChip, PaperSettingList, PaperSettingItem, PaperRange, PaperBreadcrumbs, PaperFileView,
+    PaperChip, PaperSettingList, PaperSettingItem, PaperRange, PaperFileBar, PaperFileView,
     PaperPlaces, PaperCheckbox, PaperError, PaperLoaderGroup, PaperWizardStep,
-    PaperMarkdown, PaperTable, PaperSwatch, PaperFileBrowser,
+    PaperMarkdown, PaperTable, PaperSwatch, PaperFileBrowser, PaperPageBar, PaperButtonGroup, PaperAside,
 }
 
 impl Node {
@@ -70,6 +70,7 @@ impl Node {
             Self::PaperSplit(own) => &own.children,
             Self::PaperPlaces(own) => &own.children,
             Self::PaperWizardStep(own) => &own.children,
+            Self::PaperAside(own) => &own.children,
             _ => return,
         };
         children.iter().for_each(|child| child.each(see));
@@ -104,8 +105,8 @@ macro_rules! props {
 }
 
 macro_rules! choices {
-    ($($name:ident { $first:ident $(, $rest:ident)* $(,)? })*) => {
-        $(#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+    ($($(#[$note:meta])* $name:ident { $first:ident $(, $rest:ident)* $(,)? })*) => {
+        $($(#[$note])* #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
         #[serde(rename_all = "kebab-case")]
         pub enum $name { #[default] $first, $($rest),* })*
     };
@@ -123,13 +124,15 @@ choices! {
     TextFamily { Body, Code }
     InputType { Text, Password, Search, Number }
     ListVariant { Separated, Menu }
-    PageWidth { Normal, Wide, Full }
+    PageWidth { Normal, Wide, Full, Photos }
     MenuPlacement { Below, BelowRight }
     PageFill { Never, Wide, Always }
     AvatarSize { Medium, Small, Large, Xlarge }
     AvatarShape { Circle, Square }
     FileViewMode { Icons, List, Photos }
     FileHeadings { Month, Moment, Nothing }
+    /// What's in the bar over files, or in one under it: a line that says something, or chips in a row that's scrolled across.
+    FileBarRow { Tools, Note, Chips }
     FileSortKey { Name, Modified, Size, Kind }
     FileKind { File, Folder }
 }
@@ -151,6 +154,8 @@ props! {
         wrap: bool,
         /// Takes the room its siblings leave.
         grow: bool,
+        /// The same up to this, or without an end where the view is as narrow as a phone.
+        up_to: Option<PaperSize>,
         /// It grows from what's in it, this many times as much as a sibling with one, and has at least `min_width`.
         share: Option<u8>,
         min_width: Option<PaperSize>,
@@ -158,7 +163,8 @@ props! {
         scrollable: bool,
         children: Vec<Node>,
     }
-    /// What a view holds that's read from top to bottom: a column in its middle, which scrolls.
+    /// What a view holds that's read from top to bottom: a column in its middle, which scrolls. For `Photos` it's
+    /// as wide as the view, and begins where photos and their bar have their headings.
     PaperPage {
         key: String,
         width: PageWidth,
@@ -194,6 +200,14 @@ props! {
         places: Vec<Place>,
         children: Vec<Node>,
     }
+    /// Something with a list at its end that says what's shown there. Where there's no room for both, the list is
+    /// over it, and no taller than a third.
+    PaperAside {
+        key: String,
+        children: Vec<Node>,
+        /// A `PaperList`.
+        aside: Vec<Node>,
+    }
     /// The name of a page. Its children stand at its end.
     PaperPageHeader {
         icon: String,
@@ -207,12 +221,16 @@ props! {
         /// The narrowest a column may be.
         min: Option<PaperSize>,
         columns: Option<u8>,
+        /// That many instead where the view is as narrow as a phone.
+        phone: Option<u8>,
         /// Fewer children than columns share the whole row.
         fit: bool,
         /// Every row is as tall as the tallest, as for a sheet of `PaperMediaCard`s.
         even: bool,
         /// One row, each `min` wide. It's scrolled across, on past the edges of the page it's in.
         across: bool,
+        /// Between them. `Full` unless this says otherwise.
+        gap: Option<PaperSpacing>,
         children: Vec<Node>,
     }
     /// Over a list or a card. Its children stand at its end.
@@ -221,6 +239,8 @@ props! {
         title: String,
         /// How many there are of what's under it.
         count: Option<u32>,
+        /// It begins where the page does, in the color of its text.
+        quiet: bool,
         children: Vec<Node>,
     }
     PaperCard {
@@ -304,6 +324,8 @@ props! {
         color: Option<PaperColor>,
         /// One line, ending in an ellipsis.
         truncate: bool,
+        /// It's only there where the view is wider than a phone.
+        wide: bool,
         inset: bool,
         align: Align,
         /// May have looks of its own (`styled`).
@@ -421,13 +443,26 @@ props! {
         effect: bool,
         /// It's one that stays pressed, and whether it is.
         pressed: Option<bool>,
+        /// Where the view is as narrow as a phone, it's only its icon.
+        wide_words: bool,
+        /// Enter presses it, for one in a dialog.
+        auto_focus: bool,
         /// Said on hover, and to a screen reader.
         title: String,
+        /// The keys that do the same, said on hover after the title. They work where something else says so.
+        keybind: String,
         /// It has a file or a folder chosen first, and `on_click` is sent with `FilesOffered`.
         picks: Option<FileKind>,
         /// The key of a file view. It's sent with the `FileRef`s that are chosen there.
         of: String,
         on_click: Action,
+        children: Vec<Node>,
+    }
+    /// A few buttons on one track, one of which is `pressed`.
+    PaperButtonGroup {
+        /// For a screen reader.
+        label: String,
+        size: ControlSize,
         children: Vec<Node>,
     }
     /// Puts `text` on the clipboard, which the window does by itself.
@@ -620,7 +655,7 @@ props! {
         description: String,
         /// That's on one line, ending in an ellipsis.
         truncate: bool,
-        /// A dot in this color before the description. New in this version: v0.5's app drew its own.
+        /// A dot in this color before the description, for how a computer or a place is doing.
         status: Option<PaperRole>,
         disabled: bool,
         on_click: Action,
@@ -646,17 +681,36 @@ props! {
     PaperListLabel {
         children: String,
     }
-    /// The way to where someone is, from the top. The last one is where they are.
-    PaperBreadcrumbs {
+    /// The bar over files: what they're shown as, and at its end what can be done there.
+    PaperFileBar {
         key: String,
-        label: String,
+        /// The way to the folder, from the top. The last one is where someone is.
         items: Vec<Crumb>,
+        /// The way is always there, as in a dialog. Otherwise the bar over the panel says it, and here it's only
+        /// there to let files go on while some are dragged.
+        named: bool,
         /// Sent with the `value` of one before the last.
         on_navigate: Action,
         /// Files can be let go on one. Sent with `FilesPut`, whose folder is its `value`.
         on_put: Action,
         /// The list that the folders are in. Its files move, and others are copied.
         list: String,
+        mode: FileViewMode,
+        /// Sent with a `FileViewMode`, `Icons` or `List`. Without it there's no choice of one.
+        on_mode: Action,
+        /// It's over photos, and begins and ends where their headings do.
+        photos: bool,
+        row: FileBarRow,
+        children: Vec<Node>,
+    }
+    /// The top of what a dialog shows, and the way to there. Its children stand at its end.
+    PaperPageBar {
+        title: String,
+        /// What's in it, from the top.
+        crumbs: Vec<String>,
+        /// Sent with the place of the one that someone goes back to: 0 is the title.
+        on_navigate: Action,
+        children: Vec<Node>,
     }
     /// What a folder holds, as icons or as a list. The window gets that itself, with
     /// `ViewMessage::Fetch`, and keeps what's chosen, what's opened in place and what's being renamed.
@@ -677,6 +731,8 @@ props! {
         squares: Vec<String>,
         /// The folder's path. The top is empty.
         folder: String,
+        /// What the top is called, for saying where a file is.
+        top: String,
         /// As photos they are squares, the last one first by its `when`. A press opens one, unless it's on
         /// its check or some are chosen: then it chooses it.
         mode: FileViewMode,
@@ -695,6 +751,8 @@ props! {
         chosen: Vec<String>,
         /// Chooses all that have this tag, once it's another one.
         chosen_tag: String,
+        /// Goes to the first photo of this year, once it's another one.
+        year: Option<i16>,
         /// And the only one of them gets a field for its name.
         renaming: bool,
         /// Sent with a `FileSort`.
@@ -703,6 +761,8 @@ props! {
         on_choose: Action,
         /// The same with only how many they are.
         on_count: Action,
+        /// Sent with a `FileTotal`, when that's another one. With it, what's in that isn't said below the files.
+        on_known: Action,
         /// Sent with a `FileRef`, at Enter or a double click, and for a file at Space.
         on_open: Action,
         /// Sent with a `FileNamed`.
@@ -721,7 +781,8 @@ props! {
         on_up: Action,
         /// Files can be let go on it, and on its folders. Sent with `FilesPut`. Its own move.
         on_put: Action,
-        /// What's in the menu of one file, one folder, several of either, and the folder itself.
+        /// What's in the menu of one file, one folder, several of either, and the folder itself. The first three
+        /// begin with what they're about.
         file_menu: Vec<Node>,
         folder_menu: Vec<Node>,
         several_menu: Vec<Node>,
@@ -738,7 +799,7 @@ props! {
         title: String,
         icon: String,
         size: ModalSize,
-        /// What's in it reaches its edges, and scrolls by itself.
+        /// What's in it reaches its edges, and scrolls by itself. It's taller when it's `Full`.
         fill: bool,
         /// On a phone it's a page of its own that covers the panel, with this name.
         page: String,
@@ -762,6 +823,10 @@ props! {
         danger: bool,
         disabled: bool,
         checked: bool,
+        /// In a `PaperFileView`'s menus, only its keys work: something else shows it.
+        hidden: bool,
+        /// In a `PaperFileView`'s menu of one file, the window chooses it, besides those that are.
+        chooses: bool,
         /// As a button's.
         picks: Option<FileKind>,
         /// In a `PaperFileView`'s menus, it's only there when all it's about have this tag. Or with
@@ -816,12 +881,28 @@ pub struct Place {
     pub on_back: Action,
 }
 
-/// One step of a `PaperBreadcrumbs`.
+/// One step of a `PaperFileBar`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Crumb {
     pub value: String,
     pub label: String,
+}
+
+/// What a `PaperFileView` has.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct FileTotal {
+    pub count: usize,
+    /// All of them together, in bytes.
+    pub size: u64,
+    /// Those that there are photos of, the last one first.
+    pub years: Vec<i16>,
+    /// What the lists say of themselves (`FileRows::note`), and why some of them can't be shown.
+    pub notes: Vec<String>,
+    pub failed: Vec<String>,
+    /// There won't be more.
+    pub whole: bool,
 }
 
 /// Folders come first either way.

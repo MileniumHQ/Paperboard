@@ -1,7 +1,8 @@
 {
     "common": {
         "cancel": "Cancel",
-        "delete": "Delete"
+        "delete": "Delete",
+        "undo": "Undo"
     },
     "places": {
         "own": "My Drive",
@@ -20,14 +21,40 @@
         "stillHere": "Its files are still on this computer.",
         // a notice whose text says why
         "unreadable": "The linked folders can't be read",
-        "connecting": "Connecting",
         "away": "Not connected",
         "missing": "Not here right now",
         // {size} is already written out, such as "12 GB"
         "free": "{size} free",
         "missingTitle": "“{name}” isn't here right now",
         // {location} is where the folder is
-        "missingNote": "Drive shows it again once {location} is back."
+        "missingNote": "Drive shows it again once {location} is back.",
+        "unlinkTitle": "Unlink “{name}”?",
+        "unlinkOn": "Its files stay on {computer}.",
+        "unlinkHere": "Its files stay on this computer.",
+        "unlinkBackups": {
+            "one": "{count} folder in it stops being backed up. The backups made so far are kept.",
+            "other": "{count} folders in it stop being backed up. The backups made so far are kept."
+        },
+        "unlinkTrash": "What is in its trash stays in a hidden folder there, and shows when you link it again.",
+        "busy": {
+            "failed": "Something didn't finish",
+            "uploading": {
+                "one": "Uploading {count} file",
+                "other": "Uploading {count} files"
+            },
+            "copying": {
+                "one": "Copying {count} item",
+                "other": "Copying {count} items"
+            },
+            "moving": {
+                "one": "Moving {count} item",
+                "other": "Moving {count} items"
+            },
+            "restoring": {
+                "one": "Restoring {count} item",
+                "other": "Restoring {count} items"
+            }
+        }
     },
     "link": {
         "link": "Link",
@@ -38,9 +65,16 @@
         },
         "computers": "Computers",
         "home": "Home folder",
-        "note": "Its files show in Drive where they are. Nothing is copied or moved.",
         "empty": "No folders in here",
-        "emptyNote": "You can still link this one."
+        "emptyNote": "You can still link this one.",
+        "note": {
+            "one": "Its files show in Drive where they are. Nothing is copied or moved.",
+            "other": "Their files show in Drive where they are. Nothing is copied or moved."
+        },
+        "openComputer": "Open a computer to choose its folders.",
+        "label": "Folders in {name}",
+        "noComputers": "No computer can be asked now",
+        "notConnected": "The computers with Drive aren't connected."
     },
     "files": {
         "path": "Folder path",
@@ -71,19 +105,29 @@
         // {what} is a name in quotes, or how many they are
         "paste": "Paste {what}",
         "duplicate": "Duplicate",
-        "reveal": "Show in folder",
+        "reveal": "Show in Folder",
         "trash": "Move to Trash",
         // {what} is a name in quotes, or how many they are
         "deleteTitle": "Delete {what} for good?",
         // {why} is a sentence saying why it can't go to the trash
-        "deleteBody": "{why} It would be deleted right away, with everything in it. This can't be undone."
+        "deleteBody": "{why} It would be deleted right away, with everything in it. This can't be undone.",
+        "view": "View",
+        "data": "Paperboard Data",
+        "trashed": "Moved {what} to the trash",
+        "uploaded": {
+            "one": "Uploaded {count} file",
+            "other": "Uploaded {count} files"
+        },
+        "restored": "Restored {what}",
+        "restoredKept": "What was there before was kept."
     },
     "recents": {
         "title": "Recents",
         // above dates
         "date": "Last opened",
         "empty": "No recent files",
-        "emptyNote": "Files you open or add show here."
+        "emptyNote": "Files you open or add show here.",
+        "failed": "Some recent files can't be shown"
     },
     "starred": {
         "title": "Starred",
@@ -92,7 +136,8 @@
         "empty": "Nothing starred",
         "emptyNote": "Star files and folders to find them here.",
         "add": "Add to Starred",
-        "remove": "Remove from Starred"
+        "remove": "Remove from Starred",
+        "failed": "Some starred files can't be shown"
     },
     "photos": {
         "all": "Library",
@@ -121,7 +166,10 @@
         "place": "Place",
         "camera": "Camera",
         "dimensions": "Dimensions",
-        "pixels": "{width} × {height}"
+        "pixels": "{width} × {height}",
+        "goToYear": "Go to a year",
+        "failed": "Some photos can't be shown",
+        "ideas": "Suggestions"
     },
     "collections": {
         "title": "Collections",
@@ -136,7 +184,8 @@
         // selects all but one of each set of duplicates
         "selectExtra": "Select Extras",
         // a trip to two cities
-        "twoCities": "{one} & {other}"
+        "twoCities": "{one} & {other}",
+        "options": "Options"
     },
     "kinds": {
         "title": "Media Types",
@@ -157,7 +206,6 @@
         "create": "Create",
         "name": "Album name",
         "remove": "Remove from Album",
-        "options": "Album options",
         "renameTitle": "Rename album",
         "delete": "Delete Album",
         "deleteTitle": "Delete “{name}”?",
@@ -165,8 +213,7 @@
         "added": {
             "one": "Added {count} photo to “{name}”",
             "other": "Added {count} photos to “{name}”"
-        },
-        "unreadable": "Some albums can't be read"
+        }
     },
     "search": {
         "title": "Search",
@@ -176,10 +223,15 @@
         "everywhere": "Everywhere",
         // {computers} is a list of computer names
         "away": "{computers} not connected",
-        "searching": "Searching…",
+        "searching": "Searching",
         "empty": "Nothing found",
         "emptyNote": "No file or folder is called “{words}”.",
-        "more": "There are more. Search with more words, or in one folder."
+        "soFar": "{count} found so far",
+        "first": "The first {count} found",
+        "found": "{count} found",
+        "failed": "Not everything was searched",
+        "label": "Found for “{query}”",
+        "computerFailed": "{computer} couldn't be searched: {error}"
     },
     "trash": {
         "title": "Trash",
@@ -187,122 +239,152 @@
         "deleted": "Deleted",
         "putBack": "Put Back",
         "delete": "Delete Immediately…",
-        "empty": "Empty Trash…",
+        "empty": "Empty",
         "isEmpty": "The trash is empty",
         "emptyNote": "What you delete waits here for 30 days.",
         "emptyTitle": "Empty the trash?",
-        "deleteTitle": {
-            "one": "Delete {count} item for good?",
-            "other": "Delete {count} items for good?"
+        "emptyAll": "Empty Trash…",
+        "summary": {
+            "one": "{count} item, {size}",
+            "other": "{count} items, {size}"
         },
-        "deleteBody": "This can't be undone."
+        "failed": "Some of the trash can't be shown",
+        "emptyBody": {
+            "other": "The {count} items in it are deleted for good. This can't be undone."
+        },
+        "deleteOneBody": "This can't be undone.",
+        "deleteManyBody": "They can't be put back after this.",
+        "openTitle": "“{name}” is in the trash",
+        "openNote": "Put it back to open it.",
+        "wentBackNamed": "Put “{name}” back",
+        "wentBack": {
+            "other": "Put {count} items back"
+        }
     },
     "guard": {
         "menu": "Back Up…",
-        "menuOf": "Back Up “{name}”",
-        "again": "Back Up Again…",
-        "change": "Backup Settings…",
+        "change": "Change",
         "title": "Back up “{name}”",
         "titleOf": "Backups of “{name}”",
-        "about": "Only what changed is copied each time. You can look at any earlier version, and put back what you need.",
+        "about": "Everything in “{name}” is copied on a schedule, and only what changed is copied again. You can look through earlier versions and bring back what you need.",
         "aFolder": "A folder",
         "begin": "Back Up",
         "now": "Back Up Now",
-        "stop": "Stop Backing Up",
+        "stop": "Stop",
         "begun": "“{name}” is being backed up",
         "stopped": "“{name}” isn't backed up anymore",
-        "stoppedNote": "Its earlier versions are still under Backups.",
+        "stoppedNote": "The backups it has are still under Backups.",
         "going": "Backing up…",
         "goingFar": "Backing up… {percent}%",
         "lastFailed": "The last backup failed: {error}",
         // {when} is a time, such as "today at 9:41 AM"
-        "last": "Last backed up {when}",
+        "last": "Last backed up {when}.",
         "lastWithout": {
-            "one": "Last backed up {when}, without {count} file that can't be read",
-            "other": "Last backed up {when}, without {count} files that can't be read"
+            "one": "Last backed up {when}, without {count} file that can't be read.",
+            "other": "Last backed up {when}, without {count} files that can't be read."
         },
-        "next": "Next {when}",
-        "nextSoon": "The next one is about to start",
-        "waits": "Goes on once “{name}” is here",
-        "noMore": "Not backed up anymore"
+        "next": "Next {when}.",
+        "nextSoon": "The next one is about to start.",
+        "noMore": "Not backed up anymore.",
+        "backups": "Backups…",
+        "backingUp": "Backing Up…",
+        "stopTitle": "Stop backing up “{name}”?",
+        "stopBody": "No new backups are made. The ones it has are kept, under Backups in the sidebar.",
+        "failing": {
+            "one": "{count} couldn't be backed up",
+            "other": "{count} couldn't be backed up"
+        },
+        "badge": "Backed up",
+        "lastFailedTitle": "The last backup failed",
+        "keptIn": "Kept in",
+        "location": "{name}: {detail}",
+        "chooseLocation": "Choose where its backups go.",
+        "choose": "Choose",
+        "keep": "Keep",
+        "keepNote": "Older scheduled backups are removed. Ones made with Back Up Now stay."
     },
     "backups": {
         "title": "Backups",
-        "empty": "Nothing is backed up yet",
-        "emptyNote": "Any folder can be: choose Back Up in its menu.",
-        // under the title in the sidebar
-        "failed": "A backup failed",
         "unreadable": "What's backed up on {computer} can't be read",
-        "open": "Show Folder",
         "forget": "Remove All Backups…",
         "forgetTitle": "Remove all backups of “{name}”?",
-        "forgetBody": "Anything that's only in these backups is lost. This can't be undone."
+        "forgetBody": "Anything that's only in these backups is lost. This can't be undone.",
+        "folders": "Backed Up Folders",
+        "label": "Backed up folders"
     },
     "versions": {
-        "menu": "Earlier Versions",
-        "title": "Earlier versions",
-        // goes back to the folder as it is
-        "now": "Back to “{name}”",
+        "menu": "Earlier Versions…",
+        "title": "Earlier versions of “{name}”",
         // above files. {when} is a time, such as "today at 9:41 AM"
-        "asOf": "As it was {when}",
+        "asOf": "As of {time}",
         "reading": "Reading the backups",
-        "none": "No backups yet",
-        "noneNote": "This folder isn't backed up.",
-        "unread": "The backups can't be shown",
+        "none": "There are no earlier versions",
+        "noneNote": "This folder isn't backed up anymore.",
         "nothingThen": "Nothing was here then",
         "nothingNew": "Nothing new",
         // {size} is already written out, such as "4 MB"
         "added": "{size} new",
-        "byHand": "Backed up by you",
+        "byHand": "Made by hand",
         "damaged": "Damaged",
         // read out for a file, beside it
         "deleted": "Deleted since",
         "changed": "Changed since",
-        "restore": "Put Back",
-        "restoreAll": "Put Back All",
+        "restore": "Restore",
+        "restoreAll": "Restore All",
         "remove": "Remove…",
         "removeTitle": "Remove this backup?",
-        "removeBody": "Anything that's only in this backup is lost. This can't be undone.",
-        "removeNow": "Remove"
+        "removeBody": "“{name}” is removed from {location} for good. This can't be undone.",
+        "removeNow": "Remove",
+        "button": "Earlier Versions",
+        "label": "Earlier versions",
+        "noBackups": "No backups yet",
+        "noBackupsNote": "The first one is made in a moment.",
+        "unreadable": "The backups can't be shown",
+        "unreadableWhere": "{where} can't be read right now.",
+        "someUnread": "Some backups can't be shown",
+        "restoreCopy": "Restore a Copy"
     },
     "jobs": {
         // {what} is a name in quotes, or how many they are
         "copying": "Copying {what}",
         "moving": "Moving {what}",
-        "uploading": "Uploading {what}",
-        "restoring": "Putting back {what}",
-        "copyingFailed": "Couldn't copy {what}",
-        "movingFailed": "Couldn't move {what}",
-        "uploadingFailed": "Couldn't upload {what}",
-        "restoringFailed": "Couldn't put back {what}",
-        // both are written out, such as "12 GB"
-        "ofTotal": "{done} of {total}",
-        "dismiss": "Dismiss"
+        "uploading": "Uploading “{name}”",
+        "restoring": "Restoring {what}",
+        "dismiss": "Dismiss",
+        "uploadingMany": {
+            "other": "Uploading {count} files"
+        }
     },
     "failed": {
         // the title of a notice that says why
-        "guard": "Couldn't change how it's backed up",
-        "restore": "Couldn't put it back",
-        "remove": "Couldn't remove it",
-        "open": "Couldn't open it",
-        "star": "Couldn't change its star",
+        "guard": "Couldn't back up “{name}”",
+        "restore": "Couldn't restore {what}",
+        "remove": "Couldn't remove “{name}”",
+        "star": "Couldn't star {what}",
         "make": "Couldn't make a folder",
-        "rename": "Couldn't rename it",
-        "trash": "Couldn't move it to the trash",
-        "delete": "Couldn't delete it",
-        "putBack": "Couldn't put it back",
-        "copy": "Couldn't copy it",
-        "move": "Couldn't move it",
-        "album": "Couldn't change the album",
+        "rename": "Couldn't rename “{name}”",
+        "delete": "Couldn't delete {what}",
+        "putBack": "Couldn't put back {what}",
+        "copy": "Couldn't copy {what}",
+        "move": "Couldn't move {what}",
         "leave": "The originals are still where they were",
-        "upload": "Couldn't upload it",
-        "undo": "Couldn't undo that",
-        "stop": "Couldn't stop it",
-        "link": "Couldn't link it",
-        "unlink": "Couldn't unlink it",
-        "eject": "Couldn't eject it"
+        "upload": "Couldn't upload “{name}”",
+        "stop": "Couldn't stop {what}",
+        "link": "Couldn't link “{name}”",
+        "unlink": "Couldn't unlink “{name}”",
+        "eject": "Couldn't eject “{name}”",
+        "guardStop": "Couldn't stop backing up “{name}”",
+        "guardChange": "Couldn't save how it's backed up",
+        "guardPlace": "Couldn't change where backups go",
+        "unstar": "Couldn't remove the star from {what}",
+        "uploadMany": "Couldn't upload the folder",
+        "addToAlbum": "Couldn't add to “{name}”",
+        "takeFromAlbum": "Couldn't remove from “{name}”",
+        "renameAlbum": "Couldn't rename “{name}”",
+        "deleteAlbum": "Couldn't delete “{name}”"
     },
     "errors": {
+        "pickOnDisk": "Pick a folder on one of its disks.",
         "cantSweep": "Drive can't clear what is old from the trash",
         "cantLook": "Drive can't see which disks are plugged in",
         "cantWatch": "Drive can't watch “{name}” for changes",
@@ -310,13 +392,13 @@
         "notGuarded": "That folder isn't backed up.",
         "guardedAlready": "That folder is backed up already.",
         "stillGuarded": "That folder is still backed up. Stop that first.",
-        "albumDeleted": "“{name}” was deleted.",
+        "albumDeleted": "The album “{name}” was deleted.",
         "emptyNow": "“{name}” is empty, so it wasn't backed up.",
         "notPruned": "It was backed up, but older backups weren't removed: {error}",
-        "nothingThen": "There's nothing to put back here.",
+        "nothingThen": "There's nothing to restore here",
         "placeGone": "That place isn't in Drive anymore.",
         "placeAway": "“{name}” isn't here right now.",
-        "inDrive": "“{name}” is in Drive's own files: they're in Drive already.",
+        "inDrive": "“{name}” is in Drive's own files: they're under Drive already.",
         "inData": "“{name}” is in Paperboard's data folder.",
         "isDisk": "“{name}” is a disk: it's already under Drives.",
         "isLinked": "“{name}” is already linked.",
@@ -617,5 +699,13 @@
                 }
             }
         }
+    },
+    "undo": {
+        "trash": "Couldn't undo moving {what} to the trash",
+        "move": "Couldn't undo moving {what}",
+        "copy": "Couldn't undo copying {what}",
+        "rename": "Couldn't undo renaming “{name}”",
+        "make": "Couldn't undo making “{name}”",
+        "cannotTrash": "{why} Delete it yourself if you don't want it."
     }
 }

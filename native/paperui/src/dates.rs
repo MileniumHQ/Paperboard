@@ -15,6 +15,11 @@ pub fn date(time: Option<u64>, lang: &str) -> String {
     time.and_then(local).map_or_else(|| "—".into(), |time| capital(&date_from(&time, &Zoned::now(), lang, false)))
 }
 
+/// "Dec 11, 2026, 8:00 AM".
+pub fn exact(time: Option<u64>, lang: &str) -> String {
+    time.and_then(local).map_or_else(String::new, |time| whole(time.datetime(), ' ', lang))
+}
+
 fn local(time: u64) -> Option<Zoned> {
     Timestamp::from_millisecond(i64::try_from(time).ok()?).ok().map(|time| time.to_zoned(TimeZone::system()))
 }
@@ -28,6 +33,12 @@ fn capital(text: &str) -> String {
 pub fn month(time: DateTime, lang: &str) -> String {
     let month = WORDS.get(lang, &format!("files.wholeMonths.{}", time.month()), &[]);
     capital(&WORDS.get(lang, "files.monthOfYear", &[("month", &month), ("year", &time.year())]))
+}
+
+/// "December 11, 2026".
+pub fn long_date(time: DateTime, lang: &str) -> String {
+    let month = WORDS.get(lang, &format!("files.wholeMonths.{}", time.month()), &[]);
+    WORDS.get(lang, "files.longDate", &[("month", &month), ("day", &time.day()), ("year", &time.year())])
 }
 
 /// "today", "Saturday" when that's a few days ago, "Sat, Jul 19" or "Fri, Jul 19, 2024".

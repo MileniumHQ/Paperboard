@@ -22,7 +22,13 @@ fn folder(window: &Window, path: &str) -> FileRef {
     FileRef { kind: FileKind::Folder, ..file(window, path) }
 }
 
-/// The versions that are shown, by what the timeline says of them. The first item leads back.
+/// The files that are shown as they were, in the window over the others.
+fn was(window: &Window) -> Value {
+    let is = |own: &Value| own["key"].as_str().is_some_and(|key| key.starts_with("was "));
+    window.all("PaperFileView").into_iter().find(is).unwrap_or_default()
+}
+
+/// The versions that are shown, by what the timeline says of them.
 fn versions(window: &Window) -> Vec<Value> {
     let list = window.all("PaperList").into_iter().find(|list| list["key"] == json!("timeline")).unwrap_or_default();
     list["children"]
@@ -40,8 +46,9 @@ async fn has_versions(window: &mut Window, count: usize) {
 
 /// The name of each, with what's said of how it's different now.
 async fn past(window: &mut Window) -> Vec<(String, Option<String>)> {
-    window.until(|own| list(own).contains("/old/")).await;
-    let stream = follow(window);
+    window.until(|own| was(own).is_object()).await;
+    let own = was(window);
+    let stream = window.fetch(&format!("{}/{}", own["lists"][0].as_str().unwrap(), own["folder"].as_str().unwrap()));
     window.until(|own| own.files[&stream].rows().is_some()).await;
     let row = |row: FileRow| (row.path, row.badge.map(|badge| badge.label));
     window.files[&stream].rows().unwrap().into_iter().map(row).collect()
@@ -79,15 +86,23 @@ async fn a_folder_is_backed_up_and_comes_back_as_it_was() {
     choose(&at_a, "Back Up…", json!([folder(&at_a, "Trip")]));
     shows(&mut at_a, "Back up “Trip”").await;
     let select = |window: &Window, key: &str, value: &str| window.act("PaperSelectMenu", |own| own["key"] == json!(key), "onValueChange", json!(value));
-    // On the other computer, once b knows that it's there
-    let is_other = |own: &Value| own["value"].as_str().is_some_and(|id| id.starts_with("c-")) && !own["children"].to_string().contains("not here");
-    let other = |window: &Window| window.all("PaperSelectMenuItem").into_iter().find(is_other).map(|own| own["value"].clone());
-    at_a.until(|own| other(own).is_some()).await;
-    let place = other(&at_a).unwrap();
-    select(&at_a, "backups.keptIn", place.as_str().unwrap());
     select(&at_a, "backups.keep", "3");
+    // Nobody chose where they go yet, so that's asked first: on the other computer
     press(&at_a, "guard");
+    let is_other = |own: &Value| own["value"].as_str().is_some_and(|id| id.starts_with("c-"));
+    let other = |window: &Window| window.all("PaperSelectorItem").into_iter().find(is_other).map(|own| own["value"].clone());
+    at_a.until(|own| other(own).is_some()).await;
+    at_a.act("PaperSelector", |own| own["key"] == json!("place"), "onValueChange", other(&at_a).unwrap());
+    press(&at_a, "sure");
+    // The same dialog goes on with how that's going
+    shows(&mut at_a, "Backups of “Trip”").await;
     until(|| guarded(&b)[0]["last"]["at"].is_u64()).await;
+    // b may only just have met it, and says so then
+    while guarded(&b)[0]["last"]["error"].as_str().is_some_and(|why| why.contains("isn't here right now")) {
+        let before = guarded(&b)[0]["last"]["at"].clone();
+        press(&at_a, "now");
+        until(|| guarded(&b)[0]["last"]["at"] != before).await;
+    }
     let own = guarded(&b)[0].clone();
     assert!(a.dir.path().join("backups/panels/dev.paperboard.drive").join(own["id"].as_str().unwrap()).is_dir());
     assert_eq!((&own["path"], &own["keep"], &own["everyHours"], &own["last"]["error"]), (&json!("Trip"), &json!(3), &json!(24), &Value::Null));
@@ -95,33 +110,33 @@ async fn a_folder_is_backed_up_and_comes_back_as_it_was() {
     // Looked at from a file in it, and what's different since is said
     act(&at_a, "onOpen", folder(&at_a, "Trip"));
     at_a.until(|own| view(own)["folder"] == json!("Trip")).await;
-    choose(&at_a, "Earlier Versions", json!([file(&at_a, "Trip/one.txt")]));
+    at_a.act("PaperModal", |_| true, "onClose", Value::Null);
+    choose(&at_a, "Earlier Versions…", json!([file(&at_a, "Trip/one.txt")]));
     has_versions(&mut at_a, 1).await;
-    assert_eq!(view(&at_a)["chosen"], json!(["one.txt"]));
+    assert_eq!(was(&at_a)["chosen"], json!(["one.txt"]));
     assert_eq!(past(&mut at_a).await, is(&[("Day", ""), ("one.txt", ""), ("three.txt", "")]));
     write(&files, &[("Trip/one.txt", "one now"), ("Trip/four.txt", "4")]);
     fs::remove_file(files.join("Trip/three.txt")).unwrap();
     fs::remove_dir_all(files.join("Trip/Day")).unwrap();
     assert_eq!(past(&mut at_a).await, is(&[("Day", "Deleted"), ("one.txt", "Changed"), ("three.txt", "Deleted")]));
-    let was = view(&at_a)["sources"][0].as_str().unwrap().to_string();
-    let read = at_a.fetch(&format!("{was}/Day/two.txt"));
+    let source = was(&at_a)["sources"][0].as_str().unwrap().to_string();
+    let read = at_a.fetch(&format!("{source}/Day/two.txt"));
     at_a.until(|own| own.files[&read].ended.is_some()).await;
     assert_eq!((at_a.files[&read].bytes.as_slice(), &at_a.files[&read].ended), (&b"2"[..], &Some(Ok(()))));
 
-    // One goes back where it was, with its folder. Another is there already
-    act(&at_a, "onChoose", json!([file(&at_a, "Day/two.txt"), file(&at_a, "one.txt")]));
-    shows(&mut at_a, r#""Put Back""#).await;
+    // One goes back where it was, with its folder. The other takes the place of what's there now
+    let chosen = json!([file(&at_a, "Day/two.txt"), file(&at_a, "one.txt")]);
+    at_a.act("PaperFileView", |own| own == &was(&at_a), "onChoose", chosen);
+    shows(&mut at_a, r#""Restore""#).await;
     press(&at_a, "restore");
-    shows(&mut at_a, "“one.txt” is already there").await;
-    press(&at_a, "replace");
-    at_a.until(|own| view(own)["folder"].as_str().is_some_and(|folder| folder.starts_with("Trip"))).await;
+    at_a.until(|own| was(own).is_null()).await;
     until(|| content(files.join("Trip/one.txt")) == b"1" && content(files.join("Trip/Day/two.txt")) == b"2").await;
     assert_eq!(content(files.join("Trip/four.txt")), b"4");
     assert!(!files.join("Trip/three.txt").exists());
 
     // A folder that was moved goes on with its backups, and so it does after its computer stopped
     go_to(&mut at_a, 1).await;
-    at_a.act("PaperBreadcrumbs", |_| true, "onNavigate", json!(""));
+    at_a.act("PaperFileBar", |_| true, "onNavigate", json!(""));
     at_a.until(|own| view(own)["folder"] == json!("")).await;
     act(&at_a, "onRename", paper::FileNamed { file: folder(&at_a, "Trip"), name: "Old trip".into() });
     until(|| guarded(&b)[0]["path"] == json!("Old trip")).await;
@@ -131,37 +146,35 @@ async fn a_folder_is_backed_up_and_comes_back_as_it_was() {
     at_a.until(|own| own.shown.to_string().contains("Next")).await;
     let id =
         at_a.all("PaperListItem").into_iter().find(|item| item["icon"] == json!("shield") && item["children"] == json!("Old trip")).unwrap()["value"].clone();
-    let menu = |window: &Window| window.act("PaperListItem", |item| item["value"] == id, "onContextMenu", Value::Null);
-    menu(&at_a);
-    shows(&mut at_a, "Back Up Now").await;
-    choose(&at_a, "Back Up Now", Value::Null);
     at_a.act("PaperListItem", |item| item["value"] == id, "onClick", Value::Null);
+    shows(&mut at_a, "Backups of “Old trip”").await;
+    press(&at_a, "now");
+    until(|| guarded(&b)[0]["last"]["at"] != own["last"]["at"]).await;
+    press(&at_a, "versions");
     has_versions(&mut at_a, 2).await;
 
     // All of the first one, when none is chosen. Nothing that's there is lost
     let first = versions(&at_a)[1]["value"].clone();
     at_a.act("PaperList", |list| list["key"] == json!("timeline"), "onValueChange", first.clone());
-    at_a.until(|own| list(own).contains(first.as_str().unwrap())).await;
-    press(&at_a, "restore");
-    shows(&mut at_a, "2 items are already there").await;
-    press(&at_a, "keepBoth");
+    at_a.until(|own| was(own)["lists"].to_string().contains(first.as_str().unwrap())).await;
+    press(&at_a, "copy");
     until(|| content(files.join("Old trip/three.txt")) == b"3" && files.join("Old trip/Day 2").is_dir()).await;
-    at_a.until(|own| view(own)["folder"] == json!("Old trip")).await;
 
     // It's stopped, and its backups stay until they're removed
-    at_a.act("PaperList", |list| list["key"] == json!("places"), "onValueChange", json!("backups"));
-    at_a.until(|own| !own.all("PaperBreadcrumbs").is_empty() && own.all("PaperFileView").is_empty()).await;
-    menu(&at_a);
-    shows(&mut at_a, "Stop Backing Up").await;
-    choose(&at_a, "Stop Backing Up", Value::Null);
+    at_a.act("PaperListItem", |item| item["value"] == id, "onClick", Value::Null);
+    shows(&mut at_a, "Backups of “Old trip”").await;
+    press(&at_a, "stop");
+    shows(&mut at_a, "Stop backing up “Old trip”?").await;
+    press(&at_a, "go");
     shows(&mut at_a, "Not backed up anymore").await;
     assert_eq!(guarded(&b)[0]["stopped"], json!(true));
-    menu(&at_a);
+    at_a.act("PaperListItem", |item| item["value"] == id, "onContextMenu", Value::Null);
     shows(&mut at_a, "Remove All Backups…").await;
     choose(&at_a, "Remove All Backups…", Value::Null);
     shows(&mut at_a, "Remove all backups of “Old trip”?").await;
-    press(&at_a, "delete");
-    shows(&mut at_a, "Nothing is backed up yet").await;
+    press(&at_a, "go");
+    // There's nothing to show of it anymore, so the page goes too
+    at_a.until(|own| !own.shown.to_string().contains("Backed Up Folders")).await;
     assert_eq!(guarded(&b), json!([]));
     let kept = fs::read_dir(a.dir.path().join("backups/panels/dev.paperboard.drive")).unwrap();
     let left: Vec<_> = kept.flatten().flat_map(|own| fs::read_dir(own.path()).unwrap().flatten()).map(|own| own.path()).collect();
@@ -218,8 +231,7 @@ async fn one_that_is_due_is_backed_up_without_a_window() {
     let mut window = a.window().await;
     window.open();
     window.until(|own| !view(own).is_null()).await;
-    window.act("PaperListItem", |item| item["value"].as_str().is_some_and(|value| value.ends_with("/drive")), "onContextMenu", Value::Null);
-    choose(&window, "Earlier Versions", json!([folder(&window, "Trip")]));
+    choose(&window, "Earlier Versions…", json!([folder(&window, "Trip")]));
     has_versions(&mut window, 1).await;
     // The folder's own versions, as it's backed up itself
     assert_eq!(past(&mut window).await, is(&[("one.txt", ""), ("two.txt", "")]));

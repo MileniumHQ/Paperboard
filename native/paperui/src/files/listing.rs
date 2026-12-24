@@ -189,17 +189,18 @@ impl Listing {
         self.top().all(|list| list.whole || list.why.is_some())
     }
 
-    /// What's said below the files: also why some of them aren't there, when others are.
-    pub fn notes(&self) -> Vec<String> {
+    /// What the lists say of themselves, and why some of them aren't there, when others are.
+    pub fn notes(&self) -> (Vec<String>, Vec<String>) {
         let mut top: Vec<_> = self.folders.iter().filter(|(key, _)| self.is_top(key)).collect();
         top.sort_by_key(|(key, _)| key.0);
-        let mut notes: Vec<String> = Vec::new();
-        for note in top.into_iter().map(|(_, list)| list.why.as_ref().unwrap_or(&list.note)) {
-            if !note.is_empty() && !notes.contains(note) {
-                notes.push(note.clone());
+        let (mut notes, mut failed) = (Vec::new(), Vec::new());
+        for (_, list) in top {
+            let (all, one) = if let Some(why) = &list.why { (&mut failed, why) } else { (&mut notes, &list.note) };
+            if !one.is_empty() && !all.contains(one) {
+                all.push(one.clone());
             }
         }
-        notes
+        (notes, failed)
     }
 
     /// Why nothing can be shown.

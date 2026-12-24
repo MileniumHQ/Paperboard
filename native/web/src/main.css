@@ -2,6 +2,9 @@
 .view {
     /* What covers all of a panel stays under the bar */
     contain: layout;
+    container-type: inline-size;
+    /* Where everything but the photos themselves begins and ends: further in on a wide page */
+    --photos-edge: clamp(var(--paper-uigap), 2cqi, var(--paper-uigap-double));
     flex: 1;
     min-width: 0;
     min-height: 0;
@@ -195,9 +198,9 @@
     top: 38px;
 }
 
-/* and is as tall as its share of the panel, not of the window (`PaperModal`) */
+/* and is as tall as its share of the panel, not of the window (`PaperModal`). A file that's opened has all of it */
 @media (min-width: 600.02px) {
-    :root:has(.bar) body > [data-paperui-theme] > * > [role="dialog"][tabindex="-1"] {
+    :root:has(.bar) body > [data-paperui-theme] > * > [role="dialog"][tabindex="-1"]:not([data-kind]) {
         max-height: calc((100vh - 38px) * 0.85);
     }
 }
@@ -247,7 +250,65 @@
 .fill {
     display: flex;
     flex-direction: column;
-    height: min(var(--paper-size-panel-height-wide), 60dvh);
+    height: min(var(--paper-size-panel-height), 60dvh);
+}
+
+.fill.tall {
+    height: min(var(--paper-size-panel-height-wide), 75dvh);
+}
+
+/* A list at the end of what a dialog shows, or over it on a phone */
+.aside {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    width: var(--paper-size-field-wide);
+    border-left: var(--paper-border-width) solid var(--paper-border-subtle);
+    background: var(--paper-surface);
+}
+
+.aside.over {
+    width: 100%;
+    max-height: 30%;
+    border-left: 0;
+    border-bottom: var(--paper-border-width) solid var(--paper-border-subtle);
+}
+
+.up-to {
+    flex: 0 1 var(--up-to);
+}
+
+@container (max-width: 560px) {
+    .wide-only {
+        display: none;
+    }
+
+    .up-to {
+        flex: 1;
+    }
+}
+
+/* A page of collections of photos, whose rows run on past its edges */
+.view .photo-page {
+    --page-edge: var(--photos-edge);
+    padding: var(--paper-uigap-sixfourths) var(--photos-edge) var(--paper-uigap-double);
+    gap: calc(var(--paper-uigap) * 2.5);
+    background: var(--paper-surface);
+}
+
+.quiet-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--paper-uigap);
+    min-height: var(--paper-control-size-small);
+}
+
+/* The words of its button end where the page does */
+.quiet-header > :last-child {
+    flex: none;
+    margin-inline-end: calc(var(--paper-uigap) * -1);
 }
 
 /* One step of a wizard, and the way on from it: PaperUI's own, without what goes from step to step */
@@ -285,58 +346,99 @@
     color: var(--paper-text-muted);
 }
 
-.crumbs {
+.file-bar {
+    box-sizing: border-box;
     display: flex;
+    flex: none;
     align-items: center;
-    container-type: inline-size;
-    flex: 1;
-    min-width: 0;
+    gap: var(--paper-uigap-half);
+    padding: var(--paper-uigap-half) var(--paper-uigap-threefourths);
+    border-bottom: var(--paper-border-width) solid var(--paper-border-subtle);
+    background: var(--paper-surface);
 }
 
-.crumbs nav {
-    min-width: 0;
+.file-bar.tools {
+    min-height: calc(var(--paper-control-size-small) + var(--paper-uigap-half) * 2);
+}
+
+/* The words of its last button end where the photos do, as far as there's room */
+.file-bar.of-photos {
+    padding-inline: var(--photos-edge) max(var(--paper-uigap-half), var(--photos-edge) - var(--paper-uigap));
+}
+
+.file-bar.chips {
+    padding-block: var(--paper-uigap-threefourths);
+    overflow-x: auto;
+}
+
+.file-bar.chips > * {
+    flex: none;
+}
+
+.file-bar .modes {
     display: flex;
+    flex: none;
     align-items: center;
+    padding: var(--paper-uigap-sixth);
+    border-radius: var(--paper-border-radius);
+    background: var(--paper-surface-sunken);
+}
+
+.file-bar .modes.alone {
+    margin-right: auto;
+}
+
+.file-bar nav {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    min-width: 0;
     overflow: hidden;
 }
 
-.crumbs nav button {
+/* Those before it give way first, and the folder that's open stays whole longest */
+.file-bar nav button {
     flex: 0 1 auto;
     min-width: 0;
-    max-width: var(--paper-size-field);
+    max-width: var(--paper-size-field-wide);
+    color: var(--paper-text-muted);
+    font-weight: var(--paper-weight-semibold);
 }
 
-.crumbs nav button > span {
+.file-bar nav button > span {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.crumbs nav button:not(:last-of-type) {
-    color: var(--paper-text-muted);
+.file-bar nav button.current {
+    flex-shrink: 0;
+    color: var(--paper-text);
+    font-weight: var(--paper-weight-bold);
 }
 
-.crumbs nav button:last-of-type {
-    flex-shrink: 2;
-    max-width: 100%;
-}
-
-.crumbs .up {
+.file-bar .up,
+.file-bar .here {
     display: none;
 }
 
-/* On a phone it's the folder's name, with a way back */
-@container (max-width: 360px) {
-    .crumbs .up {
-        display: inline-flex;
-    }
+.file-bar .here {
+    flex: 1;
+    min-width: 0;
+}
 
-    .crumbs nav > :not(:last-child) {
+/* On a phone it's the folder's name, with a way back */
+@container (max-width: 560px) {
+    .file-bar nav {
         display: none;
     }
 
-    .crumbs .up + nav button {
-        padding-inline: var(--paper-uigap-half);
+    .file-bar:not(.top) .up {
+        display: inline-flex;
+    }
+
+    .file-bar:not(.top) .here {
+        display: block;
     }
 }
 
@@ -362,37 +464,13 @@
 }
 
 /* It stays in sight while its photos go by */
-.photos header {
+.photos .part-name {
+    display: block;
     position: sticky;
     top: 0;
     z-index: 1;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    height: calc(var(--paper-uigap) * 1.75 + var(--paper-text-size-3) * var(--paper-leading-snug));
-    padding: 0 var(--paper-uigap);
+    padding: var(--paper-uigap) var(--photos-edge) var(--paper-uigap-threefourths);
     background: var(--paper-surface);
-    color: var(--paper-text);
-    font: 700 var(--paper-text-size-3) var(--paper-font-family);
-}
-
-.photos header button {
-    display: flex;
-    align-items: center;
-    height: var(--paper-field-size-small);
-    padding: 0 var(--paper-uigap-half) 0 var(--paper-uigap-threefourths);
-    border: 0;
-    border-radius: var(--paper-control-radius);
-    background: none;
-    color: var(--paper-text-muted);
-    font: 600 var(--paper-text-size-2) var(--paper-font-family);
-    cursor: pointer;
-}
-
-.photos header button:hover,
-.photos header button:focus-visible {
-    background: var(--paper-surface-element);
-    color: var(--paper-text);
 }
 
 .photos svg {
@@ -488,8 +566,4 @@
     .photos [role="option"]:hover .check {
         opacity: 1;
     }
-}
-
-.photos header button > :last-child {
-    font-size: var(--paper-icon-size-small);
 }

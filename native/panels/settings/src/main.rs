@@ -5,7 +5,7 @@ mod places;
 use std::{collections::HashMap, fmt::Display, process::ExitCode, sync::LazyLock};
 
 use paper::{
-    ListVariant, Node, PaperIcon, PaperList, PaperListItem, PaperPanel, ToastVariant, ViewMessage,
+    ListVariant, Node, PaperIcon, PaperList, PaperListItem, PaperPanel, Toast, ToastVariant, ViewMessage,
     lang::Strings,
     nodes,
     panel::{Event, Panel},
@@ -52,7 +52,7 @@ impl Window {
     }
 
     fn toast(&self, panel: &Panel, view: u64, variant: ToastVariant, title: &str, message: String) {
-        panel.say(view, &ViewMessage::Toast { title: self.say(title), message, variant });
+        panel.say(view, &ViewMessage::Toast(Toast { title: self.say(title), message, variant, ..Default::default() }));
     }
 }
 

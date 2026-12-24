@@ -1,7 +1,8 @@
 {
     "common": {
         "cancel": "Cancelar",
-        "delete": "Eliminar"
+        "delete": "Eliminar",
+        "undo": "Deshacer"
     },
     "places": {
         "own": "Mi unidad",
@@ -18,12 +19,43 @@
         "stillOn": "Sus archivos siguen en {computer}.",
         "stillHere": "Sus archivos siguen en esta computadora.",
         "unreadable": "No se pueden leer las carpetas enlazadas",
-        "connecting": "Conectando",
         "away": "No conectado",
         "missing": "No está aquí ahora",
         "free": "{size} libres",
         "missingTitle": "“{name}” no está aquí ahora",
-        "missingNote": "Drive lo mostrará de nuevo cuando {location} vuelva."
+        "missingNote": "Drive lo mostrará de nuevo cuando {location} vuelva.",
+        "unlinkTitle": "¿Desenlazar “{name}”?",
+        "unlinkOn": "Sus archivos se quedan en {computer}.",
+        "unlinkHere": "Sus archivos se quedan en esta computadora.",
+        "unlinkBackups": {
+            "one": "{count} carpeta que contiene deja de tener copias de seguridad. Las copias hechas hasta ahora se conservan.",
+            "other": "{count} carpetas que contiene dejan de tener copias de seguridad. Las copias hechas hasta ahora se conservan.",
+            "many": "{count} de carpetas que contiene dejan de tener copias de seguridad. Las copias hechas hasta ahora se conservan."
+        },
+        "unlinkTrash": "Lo que hay en su papelera se queda en una carpeta oculta allí, y reaparece cuando la enlazas de nuevo.",
+        "busy": {
+            "failed": "Algo no terminó",
+            "uploading": {
+                "one": "Subiendo {count} archivo",
+                "other": "Subiendo {count} archivos",
+                "many": "Subiendo {count} de archivos"
+            },
+            "copying": {
+                "one": "Copiando {count} elemento",
+                "other": "Copiando {count} elementos",
+                "many": "Copiando {count} de elementos"
+            },
+            "moving": {
+                "one": "Moviendo {count} elemento",
+                "other": "Moviendo {count} elementos",
+                "many": "Moviendo {count} de elementos"
+            },
+            "restoring": {
+                "one": "Restaurando {count} elemento",
+                "other": "Restaurando {count} elementos",
+                "many": "Restaurando {count} de elementos"
+            }
+        }
     },
     "link": {
         "link": "Enlazar",
@@ -34,9 +66,17 @@
         },
         "computers": "Computadoras",
         "home": "Carpeta personal",
-        "note": "Sus archivos aparecen en Drive donde están. No se copia ni se mueve nada.",
         "empty": "No hay carpetas aquí dentro",
-        "emptyNote": "Aun así puedes enlazar esta."
+        "emptyNote": "Aun así puedes enlazar esta.",
+        "note": {
+            "one": "Sus archivos aparecen en Drive donde están. No se copia ni se mueve nada.",
+            "other": "Sus archivos aparecen en Drive donde están. No se copia ni se mueve nada.",
+            "many": "Sus archivos aparecen en Drive donde están. No se copia ni se mueve nada."
+        },
+        "openComputer": "Abre una computadora para elegir sus carpetas.",
+        "label": "Carpetas en {name}",
+        "noComputers": "Ahora no se puede consultar a ninguna computadora",
+        "notConnected": "Las computadoras con Drive no están conectadas."
     },
     "files": {
         "path": "Ruta de la carpeta",
@@ -68,13 +108,24 @@
         "reveal": "Mostrar en la carpeta",
         "trash": "Mover a la papelera",
         "deleteTitle": "¿Eliminar {what} definitivamente?",
-        "deleteBody": "{why} Se eliminaría de inmediato, con todo lo que contiene. Esto no se puede deshacer."
+        "deleteBody": "{why} Se eliminaría de inmediato, con todo lo que contiene. Esto no se puede deshacer.",
+        "view": "Vista",
+        "data": "Datos de Paperboard",
+        "trashed": "Se movió {what} a la papelera",
+        "uploaded": {
+            "one": "Se subió {count} archivo",
+            "other": "Se subieron {count} archivos",
+            "many": "Se subieron {count} de archivos"
+        },
+        "restored": "Se restauró {what}",
+        "restoredKept": "Se conservó lo que había antes."
     },
     "recents": {
         "title": "Recientes",
         "date": "Última apertura",
         "empty": "No hay archivos recientes",
-        "emptyNote": "Los archivos que abras o agregues aparecen aquí."
+        "emptyNote": "Los archivos que abras o agregues aparecen aquí.",
+        "failed": "No se pueden mostrar algunos archivos recientes"
     },
     "starred": {
         "title": "Destacados",
@@ -82,7 +133,8 @@
         "empty": "Nada destacado",
         "emptyNote": "Destaca archivos y carpetas para encontrarlos aquí.",
         "add": "Agregar a Destacados",
-        "remove": "Quitar de Destacados"
+        "remove": "Quitar de Destacados",
+        "failed": "No se pueden mostrar algunos archivos destacados"
     },
     "photos": {
         "all": "Biblioteca",
@@ -111,7 +163,10 @@
         "place": "Lugar",
         "camera": "Cámara",
         "dimensions": "Dimensiones",
-        "pixels": "{width} × {height}"
+        "pixels": "{width} × {height}",
+        "goToYear": "Ir a un año",
+        "failed": "Algunas fotos no se pueden mostrar",
+        "ideas": "Sugerencias"
     },
     "collections": {
         "title": "Colecciones",
@@ -123,7 +178,8 @@
         "added": "Agregadas recientemente",
         "copies": "Duplicados",
         "selectExtra": "Seleccionar sobrantes",
-        "twoCities": "{one} y {other}"
+        "twoCities": "{one} y {other}",
+        "options": "Opciones"
     },
     "kinds": {
         "title": "Tipos de contenido",
@@ -145,7 +201,6 @@
         "create": "Crear",
         "name": "Nombre del álbum",
         "remove": "Quitar del álbum",
-        "options": "Opciones del álbum",
         "renameTitle": "Renombrar álbum",
         "delete": "Eliminar álbum",
         "deleteTitle": "¿Eliminar “{name}”?",
@@ -154,8 +209,7 @@
             "one": "Se agregó {count} foto a “{name}”",
             "other": "Se agregaron {count} fotos a “{name}”",
             "many": "Se agregaron {count} de fotos a “{name}”"
-        },
-        "unreadable": "No se pueden leer algunos álbumes"
+        }
     },
     "search": {
         "title": "Buscar",
@@ -163,124 +217,170 @@
         "in": "En",
         "everywhere": "En todas partes",
         "away": "Sin conexión: {computers}",
-        "searching": "Buscando…",
+        "searching": "Buscando",
         "empty": "No se encontró nada",
         "emptyNote": "Ningún archivo ni carpeta se llama “{words}”.",
-        "more": "Hay más. Busca con más palabras o en una sola carpeta."
+        "soFar": "Encontrados hasta ahora: {count}",
+        "first": "Se muestran los primeros {count}",
+        "found": "Encontrados: {count}",
+        "failed": "No se buscó en todo",
+        "label": "Resultados para “{query}”",
+        "computerFailed": "No se pudo buscar en {computer}: {error}"
     },
     "trash": {
         "title": "Papelera",
         "deleted": "Eliminado",
         "putBack": "Volver a colocar",
         "delete": "Eliminar de inmediato…",
-        "empty": "Vaciar papelera…",
+        "empty": "Vaciar",
         "isEmpty": "La papelera está vacía",
         "emptyNote": "Lo que eliminas espera aquí 30 días.",
         "emptyTitle": "¿Vaciar la papelera?",
-        "deleteTitle": {
-            "one": "¿Eliminar {count} elemento definitivamente?",
-            "other": "¿Eliminar {count} elementos definitivamente?"
+        "emptyAll": "Vaciar papelera…",
+        "summary": {
+            "one": "{count} elemento, {size}",
+            "other": "{count} elementos, {size}",
+            "many": "{count} de elementos, {size}"
         },
-        "deleteBody": "Esto no se puede deshacer."
+        "failed": "No se puede mostrar parte de la papelera",
+        "emptyBody": {
+            "other": "Los {count} elementos que contiene se eliminan definitivamente. Esto no se puede deshacer.",
+            "one": "El elemento que contiene se elimina definitivamente. Esto no se puede deshacer.",
+            "many": "Los {count} de elementos que contiene se eliminan definitivamente. Esto no se puede deshacer."
+        },
+        "deleteOneBody": "Esto no se puede deshacer.",
+        "deleteManyBody": "Después de esto no se podrán volver a colocar.",
+        "openTitle": "“{name}” está en la papelera",
+        "openNote": "Vuelve a colocarlo para abrirlo.",
+        "wentBackNamed": "Volver a colocar “{name}”",
+        "wentBack": {
+            "other": "Volver a colocar {count} elementos",
+            "one": "Volver a colocar {count} elemento",
+            "many": "Volver a colocar {count} de elementos"
+        }
     },
     "guard": {
         "menu": "Hacer copia de seguridad…",
-        "menuOf": "Hacer copia de seguridad de “{name}”",
-        "again": "Volver a hacer copias de seguridad…",
-        "change": "Configuración de las copias…",
+        "change": "Cambiar",
         "title": "Hacer copia de seguridad de “{name}”",
         "titleOf": "Copias de seguridad de “{name}”",
-        "about": "Cada vez se copia solo lo que cambió. Puedes ver cualquier versión anterior y recuperar lo que necesites.",
+        "about": "Todo lo que hay en “{name}” se copia según una programación, y solo se vuelve a copiar lo que cambió. Puedes revisar versiones anteriores y recuperar lo que necesites.",
         "aFolder": "Una carpeta",
         "begin": "Hacer copia de seguridad",
         "now": "Hacer copia ahora",
-        "stop": "Dejar de hacer copias",
+        "stop": "Detener",
         "begun": "Se está haciendo una copia de seguridad de “{name}”",
         "stopped": "Ya no se hacen copias de seguridad de “{name}”",
-        "stoppedNote": "Sus versiones anteriores siguen en Copias de seguridad.",
+        "stoppedNote": "Las copias de seguridad que tiene siguen en Copias de seguridad.",
         "going": "Haciendo copia de seguridad…",
         "goingFar": "Haciendo copia de seguridad… {percent} %",
         "lastFailed": "Falló la última copia de seguridad: {error}",
-        "last": "Última copia de seguridad: {when}",
+        "last": "Última copia de seguridad: {when}.",
         "lastWithout": {
-            "one": "Última copia de seguridad: {when}, sin {count} archivo que no se puede leer",
-            "many": "Última copia de seguridad: {when}, sin {count} de archivos que no se pueden leer",
-            "other": "Última copia de seguridad: {when}, sin {count} archivos que no se pueden leer"
+            "one": "Última copia de seguridad: {when}, sin {count} archivo que no se puede leer.",
+            "many": "Última copia de seguridad: {when}, sin {count} de archivos que no se pueden leer.",
+            "other": "Última copia de seguridad: {when}, sin {count} archivos que no se pueden leer."
         },
-        "next": "Siguiente: {when}",
-        "nextSoon": "La siguiente está a punto de empezar",
-        "waits": "Continúa cuando “{name}” esté aquí",
-        "noMore": "Ya no se hacen copias de seguridad"
+        "next": "Siguiente: {when}.",
+        "nextSoon": "La siguiente está a punto de empezar.",
+        "noMore": "Ya no se hacen copias de seguridad.",
+        "backups": "Copias de seguridad…",
+        "backingUp": "Haciendo copia de seguridad…",
+        "stopTitle": "¿Dejar de hacer copias de seguridad de “{name}”?",
+        "stopBody": "No se harán copias de seguridad nuevas. Las que tiene se conservan, en Copias de seguridad en la barra lateral.",
+        "failing": {
+            "one": "Falló la copia de seguridad de {count} carpeta",
+            "other": "Falló la copia de seguridad de {count} carpetas",
+            "many": "Falló la copia de seguridad de {count} de carpetas"
+        },
+        "badge": "Con copia de seguridad",
+        "lastFailedTitle": "Falló la última copia de seguridad",
+        "keptIn": "Guardadas en",
+        "location": "{name}: {detail}",
+        "chooseLocation": "Elige adónde van sus copias de seguridad.",
+        "choose": "Elegir",
+        "keep": "Conservar",
+        "keepNote": "Las copias programadas más antiguas se eliminan. Las hechas con Hacer copia ahora se conservan."
     },
     "backups": {
         "title": "Copias de seguridad",
-        "empty": "Aún no hay copias de seguridad",
-        "emptyNote": "Cualquier carpeta puede tenerlas: elige Hacer copia de seguridad en su menú.",
-        "failed": "Falló una copia",
         "unreadable": "No se puede leer qué tiene copias de seguridad en {computer}",
-        "open": "Mostrar carpeta",
         "forget": "Eliminar todas las copias…",
         "forgetTitle": "¿Eliminar todas las copias de seguridad de “{name}”?",
-        "forgetBody": "Se pierde lo que solo está en ellas. Esto no se puede deshacer."
+        "forgetBody": "Se pierde lo que solo está en ellas. Esto no se puede deshacer.",
+        "folders": "Carpetas con copia de seguridad",
+        "label": "Carpetas con copia de seguridad"
     },
     "versions": {
-        "menu": "Versiones anteriores",
-        "title": "Versiones anteriores",
-        "now": "Volver a “{name}”",
-        "asOf": "Como estaba: {when}",
+        "menu": "Versiones anteriores…",
+        "title": "Versiones anteriores de “{name}”",
+        "asOf": "Al {time}",
         "reading": "Leyendo las copias de seguridad",
-        "none": "Aún no hay copias de seguridad",
-        "noneNote": "No se hacen copias de seguridad de esta carpeta.",
-        "unread": "No se pueden mostrar las copias de seguridad",
+        "none": "No hay versiones anteriores",
+        "noneNote": "Ya no se hacen copias de seguridad de esta carpeta.",
         "nothingThen": "Entonces no había nada aquí",
         "nothingNew": "Nada nuevo",
         "added": "{size} nuevos",
-        "byHand": "Hecha por ti",
+        "byHand": "Hecha a mano",
         "damaged": "Dañada",
         "deleted": "Eliminado desde entonces",
         "changed": "Modificado desde entonces",
         "restore": "Restaurar",
         "restoreAll": "Restaurar todo",
-        "remove": "Eliminar…",
-        "removeTitle": "¿Eliminar esta copia de seguridad?",
-        "removeBody": "Se pierde lo que solo está en ella. Esto no se puede deshacer.",
-        "removeNow": "Eliminar"
+        "remove": "Quitar…",
+        "removeTitle": "¿Quitar esta copia de seguridad?",
+        "removeBody": "“{name}” se quita de {location} definitivamente. Esto no se puede deshacer.",
+        "removeNow": "Quitar",
+        "button": "Versiones anteriores",
+        "label": "Versiones anteriores",
+        "noBackups": "Aún no hay copias de seguridad",
+        "noBackupsNote": "La primera se hace en un momento.",
+        "unreadable": "No se pueden mostrar las copias de seguridad",
+        "unreadableWhere": "No se puede leer {where} ahora mismo.",
+        "someUnread": "No se pueden mostrar algunas copias de seguridad",
+        "restoreCopy": "Restaurar una copia"
     },
     "jobs": {
         "copying": "Copiando {what}",
         "moving": "Moviendo {what}",
-        "uploading": "Subiendo {what}",
+        "uploading": "Subiendo “{name}”",
         "restoring": "Restaurando {what}",
-        "copyingFailed": "No se pudo copiar {what}",
-        "movingFailed": "No se pudo mover {what}",
-        "uploadingFailed": "No se pudo subir {what}",
-        "restoringFailed": "No se pudo restaurar {what}",
-        "ofTotal": "{done} de {total}",
-        "dismiss": "Descartar"
+        "dismiss": "Descartar",
+        "uploadingMany": {
+            "other": "Subiendo {count} archivos",
+            "one": "Subiendo {count} archivo",
+            "many": "Subiendo {count} de archivos"
+        }
     },
     "failed": {
-        "guard": "No se pudo cambiar cómo se hacen sus copias de seguridad",
-        "restore": "No se pudo restaurar",
-        "remove": "No se pudo eliminar",
-        "open": "No se pudo abrir",
-        "star": "No se pudo cambiar en Destacados",
+        "guard": "No se pudo hacer la copia de seguridad de “{name}”",
+        "restore": "No se pudo restaurar {what}",
+        "remove": "No se pudo quitar “{name}”",
+        "star": "No se pudo destacar {what}",
         "make": "No se pudo crear una carpeta",
-        "rename": "No se pudo renombrar",
-        "trash": "No se pudo mover a la papelera",
-        "delete": "No se pudo eliminar",
-        "putBack": "No se pudo volver a colocar",
-        "copy": "No se pudo copiar",
-        "move": "No se pudo mover",
-        "album": "No se pudo cambiar el álbum",
+        "rename": "No se pudo renombrar “{name}”",
+        "delete": "No se pudo eliminar {what}",
+        "putBack": "No se pudo volver a colocar {what}",
+        "copy": "No se pudo copiar {what}",
+        "move": "No se pudo mover {what}",
         "leave": "Los originales siguen donde estaban",
-        "upload": "No se pudo subir",
-        "undo": "No se pudo deshacer",
-        "stop": "No se pudo detener",
-        "link": "No se pudo enlazar",
-        "unlink": "No se pudo desenlazar",
-        "eject": "No se pudo expulsar"
+        "upload": "No se pudo subir “{name}”",
+        "stop": "No se pudo detener {what}",
+        "link": "No se pudo enlazar “{name}”",
+        "unlink": "No se pudo desenlazar “{name}”",
+        "eject": "No se pudo expulsar “{name}”",
+        "guardStop": "No se pudo dejar de hacer copias de seguridad de “{name}”",
+        "guardChange": "No se pudo guardar cómo se hacen sus copias de seguridad",
+        "guardPlace": "No se pudo cambiar adónde van las copias de seguridad",
+        "unstar": "No se pudo quitar {what} de Destacados",
+        "uploadMany": "No se pudo subir la carpeta",
+        "addToAlbum": "No se pudo agregar a “{name}”",
+        "takeFromAlbum": "No se pudo quitar de “{name}”",
+        "renameAlbum": "No se pudo renombrar “{name}”",
+        "deleteAlbum": "No se pudo eliminar “{name}”"
     },
     "errors": {
+        "pickOnDisk": "Elige una carpeta de uno de sus discos.",
         "cantSweep": "Drive no puede vaciar de la papelera lo que es antiguo",
         "cantLook": "Drive no puede ver qué discos están conectados",
         "cantWatch": "Drive no puede vigilar los cambios de “{name}”",
@@ -288,10 +388,10 @@
         "notGuarded": "Esa carpeta no tiene copias de seguridad.",
         "guardedAlready": "Esa carpeta ya tiene copias de seguridad.",
         "stillGuarded": "Aún se hacen copias de seguridad de esa carpeta. Primero deja de hacerlas.",
-        "albumDeleted": "“{name}” se eliminó.",
+        "albumDeleted": "El álbum “{name}” se eliminó.",
         "emptyNow": "“{name}” está vacía, así que no se hizo copia de seguridad.",
         "notPruned": "Se hizo la copia de seguridad, pero no se quitaron las más antiguas: {error}",
-        "nothingThen": "No hay nada que restaurar aquí.",
+        "nothingThen": "No hay nada que restaurar aquí",
         "placeGone": "Ese lugar ya no está en Drive.",
         "placeAway": "“{name}” no está aquí ahora mismo.",
         "inDrive": "“{name}” está en los archivos propios de Drive: ya están en Drive.",
@@ -591,5 +691,13 @@
                 }
             }
         }
+    },
+    "undo": {
+        "trash": "No se pudo deshacer el traslado de {what} a la papelera",
+        "move": "No se pudo deshacer el traslado de {what}",
+        "copy": "No se pudo deshacer la copia de {what}",
+        "rename": "No se pudo deshacer el cambio de nombre de “{name}”",
+        "make": "No se pudo deshacer la creación de “{name}”",
+        "cannotTrash": "{why} Elimínalo tú si no lo quieres."
     }
 }

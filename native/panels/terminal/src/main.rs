@@ -379,6 +379,7 @@ impl Terminal {
 
     /// Changes something about the tabs of one computer, for a window that hears how it went.
     fn change(&mut self, view: u64, place: usize, title: &'static str, change: Change, then: Then) {
+        let title = self.windows.get(&view).map(|window| window.say(title)).unwrap_or_default();
         if let Some((asker, change)) = self.all.ask(&self.panel, place, change, Asked { view, title, then }) {
             self.carry_out(asker, change);
         }

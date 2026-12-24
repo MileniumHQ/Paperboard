@@ -72,7 +72,6 @@
         "dayOf": "{weekday} {date}",
         "daysOf": "{day}–{last} {month} {year}",
         "fromTo": "{from} – {to}",
-        "years": "Années",
         "kinds": {
             "folder": "Dossier",
             "image": "Image",
@@ -129,7 +128,17 @@
             "openAgain": "Rouvrez le fichier avant de l’enregistrer.",
             "notSaved": "Le fichier n’a pas pu être enregistré.",
             "save": "Enregistrer"
-        }
+        },
+        "path": "Chemin du dossier",
+        "view": "Affichage",
+        "icons": "En icônes",
+        "list": "En liste",
+        "chosen": {
+            "one": "{count} sélectionnée",
+            "other": "{count} sélectionnées",
+            "many": "{count} de sélectionnées"
+        },
+        "longDate": "{day} {month} {year}"
     },
     "keys": {
         "Delete": "Suppr",

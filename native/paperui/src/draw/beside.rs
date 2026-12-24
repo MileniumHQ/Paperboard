@@ -3,6 +3,7 @@
 use std::rc::Rc;
 
 use super::{Place as At, *};
+use crate::files::{NARROW, photos_edge};
 
 /// The narrowest that a menu, and a list, have what's chosen beside them.
 pub(super) const PANEL: f32 = 520.;
@@ -46,14 +47,45 @@ impl Pen<'_, '_> {
             });
             self.stands.push(Place { title: title.clone().into(), back: Some(back) });
             let before = std::mem::replace(&mut self.named, title);
-            let page = column().children(self.nodes(&own.children, at));
+            let page = self.roomy(&own.children, at);
             self.named = before;
             return root.child(self.whole(page)).into_any_element();
         }
         let menu = self.nodes(&own.menu, at.child("menu"));
         self.stands.push(Place { title: title.into(), back: None });
-        let page = column().children(self.nodes(&own.children, at));
+        let page = self.roomy(&own.children, at);
         root.children(menu).child(self.whole(page)).into_any_element()
+    }
+
+    /// These, which look different where there's only a phone's room for them.
+    fn roomy(&mut self, nodes: &[Node], at: At) -> Div {
+        // Told apart by as little as photos are moved in by it
+        let (width, measure) = self.by_room(at.child("roomy"), |width| px((f32::from(width) / 20.).ceil() * 20.));
+        let before = (self.slim, self.photos_edge);
+        self.has_room(width);
+        let page = column().relative().child(measure).children(self.nodes(nodes, at));
+        (self.slim, self.photos_edge) = before;
+        page
+    }
+
+    pub(super) fn has_room(&mut self, width: Pixels) {
+        self.slim = width <= px(NARROW);
+        self.photos_edge = photos_edge(width);
+    }
+
+    /// What's shown, and a list at its end, or over it on a phone.
+    pub(super) fn aside(&mut self, own: &PaperAside, at: At) -> AnyElement {
+        let narrow = self.window.viewport_size().width < px(PANEL);
+        let aside = self.nodes(&own.aside, at.child("aside"));
+        let page = self.roomy(&own.children, at);
+        let theme = self.theme;
+        let aside = div().flex().flex_none().flex_col().min_h_0().bg(theme.surface).border_color(theme.border_subtle).children(aside);
+        let root = div().id(at.id()).flex().flex_1().min_w_0().min_h_0();
+        match narrow {
+            true => root.flex_col().child(aside.w_full().max_h(relative(0.3)).border_b_1()).child(page),
+            false => root.child(page).child(aside.w(px(t::SIZE_FIELD_WIDE)).border_l_1()),
+        }
+        .into_any_element()
     }
 
     pub(super) fn split(&mut self, own: &PaperSplit, at: At) -> AnyElement {

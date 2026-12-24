@@ -5,10 +5,7 @@ use super::{
     beside::{Back, Over, Place as Stand, SPLIT},
     *,
 };
-use crate::files::{Carried, Does, FileBrowser, FileView, Filling, Handed, Menu, SPRING, Shown, dot};
-
-/// Narrower than this, a way is only its last step, with a button back.
-const NARROW: f32 = 360.;
+use crate::files::{Carried, Does, FileBrowser, FileView, Filling, Handed, Menu, Shown, dot};
 
 /// What a component does with files that are let go on it.
 pub(super) struct Takes<'a> {
@@ -43,90 +40,6 @@ impl Pen<'_, '_> {
             .on_drop(move |paths: &ExternalPaths, _, cx| act.offer(&on, Some(folder.clone()), Handed::Paths(paths.paths().to_vec()), cx))
     }
 
-    pub(super) fn breadcrumbs(&mut self, own: &PaperBreadcrumbs, at: Place) -> AnyElement {
-        let (narrow, measure) = self.is_narrow(NARROW, at);
-        let line = div().id(at.id()).role(Role::Navigation).aria_label(own.label.clone()).relative().flex().flex_1().min_w_0().items_center().child(measure);
-        let Some((last, above)) = own.items.split_last() else { return line.into_any_element() };
-        if !narrow {
-            let mut steps = Vec::new();
-            // Of a long way it's the top and the end, with one step for what's between them
-            let hidden = if above.len() > 3 { 1..above.len() - 1 } else { 0..0 };
-            for (place, crumb) in above.iter().enumerate() {
-                if hidden.contains(&place) && place + 1 != hidden.end {
-                    continue;
-                }
-                let between = Crumb { value: crumb.value.clone(), label: "…".into() };
-                steps.push(self.crumb(own, if hidden.contains(&place) { &between } else { crumb }, false, t::UIGAP, at));
-                steps.push(icon("chevron_right", t::ICON_SIZE_SMALL).text_color(self.theme.text_faint).into_any_element());
-            }
-            return line.children(steps).child(self.crumb(own, last, true, t::UIGAP, at)).into_any_element();
-        }
-        // On a phone it's the folder's name, with a way back
-        let up = above.last().map(|above| {
-            let button = PaperButton {
-                size: ControlSize::Small,
-                variant: PaperButtonVariant::Text,
-                icon: true,
-                title: self.view.say("files.up"),
-                children: nodes![PaperIcon { symbol: "chevron_left".into(), ..Default::default() }],
-                ..Default::default()
-            };
-            let (act, on, value) = (self.act.clone(), own.on_navigate.clone(), above.value.clone());
-            self.button_that(&button, at.child("up"), move |_, cx| act.send(&on, value.clone(), cx))
-        });
-        let around = if up.is_some() { t::UIGAP_HALF } else { t::UIGAP };
-        line.children(up).child(self.crumb(own, last, true, around, at)).into_any_element()
-    }
-
-    fn crumb(&mut self, own: &PaperBreadcrumbs, crumb: &Crumb, last: bool, around: f32, at: Place) -> AnyElement {
-        let theme = self.theme;
-        let at = at.child(&crumb.value);
-        let step = div()
-            .id(at.id())
-            .role(if last { Role::Label } else { Role::Link })
-            .aria_label(crumb.label.clone())
-            .flex()
-            .min_w_0()
-            .items_center()
-            .h(px(t::FIELD_SIZE_SMALL))
-            .px(px(around))
-            .rounded(px(t::CONTROL_RADIUS))
-            .font_family(FONT_ROUNDED)
-            .font_weight(FontWeight::MEDIUM)
-            .text_size(px(t::TEXT_SIZE_2))
-            .child(div().truncate().child(SharedString::from(&crumb.label)));
-        let takes = Takes { on: &own.on_put, folder: &crumb.value, list: Some(&own.list), moves: vec![own.list.clone()] };
-        let step = self.takes(step, takes);
-        if last {
-            return step.flex_shrink(2.).into_any_element();
-        }
-        let step = step.max_w(px(t::SIZE_FIELD)).text_color(theme.text_muted).cursor_pointer();
-        let (stop, act, on, value) = (self.stop(at), self.act.clone(), own.on_navigate.clone(), crumb.value.clone());
-        let (hold, held) =
-            ((self.act.clone(), on.clone(), value.clone()), self.window.use_keyed_state(at.child("held").id(), self.cx, |_, _| None::<Task<()>>));
-        stop.on(step)
-            .focus_visible(ring(theme))
-            .hover(move |style| style.bg(tint(theme.contrast, 0.08)))
-            .on_click(move |_, _, cx| act.send(&on, value.clone(), cx))
-            // Files held over it open it
-            .on_drag_move(move |event: &DragMoveEvent<Carried>, _, cx| {
-                let is_over = event.bounds.contains(&event.event.position);
-                if is_over == held.read(cx).is_some() {
-                    return;
-                }
-                let (act, on, value) = hold.clone();
-                held.update(cx, |held, cx| {
-                    *held = is_over.then(|| {
-                        cx.spawn(async move |_, cx| {
-                            cx.background_executor().timer(SPRING).await;
-                            cx.update(|cx| act.send(&on, value, cx));
-                        })
-                    });
-                });
-            })
-            .into_any_element()
-    }
-
     pub(super) fn file_view(&mut self, own: &PaperFileView, at: Place) -> AnyElement {
         self.seen.insert(at.id());
         let theme = self.theme;
@@ -144,13 +57,18 @@ impl Pen<'_, '_> {
                 view
             }
         };
+        let top = self.view.top;
         view.update(self.cx, |view, cx| {
             view.describe(own, cx);
+            view.begins(top);
             view.settle(self.window, cx);
         });
         let filling = view.read(self.cx).filling();
         let filled = match filling {
             Filling::Files => None,
+            Filling::Loading if let Some(label) = view.read(self.cx).looks_for() => {
+                Some(self.nodes(&[PaperLoader { loader_status: LoaderStatus::Indeterminate, label, ..Default::default() }.into()], at.child("loading")))
+            }
             Filling::Loading => Some(vec![loader(at.child("loading").id(), LoaderStatus::Indeterminate, t::CONTROL_SIZE_LARGE, None, theme)]),
             Filling::Empty if own.empty.is_empty() => {
                 let state = PaperEmptyState { icon: "folder_open".into(), title: self.view.say("files.empty"), ..Default::default() };
