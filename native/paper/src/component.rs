@@ -168,6 +168,7 @@ props! {
     PaperCard {
         key: String,
         surface: CardSurface,
+        /// A card has some unless this says otherwise.
         padding: Option<PaperSpacing>,
         gap: PaperSpacing,
         accent: Option<PaperRole>,

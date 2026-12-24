@@ -146,6 +146,11 @@ impl Window {
     fn servers(&self, computers: &[Computer], art: &Art) -> Node {
         let mut children = nodes![PaperPageHeader { icon: "dns".into(), title: self.say("servers.title"), ..Default::default() }];
         for computer in computers {
+            // Its servers would say it's away, but nobody knows them yet
+            let unheard = computer.state == State::default() && !matches!(computer.away, None | Some(Away::Connecting | Away::Lost(Loss::NoPanel)));
+            if let Some((title, message)) = computer.why_not(&self.lang, "Game Server").filter(|_| unheard) {
+                children.extend(nodes![PaperQuote { variant: Some(PaperRole::Warning), icon: "cloud_off".into(), title, children: nodes![message] }]);
+            }
             if let Some(why) = &computer.state.unreadable {
                 let title = WORDS.get(&self.lang, "servers.unreadableOn", &[("computer", &computer.info.name)]);
                 children.extend(nodes![PaperQuote { variant: Some(PaperRole::Danger), icon: "error".into(), title, children: nodes![why.as_str()] }]);

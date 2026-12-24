@@ -179,7 +179,7 @@ const PARTS: Record<string, Part> = {
         return (
             <PaperCard
                 surface={props.node.surface}
-                padding={some(props.node.padding)}
+                padding={props.node.padding ?? "full"}
                 gap={props.node.gap}
                 accent={some(props.node.accent)}
                 flex={props.node.flex || undefined}

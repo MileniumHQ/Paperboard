@@ -141,7 +141,7 @@ async fn a_server_runs_goes_on_without_its_panel_and_keeps_its_port() {
 
 #[tokio::test]
 async fn the_servers_of_every_computer_are_in_one_list() {
-    let (a, mut b) = (host("a"), host("b"));
+    let (mut a, mut b) = (host("a"), host("b"));
     let (mut at_a, mut at_b) = (a.computer.window().await, b.computer.window().await);
     at_b.control(&Control::ShowCode);
     let code = at_b.hear(|news| if let Control::Pairing { code: Some(code), .. } = news { Some(code.digits.clone()) } else { None }).await;
@@ -190,4 +190,12 @@ async fn the_servers_of_every_computer_are_in_one_list() {
     b.computer.stop();
     at_a.until(|own| has(own, "Unreachable") && has(own, "Island")).await;
     assert!(at_a.toasts.is_empty(), "{:?}", at_a.toasts);
+
+    // And when nobody here has seen its servers, that's said too
+    a.computer.stop();
+    drop(at_a);
+    a.computer.again();
+    let mut at_a = a.computer.window().await;
+    at_a.open();
+    at_a.until(|own| own.all("PaperMediaCard").len() == 1 && has(own, "can't be reached")).await;
 }
