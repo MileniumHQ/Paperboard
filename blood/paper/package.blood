@@ -1,2 +1,0 @@
-/// What the app, the daemon and panels share: the wire format and the components a panel can use.
-Package { name: "paper", version: "0.6.0" }

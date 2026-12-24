@@ -1,0 +1,32 @@
+//! What Paperboard's programs say to each other. A program in any language can say it too: nothing
+//! here may depend on Rust, only on JSON and PaperUI's names.
+mod component;
+mod frame;
+mod message;
+mod names;
+pub mod place;
+
+pub use component::*;
+pub use frame::*;
+pub use message::*;
+pub use names::*;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn components_travel_with_paperui_names_and_props() {
+        let button = PaperButton { variant: PaperButtonVariant::Text, on_click: Action::new("close"), children: nodes!["Close"], ..Default::default() };
+        let sent = ViewMessage::Show { root: PaperFlex { gap: PaperSpacing::Onefourth, children: nodes![button], ..Default::default() }.into() };
+        let text = serde_json::to_string(&sent).unwrap();
+        assert!(text.contains(r#""PaperButton":{"#) && text.contains(r#""onClick":"close","children":[{"Text":"Close"}]"#), "{text}");
+        assert_eq!(serde_json::from_str::<ViewMessage>(&text).unwrap(), sent);
+    }
+
+    #[test]
+    fn what_a_component_leaves_out_has_paperui_defaults() {
+        let node = serde_json::from_str::<Node>(r#"{"PaperButton":{"color":"from 2030","children":[{"Text":"Go"}]}}"#).unwrap();
+        assert_eq!(node, PaperButton { children: nodes!["Go"], ..Default::default() }.into());
+    }
+}

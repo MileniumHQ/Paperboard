@@ -1,6 +1,0 @@
-#!/bin/sh
-# The C compiler Blood uses (BLOOD_CC): Blood clears the include paths, so wgpu-native is named here.
-# Built programs look for libwgpu_native.so beside themselves first.
-deps=$(cd "$(dirname "$0")/../.deps" && pwd)
-exec "${PAPERBOARD_CLANG:-clang}" -DUI_LINUX_HAS_WGPU=1 -I"$deps/wgpu/include" -L"$deps/wgpu/lib" \
-  -Wl,-rpath,'$ORIGIN' -Wl,-rpath,"$deps/wgpu/lib" "$@"

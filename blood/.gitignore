@@ -1,5 +1,0 @@
-# Fetched by tools/setup.sh at the pinned Blood version, with patches/ applied.
-/pkg/
-/.deps/
-/.blood/
-/build/

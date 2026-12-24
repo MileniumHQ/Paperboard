@@ -1,4 +1,0 @@
-Workspace {
-    toolchain: "0.0.21"
-    members: ["app", "paper", "paperui", "daemon", "pkg/**"]
-}
