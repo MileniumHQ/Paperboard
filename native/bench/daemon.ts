@@ -1,6 +1,6 @@
 // Standalone daemon (compiled Bun binary): spawn -> first accepted TCP connection,
 // with the 5 panels installed and with none.
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { load, ROOT, sleep, startDaemon, stats, stop } from "./lib";
 
@@ -19,4 +19,3 @@ for (const [label, dir] of [["5 panels", join(ROOT, "daemon-data")], ["no panels
     }
     console.log(label, JSON.stringify({ listeningMs: stats(times), runs: times.map(Math.round), load: load() }));
 }
-rmSync(empty, { recursive: true, force: true });

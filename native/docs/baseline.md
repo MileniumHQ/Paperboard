@@ -8,7 +8,7 @@ against. The scripts are in [`../bench`](../bench).
 
 | | |
 | --- | --- |
-| Machine | Ryzen 5 7600 (6 cores, 12 threads), 30 GiB RAM, Radeon RX 7800 XT, Samsung 990 EVO Plus NVMe |
+| Machine | Ryzen 5 7600 (6 cores, 12 threads), 30 GiB RAM, Radeon RX 7800 XT, Samsung 990 EVO Plus NVMe (btrfs) |
 | OS | Arch Linux, kernel 7.3.8 |
 | Toolchain | Bun 1.4.5, Go 1.27.4, Electron 45.3.4 |
 | Build | production: `electron-builder` directory output (`linux-unpacked`), panels built with `build:panels`, daemon compiled with `bun build --compile` |
@@ -178,7 +178,7 @@ Run from the repository's root. Nothing touches `~/.paperboard` or an installed
 Paperboard.
 
 ```sh
-bun_root=$(native/bench/setup.sh | tail -1); eval "$bun_root"   # builds, sets BENCH_ROOT
+eval "$(native/bench/setup.sh | tail -1)"    # builds, sets BENCH_ROOT
 
 bun native/bench/coldstart.ts 12          # 1
 bun native/bench/daemon.ts 15             # 2
