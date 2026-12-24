@@ -48,6 +48,10 @@ pub(crate) struct Pen<'a, 'b> {
     setting: Option<settings::Setting>,
     /// What's scrolled moves in this.
     scrolled: Option<ScrollHandle>,
+    /// The same for a row that's scrolled across.
+    across: Option<ScrollHandle>,
+    /// How far what's drawn is from the edges of the page it's in.
+    edge: f32,
 }
 
 /// A component's place in the tree, or its key: what it's known by from one frame to the next.
@@ -88,6 +92,8 @@ impl PaperView {
             over: None,
             setting: None,
             scrolled: None,
+            across: None,
+            edge: 0.,
         };
         let mut drawn = pen.node(root, Place(0));
         if pen.over.is_some() {
@@ -366,8 +372,10 @@ impl Pen<'_, '_> {
     fn page(&mut self, page: &PaperPage, at: Place) -> AnyElement {
         let scroll = self.scroll(at);
         let (narrow, measure) = self.is_narrow(beside::PANEL, at);
-        let children = self.within(Some(&scroll), |own| own.nodes(&page.children, at));
         let around = if narrow { t::UIGAP } else { t::UIGAP_DOUBLE };
+        self.edge = around;
+        let children = self.within(Some(&scroll), |own| own.nodes(&page.children, at));
+        self.edge = 0.;
         let width = if page.width == PageWidth::Wide { t::PAGE_WIDTH_WIDE } else { t::PAGE_WIDTH };
         let column = div().flex().flex_col().flex_none().w_full().max_w(px(width)).p(px(around)).gap(px(t::UIGAP)).children(children);
         div()
@@ -452,6 +460,9 @@ impl Pen<'_, '_> {
     }
 
     fn grid(&mut self, grid: &PaperGrid, at: Place) -> AnyElement {
+        if grid.across {
+            return self.row_across(grid, at);
+        }
         let children = self.nodes(&grid.children, at);
         let gap = px(t::UIGAP);
         let own = div().id(at.id()).w_full().flex_none();
@@ -471,12 +482,85 @@ impl Pen<'_, '_> {
             .into_any_element()
     }
 
+    /// A menu opens where it's pressed with the other button.
+    fn asks_menu(&self, own: Stateful<Div>, on: &Action) -> Stateful<Div> {
+        if on.is_none() {
+            return own;
+        }
+        let (act, on) = (self.act.clone(), on.clone());
+        own.on_mouse_down(
+            MouseButton::Right,
+            self.cx.listener(move |view, event: &MouseDownEvent, window, cx| {
+                window.prevent_default();
+                view.pointer = event.position;
+                act.send(&on, Value::Null, cx);
+            }),
+        )
+    }
+
+    fn row_across(&mut self, grid: &PaperGrid, at: Place) -> AnyElement {
+        let (scroll, edge) = (self.scroll(at), px(self.edge));
+        let before = self.across.replace(scroll.clone());
+        let children = self.nodes(&grid.children, at);
+        self.across = before;
+        let width = grid.min.map_or(px(t::GRID_MIN), length);
+        div()
+            .id(at.id())
+            .flex()
+            .flex_none()
+            .mx(-edge)
+            .px(edge)
+            .gap(px(t::UIGAP))
+            .track_scroll(&scroll)
+            .overflow_x_scroll()
+            // The page goes on scrolling under it
+            .restrict_scroll_to_axis()
+            .children(children.into_iter().map(|child| div().flex_none().w(width).flex().flex_col().child(child)))
+            .into_any_element()
+    }
+
+    /// Small pictures of files that fill their box together: one, or up to four in two columns.
+    fn tiles(&mut self, names: &[String], corner: Pixels) -> AnyElement {
+        let names = &names[..names.len().min(4)];
+        let (count, edge) = (names.len(), px(t::BORDER_WIDTH));
+        let tile = |(place, name): (usize, &String)| {
+            let (view, name) = (self.cx.entity(), name.clone());
+            let round = Corners {
+                top_left: if place == 0 { corner } else { px(0.) },
+                top_right: if place == 1 || count == 1 { corner } else { px(0.) },
+                ..Default::default()
+            };
+            let picture = canvas(
+                move |bounds, window, cx| {
+                    let is_seen = bounds.intersects(&window.content_mask().bounds);
+                    let width = bounds.size.width * window.scale_factor();
+                    if is_seen { view.update(cx, |own, cx| own.tile(&name, width, cx)) } else { None }
+                },
+                move |bounds, picture, window, _| {
+                    if let Some(picture) = picture {
+                        picture.paint_cover(bounds, round, window);
+                    }
+                },
+            );
+            div().flex_1().min_w_0().child(picture.size_full()).into_any_element()
+        };
+        let mut all = names.iter().enumerate().map(tile);
+        let mut rows = Vec::new();
+        while let Some(first) = all.next() {
+            rows.push(div().flex_1().min_h_0().flex().gap(edge).child(first).children(all.next()));
+        }
+        div().size_full().flex().flex_col().gap(edge).children(rows).into_any_element()
+    }
+
     fn media_card(&mut self, card: &PaperMediaCard, at: Place) -> AnyElement {
         const BANNER: f32 = t::UIGAP * 8.;
         const ICON: f32 = t::CONTROL_SIZE_LARGE;
         let theme = self.theme;
         let corner = px(t::BORDER_RADIUS - t::BORDER_WIDTH);
-        let banner = self.view.picture_of(&card.banner, self.cx);
+        let banner = match self.view.picture_of(&card.banner, self.cx) {
+            Some(own) => Some(own.cover(Corners { top_left: corner, top_right: corner, ..Default::default() }).into_any_element()),
+            None => (!card.tiles.is_empty()).then(|| self.tiles(&card.tiles, corner)),
+        };
         let icon_in = ICON - t::THICK_BORDER_WIDTH * 2.;
         let icon_of: Vec<AnyElement> = card
             .icon
@@ -514,7 +598,7 @@ impl Pen<'_, '_> {
                 own.child(footer.border_t_1().border_color(theme.border).child(side().children(left)).child(side().children(right)))
             });
         let picture = div().flex_none().w_full().h(px(BANNER)).rounded_t(corner).bg(theme.surface_sunken).border_b_1().border_color(theme.border);
-        let picture = picture.children(banner.map(|own| own.cover(Corners { top_left: corner, top_right: corner, ..Default::default() })));
+        let picture = picture.children(banner);
         let badge_of = div()
             .absolute()
             .left(px(t::UIGAP))
@@ -551,6 +635,7 @@ impl Pen<'_, '_> {
                     .hover(move |style| style.border_color(theme.primary))
                     .on_click(move |_, _, cx| act.send(&on, Value::Null, cx))
             })
+            .map(|own| self.asks_menu(own, &card.on_context_menu))
             .into_any_element()
     }
 
@@ -1287,20 +1372,7 @@ impl Pen<'_, '_> {
                 act.send(&on_click, Value::Null, cx);
                 act.send(&on_change, value.clone(), cx);
             });
-        let line = match item.on_context_menu.is_none() {
-            true => line,
-            false => {
-                let (act, on) = (self.act.clone(), item.on_context_menu.clone());
-                line.on_mouse_down(
-                    MouseButton::Right,
-                    self.cx.listener(move |view, event: &MouseDownEvent, window, cx| {
-                        window.prevent_default();
-                        view.pointer = event.position;
-                        act.send(&on, Value::Null, cx);
-                    }),
-                )
-            }
-        };
+        let line = self.asks_menu(line, &item.on_context_menu);
         if acts || list.on_reorder.is_none() {
             return line.into_any_element();
         }

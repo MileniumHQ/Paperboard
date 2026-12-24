@@ -66,6 +66,16 @@ pub fn clock(time: i64) -> String {
     format!("{WHEN}={time}{WHEN_ENDS}")
 }
 
+/// Only the day of such a time: "Today", "Saturday" or "Sat, Jul 19".
+pub fn day(time: i64) -> String {
+    format!("{WHEN}~{time}{WHEN_ENDS}")
+}
+
+/// From one such day to another, such as "Jun 28 – Jul 4, 2024".
+pub fn days(from: i64, to: i64) -> String {
+    format!("{WHEN}{from}~{to}{WHEN_ENDS}")
+}
+
 /// A number with its decimals the way `lang` has them.
 pub fn decimal(lang: &str, number: impl Display) -> String {
     let text = number.to_string();

@@ -3,7 +3,7 @@
 use std::{
     collections::{HashMap, HashSet},
     rc::Rc,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use gpui::{prelude::FluentBuilder, *};
@@ -35,6 +35,16 @@ pub enum Out {
     Open(String),
 }
 
+/// How many small pictures are kept that aren't in view.
+const TILES: usize = 100;
+
+struct Tile {
+    /// `None` while it's on its way, or when there's none after all.
+    picture: Option<Picture>,
+    /// When it was last in view.
+    seen: Instant,
+}
+
 pub(crate) type Send = Rc<dyn Fn(Out, &mut App)>;
 
 pub struct PaperView {
@@ -50,6 +60,8 @@ pub struct PaperView {
     pub(crate) fetches: Fetches,
     /// By name. `None` for one that was asked for and hasn't come.
     pictures: HashMap<String, Option<Picture>>,
+    /// Small pictures of files, by what they're fetched by.
+    tiles: HashMap<String, Tile>,
     /// Where each component with a key is, for the menus that open under one.
     pub(crate) places: Rc<std::cell::RefCell<HashMap<String, Bounds<Pixels>>>>,
     /// Where the last context menu was asked for.
@@ -82,6 +94,7 @@ impl PaperView {
             consoles: HashMap::new(),
             files: HashMap::new(),
             pictures: HashMap::new(),
+            tiles: HashMap::new(),
             places: Rc::default(),
             pointer: Point::default(),
             before: None,
@@ -221,6 +234,39 @@ impl PaperView {
         self.pictures.insert(name.into(), None);
         let (send, name) = (self.send.clone(), name.to_string());
         cx.defer(move |cx| send(Out::Say(ViewMessage::AskPicture { name }), cx));
+        None
+    }
+
+    /// A small picture of a file, which is this wide and in view now.
+    pub(crate) fn tile(&mut self, name: &str, width: Pixels, cx: &mut Context<Self>) -> Option<Picture> {
+        let seen = Instant::now();
+        if let Some(own) = self.tiles.get_mut(name) {
+            own.seen = seen;
+            return own.picture.clone();
+        }
+        if self.tiles.len() >= TILES {
+            // Those that were in view in the last frame may still be
+            self.tiles.retain(|_, own| own.seen.elapsed() < Duration::from_secs(5));
+        }
+        self.tiles.insert(name.into(), Tile { picture: None, seen });
+        let (got, reads, name) = (self.fetches.whole(name.into(), None, cx), cx.background_executor().clone(), name.to_string());
+        cx.spawn(async move |own, cx| {
+            let made = match got.await {
+                Ok(file) => reads.spawn(async move { Picture::read(&file).map(|own| own.at_most(width)) }).await.map_err(|error| error.to_string()),
+                Err(why) => Err(why),
+            };
+            // quiet: the view may be gone by now
+            let _ = own.update(cx, |own, cx| match made {
+                Ok(made) => {
+                    if let Some(own) = own.tiles.get_mut(&name) {
+                        own.picture = Some(made);
+                        cx.notify();
+                    }
+                }
+                Err(why) => eprintln!("paperboard: there's no small picture of {name}: {why}"),
+            });
+        })
+        .detach();
         None
     }
 

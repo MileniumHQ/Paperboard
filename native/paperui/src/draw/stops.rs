@@ -34,14 +34,21 @@ impl Pen<'_, '_> {
 
     pub(super) fn follow(&mut self, focus: &FocusHandle) -> Option<AnyElement> {
         let scroll = self.scrolled.clone().filter(|_| self.view.tabbed && focus.is_focused(self.window))?;
-        let view = self.cx.entity();
+        let (view, across) = (self.cx.entity(), self.across.clone());
         let measure = canvas(
             move |own, _, cx| {
-                let (room, edge) = (scroll.bounds(), px(t::UIGAP_DOUBLE));
-                let by = (room.top() + edge - own.top()).max(px(0.)) - (own.bottom() + edge - room.bottom()).max(px(0.));
-                if by != px(0.) {
-                    let to = (scroll.offset().y + by).clamp(-scroll.max_offset().y, px(0.));
-                    scroll.set_offset(point(scroll.offset().x, to));
+                let edge = px(t::UIGAP_DOUBLE);
+                // How far what's from `first` to `last` has to move to be in the room between these
+                let by = |first: Pixels, last: Pixels, from: Pixels, upto: Pixels| (from + edge - first).max(px(0.)) - (last + edge - upto).max(px(0.));
+                let down = by(own.top(), own.bottom(), scroll.bounds().top(), scroll.bounds().bottom());
+                let mut is_moved = down != px(0.);
+                scroll.set_offset(point(scroll.offset().x, (scroll.offset().y + down).clamp(-scroll.max_offset().y, px(0.))));
+                if let Some(row) = across {
+                    let right = by(own.left(), own.right(), row.bounds().left(), row.bounds().right());
+                    is_moved |= right != px(0.);
+                    row.set_offset(point((row.offset().x + right).clamp(-row.max_offset().x, px(0.)), row.offset().y));
+                }
+                if is_moved {
                     cx.defer(move |cx| view.update(cx, |_, cx| cx.notify()));
                 }
             },

@@ -43,19 +43,46 @@ const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
 /** What's said of a time that a clock showed somewhere, which is kept as if it were UTC. */
 export function clockOf(time: number, of: "month" | "moment"): string {
     const at = new Date(time);
-    const year = at.getUTCFullYear();
-    const month = (of: string) => say("paperui", `files.${of}.${at.getUTCMonth() + 1}`);
-    if (of === "month") return capital(say("paperui", "files.monthOfYear", { month: month("wholeMonths"), year }));
-    const date = say("paperui", "files.dateOfYear", { month: month("months"), day: at.getUTCDate(), year });
-    return say("paperui", "files.dateAt", { date, time: timeOf(at.getUTCHours(), at.getUTCMinutes()) });
+    const month = () => say("paperui", `files.wholeMonths.${at.getUTCMonth() + 1}`);
+    if (of === "month") return capital(say("paperui", "files.monthOfYear", { month: month(), year: at.getUTCFullYear() }));
+    return say("paperui", "files.dateAt", { date: dateOnly(at, true), time: timeOf(at.getUTCHours(), at.getUTCMinutes()) });
+}
+
+const DAY = 24 * 60 * 60 * 1000;
+
+function dateOnly(at: Date, withYear: boolean): string {
+    const month = say("paperui", `files.months.${at.getUTCMonth() + 1}`);
+    return say("paperui", withYear ? "files.dateOfYear" : "files.date", { month, day: at.getUTCDate(), year: at.getUTCFullYear() });
+}
+
+/** The day of such a time: "today", "Saturday" or "Sat, Jul 19". */
+function dayOf(time: number): string {
+    const [at, now] = [new Date(time), new Date()];
+    const ago = Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / DAY) - Math.floor(time / DAY);
+    const weekday = (of: string) => say("paperui", `files.${of}.${at.getUTCDay() || 7}`);
+    if (ago === 0 || ago === 1) return say("paperui", ago ? "files.lastDay" : "files.thisDay");
+    if (ago > 1 && ago < 7) return weekday("wholeDays");
+    return say("paperui", "files.dayOf", { weekday: weekday("days"), date: dateOnly(at, at.getUTCFullYear() !== now.getFullYear()) });
+}
+
+/** "Jul 3 – 10, 2024". */
+function daysOf(first: number, last: number): string {
+    const [from, to] = [new Date(first), new Date(last)];
+    const year = to.getUTCFullYear();
+    if (Math.floor(first / DAY) === Math.floor(last / DAY)) return dateOnly(to, true);
+    if (from.getUTCFullYear() === year && from.getUTCMonth() === to.getUTCMonth()) {
+        return say("paperui", "files.daysOf", { month: say("paperui", `files.months.${to.getUTCMonth() + 1}`), day: from.getUTCDate(), last: to.getUTCDate(), year });
+    }
+    return say("paperui", "files.fromTo", { from: dateOnly(from, from.getUTCFullYear() !== year), to: dateOnly(to, true) });
 }
 
 /** Reads what a panel says, with each time in it the way it's said here. A panel puts them between two marks. */
 export function readPanel(text: string): any {
     if (!/\uE000|\\ue000/i.test(text)) return JSON.parse(text);
-    const said = (_: string, clock: string, time: string, place: number) => {
-        const date = clock ? clockOf(Number(time), "moment") : dateOf(Number(time));
+    const said = (_: string, clock: string, from: string | undefined, time: string, place: number) => {
+        const day = () => (from === "~" ? dayOf(Number(time)) : daysOf(Number(from!.slice(0, -1)), Number(time)));
+        const date = clock ? clockOf(Number(time), "moment") : from ? day() : dateOf(Number(time));
         return place === 0 ? capital(date) : date;
     };
-    return JSON.parse(text, (_, value) => (typeof value === "string" ? value.replace(/\uE000(=?)(-?\d+)\uE001/g, said) : value));
+    return JSON.parse(text, (_, value) => (typeof value === "string" ? value.replace(/\uE000(=?)((?:-?\d+)?~)?(-?\d+)\uE001/g, said) : value));
 }

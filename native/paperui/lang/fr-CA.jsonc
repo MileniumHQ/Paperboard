@@ -57,6 +57,13 @@
         "months": {"1": "janv.", "2": "févr.", "3": "mars", "4": "avr.", "5": "mai", "6": "juin", "7": "juill.", "8": "août", "9": "sept.", "10": "oct.", "11": "nov.", "12": "déc."},
         "wholeMonths": {"1": "janvier", "2": "février", "3": "mars", "4": "avril", "5": "mai", "6": "juin", "7": "juillet", "8": "août", "9": "septembre", "10": "octobre", "11": "novembre", "12": "décembre"},
         "monthOfYear": "{month} {year}",
+        "wholeDays": {"1": "lundi", "2": "mardi", "3": "mercredi", "4": "jeudi", "5": "vendredi", "6": "samedi", "7": "dimanche"},
+        "days": {"1": "lun.", "2": "mar.", "3": "mer.", "4": "jeu.", "5": "ven.", "6": "sam.", "7": "dim."},
+        "thisDay": "aujourd’hui",
+        "lastDay": "hier",
+        "dayOf": "{weekday} {date}",
+        "daysOf": "{day}–{last} {month} {year}",
+        "fromTo": "{from} – {to}",
         "years": "Années",
         "kinds": {
             "folder": "Dossier",

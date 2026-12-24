@@ -1,5 +1,9 @@
 //! Times, the way a person says them.
-use jiff::{Timestamp, Zoned, civil::DateTime, tz::TimeZone};
+use jiff::{
+    Timestamp, Zoned,
+    civil::{Date, DateTime},
+    tz::TimeZone,
+};
 use paper::lang::{WHEN, WHEN_ENDS};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -24,6 +28,30 @@ fn capital(text: &str) -> String {
 pub fn month(time: DateTime, lang: &str) -> String {
     let month = WORDS.get(lang, &format!("files.wholeMonths.{}", time.month()), &[]);
     capital(&WORDS.get(lang, "files.monthOfYear", &[("month", &month), ("year", &time.year())]))
+}
+
+/// "today", "Saturday" when that's a few days ago, "Sat, Jul 19" or "Fri, Jul 19, 2024".
+fn day_name(day: Date, today: Date, lang: &str) -> String {
+    let weekday = |of: &str| WORDS.get(lang, &format!("files.{of}.{}", day.weekday().to_monday_one_offset()), &[]);
+    match today.since(day).map_or(-1, |own| own.get_days()) {
+        0 => WORDS.get(lang, "files.thisDay", &[]),
+        1 => WORDS.get(lang, "files.lastDay", &[]),
+        2..7 => weekday("wholeDays"),
+        _ => WORDS.get(lang, "files.dayOf", &[("weekday", &weekday("days")), ("date", &self::day(day.into(), day.year() != today.year(), lang))]),
+    }
+}
+
+/// "Jul 3 – 10, 2024".
+fn days(from: Date, to: Date, lang: &str) -> String {
+    if from == to {
+        return day(to.into(), true, lang);
+    }
+    if from.first_of_month() == to.first_of_month() {
+        let month = WORDS.get(lang, &format!("files.months.{}", to.month()), &[]);
+        return WORDS.get(lang, "files.daysOf", &[("month", &month), ("day", &from.day()), ("last", &to.day()), ("year", &to.year())]);
+    }
+    let first = day(from.into(), from.year() != to.year(), lang);
+    WORDS.get(lang, "files.fromTo", &[("from", &first), ("to", &day(to.into(), true, lang))])
 }
 
 /// "Jul 19, 2024 at 6:04 PM".
@@ -63,9 +91,12 @@ pub fn read<T: DeserializeOwned>(text: &[u8], lang: &str) -> serde_json::Result<
         return serde_json::from_slice(text);
     }
     let mut value = serde_json::from_slice(text)?;
-    fill(&mut value, &|time| match time.strip_prefix('=') {
-        Some(clock) => Some(moment(Timestamp::from_millisecond(clock.parse().ok()?).ok()?.to_zoned(TimeZone::UTC).datetime(), lang)),
-        None => Some(date_from(&local(time.parse().ok()?)?, &Zoned::now(), lang, true)),
+    let clock = |time: &str| Some(Timestamp::from_millisecond(time.parse().ok()?).ok()?.to_zoned(TimeZone::UTC).datetime());
+    fill(&mut value, &|time| match (time.strip_prefix('='), time.split_once('~')) {
+        (Some(time), _) => Some(moment(clock(time)?, lang)),
+        (_, Some(("", day))) => Some(day_name(clock(day)?.date(), Zoned::now().date(), lang)),
+        (_, Some((from, to))) => Some(days(clock(from)?.date(), clock(to)?.date(), lang)),
+        _ => Some(date_from(&local(time.parse().ok()?)?, &Zoned::now(), lang, true)),
     });
     serde_json::from_value(value)
 }
@@ -100,7 +131,7 @@ mod tests {
     use jiff::civil::date;
     use paper::lang::{clock, when};
 
-    use super::{TimeZone, Zoned, capital, date_from, filled, moment, month, read};
+    use super::{TimeZone, Zoned, capital, date_from, day_name, days, filled, moment, month, read};
 
     fn at(year: i16, month: i8, day: i8, hour: i8, minute: i8) -> Zoned {
         date(year, month, day).at(hour, minute, 0, 0).to_zoned(TimeZone::UTC).unwrap()
@@ -120,11 +151,26 @@ mod tests {
     }
 
     #[test]
+    fn days_are_named_by_how_long_ago_they_are() {
+        let today = date(2026, 12, 24);
+        let said = |day, lang| day_name(day, today, lang);
+        assert_eq!([said(today, "en"), said(date(2026, 12, 23), "fr"), said(date(2026, 12, 18), "es")], ["today", "hier", "viernes"]);
+        assert_eq!([said(date(2026, 12, 17), "en"), said(date(2024, 7, 19), "fr")], ["Thu, Dec 17", "ven. 19 juill. 2024"]);
+        let spans = [((2024, 7, 3), (2024, 7, 10)), ((2024, 6, 28), (2024, 7, 4)), ((2023, 12, 28), (2024, 1, 4)), ((2024, 7, 3), (2024, 7, 3))];
+        let said = spans.map(|(from, to)| days(date(from.0, from.1, from.2), date(to.0, to.1, to.2), "en"));
+        assert_eq!(said, ["Jul 3 – 10, 2024", "Jun 28 – Jul 4, 2024", "Dec 28, 2023 – Jan 4, 2024", "Jul 3, 2024"]);
+        assert_eq!(days(date(2024, 7, 3), date(2024, 7, 10), "fr"), "3–10 juill. 2024");
+    }
+
+    #[test]
     fn a_time_in_a_text_is_said_here() {
         let say = |time: &str| (time == "5").then(|| "today".to_string());
         assert_eq!(filled(&format!("Last {}. Next {}", when(5), when(5)), &say), "Last today. Next today");
         assert_eq!(filled(&format!("{} was the last", when(5)), &say), "Today was the last");
         assert_eq!(read::<String>(serde_json::to_string(&clock(1_721_412_240_000)).unwrap().as_bytes(), "en").unwrap(), "Jul 19, 2024 at 6:04 PM");
+        let read = |text: String| read::<String>(serde_json::to_string(&text).unwrap().as_bytes(), "en").unwrap();
+        assert_eq!(read(paper::lang::day(1_721_412_240_000)), "Fri, Jul 19, 2024");
+        assert_eq!(read(paper::lang::days(-86_400_000, 1_721_412_240_000)), "Dec 31, 1969 – Jul 19, 2024");
         assert_eq!(filled("\u{e000}no time", &say), "no time");
     }
 }

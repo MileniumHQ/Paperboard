@@ -422,6 +422,7 @@ impl Window {
             disabled: computer.away.is_some(),
             on_click: if game.is_some() { Action::new(Act::Show(id.clone())) } else { Action::default() },
             key: id,
+            ..Default::default()
         }
         .into()
     }

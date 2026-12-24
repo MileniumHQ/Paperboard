@@ -49,7 +49,7 @@ import {
     pasteText,
     showError,
 } from "@mileniumhq/paperui";
-import { createContext, createEffect, createSignal, createUniqueId, For, on, onCleanup, onMount, Show, untrack, useContext, type JSX } from "solid-js";
+import { createContext, createEffect, createMemo, createSignal, createUniqueId, For, on, onCleanup, onMount, Show, untrack, useContext, type JSX } from "solid-js";
 import { createStore } from "solid-js/store";
 import { Dynamic } from "solid-js/web";
 import { Files, isFile, whole } from "./files";
@@ -225,6 +225,38 @@ function lendKeyboard(view: View) {
     );
 }
 
+/** A menu opens where it's asked for. */
+function asksMenu(view: View, on: unknown, event: MouseEvent) {
+    if (on === null) return;
+    event.preventDefault();
+    view.pointer = { x: event.clientX, y: event.clientY };
+    view.act(on);
+}
+
+/** Small pictures of files that fill their box together: one, or up to four in two columns. */
+function Tiles(props: { names: string[] }) {
+    // The same ones stay while others come and go
+    const names = createMemo(() => props.names.slice(0, 4), [], { equals: (a, b) => a.join("\n") === b.join("\n") });
+    return <div class="tiles"><For each={names()}>{(name) => <Tile name={name} />}</For></div>;
+}
+
+function Tile(props: { name: string }) {
+    const view = useView();
+    const [address, setAddress] = createSignal<string>();
+    const gone = new AbortController();
+    const seen = new IntersectionObserver(([{ isIntersecting }]) => {
+        if (!isIntersecting) return;
+        seen.disconnect();
+        void view.small(props.name, "", gone.signal).then((own) => own && setAddress(URL.createObjectURL(own)));
+    }, { rootMargin: "50%" });
+    onCleanup(() => {
+        gone.abort();
+        seen.disconnect();
+        if (address()) URL.revokeObjectURL(address()!);
+    });
+    return <div ref={(own) => seen.observe(own)}><Show when={address()}>{(own) => <img src={own()} alt="" draggable={false} />}</Show></div>;
+}
+
 const PARTS: Record<string, Part> = {
     Text: (props) => <>{props.node.text}</>,
     PaperFlex: (props) => (
@@ -378,7 +410,13 @@ const PARTS: Record<string, Part> = {
         </PaperPageHeader>
     ),
     PaperGrid: (props) => (
-        <PaperGrid min={some(props.node.min)} columns={props.node.columns ?? undefined} fit={props.node.fit} data-key={some(props.node.key)}>
+        <PaperGrid
+            min={some(props.node.min)}
+            columns={props.node.columns ?? undefined}
+            fit={props.node.fit}
+            across={props.node.across}
+            data-key={some(props.node.key)}
+        >
             <Children of={props.node.children} />
         </PaperGrid>
     ),
@@ -389,7 +427,7 @@ const PARTS: Record<string, Part> = {
         return (
             <PaperMediaCard
                 effect={false}
-                banner={view.picture(props.node.banner)}
+                banner={props.node.tiles.length ? <Tiles names={props.node.tiles} /> : view.picture(props.node.banner)}
                 bannerAlt={props.node.bannerAlt}
                 icon={held("icon")}
                 overline={some(props.node.overline)}
@@ -402,6 +440,7 @@ const PARTS: Record<string, Part> = {
                 footerRight={held("footerRight")}
                 disabled={props.node.disabled}
                 onClick={props.node.onClick === null ? undefined : () => view.act(props.node.onClick)}
+                onContextMenu={(event) => asksMenu(view, props.node.onContextMenu, event)}
                 data-key={some(props.node.key)}
             />
         );
@@ -702,12 +741,7 @@ const PARTS: Record<string, Part> = {
                 {...target.handlers("", props.node.value)}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => view.act(props.node.onClick)}
-                onContextMenu={(event) => {
-                    if (props.node.onContextMenu === null) return;
-                    event.preventDefault();
-                    view.pointer = { x: event.clientX, y: event.clientY };
-                    view.act(props.node.onContextMenu);
-                }}
+                onContextMenu={(event) => asksMenu(view, props.node.onContextMenu, event)}
                 actions={props.node.actions.length ? <Children of={props.node.actions} /> : undefined}
             >
                 {props.node.children}

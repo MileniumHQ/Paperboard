@@ -75,11 +75,11 @@ impl Picture {
 
     /// Fills the box around it, and is cut off where it's too long. The corners are round by so much.
     pub fn cover(self, round: Corners<Pixels>) -> impl Element {
-        canvas(
-            |_, _, _| {},
-            move |bounds: Bounds<Pixels>, (), window, _| self.paint(bounds, ObjectFit::Cover.get_bounds(bounds, self.0[0].size(0)), round, window),
-        )
-        .size_full()
+        canvas(|_, _, _| {}, move |bounds, (), window, _| self.paint_cover(bounds, round, window)).size_full()
+    }
+
+    pub fn paint_cover(&self, bounds: Bounds<Pixels>, round: Corners<Pixels>, window: &mut Window) {
+        self.paint(bounds, ObjectFit::Cover.get_bounds(bounds, self.0[0].size(0)), round, window);
     }
 }
 

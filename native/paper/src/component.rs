@@ -186,6 +186,8 @@ props! {
         columns: Option<u8>,
         /// Fewer children than columns share the whole row.
         fit: bool,
+        /// One row, each `min` wide. It's scrolled across, on past the edges of the page it's in.
+        across: bool,
         children: Vec<Node>,
     }
     /// Over a list or a card. Its children stand at its end.
@@ -212,6 +214,8 @@ props! {
         key: String,
         /// A picture, by its name (`ViewMessage::AskPicture`).
         banner: String,
+        /// Or small pictures that make it up together, by what's fetched. Up to four are shown.
+        tiles: Vec<String>,
         /// What the banner shows.
         banner_alt: String,
         icon: Vec<Node>,
@@ -226,6 +230,7 @@ props! {
         footer_right: Vec<Node>,
         disabled: bool,
         on_click: Action,
+        on_context_menu: Action,
     }
     PaperAvatar {
         /// A picture, by its name.
