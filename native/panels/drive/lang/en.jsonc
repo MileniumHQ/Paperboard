@@ -142,7 +142,7 @@
         "keptIn": "Kept in",
         // {name} is a disk that's unplugged, or a computer
         "keptAway": "{name}, not here right now",
-        "keptHere": "If this computer breaks, these backups go with it. A USB drive is safer.",
+        "keptHere": "If this computer breaks, these backups go with it. A USB drive or another computer is safer.",
         "howOften": "How often",
         "everyHour": "Every hour",
         "everyHours": {

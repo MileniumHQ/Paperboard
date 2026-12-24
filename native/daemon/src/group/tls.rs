@@ -61,6 +61,13 @@ pub struct Called {
     pub port: u16,
 }
 
+impl Called {
+    /// As it's written in a web address.
+    pub fn address(&self) -> String {
+        if self.host.contains(':') { format!("[{}]:{}", self.host, self.port) } else { format!("{}:{}", self.host, self.port) }
+    }
+}
+
 /// Calls every place at once. The first that shows the right certificate stands.
 pub async fn call(places: &[(String, u16)], expected: Expected, frames: bool) -> Result<Called> {
     let mut calls = JoinSet::new();

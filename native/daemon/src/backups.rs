@@ -24,13 +24,14 @@ use paper::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use tokio::{
+    runtime::Handle,
     sync::mpsc::UnboundedSender,
     task::{spawn_blocking, spawn_local},
     time::sleep,
 };
 
 use crate::{
-    group::{Peers, hex},
+    group::{Far, Peers, Way, hex},
     hub::Event,
 };
 
@@ -75,7 +76,8 @@ impl Service {
         // v0.5 has its own beside it, and what's there may still be needed
         let work = folder.join(".work").join("v06");
         ::backups::clear(&work)?;
-        let shop = Shop { home: home.into(), folder, work, open: Mutex::default(), lists: Mutex::default(), busy: Mutex::default() };
+        let shop =
+            Shop { home: home.into(), folder, work, runtime: Handle::current(), open: Mutex::default(), lists: Mutex::default(), busy: Mutex::default() };
         let mut disks = disks::Watch::new()?;
         let news = events.clone();
         spawn_local(async move {
@@ -196,13 +198,17 @@ fn locked<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
 /// What the group of computers says, at the time something was asked.
 struct Known {
     own: ComputerInfo,
+    /// The others, and how those that are there are reached.
+    others: Vec<(ComputerInfo, Option<Way>)>,
     lines: Vec<Line>,
 }
 
 impl Known {
     fn of(peers: &Peers) -> Self {
         let lines = peers.locations().into_iter().filter_map(|line| serde_json::from_value(line).ok()).collect();
-        Self { own: peers.own(), lines }
+        let mut ways = peers.ways();
+        let others = peers.others().into_iter().map(|other| (ways.remove(&other.id).filter(|_| other.online && other.trouble.is_none()), other));
+        Self { own: peers.own(), others: others.map(|(way, other)| (other, way)).collect(), lines }
     }
 }
 
@@ -232,10 +238,16 @@ struct Device {
 struct Place {
     shown: BackupPlace,
     /// Where its files are, while it's there.
-    root: Option<PathBuf>,
-    /// What a disk says it is, once something was kept there.
-    drive: Option<String>,
+    at: Option<At>,
     line: Option<Line>,
+}
+
+#[derive(Clone, PartialEq)]
+enum At {
+    Own,
+    /// Where it's mounted, and what it says it is once something was kept there.
+    Disk(PathBuf, Option<String>),
+    Computer(Way),
 }
 
 impl Place {
@@ -274,8 +286,9 @@ struct Shop {
     home: PathBuf,
     folder: PathBuf,
     work: PathBuf,
-    /// By place, and where that is.
-    open: Mutex<HashMap<(String, PathBuf), Arc<Backups>>>,
+    runtime: Handle,
+    /// By place, and where that was.
+    open: Mutex<HashMap<String, (At, Arc<Backups>)>>,
     lists: Mutex<VecDeque<(Found, Arc<List>)>>,
     /// One is made or removed at a time in each.
     busy: Mutex<Busy>,
@@ -285,39 +298,45 @@ impl Shop {
     fn places(&self, known: &Known) -> Result<Vec<Place>> {
         let ComputerInfo { id: computer, name, icon, .. } = known.own.clone();
         let shown = BackupPlace { id: OWN.into(), name, icon, kind: BackupPlaceKind::Own, here: true };
-        let mut places = vec![Place { shown, root: Some(self.folder.join("panels")), drive: None, line: None }];
+        let mut places = vec![Place { shown, at: Some(At::Own), line: None }];
+        places.extend(known.others.iter().map(|(other, way)| {
+            let shown =
+                BackupPlace { id: other.id.clone(), name: other.name.clone(), icon: other.icon.clone(), kind: BackupPlaceKind::Computer, here: way.is_some() };
+            Place { shown, at: way.clone().map(At::Computer), line: None }
+        }));
         let disk = |id: &str, name: &str, here| BackupPlace { id: id.into(), name: name.into(), icon: "usb".into(), kind: BackupPlaceKind::Disk, here };
         for plugged in disks::all()? {
             let drive = drive_at(&plugged.root)?;
             let line = known.lines.iter().find(|line| drive.is_some() && line.device.as_ref().map(|device| &device.drive_id) == drive.as_ref()).cloned();
             let (id, name) = line.as_ref().map_or((&plugged.id, &plugged.name), |line| (&line.id, &line.label));
-            places.push(Place { shown: disk(id, name, true), root: Some(plugged.root), drive, line });
+            places.push(Place { shown: disk(id, name, true), at: Some(At::Disk(plugged.root, drive)), line });
         }
         for line in &known.lines {
             let is_ours = line.device.as_ref().is_some_and(|device| device.computer == computer);
             if is_ours && !places.iter().any(|place| place.shown.id == line.id) {
-                places.push(Place { shown: disk(&line.id, &line.label, false), root: None, drive: None, line: Some(line.clone()) });
+                places.push(Place { shown: disk(&line.id, &line.label, false), at: None, line: Some(line.clone()) });
             }
         }
         Ok(places)
     }
 
     fn backups(&self, place: &Place) -> Result<Arc<Backups>> {
-        let root = place.root.clone().ok_or_else(|| place.away())?;
+        let at = place.at.clone().ok_or_else(|| place.away())?;
         let mut open = locked(&self.open);
-        Ok(open
-            .entry((place.shown.id.clone(), root.clone()))
-            .or_insert_with(|| {
-                let made = match &place.drive {
-                    Some(drive) => {
-                        let shelf = OnDisk { files: Folder(root.join(ON_DISK).join("backups")), root, drive: drive.clone(), away: place.away() };
-                        Backups::new(shelf, self.work.clone())
-                    }
-                    None => Backups::new(Folder(root), self.work.clone()),
-                };
-                Arc::new(made)
-            })
-            .clone())
+        if let Some((_, own)) = open.get(&place.shown.id).filter(|(was, _)| *was == at) {
+            return Ok(own.clone());
+        }
+        let work = self.work.clone();
+        let made = Arc::new(match at.clone() {
+            At::Own => Backups::new(Folder(self.folder.join("panels")), work),
+            At::Disk(root, drive) => {
+                let drive = drive.ok_or_else(Problem::gone)?;
+                Backups::new(OnDisk { files: Folder(root.join(ON_DISK).join("backups")), root, drive, away: place.away() }, work)
+            }
+            At::Computer(way) => Backups::new(Far::new(way, place.shown.name.clone(), self.runtime.clone()), work),
+        });
+        open.insert(place.shown.id.clone(), (at, made.clone()));
+        Ok(made)
     }
 
     fn chosen(&self) -> Result<Chosen> {
@@ -507,7 +526,7 @@ impl Job {
         let places = self.shop.places(&self.known)?;
         let look = |place: &Place| {
             // Nothing was ever kept there
-            if place.shown.kind == BackupPlaceKind::Disk && place.root.is_some() && place.drive.is_none() {
+            if matches!(place.at, Some(At::Disk(_, None))) {
                 return;
             }
             let all = self.shop.backups(place).and_then(|backups| backups.all(&format!("{start}/")));
@@ -564,12 +583,12 @@ impl Job {
     /// computers have to know of it.
     fn ready(&self, id: &str) -> Result<(String, Option<Line>)> {
         let place = self.place(id)?.ok_or_else(Problem::gone)?;
-        let (Some(root), BackupPlaceKind::Disk) = (&place.root, place.shown.kind) else { return Ok((id.into(), None)) };
+        let Some(At::Disk(root, drive)) = &place.at else { return Ok((id.into(), None)) };
         let computer = self.known.own.id.clone();
         if place.line.as_ref().and_then(|line| line.device.as_ref()).is_some_and(|device| device.computer == computer) {
             return Ok((id.into(), None));
         }
-        let drive_id = match place.drive {
+        let drive_id = match drive.clone() {
             Some(drive) => drive,
             None => mark(root)?,
         };

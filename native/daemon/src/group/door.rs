@@ -26,7 +26,7 @@ use sha2::{Digest, Sha256};
 pub const SERVER_NAME: &str = "paperboard-server";
 
 /// A computer's certificate, with a P-256 key in it.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct Cert {
     pub pem: String,
     pub der: CertificateDer<'static>,

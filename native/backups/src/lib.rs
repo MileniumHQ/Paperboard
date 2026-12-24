@@ -31,7 +31,7 @@ use serde_json::Value;
 use archive::{Packed, at, digest, look, pack, unpack, unpack_old, wants};
 use format::{Archive, LIST, NEEDS, RECORD, Seen, hex, is_id, is_target, paths_fit};
 pub use format::{List, Maker, Record, is_in, is_path};
-pub use shelf::{Folder, Shelf, Slice};
+pub use shelf::{Arriving, Folder, Shelf, Slice};
 
 static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
 

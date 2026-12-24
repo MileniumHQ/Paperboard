@@ -26,7 +26,10 @@ use tokio_tungstenite::{
     },
 };
 
-use super::tls::{ANSWER, Called, Secure};
+use super::{
+    files::Line,
+    tls::{ANSWER, Called, Secure},
+};
 
 const VERSION: u32 = 2;
 const TOKEN: &str = "x-paperboard-token";
@@ -66,8 +69,7 @@ pub struct Asking {
 
 impl Asking {
     pub async fn open(called: Called, token: &str) -> Result<Self> {
-        let host = if called.host.contains(':') { format!("[{}]", called.host) } else { called.host };
-        let mut request = format!("wss://{host}:{}/", called.port).into_client_request()?;
+        let mut request = format!("wss://{}/", called.address()).into_client_request()?;
         if !token.is_empty() {
             request.headers_mut().insert(TOKEN, HeaderValue::from_str(token)?);
         }
@@ -116,7 +118,7 @@ pub struct Question {
 }
 
 impl Asked {
-    pub async fn open(connection: Secure) -> Result<Self> {
+    pub async fn open(connection: Line) -> Result<Self> {
         let mut token = String::new();
         let greet = |request: &Request, response: Response| {
             // Only browsers say where they come from, and none belongs here
@@ -183,7 +185,7 @@ pub fn trouble(error: &anyhow::Error) -> Trouble {
 
 /// A connection that may bring only so much.
 struct Limited {
-    connection: Secure,
+    connection: Line,
     left: Option<usize>,
 }
 

@@ -6,6 +6,7 @@
         "cannotBe": "No se puede hacer una copia de seguridad de esto tal como está.",
         "meanwhile": "Mientras tanto se quitó una copia de seguridad anterior en la que se basa esta. Inténtalo de nuevo.",
         "away": "“{name}” no está aquí ahora mismo.",
+        "said": "“{name}” respondió: {error}",
         "noPlace": "Primero elige dónde se guardan las copias de seguridad.",
         "placesUnreadable": "No se puede leer dónde se guardan las copias de seguridad: {error}"
     }

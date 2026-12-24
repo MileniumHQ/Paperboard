@@ -3,9 +3,10 @@ use std::{
     fs::{self, File},
     io::{self, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
+    sync::atomic::{AtomicU64, Ordering::Relaxed},
 };
 
-use paper::problem::{Problem, Result};
+use paper::problem::Result;
 
 use crate::{News, problem};
 
@@ -49,8 +50,44 @@ pub struct Folder(pub PathBuf);
 const ARRIVING: &str = ".part";
 
 impl Folder {
-    fn at(&self, name: &str) -> PathBuf {
+    pub fn at(&self, name: &str) -> PathBuf {
         name.split('/').fold(self.0.clone(), |path, name| path.join(name))
+    }
+}
+
+/// A file on its way into a folder. It has its name once it's whole, and is gone if it never is.
+pub struct Arriving {
+    at: PathBuf,
+    to: PathBuf,
+}
+
+impl Arriving {
+    pub fn new(folder: &Folder, name: &str) -> io::Result<(Self, File)> {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let own = Self { at: folder.at(&format!("{name}.{}-{}{ARRIVING}", std::process::id(), NEXT.fetch_add(1, Relaxed))), to: folder.at(name) };
+        if let Some(folder) = own.to.parent() {
+            fs::create_dir_all(folder)?;
+        }
+        let file = File::create(&own.at)?;
+        Ok((own, file))
+    }
+
+    pub fn keep(self, file: File) -> io::Result<()> {
+        // Also on a disk that's pulled out right after
+        file.sync_all()?;
+        fs::rename(&self.at, &self.to)?;
+        #[cfg(unix)]
+        if let Some(folder) = self.to.parent() {
+            File::open(folder)?.sync_all()?;
+        }
+        Ok(())
+    }
+}
+
+impl Drop for Arriving {
+    fn drop(&mut self) {
+        // quiet: it's gone once it has its name, and one that's left is never listed
+        let _ = fs::remove_file(&self.at);
     }
 }
 
@@ -97,24 +134,9 @@ impl Shelf for Folder {
     }
 
     fn put(&self, name: &str, from: &Slice, went: &mut News<'_>) -> Result<()> {
-        let to = self.at(name);
-        let folder = to.parent().ok_or_else(Problem::gone)?;
-        fs::create_dir_all(folder)?;
-        let arriving = self.at(&format!("{name}{ARRIVING}"));
-        let mut write = || -> Result<()> {
-            let mut file = File::create(&arriving)?;
-            copy(&mut from.open()?, &mut file, went)?;
-            // Also on a disk that's pulled out right after
-            file.sync_all()?;
-            fs::rename(&arriving, &to)?;
-            #[cfg(unix)]
-            File::open(folder)?.sync_all()?;
-            Ok(())
-        };
-        write().inspect_err(|_| {
-            // quiet: why it failed is what counts, and it's never listed
-            let _ = fs::remove_file(&arriving);
-        })
+        let (arriving, mut file) = Arriving::new(self, name)?;
+        copy(&mut from.open()?, &mut file, went)?;
+        Ok(arriving.keep(file)?)
     }
 
     fn get(&self, name: &str, into: &Path, most: u64, went: &mut News<'_>) -> Result<()> {

@@ -80,10 +80,17 @@ async fn a_folder_is_backed_up_and_comes_back_as_it_was() {
     choose(&at_a, "Back Up…", json!([folder(&at_a, "Trip")]));
     shows(&mut at_a, "Back up “Trip”").await;
     let select = |window: &Window, key: &str, value: &str| window.act("PaperSelectMenu", |own| own["key"] == json!(key), "onValueChange", json!(value));
+    // On the other computer, once b knows that it's there
+    let is_other = |own: &Value| own["value"].as_str().is_some_and(|id| id.starts_with("c-")) && !own["children"].to_string().contains("not here");
+    let other = |window: &Window| window.all("PaperSelectMenuItem").into_iter().find(is_other).map(|own| own["value"].clone());
+    at_a.until(|own| other(own).is_some()).await;
+    let place = other(&at_a).unwrap();
+    select(&at_a, "kept in", place.as_str().unwrap());
     select(&at_a, "keep", "3");
     press(&at_a, "guard");
     until(|| guarded(&b)[0]["last"]["at"].is_u64()).await;
     let own = guarded(&b)[0].clone();
+    assert!(a.dir.path().join("backups/panels/dev.paperboard.drive").join(own["id"].as_str().unwrap()).is_dir());
     assert_eq!((&own["path"], &own["keep"], &own["everyHours"], &own["last"]["error"]), (&json!("Trip"), &json!(3), &json!(24), &Value::Null));
 
     // Looked at from a file in it, and what's different since is said
@@ -157,7 +164,7 @@ async fn a_folder_is_backed_up_and_comes_back_as_it_was() {
     press(&at_a, "delete");
     shows(&mut at_a, "Nothing is backed up yet").await;
     assert_eq!(guarded(&b), json!([]));
-    let kept = fs::read_dir(b.dir.path().join("backups/panels/dev.paperboard.drive")).unwrap();
+    let kept = fs::read_dir(a.dir.path().join("backups/panels/dev.paperboard.drive")).unwrap();
     let left: Vec<_> = kept.flatten().flat_map(|own| fs::read_dir(own.path()).unwrap().flatten()).map(|own| own.path()).collect();
     assert_eq!(left, [] as [std::path::PathBuf; 0]);
 }

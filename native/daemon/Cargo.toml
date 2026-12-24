@@ -23,6 +23,9 @@ flate2 = "1"
 getrandom.workspace = true
 futures-util = { version = "0.3", default-features = false, features = ["sink"] }
 gethostname = "1"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["client", "http1", "server"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
 libc = "0.2"
 portable-pty = "0.9"
 serde.workspace = true

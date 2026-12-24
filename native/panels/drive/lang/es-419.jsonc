@@ -127,7 +127,7 @@
         "aFolder": "Una carpeta",
         "keptIn": "Guardadas en",
         "keptAway": "{name}, no está aquí ahora mismo",
-        "keptHere": "Si esta computadora se daña, estas copias se pierden con ella. Una unidad USB es más segura.",
+        "keptHere": "Si esta computadora se daña, estas copias se pierden con ella. Una unidad USB u otra computadora es más segura.",
         "howOften": "Frecuencia",
         "everyHour": "Cada hora",
         "everyHours": {

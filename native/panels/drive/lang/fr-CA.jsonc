@@ -127,7 +127,7 @@
         "aFolder": "Un dossier",
         "keptIn": "Conservées dans",
         "keptAway": "{name}, pas ici pour l’instant",
-        "keptHere": "Si cet ordinateur tombe en panne, ces sauvegardes sont perdues avec lui. Une clé USB est plus sûre.",
+        "keptHere": "Si cet ordinateur tombe en panne, ces sauvegardes sont perdues avec lui. Une clé USB ou un autre ordinateur est plus sûr.",
         "howOften": "Fréquence",
         "everyHour": "Toutes les heures",
         "everyHours": {

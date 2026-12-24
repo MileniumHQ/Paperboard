@@ -29,6 +29,7 @@ use tokio_rustls::TlsAcceptor;
 use super::{
     admission::{Handed, LOCATION},
     door::{Cert, random},
+    files::{Way, wants_file},
     group::{Computer, Group, Place, id_of},
     here::{address, here},
     nearby::{Announced, Looking},
@@ -50,7 +51,7 @@ const FIRST_ROUND: Duration = Duration::from_secs(15);
 const INVITE: usize = 960 * 1024;
 /// How long a caller that hasn't signed in may say nothing, and one that has.
 const STRANGER: Duration = Duration::from_secs(30);
-const QUIET: Duration = Duration::from_secs(120);
+pub(super) const QUIET: Duration = Duration::from_secs(120);
 /// How long someone has to say whether the others of a computer should be added too.
 const CONFIRM: Duration = Duration::from_secs(9 * 60);
 const STRANGERS: usize = 64;
@@ -67,6 +68,8 @@ struct Inner {
     acceptor: TlsAcceptor,
     /// `local/network.json`, which holds the port.
     file: PathBuf,
+    /// Where backups are kept, also those of other computers.
+    backups: PathBuf,
     port: RefCell<Option<(u16, AbortHandle)>>,
     code: RefCell<Option<Code>>,
     /// While a code shows.
@@ -129,6 +132,7 @@ impl Peers {
             acceptor,
             hub,
             file: local.join("network.json"),
+            backups: home.join("backups"),
             port: RefCell::default(),
             code: RefCell::default(),
             announced: RefCell::default(),
@@ -197,6 +201,21 @@ impl Peers {
 
     pub fn id_of(&self, print: &str) -> String {
         id_of(print)
+    }
+
+    /// How the others are reached from another thread, by ID.
+    pub fn ways(&self) -> HashMap<String, Way> {
+        let group = self.0.group.borrow();
+        group
+            .others()
+            .into_iter()
+            .map(|other| (other.id(), group.token_for(&other.cert), other))
+            .map(|(id, token, other)| (id, Way::new(other, token)))
+            .collect()
+    }
+
+    pub(super) fn backups(&self) -> &Path {
+        &self.0.backups
     }
 
     fn find(&self, which: impl Fn(&Computer) -> bool) -> Option<Computer> {
@@ -745,7 +764,7 @@ impl Peers {
 
     /// The print of the computer with this token, once the others would have said if it was removed.
     /// It wouldn't say so itself, and two that start together would wait for each other.
-    async fn listed_with(&self, token: &str) -> Option<String> {
+    pub(super) async fn listed_with(&self, token: &str) -> Option<String> {
         let print = self.0.group.borrow().who(token);
         self.heard_from_all_but(print.as_deref()).await;
         self.0.group.borrow().who(token)
@@ -754,6 +773,11 @@ impl Peers {
     /// Answers a computer that speaks as v0.5 does.
     async fn answer(&self, connection: Secure, from: IpAddr, stranger: Count) -> Result<()> {
         // quiet: it hung up, as above
+        let Ok((wants_file, connection)) = wants_file(connection).await else { return Ok(()) };
+        if wants_file {
+            return Ok(self.keep_files(connection, stranger).await?);
+        }
+        // quiet: as above
         let Ok(mut asked) = Asked::open(connection).await else { return Ok(()) };
         let mut stranger = Some(stranger);
         let mut caller = Caller::Stranger(None);
@@ -866,6 +890,7 @@ impl Peers {
                 self.take_values(panel, with["list"].clone())?;
                 Ok(json!({ "list": self.0.shared.borrow_mut().list(panel)? }))
             }
+            ("backup:stored" | "backup:stored-folder" | "backup:stored-remove", Caller::Listed(_)) => self.about_files(action, with).await,
             _ => Err(refused("NOT_FOUND", "That computer's Paperboard is newer. Update Paperboard on this one.")),
         }
     }
@@ -882,7 +907,7 @@ impl Peers {
 }
 
 /// Counts something for as long as this lives.
-struct Count(Peers, fn(&Inner) -> &Cell<usize>);
+pub(super) struct Count(Peers, fn(&Inner) -> &Cell<usize>);
 
 impl Count {
     fn one(peers: &Peers, which: fn(&Inner) -> &Cell<usize>) -> Self {
@@ -900,7 +925,7 @@ impl Drop for Count {
     }
 }
 
-fn refused(code: &str, why: &str) -> anyhow::Error {
+pub(super) fn refused(code: &str, why: &str) -> anyhow::Error {
     Refused { code: code.into(), why: why.into() }.into()
 }
 

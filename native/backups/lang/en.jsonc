@@ -8,6 +8,8 @@
         "meanwhile": "An older backup that this one builds on was removed meanwhile. Try again.",
         // {name} is a disk or a computer
         "away": "“{name}” isn't here right now.",
+        // {name} is a computer
+        "said": "“{name}” said: {error}",
         "noPlace": "Choose where backups go first.",
         "placesUnreadable": "Where backups go can't be read: {error}"
     }

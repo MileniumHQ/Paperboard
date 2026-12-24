@@ -1,6 +1,7 @@
 //! The computers that act as one with this one.
 mod admission;
 mod door;
+mod files;
 #[allow(clippy::module_inception)]
 mod group;
 mod here;
@@ -13,6 +14,7 @@ mod tls;
 mod v05;
 
 pub use door::{hex, random, same};
+pub use files::{Far, Way};
 pub use peers::Peers;
 pub use v05::trouble;
 

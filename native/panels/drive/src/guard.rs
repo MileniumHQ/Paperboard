@@ -385,9 +385,10 @@ impl Guard {
                 let (now, at) = (now(), self.kept_at(&id).cloned());
                 self.ended.insert(id.clone(), now);
                 let saved = self.set(&id, |own| {
-                    let (hours, failed) = (u64::from(own.every_hours) * HOUR, went.is_err());
-                    own.next = now + if failed { hours.min(AGAIN) } else { hours };
-                    if !failed && let Some(at) = at.filter(|at| !own.kept.contains(at)) {
+                    let hours = u64::from(own.every_hours) * HOUR;
+                    own.next = now + if went.is_err() { hours.min(AGAIN) } else { hours };
+                    // Also one that failed, which can have got there all the same
+                    if let Some(at) = at.filter(|at| !own.kept.contains(at)) {
                         own.kept.push(at);
                     }
                     let (left_out, error) = went.map_or_else(|why| (0, Some(why)), |left_out| (left_out, None));

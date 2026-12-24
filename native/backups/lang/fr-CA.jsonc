@@ -6,6 +6,7 @@
         "cannotBe": "Cela ne peut pas être sauvegardé tel quel.",
         "meanwhile": "Une ancienne sauvegarde sur laquelle celle-ci s’appuie a été supprimée entre-temps. Réessayez.",
         "away": "« {name} » n’est pas ici pour l’instant.",
+        "said": "« {name} » a répondu : {error}",
         "noPlace": "Choisissez d’abord où vont les sauvegardes.",
         "placesUnreadable": "Impossible de lire où vont les sauvegardes : {error}"
     }
