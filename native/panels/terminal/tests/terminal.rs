@@ -51,7 +51,10 @@ impl Terminal {
             .env("SHELL", "/bin/bash")
             .spawn()
             .unwrap();
-        let (sender, mut reader) = link::open(listener.accept().await.unwrap().0);
+        let (sender, mut reader) = {
+            let (read, write) = listener.accept().await.unwrap().0.into_split();
+            link::open(read, write)
+        };
         let hello: Control = reader.next().await.unwrap().unwrap().read_json().unwrap();
         assert!(matches!(hello, Control::HelloPanel { token, .. } if token == "token"));
         Self { dir, process, sender, reader, shown: HashMap::new(), printed: HashMap::new(), sizes: HashMap::new(), draws: true }

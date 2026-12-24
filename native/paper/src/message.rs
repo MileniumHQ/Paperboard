@@ -13,17 +13,35 @@ pub enum Control {
     /// First thing an app says.
     HelloApp {
         protocol: u32,
+        /// What an app that isn't on the daemon's own socket proves itself with.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        pass: String,
+        /// The `key` of a connection that broke, to go on with its views. Each is shown again as
+        /// it is now.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        again: String,
     },
     /// First thing a panel says, with the one-time token it was started with.
     HelloPanel {
         protocol: u32,
         token: String,
     },
-    /// The daemon's answer to an app. The view IDs it makes start at `views`.
+    /// The daemon's answer to an app. The view IDs it makes start at `views`: the same number as
+    /// before when it goes on with its views.
     Welcome {
         computer: String,
         version: String,
         views: u64,
+        key: String,
+    },
+    /// Answered with a `Pong`, so that a connection that died without a word is noticed.
+    Ping,
+    Pong,
+    /// From an app on the daemon's own socket: where a browser opens this computer.
+    AskPage,
+    /// The answer. The address holds the pass, so it's only for the person who asked.
+    Page {
+        address: String,
     },
     Panels {
         panels: Vec<PanelInfo>,
@@ -54,9 +72,21 @@ pub enum Control {
         view: u64,
         why: String,
     },
+    /// The daemon says nothing more on this connection.
     Refused {
+        reason: Refusal,
         why: String,
     },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Refusal {
+    /// The two have versions that can't talk.
+    Version,
+    /// The pass isn't good, or not anymore.
+    Pass,
+    Mistake,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

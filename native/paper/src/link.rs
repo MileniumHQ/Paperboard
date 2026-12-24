@@ -2,8 +2,8 @@
 use std::{io, path::Path};
 
 use tokio::{
-    io::{AsyncWriteExt, BufReader},
-    net::{UnixStream, unix::OwnedReadHalf},
+    io::{AsyncRead, AsyncWrite, AsyncWriteExt, BufReader},
+    net::UnixStream,
     sync::mpsc,
 };
 
@@ -24,7 +24,7 @@ impl Sender {
     }
 }
 
-pub struct Reader(BufReader<OwnedReadHalf>);
+pub struct Reader(BufReader<Box<dyn AsyncRead + Send + Unpin>>);
 
 impl Reader {
     /// The next frame, or `None` once the connection has closed.
@@ -34,12 +34,13 @@ impl Reader {
 }
 
 pub async fn connect(socket: &Path) -> io::Result<(Sender, Reader)> {
-    Ok(open(UnixStream::connect(socket).await?))
+    let (read, write) = UnixStream::connect(socket).await?.into_split();
+    Ok(open(read, write))
 }
 
-/// Starts sending and receiving on a connected socket. It closes once every `Sender` is dropped.
-pub fn open(stream: UnixStream) -> (Sender, Reader) {
-    let (read, mut write) = stream.into_split();
+/// Starts sending and receiving, over anything that carries bytes in order. Its sending side
+/// closes once every `Sender` is dropped.
+pub fn open(read: impl AsyncRead + Send + Unpin + 'static, mut write: impl AsyncWrite + Send + Unpin + 'static) -> (Sender, Reader) {
     let (sender, mut waiting) = mpsc::unbounded_channel::<Frame>();
     tokio::spawn(async move {
         let mut out = Vec::new();
@@ -55,5 +56,5 @@ pub fn open(stream: UnixStream) -> (Sender, Reader) {
             out.clear();
         }
     });
-    (Sender(sender), Reader(BufReader::with_capacity(64 * 1024, read)))
+    (Sender(sender), Reader(BufReader::with_capacity(64 * 1024, Box::new(read))))
 }

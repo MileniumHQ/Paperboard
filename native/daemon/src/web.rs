@@ -1,0 +1,123 @@
+//! The web client: its files, and the same frames as on the daemon's socket, over a WebSocket.
+use std::{env, net::TcpListener as StdListener, path::PathBuf};
+
+use anyhow::{Context, Result};
+use axum::{
+    Router,
+    body::Bytes,
+    extract::{
+        State, WebSocketUpgrade,
+        ws::{Message, WebSocket},
+    },
+    http::{HeaderMap, HeaderValue, Request, StatusCode, header},
+    middleware::{self, Next},
+    response::{IntoResponse, Response},
+    routing::get,
+};
+use futures_util::{SinkExt, StreamExt};
+use paper::{MAX_FRAME, link};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::TcpListener,
+    sync::mpsc::UnboundedSender,
+};
+use tower_http::services::ServeDir;
+
+use crate::hub::{Event, Place};
+
+/// How much goes into one message, and how much waits for a slow connection.
+const CHUNK: usize = 64 * 1024;
+
+/// Only what the page itself comes with may run or load.
+const POLICY: &str = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+
+#[derive(Clone)]
+struct Web {
+    events: UnboundedSender<Event>,
+    /// `127.0.0.1` and the port.
+    host: String,
+}
+
+/// Listens on this computer only, and returns the address.
+pub fn listen(events: UnboundedSender<Event>) -> Result<String> {
+    let folder = match env::var_os("PAPERBOARD_WEB") {
+        Some(folder) => PathBuf::from(folder),
+        None => env::current_exe()?.parent().context("this program has no folder")?.join("web"),
+    };
+    anyhow::ensure!(folder.join("index.html").is_file(), "the web client isn't in {}", folder.display());
+    let listener = StdListener::bind(("127.0.0.1", 0)).context("no port is free")?;
+    listener.set_nonblocking(true)?;
+    let web = Web { events, host: listener.local_addr()?.to_string() };
+    let address = format!("http://{}", web.host);
+    let router = Router::new()
+        .route("/connect", get(connect))
+        .fallback_service(ServeDir::new(folder))
+        .layer(middleware::from_fn_with_state(web.clone(), guard))
+        .with_state(web);
+    let listener = TcpListener::from_std(listener)?;
+    tokio::spawn(async move {
+        if let Err(error) = axum::serve(listener, router).await {
+            eprintln!("papercrane: the web client can't be reached anymore: {error}");
+        }
+    });
+    Ok(address)
+}
+
+/// Another site's page can't talk to this one, by its own address or by one that points here.
+async fn guard(State(web): State<Web>, request: Request<axum::body::Body>, next: Next) -> Response {
+    if !is_ours(request.headers(), web.host.as_bytes()) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let mut response = next.run(request).await;
+    let headers = response.headers_mut();
+    headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(POLICY));
+    headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    headers.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    response
+}
+
+fn is_ours(headers: &HeaderMap, host: &[u8]) -> bool {
+    let said = |name| headers.get(name).map(HeaderValue::as_bytes);
+    said(header::HOST) == Some(host) && said(header::ORIGIN).is_none_or(|origin| origin.strip_prefix(b"http://") == Some(host))
+}
+
+async fn connect(State(web): State<Web>, upgrade: WebSocketUpgrade) -> Response {
+    upgrade.max_message_size(MAX_FRAME + CHUNK).on_upgrade(move |socket| carry(socket, web.events))
+}
+
+/// Makes a WebSocket carry bytes, wherever its messages begin and end.
+async fn carry(socket: WebSocket, events: UnboundedSender<Event>) {
+    let (ours, theirs) = tokio::io::duplex(CHUNK);
+    let (read, write) = tokio::io::split(theirs);
+    let (sender, reader) = link::open(read, write);
+    if events.send(Event::Connected(sender, reader, Place::Afar)).is_err() {
+        return;
+    }
+    let (mut from_hub, mut to_hub) = tokio::io::split(ours);
+    let (mut out, mut heard) = socket.split();
+    let hear = async {
+        while let Some(Ok(message)) = heard.next().await {
+            match message {
+                Message::Binary(bytes) => {
+                    if to_hub.write_all(&bytes).await.is_err() {
+                        break;
+                    }
+                }
+                Message::Close(_) | Message::Text(_) => break,
+                Message::Ping(_) | Message::Pong(_) => {}
+            }
+        }
+    };
+    let say = async {
+        let mut chunk = vec![0; CHUNK];
+        while let Ok(length @ 1..) = from_hub.read(&mut chunk).await {
+            if out.send(Message::Binary(Bytes::copy_from_slice(&chunk[..length]))).await.is_err() {
+                return;
+            }
+        }
+        // quiet: it may have closed already
+        let _ = out.close().await;
+    };
+    tokio::select! { () = hear => {}, () = say => {} }
+}

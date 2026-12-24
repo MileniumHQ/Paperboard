@@ -10,7 +10,8 @@ use crate::{
 };
 
 pub enum Event {
-    /// A window opened this panel, and shows it in this language.
+    /// A window opened this panel, and shows it in this language. One that's already open was away
+    /// for a while, and knows nothing of what it showed.
     Opened {
         view: u64,
         lang: String,
@@ -81,7 +82,7 @@ impl Panel {
     /// What happens next, or `None` when it's time to end.
     pub async fn next(&mut self) -> Option<Event> {
         let event = self.events.recv().await;
-        if let Some(Event::Closed { view }) = &event {
+        if let Some(Event::Closed { view } | Event::Opened { view, .. }) = &event {
             self.shown.remove(view);
         }
         event

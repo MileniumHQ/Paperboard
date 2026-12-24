@@ -1,11 +1,12 @@
 //! Papercrane's command line.
 mod hub;
 mod panels;
+mod web;
 
 use std::{env, fs, io, path::PathBuf, process::ExitCode};
 
 use anyhow::{Context, Result, bail};
-use paper::place;
+use paper::{Control, Frame, FrameKind, PROTOCOL, link, place};
 use tokio::{
     net::UnixListener,
     signal::unix::{SignalKind, signal},
@@ -31,6 +32,7 @@ async fn run() -> Result<()> {
             println!("{}", env!("CARGO_PKG_VERSION"));
             return Ok(());
         }
+        Some("web") => return page().await,
         Some(other) => bail!("there's no command named {other}"),
     };
     let home = place::home().context("neither PAPERBOARD_DIR nor a home folder is set")?;
@@ -65,6 +67,26 @@ async fn run() -> Result<()> {
     let ended = hub::serve(home, computer, panels::find(&folder)?, with_app, listener, stop).await;
     fs::remove_file(&socket)?;
     ended
+}
+
+/// `papercrane web`: prints where a browser on this computer opens it.
+async fn page() -> Result<()> {
+    let home = place::home().context("neither PAPERBOARD_DIR nor a home folder is set")?;
+    let (sender, mut reader) = link::connect(&place::socket(&home)).await.context("Paperboard isn't running")?;
+    let say = |message: &Control| sender.send(Frame::json(FrameKind::Control, 0, message));
+    say(&Control::HelloApp { protocol: PROTOCOL, pass: String::new(), again: String::new() });
+    say(&Control::AskPage);
+    while let Some(frame) = reader.next().await? {
+        match frame.read_json()? {
+            Control::Page { address } => {
+                println!("{address}");
+                return Ok(());
+            }
+            Control::Refused { why, .. } => bail!("{why}"),
+            _ => {}
+        }
+    }
+    bail!("Paperboard stopped")
 }
 
 /// Only this person's programs may connect. The socket is made inside a private folder and moved

@@ -160,7 +160,7 @@ impl Shell {
             Heard::Connected(out) => {
                 self.out = Some(out);
                 self.views = None;
-                self.control(&Control::HelloApp { protocol: PROTOCOL });
+                self.control(&Control::HelloApp { protocol: PROTOCOL, pass: String::new(), again: String::new() });
             }
             Heard::Failed(Failure { why, detail }) => {
                 let why = self.say(why);
@@ -228,12 +228,13 @@ impl Shell {
                     self.notify("error", title, String::new(), Some(Act::Reopen), cx);
                 }
             }
-            Control::Refused { why } => {
+            Control::Refused { why, .. } => {
                 eprintln!("paperboard: the daemon refused this window: {why}");
                 self.out = None;
                 self.fail(self.say("failed.different"), cx);
             }
-            Control::HelloApp { .. } | Control::HelloPanel { .. } | Control::OpenView { .. } | Control::CloseView { .. } | Control::AskIcon { .. } => {}
+            // Said by apps and panels, or not asked for here
+            _ => {}
         }
         cx.notify();
     }

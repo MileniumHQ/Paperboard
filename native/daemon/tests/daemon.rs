@@ -8,13 +8,21 @@ use std::{
     time::{Duration, Instant},
 };
 
+use futures_util::{SinkExt, StreamExt};
 use paper::{
-    Control, Frame, FrameKind, PROTOCOL,
+    Control, Frame, FrameKind, PROTOCOL, Refusal,
     link::{self, Reader, Sender},
     place,
 };
 use tempfile::TempDir;
-use tokio::time::{sleep, timeout};
+use tokio::{
+    net::TcpStream,
+    time::{sleep, timeout},
+};
+use tokio_tungstenite::{
+    MaybeTlsStream, WebSocketStream, connect_async,
+    tungstenite::{Message, client::IntoClientRequest, http::HeaderValue},
+};
 
 /// Leaves its token where the test finds it, which then speaks as this panel. Ends when told to.
 const PANEL: &str = "#!/bin/sh\necho $PAPERBOARD_TOKEN > $PAPERBOARD_PANEL_DATA/token\nwhile [ ! -e $PAPERBOARD_PANEL_DATA/end ]; do sleep 0.02; done\n";
@@ -42,6 +50,8 @@ impl Daemon {
         fs::write(panel.join("manifest.json"), format!(r#"{{"id":"{ID}","name":"Test","version":"1.0.0","program":"run"}}"#)).unwrap();
         fs::write(panel.join("run"), PANEL).unwrap();
         fs::set_permissions(panel.join("run"), fs::Permissions::from_mode(0o755)).unwrap();
+        fs::create_dir_all(dir.path().join("web")).unwrap();
+        fs::write(dir.path().join("web/index.html"), "the page").unwrap();
         let process = run(dir.path(), args);
         Self { dir, process }
     }
@@ -60,7 +70,7 @@ impl Daemon {
     /// An app that has said hello, and where its view IDs start.
     async fn app(&self) -> (Peer, u64) {
         let mut app = self.connect().await;
-        app.say(&Control::HelloApp { protocol: PROTOCOL });
+        app.say(&hello(""));
         let Control::Welcome { views, .. } = app.hear().await else { panic!("no welcome") };
         let Control::Panels { panels } = app.hear().await else { panic!("no panels") };
         assert_eq!(panels.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), [ID]);
@@ -109,7 +119,11 @@ impl Peer {
 
 fn run(home: &Path, args: &[&str]) -> Child {
     let mut command = Command::new(env!("CARGO_BIN_EXE_papercrane"));
-    command.args(args).env("PAPERBOARD_DIR", home).env("PAPERBOARD_PANELS", home.join("panels")).spawn().unwrap()
+    command.args(args).env("PAPERBOARD_DIR", home).env("PAPERBOARD_PANELS", home.join("panels")).env("PAPERBOARD_WEB", home.join("web")).spawn().unwrap()
+}
+
+fn hello(again: &str) -> Control {
+    Control::HelloApp { protocol: PROTOCOL, pass: String::new(), again: again.into() }
 }
 
 fn open(view: u64, panel: &str) -> Control {
@@ -166,9 +180,11 @@ async fn a_view_joins_an_app_to_a_panel_until_either_ends() {
 #[tokio::test]
 async fn only_a_panel_being_started_may_connect_as_one() {
     let daemon = Daemon::start(&[]);
-    for hello in
-        [Control::HelloPanel { protocol: PROTOCOL, token: String::new() }, Control::HelloApp { protocol: PROTOCOL + 1 }, Control::CloseView { view: 1 }]
-    {
+    for hello in [
+        Control::HelloPanel { protocol: PROTOCOL, token: String::new() },
+        Control::HelloApp { protocol: PROTOCOL + 1, pass: String::new(), again: String::new() },
+        Control::CloseView { view: 1 },
+    ] {
         let mut stranger = daemon.connect().await;
         stranger.say(&hello);
         assert!(matches!(stranger.hear().await, Control::Refused { .. }));
@@ -215,4 +231,56 @@ async fn one_an_app_started_ends_after_the_last_app() {
     assert!(daemon.process.try_wait().unwrap().is_none(), "it left while an app was open");
     drop(app);
     assert!(daemon.ended().await.success());
+}
+
+/// Says hello from a browser, and returns what it's told until the daemon falls silent.
+async fn browse(address: &str, pass: &str, again: &str) -> (WebSocketStream<MaybeTlsStream<TcpStream>>, Vec<Control>) {
+    let (mut socket, _) = connect_async(address.replace("http", "ws") + "/connect").await.unwrap();
+    let mut out = Vec::new();
+    Frame::json(FrameKind::Control, 0, &Control::HelloApp { protocol: PROTOCOL, pass: pass.into(), again: again.into() }).append_to(&mut out);
+    // Where a message ends means nothing
+    for part in out.chunks(5) {
+        socket.send(Message::binary(part.to_vec())).await.unwrap();
+    }
+    let (mut bytes, mut heard) = (Vec::new(), Vec::new());
+    while let Ok(Some(Ok(message))) = timeout(Duration::from_millis(400), socket.next()).await {
+        bytes.extend(message.into_data());
+    }
+    let mut from = bytes.as_slice();
+    while let Some(frame) = Frame::read(&mut from).await.unwrap() {
+        heard.push(frame.read_json().unwrap());
+    }
+    (socket, heard)
+}
+
+#[tokio::test]
+async fn a_browser_needs_the_pass_and_comes_back_to_its_views() {
+    let daemon = Daemon::start(&[]);
+    let (mut app, _) = daemon.app().await;
+    app.say(&Control::AskPage);
+    let Control::Page { address } = app.hear().await else { panic!("no address") };
+    let (address, pass) = address.split_once("/#").unwrap();
+
+    let mut request = (address.replace("http", "ws") + "/connect").into_client_request().unwrap();
+    request.headers_mut().insert("origin", HeaderValue::from_static("https://elsewhere.dev"));
+    assert!(connect_async(request).await.is_err(), "another site's page got in");
+    for guess in ["", "a guess"] {
+        assert!(matches!(browse(address, guess, "").await.1[..], [Control::Refused { reason: Refusal::Pass, .. }]));
+    }
+
+    let (mut socket, heard) = browse(address, pass, "").await;
+    let [Control::Welcome { views, key, .. }, Control::Panels { .. }] = &heard[..] else { panic!("{heard:?}") };
+    let mut out = Vec::new();
+    Frame::json(FrameKind::Control, 0, &open(*views, ID)).append_to(&mut out);
+    socket.send(Message::binary(out)).await.unwrap();
+    let mut panel = daemon.panel().await;
+    assert_eq!(panel.hear().await, open(*views, ""));
+    drop(socket);
+
+    // What the panel shows now is asked for again, and nobody without the key gets it
+    let (_other, heard) = browse(address, pass, "a guess").await;
+    assert!(matches!(&heard[0], Control::Welcome { views: other, .. } if other != views));
+    let (_socket, heard) = browse(address, pass, key).await;
+    assert!(matches!(&heard[0], Control::Welcome { views: same, .. } if same == views));
+    assert_eq!(panel.hear().await, open(*views, ""));
 }

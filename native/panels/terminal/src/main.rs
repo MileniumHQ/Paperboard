@@ -106,6 +106,10 @@ async fn run() -> Result<()> {
 impl Terminal {
     fn on_event(&mut self, event: Event) {
         match event {
+            Event::Opened { view, .. } if self.windows.contains_key(&view) => {
+                self.live.values_mut().for_each(|live| live.unwatch(view));
+                self.draw();
+            }
             Event::Opened { view, lang } => {
                 self.windows.insert(view, Window { lang, tab: self.tabs.active_tab_id.clone(), ..Default::default() });
                 if self.tabs.list.is_empty() && self.unreadable.is_none() {
