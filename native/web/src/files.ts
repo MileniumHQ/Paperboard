@@ -50,8 +50,8 @@ export class Files {
     private readonly coming = new Map<number, Coming>();
     private readonly going = new Map<number, Going>();
     private readonly offers = new Map<string, File[]>();
-    /** Who hears whether what they wrote in a file is there, by its offer. */
-    private readonly changing = new Map<string, (done: boolean) => void>();
+    /** Who hears that what they wrote in a file is there, or why it isn't, by its offer. */
+    private readonly changing = new Map<string, (why?: string) => void>();
     private saving = 0;
     /** Someone wrote something that would be lost with the page. */
     unsaved = false;
@@ -89,17 +89,20 @@ export class Files {
         };
     }
 
-    /** Offers what's to be in a file and what was in it. `done` is whether that's there once the panel has it. */
+    /**
+     * Offers what's to be in a file and what was in it. `done` is nothing once that's there, and otherwise why it
+     * isn't, which is empty when that was said elsewhere.
+     */
     change(contents: [now: Blob, was: Blob]) {
         const offered = this.offer({ files: contents.map((bytes) => ({ file: new File([bytes], ""), path: "" })), folders: [] });
-        return { offered, done: new Promise<boolean>((done) => this.changing.set(offered.offer, done)) };
+        return { offered, done: new Promise<string | undefined>((done) => this.changing.set(offered.offer, done)) };
     }
 
     /** Nobody says anymore how these went. */
     private forget() {
         for (const [offer, done] of this.changing) {
             this.offers.delete(offer);
-            done(false);
+            done("");
         }
         this.changing.clear();
     }
@@ -124,7 +127,7 @@ export class Files {
         const { is, stream } = message;
         if (is === "taken") {
             this.offers.delete(message.offer);
-            this.changing.get(message.offer)?.(!message.undone);
+            this.changing.get(message.offer)?.(message.undone ? (message.why ?? "") : undefined);
             this.changing.delete(message.offer);
             return true;
         }

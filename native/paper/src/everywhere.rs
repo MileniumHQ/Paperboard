@@ -219,7 +219,7 @@ pub struct Everywhere<S: State, C, A> {
     files: Files,
     last_stream: u32,
     /// What windows here wanted that wasn't done.
-    undone: Vec<(u64, A)>,
+    undone: Vec<(u64, A, String)>,
     busy: bool,
     /// The language of whoever opened something here last.
     pub lang: String,
@@ -343,8 +343,7 @@ impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
         match (asker, went) {
             (Asker::Window(asked), Ok(said)) => return Some((asked.view, asked.then, said)),
             (Asker::Window(asked), Err(error)) => {
-                self.toast(panel, asked.view, asked.title, error);
-                self.undone.push((asked.view, asked.then));
+                self.fell_through(panel, asked, error);
             }
             (Asker::Computer { line, ask }, Ok(said)) => panel.tell(line, &Say::<S, C>::Did { ask, error: None, said }),
             (Asker::Computer { line, ask }, Err(error)) => panel.tell(line, &Say::<S, C>::Did { ask, error: Some(error), said: Value::Null }),
@@ -355,15 +354,26 @@ impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
     /// The computer that would do it is away.
     fn refuse(&mut self, panel: &Panel, place: usize, asked: Asked<A>) {
         let lang = self.windows.get(&asked.view).unwrap_or(&self.lang);
-        if let Some((title, message)) = self.computers[place].why_not(lang, self.name) {
-            self.toast(panel, asked.view, asked.title, [title, message].join(". "));
-        }
-        self.undone.push((asked.view, asked.then));
+        let why = self.computers[place].why_not(lang, self.name).map(|(title, message)| [title, message].join(". "));
+        self.fell_through(panel, asked, why.unwrap_or_default());
+    }
+
+    /// Says why, unless whoever asked has a place for that: then it had no title.
+    fn fell_through(&mut self, panel: &Panel, asked: Asked<A>, why: String) {
+        let untold = if asked.title.is_empty() {
+            why
+        } else {
+            if !why.is_empty() {
+                self.toast(panel, asked.view, asked.title, why);
+            }
+            String::new()
+        };
+        self.undone.push((asked.view, asked.then, untold));
     }
 
     /// What windows wanted that wasn't done since this was last asked, for what they'd have done
-    /// next. They've been told why.
-    pub fn undone(&mut self) -> Vec<(u64, A)> {
+    /// next. They've been told why, or that's with it.
+    pub fn undone(&mut self) -> Vec<(u64, A, String)> {
         mem::take(&mut self.undone)
     }
 
@@ -460,7 +470,7 @@ impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
                 self.unwatch(panel, view);
                 self.windows.remove(&view);
                 self.looks.remove(&view);
-                self.undone.retain(|(own, _)| *own != view);
+                self.undone.retain(|(own, ..)| *own != view);
                 self.tell_looks(panel);
                 self.files.gone(panel.sender(), view);
                 self.begin_files(panel);

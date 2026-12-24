@@ -293,10 +293,7 @@
             "make": "No se pudo crear la carpeta",
             "rename": "No se pudo renombrar",
             "delete": "No se pudo eliminar",
-            "save": "No se pudo guardar el archivo",
-            "upload": "No se pudo subir",
-            "copy": "No se pudo copiar",
-            "move": "No se pudo mover"
+            "upload": "No se pudo subir"
         },
         "world": {
             "choose": "No se pudo cambiar de mundo",
@@ -737,23 +734,23 @@
     },
     "files": {
         "title": "Archivos",
-        "path": "Ruta de la carpeta",
         "going": "Trayendo archivos",
         "newFolder": "Nueva carpeta",
-        "upload": "Subir",
         "uploadFiles": "Subir archivos…",
         "uploadFolder": "Subir carpeta…",
         "downloadZip": "Descargar como zip",
         "delete": "Eliminar…",
-        "empty": "Esta carpeta está vacía",
-        "emptyNote": "Suelta archivos aquí o presiona Subir.",
         "deleteTitle": "¿Eliminar {what} definitivamente?",
         "deleteBody": "Se elimina de inmediato, con todo lo que contiene. Esto no se puede deshacer.",
         "deleteRunning": "El servidor está en ejecución y podría estar usándolo.",
-        "saved": "Guardado",
-        "savedRunning": "Puede que el servidor tenga que reiniciarse para usar el cambio.",
+        "saved": "Guardado. Se aplicará la próxima vez que se inicie el servidor.",
+        "savedRunning": "Guardado. El servidor está en ejecución: reinícialo o recarga el plugin para aplicar el cambio.",
         "tooLong": "Este texto es demasiado largo para guardarlo aquí.",
-        "notAll": "No llegó completo. Guárdalo de nuevo."
+        "notAll": "No llegó completo. Guárdalo de nuevo.",
+        "note": "La mayoría de los cambios se aplican cuando el servidor o el plugin se reinicia.",
+        "root": "Servidor",
+        "name": "Nombre",
+        "renameTitle": "Renombrar {name}"
     },
     "logs": {
         "title": "Registros",

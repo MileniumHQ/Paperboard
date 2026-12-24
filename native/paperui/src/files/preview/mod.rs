@@ -2,9 +2,9 @@
 //! it with whatever the computer has for that.
 pub mod document;
 mod pages;
-mod photo;
+pub mod photo;
 mod sheet;
-mod writing;
+pub mod writing;
 
 use std::rc::Rc;
 

@@ -37,6 +37,25 @@ pub struct Listed {
     pub depth: usize,
 }
 
+/// What a tree has a line for.
+#[derive(Clone, PartialEq)]
+pub enum Branch {
+    File {
+        row: Rc<FileRow>,
+        depth: usize,
+        is_open: bool,
+    },
+    Loading(usize),
+    Empty(usize),
+    Failed {
+        folder: String,
+        depth: usize,
+        why: String,
+    },
+    /// Said below the files of a folder.
+    Note(usize, String),
+}
+
 pub struct Listing {
     pub names: Vec<String>,
     /// The one that's shown.
@@ -45,13 +64,27 @@ pub struct Listing {
     folders: HashMap<Key, List>,
     lang: String,
     fetches: Fetches,
+    /// A folder in it that can't be read stays, with why.
+    tells: bool,
 }
 
 impl Listing {
     pub fn new(names: Vec<String>, folder: String, lang: &str, fetches: Fetches, cx: &mut App) -> Self {
-        let mut own = Self { names, folder, folders: HashMap::new(), lang: lang.into(), fetches };
+        let mut own = Self { names, folder, folders: HashMap::new(), lang: lang.into(), fetches, tells: false };
         own.fetch(cx);
         own
+    }
+
+    pub fn telling(self) -> Self {
+        Self { tells: true, ..self }
+    }
+
+    /// Gets all that's open anew.
+    pub fn again(&mut self, cx: &mut App) {
+        for key in self.folders.keys().cloned().collect::<Vec<_>>() {
+            self.let_go(&key, cx);
+            self.open(key, cx);
+        }
     }
 
     fn fetch(&mut self, cx: &mut App) {
@@ -112,7 +145,7 @@ impl Listing {
 
     pub fn fail(&mut self, stream: u32, why: String) -> bool {
         let Some(key) = self.folders.iter().find(|(_, list)| list.stream == stream).map(|(key, _)| key.clone()) else { return false };
-        if self.is_top(&key) {
+        if self.is_top(&key) || self.tells {
             if let Some(list) = self.of(stream) {
                 list.why = Some(why);
             }
@@ -182,6 +215,38 @@ impl Listing {
         let top = self.folders.iter().filter(|(key, _)| self.is_top(key));
         self.walk(top.flat_map(|(key, list)| list.rows.values().map(|row| (key.0, row))).collect(), 0, by, tree, &mut all);
         all
+    }
+
+    /// All of the first list as a tree, from the top down.
+    pub fn tree(&self) -> Vec<Branch> {
+        let mut all = Vec::new();
+        self.branch(&self.folder, 0, &mut all);
+        all
+    }
+
+    fn branch(&self, folder: &str, depth: usize, all: &mut Vec<Branch>) {
+        let Some(list) = self.folders.get(&(0, folder.into())) else { return };
+        if let Some(why) = &list.why {
+            return all.push(Branch::Failed { folder: folder.into(), depth, why: why.clone() });
+        }
+        if !list.whole {
+            return all.push(Branch::Loading(depth));
+        }
+        let mut rows: Vec<_> = list.rows.values().collect();
+        rows.sort_by_cached_key(|row| Order::of(row, FileSort::default(), &self.lang));
+        if rows.is_empty() {
+            all.push(Branch::Empty(depth));
+        }
+        for row in rows {
+            let is_open = row.kind == FileKind::Folder && self.folders.contains_key(&(0, row.path.clone()));
+            all.push(Branch::File { row: row.clone(), depth, is_open });
+            if is_open {
+                self.branch(&row.path, depth + 1, all);
+            }
+        }
+        if !list.note.is_empty() {
+            all.push(Branch::Note(depth, list.note.clone()));
+        }
     }
 
     fn walk(&self, mut rows: Vec<(usize, &Rc<FileRow>)>, depth: usize, by: By, tree: bool, all: &mut Vec<Listed>) {

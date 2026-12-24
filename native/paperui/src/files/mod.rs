@@ -1,6 +1,8 @@
 //! Files: how they're shown, chosen, renamed, and dragged to where they go.
+mod browser;
 mod fetch;
 mod glyph;
+mod ink;
 mod kind;
 mod listing;
 mod photos;
@@ -20,7 +22,9 @@ use crate::{
     tokens::{self as t, Theme},
 };
 
+pub use browser::{Does, FileBrowser, Menu, Shown, dot};
 pub use fetch::Fetches;
+pub use ink::Language;
 pub use view::{FileView, Filling};
 
 /// Files held over a folder for this long open it.

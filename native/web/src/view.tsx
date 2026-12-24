@@ -70,6 +70,7 @@ import { createContext, createEffect, createMemo, createSignal, createUniqueId, 
 import { createStore } from "solid-js/store";
 import { Dynamic } from "solid-js/web";
 import { Files, isFile, whole } from "./files";
+import { FileBrowser } from "./browser";
 import { Crumbs, dropTarget, FileView, shortcut } from "./fileview";
 import { Lines } from "./lines";
 import { Screen, type Wire } from "./screen";
@@ -123,8 +124,18 @@ export class View {
         });
     }
 
+    /** Asks someone who'd lose what they wrote whether to go on. */
+    leaving?: () => Promise<boolean>;
+
+    /** Tells the panel what someone did, once nothing is lost by that. */
     act(on: unknown, value: unknown = null) {
-        if (on !== null) this.wire.message({ is: "act", on, value });
+        if (on === null) return;
+        if (!this.leaving) return this.tell(on, value);
+        void this.leaving().then((go) => go && this.tell(on, value));
+    }
+
+    tell(on: unknown, value: unknown) {
+        this.wire.message({ is: "act", on, value });
     }
 
     screen(stream: number): Screen {
@@ -273,6 +284,9 @@ const Setting = createContext<() => string>(() => "");
 /** The files that a menu is about. */
 const About = createContext<() => unknown>(() => null);
 
+/** Says where files go that are picked in a menu. */
+const Into = createContext<(offered: unknown) => unknown>((offered) => offered);
+
 /** What a panel was told of what's typed. When it says one of these, it has only heard so far. */
 class Told {
     private told: string[] = [];
@@ -290,12 +304,12 @@ class Told {
 }
 
 /** Has a person choose files, or a folder with all that's in it, and sends them as `FilesOffered`. */
-function pick(view: View, kind: "file" | "folder", on: unknown) {
+function pick(view: View, kind: "file" | "folder", on: unknown, value = (offered: unknown) => offered) {
     const field = document.createElement("input");
     field.type = "file";
     field.multiple = true;
     field.webkitdirectory = kind === "folder";
-    field.onchange = () => view.act(on, view.files.offer(paperFileViewPicked(field.files!)));
+    field.onchange = () => view.act(on, value(view.files.offer(paperFileViewPicked(field.files!))));
     field.click();
 }
 
@@ -999,6 +1013,19 @@ const PARTS: Record<string, Part> = {
             )}
         />
     ),
+    PaperFileBrowser: (props) => (
+        <FileBrowser
+            view={useView()}
+            node={props.node}
+            draw={(nodes, about, folder) => (
+                <About.Provider value={() => about}>
+                    <Into.Provider value={(offered) => ({ folder, offered })}>
+                        <Children of={nodes} />
+                    </Into.Provider>
+                </About.Provider>
+            )}
+        />
+    ),
     PaperListAction: (props) => {
         const view = useView();
         return (
@@ -1056,6 +1083,7 @@ const PARTS: Record<string, Part> = {
     PaperContextMenuItem: (props) => {
         const view = useView();
         const about = useContext(About);
+        const into = useContext(Into);
         return (
             <PaperContextMenuItem
                 icon={some(props.node.icon)}
@@ -1064,7 +1092,7 @@ const PARTS: Record<string, Part> = {
                 danger={props.node.danger}
                 disabled={props.node.disabled}
                 checked={props.node.checked || undefined}
-                onClick={() => (props.node.picks ? pick(view, props.node.picks, props.node.onClick) : view.act(props.node.onClick, about()))}
+                onClick={() => (props.node.picks ? pick(view, props.node.picks, props.node.onClick, into) : view.act(props.node.onClick, about()))}
             >
                 {props.node.children}
             </PaperContextMenuItem>

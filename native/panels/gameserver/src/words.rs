@@ -786,10 +786,12 @@ pub enum Filing {
     },
     /// For good.
     Delete(Vec<String>),
-    /// Answers with `Brought`.
+    /// Puts files in a folder that a window has, on this computer. Answers with `Brought`.
     Bring {
         folder: String,
-        what: Stuff,
+        computer: String,
+        view: u64,
+        what: FilesOffered,
         taken: Option<Taken>,
     },
     /// `what` is a `FileSaved`'s, on this computer.
@@ -799,16 +801,6 @@ pub enum Filing {
         view: u64,
         what: FilesOffered,
     },
-}
-
-/// What goes into a folder.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Stuff {
-    /// Of the same server.
-    Own { paths: Vec<String>, keep: bool },
-    /// Files that a window has, on this computer.
-    Offered { computer: String, view: u64, what: FilesOffered },
 }
 
 /// What's done about players.

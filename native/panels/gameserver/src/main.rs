@@ -180,7 +180,7 @@ impl GameServer {
 
     /// Something may be different, so everyone who shows it hears so.
     fn settle(&mut self) {
-        for (view, then) in self.all.undone() {
+        for (view, then, why) in self.all.undone() {
             match (then, self.windows.get_mut(&view)) {
                 (Then::Set(id, number), Some(window)) => window.choosing.over(&id, number),
                 (Then::CloseDialog | Then::Player(_) | Then::Show(_) | Then::Adopted | Then::StrandedGone(_), Some(window)) => window.waits = false,
@@ -194,10 +194,10 @@ impl GameServer {
                 (Then::AddonsUpdated { .. } | Then::Linked | Then::Say(Notice::Reloading(_)), Some(window)) => window.browsing.doing = None,
                 (Then::AddonsAdded { offer, .. }, window) => {
                     window.into_iter().for_each(|window| window.browsing.doing = None);
-                    self.let_go(view, Some(offer), true);
+                    self.let_go(view, Some(offer), Some(String::new()));
                 }
-                (Then::Added(offer), _) => self.let_go(view, Some(offer), true),
-                (Then::Files(after), _) => self.let_go(view, after.offer(), true),
+                (Then::Added(offer), _) => self.let_go(view, Some(offer), Some(String::new())),
+                (Then::Files(after), _) => self.let_go(view, Some(after.offer()), Some(why)),
                 _ => {}
             }
         }
@@ -434,15 +434,16 @@ impl GameServer {
                         None
                     }
                     Some(Dialog::AddWorld { offered, .. }) => Some(offered.offer),
-                    Some(Dialog::TakenFiles { offer, .. }) => offer,
+                    Some(Dialog::TakenFiles { offer, .. }) => Some(offer),
                     _ => None,
                 };
-                self.let_go(view, offer, true);
+                self.let_go(view, offer, Some(String::new()));
             }
             Act::Ask(dialog) => window.dialog = Some(dialog),
             Act::Typed => {
                 if let Some(
                     Dialog::Rename { name: typed, .. }
+                    | Dialog::NameFile { name: typed, .. }
                     | Dialog::Send { why: typed, .. }
                     | Dialog::AddWorld { name: typed, .. }
                     | Dialog::NewWorld(worlds::Draft { name: typed, .. }),
@@ -592,7 +593,7 @@ impl GameServer {
     }
 
     fn on_icon(&mut self, (view, offer, server, went): Icon) {
-        self.let_go(view, Some(offer), false);
+        self.let_go(view, Some(offer), None);
         let Some(window) = self.windows.get(&view) else { return };
         match went {
             Ok(png) => self.change(view, &server, "errors.icon", To::List { message: None, icon: NewIcon::put(&png) }, Then::Nothing),
@@ -640,7 +641,7 @@ impl GameServer {
     fn done(&mut self, view: u64, then: Then, said: &Value) {
         let called_off = *said == CALLED_OFF;
         match (then, self.windows.get_mut(&view)) {
-            (Then::Added(offer), _) => self.let_go(view, Some(offer), called_off),
+            (Then::Added(offer), _) => self.let_go(view, Some(offer), called_off.then(String::new)),
             (Then::Files(after), _) => self.filed(view, after, said),
             (Then::Save(_) | Then::Say(_), _) if called_off => {}
             (Then::Save(file), _) => self.panel.say(view, &ViewMessage::Save { file }),
@@ -652,7 +653,7 @@ impl GameServer {
                     window.browsing.doing = None;
                     window.notice = serde_json::from_value(said.clone()).ok().map(|names| Notice::Added(kind, names));
                 }
-                self.let_go(view, Some(offer), false);
+                self.let_go(view, Some(offer), None);
             }
             (Then::AddonsUpdated { server, kind }, Some(window)) => {
                 window.browsing.doing = None;

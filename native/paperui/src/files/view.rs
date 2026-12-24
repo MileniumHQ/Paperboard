@@ -502,7 +502,7 @@ impl FileView {
     }
 
     /// Has the panel put `now` in a file, unless there's something else than `was` in it.
-    pub fn save(&self, file: FileRef, now: Vec<u8>, was: Vec<u8>, done: oneshot::Sender<bool>, cx: &mut Context<Self>) {
+    pub fn save(&self, file: FileRef, now: Vec<u8>, was: Vec<u8>, done: oneshot::Sender<Result<(), String>>, cx: &mut Context<Self>) {
         (self.send)(Out::Save { on: self.own.on_save.clone(), file, now, was, done }, cx);
     }
 

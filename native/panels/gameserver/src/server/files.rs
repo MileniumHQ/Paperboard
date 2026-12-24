@@ -12,10 +12,7 @@ use serde_json::json;
 use tokio::time::interval;
 
 use super::*;
-use crate::{
-    restore::not_its_own,
-    words::{Filing, Stuff},
-};
+use crate::{restore::not_its_own, words::Filing};
 
 /// How often it's said how far something is.
 const NEWS: Duration = Duration::from_millis(250);
@@ -46,11 +43,8 @@ impl Server {
                     at(place, lang, move |own| own.write(&path, &now, &was).map(|()| Value::Null)).await
                 });
             }
-            Filing::Bring { folder, what, taken } => {
-                let (from, keep) = match what {
-                    Stuff::Own { paths, keep } => (From::Here { place: place.clone(), paths }, keep),
-                    Stuff::Offered { computer, view, what } => (From::Window { computer, view, offered: what }, true),
-                };
+            Filing::Bring { folder, computer, view, what, taken } => {
+                let from = From::Window { computer, view, offered: what };
                 if taken.is_none() {
                     let names = place.taken(&folder, &from.names()).map_err(|why| Error::msg(why.say(&lang)))?;
                     if !names.is_empty() {
@@ -61,7 +55,7 @@ impl Server {
                 let going = Arc::new(Going::default());
                 let bring = Bring {
                     from,
-                    keep,
+                    keep: true,
                     into: place,
                     folder,
                     taken: taken.unwrap_or_default(),

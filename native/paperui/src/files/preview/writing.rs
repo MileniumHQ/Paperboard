@@ -13,7 +13,7 @@ use super::{Does, Preview, Shown};
 use crate::input::{Input, Typed};
 
 /// A file that something writes to all the time is read no more often than this.
-const AGAIN: Duration = Duration::from_secs(1);
+pub const AGAIN: Duration = Duration::from_secs(1);
 
 /// Where someone goes from a file.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -23,15 +23,36 @@ pub enum Leave {
     Step(isize),
 }
 
-pub struct Writing {
-    pub input: Entity<Input>,
-    /// What's in the file, as far as that's known, and what that says.
-    was: Vec<u8>,
-    text: String,
+/// What's in a file, as far as that's known, and what that says.
+pub struct Contents {
+    pub bytes: Vec<u8>,
+    pub text: String,
     /// It begins with what some programs of Windows put there.
     marked: bool,
     /// Its lines end as on Windows.
     returns: bool,
+}
+
+impl Contents {
+    /// Nothing when it isn't text.
+    pub fn read(bytes: Vec<u8>) -> Option<Self> {
+        let text = str::from_utf8(&bytes).ok().filter(|text| !text.contains('\0'))?;
+        let (marked, text) = text.strip_prefix('\u{feff}').map_or((false, text), |text| (true, text));
+        let (text, returns) = (text.replace("\r\n", "\n"), text.contains("\r\n"));
+        Some(Self { bytes, text, marked, returns })
+    }
+
+    /// The same file with something else written in it.
+    pub fn with(&self, text: &str) -> Self {
+        let lines = if self.returns { text.replace('\n', "\r\n") } else { text.into() };
+        let bytes = if self.marked { format!("\u{feff}{lines}") } else { lines }.into_bytes();
+        Self { bytes, text: text.into(), ..*self }
+    }
+}
+
+pub struct Writing {
+    pub input: Entity<Input>,
+    file: Contents,
     /// Someone else changed it since.
     pub changed: bool,
     /// Its buttons are for one with changes.
@@ -46,56 +67,30 @@ pub struct Writing {
     _hears: Subscription,
 }
 
-/// What a file says, if it's one that can be written in, and whether it's marked and has the returns of Windows.
-fn read(file: &[u8]) -> Option<(String, bool, bool)> {
-    let text = str::from_utf8(file).ok().filter(|text| !text.contains('\0'))?;
-    let (marked, text) = text.strip_prefix('\u{feff}').map_or((false, text), |text| (true, text));
-    Some((text.replace("\r\n", "\n"), marked, text.contains("\r\n")))
-}
-
 impl Writing {
     fn is_dirty(&self, cx: &App) -> bool {
-        self.input.read(cx).text != self.text
-    }
-
-    fn bytes(&self, text: &str) -> Vec<u8> {
-        let text = if self.returns { text.replace('\n', "\r\n") } else { text.into() };
-        if self.marked { format!("\u{feff}{text}") } else { text }.into_bytes()
+        self.input.read(cx).text != self.file.text
     }
 
     /// This is in the file now.
-    fn has(&mut self, file: Vec<u8>) -> bool {
-        let Some((text, marked, returns)) = read(&file) else { return false };
-        (self.was, self.text, self.marked, self.returns, self.changed) = (file, text, marked, returns, false);
-        true
+    fn has(&mut self, file: Contents) {
+        (self.file, self.changed) = (file, false);
     }
 }
 
 impl Preview {
     /// Shows a file to be written in. False when it isn't text.
     pub(super) fn write_in(&mut self, file: Vec<u8>, cx: &mut Context<Self>) -> bool {
-        let Some((text, marked, returns)) = read(&file) else { return false };
+        let Some(file) = Contents::read(file) else { return false };
         let name = self.row.name().to_string();
-        let input = cx.new(|cx| Input::code(&name, text.clone(), cx));
+        let input = cx.new(|cx| Input::code(&name, file.text.clone(), cx));
         let hears = cx.subscribe(&input, |own, _, typed, cx| {
             if matches!(typed, Typed::Changed) {
                 own.settle_tools(cx);
             }
         });
-        self.shown = Shown::Writing(Writing {
-            input,
-            was: file,
-            text,
-            marked,
-            returns,
-            changed: false,
-            dirty: false,
-            saving: false,
-            then: None,
-            checking: None,
-            again: false,
-            _hears: hears,
-        });
+        self.shown =
+            Shown::Writing(Writing { input, file, changed: false, dirty: false, saving: false, then: None, checking: None, again: false, _hears: hears });
         self.set_tools(cx);
         cx.notify();
         true
@@ -130,15 +125,15 @@ impl Preview {
             return;
         }
         own.saving = true;
-        let text = own.input.read(cx).text.clone();
-        let (now, was) = (own.bytes(&text), own.was.clone());
+        let now = own.file.with(&own.input.read(cx).text);
+        let was = own.file.bytes.clone();
         let (done, went) = oneshot::channel();
-        let (owner, of, sent) = (self.owner.clone(), self.of.clone(), now.clone());
+        let (owner, of, sent) = (self.owner.clone(), self.of.clone(), now.bytes.clone());
         // Later, as it can be the owner who asks for it. quiet: the files aren't in view anymore
         cx.defer(move |cx| drop(owner.update(cx, |own, cx| own.save(of, sent, was, done, cx))));
         self.saving = cx.spawn(async move |own, cx| {
             // Nobody says anything once the panel is gone
-            let saved = went.await.unwrap_or(false);
+            let saved = matches!(went.await, Ok(Ok(())));
             // quiet: it was closed
             let _ = own.update(cx, |own, cx| {
                 let Shown::Writing(writing) = &mut own.shown else { return };
@@ -234,15 +229,17 @@ impl Preview {
 
     fn is_now(&mut self, file: Vec<u8>, cx: &mut Context<Self>) {
         let Shown::Writing(own) = &mut self.shown else { return };
-        if own.saving || own.was == file {
+        if own.saving || own.file.bytes == file {
             return;
         }
         let dirty = own.is_dirty(cx);
+        let now = Contents::read(file.clone());
         // Something that isn't text anymore can only be replaced
-        let known = own.has(file.clone());
-        let now = own.text.clone();
+        let known = now.is_some();
+        now.into_iter().for_each(|now| own.has(now));
+        let now = own.file.text.clone();
         if !known || dirty && own.is_dirty(cx) {
-            (own.was, own.changed) = (file, true);
+            (own.file.bytes, own.changed) = (file, true);
             let button = PaperButton {
                 size: ControlSize::Small,
                 variant: PaperButtonVariant::Warning,
@@ -274,8 +271,10 @@ mod tests {
 
     #[test]
     fn only_text_is_written_in() {
-        assert_eq!(read("\u{feff}a: ü\r\nb\r\n".as_bytes()), Some(("a: ü\nb\n".into(), true, true)));
-        assert_eq!(read(b""), Some((String::new(), false, false)));
-        assert_eq!((read(b"a\0b"), read(b"\xff\xfe")), (None, None));
+        let own = Contents::read("\u{feff}a: ü\r\nb\r\n".into()).unwrap();
+        assert_eq!((own.text.as_str(), own.marked, own.returns), ("a: ü\nb\n", true, true));
+        assert_eq!(own.with("a\nb").bytes, "\u{feff}a\r\nb".as_bytes());
+        assert!(Contents::read(Vec::new()).is_some_and(|own| own.with("a\n").bytes == b"a\n"));
+        assert!(Contents::read(b"a\0b".into()).is_none() && Contents::read(b"\xff\xfe".into()).is_none());
     }
 }

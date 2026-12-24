@@ -297,10 +297,7 @@
             "make": "Couldn't make the folder",
             "rename": "Couldn't rename it",
             "delete": "Couldn't delete it",
-            "save": "Couldn't save the file",
-            "upload": "Couldn't upload",
-            "copy": "Couldn't copy",
-            "move": "Couldn't move"
+            "upload": "Couldn't upload"
         },
         "world": {
             "choose": "Couldn't switch the world",
@@ -736,25 +733,25 @@
     },
     "files": {
         "title": "Files",
-        "path": "Folder path",
         "going": "Bringing files",
         // also the name it gets on disk
         "newFolder": "New folder",
-        "upload": "Upload",
         "uploadFiles": "Upload files…",
         "uploadFolder": "Upload folder…",
         "downloadZip": "Download as Zip",
         "delete": "Delete…",
-        "empty": "This folder is empty",
-        "emptyNote": "Drop files here, or press Upload.",
         // {what} is a name in quotes, or how many they are
         "deleteTitle": "Delete {what} for good?",
         "deleteBody": "It's deleted right away, with everything in it. This can't be undone.",
         "deleteRunning": "The server is running and may be using it.",
-        "saved": "Saved",
-        "savedRunning": "The server may have to restart to use the change.",
+        "saved": "Saved. It applies the next time the server starts.",
+        "savedRunning": "Saved. The server is running: restart it, or reload the plugin, to apply the change.",
         "tooLong": "This text is too long to be saved here.",
-        "notAll": "Not all of it got here. Save it again."
+        "notAll": "Not all of it got here. Save it again.",
+        "note": "Most changes apply when the server or the plugin restarts.",
+        "root": "Server",
+        "name": "Name",
+        "renameTitle": "Rename {name}"
     },
     "logs": {
         "title": "Logs",

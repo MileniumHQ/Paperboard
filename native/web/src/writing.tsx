@@ -19,7 +19,7 @@ export function isWritten(name: string, size = Infinity): boolean {
     return size <= MOST && (kind === null || kind === "text" || kind === "code" || kind === "markdown");
 }
 
-interface Contents {
+export interface Contents {
     bytes: Blob;
     text: string;
     /** It begins with what some programs of Windows put there. */
@@ -29,7 +29,7 @@ interface Contents {
 }
 
 /** What a file says, if it's text. */
-async function read(bytes: Blob): Promise<Contents | undefined> {
+export async function read(bytes: Blob): Promise<Contents | undefined> {
     let text;
     try {
         text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(await bytes.arrayBuffer());
@@ -40,6 +40,12 @@ async function read(bytes: Blob): Promise<Contents | undefined> {
     if (text.includes("\0")) return;
     const marked = text.startsWith("\uFEFF");
     return { bytes, text: text.slice(marked ? 1 : 0).replaceAll("\r\n", "\n"), marked, returns: text.includes("\r\n") };
+}
+
+/** What a file is with this text in it, which it was `own` before. */
+export function written(own: Contents, text: string): Blob {
+    const lines = own.returns ? text.replaceAll("\n", "\r\n") : text;
+    return new Blob([own.marked ? `\uFEFF${lines}` : lines]);
 }
 
 async function isSame(one: Blob, other: Blob): Promise<boolean> {
@@ -99,11 +105,10 @@ export class Writing {
         if (this.isSaving() || !this.isDirty()) return;
         this.saves[1](true);
         const [own, text] = [this.own[0](), this.text()];
-        const lines = own.returns ? text.replaceAll("\n", "\r\n") : text;
-        const bytes = new Blob([own.marked ? `\uFEFF${lines}` : lines]);
+        const bytes = written(own, text);
         const { offered, done } = this.files.change([bytes, own.bytes]);
         this.view.act(this.on, { file: this.ref, offered });
-        const saved = await done;
+        const saved = (await done) === undefined;
         const go = this.after;
         this.after = undefined;
         batch(() => {

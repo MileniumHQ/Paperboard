@@ -1,6 +1,11 @@
 //! The files of a folder, the way to it, and what files can be let go on.
-use super::*;
-use crate::files::{Carried, FileView, Filling, Handed, SPRING};
+use std::rc::Rc;
+
+use super::{
+    beside::{Back, Over, Place as Stand, SPLIT},
+    *,
+};
+use crate::files::{Carried, Does, FileBrowser, FileView, Filling, Handed, Menu, SPRING, Shown, dot};
 
 /// Narrower than this, a way is only its last step, with a button back.
 const NARROW: f32 = 360.;
@@ -170,4 +175,280 @@ impl Pen<'_, '_> {
         let files = div().relative().flex().flex_col().flex_1().min_h_0().w_full().child(view).children(filled);
         div().flex().flex_col().flex_1().min_w_0().min_h_0().w_full().child(files).children(below).into_any_element()
     }
+
+    /// The tree of all files and, beside it or over it, the one that's open. Its own buttons and menus tell the
+    /// browser what's done with them.
+    pub(super) fn file_browser(&mut self, own: &PaperFileBrowser, at: Place) -> AnyElement {
+        self.seen.insert(at.id());
+        let theme = self.theme;
+        let (narrow, measure) = self.is_narrow(SPLIT, at);
+        let view = match self.view.browsers.get(&at.id()) {
+            Some(view) => view.clone(),
+            None => {
+                let (lang, says, act, fetches) = (self.view.lang(), self.view.says.clone(), self.act.clone(), self.view.fetches.clone());
+                let view = self.cx.new(|cx| FileBrowser::new(own, lang, says, act, fetches, cx));
+                self.cx.observe(&view, |_, _, cx| cx.notify()).detach();
+                self.view.browsers.insert(at.id(), view.clone());
+                view
+            }
+        };
+        view.update(self.cx, |view, cx| view.settle(own, narrow, cx));
+        let told = view.clone();
+        let tells = view::Act(Rc::new(move |out, cx| {
+            let told = told.clone();
+            cx.defer(move |cx| told.update(cx, |own, cx| own.on_own(out, cx)));
+        }));
+        let act = std::mem::replace(&mut self.act, tells);
+        let say = |key: &str| view.read(self.cx).say(key);
+        let refresh = PaperButton {
+            size: ControlSize::Tiny,
+            icon: true,
+            variant: PaperButtonVariant::Text,
+            title: say("refresh"),
+            on_click: Action::new(Does::Refresh),
+            children: nodes![PaperIcon { symbol: "refresh".into(), ..Default::default() }],
+            ..Default::default()
+        };
+        let refresh = self.node(&refresh.into(), at.child("refresh"));
+        let title = div()
+            .flex()
+            .flex_1()
+            .min_w_0()
+            .items_center()
+            .gap(px(t::UIGAP_HALF))
+            .text_size(px(t::TEXT_SIZE_2))
+            .font_weight(FontWeight(t::WEIGHT_BOLD))
+            .text_color(theme.text_subtle)
+            .child(icon("folder", t::ICON_SIZE_SMALL).text_color(theme.primary))
+            .child(div().truncate().child(SharedString::from(&own.root_label)));
+        let head = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .p(px(t::UIGAP_HALF))
+            .pl(px(t::UIGAP_THREEFOURTHS))
+            .gap(px(t::UIGAP_HALF))
+            .border_b_1()
+            .border_color(theme.border_subtle)
+            .child(title)
+            .child(refresh);
+        let tree = div()
+            .flex()
+            .flex_col()
+            .min_h_0()
+            .rounded(px(t::BORDER_RADIUS))
+            .border_1()
+            .border_color(theme.border)
+            .bg(theme.surface)
+            .overflow_hidden()
+            .child(head)
+            .child(view.clone());
+        let viewer = self.viewer(&view, at);
+        let open = view.read(self.cx).open.is_some();
+        if open {
+            let told = view.clone();
+            let back = narrow.then(|| Rc::new(move |_: &mut Window, cx: &mut App| told.update(cx, |own, cx| own.leave_file(cx))) as Back);
+            self.stands.push(Stand { title: view.read(self.cx).name().to_string().into(), back });
+        }
+        let menus = self.menus_of_files(&view, at);
+        self.act = act;
+        let root = div().id(at.id()).relative().flex().flex_1().min_w_0().min_h_0().gap(px(t::UIGAP)).child(measure);
+        if !narrow {
+            return root.child(tree.flex_none().w(px(t::SIZE_SPLIT_SIDE))).child(viewer).children(menus).into_any_element();
+        }
+        if open {
+            self.over = Some(Over(viewer.children(menus)));
+            return root.items_start().child(tree.w_full().max_h_full()).into_any_element();
+        }
+        root.items_start().child(tree.w_full().max_h_full()).children(menus).into_any_element()
+    }
+
+    fn viewer(&mut self, view: &Entity<FileBrowser>, at: Place) -> Div {
+        let theme = self.theme;
+        let own = view.read(self.cx);
+        let (dirty, saving, writes) = (own.is_dirty(self.cx), own.is_saving(), own.text().is_some());
+        let (way, open) = (own.way(), own.open.is_some());
+        let words = |key: &str| own.say(key);
+        let (save, actions) = (words(if saving { "saving" } else { "save" }), words("actions"));
+        let notice = own.notice.as_ref().map(|own| (own.words.clone(), own.is_bad, own.reloads));
+        let reload = words("reload");
+        let cursor = own.text().map(|text| {
+            let (line, column) = text.input.read(self.cx).line_and_letter();
+            (WORDS.get(&self.view.lang(), "files.browser.cursor", &[("line", &line), ("column", &column)]), own.language())
+        });
+
+        let last = way.len() - 1;
+        let steps = way.into_iter().enumerate().flat_map(|(place, step)| {
+            let between = (place > 0).then(|| div().flex_none().text_color(theme.text_faint).child("/"));
+            let ink = |own: Div| own.text_color(theme.text).font_weight(FontWeight(t::WEIGHT_BOLD));
+            between.into_iter().chain([div().min_w_0().truncate().when(place == last, ink).child(SharedString::from(step))])
+        });
+        let crumbs = div()
+            .flex()
+            .flex_1()
+            .min_w_0()
+            .items_center()
+            .gap(px(t::UIGAP_ONEFOURTH))
+            .overflow_hidden()
+            .text_size(px(t::TEXT_SIZE_2))
+            .text_color(theme.text_subtle)
+            .children(steps)
+            .when(dirty, |own| own.child(dot(theme)));
+        let save = writes.then(|| PaperButton {
+            size: ControlSize::Small,
+            variant: PaperButtonVariant::Primary,
+            disabled: !dirty || saving,
+            on_click: Action::new(Does::Save),
+            children: nodes![PaperIcon { symbol: "save".into(), ..Default::default() }, save],
+            ..Default::default()
+        });
+        let more = open.then(|| PaperButton {
+            key: FILE_MENU.into(),
+            size: ControlSize::Small,
+            icon: true,
+            variant: PaperButtonVariant::Text,
+            title: actions,
+            on_click: Action::new(Does::Menu),
+            children: nodes![PaperIcon { symbol: "more_vert".into(), ..Default::default() }],
+            ..Default::default()
+        });
+        let save = save.map(|button| self.node(&button.into(), at.child("save")));
+        let more = more.map(|button| self.node(&button.into(), at.child("more")));
+        let bar = div().flex().flex_none().items_center().gap(px(t::UIGAP_HALF)).min_h(px(t::CONTROL_SIZE_SMALL)).child(crumbs).children(save).children(more);
+        let notice = notice.map(|(words, is_bad, reloads)| {
+            let (color, ink) = if is_bad { (theme.danger, theme.danger_ink) } else { (theme.success, theme.success_ink) };
+            let button = PaperButton {
+                size: ControlSize::Tiny,
+                variant: PaperButtonVariant::Text,
+                on_click: Action::new(Does::Reload),
+                children: nodes![PaperIcon { symbol: "sync".into(), ..Default::default() }, reload],
+                ..Default::default()
+            };
+            let button = reloads.then(|| self.node(&button.into(), at.child("reload")));
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(t::UIGAP_HALF))
+                .px(px(t::UIGAP_THREEFOURTHS))
+                .py(px(t::UIGAP_HALF))
+                .rounded(px(t::BORDER_RADIUS_HALF))
+                .text_size(px(t::TEXT_SIZE_2))
+                .text_color(ink)
+                .bg(tint(color, 0.12))
+                .child(icon(if is_bad { "warning" } else { "check_circle" }, t::TEXT_SIZE_2))
+                .child(div().flex_1().min_w_0().child(words))
+                .children(button)
+        });
+        let body = self.opened(view, at);
+        let status = cursor.map(|(cursor, language)| {
+            let own = div().flex().flex_none().justify_end().gap(px(t::UIGAP)).text_size(px(t::TEXT_SIZE_1)).text_color(theme.text_subtle);
+            own.child(cursor).child(language)
+        });
+        let body = div().flex().flex_1().min_w_0().min_h_0().child(body);
+        div().flex().flex_col().flex_1().min_w_0().min_h_0().gap(px(t::UIGAP_HALF)).child(bar).children(notice).child(body).children(status)
+    }
+
+    /// What's in the file, or why it isn't shown.
+    fn opened(&mut self, view: &Entity<FileBrowser>, at: Place) -> AnyElement {
+        let theme = self.theme;
+        let own = view.read(self.cx);
+        let empty = |symbol: &str, title: String, description: String| PaperEmptyState { icon: symbol.into(), title, description, children: Vec::new() };
+        let state = match own.open.as_ref().map(|open| &open.shown) {
+            None => empty("draft", own.folder().map_or_else(|| own.say("chooseTitle"), String::from), own.say("chooseHint")),
+            Some(Shown::Loading) => {
+                let loader = PaperLoader { loader_status: LoaderStatus::Indeterminate, label: own.say("opening"), ..Default::default() };
+                let loader = self.loader(&loader, at.child("loading"));
+                return div().flex().size_full().items_center().justify_center().child(loader).into_any_element();
+            }
+            Some(Shown::Failed(why)) => {
+                let title = WORDS.get(&self.view.lang(), "files.browser.openFailed", &[("name", &own.name())]);
+                let button = PaperButton {
+                    size: ControlSize::Small,
+                    on_click: Action::new(Does::Reload),
+                    children: nodes![PaperIcon { symbol: "refresh".into(), ..Default::default() }, self.view.say("files.tryAgain")],
+                    ..Default::default()
+                };
+                PaperEmptyState { children: nodes![button], ..empty("error", title, why.clone()) }
+            }
+            Some(Shown::Unavailable(why)) => empty("visibility_off", own.say("unavailable"), why.clone()),
+            Some(Shown::Photo(photo)) => {
+                let frame = div().size_full().overflow_hidden().rounded(px(t::BORDER_RADIUS)).border_1().border_color(theme.border).bg(theme.surface_sunken);
+                return frame.child(photo.clone()).into_any_element();
+            }
+            Some(Shown::Text(text)) => {
+                let (input, told) = (text.input.clone(), view.clone());
+                let focused = input.read(self.cx).focus_handle(self.cx).is_focused(self.window);
+                let own = div().size_full().overflow_hidden().rounded(px(t::BORDER_RADIUS)).border_1().bg(theme.surface_sunken);
+                let own = own
+                    .id(at.child("text").id())
+                    .border_color(if focused { theme.border_emphasis } else { theme.border })
+                    .on_key_down(move |event, window, cx| told.update(cx, |own, cx| own.typing_key(event, window, cx)))
+                    .child(input);
+                // As far from it as it's wide
+                let width = t::THICK_BORDER_WIDTH;
+                let ring = div().absolute().inset(px(-2. * width)).rounded(px(t::BORDER_RADIUS + 2. * width)).border(px(width)).border_color(theme.primary);
+                return div().relative().size_full().when(focused, |all| all.child(ring)).child(own).into_any_element();
+            }
+        };
+        let state = self.empty_state(&state, at.child("state"));
+        div().flex().size_full().items_center().justify_center().child(state).into_any_element()
+    }
+
+    /// The menu that's open, or the question about changes.
+    fn menus_of_files(&mut self, view: &Entity<FileBrowser>, at: Place) -> Vec<AnyElement> {
+        let own = view.read(self.cx);
+        let say = |key: &str| own.say(key);
+        let item = |symbol: &str, words: String, does| PaperContextMenuItem {
+            icon: symbol.into(),
+            on_click: Action::new(does),
+            children: words,
+            ..Default::default()
+        };
+        let mut all = Vec::new();
+        if let Some(menu) = &own.menu {
+            let theirs = |node: &Node| match node {
+                Node::PaperContextMenuItem(item) => PaperContextMenuItem { on_click: Action::new(Does::Theirs(item.on_click.clone())), ..item.clone() }.into(),
+                other => other.clone(),
+            };
+            let (text, dirty) = (own.text().is_some(), own.is_dirty(self.cx));
+            let children = match own.tree_menu() {
+                Some(items) => items.iter().map(theirs).collect(),
+                None => nodes![
+                    PaperContextMenuItem { keybind: "Mod+S".into(), disabled: !dirty || own.is_saving(), ..item("save", say("save"), Does::Save) },
+                    PaperContextMenuItem { disabled: !dirty, ..item("undo", say("revert"), Does::Revert) },
+                    item("sync", say("reload"), Does::Reload),
+                    PaperContextMenuItem { checked: own.wraps, disabled: !text, ..item("wrap_text", say("wordWrap"), Does::Wrap) },
+                    PaperContextMenuItem { checked: own.numbered, disabled: !text, ..item("format_list_numbered", say("lineNumbers"), Does::Number) },
+                    item("content_copy", say("copyPath"), Does::CopyPath),
+                ],
+            };
+            let target = if *menu == Menu::File { FILE_MENU.into() } else { String::new() };
+            let menu = PaperContextMenu { key: "files".into(), target, placement: MenuPlacement::BelowRight, on_close: Action::new(Does::CloseMenu), children };
+            self.view.pointer = own.pointer;
+            all.push(self.node(&menu.into(), at.child("menu")));
+            return all;
+        }
+        if own.is_asking() {
+            let button = |words: String, variant, does| PaperButton { variant, on_click: Action::new(does), children: nodes![words], ..Default::default() };
+            let modal = PaperModal {
+                key: "unsaved".into(),
+                title: WORDS.get(&self.view.lang(), "files.browser.saveTitle", &[("name", &own.name())]),
+                size: ModalSize::Small,
+                on_close: Action::new(Does::Stay),
+                children: nodes![PaperText { color: Some(PaperColor::TextSubtle), children: say("saveHint"), ..Default::default() }],
+                footer: nodes![
+                    button(self.view.say("terminal.cancel"), PaperButtonVariant::Text, Does::Stay),
+                    button(say("discard"), PaperButtonVariant::Danger, Does::Discard),
+                    button(say("save"), PaperButtonVariant::Primary, Does::SaveFirst),
+                ],
+                ..Default::default()
+            };
+            all.push(self.node(&modal.into(), at.child("asks")));
+        }
+        all
+    }
 }
+
+/// The key of the button that a file's own menu opens under.
+const FILE_MENU: &str = "file actions";

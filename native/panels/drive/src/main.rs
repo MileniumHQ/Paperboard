@@ -178,7 +178,7 @@ impl Drive {
 
     /// Something may be different, so everyone who shows it hears so.
     fn settle(&mut self) {
-        for (view, then) in self.all.undone() {
+        for (view, then, _) in self.all.undone() {
             self.undone(view, then);
         }
         for (view, window) in &self.windows {
@@ -715,7 +715,7 @@ impl Drive {
 
     fn undone(&mut self, view: u64, then: Then) {
         match then {
-            Then::Uploaded { offer } => self.panel.say(view, &ViewMessage::Taken { offer, undone: false }),
+            Then::Uploaded { offer } => self.panel.say(view, &ViewMessage::Taken { offer, undone: false, why: String::new() }),
             Then::Changed => {
                 if let Some(window) = self.windows.get_mut(&view)
                     && let Some(Dialog::Guard { place, path, .. }) = window.dialogs.front()
@@ -782,7 +782,7 @@ impl Drive {
             Then::Nothing | Then::Changed => {}
             Then::InAlbum { name, count, all } => self.say_added(view, &name, count, all),
             Then::OutOfAlbum { computer, to } => window.keep(Back { computer, to: vec![to] }),
-            Then::Uploaded { offer } => self.panel.say(view, &ViewMessage::Taken { offer, undone: false }),
+            Then::Uploaded { offer } => self.panel.say(view, &ViewMessage::Taken { offer, undone: false, why: String::new() }),
             Then::Made { place } => {
                 let path: String = read(said);
                 let (computer, id) = place_of(&place);

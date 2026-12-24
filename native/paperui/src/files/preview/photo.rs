@@ -244,6 +244,6 @@ impl Render for Photo {
             .on_scroll(cx.listener(Self::scrolled))
             .on_pinch(cx.listener(|own, event: &PinchEvent, _, cx| own.zoom(1. + event.delta, Some(event.position), true, cx)))
             .child(drawn.size_full())
-            .child(bar)
+            .child(bar.invisible().group_hover("photo", |style| style.visible()))
     }
 }

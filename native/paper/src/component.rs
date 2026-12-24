@@ -54,7 +54,7 @@ components! {
     PaperSelectorItem, PaperSelectMenu, PaperSelectMenuItem, PaperProgress, PaperPanel, PaperSplit,
     PaperChip, PaperSettingList, PaperSettingItem, PaperRange, PaperBreadcrumbs, PaperFileView,
     PaperPlaces, PaperCheckbox, PaperError, PaperLoaderGroup, PaperWizardStep,
-    PaperMarkdown, PaperTable, PaperSwatch,
+    PaperMarkdown, PaperTable, PaperSwatch, PaperFileBrowser,
 }
 
 impl Node {
@@ -340,6 +340,24 @@ props! {
         text: String,
         /// The names of the pictures in it, by their address. The others aren't shown.
         pictures: BTreeMap<String, String>,
+    }
+    /// All folders of something as a tree, and beside it the file that's open, in which text is written. The window
+    /// keeps which ones are open, and asks before what someone wrote is lost.
+    PaperFileBrowser {
+        key: String,
+        /// What the top folder is called.
+        root_label: String,
+        /// What lists a folder, and what a file is got by: a `/` and a path go after each, as with a `PaperFileView`.
+        list: String,
+        source: String,
+        /// Sent with a `FileSaved`, whose offer is `Taken` once that's done, or `undone` with why.
+        on_save: Action,
+        /// Said beside a text that was saved.
+        saved: String,
+        /// What's in the menu of a file, a folder, and the tree itself. Sent with the `FileRef` that it's about.
+        file_menu: Vec<Node>,
+        folder_menu: Vec<Node>,
+        space_menu: Vec<Node>,
     }
     /// A dot in a color that means something, such as that someone is online.
     PaperSwatch {

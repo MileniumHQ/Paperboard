@@ -1,5 +1,5 @@
-//! The page with a server's files: it goes through its folders, and changes what's there.
-use folders::{Brought, Taken, crumbs, split};
+//! The page with a server's files: a tree of them, and the one that's open, which is written in there.
+use folders::{Brought, Taken, split};
 use paper::{
     everywhere::{key, place_of},
     *,
@@ -9,8 +9,8 @@ use serde_json::{Value, json};
 
 use crate::{
     GameServer,
-    window::{Act, Computer, Dialog, Page, Then, Window, find, icon, row},
-    words::{Filing, Server, Status, Stuff, To},
+    window::{Act, Computer, Dialog, Page, Then, Window},
+    words::{Filing, Server, Status, To},
 };
 
 /// What a server's folders, files, and zips of them are fetched by: `<what>/<server>/<path>`.
@@ -18,37 +18,15 @@ pub const LIST: &str = "files";
 pub const FILE: &str = "file";
 pub const ZIP: &str = "zip";
 
-/// Where someone is in a server's files.
-#[derive(Default)]
-pub struct Browsing {
-    folder: String,
-    /// The paths of what's chosen for them.
-    chosen: Vec<String>,
-    renaming: bool,
-    sort: FileSort,
-}
-
-impl Browsing {
-    fn go(&mut self, folder: String, chosen: Vec<String>) {
-        (self.folder, self.chosen, self.renaming) = (folder, chosen, false);
-    }
-}
-
 /// What's done there. It's about the files that the value names.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum FilesAct {
-    /// To the folder that's the value.
-    Go,
-    Up,
-    Open,
-    Sort,
-    /// Gives one a field for its name, which is the value then.
+    // These ask for a name first
     Rename,
-    Name,
     Make,
-    /// What was let go on a folder is the value.
-    Put,
-    /// What was picked is.
+    /// Has the name that was asked for.
+    Name,
+    /// What was picked for a folder is the value.
     Upload,
     Download,
     /// Asks first.
@@ -58,31 +36,33 @@ pub enum FilesAct {
     Answer(Taken),
 }
 
+/// What gets a name.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Named {
+    /// This one, which has another name.
+    File(String),
+    /// A new folder in this one.
+    New(String),
+}
+
 /// What comes after something was done.
 pub enum After {
-    /// This folder is new, and gets a name.
-    Made,
-    Renamed,
     /// `offer` isn't needed anymore, unless it's asked what to do about names that are taken.
     Brought {
-        offer: Option<String>,
+        offer: String,
         server: String,
         filing: Filing,
     },
     Saved {
         offer: String,
-        server: String,
     },
 }
 
 impl After {
     /// What was offered for it.
-    pub fn offer(self) -> Option<String> {
-        match self {
-            Self::Made | Self::Renamed => None,
-            Self::Brought { offer, .. } => offer,
-            Self::Saved { offer, .. } => Some(offer),
-        }
+    pub fn offer(self) -> String {
+        let (Self::Brought { offer, .. } | Self::Saved { offer }) = self;
+        offer
     }
 }
 
@@ -92,10 +72,9 @@ pub fn failed(filing: &Filing) -> &'static str {
         Filing::Make { .. } => "errors.files.make",
         Filing::Rename { .. } => "errors.files.rename",
         Filing::Delete(_) => "errors.files.delete",
-        Filing::Save { .. } => "errors.files.save",
-        Filing::Bring { what: Stuff::Offered { .. }, .. } => "errors.files.upload",
-        Filing::Bring { what: Stuff::Own { keep: true, .. }, .. } => "errors.files.copy",
-        Filing::Bring { .. } => "errors.files.move",
+        // Why is said beside the text
+        Filing::Save { .. } => "",
+        Filing::Bring { .. } => "errors.files.upload",
     }
 }
 
@@ -113,106 +92,68 @@ fn files(value: Value) -> Vec<FileRef> {
 
 impl Window {
     pub fn files_page(&self, id: &str, computer: &Computer, server: &Server) -> Node {
-        let away = self.away(computer);
-        if away.is_some() {
-            let head = PaperPageHeader { icon: "folder".into(), title: self.say("files.title"), ..Default::default() };
-            return PaperPage { key: "files".into(), children: [Node::from(head)].into_iter().chain(away).collect(), ..Default::default() }.into();
+        let note = PaperText { size: Some(2), color: Some(PaperColor::TextSubtle), children: self.say("files.note"), ..Default::default() };
+        let mut children = nodes![PaperPageHeader { icon: "folder".into(), title: self.say("files.title"), children: nodes![note], ..Default::default() }];
+        if let Some(away) = self.away(computer) {
+            children.push(away);
+            return PaperPage { key: "files".into(), children, ..Default::default() }.into();
         }
+        children.extend(self.backing(id, server, false));
         let act = |act| Action::new(Act::Files(act));
-        let Browsing { folder, chosen, renaming, sort } = &self.files;
-        let list = key(&computer.info.id, &format!("{LIST}/{}", server.id));
-        let way = PaperBreadcrumbs {
-            key: "way".into(),
-            label: self.say("files.path"),
-            items: crumbs(server.name.clone(), folder),
-            on_navigate: act(FilesAct::Go),
-            on_put: act(FilesAct::Put),
-            list: list.clone(),
-        };
-        let new = PaperButton {
-            key: "new folder".into(),
-            size: ControlSize::Small,
-            variant: PaperButtonVariant::Text,
-            icon: true,
-            title: self.say("files.newFolder"),
-            on_click: act(FilesAct::Make),
-            children: nodes![icon("create_new_folder")],
-            ..Default::default()
-        };
-        let upload = |key: &str, size| PaperButton {
-            key: key.into(),
-            size,
-            variant: PaperButtonVariant::Primary,
-            picks: Some(FileKind::File),
-            on_click: act(FilesAct::Upload),
-            children: nodes![icon("upload"), self.say("files.upload")],
-            ..Default::default()
-        };
-        let way = PaperFlex { grow: true, ..row(PaperSpacing::Half, nodes![way]) };
-        let bar = row(PaperSpacing::Half, nodes![way, new, upload("upload", ControlSize::Small)]);
-        let item = |symbol: &str, words: &str, keys: &str, does| PaperContextMenuItem {
+        let item = |symbol: &str, words: &str, does| PaperContextMenuItem {
             icon: symbol.into(),
-            keybind: keys.into(),
             on_click: act(does),
             children: self.say(words),
             ..Default::default()
         };
-        let delete = || PaperContextMenuItem { danger: true, ..item("delete", "files.delete", "Delete", FilesAct::Delete) };
-        let one = |symbol, download| {
+        let own = |download| {
             nodes![
-                item(symbol, "common.open", "Enter", FilesAct::Open),
-                item("edit", "common.rename", "F2", FilesAct::Rename),
-                item("download", download, "", FilesAct::Download),
+                item("edit", "common.rename", FilesAct::Rename),
+                item("download", download, FilesAct::Download),
                 PaperSeparator::default(),
-                delete()
+                PaperContextMenuItem { danger: true, ..item("delete", "files.delete", FilesAct::Delete) },
             ]
         };
-        let view = PaperFileView {
+        let inside = || {
+            nodes![
+                item("create_new_folder", "files.newFolder", FilesAct::Make),
+                PaperContextMenuItem { picks: Some(FileKind::File), ..item("upload", "files.uploadFiles", FilesAct::Upload) },
+                PaperContextMenuItem { picks: Some(FileKind::Folder), ..item("drive_folder_upload", "files.uploadFolder", FilesAct::Upload) },
+            ]
+        };
+        let saved = if server.live.status == Status::Offline { "files.saved" } else { "files.savedRunning" };
+        children.extend(nodes![PaperFileBrowser {
             key: format!("files {id}"),
-            label: folder.rsplit('/').next().filter(|name| !name.is_empty()).unwrap_or(&server.name).into(),
-            sources: vec![key(&computer.info.id, &format!("{FILE}/{}", server.id))],
-            lists: vec![list],
-            folder: folder.clone(),
-            mode: FileViewMode::List,
-            sort: *sort,
-            chosen: chosen.clone(),
-            renaming: *renaming,
-            on_sort: act(FilesAct::Sort),
-            on_open: act(FilesAct::Open),
-            on_rename: act(FilesAct::Name),
+            root_label: self.say("files.root"),
+            list: key(&computer.info.id, &format!("{LIST}/{}", server.id)),
+            source: key(&computer.info.id, &format!("{FILE}/{}", server.id)),
             on_save: act(FilesAct::Save),
-            on_delete: act(FilesAct::Delete),
-            on_up: if folder.is_empty() { Action::default() } else { act(FilesAct::Up) },
-            on_put: act(FilesAct::Put),
-            file_menu: one("visibility", "common.download"),
-            folder_menu: one("folder_open", "files.downloadZip"),
-            several_menu: nodes![item("download", "files.downloadZip", "", FilesAct::Download), PaperSeparator::default(), delete()],
-            space_menu: nodes![
-                item("create_new_folder", "files.newFolder", "Mod+Shift+N", FilesAct::Make),
-                PaperContextMenuItem { picks: Some(FileKind::File), ..item("upload", "files.uploadFiles", "", FilesAct::Upload) },
-                PaperContextMenuItem { picks: Some(FileKind::Folder), ..item("drive_folder_upload", "files.uploadFolder", "", FilesAct::Upload) }
-            ],
-            file_tools: nodes![PaperButton {
-                key: "download".into(),
-                size: ControlSize::Small,
-                on_click: act(FilesAct::Download),
-                children: nodes![icon("download"), self.say("common.download")],
-                ..Default::default()
-            }],
-            empty: nodes![PaperEmptyState {
-                icon: "folder_open".into(),
-                title: self.say("files.empty"),
-                description: self.say("files.emptyNote"),
-                children: nodes![upload("upload here", ControlSize::Medium)],
-            }],
+            saved: self.say(saved),
+            file_menu: own("common.download"),
+            folder_menu: inside().into_iter().chain(nodes![PaperSeparator::default()]).chain(own("files.downloadZip")).collect(),
+            space_menu: inside(),
+        }]);
+        PaperPage { key: "files".into(), fill: PageFill::Always, children, ..Default::default() }.into()
+    }
+
+    /// Asks for the name of a file, or of a new folder.
+    pub fn name_file_dialog(&self, named: &Named, name: &str) -> (String, Node, &'static str) {
+        let act = Action::new(Act::Files(FilesAct::Name));
+        let input = PaperInput {
+            key: "name".into(),
+            label: self.say("files.name"),
+            value: name.into(),
+            full_width: true,
+            auto_focus: true,
+            on_input: Action::new(Act::Typed),
+            on_submit: act,
             ..Default::default()
         };
-        let mut children = nodes![PaperFlex { key: "bar".into(), padding: PaperSpacing::Half, children: nodes![bar], ..Default::default() }, view];
-        children.extend(
-            self.backing(id, server, false)
-                .map(|card| PaperFlex { key: "going".into(), padding: PaperSpacing::Half, children: vec![card], ..Default::default() }.into()),
-        );
-        PaperFlex { key: "files".into(), grow: true, children, ..Default::default() }.into()
+        let (title, does) = match named {
+            Named::File(path) => (crate::WORDS.get(&self.lang, "files.renameTitle", &[("name", &split(path).1)]), "common.rename"),
+            Named::New(_) => (self.say("files.newFolder"), "worlds.create"),
+        };
+        (title, input.into(), does)
     }
 
     /// What the dialog says before these are deleted.
@@ -227,25 +168,26 @@ impl GameServer {
     pub fn on_files(&mut self, view: u64, act: FilesAct, value: Value) {
         let Some(window) = self.windows.get_mut(&view) else { return };
         let Page::Server(server) = &window.page else { return };
-        let (server, own) = (server.clone(), &mut window.files);
-        let folder = own.folder.clone();
-        let paths = |value| files(value).into_iter().map(|file| file.path).collect::<Vec<_>>();
-        let (filing, after) = match act {
-            FilesAct::Go | FilesAct::Up => {
-                let to: String = if act == FilesAct::Up { split(&folder).0.into() } else { read(value) };
-                // Where someone comes from is chosen there
-                let rest = folder.strip_prefix(&to).map(|rest| rest.trim_start_matches('/')).and_then(|rest| rest.split('/').next());
-                let from = rest.filter(|name| !name.is_empty()).map(|name| folders::join(&to, name));
-                return own.go(to, from.into_iter().collect());
+        let server = server.clone();
+        let here = |own: &Self| own.all.computers()[0].info.id.clone();
+        match act {
+            FilesAct::Rename | FilesAct::Make => {
+                let path = files(value).into_iter().next().map(|file| file.path).unwrap_or_default();
+                let (named, name) = match act {
+                    FilesAct::Rename => (Named::File(path.clone()), split(&path).1.into()),
+                    _ => (Named::New(path), window.say("files.newFolder")),
+                };
+                window.dialog = Some(Dialog::NameFile { server, named, name });
             }
-            FilesAct::Open => {
-                if let Some(file) = files(value).into_iter().next().filter(|file| file.kind == FileKind::Folder) {
-                    own.go(file.path, Vec::new());
-                }
-                return;
+            FilesAct::Name => {
+                let Some(Dialog::NameFile { server, named, name }) = &window.dialog else { return };
+                let (server, name) = (server.clone(), name.clone());
+                let filing = match named.clone() {
+                    Named::File(path) => Filing::Rename { path, name },
+                    Named::New(folder) => Filing::Make { folder, name },
+                };
+                self.change(view, &server, failed(&filing), To::Files(filing), Then::CloseDialog);
             }
-            FilesAct::Sort => return own.sort = read(value),
-            FilesAct::Rename => return (own.chosen, own.renaming) = (paths(value), true),
             FilesAct::Download => {
                 let files = files(value);
                 let (computer, id) = place_of(&server);
@@ -254,88 +196,54 @@ impl GameServer {
                     [file] if file.kind == FileKind::File => format!("{FILE}/{id}/{}", file.path),
                     files => format!("{ZIP}/{id}/{}", json!(files.iter().map(|file| &file.path).collect::<Vec<_>>())),
                 };
-                return self.panel.say(view, &ViewMessage::Save { file: key(computer, &file) });
+                self.panel.say(view, &ViewMessage::Save { file: key(computer, &file) });
             }
             FilesAct::Delete => {
-                let paths = paths(value);
+                let paths: Vec<_> = files(value).into_iter().map(|file| file.path).collect();
                 if !paths.is_empty() {
                     window.dialog = Some(Dialog::DeleteFiles { server, paths });
                 }
-                return;
             }
-            FilesAct::Name => {
-                let FileNamed { file, name } = read(value);
-                (Filing::Rename { path: file.path, name }, After::Renamed)
-            }
-            FilesAct::Make => (Filing::Make { folder, name: window.say("files.newFolder") }, After::Made),
-            FilesAct::Put | FilesAct::Upload => {
-                let put: FilesPut = if act == FilesAct::Put { read(value) } else { FilesPut { folder, offered: Some(read(value)), ..Default::default() } };
-                let mut all = Vec::new();
-                if let Some(what) = put.offered {
-                    let computer = self.all.computers()[0].info.id.clone();
-                    all.push((Some(what.offer.clone()), Stuff::Offered { computer, view, what }));
-                }
-                if !put.files.is_empty() {
-                    all.push((None, Stuff::Own { paths: put.files.into_iter().map(|file| file.path).collect(), keep: put.copy }));
-                }
-                for (offer, what) in all {
-                    self.bring(view, &server, Filing::Bring { folder: put.folder.clone(), what, taken: None }, offer);
-                }
-                return;
+            FilesAct::Upload => {
+                let FilesPut { folder, offered: Some(what), .. } = read(value) else { return };
+                let (offer, computer) = (what.offer.clone(), here(self));
+                self.bring(view, &server, Filing::Bring { folder, computer, view, what, taken: None }, offer);
             }
             FilesAct::Save => {
                 let FileSaved { file, offered: what } = read(value);
-                let (offer, computer) = (what.offer.clone(), self.all.computers()[0].info.id.clone());
-                (Filing::Save { path: file.path, computer, view, what }, After::Saved { offer, server: server.clone() })
+                let (offer, computer) = (what.offer.clone(), here(self));
+                let filing = Filing::Save { path: file.path, computer, view, what };
+                self.change(view, &server, failed(&filing), To::Files(filing), Then::Files(After::Saved { offer }));
             }
             FilesAct::Answer(answer) => {
-                let Some(Dialog::TakenFiles { server, filing, offer, .. }) = window.dialog.take() else { return };
-                let Filing::Bring { folder, what, .. } = filing else { return };
-                return self.bring(view, &server, Filing::Bring { folder, what, taken: Some(answer) }, offer);
+                let Some(Dialog::TakenFiles { server, mut filing, offer, .. }) = window.dialog.take() else { return };
+                if let Filing::Bring { taken, .. } = &mut filing {
+                    *taken = Some(answer);
+                }
+                self.bring(view, &server, filing, offer);
             }
-        };
-        self.change(view, &server, failed(&filing), To::Files(filing), Then::Files(after));
+        }
     }
 
-    fn bring(&mut self, view: u64, server: &str, filing: Filing, offer: Option<String>) {
+    fn bring(&mut self, view: u64, server: &str, filing: Filing, offer: String) {
         let after = After::Brought { offer, server: server.into(), filing: filing.clone() };
         self.change(view, server, failed(&filing), To::Files(filing), Then::Files(after));
     }
 
     pub fn filed(&mut self, view: u64, after: After, said: &Value) {
-        let window = self.windows.get_mut(&view);
-        match (after, window) {
-            (After::Made, Some(window)) => (window.files.chosen, window.files.renaming) = (vec![read(said.clone())], true),
-            (After::Renamed, Some(window)) => (window.files.chosen, window.files.renaming) = (vec![read(said.clone())], false),
-            (After::Brought { offer, server, filing }, window) => match (serde_json::from_value(said.clone()), window) {
-                (Ok(Brought::Taken(names)), Some(window)) => window.dialog = Some(Dialog::TakenFiles { server, filing, names, offer }),
-                (went, window) => {
-                    if let (Ok(Brought::Here { paths, .. }), Some(window), Filing::Bring { folder, .. }) = (went, window, filing)
-                        && window.files.folder == folder
-                    {
-                        (window.files.chosen, window.files.renaming) = (paths, false);
-                    }
-                    self.let_go(view, offer, false);
-                }
-            },
-            (After::Saved { offer, server }, window) => {
-                let runs = find(self.all.computers(), &server).is_some_and(|(_, own)| own.live.status != Status::Offline);
-                let toast = window.filter(|_| runs).map(|window| ViewMessage::Toast {
-                    title: window.say("files.saved"),
-                    message: window.say("files.savedRunning"),
-                    variant: ToastVariant::Success,
-                });
-                self.let_go(view, Some(offer), false);
-                toast.into_iter().for_each(|toast| self.panel.say(view, &toast));
+        match (after, self.windows.get_mut(&view), serde_json::from_value(said.clone())) {
+            (After::Brought { offer, server, filing }, Some(window), Ok(Brought::Taken(names))) => {
+                window.dialog = Some(Dialog::TakenFiles { server, filing, names, offer });
             }
-            (After::Made | After::Renamed, None) => {}
+            (after, ..) => self.let_go(view, Some(after.offer()), None),
         }
     }
 
-    /// The window doesn't have to keep what it offered anymore. When it was `undone`, nothing came of it.
-    pub fn let_go(&self, view: u64, offer: Option<String>, undone: bool) {
+    /// The window doesn't have to keep what it offered anymore. When nothing came of it, `undone` is why, or empty if
+    /// that was said.
+    pub fn let_go(&self, view: u64, offer: Option<String>, undone: Option<String>) {
         if let Some(offer) = offer {
-            self.panel.say(view, &ViewMessage::Taken { offer, undone });
+            self.panel.say(view, &ViewMessage::Taken { offer, undone: undone.is_some(), why: undone.unwrap_or_default() });
         }
     }
 }

@@ -49,7 +49,7 @@ pub struct Open {
     view: u64,
     pub files: files::Window,
     /// Who hears whether what they wrote in a file is there, by its offer.
-    pub changing: HashMap<String, oneshot::Sender<bool>>,
+    pub changing: HashMap<String, oneshot::Sender<Result<(), String>>>,
     /// How many of its files are being saved.
     pub saving: usize,
     paper: Entity<PaperView>,
@@ -220,11 +220,11 @@ impl Shell {
 
     fn on_said(&mut self, view: u64, message: ViewMessage, cx: &mut Context<Self>) {
         let Some(open) = self.view_mut(view) else { return };
-        if let ViewMessage::Taken { offer, undone } = &message
+        if let ViewMessage::Taken { offer, undone, why } = &message
             && let Some(done) = open.changing.remove(offer)
         {
             // quiet: nobody waits for it anymore
-            let _ = done.send(!undone);
+            let _ = done.send(if *undone { Err(why.clone()) } else { Ok(()) });
         }
         let paper = open.paper.clone();
         let is_shown = match &message {
@@ -380,6 +380,17 @@ impl Shell {
         if let Some(back) = places.and_then(|places| places.iter().rev().find_map(|place| place.back.clone())) {
             return back(window, cx);
         }
+        let changed = self.open.as_ref().filter(|open| !open.lost).map(|open| open.paper.clone()).filter(|paper| paper.read(cx).has_changes(cx));
+        let Some(paper) = changed else { return self.go_home(window, cx) };
+        let (own, window) = (cx.weak_entity(), window.window_handle());
+        let then = move |cx: &mut App| {
+            // quiet: the window has closed
+            let _ = window.update(cx, |_, window, cx| own.update(cx, |own, cx| own.go_home(window, cx)));
+        };
+        paper.update(cx, |paper, cx| paper.leave(then, cx));
+    }
+
+    fn go_home(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(open) = self.open.take() {
             if !open.lost {
                 self.leaving.push(open);

@@ -146,7 +146,10 @@ function Shell() {
         leaving.delete(id);
     }
 
-    function close() {
+    async function close() {
+        const view = open()?.view;
+        if (view?.leaving && !(await view.leaving())) return;
+        if (view !== open()?.view) return;
         leave();
         setOpen();
         setShown("root", undefined);

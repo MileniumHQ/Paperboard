@@ -761,11 +761,13 @@ pub enum ViewMessage {
     /// There isn't one, or it broke off.
     NoFile { stream: u32, why: String },
     /// Panel to window: these `FilesOffered` aren't needed anymore, whether they were fetched or not. With `undone`,
-    /// what they were for wasn't done.
+    /// what they were for wasn't done. `why` is empty when the window was told that otherwise.
     Taken {
         offer: String,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         undone: bool,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        why: String,
     },
     /// Panel to window: has the person save this file.
     Save { file: String },

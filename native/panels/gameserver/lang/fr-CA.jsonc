@@ -293,10 +293,7 @@
             "make": "Impossible de créer le dossier",
             "rename": "Impossible de renommer",
             "delete": "Impossible de supprimer",
-            "save": "Impossible d’enregistrer le fichier",
-            "upload": "Impossible de téléverser",
-            "copy": "Impossible de copier",
-            "move": "Impossible de déplacer"
+            "upload": "Impossible de téléverser"
         },
         "world": {
             "choose": "Impossible de changer de monde",
@@ -737,23 +734,23 @@
     },
     "files": {
         "title": "Fichiers",
-        "path": "Chemin du dossier",
         "going": "Arrivée des fichiers",
         "newFolder": "Nouveau dossier",
-        "upload": "Téléverser",
         "uploadFiles": "Téléverser des fichiers…",
         "uploadFolder": "Téléverser un dossier…",
         "downloadZip": "Télécharger en zip",
         "delete": "Supprimer…",
-        "empty": "Ce dossier est vide",
-        "emptyNote": "Déposez des fichiers ici, ou appuyez sur Téléverser.",
         "deleteTitle": "Supprimer {what} définitivement?",
         "deleteBody": "La suppression est immédiate, avec tout son contenu. Cette action est irréversible.",
         "deleteRunning": "Le serveur est en marche et l’utilise peut-être.",
-        "saved": "Enregistré",
-        "savedRunning": "Le serveur devra peut-être redémarrer pour utiliser la modification.",
+        "saved": "Enregistré. Ce sera appliqué au prochain démarrage du serveur.",
+        "savedRunning": "Enregistré. Le serveur est en marche : redémarrez-le ou rechargez le plugin pour appliquer la modification.",
         "tooLong": "Ce texte est trop long pour être enregistré ici.",
-        "notAll": "Il n’est pas arrivé en entier. Enregistrez-le de nouveau."
+        "notAll": "Il n’est pas arrivé en entier. Enregistrez-le de nouveau.",
+        "note": "La plupart des changements s’appliquent au redémarrage du serveur ou du plugin.",
+        "root": "Serveur",
+        "name": "Nom",
+        "renameTitle": "Renommer {name}"
     },
     "logs": {
         "title": "Journaux",

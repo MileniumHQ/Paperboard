@@ -17,7 +17,7 @@ use crate::{
     catalog::{Catalog, Query},
     choosing::Choosing,
     console,
-    files::{After, Browsing, FilesAct},
+    files::{After, FilesAct, Named},
     games::{self, Game, Icon},
     modpacks::{self, Packing},
     roster::{Filter, Roster},
@@ -170,6 +170,11 @@ pub enum Dialog {
         name: String,
     },
     Remove(String),
+    NameFile {
+        server: String,
+        named: Named,
+        name: String,
+    },
     /// What it says in the game's list of servers, once someone wrote something else.
     Message {
         server: String,
@@ -254,7 +259,7 @@ pub enum Dialog {
         server: String,
         filing: Filing,
         names: Vec<String>,
-        offer: Option<String>,
+        offer: String,
     },
     /// Where backups go from now on, by its ID, and what waits for that.
     KeepAt {
@@ -443,7 +448,6 @@ pub struct Window {
     /// The dialog waits for what it wants, and closes once that's done.
     pub waits: bool,
     pub browsing: addons::Browsing,
-    pub files: Browsing,
     /// No name is the last there is.
     pub log: WantedLog,
     /// How often it was asked to read it again.
@@ -497,7 +501,7 @@ impl Window {
         (self.page, self.tab, self.dialog) = (Page::Server(server), Tab::default(), None);
         (self.roster, self.choosing) = (Roster::default(), Choosing::default());
         (self.browsing, self.notice) = (addons::Browsing::default(), None);
-        (self.files, self.log) = (Browsing::default(), WantedLog::default());
+        self.log = WantedLog::default();
         self.draft = self.draft_of_shown(computers).unwrap_or_default();
     }
 
@@ -574,6 +578,7 @@ impl Window {
                 Dialog::DeleteWorld { server, name } => Self::world_of(computers, server, name).is_none() || !is(server, Status::Offline),
                 Dialog::Stop(server) => !is(server, Status::Online),
                 Dialog::Rename { server, .. }
+                | Dialog::NameFile { server, .. }
                 | Dialog::Remove(server)
                 | Dialog::Message { server, .. }
                 | Dialog::Switching { server, .. }
@@ -1162,6 +1167,10 @@ impl Window {
                     ..Default::default()
                 };
                 (self.say("dialogs.renameTitle"), nodes![input], "dialogs.saveName", PaperButtonVariant::Primary, Act::Rename)
+            }
+            Dialog::NameFile { named, name, .. } => {
+                let (title, input, does) = self.name_file_dialog(named, name);
+                (title, vec![input], does, PaperButtonVariant::Primary, Act::Files(FilesAct::Name))
             }
             Dialog::Allow { name, wrong, .. } => {
                 let input = PaperInput {

@@ -19,7 +19,7 @@ use paper::{Action, FlexDirection, *};
 use serde_json::Value;
 
 use crate::{
-    files::document,
+    files::{FileBrowser, document},
     input::{Input, Typed},
     tokens::{self as t, Theme},
     *,
@@ -79,8 +79,9 @@ impl Place {
 impl PaperView {
     pub(crate) fn draw(&mut self, root: &Node, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let (theme, act) = (Theme::now(cx), self.act());
-        let modal = holds(root, |node| matches!(node, Node::PaperModal(_)));
-        let menu = holds(root, |node| matches!(node, Node::PaperContextMenu(_)));
+        let of_files = |is: fn(&FileBrowser) -> bool| self.browsers.values().any(|own| is(own.read(cx)));
+        let modal = holds(root, |node| matches!(node, Node::PaperModal(_))) || of_files(FileBrowser::is_asking);
+        let menu = holds(root, |node| matches!(node, Node::PaperContextMenu(_))) || of_files(|own| own.menu.is_some());
         self.lend_keyboard(modal || menu, window, cx);
         let mut pen = Pen {
             view: self,
@@ -228,6 +229,9 @@ fn lifted(own: Stateful<Div>, color: Rgba, able: bool, edge: Option<Rgba>) -> St
     own.when(able, |own| own.hover(hovered).active(move |style| style.shadow(vec![depth(0.)])))
 }
 
+/// A menu's rows, whose icons change with them under the pointer.
+const MENU_ROW: &str = "menu-row";
+
 /// A symbol someone may have picked: a glyph of the icon font by its name, in the color of the text
 /// around it, or `emoji:` or `monogram:` with what to show.
 pub fn icon(symbol: impl Into<SharedString>, size: f32) -> Div {
@@ -356,7 +360,7 @@ impl Pen<'_, '_> {
             Node::PaperList(list) => self.list(list, at),
             Node::PaperListItem(item) => self.list_item(item, &PaperList::default(), false, at),
             Node::PaperListAction(action) => self.list_action(action, &PaperList::default(), at),
-            Node::PaperListLabel(label) => self.list_label(label),
+            Node::PaperListLabel(label) => self.list_label(label).into_any_element(),
             Node::PaperModal(modal) => self.modal(modal, at),
             Node::PaperContextMenu(menu) => self.menu(menu, at),
             Node::PaperContextMenuItem(item) => self.grayed(item.disabled, |own| own.menu_item(item, false, at)),
@@ -384,6 +388,7 @@ impl Pen<'_, '_> {
             Node::PaperRange(range) => self.range(range, at),
             Node::PaperBreadcrumbs(own) => self.breadcrumbs(own, at),
             Node::PaperFileView(own) => self.file_view(own, at),
+            Node::PaperFileBrowser(own) => self.file_browser(own, at),
         }
     }
 
@@ -518,11 +523,14 @@ impl Pen<'_, '_> {
             .min_w_0()
             .flex_grow(1.)
             .flex_basis(px(t::SIZE_FIELD))
-            .when(!header.icon.is_empty(), |own| own.child(icon(header.icon.clone(), t::ICON_SIZE_HUGE).text_color(theme.primary_ink)))
+            .when(!header.icon.is_empty(), |own| {
+                // An icon is a letter in the browser, on a line of its own height
+                own.min_h(px(t::ICON_SIZE_HUGE * 1.2)).child(icon(header.icon.clone(), t::ICON_SIZE_HUGE).text_color(theme.primary_ink))
+            })
             .child(words);
         let row = div().flex().flex_wrap().items_center().gap(px(t::UIGAP_HALF));
         let row = match alone {
-            true => row.flex_1().children(actions.into_iter().map(|action| div().flex().flex_col().flex_auto().child(action))),
+            true => row.flex_1().min_w_0().children(actions.into_iter().map(|action| div().flex().flex_col().flex_auto().min_w_0().child(action))),
             false => row.children(actions),
         };
         div()
@@ -1461,6 +1469,7 @@ impl Pen<'_, '_> {
                 Node::PaperListLabel(label) if !menu && !across => {
                     div().border_b_1().border_color(theme.border).child(own.list_label(label)).into_any_element()
                 }
+                Node::PaperListLabel(label) if menu => own.list_label(label).pb(px(t::UIGAP_ONEFOURTH)).into_any_element(),
                 node => own.node(node, at.child(place)),
             };
             list.children.iter().enumerate().map(draw).collect()
@@ -1492,7 +1501,8 @@ impl Pen<'_, '_> {
             .when(!across && !list.standalone && !list.flex, |own| own.h_full())
             .when(list.flex, |own| own.flex_1().min_w_0().min_h_0())
             .when(!list.clear, |own| own.bg(if menu || list.standalone { theme.surface } else { theme.surface_inset }))
-            .when(menu, |own| own.p(px(t::UIGAP_HALF)).gap(px(t::UIGAP_ONEFOURTH)))
+            .when(menu, |own| own.p(px(t::UIGAP_HALF)).gap(px(if across { t::UIGAP_HALF } else { t::UIGAP_ONEFOURTH })))
+            .when(menu && across && !list.borderless, |own| own.border_b_1().border_color(theme.border))
             .when(list.standalone, |own| own.border_1().border_color(theme.border).rounded(px(t::BORDER_RADIUS)).overflow_hidden().flex_none())
             .when(!across && !list.standalone && !list.borderless && !alone, |own| own.border_r_1().border_color(theme.border))
             .when_some(scroll, |own, scroll| if across { own.track_scroll(&scroll).overflow_x_scroll() } else { own.track_scroll(&scroll).overflow_y_scroll() })
@@ -1551,7 +1561,12 @@ impl Pen<'_, '_> {
                 });
                 Some(div().flex_none().children(front).into_any_element())
             }
-            None => (!item.icon.is_empty()).then(|| icon(item.icon.clone(), glyph).text_color(ink).into_any_element()),
+            // The words alone make the row's height
+            None => (!item.icon.is_empty()).then(|| {
+                let own =
+                    icon(item.icon.clone(), glyph).text_color(ink).when(menu, |own| own.group_hover(MENU_ROW, |style| style.text_color(theme.primary_ink)));
+                div().flex_none().h_0().flex().items_center().child(own).into_any_element()
+            }),
         };
         let close = (!item.on_closed.is_none()).then(|| {
             let close = PaperButton {
@@ -1570,7 +1585,7 @@ impl Pen<'_, '_> {
         let chooses = !item.disabled && (!on_click.is_none() || !on_change.is_none());
         let words = SharedString::from(&item.children);
         let (all_around, sides) = match (menu, list.compact, closes) {
-            (true, ..) => (if self.pages.is_some() { t::UIGAP_THREEFOURTHS } else { t::UIGAP_HALF }, t::UIGAP_THREEFOURTHS),
+            (true, ..) => (if self.pages.is_some() { t::UIGAP_THREEFOURTHS } else { t::UIGAP_HALF }, if across { t::UIGAP } else { t::UIGAP_THREEFOURTHS }),
             (_, true, true) => (t::UIGAP_ONEFOURTH, t::UIGAP_THREEFOURTHS),
             (_, true, false) => (t::UIGAP_HALF, t::UIGAP_THREEFOURTHS),
             (_, _, true) if across => (t::UIGAP_HALF, t::UIGAP_THREEFOURTHS),
@@ -1588,11 +1603,12 @@ impl Pen<'_, '_> {
             .gap(px(t::UIGAP_HALF))
             .py(px(all_around))
             .pl(px(sides))
-            .pr(px(if closes { t::UIGAP_HALF } else { sides }))
+            .pr(px(if closes || menu && !across { t::UIGAP_HALF } else { sides }))
             .map(|own| match menu {
                 true => own
+                    .group(MENU_ROW)
                     .rounded(px(t::BORDER_RADIUS))
-                    .when(selected, |own| own.bg(tint(theme.primary, 0.12)).text_color(theme.primary_ink))
+                    .when(selected, |own| own.bg(tint(theme.primary, 0.1)).text_color(theme.primary_ink))
                     .when(!selected, |own| own.text_color(theme.text_subtle)),
                 false => own
                     .bg(theme.surface_raised)
@@ -1616,6 +1632,7 @@ impl Pen<'_, '_> {
                     .flex()
                     .flex_col()
                     .when(!across, |own| own.flex_1().min_w_0())
+                    .when(menu, |own| own.pt(px(t::BORDER_WIDTH)))
                     .child(
                         div()
                             .truncate()
@@ -1652,9 +1669,16 @@ impl Pen<'_, '_> {
         let line = line
             .cursor_pointer()
             .map(|own| stop.on(own))
-            .focus_visible(move |style| style.bg(tint(theme.primary, 0.14)))
-            .when(!(menu && selected), |own| {
-                own.hover(move |style| style.bg(if menu { tint(theme.contrast, 0.05) } else { mix(theme.contrast, 0.03, theme.surface_raised) }))
+            .focus_visible(move |style| match menu {
+                true => {
+                    let ring = BoxShadow::new(px(0.), px(0.), theme.primary.into()).spread_radius(px(t::THICKEST_BORDER_WIDTH)).inset();
+                    style.shadow(vec![ring])
+                }
+                false => style.bg(tint(theme.primary, 0.14)),
+            })
+            .hover(move |style| match menu {
+                true => style.bg(tint(theme.primary, 0.05)).text_color(theme.primary_ink),
+                false => style.bg(mix(theme.contrast, 0.03, theme.surface_raised)),
             })
             .on_click(move |_, _, cx| {
                 if let Some(opens) = &opens {
@@ -1688,7 +1712,7 @@ impl Pen<'_, '_> {
             .into_any_element()
     }
 
-    fn list_label(&self, label: &PaperListLabel) -> AnyElement {
+    fn list_label(&self, label: &PaperListLabel) -> Div {
         div()
             .flex_none()
             .p(px(t::UIGAP_THREEFOURTHS))
@@ -1696,7 +1720,6 @@ impl Pen<'_, '_> {
             .font_weight(FontWeight::BOLD)
             .text_color(self.theme.text_subtle)
             .child(SharedString::from(label.children.to_uppercase()))
-            .into_any_element()
     }
 
     fn modal(&mut self, modal: &PaperModal, at: Place) -> AnyElement {
@@ -2033,6 +2056,7 @@ fn key_of(node: &Node) -> Option<&str> {
         Node::PaperRange(own) => &own.key,
         Node::PaperBreadcrumbs(own) => &own.key,
         Node::PaperFileView(own) => &own.key,
+        Node::PaperFileBrowser(own) => &own.key,
         _ => return None,
     };
     Some(key.as_str()).filter(|key| !key.is_empty())

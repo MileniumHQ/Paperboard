@@ -1,6 +1,7 @@
 //! A tree of components in a window, and what only the window knows about it: focus, scrolling,
 //! text being typed, terminals.
 use std::{
+    cell::RefCell,
     collections::{HashMap, HashSet},
     rc::Rc,
     time::{Duration, Instant},
@@ -15,7 +16,7 @@ use crate::{
     FONT, FocusNext, FocusPrevious, Picture, Theme, WORDS,
     console::Console,
     draw::beside::Place,
-    files::{Fetches, FileView, Handed},
+    files::{Fetches, FileBrowser, FileView, Handed},
     input::Input,
     terminal::Terminal,
 };
@@ -34,13 +35,13 @@ pub enum Out {
         files: Handed,
     },
     /// Has the panel put `now` in a file that had `was` in it, with this action and a `FileSaved`. `done` hears how
-    /// that went.
+    /// that went: why it didn't is empty when that was said elsewhere.
     Save {
         on: Action,
         file: FileRef,
         now: Vec<u8>,
         was: Vec<u8>,
-        done: oneshot::Sender<bool>,
+        done: oneshot::Sender<Result<(), String>>,
     },
     /// Gets this file, and opens it with whatever this computer has for such a one.
     Open(String),
@@ -64,6 +65,8 @@ pub struct PaperView {
     root: Option<Node>,
     lang: SharedString,
     send: Send,
+    /// The same, but it doesn't ask about changes first.
+    pub(crate) says: Send,
     pub(crate) focus: FocusHandle,
     pub(crate) scrolls: HashMap<ElementId, ScrollHandle>,
     pub(crate) inputs: HashMap<ElementId, Entity<Input>>,
@@ -71,13 +74,16 @@ pub struct PaperView {
     /// By their key.
     consoles: HashMap<String, Entity<Console>>,
     pub(crate) files: HashMap<ElementId, Entity<FileView>>,
+    pub(crate) browsers: HashMap<ElementId, Entity<FileBrowser>>,
+    /// The one of them that may have changes, which would be lost with what's shown.
+    written: Rc<RefCell<Option<WeakEntity<FileBrowser>>>>,
     pub(crate) fetches: Fetches,
     /// By name. `None` for one that was asked for and hasn't come.
     pictures: HashMap<String, Option<Picture>>,
     /// Small pictures of files, by what they're fetched by.
     tiles: HashMap<String, Tile>,
     /// Where each component with a key is, for the menus that open under one.
-    pub(crate) places: Rc<std::cell::RefCell<HashMap<String, Bounds<Pixels>>>>,
+    pub(crate) places: Rc<RefCell<HashMap<String, Bounds<Pixels>>>>,
     /// Where the last context menu was asked for.
     pub(crate) pointer: Point<Pixels>,
     /// What had the keyboard before a menu or dialog took it.
@@ -98,18 +104,37 @@ pub struct PaperView {
 impl PaperView {
     pub fn new(lang: impl Into<SharedString>, send: impl Fn(Out, &mut App) + 'static, cx: &mut Context<Self>) -> Self {
         cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
-        let (lang, send): (SharedString, Send) = (lang.into(), Rc::new(send));
+        let (lang, says): (SharedString, Send) = (lang.into(), Rc::new(send));
+        let written = Rc::<RefCell<Option<WeakEntity<FileBrowser>>>>::default();
+        let send: Send = Rc::new({
+            let (says, written) = (says.clone(), written.clone());
+            move |out, cx| {
+                let writes = written.borrow().as_ref().and_then(WeakEntity::upgrade);
+                match (out, writes) {
+                    // What a panel shows next may be without it
+                    (Out::Say(ViewMessage::Act { on, value }), Some(own)) => {
+                        let says = says.clone();
+                        let then = move |cx: &mut App| says(Out::Say(ViewMessage::Act { on: on.clone(), value: value.clone() }), cx);
+                        cx.defer(move |cx| own.update(cx, |own, cx| own.leave(Rc::new(then), cx)));
+                    }
+                    (out, _) => says(out, cx),
+                }
+            }
+        });
         Self {
             root: None,
             fetches: Fetches::new(send.clone(), lang.clone()),
             lang,
             send,
+            says,
             focus: cx.focus_handle(),
             scrolls: HashMap::new(),
             inputs: HashMap::new(),
             terminals: HashMap::new(),
             consoles: HashMap::new(),
             files: HashMap::new(),
+            browsers: HashMap::new(),
+            written,
             pictures: HashMap::new(),
             tiles: HashMap::new(),
             places: Rc::default(),
@@ -147,6 +172,19 @@ impl PaperView {
         cx.notify();
     }
 
+    /// Something is written in it that isn't saved.
+    pub fn has_changes(&self, cx: &App) -> bool {
+        self.browsers.values().any(|own| own.read(cx).is_dirty(cx))
+    }
+
+    /// Asks what to do about changes before this is done.
+    pub fn leave(&self, then: impl Fn(&mut App) + 'static, cx: &mut Context<Self>) {
+        match self.browsers.values().next() {
+            Some(own) => own.update(cx, |own, cx| own.leave(Rc::new(then), cx)),
+            None => cx.defer(then),
+        }
+    }
+
     /// Where someone is in it, from the top.
     pub fn places(&self) -> &[Place] {
         &self.stands
@@ -176,6 +214,7 @@ impl PaperView {
         self.fetches.has(stream)
             || self.consoles.values().any(|own| own.update(cx, |own, _| own.begin(stream)))
             || info.live && self.files.values().any(|own| own.update(cx, |own, cx| own.hear(|listing| listing.begin(stream), cx)))
+            || info.live && self.browsers.values().any(|own| own.update(cx, |own, cx| own.hear(|listing| listing.begin(stream), cx)))
     }
 
     /// Why there isn't one.
@@ -183,13 +222,15 @@ impl PaperView {
         self.fetches.fail(stream, why)
             || self.consoles.values().any(|own| own.update(cx, |own, cx| own.fail(stream, why, cx)))
             || self.files.values().any(|own| own.update(cx, |own, cx| own.hear(|listing| listing.fail(stream, why.into()), cx)))
+            || self.browsers.values().any(|own| own.update(cx, |own, cx| own.hear(|listing| listing.fail(stream, why.into()), cx)))
     }
 
     /// Bytes of one. False when nothing here asked for it.
     pub fn file_bytes(&mut self, stream: u32, bytes: &[u8], cx: &mut Context<Self>) -> bool {
         let read = self.fetches.read(stream, bytes, cx)
             || self.consoles.values().any(|own| own.update(cx, |own, cx| own.read(stream, bytes, cx)))
-            || self.files.values().any(|own| own.update(cx, |own, cx| own.hear(|listing| listing.read(stream, bytes), cx)));
+            || self.files.values().any(|own| own.update(cx, |own, cx| own.hear(|listing| listing.read(stream, bytes), cx)))
+            || self.browsers.values().any(|own| own.update(cx, |own, cx| own.hear(|listing| listing.read(stream, bytes), cx)));
         if read && !bytes.is_empty() {
             (self.send)(Out::Say(ViewMessage::Drawn { stream, bytes: bytes.len() as u64 }), cx);
         }
@@ -338,6 +379,14 @@ impl PaperView {
             }
             stays
         });
+        self.browsers.retain(|id, own| {
+            let stays = seen.contains(id);
+            if !stays {
+                own.update(cx, |own, cx| own.close(cx));
+            }
+            stays
+        });
+        *self.written.borrow_mut() = self.browsers.values().next().map(Entity::downgrade);
         if left {
             // The keys go on working without a field that was typed in
             let focus = self.files.values().next().map_or_else(|| self.focus.clone(), |own| own.read(cx).focus.clone());

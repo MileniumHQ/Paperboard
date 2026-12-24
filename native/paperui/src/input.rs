@@ -14,8 +14,10 @@ use crate::{
         icon,
         name::{Edge, name},
     },
+    files::Language,
     lines::{Edit, indent, new_line},
     styled::highlight,
+    tint,
     tokens::{self as t, Theme},
 };
 
@@ -180,7 +182,12 @@ struct Before {
 
 /// A file that's written in.
 struct Code {
-    yaml: bool,
+    /// What has colors in it.
+    language: Option<Language>,
+    /// A line that's too long goes on below. Otherwise it can be scrolled to.
+    wraps: bool,
+    /// Its lines have their numbers beside them.
+    numbered: bool,
     page: ScrollHandle,
     /// The caret has moved, and is to be in view.
     follow: bool,
@@ -194,7 +201,8 @@ struct Code {
 struct Laid {
     text: SharedString,
     count: usize,
-    width: Pixels,
+    /// Where its lines are wrapped.
+    width: Option<Pixels>,
     ink: Hsla,
     lines: Rc<Vec<WrappedLine>>,
 }
@@ -286,13 +294,27 @@ impl Input {
 
     /// All of a file. `name` says what kind it is.
     pub fn code(name: &str, text: String, cx: &mut Context<Self>) -> Self {
-        let yaml = [".yml", ".yaml"].iter().any(|own| name.to_lowercase().ends_with(own));
         let mut input = Self::new(&PaperInput::default(), cx);
-        input.code = Some(Code { yaml, page: ScrollHandle::new(), follow: false, gutter: px(0.), laid: None });
+        input.code =
+            Some(Code { language: Language::of(name), wraps: true, numbered: true, page: ScrollHandle::new(), follow: false, gutter: px(0.), laid: None });
         input.name = name.into();
         input.put(text, Vec::new());
         (input.from, input.caret) = (0, 0);
         input
+    }
+
+    /// How the lines of a file are shown.
+    pub fn arrange(&mut self, wraps: bool, numbered: bool, cx: &mut Context<Self>) {
+        if let Some(code) = self.code.as_mut().filter(|own| (own.wraps, own.numbered) != (wraps, numbered)) {
+            (code.wraps, code.numbered, code.laid) = (wraps, numbered, None);
+            cx.notify();
+        }
+    }
+
+    /// The line and the letter that the caret is at, counted from 1.
+    pub fn line_and_letter(&self) -> (usize, usize) {
+        let above = &self.text[..self.caret];
+        (above.matches('\n').count() + 1, above[self.start()..].encode_utf16().count() + 1)
     }
 
     /// Other text for a file, with the caret about where it was.
@@ -830,10 +852,15 @@ impl Input {
             .track_focus(&self.focus)
             .size_full()
             .overflow_y_scroll()
+            .when(!code.wraps, |own| own.overflow_x_scroll())
             .track_scroll(&code.page)
-            .py(px(t::UIGAP_HALF))
+            // So that it's as wide as its longest line
+            .flex()
+            .items_start()
             .cursor(CursorStyle::IBeam)
             .font_family(FONT_CODE)
+            .font_weight(FontWeight(t::WEIGHT_MEDIUM))
+            .line_height(relative(1.55))
             .text_size(px(t::TEXT_SIZE_2))
             .text_color(theme.text)
             .child(Line(cx.entity()))
@@ -981,7 +1008,7 @@ impl Render for Input {
             }))
             .on_action(cx.listener(|own, _: &NewLine, window, cx| {
                 if let Some(code) = &own.code {
-                    return own.edit(new_line(&own.text, own.selection(), code.yaml), window, cx);
+                    return own.edit(new_line(&own.text, own.selection(), code.language == Some(Language::Yaml)), window, cx);
                 }
                 if own.fitting(own.selection(), "\n") == "\n" {
                     own.replace(own.selection(), "\n", window, cx);
@@ -1066,40 +1093,56 @@ impl Said {
 }
 
 impl Input {
-    /// The width of the numbers of its lines, for as many as there are.
+    /// How much room there is before its lines, for as many numbers as there are.
     fn number_lines(&mut self, said: &Said, window: &Window) {
         let count = self.code.as_ref().and_then(|own| own.laid.as_ref()).map_or_else(|| said.text.matches('\n').count() + 1, |laid| laid.count);
         let Some(code) = &mut self.code else { return };
-        let digits = "0".repeat(count.to_string().len().max(2));
+        if !code.numbered {
+            code.gutter = px(0.);
+            return;
+        }
+        let digits = "0".repeat(count.to_string().len());
         let run = said.runs.first().map(|run| TextRun { len: digits.len(), ..run.clone() });
-        let width = window.text_system().shape_line(digits.into(), said.size, run.as_slice(), None).width();
-        code.gutter = width + px(t::UIGAP + t::UIGAP_THREEFOURTHS);
+        let (digits, width) = (digits.len(), window.text_system().shape_line(digits.into(), said.size, run.as_slice(), None).width());
+        code.gutter = (width + px(t::UIGAP + t::UIGAP_THREEFOURTHS)).max(width / digits as f32 * 4.);
     }
 
-    /// Lays out a file, unless it's laid out like that already. Returns how high it is.
-    fn lay(&mut self, said: &Said, width: Pixels, window: &Window) -> Pixels {
-        let Some(code) = &mut self.code else { return px(0.) };
-        let (width, ink) = (width - code.gutter - px(t::UIGAP), said.runs.first().map(|run| run.color).unwrap_or_default());
+    /// Lays out a file, unless it's laid out like that already. Returns how large it is.
+    fn lay(&mut self, said: &Said, width: Pixels, window: &Window, theme: &Theme) -> Size<Pixels> {
+        let Some(code) = &mut self.code else { return Size::default() };
+        let around = code.gutter + px(t::UIGAP_HALF + t::UIGAP);
+        let (width, ink) = (code.wraps.then_some(width - around), said.runs.first().map(|run| run.color).unwrap_or_default());
         if code.laid.as_ref().is_none_or(|laid| (laid.width, laid.ink) != (width, ink)) {
-            let lines = Rc::new(said.lay_out(Some(width), window));
+            let runs = code.language.zip(said.runs.first()).filter(|_| !said.text.is_empty());
+            let runs = runs.map_or_else(|| said.runs.clone(), |(own, plain)| own.runs(&said.text, plain, theme));
+            let lines = Rc::new(Said { runs, ..said.clone() }.lay_out(width, window));
             code.laid = Some(Laid { text: said.text.clone(), count: lines.len(), width, ink, lines });
         }
         self.lines = code.laid.as_ref().map(|laid| laid.lines.clone()).unwrap_or_default();
         self.line_height = said.line_height;
-        self.lines.iter().map(|line| line.size(said.line_height).height).sum::<Pixels>().max(said.line_height)
+        let height = self.lines.iter().map(|line| line.size(said.line_height).height).sum::<Pixels>().max(said.line_height);
+        let wide = self.lines.iter().map(|line| line.width()).fold(px(0.), Pixels::max);
+        size(around + wide, height + px(t::UIGAP_HALF + t::UIGAP_DOUBLE))
     }
 
     /// Scrolls to where the caret is, if it has moved out of view.
     fn show_caret(&mut self, window: &mut Window) {
-        let (caret, top) = (self.place(self.caret).y, self.bounds.origin.y);
+        let (place, start, top) = (self.place(self.caret), self.bounds.origin.x, self.bounds.origin.y);
+        let caret = place.y;
         let Some(code) = self.code.as_mut().filter(|own| own.follow) else { return };
         code.follow = false;
         let (view, room) = (code.page.bounds(), px(t::UIGAP_HALF));
         let (above, below) = (view.top() + room - (top + caret), top + caret + self.line_height + room - view.bottom());
         let by = if above > px(0.) { above } else { -below.max(px(0.)) };
-        if by != px(0.) {
+        let (left, right) = (view.left() + code.gutter + room - (start + place.x), start + place.x + CARET + px(t::UIGAP) - view.right());
+        let aside = match () {
+            () if code.wraps => px(0.),
+            () if left > px(0.) => left,
+            () => -right.max(px(0.)),
+        };
+        if by != px(0.) || aside != px(0.) {
             let at = code.page.offset();
-            code.page.set_offset(point(at.x, (at.y + by).min(px(0.))));
+            code.page.set_offset(point((at.x + aside).min(px(0.)), (at.y + by).min(px(0.))));
             window.on_next_frame(|window, _| window.refresh());
         }
     }
@@ -1123,10 +1166,14 @@ impl Element for Line {
         if input.code.is_some() {
             self.0.update(cx, |input, _| input.number_lines(&said, window));
             let (own, input) = (said.clone(), self.0.clone());
-            let style = Style { size: size(relative(1.).into(), Length::Auto), ..Default::default() };
+            let whole = size(relative(1.).into(), relative(1.).into());
+            let style = Style { min_size: whole, flex_shrink: 0., ..Default::default() };
+            let style =
+                if input.read(cx).code.as_ref().is_some_and(|own| own.wraps) { Style { max_size: whole.map(|_| relative(1.).into()), ..style } } else { style };
             let id = window.request_measured_layout(style, move |known, room, window, cx| {
                 let width = known.width.or(if let AvailableSpace::Definite(width) = room.width { Some(width) } else { None }).unwrap_or_default();
-                size(width, input.update(cx, |input, _| input.lay(&own, width, window)))
+                let theme = Theme::now(cx);
+                input.update(cx, |input, _| input.lay(&own, width, window, &theme))
             });
             return (id, said);
         }
@@ -1154,11 +1201,12 @@ impl Element for Line {
         window: &mut Window,
         cx: &mut App,
     ) {
+        let theme = Theme::now(cx);
         self.0.update(cx, |input, _| {
-            if input.code.is_some() {
-                input.lay(said, bounds.size.width, window);
-                let gutter = input.code.as_ref().map_or(px(0.), |code| code.gutter);
-                input.bounds = Bounds::from_corners(bounds.origin + point(gutter, px(0.)), bounds.bottom_right());
+            if let Some(code) = &input.code {
+                let inside = point(code.gutter + px(t::UIGAP_HALF), px(t::UIGAP_HALF));
+                input.lay(said, bounds.size.width, window, &theme);
+                input.bounds = Bounds::from_corners(bounds.origin + inside, bounds.bottom_right());
                 return input.show_caret(window);
             }
             let wraps = input.looks.is_some();
@@ -1183,13 +1231,17 @@ impl Element for Line {
     ) {
         let input = self.0.read(cx);
         let (focus, lines, height, theme) = (input.focus.clone(), input.lines.clone(), input.line_height, Theme::now(cx));
-        let (bounds, is_code) = (input.bounds, input.code.is_some());
+        let (bounds, code) = (input.bounds, input.code.as_ref().map(|own| (own.gutter, own.numbered, own.page.bounds().left())));
+        let marked = if code.is_some() { tint(theme.primary, 0.28) } else { theme.selection.into() };
+        // The numbers stay while what's beside them is scrolled
+        let shown = code.map_or(whole, |(gutter, _, left)| Bounds::from_corners(point(left + gutter, whole.top()), whole.bottom_right()));
+        let numbers = code.filter(|own| own.1).map(|(gutter, _, left)| left + gutter - px(t::UIGAP_THREEFOURTHS));
         let origin = bounds.origin - point(input.scroll, px(0.));
         let (selection, caret) = (input.selection(), input.place(input.caret));
         let (from, to) = (input.place(selection.start), input.place(selection.end));
         let focused = focus.is_focused(window);
         window.handle_input(&focus, ElementInputHandler::new(bounds, self.0.clone()), cx);
-        window.with_content_mask(Some(ContentMask { bounds: whole }), |window| {
+        window.with_content_mask(Some(ContentMask { bounds: shown }), |window| {
             // Of a long file, only what's in view
             let view = window.content_mask().bounds;
             if focused && !selection.is_empty() {
@@ -1198,12 +1250,12 @@ impl Element for Line {
                 while y <= to.y && origin.y + y < view.bottom() {
                     let left = if y == from.y { from.x } else { px(0.) };
                     let right = if y == to.y { to.x } else { bounds.size.width };
-                    window.paint_quad(fill(Bounds::from_corners(origin + point(left, y), origin + point(right, y + height)), theme.selection));
+                    window.paint_quad(fill(Bounds::from_corners(origin + point(left, y), origin + point(right, y + height)), marked));
                     y += height;
                 }
             }
             let mut top = origin;
-            for (place, line) in lines.iter().enumerate() {
+            for line in lines.iter() {
                 let bottom = top.y + line.size(height).height;
                 if bottom < view.top() {
                     top.y = bottom;
@@ -1211,15 +1263,6 @@ impl Element for Line {
                 }
                 if top.y > view.bottom() {
                     break;
-                }
-                if is_code {
-                    let (number, run) = ((place + 1).to_string(), said.runs.first());
-                    let run = run.map(|run| TextRun { len: number.len(), color: theme.text_faint.into(), ..run.clone() });
-                    let number = window.text_system().shape_line(number.into(), said.size, run.as_slice(), None);
-                    let at = point(origin.x - px(t::UIGAP_THREEFOURTHS) - number.width(), top.y);
-                    if let Err(error) = number.paint(at, height, TextAlign::Left, None, window, cx) {
-                        eprintln!("the number of a line wasn't drawn: {error:#}");
-                    }
                 }
                 let drawn = line
                     .paint_background(top, height, TextAlign::Left, None, window, cx)
@@ -1230,8 +1273,23 @@ impl Element for Line {
                 top.y = bottom;
             }
             if focused && selection.is_empty() {
-                window.paint_quad(fill(Bounds::new(origin + caret, size(CARET, height)), theme.primary));
+                let (wide, ink) = if code.is_some() { (CARET / 2., theme.text) } else { (CARET, theme.primary) };
+                window.paint_quad(fill(Bounds::new(origin + caret, size(wide, height)), ink));
             }
         });
+        let Some(right) = numbers else { return };
+        let (view, mut top) = (window.content_mask().bounds, origin.y);
+        for (place, line) in lines.iter().enumerate() {
+            let bottom = top + line.size(height).height;
+            if bottom >= view.top() && top <= view.bottom() {
+                let (number, run) = ((place + 1).to_string(), said.runs.first());
+                let run = run.map(|run| TextRun { len: number.len(), color: theme.text_faint.into(), ..run.clone() });
+                let number = window.text_system().shape_line(number.into(), said.size, run.as_slice(), None);
+                if let Err(error) = number.paint(point(right - number.width(), top), height, TextAlign::Left, None, window, cx) {
+                    eprintln!("the number of a line wasn't drawn: {error:#}");
+                }
+            }
+            top = bottom;
+        }
     }
 }

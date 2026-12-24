@@ -107,6 +107,45 @@
             // {extension} is the file's, such as "ISO"
             "extension": "{extension} file",
             "file": "File"
+        },
+        "browser": {
+            "refresh": "Refresh files",
+            "tree": "{root} files",
+            "unsaved": "Unsaved changes",
+            "loading": "Loading…",
+            "empty": "This folder is empty",
+            "saving": "Saving…",
+            "actions": "File actions",
+            "reload": "Reload from disk",
+            "chooseTitle": "Choose a file",
+            "chooseHint": "Pick a file on the left to view or edit it.",
+            "opening": "Opening…",
+            "openFailed": "Couldn't open {name}",
+            "contents": "Contents of {name}",
+            "unavailable": "This file can't be shown here",
+            "cursor": "Ln {line}, Col {column}",
+            "languages": {
+                "plainText": "Plain text",
+                "properties": "Properties",
+                "shell": "Shell",
+                "config": "Config",
+                "log": "Log"
+            },
+            "revert": "Revert changes",
+            "wordWrap": "Word wrap",
+            "lineNumbers": "Line numbers",
+            "copyPath": "Copy path",
+            "pathCopied": "Path copied",
+            "saved": "Saved",
+            "changedElsewhere": "{name} was changed elsewhere",
+            "saveTitle": "Save changes to {name}?",
+            "discard": "Discard",
+            "saveHint": "Your changes will be lost if you don't save them.",
+            "tooLarge": "{name} is larger than 2 MB, too big to open here.",
+            "notText": "{name} is not UTF-8 text (it may be a binary file), so it cannot be opened here.",
+            "openAgain": "Open the file again before saving it.",
+            "notSaved": "The file couldn't be saved.",
+            "save": "Save"
         }
     },
     "keys": {

@@ -6,9 +6,9 @@ use super::{Place as At, *};
 
 /// The narrowest that a menu, and a list, have what's chosen beside them.
 pub(super) const PANEL: f32 = 520.;
-const SPLIT: f32 = 680.;
+pub(super) const SPLIT: f32 = 680.;
 
-type Back = Rc<dyn Fn(&mut Window, &mut App)>;
+pub(super) type Back = Rc<dyn Fn(&mut Window, &mut App)>;
 
 /// Where someone is in what's drawn: the bar over it names these.
 #[derive(Clone)]
@@ -19,7 +19,7 @@ pub struct Place {
 }
 
 /// What covers the page that it's in.
-pub(super) struct Over(Div);
+pub(super) struct Over(pub Div);
 
 impl Pen<'_, '_> {
     pub(super) fn panel(&mut self, own: &PaperPanel, at: At) -> AnyElement {

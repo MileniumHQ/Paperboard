@@ -137,7 +137,7 @@ impl Shell {
     }
 
     /// Has the panel of this view change what's in a file.
-    pub fn put_in(&mut self, view: u64, on: &Action, file: FileRef, texts: [Vec<u8>; 2], done: oneshot::Sender<bool>) {
+    pub fn put_in(&mut self, view: u64, on: &Action, file: FileRef, texts: [Vec<u8>; 2], done: oneshot::Sender<Result<(), String>>) {
         let Some(open) = self.view_mut(view) else { return };
         let bytes = |bytes: Vec<u8>| {
             let size = bytes.len() as u64;

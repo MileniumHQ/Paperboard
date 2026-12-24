@@ -997,29 +997,36 @@ async fn the_files_of_another_computer_s_server_are_changed_by_hand() {
     show_soon(&mut at_a, "Server b").await;
     at_a.until(|own| own.all("PaperList").iter().any(|own| own["key"] == "pages")).await;
     choose(&at_a, "pages", "files");
-    at_a.until(|own| !own.all("PaperFileView").is_empty()).await;
-    let view = |window: &Window| window.all("PaperFileView").remove(0);
-    let does = |window: &Window, what: &str, value: Value| window.act("PaperFileView", |_| true, what, value);
+    at_a.until(|own| !own.all("PaperFileBrowser").is_empty()).await;
+    let list = at_a.fetch(at_a.all("PaperFileBrowser")[0]["list"].as_str().unwrap());
     let file = |path: &str, kind: &str| json!({"path": path, "kind": kind});
-    let list = at_a.fetch(view(&at_a)["lists"][0].as_str().unwrap());
+    // Something in the menu of a file or a folder
+    let does = |window: &Window, menu: &str, icon: &str, value: Value| {
+        let own = &window.all("PaperFileBrowser")[0];
+        let items = own[menu].as_array().unwrap();
+        let item = items.iter().map(|own| &own["PaperContextMenuItem"]).find(|own| own["icon"] == icon).unwrap_or_else(|| panic!("no {icon} in {menu}"));
+        window.say(&ViewMessage::Act { on: Action::new(&item["onClick"]), value });
+    };
     let there = |window: &Window, path: &str| window.files[&list].rows().is_some_and(|rows| rows.iter().any(|row| row.path == path));
     at_a.until(|own| there(own, "server.jar") && there(own, "plugins")).await;
 
-    // What's made is renamed at once
-    press(&at_a, "New folder");
-    at_a.until(|own| view(own)["renaming"] == true && view(own)["chosen"][0] == "New folder").await;
-    does(&at_a, "onRename", json!({"file": file("New folder", "folder"), "name": "notes"}));
-    at_a.until(|own| view(own)["chosen"][0] == "notes").await;
-    assert!(b.server.join("notes").is_dir());
+    does(&at_a, "spaceMenu", "create_new_folder", json!([]));
+    at_a.until(|own| !own.all("PaperModal").is_empty()).await;
+    at_a.act("PaperInput", |own| own["key"] == "name", "onSubmit", Value::Null);
+    at_a.until(|own| own.all("PaperModal").is_empty() && there(own, "New folder")).await;
+    does(&at_a, "folderMenu", "edit", json!([file("New folder", "folder")]));
+    at_a.until(|own| own.all("PaperInput").iter().any(|own| own["value"] == "New folder")).await;
+    at_a.act("PaperInput", |own| own["key"] == "name", "onInput", "notes".into());
+    at_a.act("PaperInput", |own| own["key"] == "name", "onSubmit", Value::Null);
+    at_a.until(|own| own.all("PaperModal").is_empty() && there(own, "notes")).await;
+    assert!(b.server.join("notes").is_dir() && !b.server.join("New folder").exists());
 
     // Something from here goes where one of that name is, once it's said what to do about it
     let from = a.computer.dir.path().join("mine.yml");
     fs::write(&from, "mine").unwrap();
-    does(&at_a, "onOpen", json!(file("plugins", "folder")));
-    at_a.until(|own| view(own)["folder"] == "plugins").await;
     for (answer, now) in [("cancel", "own"), ("keepBoth", "own"), ("replace", "mine")] {
-        let offered = serde_json::to_value(at_a.offer(&[("own.yml", &from)], &[])).unwrap();
-        at_a.act("PaperButton", |own| own["key"] == "upload", "onClick", offered);
+        let offered = at_a.offer(&[("own.yml", &from)], &[]);
+        does(&at_a, "folderMenu", "upload", json!({"folder": "plugins", "offered": offered}));
         at_a.until(|own| !own.all("PaperModal").is_empty()).await;
         at_a.act("PaperButton", |own| own["key"] == answer, "onClick", Value::Null);
         at_a.until(|own| own.all("PaperModal").is_empty() && !own.has_offers()).await;
@@ -1035,18 +1042,18 @@ async fn the_files_of_another_computer_s_server_are_changed_by_hand() {
             path
         });
         let offered = window.offer(&[("own.yml", &own[0]), ("own.yml", &own[1])], &[]);
-        does(window, "onSave", json!({"file": file("plugins/own.yml", "file"), "offered": offered}));
+        window.act("PaperFileBrowser", |_| true, "onSave", json!({"file": file("plugins/own.yml", "file"), "offered": offered}));
     };
     write(&mut at_a, "written", "mine");
     at_a.until(|own| !own.has_offers()).await;
     assert!(is("plugins/own.yml", "written") && at_a.toasts.is_empty(), "{:?}", at_a.toasts);
     write(&mut at_a, "written again", "mine");
-    at_a.until(|own| !own.has_offers() && !own.toasts.is_empty()).await;
-    assert!(is("plugins/own.yml", "written"));
-    at_a.toasts.clear();
+    // The window says why beside the text
+    at_a.until(|own| !own.has_offers()).await;
+    assert!(is("plugins/own.yml", "written") && at_a.toasts.is_empty(), "{:?}", at_a.toasts);
 
     // Nothing of it goes to the trash, so it's asked first
-    does(&at_a, "onDelete", json!([file("plugins/own 2.yml", "file")]));
+    does(&at_a, "fileMenu", "delete", json!([file("plugins/own 2.yml", "file")]));
     at_a.until(|own| !own.all("PaperModal").is_empty()).await;
     at_a.act("PaperButton", |own| own["key"] == "sure", "onClick", Value::Null);
     at_a.until(|own| own.all("PaperModal").is_empty()).await;

@@ -9,6 +9,13 @@
     flex-direction: column;
 }
 
+/* On a phone the open file covers the page around it too */
+.browser {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+}
+
 /* On a phone, a place in a panel is a page of its own */
 .page {
     background: var(--paper-surface);

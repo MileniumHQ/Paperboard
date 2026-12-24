@@ -14,7 +14,7 @@ mod view;
 
 use std::{borrow::Cow, sync::LazyLock};
 
-use gpui::{App, Global, Hsla, KeyBinding, Rgba, WindowAppearance, actions, rgba};
+use gpui::{App, Global, Hsla, KeyBinding, Rgba, TextRenderingMode, WindowAppearance, actions, rgba};
 use paper::{PaperRole, lang::Strings, strings};
 
 pub use draw::{icon, loader};
@@ -79,7 +79,7 @@ pub fn tint(color: Rgba, share: f32) -> Hsla {
 
 /// Before anything is drawn: the fonts, the theme and the keys.
 pub fn init(cx: &mut App) -> gpui::Result<()> {
-    let fonts: [&'static [u8]; 12] = [
+    let fonts: [&'static [u8]; 15] = [
         include_bytes!("../fonts/MaterialSymbolsRounded-Regular.ttf"),
         include_bytes!("../fonts/Nunito-Bold.ttf"),
         include_bytes!("../fonts/Nunito-Medium.ttf"),
@@ -91,9 +91,16 @@ pub fn init(cx: &mut App) -> gpui::Result<()> {
         include_bytes!("../fonts/NunitoSans-Regular.ttf"),
         include_bytes!("../fonts/NunitoSans-SemiBold.ttf"),
         include_bytes!("../fonts/SUSEMono-Bold.ttf"),
+        include_bytes!("../fonts/SUSEMono-Medium.ttf"),
+        include_bytes!("../fonts/SUSEMono-MediumItalic.ttf"),
         include_bytes!("../fonts/SUSEMono-Regular.ttf"),
+        include_bytes!("../fonts/SUSEMono-SemiBold.ttf"),
     ];
     cx.text_system().add_fonts(fonts.into_iter().map(Cow::Borrowed).collect())?;
+    // As a browser does there; GPUI's own choice gives letters colored edges
+    if cfg!(target_os = "linux") {
+        cx.set_text_rendering_mode(TextRenderingMode::Grayscale);
+    }
     Theme::follow(cx.window_appearance(), cx);
     // A terminal reads Tab itself
     cx.bind_keys([KeyBinding::new("tab", FocusNext, Some("Paper && !Terminal")), KeyBinding::new("shift-tab", FocusPrevious, Some("Paper && !Terminal"))]);

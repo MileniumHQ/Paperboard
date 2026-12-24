@@ -37,6 +37,7 @@ for weight in (400, 700):
     cut("NunitoSansItalic", "Nunito Sans", weight, wght=weight)
 for weight in (500, 700):
     cut("Nunito", "Nunito", weight, wght=weight)
-for weight in (400, 700):
+for weight in (400, 500, 600, 700):
     cut("SuseMono", "SUSE Mono", weight, wght=weight)
+cut("SUSEMonoItalic", "SUSE Mono", 500, wght=500)
 cut("MaterialSymbolsRounded.instanced", "Material Symbols Rounded", 400, FILL=1)
