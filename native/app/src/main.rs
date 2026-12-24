@@ -5,6 +5,7 @@
 
 mod daemon;
 mod files;
+mod problems;
 mod shell;
 
 use gpui::*;

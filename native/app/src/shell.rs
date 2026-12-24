@@ -18,7 +18,10 @@ use paperui::{self as ui, Out, PaperView, Picture, Theme, dates, icon, tint};
 use serde::{Deserialize, Serialize};
 use tokio::runtime::Handle;
 
-use crate::daemon::{self, Failure, Heard};
+use crate::{
+    daemon::{self, Failure, Heard},
+    problems::Problems,
+};
 
 static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
 const LOGO: &str = include_str!("../assets/logo.svg");
@@ -121,7 +124,7 @@ pub struct Shell {
     pub runtime: Option<Handle>,
     since: Instant,
     /// The ID of the next view. None until the daemon has said hello.
-    views: Option<u64>,
+    pub views: Option<u64>,
     panels: Vec<PanelInfo>,
     /// By the name the daemon has for each.
     icons: HashMap<String, Picture>,
@@ -133,6 +136,7 @@ pub struct Shell {
     failed: bool,
     toasts: Vec<Toast>,
     last_toast: usize,
+    pub problems: Problems,
 }
 
 impl Shell {
@@ -178,6 +182,7 @@ impl Shell {
             failed: false,
             toasts: Vec::new(),
             last_toast: 0,
+            problems: Problems::default(),
         };
         shell.connect(cx);
         shell
@@ -217,7 +222,7 @@ impl Shell {
         .detach();
     }
 
-    fn send(&self, frame: Frame) {
+    pub fn send(&self, frame: Frame) {
         if let Some(out) = &self.out {
             out.send(frame);
         }
@@ -232,7 +237,7 @@ impl Shell {
         self.open.iter_mut().chain(&mut self.leaving).find(|open| open.view == view)
     }
 
-    fn control(&self, message: &Control) {
+    pub fn control(&self, message: &Control) {
         self.send(Frame::json(FrameKind::Control, 0, message));
     }
 
@@ -242,6 +247,7 @@ impl Shell {
                 (self.out, self.runtime) = (Some(out), Some(runtime));
                 self.leaving.clear();
                 self.views = None;
+                self.problems = Problems::default();
                 self.control(&Control::HelloApp { protocol: PROTOCOL, pass: String::new(), again: String::new() });
             }
             Heard::Failed(Failure { why, detail }) => {
@@ -252,6 +258,7 @@ impl Shell {
                 Ok(message) => self.on_control(message, cx),
                 Err(error) => eprintln!("paperboard: the daemon said something else: {error}"),
             },
+            Heard::Frame(frame) if self.hear_problems(&frame, cx) => {}
             Heard::Frame(frame) => {
                 let Some(open) = self.view_mut(frame.view) else { return };
                 if frame.kind == FrameKind::Stream {
@@ -368,6 +375,9 @@ impl Shell {
                     (None, _) => {}
                 }
             }
+            Control::Computers { own, others } => self.follow_problems([own].into_iter().chain(others).collect()),
+            Control::OpenView { view, .. } => drop(self.problems_line(view, true)),
+            Control::ViewLost { view, .. } if self.problems_line(view, false) => {}
             Control::ViewLost { view, why } => {
                 self.leaving.retain(|open| open.view != view);
                 if let Some(open) = self.open.as_mut().filter(|open| open.view == view) {
@@ -423,6 +433,7 @@ impl Shell {
 
     fn open(&mut self, panel: String, cx: &mut Context<Self>) {
         let (Some(view), Some(out), Some(runtime)) = (self.views, &self.out, &self.runtime) else { return };
+        self.problems.open = None;
         let files = files::Window::new(view, out.clone(), runtime.clone());
         self.views = Some(view + 1);
         let own = cx.weak_entity();
@@ -586,7 +597,7 @@ impl Shell {
         cx.notify();
     }
 
-    fn name_of(&self, panel: &str) -> SharedString {
+    pub fn name_of(&self, panel: &str) -> SharedString {
         match self.panels.iter().find(|own| own.id == panel) {
             // It's a part of Paperboard, so it's called what the button that opens it is
             _ if panel == SETTINGS => self.say("settings").into(),
@@ -613,7 +624,7 @@ impl Shell {
     }
 
     /// As the app's launcher.
-    fn draw_home(&self, window: &Window, cx: &mut Context<Self>) -> Div {
+    fn draw_home(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let theme = Theme::now(cx);
         let ink = format!("#{:06x}", u32::from(theme.text) >> 8);
         let narrow = window.viewport_size().width < px(NARROW_HOME);
@@ -625,7 +636,8 @@ impl Shell {
         let (tile, picture) = if narrow { (8.5, 5.5) } else { (10., 7.) };
         let tiles = self.panels.iter().filter(|panel| panel.id != SETTINGS).map(|panel| {
             let id = panel.id.clone();
-            div()
+            let problems = self.draw_problems(&id, window, cx).map(|own| own.absolute().top_0().right(px(ui::UIGAP * (tile - picture - 1.) / 2.)));
+            let tile = div()
                 .id(SharedString::from(&panel.id))
                 .role(Role::Button)
                 .aria_label(panel.name.clone())
@@ -649,8 +661,10 @@ impl Shell {
                         .font_weight(FontWeight::BOLD)
                         .child(SharedString::from(&panel.name)),
                 )
-                .on_click(cx.listener(move |shell, _, _, cx| shell.open(id.clone(), cx)))
+                .on_click(cx.listener(move |shell, _, _, cx| shell.open(id.clone(), cx)));
+            div().id(SharedString::from(format!("place of {}", panel.id))).relative().child(tile).children(problems)
         });
+        let tiles: Vec<_> = tiles.collect();
         let version = self.version_label(env!("CARGO_PKG_VERSION"));
         let settings = self.panels.iter().any(|panel| panel.id == SETTINGS).then(|| {
             div()
@@ -705,6 +719,7 @@ impl Shell {
                     .child(WORDS.get(&self.lang, "version", &[("version", &version)]))
                     .children(settings),
             )
+            .children(self.draw_problem_list(window, cx))
     }
 
     fn draw_bar(&self, open: &Open, window: &Window, cx: &mut Context<Self>) -> Div {
@@ -931,6 +946,12 @@ impl Render for Shell {
             // From what isn't in a panel. Those see to it themselves
             .on_action(|_: &ui::FocusNext, window, cx| window.focus_next(cx))
             .on_action(|_: &ui::FocusPrevious, window, cx| window.focus_prev(cx))
+            .capture_key_down(cx.listener(|shell, press: &KeyDownEvent, _, cx| {
+                if press.keystroke.key == "escape" && shell.problems.open.take().is_some() {
+                    cx.stop_propagation();
+                    cx.notify();
+                }
+            }))
             .relative()
             .size_full()
             .font_family(ui::FONT)

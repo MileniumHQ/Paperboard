@@ -146,8 +146,8 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   wait for the Blocks panel.
 - **Agents** (`papercrane mcp`): works with all panels that have blocks, also on other computers. Against v0.5, missing are
   its web address (over SSH, `ssh <host> papercrane mcp` does the same) and what Cloud lets in. Only tests and scripts have used it so far, no AI app.
-- **Problems**: what went wrong while nobody looked is kept, and blocks can read and dismiss it. Home doesn't show it on
-  the panel's tile yet, as v0.5 does. Terminal only writes its own to its log.
+- **Problems**: what went wrong while nobody looked shows on the panel's tile, as in v0.5, but Terminal only writes its own to
+  its log.
 - **Paperboard's own blocks**: missing are the library, updates, and adding, removing, or turning panels on and off.
 - **The window**: the system draws its title bar, and it has no icon.
 - **Phones**: the pages fit, but split terminals stay side by side. In the native window, a page that covers

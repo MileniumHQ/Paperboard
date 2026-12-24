@@ -112,6 +112,28 @@
     cursor: pointer;
 }
 
+.place {
+    position: relative;
+}
+
+/* An app's badge, on its picture's corner */
+.corner {
+    position: absolute;
+    top: 0;
+    right: calc(50% - var(--paper-layered-icon-size, calc(var(--paper-uigap) * 7)) / 2 - var(--paper-uigap-half));
+}
+
+/* The badge is the whole button. The picture doesn't show through it */
+.problems.problems {
+    padding: 0;
+    background: var(--paper-surface-app);
+    border-radius: var(--paper-border-radius-half);
+}
+
+.problems.problems > * {
+    margin: 0;
+}
+
 .panel .name {
     margin-inline: calc(var(--paper-uigap-threefourths) * -1);
 }

@@ -219,6 +219,8 @@ Leave filtering and submission with the caller.
 - **Main** · `components/PaperQuote/index.tsx:64` draws an empty `PaperText` when it has only a title, whose gap makes it 3px taller at the bottom. Leave that out when there's nothing to say.
 - **Rewrite** · PaperUI's surfaces each start their text elsewhere: 12px in a `PaperPageHeader` or card, 18px in a `PaperSettingList`, 9px in a `PaperList`. One over another, nothing lines up. Take all of them from one inset.
 - **Main** · Bot Creator's page of a Discord server has a Refresh button (`panels/dev.paperboard.botcreator/src/components/Servers.tsx`), but the page follows the server by itself. The rewrite kept the button.
+- **Main** · The count of problems on a panel's tile has its own background so the panel's icon doesn't show through it (`apps/paperboard/src/renderer/src/components/launcher/PanelProblems.module.css`), but under the pointer the button's hover color replaces it, and the icon does show through. The rewrite does the same.
+- **Main** · Home's tiles have no focus ring of their own (`components/launcher/Launcher.module.css`), so Tab draws the browser's black one there and PaperUI's blue one everywhere else.
 
 ## Additions
 

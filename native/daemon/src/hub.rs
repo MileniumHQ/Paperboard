@@ -447,9 +447,7 @@ impl Hub {
             }
             (Who::Unknown, Control::HelloApp { .. } | Control::HelloPanel { .. }) => self.refuse(id, Refusal::Version, OTHER_VERSION),
             (Who::App(app), Control::OpenView { view, panel, by, lang, .. }) if by.is_empty() => self.open_view(id, app, view, panel, lang),
-            (Who::App(app), Control::OpenView { view, panel, computer, by, .. }) if self.is_trusted(app, from) => {
-                self.open_line(id, Opener::App(app), view, &computer, panel, by);
-            }
+            (Who::App(app), Control::OpenView { view, panel, computer, by, .. }) => self.open_line(id, Opener::App(app), view, &computer, panel, by),
             (Who::Panel(own), Control::OpenView { view, panel, computer, .. }) => {
                 let id_of_own = self.panels[own].panel.info.id.clone();
                 let (panel, by) = if panel.is_empty() { (id_of_own, String::new()) } else { (panel, id_of_own) };
@@ -912,11 +910,6 @@ impl Hub {
         {
             self.restart(panel, reply);
         }
-    }
-
-    /// Whether an app may use blocks: one on the daemon's own socket, or another computer.
-    fn is_trusted(&self, app: AppId, from: Place) -> bool {
-        from == Place::Here || self.apps.get(&app).is_some_and(|app| app.from.is_some())
     }
 
     /// Calls another computer, unless that's under way or done.

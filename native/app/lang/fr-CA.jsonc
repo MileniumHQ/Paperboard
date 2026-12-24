@@ -32,6 +32,15 @@
         "notRead": "Impossible de lire les fichiers",
         "noChooser": "Impossible d’ouvrir le sélecteur de fichiers"
     },
+    "problems": {
+        "count": {
+            "one": "{name} : {count} problème",
+            "other": "{name} : {count} problèmes",
+            "many": "{name} : {count} de problèmes"
+        },
+        "dismiss": "Ignorer : {title}",
+        "notRead": "Impossible de lire ce qui a échoué avec les panneaux de {computer}"
+    },
     "tryAgain": "Réessayer",
     "noPanels": "Aucun panneau"
 }

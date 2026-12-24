@@ -32,6 +32,15 @@
         "notRead": "No se pudieron leer los archivos",
         "noChooser": "No se pudo abrir el selector de archivos"
     },
+    "problems": {
+        "count": {
+            "one": "{name}: {count} problema",
+            "other": "{name}: {count} problemas",
+            "many": "{name}: {count} de problemas"
+        },
+        "dismiss": "Descartar: {title}",
+        "notRead": "No se pudo leer qué falló con los paneles de {computer}"
+    },
     "tryAgain": "Intentar de nuevo",
     "noPanels": "No hay paneles"
 }

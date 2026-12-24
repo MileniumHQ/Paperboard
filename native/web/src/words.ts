@@ -29,6 +29,12 @@ function timeOf(hour: number, minute: number): string {
     return say("paperui", `files.${hour < 12 ? "morning" : "afternoon"}`, { hour: ((hour + 11) % 12) + 1, hour24: hour, minute: String(minute).padStart(2, "0") });
 }
 
+/** "4:52 PM" */
+export function clockTime(time: number): string {
+    const at = new Date(time);
+    return timeOf(at.getHours(), at.getMinutes());
+}
+
 /** A time inside a sentence: "today at 4:52 PM". */
 function dateOf(time: number): string {
     const [at, now] = [new Date(time), new Date()];

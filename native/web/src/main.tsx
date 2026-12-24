@@ -24,6 +24,7 @@ import { createStore, reconcile } from "solid-js/store";
 import { render } from "solid-js/web";
 import logo from "../../app/assets/logo.svg?raw";
 import { connect, SETTINGS, type Control, type Loss, type PanelInfo } from "./link";
+import { followProblems, PanelProblems } from "./problems";
 import { tidy, type Node } from "./tree";
 import { View, ViewRoot } from "./view";
 import { bytesOf, CONTROL, pack, packStream, STREAM, streamOf, textOf, VIEW, type Frame } from "./wire";
@@ -71,11 +72,14 @@ function Shell() {
     let views = 0;
 
     const link = connect(`${location.origin.replace("http", "ws")}/connect`, takePass(), { control: onControl, frame: onFrame });
+    const problems = followProblems(link, () => views++);
 
     function onControl(message: Control) {
+        if (problems.control(message)) return;
         if (message.is === "welcome") {
             setVersion(versionLabel(message.version));
             const back = message.views === base;
+            problems.restart(back);
             base = message.views;
             if (back) return [open()?.view, ...leaving.values()].forEach((view) => view?.reconnected());
             for (const id of leaving.keys()) end(id);
@@ -99,6 +103,7 @@ function Shell() {
     }
 
     function onFrame(frame: Frame) {
+        if (problems.frame(frame)) return;
         const view = leaving.get(frame.view) ?? (frame.view === open()?.id ? open()?.view : undefined);
         if (!view) return;
         if (frame.kind === STREAM) return view.stream(...streamOf(frame));
@@ -278,13 +283,18 @@ function Shell() {
                     <div class="panels">
                         <For each={panels().filter((panel) => panel.id !== SETTINGS)}>
                             {(panel) => (
-                                <button type="button" class="panel" onClick={() => show(panel)}>
-                                    {/* Its picture is on its way, or it has none */}
-                                    <PaperLayeredIcon src={icons[panel.icon]} class={panel.icon && !icons[panel.icon] ? "coming" : undefined}>
-                                        dashboard
-                                    </PaperLayeredIcon>
-                                    <PaperText weight={700} breakWord class="name">{panel.name}</PaperText>
-                                </button>
+                                <div class="place">
+                                    <button type="button" class="panel" onClick={() => show(panel)}>
+                                        {/* Its picture is on its way, or it has none */}
+                                        <PaperLayeredIcon src={icons[panel.icon]} class={panel.icon && !icons[panel.icon] ? "coming" : undefined}>
+                                            dashboard
+                                        </PaperLayeredIcon>
+                                        <PaperText weight={700} breakWord class="name">{panel.name}</PaperText>
+                                    </button>
+                                    <span class="corner">
+                                        <PanelProblems name={panel.name} problems={problems.of(panel.id)} several={problems.several()} onDismiss={problems.dismiss} />
+                                    </span>
+                                </div>
                             )}
                         </For>
                     </div>

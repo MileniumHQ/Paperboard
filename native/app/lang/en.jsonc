@@ -33,6 +33,14 @@
         "notRead": "Couldn't read the files",
         "noChooser": "Couldn't open a file chooser"
     },
+    "problems": {
+        "count": {
+            "one": "{name}: {count} problem",
+            "other": "{name}: {count} problems"
+        },
+        "dismiss": "Dismiss: {title}",
+        "notRead": "Couldn't read what went wrong with {computer}'s panels"
+    },
     "tryAgain": "Try again",
     "noPanels": "No panels"
 }
