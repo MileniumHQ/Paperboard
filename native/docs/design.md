@@ -249,6 +249,13 @@ computer has for it, on a copy that can't be written to and is gone when the app
 (`FileRow.picture`), so a folder of photos far away isn't sent for its icons. The `pictures` crate reads photos,
 drawings and PDFs for that and for the app.
 
+**Choosing a folder** is a `PaperFileView` in a `PaperModal` that it fills, since another computer's folders are
+in no system dialog. What someone chooses in a view is sent to a panel that asks for it (`on_choose`).
+
+**Disks** are found by the `disks` crate, among what's mounted in `/media`, `/run/media` and `/mnt`. The IDs are
+v0.5's, so that what was starred or shared on one stays. `PAPERBOARD_DISKS` names other folders to look in, for
+tests: one that empties the trash mustn't reach the disks of whoever runs it.
+
 Moving between two computers isn't there yet: it copies and leaves the originals.
 
 ## The data folder
