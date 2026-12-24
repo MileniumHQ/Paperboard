@@ -101,8 +101,24 @@ export function FileView(props: { view: View; node: Node; draw: (nodes: Node[], 
         return at < 0 ? [] : [props.node.lists.length > 1 ? `${at}/${file.path}` : file.path];
     };
 
+    /** What can be done with what's chosen. */
+    const menuOfChosen = () => {
+        const [first, second] = chosen();
+        return !first ? "spaceMenu" : second ? "severalMenu" : first.kind === "folder" ? "folderMenu" : "fileMenu";
+    };
+    /** Does what a menu says that these keys do. The browser has a cut, a copy and a paste of its own. */
+    const menuKey = (event: KeyboardEvent) => {
+        const key = event.key.toUpperCase();
+        if (!mod(event) || event.altKey || "XCV".includes(key)) return false;
+        const keys = `Mod+${event.shiftKey ? "Shift+" : ""}${key}`;
+        const items: Node[] = [...props.node[menuOfChosen()], ...props.node.spaceMenu];
+        const item = items.find((item) => item.keybind === keys && !item.disabled);
+        if (item) view.act(item.onClick, chosen());
+        return !!item;
+    };
+
     const openMenu = (event: MouseEvent, entry: PaperFileViewEntry | null) => {
-        const slot = !entry ? "spaceMenu" : selection().length > 1 ? "severalMenu" : entry.kind === "folder" ? "folderMenu" : "fileMenu";
+        const slot = entry ? menuOfChosen() : "spaceMenu";
         if (props.node[slot].length) setMenu({ x: event.clientX, y: event.clientY, items: () => props.node[slot] });
     };
 
@@ -110,6 +126,7 @@ export function FileView(props: { view: View; node: Node; draw: (nodes: Node[], 
     const mine = (event: Event) => !event.defaultPrevented && !elsewhere(event.target);
     const onKey = (event: KeyboardEvent) => {
         if (!mine(event)) return;
+        if (menuKey(event)) return event.preventDefault();
         const up = (event.key === "ArrowUp" && (mod(event) || event.altKey)) || (event.key === "Backspace" && !event.metaKey && !event.ctrlKey);
         const undo = mod(event) && !event.shiftKey && event.key.toLowerCase() === "z";
         if (!up && !undo) return;
@@ -217,6 +234,6 @@ export function Crumbs(props: { view: View; node: Node }) {
 
 /** What a shortcut is called on this computer. A panel writes "Mod+C". */
 export function shortcut(keys: string): string {
-    if (mac) return keys === "Delete" ? "⌘⌫" : keys.replace("Mod+", "⌘").replace("Enter", "↩");
-    return keys === "Delete" || keys === "Enter" ? say("paperui", `keys.${keys}`) : keys.replace("Mod", "Ctrl");
+    if (mac) return keys === "Delete" ? "⌘⌫" : keys.replace("Mod+Shift+", "⇧⌘").replace("Mod+", "⌘").replace("Enter", "↩");
+    return keys === "Delete" || keys === "Enter" ? say("paperui", `keys.${keys}`) : keys.replace("Mod", "Ctrl").replace("Shift", say("paperui", "keys.Shift"));
 }

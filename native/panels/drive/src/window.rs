@@ -427,7 +427,7 @@ impl Window {
             PaperSeparator::default(),
             self.item("content_cut", "files.cut", "Mod+X", Act::Cut),
             self.item("content_copy", "files.copy", "Mod+C", Act::Copy),
-            self.item("file_copy", "files.duplicate", "", Act::Duplicate),
+            self.item("file_copy", "files.duplicate", "Mod+D", Act::Duplicate),
             PaperSeparator::default(),
             PaperContextMenuItem { danger: true, ..self.item("delete", "files.trash", "Delete", Act::Trash) }
         ]);
@@ -436,7 +436,7 @@ impl Window {
 
     fn space_menu(&self) -> Vec<Node> {
         let mut items = nodes![
-            self.item("create_new_folder", "files.newFolder", "", Act::New),
+            self.item("create_new_folder", "files.newFolder", "Mod+Shift+N", Act::New),
             PaperContextMenuItem { picks: Some(FileKind::File), ..self.item("upload", "files.uploadFiles", "", Act::Upload) },
             PaperContextMenuItem { picks: Some(FileKind::Folder), ..self.item("drive_folder_upload", "files.uploadFolder", "", Act::Upload) }
         ];
