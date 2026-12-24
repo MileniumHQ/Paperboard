@@ -68,6 +68,13 @@ struct Running {
 struct View {
     app: ConnId,
     panel: usize,
+    lang: String,
+}
+
+impl View {
+    fn open(&self, view: u64) -> Control {
+        Control::OpenView { view, panel: String::new(), lang: self.lang.clone() }
+    }
 }
 
 pub struct Hub {
@@ -187,15 +194,14 @@ impl Hub {
                 let Some(panel) = starting else { return self.refuse(id, "That panel isn't being started.") };
                 conn.who = Who::Panel(panel);
                 self.panels[panel].state = State::Running { conn: id };
-                let waiting: Vec<u64> = self.views.iter().filter(|(_, view)| view.panel == panel).map(|(id, _)| *id).collect();
-                for view in waiting {
-                    self.say(id, &Control::OpenView { view, panel: String::new() });
+                for (view, waiting) in self.views.iter().filter(|(_, view)| view.panel == panel) {
+                    self.say(id, &waiting.open(*view));
                 }
             }
             (Who::Unknown, Control::HelloApp { .. } | Control::HelloPanel { .. }) => {
                 self.refuse(id, "This app and this computer have different versions of Paperboard.")
             }
-            (Who::App, Control::OpenView { view, panel }) => self.open_view(id, view, &panel),
+            (Who::App, Control::OpenView { view, panel, lang }) => self.open_view(id, view, &panel, lang),
             (Who::App, Control::CloseView { view }) if self.views.get(&view).is_some_and(|v| v.app == id) => self.close_view(view),
             // Its panel stopped at the same moment
             (Who::App, Control::CloseView { .. }) => {}
@@ -217,7 +223,7 @@ impl Hub {
         }
     }
 
-    fn open_view(&mut self, app: ConnId, view: u64, id: &str) {
+    fn open_view(&mut self, app: ConnId, view: u64, id: &str, lang: String) {
         if view / VIEWS_PER_APP != app || self.views.contains_key(&view) {
             return self.refuse(app, "That view isn't this app's to open.");
         }
@@ -231,10 +237,11 @@ impl Hub {
             let why = format!("{} couldn't start: {error:#}", self.panels[panel].panel.info.name);
             return self.say(app, &Control::ViewLost { view, why });
         }
-        self.views.insert(view, View { app, panel });
+        let opened = View { app, panel, lang };
         if let Some(conn) = self.conn_of(panel) {
-            self.say(conn, &Control::OpenView { view, panel: String::new() });
+            self.say(conn, &opened.open(view));
         }
+        self.views.insert(view, opened);
     }
 
     fn close_view(&mut self, id: u64) {

@@ -2,10 +2,13 @@
 //! here may depend on Rust, only on JSON and PaperUI's names.
 mod component;
 mod frame;
+pub mod lang;
 pub mod link;
 mod message;
 mod names;
+pub mod panel;
 pub mod place;
+pub mod store;
 
 pub use component::*;
 pub use frame::*;

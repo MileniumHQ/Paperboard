@@ -1,0 +1,65 @@
+{
+    "common": {
+        "cancel": "Cancel",
+        "save": "Save",
+        "newTab": "New Tab",
+        "renameTab": "Rename Tab",
+        "closeTab": "Close Tab",
+        "closeSplit": "Close Split"
+    },
+    "tabs": {
+        "named": "{name} — {program}",
+        "defaultName": "Tab {number}"
+    },
+    "toolbar": {
+        "newTabWithShell": "New tab with another shell",
+        "split": "Split",
+        "tabsAlongTop": "Tabs along the top",
+        "tabsDownSide": "Tabs down the side"
+    },
+    "menus": {
+        "splitRight": "Split Right",
+        "splitDown": "Split Down",
+        "newTabWith": "New tab with",
+        "defaultShell": "Default"
+    },
+    "empty": {
+        "tabsUnreadable": "Your tabs couldn't be read",
+        "noTerminals": "No terminals open",
+        "noTerminalsDescription": "Open a new tab to start a shell."
+    },
+    "errors": {
+        "closeTab": "Couldn't close the tab",
+        "openTab": "Couldn't open a tab",
+        "saveOrder": "Couldn't save the tab order",
+        "split": "Couldn't split the tab",
+        "closeSplit": "Couldn't close the split",
+        "saveLayout": "Couldn't save the layout",
+        "renameTab": "Couldn't rename the tab"
+    },
+    "screen": {
+        "exited": "This shell exited.",
+        "exitedWithCode": "This shell exited with code {code}.",
+        "startNew": "Press any key to start a new one.",
+        "openFailed": "Could not open this terminal: {error}",
+        "pressToRetry": "Press any key to try again."
+    },
+    "closeConfirm": {
+        "stopCommand": "Stop {command}?",
+        "stopCommands": {
+            "other": "Stop {count} commands?"
+        },
+        "stillRunning": {
+            "one": "It's still running.",
+            "other": "They're still running."
+        },
+        "closesSplit": "Closing the split stops its shell.",
+        "closesTab": "Closing the tab stops every shell in it."
+    },
+    "rename": {
+        "tabName": "Tab name"
+    },
+    "service": {
+        "folderGone": "{folder} is gone, so this shell starts in the home folder."
+    }
+}

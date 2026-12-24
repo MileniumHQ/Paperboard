@@ -1,0 +1,83 @@
+//! The words people see, kept out of the code in `lang/en.jsonc` and its translations.
+use std::fmt::Display;
+
+use serde_json::Value;
+
+/// One program's words, in every language it has. English comes first and has every key.
+pub struct Strings(Vec<(&'static str, Value)>);
+
+/// Reads the languages beside a crate's source: `strings!("../lang")`.
+#[macro_export]
+macro_rules! strings {
+    ($folder:literal) => {
+        $crate::lang::Strings::new([
+            ("en", include_str!(concat!($folder, "/en.jsonc"))),
+            ("es-419", include_str!(concat!($folder, "/es-419.jsonc"))),
+            ("fr-CA", include_str!(concat!($folder, "/fr-CA.jsonc"))),
+        ])
+    };
+}
+
+impl Strings {
+    pub fn new(files: impl IntoIterator<Item = (&'static str, &'static str)>) -> Self {
+        let read = |(tag, text)| (tag, serde_json::from_str(&without_comments(text)).unwrap_or_else(|error| panic!("lang/{tag}.jsonc: {error}")));
+        Self(files.into_iter().map(read).collect())
+    }
+
+    /// The string at `key` in the language closest to `lang`, with its `{gaps}` filled. A number
+    /// named `count` picks between its plural forms.
+    pub fn get(&self, lang: &str, key: &str, values: &[(&str, &dyn Display)]) -> String {
+        let base = |tag: &str| tag.split(['-', '_']).next().unwrap_or_default().to_lowercase();
+        let place = |tree: &Value| key.split('.').try_fold(tree, |node, part| node.get(part)).cloned();
+        let own = self.0.iter().find(|(tag, _)| base(tag) == base(lang)).and_then(|(tag, tree)| Some((*tag, place(tree)?)));
+        let (tag, found) = own.or_else(|| Some(("en", place(&self.0[0].1)?))).unwrap_or_else(|| panic!("no string {key}"));
+        let text = match &found {
+            Value::String(text) => text,
+            forms => {
+                let count = values.iter().find(|(name, _)| *name == "count").map(|(_, count)| count.to_string());
+                let one = count.as_deref() == Some("1") || count.as_deref() == Some("0") && base(tag) == "fr";
+                let form = if one { forms.get("one") } else { None };
+                form.or(forms.get("other")).and_then(Value::as_str).unwrap_or_else(|| panic!("{key} is a group of strings"))
+            }
+        };
+        values.iter().fold(text.to_string(), |text, (name, value)| text.replace(&format!("{{{name}}}"), &value.to_string()))
+    }
+}
+
+fn without_comments(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let (mut quoted, mut rest) = (false, text.chars().peekable());
+    while let Some(c) = rest.next() {
+        match c {
+            '\\' if quoted => out.extend([Some(c), rest.next()].into_iter().flatten()),
+            '/' if !quoted && rest.peek() == Some(&'/') => while rest.next_if(|c| *c != '\n').is_some() {},
+            _ => {
+                quoted ^= c == '"';
+                out.push(c);
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn words_come_in_the_language_asked_for_or_english() {
+        let strings = Strings::new([
+            (
+                "en",
+                r#"{"a": "Say \"hi\" // now", // a note
+                "n": {"one": "{count} line", "other": "{count} lines"}, "b": {"c": "{x}!"}}"#,
+            ),
+            ("fr-CA", r#"{"n": {"one": "{count} ligne", "other": "{count} lignes"}}"#),
+        ]);
+        assert_eq!(strings.get("fr", "a", &[]), r#"Say "hi" // now"#);
+        assert_eq!(strings.get("en-GB", "n", &[("count", &1)]), "1 line");
+        assert_eq!(strings.get("en", "n", &[("count", &0)]), "0 lines");
+        assert_eq!(strings.get("fr-FR", "n", &[("count", &0)]), "0 ligne");
+        assert_eq!(strings.get("de", "b.c", &[("x", &"y")]), "y!");
+    }
+}

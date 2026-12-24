@@ -1,0 +1,49 @@
+# Paperboard shell integration for zsh: the user's own .zshrc, then the marks
+if [[ "$PAPERBOARD_USER_ZDOTDIR_SET" == 1 ]]; then ZDOTDIR="$PAPERBOARD_USER_ZDOTDIR"; else unset ZDOTDIR; fi
+unset PAPERBOARD_USER_ZDOTDIR PAPERBOARD_USER_ZDOTDIR_SET
+if [[ -f "${ZDOTDIR:-$HOME}/.zshrc" ]]; then builtin source "${ZDOTDIR:-$HOME}/.zshrc"; fi
+
+if [[ -z "${__pb_loaded:-}" ]]; then
+__pb_loaded=1
+__pb_running=0
+
+__pb_osc() { builtin printf '\033]%s\007' "$1"; }
+
+__pb_urlencode() {
+    emulate -L zsh
+    local LC_ALL=C s="$1" out= c
+    local i
+    for (( i = 1; i <= ${#s}; i++ )); do
+        c="${s[i]}"
+        if [[ "$c" == [a-zA-Z0-9/._~-] ]]; then out+="$c"; else builtin printf -v c '%%%02X' "'$c"; out+="$c"; fi
+    done
+    builtin print -rn -- "$out"
+}
+
+__pb_precmd() {
+    local code=$?
+    if (( __pb_running )); then
+        __pb_osc "133;D;$code"
+        __pb_running=0
+    fi
+    __pb_osc "7;file://${HOST}$(__pb_urlencode "$PWD")"
+    return $code
+}
+
+# last, so a theme that rewrites the prompt each time is marked too
+__pb_mark_prompt() {
+    local code=$?
+    if [[ "$PS1" != *'133;A'* ]]; then PS1=$'%{\e]133;A\a%}'"$PS1"; fi
+    return $code
+}
+
+__pb_preexec() {
+    __pb_running=1
+    __pb_osc "133;C;cmdline_url=$(__pb_urlencode "$1")"
+}
+
+autoload -Uz add-zsh-hook
+precmd_functions=(__pb_precmd $precmd_functions)
+add-zsh-hook precmd __pb_mark_prompt
+add-zsh-hook preexec __pb_preexec
+fi

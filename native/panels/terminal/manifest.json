@@ -1,0 +1,8 @@
+{
+    "id": "dev.paperboard.terminal",
+    "name": "Terminal",
+    "description": "The command line of every computer, in tabs",
+    "version": "0.6.0",
+    "icon": "icon.png",
+    "program": "terminal"
+}

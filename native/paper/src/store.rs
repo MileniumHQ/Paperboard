@@ -1,0 +1,24 @@
+//! JSON files that hold what must not be lost.
+use std::{fs, io, path::Path};
+
+use serde::{Serialize, de::DeserializeOwned};
+
+/// What's in a file, or `None` when there's no such file.
+pub fn load<T: DeserializeOwned>(path: &Path) -> io::Result<Option<T>> {
+    match fs::read(path) {
+        Ok(text) => Ok(Some(serde_json::from_slice(&text)?)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// Replaces a file whole: whatever happens meanwhile, it holds either the old or the new.
+pub fn save(path: &Path, value: &impl Serialize) -> io::Result<()> {
+    let folder = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    fs::create_dir_all(folder)?;
+    let new = path.with_extension("new");
+    let file = fs::File::create(&new)?;
+    serde_json::to_writer_pretty(io::BufWriter::new(&file), value)?;
+    file.sync_all()?;
+    fs::rename(new, path)
+}

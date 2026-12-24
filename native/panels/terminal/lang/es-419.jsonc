@@ -1,0 +1,68 @@
+{
+    "common": {
+        "cancel": "Cancelar",
+        "save": "Guardar",
+        "newTab": "Nueva pestaña",
+        "renameTab": "Renombrar pestaña",
+        "closeTab": "Cerrar pestaña",
+        "closeSplit": "Cerrar división"
+    },
+    "tabs": {
+        "named": "{name} — {program}",
+        "defaultName": "Pestaña {number}"
+    },
+    "toolbar": {
+        "newTabWithShell": "Nueva pestaña con otro shell",
+        "split": "Dividir",
+        "tabsAlongTop": "Pestañas arriba",
+        "tabsDownSide": "Pestañas al costado"
+    },
+    "menus": {
+        "splitRight": "Dividir a la derecha",
+        "splitDown": "Dividir hacia abajo",
+        "newTabWith": "Nueva pestaña con",
+        "defaultShell": "Predeterminado"
+    },
+    "empty": {
+        "tabsUnreadable": "No se pudieron leer tus pestañas",
+        "noTerminals": "No hay terminales abiertas",
+        "noTerminalsDescription": "Abre una pestaña nueva para iniciar un shell."
+    },
+    "errors": {
+        "closeTab": "No se pudo cerrar la pestaña",
+        "openTab": "No se pudo abrir una pestaña",
+        "saveOrder": "No se pudo guardar el orden de las pestañas",
+        "split": "No se pudo dividir la pestaña",
+        "closeSplit": "No se pudo cerrar la división",
+        "saveLayout": "No se pudo guardar la disposición",
+        "renameTab": "No se pudo renombrar la pestaña"
+    },
+    "screen": {
+        "exited": "Este shell terminó.",
+        "exitedWithCode": "Este shell terminó con el código {code}.",
+        "startNew": "Presiona cualquier tecla para iniciar uno nuevo.",
+        "openFailed": "No se pudo abrir esta terminal: {error}",
+        "pressToRetry": "Presiona cualquier tecla para intentar de nuevo."
+    },
+    "closeConfirm": {
+        "stopCommand": "¿Detener {command}?",
+        "stopCommands": {
+            "other": "¿Detener {count} comandos?",
+            "one": "¿Detener {count} comando?",
+            "many": "¿Detener {count} de comandos?"
+        },
+        "stillRunning": {
+            "one": "Sigue en ejecución.",
+            "other": "Siguen en ejecución.",
+            "many": "Siguen en ejecución."
+        },
+        "closesSplit": "Al cerrar la división, se detiene su shell.",
+        "closesTab": "Al cerrar la pestaña, se detienen todos sus shells."
+    },
+    "rename": {
+        "tabName": "Nombre de la pestaña"
+    },
+    "service": {
+        "folderGone": "{folder} ya no existe, así que este shell se inicia en la carpeta personal."
+    }
+}

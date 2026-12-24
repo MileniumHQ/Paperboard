@@ -66,7 +66,7 @@ fn read(folder: &Path) -> Result<Panel> {
 /// Starts a panel's program. What's returned second finishes once the program has ended; dropping
 /// what's returned first ends it.
 pub fn start(panel: &Panel, home: &Path, token: &str) -> Result<(oneshot::Sender<()>, impl Future<Output = ()> + 'static)> {
-    let data = home.join("panel-data").join(&panel.info.id);
+    let data = home.join("files").join(&panel.info.id);
     let logs = home.join("logs");
     fs::create_dir_all(&data)?;
     fs::create_dir_all(&logs)?;

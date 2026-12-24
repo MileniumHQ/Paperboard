@@ -33,6 +33,9 @@ pub enum Control {
         view: u64,
         #[serde(default)]
         panel: String,
+        /// The language the window is in, as a BCP 47 tag.
+        #[serde(default)]
+        lang: String,
     },
     CloseView {
         view: u64,
@@ -74,16 +77,28 @@ pub enum ViewMessage {
     },
     /// Panel to window: puts text on the clipboard.
     Copy { text: String },
+    /// Panel to window: the size a terminal prints at from here on. `past` output is only shown:
+    /// it rings no bell, and what it asks the terminal gets no answer. It starts the terminal
+    /// anew, unless what came before was past too.
+    Screen {
+        stream: u32,
+        cols: u16,
+        rows: u16,
+        #[serde(default)]
+        past: bool,
+    },
     /// Window to panel: a component was used. `on` is its handler prop, `value` what it was given.
     Act {
         on: Action,
         #[serde(default)]
         value: Value,
     },
-    /// Window to panel: a terminal's size.
+    /// Window to panel: a terminal is in view, with room for this much.
     Resize { stream: u32, cols: u16, rows: u16 },
     /// Window to panel: this much more of a stream was drawn, so more can be sent.
     Drawn { stream: u32, bytes: u64 },
+    /// Window to panel: a terminal's own answer to what its program asked it.
+    Answer { stream: u32, text: String },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

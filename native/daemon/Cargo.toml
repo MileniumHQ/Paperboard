@@ -12,7 +12,7 @@ path = "src/main.rs"
 [dependencies]
 paper.workspace = true
 anyhow.workspace = true
-getrandom = "0.4"
+getrandom.workspace = true
 gethostname = "1"
 serde.workspace = true
 serde_json.workspace = true

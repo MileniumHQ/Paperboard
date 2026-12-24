@@ -47,7 +47,7 @@ impl Daemon {
     }
 
     fn data(&self) -> std::path::PathBuf {
-        self.dir.path().join("panel-data").join(ID)
+        self.dir.path().join("files").join(ID)
     }
 
     async fn connect(&self) -> Peer {
@@ -112,6 +112,10 @@ fn run(home: &Path, args: &[&str]) -> Child {
     command.args(args).env("PAPERBOARD_DIR", home).env("PAPERBOARD_PANELS", home.join("panels")).spawn().unwrap()
 }
 
+fn open(view: u64, panel: &str) -> Control {
+    Control::OpenView { view, panel: panel.into(), lang: "es-419".into() }
+}
+
 async fn until(mut done: impl FnMut() -> bool) {
     let start = Instant::now();
     while !done() {
@@ -124,9 +128,9 @@ async fn until(mut done: impl FnMut() -> bool) {
 async fn a_view_joins_an_app_to_a_panel_until_either_ends() {
     let daemon = Daemon::start(&[]);
     let (mut app, views) = daemon.app().await;
-    app.say(&Control::OpenView { view: views, panel: ID.into() });
+    app.say(&open(views, ID));
     let mut panel = daemon.panel().await;
-    assert_eq!(panel.hear().await, Control::OpenView { view: views, panel: String::new() });
+    assert_eq!(panel.hear().await, open(views, ""));
 
     // Both ways, in order, whatever is inside
     for (from, to) in [(&panel.sender, &mut app.reader), (&app.sender, &mut panel.reader)] {
@@ -140,7 +144,7 @@ async fn a_view_joins_an_app_to_a_panel_until_either_ends() {
     // Another app can't reach into this one's view, or take its ID
     let (mut other, _) = daemon.app().await;
     other.sender.send(Frame { kind: FrameKind::View, view: views, body: b"mine now".into() });
-    other.say(&Control::OpenView { view: views, panel: ID.into() });
+    other.say(&open(views, ID));
     assert!(matches!(other.hear().await, Control::Refused { .. }));
     assert_eq!(other.frame().await, None);
 
@@ -148,15 +152,15 @@ async fn a_view_joins_an_app_to_a_panel_until_either_ends() {
     assert_eq!(panel.hear().await, Control::CloseView { view: views });
 
     let (mut app, views) = daemon.app().await;
-    app.say(&Control::OpenView { view: views + 1, panel: ID.into() });
-    assert_eq!(panel.hear().await, Control::OpenView { view: views + 1, panel: String::new() });
+    app.say(&open(views + 1, ID));
+    assert_eq!(panel.hear().await, open(views + 1, ""));
     fs::write(daemon.data().join("end"), "").unwrap();
     assert_eq!(app.hear().await, Control::ViewLost { view: views + 1, why: "Test stopped.".into() });
 
     // It starts again when it's next opened
     fs::remove_file(daemon.data().join("end")).unwrap();
-    app.say(&Control::OpenView { view: views + 2, panel: ID.into() });
-    assert_eq!(daemon.panel().await.hear().await, Control::OpenView { view: views + 2, panel: String::new() });
+    app.say(&open(views + 2, ID));
+    assert_eq!(daemon.panel().await.hear().await, open(views + 2, ""));
 }
 
 #[tokio::test]
@@ -178,7 +182,7 @@ async fn only_a_panel_being_started_may_connect_as_one() {
 async fn stopping_lets_panels_finish_and_a_crash_leaves_nothing_in_the_way() {
     let mut daemon = Daemon::start(&[]);
     let (app, views) = daemon.app().await;
-    app.say(&Control::OpenView { view: views, panel: ID.into() });
+    app.say(&open(views, ID));
     let mut panel = daemon.panel().await;
     panel.hear().await;
 

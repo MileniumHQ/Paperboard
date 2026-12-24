@@ -1,0 +1,68 @@
+{
+    "common": {
+        "cancel": "Annuler",
+        "save": "Enregistrer",
+        "newTab": "Nouvel onglet",
+        "renameTab": "Renommer l’onglet",
+        "closeTab": "Fermer l’onglet",
+        "closeSplit": "Fermer la division"
+    },
+    "tabs": {
+        "named": "{name} — {program}",
+        "defaultName": "Onglet {number}"
+    },
+    "toolbar": {
+        "newTabWithShell": "Nouvel onglet avec un autre shell",
+        "split": "Diviser",
+        "tabsAlongTop": "Onglets en haut",
+        "tabsDownSide": "Onglets sur le côté"
+    },
+    "menus": {
+        "splitRight": "Diviser à droite",
+        "splitDown": "Diviser vers le bas",
+        "newTabWith": "Nouvel onglet avec",
+        "defaultShell": "Par défaut"
+    },
+    "empty": {
+        "tabsUnreadable": "Impossible de lire vos onglets",
+        "noTerminals": "Aucun terminal ouvert",
+        "noTerminalsDescription": "Ouvrez un nouvel onglet pour démarrer un shell."
+    },
+    "errors": {
+        "closeTab": "Impossible de fermer l’onglet",
+        "openTab": "Impossible d’ouvrir un onglet",
+        "saveOrder": "Impossible d’enregistrer l’ordre des onglets",
+        "split": "Impossible de diviser l’onglet",
+        "closeSplit": "Impossible de fermer la division",
+        "saveLayout": "Impossible d’enregistrer la disposition",
+        "renameTab": "Impossible de renommer l’onglet"
+    },
+    "screen": {
+        "exited": "Ce shell s’est terminé.",
+        "exitedWithCode": "Ce shell s’est terminé avec le code {code}.",
+        "startNew": "Appuyez sur une touche pour en démarrer un nouveau.",
+        "openFailed": "Impossible d’ouvrir ce terminal : {error}",
+        "pressToRetry": "Appuyez sur une touche pour réessayer."
+    },
+    "closeConfirm": {
+        "stopCommand": "Arrêter {command}?",
+        "stopCommands": {
+            "other": "Arrêter {count} commandes?",
+            "one": "Arrêter {count} commande?",
+            "many": "Arrêter {count} de commandes?"
+        },
+        "stillRunning": {
+            "one": "Elle est toujours en cours d’exécution.",
+            "other": "Elles sont toujours en cours d’exécution.",
+            "many": "Elles sont toujours en cours d’exécution."
+        },
+        "closesSplit": "Fermer la division arrête son shell.",
+        "closesTab": "Fermer l’onglet arrête tous ses shells."
+    },
+    "rename": {
+        "tabName": "Nom de l’onglet"
+    },
+    "service": {
+        "folderGone": "{folder} n’existe plus; ce shell démarre donc dans le dossier personnel."
+    }
+}

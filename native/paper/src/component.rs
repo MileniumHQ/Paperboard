@@ -279,7 +279,8 @@ props! {
         stream: u32,
         focused: bool,
         on_focus: Action,
-        on_context_menu: Action,
+        /// What its menu has besides its own copy, paste and find.
+        menu: Vec<Node>,
     }
 }
 
