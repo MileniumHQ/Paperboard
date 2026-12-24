@@ -15,6 +15,7 @@ use super::{
     group::{Group, Here, Place},
     list::Line,
     pairing::{Code, Paired, Typed},
+    shared::{Shared, Values},
 };
 
 const HOME_ADDRESS: &str = "192.168.1.4";
@@ -361,4 +362,74 @@ fn v05_and_this_are_one_group() {
     let answer = old.tell("join", json!({ "cert": cert(&a).pem, "lines": a.invite().unwrap() }));
     a.joined(&old.cert, Handed::read(answer["lines"].clone()), answer["fresh"] == true, at(), &types).unwrap();
     assert_eq!((old.names(), names(&a)), (json!(["a"]), vec!["old".into()]));
+}
+
+const PANEL: &str = "dev.paperboard.terminal";
+
+fn open_shared(folder: &Folder) -> Shared {
+    Shared::new(folder.0.join("sync"))
+}
+
+fn exchange(from: &mut Shared, to: &mut Shared) {
+    let list = from.list(PANEL).unwrap();
+    to.take(PANEL, &list).unwrap();
+    let answer = to.list(PANEL).unwrap();
+    from.take(PANEL, &answer).unwrap();
+}
+
+#[test]
+fn what_a_panel_shares_becomes_the_same_everywhere() {
+    let (at_a, at_b) = (Folder::new(), Folder::new());
+    let (mut a, mut b) = (open_shared(&at_a), open_shared(&at_b));
+    assert!(a.set(PANEL, "tabs/order", json!(["x"])).unwrap());
+    assert!(!a.set(PANEL, "tabs/order", json!(["x"])).unwrap());
+    b.set(PANEL, "tabs/last", json!("y")).unwrap();
+    exchange(&mut a, &mut b);
+    assert_eq!((a.values(PANEL).unwrap().len(), a.fingerprints().unwrap()), (2, b.fingerprints().unwrap()));
+    assert!(a.differing(&b.fingerprints().unwrap()).unwrap().is_empty());
+
+    // What's taken out stays out, and an older copy of a file doesn't bring it back
+    let file = at_a.0.join(format!("sync/{PANEL}.json"));
+    let copy = std::fs::read(&file).unwrap();
+    a.set(PANEL, "tabs/order", json!(["z"])).unwrap();
+    a.set(PANEL, "tabs/order", json!(["x", "z"])).unwrap();
+    a.set(PANEL, "tabs/last", Value::Null).unwrap();
+    exchange(&mut a, &mut b);
+    std::fs::write(&file, copy).unwrap();
+    let mut a = open_shared(&at_a);
+    a.set(PANEL, "tabs/new", json!(1)).unwrap();
+    // The one that forgot something hears it first, and is heard next time
+    exchange(&mut b, &mut a);
+    exchange(&mut a, &mut b);
+    let expected = json!({ "tabs/new": 1, "tabs/order": ["x", "z"] });
+    assert_eq!((json!(a.values(PANEL).unwrap()), json!(b.values(PANEL).unwrap())), (expected.clone(), expected));
+
+    // A list that makes no sense is refused whole, and so is a name that leads elsewhere
+    let mut list = json!(a.list(PANEL).unwrap());
+    list["seen"] = json!({});
+    assert!(serde_json::from_value::<Values>(list).is_err());
+    assert!(["../terminal", "..", "a/b", "", "A", ".a", "a."].iter().all(|id| a.values(id).is_err()));
+    assert!(["order", "a/b/c"].iter().all(|key| a.set(PANEL, key, json!(1)).is_err()) && a.set(PANEL, "a/b", json!("x".repeat(20_000))).is_err());
+}
+
+#[test]
+fn v05_and_this_share_the_same_values() {
+    let (folder, mut old) = (Folder::new(), Old::new());
+    let mut new = open_shared(&folder);
+    // Any order of changes and calls ends the same. The numbers only have to be a mix
+    for step in 1..60_u32 {
+        let mix = step.wrapping_mul(2_654_435_761) >> 16;
+        let (key, value) = (format!("tabs/{}", mix % 5), if mix % 3 == 0 { Value::Null } else { json!({ "é\u{7f}🦊": step }) });
+        if mix % 2 == 0 {
+            new.set(PANEL, &key, value).unwrap();
+        } else {
+            old.tell("share", json!({ "panel": PANEL, "key": key, "value": value }));
+        }
+        if mix % 7 == 0 {
+            let answer = old.tell("exchange", json!({ "panel": PANEL, "list": new.list(PANEL).unwrap() }));
+            new.take(PANEL, &serde_json::from_value(answer.clone()).unwrap()).unwrap();
+            assert_eq!(json!(new.fingerprints().unwrap()), old.tell("fingerprints", json!({})));
+            assert_eq!(new.values(PANEL).unwrap().len(), answer["lines"].as_array().unwrap().len());
+        }
+    }
 }

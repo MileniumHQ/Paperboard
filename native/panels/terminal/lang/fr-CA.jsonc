@@ -8,20 +8,34 @@
         "closeSplit": "Fermer la division"
     },
     "tabs": {
+        "onComputer": "{computer} : {title}",
         "named": "{name} — {program}",
         "defaultName": "Onglet {number}"
     },
     "toolbar": {
+        "newTabOnComputer": "Nouvel onglet sur un autre ordinateur",
         "newTabWithShell": "Nouvel onglet avec un autre shell",
         "split": "Diviser",
         "tabsAlongTop": "Onglets en haut",
         "tabsDownSide": "Onglets sur le côté"
     },
     "menus": {
+        "newTabOn": "Nouvel onglet sur",
+        "onComputerWith": "Sur {computer} avec",
         "splitRight": "Diviser à droite",
         "splitDown": "Diviser vers le bas",
         "newTabWith": "Nouvel onglet avec",
         "defaultShell": "Par défaut"
+    },
+    "computerStatus": {
+        "connecting": "Connexion…",
+        "off": "Éteint",
+        "outdated": "Doit être mis à jour",
+        "missing": "Pas encore de Terminal",
+        "notAnswering": "Ne répond pas"
+    },
+    "notices": {
+        "tabsUnreadableOn": "Impossible de lire les onglets de {computer}"
     },
     "empty": {
         "tabsUnreadable": "Impossible de lire vos onglets",

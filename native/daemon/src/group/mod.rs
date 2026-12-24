@@ -7,6 +7,7 @@ mod here;
 mod list;
 mod pairing;
 mod peers;
+mod shared;
 mod tls;
 mod v05;
 

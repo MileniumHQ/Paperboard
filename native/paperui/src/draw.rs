@@ -226,6 +226,7 @@ impl Pen<'_, '_> {
             Node::PaperIcon(own) => self.icon(own, t::ICON_SIZE_MEDIUM),
             Node::PaperBadge(badge) => self.badge(badge),
             Node::PaperLoader(own) => self.loader(own, at),
+            Node::PaperQuote(quote) => self.quote(quote, at),
             Node::PaperEmptyState(state) => self.empty_state(state, at),
             Node::PaperButton(button) => self.button(button, at),
             Node::PaperToggle(toggle) => self.toggle(toggle, at),
@@ -286,17 +287,7 @@ impl Pen<'_, '_> {
     fn card(&mut self, card: &PaperCard, at: Place) -> AnyElement {
         let children = self.nodes(&card.children, at);
         let theme = self.theme;
-        let accent = card.accent.map(|accent| match accent {
-            PaperRole::Primary => theme.primary,
-            PaperRole::Brand => theme.brand,
-            PaperRole::Success => theme.success,
-            PaperRole::Danger => theme.danger,
-            PaperRole::Warning => theme.warning,
-            PaperRole::Attention => theme.attention,
-            PaperRole::Extra1 => theme.extra_1,
-            PaperRole::Extra2 => theme.extra_2,
-            PaperRole::Extra3 => theme.extra_3,
-        });
+        let accent = card.accent.map(|accent| theme.role(accent));
         let surface = match card.surface {
             CardSurface::Front => theme.surface,
             CardSurface::Frontest => theme.surface_raised,
@@ -413,6 +404,27 @@ impl Pen<'_, '_> {
             .child(loader(at.id(), own.loader_status, size, own.percent, self.theme))
             .when(!own.label.is_empty(), |line| line.child(SharedString::from(&own.label)))
             .into_any_element()
+    }
+
+    fn quote(&mut self, quote: &PaperQuote, at: Place) -> AnyElement {
+        let children = self.nodes(&quote.children, at);
+        let theme = self.theme;
+        let role = quote.variant.map(|variant| theme.role(variant));
+        let accent = role.unwrap_or(theme.border_emphasis);
+        let background = role.map_or(theme.surface.into(), |role| mix(role, 0.08, theme.surface_raised));
+        let title = div().text_size(px(t::TEXT_SIZE_3)).font_weight(FontWeight::BOLD).child(SharedString::from(&quote.title));
+        let words = div().flex_1().min_w_0().flex().flex_col().gap(px(t::UIGAP_ONEFOURTH)).when(!quote.title.is_empty(), |own| own.child(title));
+        let inside = div()
+            .flex()
+            .map(|own| if quote.title.is_empty() { own.items_center() } else { own.items_start() })
+            .gap(px(t::UIGAP))
+            .p(px(t::UIGAP_SIXFOURTHS))
+            .rounded_r(px(t::BORDER_RADIUS))
+            .bg(background)
+            .when(!quote.icon.is_empty(), |own| own.child(icon(quote.icon.clone(), t::ICON_SIZE_LARGE).text_color(accent)))
+            .child(words.child(div().text_size(px(t::TEXT_SIZE_2)).font_weight(FontWeight::MEDIUM).children(children)));
+        // The accent is what's left of the shape that the background doesn't cover
+        div().flex_none().rounded(px(t::BORDER_RADIUS)).bg(accent).child(div().ml(px(t::THICKEST_BORDER_WIDTH)).child(inside)).into_any_element()
     }
 
     fn empty_state(&mut self, state: &PaperEmptyState, at: Place) -> AnyElement {

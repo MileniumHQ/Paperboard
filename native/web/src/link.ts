@@ -16,11 +16,14 @@ export interface PanelInfo {
     icon: string;
 }
 
+/** Why a panel shows nothing anymore. */
+export type Loss = { is: "noPanel" | "slow" | "stopped" } | { is: "failed"; detail: string };
+
 export type Control =
     | { is: "welcome"; computer: string; version: string; views: number; key: string }
     | { is: "panels"; panels: PanelInfo[] }
     | { is: "icon"; panel: string; data: string }
-    | { is: "viewLost"; view: number; why: string }
+    | { is: "viewLost"; view: number; why: Loss }
     | { is: "refused"; reason: "version" | "pass" | "mistake"; why: string }
     | { is: "pong" };
 

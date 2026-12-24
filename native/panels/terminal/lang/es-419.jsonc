@@ -8,20 +8,34 @@
         "closeSplit": "Cerrar división"
     },
     "tabs": {
+        "onComputer": "{computer}: {title}",
         "named": "{name} — {program}",
         "defaultName": "Pestaña {number}"
     },
     "toolbar": {
+        "newTabOnComputer": "Nueva pestaña en otra computadora",
         "newTabWithShell": "Nueva pestaña con otro shell",
         "split": "Dividir",
         "tabsAlongTop": "Pestañas arriba",
         "tabsDownSide": "Pestañas al costado"
     },
     "menus": {
+        "newTabOn": "Nueva pestaña en",
+        "onComputerWith": "En {computer} con",
         "splitRight": "Dividir a la derecha",
         "splitDown": "Dividir hacia abajo",
         "newTabWith": "Nueva pestaña con",
         "defaultShell": "Predeterminado"
+    },
+    "computerStatus": {
+        "connecting": "Conectando…",
+        "off": "Apagada",
+        "outdated": "Necesita una actualización",
+        "missing": "Aún sin Terminal",
+        "notAnswering": "No responde"
+    },
+    "notices": {
+        "tabsUnreadableOn": "No se pudieron leer las pestañas de {computer}"
     },
     "empty": {
         "tabsUnreadable": "No se pudieron leer tus pestañas",

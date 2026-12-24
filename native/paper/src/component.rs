@@ -46,7 +46,7 @@ components! {
     PaperFlex, PaperCard, PaperSeparator, PaperText, PaperIcon, PaperBadge, PaperLoader,
     PaperEmptyState, PaperButton, PaperToggle, PaperInput, PaperList, PaperListItem,
     PaperListLabel, PaperModal, PaperContextMenu, PaperContextMenuItem, PaperContextMenuHeader,
-    PaperTerminal,
+    PaperTerminal, PaperQuote,
 }
 
 impl From<&str> for Node {
@@ -158,6 +158,13 @@ props! {
         percent: Option<f32>,
         label: String,
         centered: bool,
+    }
+    /// A notice among what it's about.
+    PaperQuote {
+        variant: Option<PaperRole>,
+        icon: String,
+        title: String,
+        children: Vec<Node>,
     }
     PaperEmptyState {
         icon: String,

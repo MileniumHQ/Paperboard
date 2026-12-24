@@ -9,8 +9,8 @@ use std::{
 use base64::{Engine, prelude::BASE64_STANDARD as BASE64};
 use gpui::{prelude::FluentBuilder, *};
 use paper::{
-    Action, Control, Frame, FrameKind, LoaderStatus, Node, PROTOCOL, PanelInfo, PaperButton, PaperEmptyState, ToastVariant, ViewMessage, lang::Strings, nodes,
-    strings,
+    Action, Control, Frame, FrameKind, LoaderStatus, Loss, Node, PROTOCOL, PanelInfo, PaperButton, PaperEmptyState, ToastVariant, ViewMessage, lang::Strings,
+    nodes, strings,
 };
 use paperui::{self as ui, Out, PaperView, Theme, icon, mix, tint};
 use serde::{Deserialize, Serialize};
@@ -220,12 +220,16 @@ impl Shell {
             Control::ViewLost { view, why } => {
                 if let Some(open) = self.open.as_mut().filter(|open| open.view == view) {
                     open.lost = true;
-                    let title = match self.panels.iter().find(|panel| panel.id == open.panel) {
-                        Some(panel) => WORDS.get(&self.lang, "lost", &[("panel", &panel.name)]),
-                        None => why.clone(),
+                    let (key, detail) = match why {
+                        Loss::NoPanel => ("lost.noPanel", String::new()),
+                        Loss::Failed { detail } => ("lost.failed", detail),
+                        Loss::Slow => ("lost.slow", String::new()),
+                        // The last two are for panels' own lines
+                        Loss::Stopped | Loss::Closed | Loss::Away { .. } => ("lost.stopped", String::new()),
                     };
-                    eprintln!("paperboard: {why}");
-                    self.notify("error", title, String::new(), Some(Act::Reopen), cx);
+                    let name = self.panels.iter().find(|panel| panel.id == open.panel).map_or(&open.panel, |panel| &panel.name);
+                    let title = WORDS.get(&self.lang, key, &[("panel", name)]);
+                    self.notify("error", title, detail, Some(Act::Reopen), cx);
                 }
             }
             Control::Refused { why, .. } => {

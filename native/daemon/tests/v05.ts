@@ -15,11 +15,12 @@ const dir = process.argv[2]!;
 const identity = loadOrCreateTlsIdentity(dir);
 const network = { current: () => address, open: async () => address, close: async () => undefined, isKept: () => true, stop: () => undefined };
 const address = { port: 45464, cert: identity.cert };
+const panels = new PanelSync(path.join(dir, "sync"));
 const peers = new Peers({
     dir,
     auth: new PaperCraneAuth(false, dir),
     network: network as unknown as NetworkPort,
-    panels: new PanelSync(path.join(dir, "sync")),
+    panels,
     installed: () => [{ id: "terminal", version: "0.5.0" }],
     icon: "dns",
 });
@@ -40,6 +41,10 @@ const does: Record<string, (told: any) => unknown> = {
     sync: ({ token, lines }) => peers.sync(token, lines, "192.168.1.9"),
     remove: ({ cert }) => peers.remove(cert),
     rename: ({ name }) => peers.rename(undefined, name),
+    share: ({ panel, key, value }) => void panels.set(panel, ...(key.split("/") as [string, string]), value),
+    fingerprints: () => panels.fingerprints(),
+    // it calls, as one that differs does
+    exchange: ({ panel, list }) => (panels.take(panel, list), panels.list(panel)),
     show: async ({ code }) => void (shown = await ShownCode.create(code, certFingerprint(identity.cert))),
     answer: ({ request }) => (answered = shown.answer(request)).response,
     proven: ({ finish }) => answered.proven(finish),

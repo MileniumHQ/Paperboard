@@ -1,10 +1,12 @@
 //! What's said over a connection, as JSON.
-use std::fmt;
+use std::{collections::BTreeMap, fmt, sync::LazyLock};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::{Action, Node};
+use crate::{Action, Node, lang::Strings, strings};
+
+static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
 
 pub const PROTOCOL: u32 = 1;
 
@@ -33,11 +35,9 @@ pub enum Control {
         protocol: u32,
         /// What it signs in with here.
         token: String,
-        #[serde(default, skip_serializing_if = "String::is_empty")]
-        again: String,
     },
     /// The daemon's answer, also to a panel. The view IDs it makes start at `views`: the same number as
-    /// before when it goes on with its views.
+    /// before when an app goes on with its views.
     Welcome {
         computer: String,
         version: String,
@@ -58,8 +58,11 @@ pub enum Control {
     },
     /// From an app: shows a panel. On to the panel, without its ID.
     ///
-    /// From a panel: opens itself on another computer, to talk with. Such a view carries JSON and
-    /// streams of the panel's own making.
+    /// From a panel: opens itself on another computer, to talk with. Such a view is a line between
+    /// the two, for JSON and streams of the panel's own making. Each end is told when the line is
+    /// there, with the other's computer. When it breaks, the panel here hears a `ViewLost` and the
+    /// one there a `CloseView`, and then nothing until it's there again: the daemon sees to that
+    /// until the panel here closes it. Nothing said before counts for the new one.
     OpenView {
         view: u64,
         #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -83,16 +86,31 @@ pub enum Control {
         panel: String,
         data: String,
     },
-    /// The panel behind a view stopped, so the view has nothing to show.
+    /// There's no panel behind a view anymore, so it has nothing to show.
     ViewLost {
         view: u64,
-        why: String,
+        why: Loss,
     },
     /// To panels and apps, at first and whenever it changes: this computer, and the others that act
     /// as one with it.
     Computers {
         own: ComputerInfo,
         others: Vec<ComputerInfo>,
+    },
+    /// To a panel, at first and whenever another computer changed something: all that it shares with
+    /// itself on the others, by names of its own making, `<field>/<name>`.
+    Shared {
+        values: BTreeMap<String, Value>,
+    },
+    /// From a panel: changes one of those on every computer, or takes it out when it's `null`.
+    Share {
+        key: String,
+        value: Value,
+    },
+    /// The answer when that didn't work. What it shares, as it still is, comes with it.
+    NotShared {
+        key: String,
+        why: String,
     },
     /// To whoever may change the group, at first and whenever it changes: how adding a computer goes.
     Pairing {
@@ -220,26 +238,75 @@ pub enum Trouble {
     },
 }
 
+impl Trouble {
+    /// For a person who reads this language.
+    pub fn say(&self, lang: &str) -> String {
+        let say = |key: &str, seconds: u32| WORDS.get(lang, &format!("trouble.{key}"), &[("seconds", &seconds)]);
+        match self {
+            Self::Unreachable { .. } => say("unreachable", 0),
+            Self::WrongCode { wait } => say("wrongCode", *wait),
+            Self::Wait { seconds } => say("wait", *seconds),
+            Self::TooManyGuesses => say("tooManyGuesses", 0),
+            Self::NoCode => say("noCode", 0),
+            Self::NoAddress => say("noAddress", 0),
+            Self::Itself => say("itself", 0),
+            Self::OtherVersion => say("otherVersion", 0),
+            Self::NotHeardOf => say("notHeardOf", 0),
+            Self::Interrupted => say("interrupted", 0),
+            Self::TooLarge => say("tooLarge", 0),
+            Self::Said { text } => text.clone(),
+        }
+    }
+}
+
+/// For the log.
 impl fmt::Display for Trouble {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Unreachable { detail } => write!(f, "It can't be reached: {detail}"),
-            Self::WrongCode { wait } => write!(f, "That code isn't right. Wait {wait} seconds before the next try."),
-            Self::Wait { seconds } => write!(f, "Wait {seconds} seconds before the next try."),
-            Self::TooManyGuesses => write!(f, "Too many wrong codes. Show a new one."),
-            Self::NoCode => write!(f, "That computer shows no code, or not anymore."),
-            Self::NoAddress => write!(f, "That isn't an address."),
-            Self::Itself => write!(f, "A computer can't be paired with itself."),
-            Self::OtherVersion => write!(f, "The two computers have versions of Paperboard that can't talk. Update both."),
-            Self::NotHeardOf => write!(f, "It hasn't heard of this computer yet."),
-            Self::Interrupted => write!(f, "One of the two computers was removed meanwhile. Pair them again."),
-            Self::TooLarge => write!(f, "The list of computers is too long to hand over."),
-            Self::Said { text } => write!(f, "{text}"),
+            Self::Unreachable { detail } => write!(f, "it can't be reached: {detail}"),
+            other => f.write_str(&other.say("en")),
         }
     }
 }
 
 impl std::error::Error for Trouble {}
+
+/// Why there's no panel behind a view.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "is", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Loss {
+    /// The computer doesn't have it.
+    NoPanel,
+    /// It couldn't be started, in the words of the system.
+    Failed {
+        detail: String,
+    },
+    /// It started, and said nothing.
+    Slow,
+    Stopped,
+    /// It was closed at its other end.
+    Closed,
+    /// The other computer it's on is away.
+    Away {
+        why: Trouble,
+    },
+}
+
+/// What stands between a panel and its copy on another computer.
+impl Loss {
+    /// A title and a message for whoever uses `panel` on `computer`, in their language.
+    pub fn say(&self, lang: &str, panel: &str, computer: &str) -> (String, String) {
+        let say = |key: &str| WORDS.get(lang, &format!("away.{key}"), &[("panel", &panel), ("computer", &computer)]);
+        match self {
+            Self::Away { why: Trouble::Unreachable { .. } } => (say("unreachable"), say("unreachableHint")),
+            Self::Away { why: Trouble::OtherVersion } => (say("outdated"), say("outdatedHint")),
+            Self::Away { why } => (say("failed"), why.say(lang)),
+            Self::NoPanel => (say("missing"), String::new()),
+            Self::Failed { detail } => (say("failed"), detail.clone()),
+            Self::Slow | Self::Stopped | Self::Closed => (say("failed"), say("failedHint")),
+        }
+    }
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]

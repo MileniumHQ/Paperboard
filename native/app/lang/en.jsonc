@@ -13,7 +13,12 @@
         "title": "This page has expired",
         "body": "Open it from Paperboard again."
     },
-    "lost": "{panel} stopped",
+    "lost": {
+        "stopped": "{panel} stopped",
+        "failed": "{panel} couldn't start",
+        "slow": "{panel} took too long to start",
+        "noPanel": "This computer doesn't have {panel}"
+    },
     "tryAgain": "Try again",
     "noPanels": "No panels"
 }

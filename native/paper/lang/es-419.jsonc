@@ -1,0 +1,24 @@
+{
+    "trouble": {
+        "unreachable": "No se puede conectar con ella. Asegúrate de que esté encendida y en esta red.",
+        "wrongCode": "Ese código no es correcto. Espera {seconds} segundos antes de volver a intentarlo.",
+        "wait": "Espera {seconds} segundos antes de volver a intentarlo.",
+        "tooManyGuesses": "Demasiados códigos incorrectos. Muestra uno nuevo en esa computadora.",
+        "noCode": "Esa computadora no muestra ningún código, o ya no. Muestra uno nuevo allí.",
+        "noAddress": "Esa no es la dirección de una computadora.",
+        "itself": "Una computadora no se puede vincular consigo misma.",
+        "otherVersion": "Las dos computadoras tienen versiones de Paperboard que no se entienden. Actualiza ambas.",
+        "notHeardOf": "Todavía no sabe de esta computadora.",
+        "interrupted": "Una de las dos computadoras se quitó mientras tanto. Vincúlalas de nuevo.",
+        "tooLarge": "Lo que comparte esta computadora es demasiado grande para vincularla. Vincúlala desde la otra computadora."
+    },
+    "away": {
+        "unreachable": "No se puede conectar con {computer}",
+        "unreachableHint": "Puede que esté apagada o fuera de esta red. Paperboard sigue intentándolo.",
+        "outdated": "{computer} tiene otra versión de {panel}",
+        "outdatedHint": "Actualiza {panel} en ambas computadoras.",
+        "missing": "{computer} no tiene {panel}",
+        "failed": "{panel} no responde en {computer}",
+        "failedHint": "Paperboard sigue intentándolo."
+    }
+}

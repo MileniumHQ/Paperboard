@@ -1,10 +1,17 @@
 //! A panel's side of its connection to the daemon.
-use std::{collections::HashMap, env, io, path::PathBuf, process};
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    env, io,
+    path::PathBuf,
+    process,
+};
 
+use serde::Serialize;
+use serde_json::Value;
 use tokio::sync::mpsc;
 
 use crate::{
-    Control, Frame, FrameKind, Node, PROTOCOL, ViewMessage,
+    ComputerInfo, Control, Frame, FrameKind, Loss, Node, PROTOCOL, ViewMessage,
     link::{self, Sender},
     place,
 };
@@ -23,19 +30,52 @@ pub enum Event {
         view: u64,
         message: Box<ViewMessage>,
     },
-    /// What was typed into a terminal, or sent on another stream.
+    /// What was typed into a terminal, or sent on another stream. Also on a line.
     Stream {
         view: u64,
         stream: u32,
         bytes: Vec<u8>,
     },
+    /// This panel on another computer is at the other end of a line: one it called, or one from
+    /// `call`. On one that was lost before, everything begins anew.
+    Line {
+        line: u64,
+        computer: String,
+    },
+    /// It said this on a line.
+    Heard {
+        line: u64,
+        message: Value,
+    },
+    /// The line broke, and why. One from `call` comes back by itself, as an `Event::Line`.
+    Lost {
+        line: u64,
+        why: Loss,
+    },
+    /// `Panel::own` and `others` say something else.
+    Computers,
+    /// Another computer changed something in `Panel::shared`.
+    Shared,
+    /// This couldn't be shared, so `Panel::shared` is as before.
+    NotShared {
+        key: String,
+        why: String,
+    },
+    /// Only for the panel that may change the group.
+    Group(Control),
 }
 
 pub struct Panel {
     sender: Sender,
-    events: mpsc::Receiver<Event>,
+    frames: mpsc::Receiver<Frame>,
     /// What each window shows now.
     shown: HashMap<u64, Node>,
+    own: ComputerInfo,
+    others: Vec<ComputerInfo>,
+    shared: BTreeMap<String, Value>,
+    /// Those that are open, or called.
+    lines: HashSet<u64>,
+    next_line: u64,
 }
 
 impl Panel {
@@ -44,28 +84,40 @@ impl Panel {
         let var = |name| env::var(name).map_err(|_| io::Error::other(format!("{name} isn't set: Paperboard starts this program")));
         let (sender, mut reader) = link::connect(&PathBuf::from(var(place::SOCKET_VAR)?)).await?;
         sender.send(Frame::json(FrameKind::Control, 0, &Control::HelloPanel { protocol: PROTOCOL, token: var(place::TOKEN_VAR)? }));
-        let (to, events) = mpsc::channel(64);
+        let (to, frames) = mpsc::channel(64);
         tokio::spawn(async move {
             loop {
-                let event = match reader.next().await.map(|frame| frame.map(read)) {
-                    Ok(Some(Ok(Some(event)))) => event,
-                    Ok(Some(Ok(None))) => continue,
-                    Ok(Some(Err(error))) => {
-                        eprintln!("not a message: {error}");
-                        continue;
+                match reader.next().await {
+                    Ok(Some(frame)) => {
+                        if to.send(frame).await.is_err() {
+                            break;
+                        }
                     }
                     Ok(None) => break,
                     Err(error) => {
                         eprintln!("lost the daemon: {error}");
                         break;
                     }
-                };
-                if to.send(event).await.is_err() {
-                    break;
                 }
             }
         });
-        Ok(Self { sender, events, shown: HashMap::new() })
+        let mut panel = Self {
+            sender,
+            frames,
+            shown: HashMap::new(),
+            own: ComputerInfo::default(),
+            others: Vec::new(),
+            shared: BTreeMap::new(),
+            lines: HashSet::new(),
+            next_line: 0,
+        };
+        // The daemon says how things are before anything happens
+        loop {
+            let frame = panel.frames.recv().await.ok_or(io::ErrorKind::ConnectionAborted)?;
+            if let Ok(Some(Event::Shared)) = panel.read(frame) {
+                return Ok(panel);
+            }
+        }
     }
 
     /// The folder this panel keeps its data in.
@@ -81,11 +133,58 @@ impl Panel {
 
     /// What happens next, or `None` when it's time to end.
     pub async fn next(&mut self) -> Option<Event> {
-        let event = self.events.recv().await;
-        if let Some(Event::Closed { view } | Event::Opened { view, .. }) = &event {
-            self.shown.remove(view);
+        loop {
+            let frame = self.frames.recv().await?;
+            match self.read(frame) {
+                Ok(Some(event)) => return Some(event),
+                Ok(None) => {}
+                Err(error) => eprintln!("not a message: {error}"),
+            }
         }
-        event
+    }
+
+    /// `None` for what this version doesn't know.
+    fn read(&mut self, frame: Frame) -> serde_json::Result<Option<Event>> {
+        let view = frame.view;
+        Ok(Some(match frame.kind {
+            FrameKind::Stream => match frame.read_stream() {
+                Some((stream, bytes)) => Event::Stream { view, stream, bytes: bytes.into() },
+                None => return Ok(None),
+            },
+            FrameKind::View if self.lines.contains(&view) => Event::Heard { line: view, message: frame.read_json()? },
+            FrameKind::View => Event::Said { view, message: Box::new(frame.read_json()?) },
+            FrameKind::Control => match frame.read_json()? {
+                Control::OpenView { view, computer, .. } if !computer.is_empty() => {
+                    self.lines.insert(view);
+                    Event::Line { line: view, computer }
+                }
+                Control::OpenView { view, lang, .. } => {
+                    self.shown.remove(&view);
+                    Event::Opened { view, lang }
+                }
+                Control::CloseView { view } if self.lines.remove(&view) => Event::Lost { line: view, why: Loss::Closed },
+                Control::CloseView { view } => {
+                    self.shown.remove(&view);
+                    Event::Closed { view }
+                }
+                Control::ViewLost { view, why } => Event::Lost { line: view, why },
+                Control::Welcome { views, .. } => {
+                    self.next_line = views;
+                    return Ok(None);
+                }
+                Control::Computers { own, others } => {
+                    (self.own, self.others) = (own, others);
+                    Event::Computers
+                }
+                Control::Shared { values } => {
+                    self.shared = values;
+                    Event::Shared
+                }
+                Control::NotShared { key, why } => Event::NotShared { key, why },
+                group @ (Control::Pairing { .. } | Control::GroupTrouble { .. }) => Event::Group(group),
+                _ => return Ok(None),
+            },
+        }))
     }
 
     /// Makes a window show this. Nothing is sent when it already does.
@@ -97,7 +196,7 @@ impl Panel {
     }
 
     pub fn say(&self, view: u64, message: &ViewMessage) {
-        self.sender.send(Frame::json(FrameKind::View, view, message));
+        self.tell(view, message);
     }
 
     pub fn stream(&self, view: u64, stream: u32, bytes: &[u8]) {
@@ -110,18 +209,57 @@ impl Panel {
     pub fn end_stream(&self, view: u64, stream: u32) {
         self.sender.send(Frame::stream(view, stream, &[]));
     }
-}
 
-/// `None` for what this version doesn't know.
-fn read(frame: Frame) -> serde_json::Result<Option<Event>> {
-    let view = frame.view;
-    Ok(match frame.kind {
-        FrameKind::Control => match frame.read_json()? {
-            Control::OpenView { view, lang, .. } => Some(Event::Opened { view, lang }),
-            Control::CloseView { view } => Some(Event::Closed { view }),
-            _ => None,
-        },
-        FrameKind::View => Some(Event::Said { view, message: Box::new(frame.read_json()?) }),
-        FrameKind::Stream => frame.read_stream().map(|(stream, bytes)| Event::Stream { view, stream, bytes: bytes.into() }),
-    })
+    /// This computer.
+    pub fn own(&self) -> &ComputerInfo {
+        &self.own
+    }
+
+    /// Those that act as one with it.
+    pub fn others(&self) -> &[ComputerInfo] {
+        &self.others
+    }
+
+    /// Opens a line to this panel on another computer. `Event::Line` says when it's there.
+    pub fn call(&mut self, computer: &str) -> u64 {
+        let line = self.next_line;
+        self.next_line += 1;
+        self.lines.insert(line);
+        self.control(&Control::OpenView { view: line, panel: String::new(), computer: computer.into(), lang: String::new() });
+        line
+    }
+
+    /// Says something on a line, in words of the panel's own.
+    pub fn tell(&self, line: u64, message: &impl Serialize) {
+        self.sender.send(Frame::json(FrameKind::View, line, message));
+    }
+
+    /// Ends a line that this panel called.
+    pub fn hang_up(&mut self, line: u64) {
+        if self.lines.remove(&line) {
+            self.control(&Control::CloseView { view: line });
+        }
+    }
+
+    /// What this panel shares with itself on every computer, by `<field>/<name>`.
+    pub fn shared(&self) -> &BTreeMap<String, Value> {
+        &self.shared
+    }
+
+    /// Changes something in it, or takes it out when it's `null`.
+    pub fn share(&mut self, key: &str, value: Value) {
+        if self.shared.get(key).unwrap_or(&Value::Null) == &value {
+            return;
+        }
+        if value.is_null() {
+            self.shared.remove(key);
+        } else {
+            self.shared.insert(key.into(), value.clone());
+        }
+        self.control(&Control::Share { key: key.into(), value });
+    }
+
+    pub fn control(&self, message: &Control) {
+        self.sender.send(Frame::json(FrameKind::Control, 0, message));
+    }
 }

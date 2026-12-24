@@ -6,7 +6,7 @@ use std::{fs, os::unix::fs::PermissionsExt, process::Command, time::Duration};
 
 use common::{Daemon, ID, open, run, until};
 use futures_util::{SinkExt, StreamExt};
-use paper::{Control, Frame, FrameKind, PROTOCOL, Refusal, place};
+use paper::{Control, Frame, FrameKind, Loss, PROTOCOL, Refusal, place};
 use tokio::{
     net::TcpStream,
     time::{sleep, timeout},
@@ -47,7 +47,7 @@ async fn a_view_joins_an_app_to_a_panel_until_either_ends() {
     app.say(&open(views + 1, ID));
     assert_eq!(panel.hear().await, open(views + 1, ""));
     fs::write(daemon.data().join("end"), "").unwrap();
-    assert_eq!(app.hear().await, Control::ViewLost { view: views + 1, why: "Test stopped.".into() });
+    assert_eq!(app.hear().await, Control::ViewLost { view: views + 1, why: Loss::Stopped });
 
     // It starts again when it's next opened
     fs::remove_file(daemon.data().join("end")).unwrap();

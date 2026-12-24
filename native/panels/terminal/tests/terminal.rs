@@ -11,7 +11,7 @@ use std::{
 };
 
 use paper::{
-    Action, Control, Frame, FrameKind, Node, ViewMessage,
+    Action, ComputerInfo, Control, Frame, FrameKind, Node, ViewMessage,
     keep::Ask,
     link::{self, Reader, Sender},
     place,
@@ -80,6 +80,13 @@ impl Terminal {
         };
         let hello: Control = reader.next().await.unwrap().unwrap().read_json().unwrap();
         assert!(matches!(hello, Control::HelloPanel { token, .. } if token == "token"));
+        let own = ComputerInfo { id: "c-here".into(), name: "Here".into(), online: true, ..Default::default() };
+        let news = [
+            Control::Welcome { computer: "Here".into(), version: String::new(), views: 1 << 32, key: String::new() },
+            Control::Computers { own, others: Vec::new() },
+            Control::Shared { values: Default::default() },
+        ];
+        news.iter().for_each(|news| sender.send(Frame::json(FrameKind::Control, 0, news)));
         Self { dir, process, sender, reader, shown: HashMap::new(), printed: HashMap::new(), sizes: HashMap::new(), ended: HashSet::new(), draws: true }
     }
 
@@ -136,6 +143,11 @@ impl Terminal {
             while !done(self) {
                 let frame = self.reader.next().await.unwrap().expect("the panel ended");
                 let view = frame.view;
+                if frame.kind == FrameKind::Control {
+                    let shared = frame.read_json().unwrap();
+                    assert!(matches!(shared, Control::Share { ref key, .. } if key == "lastTab/last"), "{shared:?}");
+                    continue;
+                }
                 if let Some((stream, bytes)) = frame.read_stream().filter(|_| frame.kind == FrameKind::Stream) {
                     // An empty one says it ended, and a window forgets it then
                     assert!(!self.ended.contains(&(view, stream)), "a terminal that ended printed on");
@@ -232,7 +244,7 @@ async fn a_shell_runs_in_every_window_and_closing_asks_about_its_command() {
 
     let first =
         serde_json::from_slice::<Value>(&fs::read(own.dir.path().join("data/tabs.json")).unwrap()).unwrap()["tabs"][0]["id"].as_str().unwrap().to_string();
-    let close = find(&json(&own.shown[&1]), "onClosed", &first).unwrap();
+    let close = find(&json(&own.shown[&1]), "onClosed", &format!("c-here/{first}")).unwrap();
     own.act(1, close, Value::Null);
     own.until(|own| text(&own.shown[&1]).contains("Stop sleep 77?")).await;
     own.press(1, "Close Tab");

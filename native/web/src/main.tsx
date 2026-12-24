@@ -17,7 +17,7 @@ import { createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 import { render } from "solid-js/web";
 import logo from "../../app/assets/logo.svg?raw";
-import { connect, type Control, type PanelInfo } from "./link";
+import { connect, type Control, type Loss, type PanelInfo } from "./link";
 import { tidy, type Node } from "./tree";
 import { View, ViewRoot } from "./view";
 import { bytesOf, CONTROL, jsonOf, pack, packStream, STREAM, streamOf, VIEW, type Frame } from "./wire";
@@ -46,7 +46,7 @@ function Shell() {
     const [icons, setIcons] = createStore<Record<string, string>>({});
     const [open, setOpen] = createSignal<Open>();
     const [shown, setShown] = createStore<{ root?: Node }>({});
-    const [lost, setLost] = createSignal(false);
+    const [lost, setLost] = createSignal<Loss>();
     const [refused, setRefused] = createSignal<Extract<Control, { is: "refused" }>>();
     const [version, setVersion] = createSignal("");
     let base = 0;
@@ -71,8 +71,7 @@ function Shell() {
             if (icon) setIcons(icon, `data:image/png;base64,${message.data}`);
         } else if (message.is === "viewLost") {
             if (message.view !== open()?.id) return;
-            console.error(message.why);
-            setLost(true);
+            setLost(message.why);
         } else if (message.is === "refused") {
             console.error(message.why);
             setRefused(message);
@@ -97,7 +96,7 @@ function Shell() {
             message: (message) => link.send(pack(VIEW, id, bytesOf(JSON.stringify(message)))),
             stream: (stream, bytes) => link.send(packStream(id, stream, bytes)),
         });
-        setLost(false);
+        setLost();
         setShown("root", undefined);
         setOpen({ panel, id, view });
         link.send(pack(CONTROL, 0, bytesOf(JSON.stringify({ is: "openView", view: id, panel: panel.id, lang }))));
@@ -118,6 +117,7 @@ function Shell() {
     onCleanup(() => removeEventListener("pagehide", leave));
 
     const icon = (panel: PanelInfo) => <Show when={icons[panel.icon]}>{(picture) => <img src={picture()} alt="" />}</Show>;
+    const detail = (why: Loss) => (why.is === "failed" ? why.detail : undefined);
     const waiting = <PaperLoader loaderStatus="indeterminate" size="large" centered delay={400} />;
     return (
         <Switch fallback={<Home />}>
@@ -150,20 +150,22 @@ function Shell() {
                             </Show>
                         </header>
                         <Show
-                            when={!lost()}
+                            when={lost()}
                             fallback={
+                                <Show when={shown.root} fallback={waiting}>
+                                    {(root) => <ViewRoot view={open.view} root={root()} />}
+                                </Show>
+                            }
+                        >
+                            {(why) => (
                                 <PaperFlex flex center>
-                                    <PaperEmptyState icon="error" title={say("app", "lost", { panel: open.panel.name })}>
+                                    <PaperEmptyState icon="error" title={say("app", `lost.${why().is}`, { panel: open.panel.name })} description={detail(why())}>
                                         <PaperButton variant="primary" onClick={() => show(open.panel)}>
                                             {say("app", "tryAgain")}
                                         </PaperButton>
                                     </PaperEmptyState>
                                 </PaperFlex>
-                            }
-                        >
-                            <Show when={shown.root} fallback={waiting}>
-                                {(root) => <ViewRoot view={open.view} root={root()} />}
-                            </Show>
+                            )}
                         </Show>
                     </PaperFlex>
                 )}

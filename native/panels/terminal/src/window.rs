@@ -5,9 +5,34 @@ use paper::*;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Terminal, WORDS,
+    WORDS,
+    computer::{Away, Computer},
     tabs::{Beside, Layout, Session, Tab},
+    words::{Part, State},
 };
+
+/// A tab, or a session in it, by the names all computers know them by. A computer's ID has no slash.
+pub fn key(computer: &str, session: &str) -> String {
+    format!("{computer}/{session}")
+}
+
+/// The computer and the session.
+pub fn place_of(key: &str) -> (&str, &str) {
+    key.split_once('/').unwrap_or_default()
+}
+
+/// A tab in the bar.
+pub struct Placed<'a> {
+    pub key: String,
+    pub computer: &'a Computer,
+    pub tab: &'a Tab,
+}
+
+impl Placed<'_> {
+    fn key_of(&self, session: &Session) -> String {
+        key(&self.computer.info.id, &session.id)
+    }
+}
 
 /// Everything a person can do here.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -17,7 +42,8 @@ pub enum Act {
     Focused(String),
     /// Every session in the list is the value.
     Reorder,
-    New(Option<String>),
+    /// On this computer, or else the one in front, with this shell.
+    New(Option<String>, Option<String>),
     ToggleLayout,
     Menu(Menu),
     CloseMenu,
@@ -29,12 +55,6 @@ pub enum Act {
     Close(String, Part),
     CloseSure,
     CloseDialog,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub enum Part {
-    Tab,
-    Second,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -52,7 +72,6 @@ pub enum Dialog {
 /// What a tab did while this window showed another.
 #[derive(Default)]
 pub struct Missed {
-    pub busy: bool,
     pub ended: Option<LoaderStatus>,
     pub rang: bool,
 }
@@ -61,6 +80,12 @@ pub struct Missed {
 pub struct Window {
     pub lang: String,
     pub tab: String,
+    /// Where that was in the bar.
+    pub place: usize,
+    /// The tab to show as soon as it's there.
+    pub wants: Option<String>,
+    /// It just opened, and gets a tab when there's none at all.
+    pub fresh: bool,
     /// The tabs whose second shell has the keyboard.
     pub second: HashSet<String>,
     pub missed: HashMap<String, Missed>,
@@ -79,15 +104,53 @@ fn short(title: &str) -> String {
     format!("{}…", kept.trim_end())
 }
 
+/// A folder as a prompt shows it, with `~` for the home folder.
+fn short_folder(folder: &str, home: &str) -> String {
+    match folder.strip_prefix(home).filter(|_| !home.is_empty()) {
+        Some(rest) if rest.is_empty() || rest.starts_with(['/', '\\']) => format!("~{rest}"),
+        _ => folder.into(),
+    }
+}
+
 fn icon(symbol: &str) -> PaperIcon {
     PaperIcon { symbol: symbol.into(), ..Default::default() }
 }
 
+/// What a window's drawn from.
+struct Bar<'a> {
+    computers: &'a [Computer],
+    tabs: &'a [Placed<'a>],
+    vertical: bool,
+}
+
+impl Bar<'_> {
+    fn several(&self) -> bool {
+        self.computers.len() > 1
+    }
+
+    /// The icon of a tab says which computer it's on, unless that's this one.
+    fn icon<'a>(&self, tab: &'a Placed) -> &'a str {
+        if tab.computer.away.is_some() {
+            "cloud_off"
+        } else if tab.computer.info.id == self.computers[0].info.id {
+            "terminal"
+        } else {
+            &tab.computer.info.icon
+        }
+    }
+
+    /// Another one looks the same, so its name has to tell.
+    fn is_alike(&self, computer: &Computer) -> bool {
+        let is = |other: &&Computer| other.info.icon == computer.info.icon;
+        computer.info.id != self.computers[0].info.id && self.computers[1..].iter().filter(is).count() > 1
+    }
+}
+
 impl Window {
-    /// The session with the keyboard.
-    pub fn session<'a>(&self, tab: &'a Tab) -> &'a Session {
+    /// The session with the keyboard in the tab with this key.
+    pub fn session<'a>(&self, key: &str, tab: &'a Tab) -> &'a Session {
         match &tab.split {
-            Some(split) if self.second.contains(tab.id()) => &split.session,
+            Some(split) if self.second.contains(key) => &split.session,
             _ => &tab.first,
         }
     }
@@ -96,8 +159,8 @@ impl Window {
         WORDS.get(&self.lang, key, &[])
     }
 
-    pub fn title(&self, terminal: &Terminal, tab: &Tab) -> String {
-        let program = [&tab.first, self.session(tab)].map(|session| terminal.live.get(&session.id).map_or("", |live| &live.program));
+    pub fn title(&self, key: &str, tab: &Tab, state: &State) -> String {
+        let program = [&tab.first, self.session(key, tab)].map(|session| state.live.get(&session.id).map_or("", |live| &live.program));
         match (program.into_iter().rfind(|name| !name.is_empty()), tab.named) {
             (None, _) => tab.label.clone(),
             (Some(program), Some(true)) => WORDS.get(&self.lang, "tabs.named", &[("name", &tab.label), ("program", &program)]),
@@ -105,29 +168,34 @@ impl Window {
         }
     }
 
-    pub fn draw(&self, terminal: &Terminal) -> Node {
-        if let Some(error) = &terminal.unreadable {
-            return self.empty("error", "empty.tabsUnreadable", error.clone(), vec![]);
-        }
-        let Some(tab) = terminal.tabs.get(&self.tab) else {
-            let new = PaperButton { on_click: Action::new(Act::New(None)), children: nodes![icon("add"), self.say("common.newTab")], ..Default::default() };
+    pub fn draw(&self, computers: &[Computer], tabs: &[Placed], layout: Layout) -> Node {
+        let bar = Bar { computers, tabs, vertical: layout == Layout::Vertical };
+        let unreadable = &computers[0].state.unreadable;
+        let Some(tab) = tabs.iter().find(|tab| tab.key == self.tab) else {
+            if let Some(error) = unreadable {
+                return self.empty("error", "empty.tabsUnreadable", error.clone(), vec![]);
+            }
+            let new =
+                PaperButton { on_click: Action::new(Act::New(None, None)), children: nodes![icon("add"), self.say("common.newTab")], ..Default::default() };
             return self.empty("terminal", "empty.noTerminals", self.say("empty.noTerminalsDescription"), nodes![new]);
         };
-        let vertical = terminal.tabs.layout == Layout::Vertical;
-        let bar = PaperFlex {
+        let vertical = bar.vertical;
+        let tools = PaperFlex {
             key: "bar".into(),
             direction: if vertical { FlexDirection::Column } else { FlexDirection::Row },
             align: if vertical { Align::Stretch } else { Align::Center },
             background: Some(PaperBackgroundSurface::SurfaceInset),
-            children: nodes![self.tabs(terminal, vertical), self.tools(terminal, tab, vertical)],
+            children: nodes![self.tabs(&bar), self.tools(&bar, tab)],
             ..Default::default()
         };
-        let mut children = nodes![bar];
+        let mut children = nodes![tools];
         if vertical {
             children.extend(nodes![PaperSeparator { direction: SeparatorDirection::Vertical }]);
         }
-        children.extend(nodes![self.screens(terminal, tab)]);
-        children.extend(self.menu(terminal));
+        let mut under: Vec<Node> = self.notices(&bar, tab);
+        under.extend(nodes![self.screens(tab)]);
+        children.extend(nodes![PaperFlex { key: "screens".into(), direction: FlexDirection::Column, grow: true, children: under, ..Default::default() }]);
+        children.extend(self.menu(&bar, tab));
         children.extend(self.dialog());
         PaperFlex { direction: if vertical { FlexDirection::Row } else { FlexDirection::Column }, grow: true, children, ..Default::default() }.into()
     }
@@ -137,33 +205,72 @@ impl Window {
         PaperFlex { align: Align::Center, justify: Justify::Center, grow: true, children: nodes![state], ..Default::default() }.into()
     }
 
-    fn tabs(&self, terminal: &Terminal, vertical: bool) -> PaperList {
+    /// What's wrong with the computer in front, and with the tabs of any.
+    fn notices(&self, bar: &Bar, tab: &Placed) -> Vec<Node> {
+        let away = tab.computer.why_not(&self.lang).map(|(title, message)| ("cloud_off", title, message));
+        let unreadable = bar.computers.iter().filter_map(|computer| {
+            let title = WORDS.get(&self.lang, "notices.tabsUnreadableOn", &[("computer", &computer.info.name)]);
+            Some(("error", title, computer.state.unreadable.clone()?))
+        });
+        let notice = |(icon, title, message): (&str, String, String)| {
+            Node::from(PaperQuote { variant: Some(PaperRole::Warning), icon: icon.into(), title, children: nodes![message] })
+        };
+        let notices: Vec<Node> = away.into_iter().chain(unreadable).map(notice).collect();
+        if notices.is_empty() {
+            return notices;
+        }
+        let all = PaperFlex {
+            key: "notices".into(),
+            direction: FlexDirection::Column,
+            gap: PaperSpacing::Half,
+            padding_x: Some(PaperSpacing::Half),
+            padding_y: Some(PaperSpacing::Half),
+            children: notices,
+            ..Default::default()
+        };
+        nodes![all]
+    }
+
+    fn tabs(&self, bar: &Bar) -> PaperList {
+        let vertical = bar.vertical;
         let mut children = Vec::new();
-        for tab in &terminal.tabs.list {
-            let missed = self.missed.get(tab.id());
-            let title = self.title(terminal, tab);
-            let hint = |session: &Session, title: Option<&str>| {
-                let folder = session.cwd.as_deref().map(|folder| terminal.shown_folder(folder)).unwrap_or_default();
-                title.into_iter().chain([folder.as_str()]).filter(|line| !line.is_empty()).collect::<Vec<_>>().join("\n")
+        let mut value = String::new();
+        for placed in bar.tabs {
+            let (tab, state) = (placed.tab, &placed.computer.state);
+            let shown = placed.key == self.tab;
+            if shown {
+                value = placed.key_of(self.session(&placed.key, tab));
+            }
+            let missed = self.missed.get(&placed.key);
+            let busy = !shown && tab.sessions().any(|session| state.live.get(&session.id).is_some_and(|live| live.busy));
+            let title = self.title(&placed.key, tab, state);
+            let computer = &placed.computer.info.name;
+            let hint = |session: &Session, title: &str| {
+                let folder = session.cwd.as_deref().map(|folder| short_folder(folder, &state.home)).unwrap_or_default();
+                [title, if bar.several() { computer } else { "" }, &folder].into_iter().filter(|line| !line.is_empty()).collect::<Vec<_>>().join("\n")
+            };
+            let named = match bar.is_alike(placed.computer) {
+                true => WORDS.get(&self.lang, "tabs.onComputer", &[("computer", computer), ("title", &title)]),
+                false => title.clone(),
             };
             children.push(Node::from(PaperListItem {
-                value: tab.id().into(),
-                icon: if missed.is_some_and(|missed| missed.rang) { "notifications_active" } else { "terminal" }.into(),
-                loader_status: missed.and_then(|missed| if missed.busy { Some(LoaderStatus::Indeterminate) } else { missed.ended }),
-                title: hint(&tab.first, (!vertical).then_some(&title)),
-                on_closed: Action::new(Act::Close(tab.id().into(), Part::Tab)),
-                on_context_menu: Action::new(Act::Menu(Menu::Tab(tab.id().into()))),
-                children: if vertical { title } else { short(&title) },
+                value: placed.key.clone(),
+                icon: if missed.is_some_and(|missed| missed.rang) { "notifications_active" } else { bar.icon(placed) }.into(),
+                loader_status: if busy { Some(LoaderStatus::Indeterminate) } else { missed.and_then(|missed| missed.ended) },
+                title: hint(&tab.first, if vertical { "" } else { &title }),
+                on_closed: Action::new(Act::Close(placed.key.clone(), Part::Tab)),
+                on_context_menu: Action::new(Act::Menu(Menu::Tab(placed.key.clone()))),
+                children: if vertical { named } else { short(&named) },
                 ..Default::default()
             }));
             if let Some(split) = &tab.split {
-                let program = terminal.live.get(&split.session.id).map(|live| live.program.as_str()).filter(|name| !name.is_empty());
+                let program = state.live.get(&split.session.id).map(|live| live.program.as_str()).filter(|name| !name.is_empty());
                 children.push(Node::from(PaperListItem {
-                    value: split.session.id.clone(),
+                    value: placed.key_of(&split.session),
                     icon: "subdirectory_arrow_right".into(),
-                    title: hint(&split.session, None),
-                    on_closed: Action::new(Act::Close(tab.id().into(), Part::Second)),
-                    on_context_menu: Action::new(Act::Menu(Menu::Tab(tab.id().into()))),
+                    title: hint(&split.session, ""),
+                    on_closed: Action::new(Act::Close(placed.key.clone(), Part::Second)),
+                    on_context_menu: Action::new(Act::Menu(Menu::Tab(placed.key.clone()))),
                     children: short(program.unwrap_or(&tab.label)),
                     ..Default::default()
                 }));
@@ -172,7 +279,7 @@ impl Window {
         PaperList {
             key: "tabs".into(),
             direction: if vertical { Direction::Vertical } else { Direction::Horizontal },
-            value: terminal.tabs.get(&self.tab).map(|tab| self.session(tab).id.clone()).unwrap_or_default(),
+            value,
             compact: vertical,
             borderless: true,
             scrollable: true,
@@ -184,29 +291,34 @@ impl Window {
         }
     }
 
-    fn tools(&self, terminal: &Terminal, tab: &Tab, vertical: bool) -> PaperFlex {
-        let tool = |key: &str, symbol: &str, title: &str, act: Act| {
+    fn tools(&self, bar: &Bar, placed: &Placed) -> PaperFlex {
+        let vertical = bar.vertical;
+        let away = placed.computer.away.is_some();
+        let tool = |key: &str, symbol: &str, title: &str, disabled: bool, act: Act| {
             Node::from(PaperButton {
                 key: key.into(),
                 size: ControlSize::Tiny,
                 icon: true,
                 title: self.say(title),
+                disabled,
                 on_click: Action::new(act),
                 children: nodes![icon(symbol)],
                 ..Default::default()
             })
         };
-        let mut children = vec![tool("new", "add", "common.newTab", Act::New(None))];
-        if terminal.offered.len() > 1 {
-            children.push(tool("shells", "expand_more", "toolbar.newTabWithShell", Act::Menu(Menu::Shells)));
+        let mut children = vec![tool("new", "add", "common.newTab", false, Act::New(None, None))];
+        if bar.several() {
+            children.push(tool("shells", "expand_more", "toolbar.newTabOnComputer", false, Act::Menu(Menu::Shells)));
+        } else if placed.computer.state.offered.len() > 1 {
+            children.push(tool("shells", "expand_more", "toolbar.newTabWithShell", false, Act::Menu(Menu::Shells)));
         }
-        children.push(match tab.split {
-            Some(_) => tool("split", "close_fullscreen", "common.closeSplit", Act::Close(tab.id().into(), Part::Second)),
-            None => tool("split", "vertical_split", "toolbar.split", Act::Menu(Menu::Split)),
+        children.push(match placed.tab.split {
+            Some(_) => tool("split", "close_fullscreen", "common.closeSplit", away, Act::Close(placed.key.clone(), Part::Second)),
+            None => tool("split", "vertical_split", "toolbar.split", away, Act::Menu(Menu::Split)),
         });
         children.push(match vertical {
-            true => tool("layout", "top_panel_open", "toolbar.tabsAlongTop", Act::ToggleLayout),
-            false => tool("layout", "side_navigation", "toolbar.tabsDownSide", Act::ToggleLayout),
+            true => tool("layout", "top_panel_open", "toolbar.tabsAlongTop", false, Act::ToggleLayout),
+            false => tool("layout", "side_navigation", "toolbar.tabsDownSide", false, Act::ToggleLayout),
         });
         PaperFlex {
             key: "tools".into(),
@@ -220,16 +332,16 @@ impl Window {
         }
     }
 
-    fn screens(&self, terminal: &Terminal, tab: &Tab) -> PaperFlex {
+    fn screens(&self, placed: &Placed) -> PaperFlex {
+        let tab = placed.tab;
         let screen = |session: &Session| {
-            let live = terminal.live.get(&session.id);
             Node::from(PaperTerminal {
-                key: session.id.clone(),
-                stream: live.map_or(0, |live| live.stream),
-                confirm_paste: live.is_some_and(|live| live.doing.at_prompt),
-                focused: self.session(tab) == session,
-                on_focus: Action::new(Act::Focused(session.id.clone())),
-                menu: self.split_items(tab),
+                key: placed.key_of(session),
+                stream: placed.computer.streams.get(&session.id).copied().unwrap_or_default(),
+                confirm_paste: placed.computer.state.live.get(&session.id).is_some_and(|live| live.doing.at_prompt),
+                focused: self.session(&placed.key, tab) == session,
+                on_focus: Action::new(Act::Focused(placed.key_of(session))),
+                menu: self.split_items(placed),
             })
         };
         let mut children = vec![screen(&tab.first)];
@@ -245,33 +357,36 @@ impl Window {
             children.extend(nodes![PaperSeparator { direction: line }]);
             children.push(screen(&split.session));
         }
-        PaperFlex { key: format!("screens {}", tab.id()), direction, grow: true, children, ..Default::default() }
+        PaperFlex { key: format!("screens {}", placed.key), direction, grow: true, children, ..Default::default() }
     }
 
-    fn split_items(&self, tab: &Tab) -> Vec<Node> {
-        let item = |symbol: &str, words: &str, act: Act| self.item(symbol, words, act);
-        match tab.split {
-            Some(_) => vec![item("close_fullscreen", "common.closeSplit", Act::Close(tab.id().into(), Part::Second))],
+    fn split_items(&self, tab: &Placed) -> Vec<Node> {
+        let item = |symbol: &str, words: &str, act: Act| self.item(symbol, words, tab.computer.away.is_some(), act);
+        match tab.tab.split {
+            Some(_) => vec![item("close_fullscreen", "common.closeSplit", Act::Close(tab.key.clone(), Part::Second))],
             None => vec![
-                item("splitscreen_right", "menus.splitRight", Act::Split(tab.id().into(), Beside::Right)),
-                item("splitscreen_bottom", "menus.splitDown", Act::Split(tab.id().into(), Beside::Down)),
+                item("splitscreen_right", "menus.splitRight", Act::Split(tab.key.clone(), Beside::Right)),
+                item("splitscreen_bottom", "menus.splitDown", Act::Split(tab.key.clone(), Beside::Down)),
             ],
         }
     }
 
-    fn item(&self, symbol: &str, words: &str, act: Act) -> Node {
-        PaperContextMenuItem { icon: symbol.into(), on_click: Action::new(act), children: self.say(words), ..Default::default() }.into()
+    fn item(&self, symbol: &str, words: &str, disabled: bool, act: Act) -> Node {
+        PaperContextMenuItem { icon: symbol.into(), disabled, on_click: Action::new(act), children: self.say(words), ..Default::default() }.into()
     }
 
-    fn menu(&self, terminal: &Terminal) -> Option<Node> {
+    fn menu(&self, bar: &Bar, front: &Placed) -> Option<Node> {
         let (target, children) = match self.menu.as_ref()? {
-            Menu::Split => ("split", self.split_items(terminal.tabs.get(&self.tab)?)),
+            Menu::Split => ("split", self.split_items(front)),
             Menu::Tab(id) => {
-                let mut children = vec![self.item("edit", "common.renameTab", Act::Rename(id.clone()))];
-                children.extend(self.split_items(terminal.tabs.get(id)?));
+                let tab = bar.tabs.iter().find(|tab| tab.key == *id)?;
+                let away = tab.computer.away.is_some();
+                let mut children = vec![self.item("edit", "common.renameTab", away, Act::Rename(id.clone()))];
+                children.extend(self.split_items(tab));
                 children.push(Node::from(PaperContextMenuItem {
                     icon: "close".into(),
                     danger: true,
+                    disabled: away,
                     on_click: Action::new(Act::Close(id.clone(), Part::Tab)),
                     children: self.say("common.closeTab"),
                     ..Default::default()
@@ -279,21 +394,56 @@ impl Window {
                 ("", children)
             }
             Menu::Shells => {
-                let mut children = nodes![PaperContextMenuHeader { children: self.say("menus.newTabWith") }];
-                children.extend(terminal.offered.iter().enumerate().map(|(place, shell)| {
-                    Node::from(PaperContextMenuItem {
-                        icon: "terminal".into(),
-                        description: shell.path.clone(),
-                        keybind: if place == 0 { self.say("menus.defaultShell") } else { String::new() },
-                        on_click: Action::new(Act::New(Some(shell.path.clone()))),
-                        children: shell.name.clone(),
-                        ..Default::default()
-                    })
-                }));
+                let mut children = Vec::new();
+                if bar.several() {
+                    children.extend(nodes![PaperContextMenuHeader { children: self.say("menus.newTabOn") }]);
+                    children.extend(bar.computers.iter().map(|computer| self.computer_item(computer)));
+                }
+                let there = &front.computer;
+                // A computer's own row opens its default shell
+                let shells = there.state.offered.iter().enumerate().skip(usize::from(bar.several()));
+                if there.away.is_none() && shells.len() > 0 {
+                    let title = match bar.several() {
+                        true => WORDS.get(&self.lang, "menus.onComputerWith", &[("computer", &there.info.name)]),
+                        false => self.say("menus.newTabWith"),
+                    };
+                    children.extend(nodes![PaperContextMenuHeader { children: title }]);
+                    children.extend(shells.map(|(place, shell)| {
+                        Node::from(PaperContextMenuItem {
+                            icon: "terminal".into(),
+                            description: shell.path.clone(),
+                            keybind: if place == 0 { self.say("menus.defaultShell") } else { String::new() },
+                            on_click: Action::new(Act::New(Some(there.info.id.clone()), Some(shell.path.clone()))),
+                            children: shell.name.clone(),
+                            ..Default::default()
+                        })
+                    }));
+                }
                 ("shells", children)
             }
         };
         Some(PaperContextMenu { key: "menu".into(), target: target.into(), on_close: Action::new(Act::CloseMenu), children }.into())
+    }
+
+    /// Opens a tab on a computer, or says why it can't take one.
+    fn computer_item(&self, computer: &Computer) -> Node {
+        let note = match &computer.away {
+            None => computer.state.offered.first().map(|shell| shell.name.clone()).unwrap_or_default(),
+            Some(Away::Connecting) => self.say("computerStatus.connecting"),
+            Some(Away::Lost(Loss::NoPanel)) => self.say("computerStatus.missing"),
+            Some(Away::Lost(Loss::Away { why: Trouble::OtherVersion })) => self.say("computerStatus.outdated"),
+            Some(Away::Lost(Loss::Away { .. })) => self.say("computerStatus.off"),
+            Some(Away::Lost(_)) => self.say("computerStatus.notAnswering"),
+        };
+        PaperContextMenuItem {
+            icon: computer.info.icon.clone(),
+            keybind: note,
+            disabled: computer.away.is_some(),
+            on_click: Action::new(Act::New(Some(computer.info.id.clone()), None)),
+            children: computer.info.name.clone(),
+            ..Default::default()
+        }
+        .into()
     }
 
     fn dialog(&self) -> Option<Node> {

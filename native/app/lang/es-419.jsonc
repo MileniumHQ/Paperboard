@@ -13,7 +13,12 @@
         "title": "Esta página venció",
         "body": "Ábrela otra vez desde Paperboard."
     },
-    "lost": "{panel} se detuvo",
+    "lost": {
+        "stopped": "{panel} se detuvo",
+        "failed": "{panel} no se pudo iniciar",
+        "slow": "{panel} tardó demasiado en iniciar",
+        "noPanel": "Esta computadora no tiene {panel}"
+    },
     "tryAgain": "Intentar de nuevo",
     "noPanels": "No hay paneles"
 }

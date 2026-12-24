@@ -1,16 +1,11 @@
 //! Connections, panels, and the views that join an app to a panel. One task owns all of it, so
 //! nothing here is shared or locked.
-use std::{
-    collections::HashMap,
-    env,
-    path::PathBuf,
-    time::{Duration, Instant},
-};
+use std::{collections::HashMap, env, path::PathBuf, time::Duration};
 
 use anyhow::{Context, Result};
 use base64::{Engine, prelude::BASE64_STANDARD as BASE64};
 use paper::{
-    Control, Frame, FrameKind, PROTOCOL, Refusal, Trouble,
+    Control, Frame, FrameKind, Loss, PROTOCOL, Refusal, Trouble,
     link::{self, Reader, Sender},
 };
 use tokio::{
@@ -39,6 +34,8 @@ const AWAY: Duration = Duration::from_secs(60);
 /// How long anyone elsewhere may say nothing, and how often who called says something.
 const SILENCE: Duration = Duration::from_secs(45);
 const PING: Duration = Duration::from_secs(15);
+/// The longest between two tries to bring back a line to another computer.
+const LINE: Duration = Duration::from_secs(30);
 /// The panel that may change the group.
 const SETTINGS: &str = "settings";
 
@@ -58,11 +55,12 @@ pub enum Event {
     Forgotten(AppId, u64),
     /// Something about the group of computers changed.
     Computers,
+    /// What this panel shares changed on another computer.
+    Shared(String),
     /// Another computer called and signed in, with this print. `None` when its token isn't good.
     Caller {
         print: Option<String>,
         protocol: u32,
-        again: String,
         sender: Sender,
         reader: Reader,
     },
@@ -70,6 +68,8 @@ pub enum Event {
     Reached(String, Result<(Sender, Reader)>),
     /// It's time to call it again.
     CallAgain(String),
+    /// It's time to open this line again.
+    OpenAgain(u64),
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -110,6 +110,8 @@ struct Running {
     start: u64,
     /// Numbers the views it opens, as an app's.
     opener: AppId,
+    /// What was said to it while it started.
+    waiting: Vec<Frame>,
     /// Dropped to stop the program.
     stop: Option<oneshot::Sender<()>>,
 }
@@ -124,7 +126,7 @@ struct App {
     /// Counts the times it went away.
     away: u64,
     /// The views it lost while it was away, and why.
-    lost: Vec<(u64, String)>,
+    lost: Vec<(u64, Loss)>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -146,6 +148,8 @@ struct View {
     opener: Opener,
     at: At,
     lang: String,
+    /// What a panel was told of why its line isn't there.
+    lost: Option<Loss>,
 }
 
 /// Another computer that a panel here talks with. It's called when the first view needs it, and
@@ -154,12 +158,9 @@ struct Far {
     print: String,
     conn: Option<ConnId>,
     calling: bool,
-    /// Lets it go on with its views after the connection broke, which start at `base`.
-    key: String,
-    base: u64,
+    /// The next view's number there.
     next: u64,
-    /// When the connection broke, and how often it was tried since.
-    broke: Instant,
+    /// How often it was called since it last answered.
     tries: u32,
 }
 
@@ -192,11 +193,11 @@ pub struct Hub {
 /// Runs until `stop` resolves, or the last app is gone when `with_app`.
 pub async fn serve(home: PathBuf, panels: Vec<Panel>, with_app: bool, listener: UnixListener, stop: impl Future<Output = ()>) -> Result<()> {
     let (events, mut happened) = mpsc::unbounded_channel();
-    let peers = Peers::start(&home.join("local"), events.clone())?;
+    let peers = Peers::start(&home, events.clone())?;
     let mut hub = Hub {
         home,
         own: env::current_exe()?,
-        panels: panels.into_iter().map(|panel| Running { panel, state: State::Stopped, start: 0, opener: 0, stop: None }).collect(),
+        panels: panels.into_iter().map(|panel| Running { panel, state: State::Stopped, start: 0, opener: 0, waiting: Vec::new(), stop: None }).collect(),
         conns: HashMap::new(),
         apps: HashMap::new(),
         views: HashMap::new(),
@@ -248,12 +249,12 @@ impl Hub {
             Event::Closed(id) => self.on_closed(id),
             Event::Ended(panel, start) => {
                 if self.panels[panel].start == start && !matches!(self.panels[panel].state, State::Stopped) {
-                    self.lose_panel(panel, "stopped.");
+                    self.lose_panel(panel, &Loss::Stopped);
                 }
             }
             Event::TooSlow(panel, start) => {
                 if self.panels[panel].start == start && matches!(self.panels[panel].state, State::Starting { .. }) {
-                    self.lose_panel(panel, "took too long to start.");
+                    self.lose_panel(panel, &Loss::Slow);
                 }
             }
             Event::Alone(changes) => return changes == self.app_changes,
@@ -263,13 +264,20 @@ impl Hub {
                 }
             }
             Event::Computers => self.computers_changed(),
-            Event::Caller { print, protocol, again, sender, reader } => {
+            Event::Shared(id) => {
+                if let Some(panel) = self.panels.iter().position(|p| p.panel.info.id == id) {
+                    self.tell_shared(panel, None);
+                }
+            }
+            Event::Caller { print, protocol, sender, reader } => {
                 let id = self.on_connected(sender, reader, Place::Afar);
                 match print {
                     None => self.refuse(id, Refusal::Pass, "That computer isn't paired with this one."),
                     Some(_) if protocol != PROTOCOL => self.refuse(id, Refusal::Version, OTHER_VERSION),
                     Some(print) => {
-                        if let Err(error) = self.welcome(id, &again, Some(print)) {
+                        // One that calls again hasn't got its last connection anymore
+                        self.forget_computer(|from| from == print);
+                        if let Err(error) = self.welcome(id, "", Some(print)) {
                             self.refuse(id, Refusal::Mistake, &format!("{error:#}"));
                         }
                     }
@@ -277,6 +285,11 @@ impl Hub {
             }
             Event::Reached(print, reached) => self.on_reached(&print, reached),
             Event::CallAgain(print) => self.call_far(&print),
+            Event::OpenAgain(view) => {
+                if let Some(At::Far(far, None)) = self.views.get(&view).map(|view| view.at) {
+                    self.open_there(far);
+                }
+            }
         }
         false
     }
@@ -332,11 +345,15 @@ impl Hub {
                 self.panels[panel].state = State::Running { conn: id };
                 self.greet(id, self.panels[panel].opener, String::new());
                 self.say(id, &self.computers());
+                self.tell_shared(panel, None);
                 if self.panels[panel].panel.info.id == SETTINGS {
                     self.say(id, &self.peers.pairing());
                 }
                 for (view, waiting) in self.views.iter().filter(|(_, view)| view.at == At::Panel(panel)) {
                     self.say(id, &self.opening(*view, waiting));
+                }
+                for frame in std::mem::take(&mut self.panels[panel].waiting) {
+                    self.conns[&id].sender.send(frame);
                 }
             }
             (Who::Unknown, Control::HelloApp { .. } | Control::HelloPanel { .. }) => self.refuse(id, Refusal::Version, OTHER_VERSION),
@@ -344,6 +361,11 @@ impl Hub {
             (Who::Panel(panel), Control::OpenView { view, computer, .. }) => self.open_far(id, panel, view, &computer),
             (Who::App(app), Control::CloseView { view }) if self.opened_by(view, Opener::App(app)) => self.close_view(view),
             (Who::Panel(panel), Control::CloseView { view }) if self.opened_by(view, Opener::Panel(panel)) => self.close_view(view),
+            (Who::Panel(panel), Control::Share { key, value }) => {
+                if let Err(error) = self.peers.share(&self.panels[panel].panel.info.id, &key, value) {
+                    self.tell_shared(panel, Some(&Control::NotShared { key, why: format!("{error:#}") }));
+                }
+            }
             (Who::Far(far), message) => self.on_far(id, far, message),
             (Who::App(_), Control::Ping) => self.say(id, &Control::Pong),
             (Who::App(_), Control::AskPage) if from == Place::Here => match self.page() {
@@ -364,7 +386,7 @@ impl Hub {
 
     /// Lets an app in: a new one, or the one with the key `again`, back with the views it had.
     fn welcome(&mut self, id: ConnId, again: &str, from: Option<String>) -> Result<()> {
-        let back = self.apps.iter().find(|(_, app)| app.from == from && same(&app.key, again)).map(|(id, _)| *id);
+        let back = self.apps.iter().find(|(_, app)| from.is_none() && app.from.is_none() && same(&app.key, again)).map(|(id, _)| *id);
         // Its broken connection may not have been noticed here yet
         if let Some(old) = back.and_then(|app| self.apps[&app].conn) {
             self.conns.remove(&old);
@@ -420,7 +442,7 @@ impl Hub {
     }
 
     /// Hands a view's frame to its other side, without looking inside.
-    fn pass_on(&self, from: ConnId, mut frame: Frame) {
+    fn pass_on(&mut self, from: ConnId, mut frame: Frame) {
         // One for a view that has just closed has nowhere to go
         let Some(conn) = self.conns.get(&from) else { return };
         if let Who::Far(far) = conn.who {
@@ -438,7 +460,13 @@ impl Hub {
         };
         let to = match (to_opener, view.at) {
             (true, _) => self.opener_conn(view.opener),
-            (false, At::Panel(panel)) => self.conn_of(panel),
+            (false, At::Panel(panel)) => {
+                if matches!(self.panels[panel].state, State::Starting { .. }) {
+                    self.panels[panel].waiting.push(frame);
+                    return;
+                }
+                self.conn_of(panel)
+            }
             (false, At::Far(far, Some(there))) => {
                 frame.view = there;
                 self.fars.get(&far).and_then(|far| far.conn)
@@ -475,16 +503,16 @@ impl Hub {
             return self.refuse(conn, Refusal::Mistake, "That view isn't this app's to open.");
         }
         let Some(panel) = self.panels.iter().position(|p| p.panel.info.id == id) else {
-            return self.say(conn, &Control::ViewLost { view, why: "This computer doesn't have that panel.".into() });
+            return self.say(conn, &Control::ViewLost { view, why: Loss::NoPanel });
         };
         if matches!(self.panels[panel].state, State::Stopped)
             && let Err(error) = self.start(panel)
         {
             eprintln!("papercrane: {id} can't start: {error:#}");
-            let why = format!("{} couldn't start: {error:#}", self.panels[panel].panel.info.name);
+            let why = Loss::Failed { detail: format!("{error:#}") };
             return self.say(conn, &Control::ViewLost { view, why });
         }
-        let opened = View { opener: Opener::App(app), at: At::Panel(panel), lang };
+        let opened = View { opener: Opener::App(app), at: At::Panel(panel), lang, lost: None };
         if let Some(conn) = self.conn_of(panel) {
             self.say(conn, &self.opening(view, &opened));
         }
@@ -512,13 +540,13 @@ impl Hub {
 
     /// Tells who opened a view that there's nothing behind it anymore. An app that's away hears it
     /// once it's back.
-    fn lose_view(&mut self, view: u64, opener: Opener, why: &str) {
+    fn lose_view(&mut self, view: u64, opener: Opener, why: &Loss) {
         if let Some(conn) = self.opener_conn(opener) {
-            self.say(conn, &Control::ViewLost { view, why: why.into() });
+            self.say(conn, &Control::ViewLost { view, why: why.clone() });
         } else if let Opener::App(app) = opener
             && let Some(app) = self.apps.get_mut(&app)
         {
-            app.lost.push((view, why.into()));
+            app.lost.push((view, why.clone()));
         }
     }
 
@@ -526,6 +554,15 @@ impl Hub {
 
     fn computers(&self) -> Control {
         Control::Computers { own: self.peers.own(), others: self.peers.others() }
+    }
+
+    /// Tells a panel what it shares, and what couldn't be.
+    fn tell_shared(&self, panel: usize, trouble: Option<&Control>) {
+        let Some(conn) = self.conn_of(panel) else { return };
+        let values = self.peers.values(&self.panels[panel].panel.info.id);
+        let unreadable = values.as_ref().err().map(|error| Control::NotShared { key: String::new(), why: format!("{error:#}") });
+        self.say(conn, &Control::Shared { values: values.unwrap_or_default() });
+        trouble.into_iter().chain(&unreadable).for_each(|trouble| self.say(conn, trouble));
     }
 
     fn may_change_group(&self, id: ConnId) -> bool {
@@ -556,15 +593,19 @@ impl Hub {
 
     fn computers_changed(&mut self) {
         // One that was removed is let go of at once, in both directions
-        let gone: Vec<AppId> = self.apps.iter().filter(|(_, app)| app.from.as_ref().is_some_and(|print| !self.peers.has(print))).map(|(id, _)| *id).collect();
-        for app in gone {
-            if let Some(conn) = self.apps[&app].conn {
-                self.conns.remove(&conn);
-            }
-            self.forget(app);
+        let peers = self.peers.clone();
+        self.forget_computer(|from| !peers.has(from));
+        for far in self.fars.iter().filter(|(_, far)| !peers.has(&far.print)).map(|(id, _)| *id).collect::<Vec<_>>() {
+            self.break_lines(far, &Loss::Away { why: Trouble::Interrupted });
+            self.views.retain(|_, view| !matches!(view.at, At::Far(at, _) if at == far));
+            self.drop_unused(far);
         }
-        let gone: Vec<FarId> = self.fars.iter().filter(|(_, far)| !self.peers.has(&far.print)).map(|(id, _)| *id).collect();
-        gone.into_iter().for_each(|far| self.lose_far(far, &Trouble::Interrupted));
+        // And one that's back is called
+        for other in self.peers.others().iter().filter(|other| other.online) {
+            if let Some(print) = self.peers.print_of(&other.id) {
+                self.call_far(&print);
+            }
+        }
 
         let (computers, pairing) = (self.computers(), self.peers.pairing());
         for (id, conn) in &self.conns {
@@ -588,17 +629,17 @@ impl Hub {
             return self.refuse(conn, Refusal::Mistake, "That view isn't this panel's to open.");
         }
         let Some(print) = self.peers.print_of(computer) else {
-            return self.say(conn, &Control::ViewLost { view, why: Trouble::Interrupted.to_string() });
+            return self.say(conn, &Control::ViewLost { view, why: Loss::Away { why: Trouble::Interrupted } });
         };
         let known = self.fars.iter().find(|(_, far)| far.print == print).map(|(id, _)| *id);
         let far = known.unwrap_or_else(|| {
             let id = self.next_far;
             self.next_far += 1;
-            let far = Far { print: print.clone(), conn: None, calling: false, key: String::new(), base: 0, next: 0, broke: Instant::now(), tries: 0 };
+            let far = Far { print: print.clone(), conn: None, calling: false, next: 0, tries: 0 };
             self.fars.insert(id, far);
             id
         });
-        self.views.insert(view, View { opener: Opener::Panel(panel), at: At::Far(far, None), lang: String::new() });
+        self.views.insert(view, View { opener: Opener::Panel(panel), at: At::Far(far, None), lang: String::new(), lost: None });
         self.open_there(far);
         self.call_far(&print);
     }
@@ -607,9 +648,9 @@ impl Hub {
     fn call_far(&mut self, print: &str) {
         let Some(far) = self.fars.values_mut().find(|far| far.print == print && far.conn.is_none() && !far.calling) else { return };
         far.calling = true;
-        let (peers, events, print, again) = (self.peers.clone(), self.events.clone(), print.to_string(), far.key.clone());
+        let (peers, events, print) = (self.peers.clone(), self.events.clone(), print.to_string());
         spawn_local(async move {
-            let reached = peers.link(&print, again).await;
+            let reached = peers.link(&print).await;
             // quiet: fails only when the daemon itself is ending
             let _ = events.send(Event::Reached(print, reached));
         });
@@ -630,30 +671,24 @@ impl Hub {
 
     fn on_far(&mut self, conn: ConnId, id: FarId, message: Control) {
         match message {
-            Control::Welcome { views, key, .. } => {
+            Control::Welcome { views, .. } => {
                 let Some(far) = self.fars.get_mut(&id) else { return };
-                if let Some(other) = far.conn.replace(conn) {
-                    self.conns.remove(&other);
-                }
-                (far.calling, far.tries) = (false, 0);
-                if far.key != key {
-                    // It didn't know this one anymore, so everything is opened anew
-                    (far.key, far.base, far.next) = (key, views, 0);
-                    for view in self.views.values_mut().filter(|view| matches!(view.at, At::Far(at, _) if at == id)) {
-                        view.at = At::Far(id, None);
-                    }
-                }
+                (far.conn, far.calling, far.next, far.tries) = (Some(conn), false, views, 0);
                 self.open_there(id);
             }
             Control::ViewLost { view, why } => {
-                let lost: Vec<(u64, View)> = self.views.extract_if(|_, near| near.at == At::Far(id, Some(view))).collect();
-                lost.into_iter().for_each(|(near, view)| self.lose_view(near, view.opener, &why));
-                self.drop_unused(id);
+                let near = self.views.iter_mut().find(|(_, near)| near.at == At::Far(id, Some(view)));
+                if let Some((near, view)) = near {
+                    view.at = At::Far(id, None);
+                    let near = *near;
+                    self.break_line(near, &why);
+                    self.after(LINE, Event::OpenAgain(near));
+                }
             }
             Control::Refused { reason, why } => {
                 let why = if reason == Refusal::Version { Trouble::OtherVersion } else { Trouble::Said { text: why } };
                 self.conns.remove(&conn);
-                self.lose_far(id, &why);
+                self.far_broke(id, &why);
             }
             // The rest is for windows
             _ => {}
@@ -665,40 +700,59 @@ impl Hub {
         let Some(far) = self.fars.get_mut(&id) else { return };
         let Some(conn) = far.conn else { return };
         let mut open = Vec::new();
-        for view in self.views.values_mut().filter(|view| view.at == At::Far(id, None)) {
-            let there = far.base + far.next;
+        for (near, view) in self.views.iter_mut().filter(|(_, view)| view.at == At::Far(id, None)) {
+            let there = far.next;
             far.next += 1;
             view.at = At::Far(id, Some(there));
             if let Opener::Panel(panel) = view.opener {
-                open.push((there, self.panels[panel].panel.info.id.clone()));
+                open.push((there, self.panels[panel].panel.info.id.clone(), *near, view.opener));
             }
         }
-        for (view, panel) in open {
+        for (view, panel, near, opener) in open {
             self.say(conn, &Control::OpenView { view, panel, computer: String::new(), lang: String::new() });
+            self.begin_line(id, near, opener);
         }
     }
 
-    /// The connection ended, or there was none. Its views wait for it a while.
+    /// Tells a panel that its line to another computer is there. Its other end hears the same.
+    fn begin_line(&mut self, far: FarId, view: u64, opener: Opener) {
+        if let (Some(conn), Some(far)) = (self.opener_conn(opener), self.fars.get(&far)) {
+            self.say(conn, &Control::OpenView { view, panel: String::new(), computer: self.peers.id_of(&far.print), lang: String::new() });
+        }
+        if let Some(view) = self.views.get_mut(&view) {
+            view.lost = None;
+        }
+    }
+
+    /// Tells a panel that a line isn't there for now, once for each reason.
+    fn break_line(&mut self, id: u64, why: &Loss) {
+        let Some(view) = self.views.get_mut(&id) else { return };
+        let opener = view.opener;
+        if view.lost.replace(why.clone()).as_ref() != Some(why)
+            && let Some(conn) = self.opener_conn(opener)
+        {
+            self.say(conn, &Control::ViewLost { view: id, why: why.clone() });
+        }
+    }
+
+    fn break_lines(&mut self, far: FarId, why: &Loss) {
+        let mut lines = Vec::new();
+        for (id, view) in self.views.iter_mut().filter(|(_, view)| matches!(view.at, At::Far(at, _) if at == far)) {
+            view.at = At::Far(far, None);
+            lines.push(*id);
+        }
+        lines.into_iter().for_each(|line| self.break_line(line, why));
+    }
+
+    /// The connection ended, or there was none. It's called again for as long as a line needs it.
     fn far_broke(&mut self, id: FarId, why: &Trouble) {
+        self.break_lines(id, &Loss::Away { why: why.clone() });
         let Some(far) = self.fars.get_mut(&id) else { return };
-        far.calling = false;
-        if far.conn.take().is_some() {
-            far.broke = Instant::now();
-        }
-        // One that never answered isn't waited for
-        if far.key.is_empty() || far.broke.elapsed() > AWAY || !matches!(why, Trouble::Unreachable { .. }) {
-            return self.lose_far(id, why);
-        }
-        let wait = Duration::from_millis(250 << far.tries.min(5));
+        (far.conn, far.calling) = (None, false);
+        let wait = LINE.min(Duration::from_millis(250 << far.tries.min(10)));
         far.tries += 1;
         let again = Event::CallAgain(far.print.clone());
         self.after(wait, again);
-    }
-
-    fn lose_far(&mut self, id: FarId, why: &Trouble) {
-        let lost: Vec<(u64, View)> = self.views.extract_if(|_, view| matches!(view.at, At::Far(at, _) if at == id)).collect();
-        lost.into_iter().for_each(|(near, view)| self.lose_view(near, view.opener, &why.to_string()));
-        self.drop_unused(id);
     }
 
     fn drop_unused(&mut self, id: FarId) {
@@ -733,25 +787,26 @@ impl Hub {
     }
 
     /// Ends a panel and tells every window that was showing it.
-    fn lose_panel(&mut self, panel: usize, what: &str) {
+    fn lose_panel(&mut self, panel: usize, why: &Loss) {
         let running = &mut self.panels[panel];
         running.stop = None;
+        running.waiting.clear();
         let state = std::mem::replace(&mut running.state, State::Stopped);
-        let why = format!("{} {what}", running.panel.info.name);
-        eprintln!("papercrane: {why}");
+        eprintln!("papercrane: {} {}", running.panel.info.id, if *why == Loss::Slow { "took too long to start" } else { "stopped" });
         if let State::Running { conn } = state {
             self.conns.remove(&conn);
         }
         let opened: Vec<u64> = self.views.iter().filter(|(_, view)| view.opener == Opener::Panel(panel)).map(|(id, _)| *id).collect();
         opened.into_iter().for_each(|view| self.close_view(view));
         let lost: Vec<(u64, View)> = self.views.extract_if(|_, view| view.at == At::Panel(panel)).collect();
-        lost.into_iter().for_each(|(id, view)| self.lose_view(id, view.opener, &why));
+        lost.into_iter().for_each(|(id, view)| self.lose_view(id, view.opener, why));
     }
 
     fn on_closed(&mut self, id: ConnId) {
         let Some(conn) = self.conns.remove(&id) else { return };
         match conn.who {
             // On this computer it has ended. From elsewhere, its connection may just have broken
+            Who::App(app) if self.apps.get(&app).is_some_and(|app| app.from.is_some()) => self.forget(app),
             Who::App(app) if conn.from == Place::Here || !self.views.values().any(|view| view.opener == Opener::App(app)) => self.forget(app),
             Who::App(app) => {
                 let Some(gone) = self.apps.get_mut(&app) else { return };
@@ -760,9 +815,19 @@ impl Hub {
                 let away = gone.away;
                 self.after(AWAY, Event::Forgotten(app, away));
             }
-            Who::Panel(panel) => self.lose_panel(panel, "stopped."),
+            Who::Panel(panel) => self.lose_panel(panel, &Loss::Stopped),
             Who::Far(far) => self.far_broke(far, &Trouble::Unreachable { detail: "the connection broke".into() }),
             Who::Unknown => {}
+        }
+    }
+
+    /// Lets go of computers that called this one.
+    fn forget_computer(&mut self, which: impl Fn(&str) -> bool) {
+        for app in self.apps.iter().filter(|(_, app)| app.from.as_deref().is_some_and(&which)).map(|(id, _)| *id).collect::<Vec<_>>() {
+            if let Some(conn) = self.apps[&app].conn {
+                self.conns.remove(&conn);
+            }
+            self.forget(app);
         }
     }
 

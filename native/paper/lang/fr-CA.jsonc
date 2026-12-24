@@ -1,0 +1,24 @@
+{
+    "trouble": {
+        "unreachable": "Impossible de le joindre. Assurez-vous qu’il est allumé et sur ce réseau.",
+        "wrongCode": "Ce code n’est pas le bon. Attendez {seconds} secondes avant de réessayer.",
+        "wait": "Attendez {seconds} secondes avant de réessayer.",
+        "tooManyGuesses": "Trop de codes incorrects. Affichez-en un nouveau sur cet ordinateur.",
+        "noCode": "Cet ordinateur n’affiche aucun code, ou plus maintenant. Affichez-en un nouveau là-bas.",
+        "noAddress": "Ce n’est pas l’adresse d’un ordinateur.",
+        "itself": "Un ordinateur ne peut pas être jumelé avec lui-même.",
+        "otherVersion": "Les deux ordinateurs ont des versions de Paperboard qui ne se comprennent pas. Mettez les deux à jour.",
+        "notHeardOf": "Il ne connaît pas encore cet ordinateur.",
+        "interrupted": "Un des deux ordinateurs a été retiré entre-temps. Jumelez-les de nouveau.",
+        "tooLarge": "Ce que partage cet ordinateur est trop volumineux pour le jumelage. Jumelez-le depuis l’autre ordinateur."
+    },
+    "away": {
+        "unreachable": "Impossible de joindre {computer}",
+        "unreachableHint": "L’ordinateur est peut-être éteint ou hors de ce réseau. Paperboard continue d’essayer.",
+        "outdated": "{computer} a une autre version de {panel}",
+        "outdatedHint": "Mettez à jour {panel} sur les deux ordinateurs.",
+        "missing": "{computer} n’a pas {panel}",
+        "failed": "{panel} ne répond pas sur {computer}",
+        "failedHint": "Paperboard continue d’essayer."
+    }
+}

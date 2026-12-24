@@ -48,6 +48,11 @@ impl Tab {
         &self.first.id
     }
 
+    /// When it was made, as its ID says: `tab_<milliseconds>_…`.
+    pub fn made(&self) -> u64 {
+        self.id().split('_').nth(1).and_then(|made| made.parse().ok()).unwrap_or_default()
+    }
+
     pub fn sessions(&self) -> impl Iterator<Item = &Session> {
         [Some(&self.first), self.split.as_ref().map(|split| &split.session)].into_iter().flatten()
     }
@@ -100,14 +105,23 @@ impl Tabs {
         self.list.iter_mut().find(|tab| tab.id() == id)
     }
 
-    /// The tab a session is in.
-    pub fn of(&self, session: &str) -> Option<&Tab> {
-        self.list.iter().find(|tab| tab.sessions().any(|own| own.id == session))
-    }
-
     pub fn session_mut(&mut self, id: &str) -> Option<&mut Session> {
         self.list.iter_mut().find_map(|tab| tab.session_mut(id))
     }
+}
+
+/// `keys` with those of the shared order that are `kept` put back, each after the one it follows there.
+pub fn keep_places(mut keys: Vec<String>, order: &[String], kept: impl Fn(&str) -> bool) -> Vec<String> {
+    let mut after = 0;
+    for key in order {
+        if let Some(place) = keys.iter().position(|own| own == key) {
+            after = place + 1;
+        } else if kept(key) {
+            keys.insert(after, key.clone());
+            after += 1;
+        }
+    }
+    keys
 }
 
 #[cfg(test)]
@@ -130,10 +144,16 @@ mod tests {
         .unwrap();
         let tabs = Tabs::load(&file).unwrap();
         assert_eq!(tabs.list.iter().map(|tab| (tab.id(), tab.named)).collect::<Vec<_>>(), [("tab1", Some(false)), ("tab_2", Some(true))]);
-        assert_eq!(tabs.of("pane_1").map(Tab::id), Some("tab_2"));
         store::save(&file, &tabs).unwrap();
         assert_eq!(Tabs::load(&file).unwrap(), tabs);
         fs::write(&file, "{").unwrap();
         assert!(Tabs::load(&file).is_err());
+    }
+
+    #[test]
+    fn tabs_that_are_not_known_keep_their_places() {
+        let keys = |text: &str| text.split(' ').map(String::from).collect::<Vec<_>>();
+        let kept = |key: &str| key.starts_with('x');
+        assert_eq!(keep_places(keys("b a"), &keys("x1 a x2 gone b x3"), kept), keys("x1 b x3 a x2"));
     }
 }

@@ -8,20 +8,36 @@
         "closeSplit": "Close Split"
     },
     "tabs": {
+        // a tab on another computer whose icon looks like another's
+        "onComputer": "{computer}: {title}",
         "named": "{name} — {program}",
         "defaultName": "Tab {number}"
     },
     "toolbar": {
+        "newTabOnComputer": "New tab on another computer",
         "newTabWithShell": "New tab with another shell",
         "split": "Split",
         "tabsAlongTop": "Tabs along the top",
         "tabsDownSide": "Tabs down the side"
     },
     "menus": {
+        "newTabOn": "New tab on",
+        "onComputerWith": "On {computer} with",
         "splitRight": "Split Right",
         "splitDown": "Split Down",
         "newTabWith": "New tab with",
         "defaultShell": "Default"
+    },
+    // why a computer in New Tab's menu can't take a tab, beside its name
+    "computerStatus": {
+        "connecting": "Connecting…",
+        "off": "Off",
+        "outdated": "Needs an update",
+        "missing": "No Terminal yet",
+        "notAnswering": "Not answering"
+    },
+    "notices": {
+        "tabsUnreadableOn": "The tabs on {computer} couldn't be read"
     },
     "empty": {
         "tabsUnreadable": "Your tabs couldn't be read",

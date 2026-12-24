@@ -9,7 +9,7 @@ mod view;
 use std::{borrow::Cow, sync::LazyLock};
 
 use gpui::{App, Global, Hsla, KeyBinding, Rgba, WindowAppearance, actions, rgba};
-use paper::{lang::Strings, strings};
+use paper::{PaperRole, lang::Strings, strings};
 
 pub use draw::{icon, loader};
 pub use tokens::*;
@@ -39,6 +39,20 @@ impl Theme {
         if cx.try_global::<Self>().is_none_or(|now| now.dark != dark) {
             cx.set_global(if dark { self::dark() } else { light() });
             cx.refresh_windows();
+        }
+    }
+
+    pub fn role(&self, role: PaperRole) -> Rgba {
+        match role {
+            PaperRole::Primary => self.primary,
+            PaperRole::Brand => self.brand,
+            PaperRole::Success => self.success,
+            PaperRole::Danger => self.danger,
+            PaperRole::Warning => self.warning,
+            PaperRole::Attention => self.attention,
+            PaperRole::Extra1 => self.extra_1,
+            PaperRole::Extra2 => self.extra_2,
+            PaperRole::Extra3 => self.extra_3,
         }
     }
 }

@@ -1,0 +1,26 @@
+{
+    // why something with another computer didn't work
+    "trouble": {
+        "unreachable": "It can't be reached. Make sure it's on and on this network.",
+        "wrongCode": "That code isn't right. Wait {seconds} seconds before the next try.",
+        "wait": "Wait {seconds} seconds before the next try.",
+        "tooManyGuesses": "Too many wrong codes. Show a new one on that computer.",
+        "noCode": "That computer shows no code, or not anymore. Show a new one there.",
+        "noAddress": "That isn't a computer's address.",
+        "itself": "A computer can't be paired with itself.",
+        "otherVersion": "The two computers have versions of Paperboard that can't talk. Update both.",
+        "notHeardOf": "It hasn't heard of this computer yet.",
+        "interrupted": "One of the two computers was removed meanwhile. Pair them again.",
+        "tooLarge": "What this computer shares is too large to pair with. Pair it from the other computer instead."
+    },
+    // a notice over what's on another computer
+    "away": {
+        "unreachable": "{computer} can't be reached",
+        "unreachableHint": "It may be off or away from this network. Paperboard keeps trying.",
+        "outdated": "{computer} has another version of {panel}",
+        "outdatedHint": "Update {panel} on both computers.",
+        "missing": "{computer} doesn't have {panel}",
+        "failed": "{panel} on {computer} isn't answering",
+        "failedHint": "Paperboard keeps trying."
+    }
+}

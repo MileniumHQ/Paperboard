@@ -1,7 +1,7 @@
 //! Keeps this computer and the others in step, adds and removes them, and lets them in.
 use std::{
     cell::{Cell, RefCell},
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     net::{IpAddr, SocketAddr, TcpListener as StdListener},
     path::{Path, PathBuf},
     rc::Rc,
@@ -32,6 +32,7 @@ use super::{
     group::{Computer, Group, Place, id_of},
     here::{address, here},
     pairing::{Code, Guess, Paired, SHOWN, Typed},
+    shared::{Shared, Values},
     tls::{self, ANSWER, Expected, Secure, call, has_frames},
     v05::{Asked, Asking, Refused, UNAUTHORIZED, trouble},
 };
@@ -59,6 +60,8 @@ pub struct Peers(Rc<Inner>);
 
 struct Inner {
     group: RefCell<Group>,
+    /// What panels share.
+    shared: RefCell<Shared>,
     hub: UnboundedSender<Event>,
     acceptor: TlsAcceptor,
     /// `local/network.json`, which holds the port.
@@ -74,6 +77,8 @@ struct Inner {
     /// By print.
     calls: RefCell<HashMap<String, Standing>>,
     changed: Notify,
+    /// They're about to be called.
+    soon: Cell<bool>,
     /// The first round is over.
     ready: watch::Sender<bool>,
 }
@@ -103,9 +108,10 @@ enum Caller {
 }
 
 impl Peers {
-    /// `local` is that folder in Paperboard's own.
-    pub fn start(local: &Path, hub: UnboundedSender<Event>) -> Result<Self> {
-        let group = Group::load(local, here())?;
+    /// `home` is Paperboard's folder.
+    pub fn start(home: &Path, hub: UnboundedSender<Event>) -> Result<Self> {
+        let local = home.join("local");
+        let group = Group::load(&local, here())?;
         let acceptor = tls::acceptor(group.identity())?;
         let own = Self(Rc::new(Inner {
             acceptor,
@@ -119,8 +125,10 @@ impl Peers {
             strangers: Cell::default(),
             calls: RefCell::default(),
             changed: Notify::new(),
+            soon: Cell::default(),
             ready: watch::Sender::new(false),
             group: RefCell::new(group),
+            shared: RefCell::new(Shared::new(home.join("sync"))),
         }));
         if own.in_use() {
             own.open()?;
@@ -352,6 +360,29 @@ impl Peers {
         }
     }
 
+    // What panels share
+
+    pub fn values(&self, panel: &str) -> Result<BTreeMap<String, Value>> {
+        self.0.shared.borrow_mut().values(panel)
+    }
+
+    pub fn share(&self, panel: &str, key: &str, value: Value) -> Result<()> {
+        if self.0.shared.borrow_mut().set(panel, key, value)? {
+            self.call_soon();
+        }
+        Ok(())
+    }
+
+    fn take_values(&self, panel: &str, theirs: Value) -> Result<()> {
+        let theirs: Values = serde_json::from_value(theirs)?;
+        if self.0.shared.borrow_mut().take(panel, &theirs)? {
+            // quiet: fails only when the daemon itself is ending
+            let _ = self.0.hub.send(Event::Shared(panel.into()));
+            self.call_soon();
+        }
+        Ok(())
+    }
+
     // Keeping in step
 
     async fn rounds(&self) {
@@ -393,9 +424,17 @@ impl Peers {
     fn settle(&self) {
         self.close_unused();
         self.tell_hub();
+        self.call_soon();
+    }
+
+    fn call_soon(&self) {
+        if self.0.soon.replace(true) {
+            return;
+        }
         let own = self.clone();
         spawn_local(async move {
             sleep(GATHER).await;
+            own.0.soon.set(false);
             own.call_all();
         });
     }
@@ -446,7 +485,7 @@ impl Peers {
         let untold = self.0.group.borrow().untold().into_iter().find(|(other, _)| other.cert.print == print);
         if let Some((other, line)) = untold {
             // It may be off for long, which is nobody's trouble anymore
-            let told = self.ask_at(&other, "peer:sync", json!({ "lines": [line] })).await;
+            let told = async { self.reach(&other).await?.ask("peer:sync", json!({ "lines": [line] })).await }.await;
             if told.is_ok() || told.is_err_and(|error| matches!(trouble(&error), Trouble::NotHeardOf)) {
                 self.0.group.borrow_mut().told(print)?;
             }
@@ -454,7 +493,8 @@ impl Peers {
         }
         self.0.group.borrow_mut().vouch()?;
         let lines = serde_json::to_value(self.0.group.borrow().lines().values().collect::<Vec<_>>())?;
-        let mut answer = self.ask(print, "peer:sync", json!({ "lines": lines })).await?;
+        let mut asking = self.reach(&self.listed(print)?).await?;
+        let mut answer = asking.ask("peer:sync", json!({ "lines": lines })).await?;
         if !self.has(print) {
             return Ok(());
         }
@@ -462,28 +502,44 @@ impl Peers {
         if changed {
             self.settle();
         }
+        let prints = self.0.shared.borrow_mut().fingerprints()?;
+        let answer = asking.ask("peer:panels", json!({ "fingerprints": prints })).await?;
+        for panel in answer["differ"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+            let own = self.0.shared.borrow_mut().list(panel);
+            // One panel's trouble isn't the next one's, and the next round tries again
+            let went = async {
+                let mut answer = asking.ask("peer:panel", json!({ "panelId": panel, "list": own? })).await?;
+                ensure!(self.has(print), Trouble::Interrupted);
+                self.take_values(panel, answer["list"].take())
+            };
+            if let Err(error) = went.await {
+                eprintln!("papercrane: what {panel} shares wasn't kept in step: {error:#}");
+            }
+        }
         Ok(())
     }
 
-    async fn ask(&self, print: &str, action: &str, with: Value) -> Result<Value> {
-        let other = self.find(|other| other.cert.print == print).ok_or(Trouble::Interrupted)?;
-        self.ask_at(&other, action, with).await
+    fn listed(&self, print: &str) -> Result<Computer> {
+        Ok(self.find(|other| other.cert.print == print).ok_or(Trouble::Interrupted)?)
     }
 
-    async fn ask_at(&self, other: &Computer, action: &str, with: Value) -> Result<Value> {
+    async fn ask(&self, print: &str, action: &str, with: Value) -> Result<Value> {
+        self.reach(&self.listed(print)?).await?.ask(action, with).await
+    }
+
+    /// A connection to ask things on.
+    async fn reach(&self, other: &Computer) -> Result<Asking> {
         let token = self.0.group.borrow().token_for(&other.cert);
         let called = call(&other.places, Expected::This(other.cert.clone()), false).await?;
-        let (host, port) = (called.host.clone(), called.port);
-        let answer = Asking::open(called, &token).await?.ask(action, with).await;
         if self.has(&other.cert.print) {
-            self.0.group.borrow_mut().reached(&other.cert.print, &host, port)?;
+            self.0.group.borrow_mut().reached(&other.cert.print, &called.host, called.port)?;
         }
-        answer
+        Asking::open(called, &token).await
     }
 
     /// A connection for frames with another computer, signed in.
-    pub async fn link(&self, print: &str, again: String) -> Result<(Sender, Reader)> {
-        let other = self.find(|other| other.cert.print == print).ok_or(Trouble::Interrupted)?;
+    pub async fn link(&self, print: &str) -> Result<(Sender, Reader)> {
+        let other = self.listed(print)?;
         let token = self.0.group.borrow().token_for(&other.cert);
         let called = call(&other.places, Expected::This(other.cert), true).await.map_err(|error| {
             // It answered, but it's v0.5, which knows no frames
@@ -493,7 +549,7 @@ impl Peers {
         ensure!(has_frames(&called.connection), Trouble::OtherVersion);
         let (read, write) = split(called.connection);
         let (sender, reader) = link::open(read, write);
-        sender.send(Frame::json(paper::FrameKind::Control, 0, &Control::HelloComputer { protocol: PROTOCOL, token, again }));
+        sender.send(Frame::json(paper::FrameKind::Control, 0, &Control::HelloComputer { protocol: PROTOCOL, token }));
         Ok((sender, reader))
     }
 
@@ -571,13 +627,13 @@ impl Peers {
             connection.read_exact(&mut bytes).await?;
             Ok(serde_json::from_slice::<Control>(&bytes[9..])?)
         });
-        let Control::HelloComputer { protocol, token, again } = hello.await.context("no hello")?? else { anyhow::bail!("that isn't a computer") };
+        let Control::HelloComputer { protocol, token } = hello.await.context("no hello")?? else { anyhow::bail!("that isn't a computer") };
         let (read, write) = split(connection);
         let (sender, reader) = link::open(read, write);
         self.first_round().await;
         let print = self.0.group.borrow().who(&token);
         // quiet: fails only when the daemon itself is ending
-        let _ = self.0.hub.send(Event::Caller { print, protocol, again, sender, reader });
+        let _ = self.0.hub.send(Event::Caller { print, protocol, sender, reader });
         Ok(())
     }
 
@@ -697,8 +753,15 @@ impl Peers {
                 Ok(_) => json!({ "reachable": true }),
                 Err(error) => json!({ "reachable": false, "error": format!("{error:#}") }),
             }),
-            // What panels share isn't kept in step yet, so nothing is said to differ
-            ("peer:panels", Caller::Listed(_)) => Ok(json!({ "differ": [] })),
+            ("peer:panels", Caller::Listed(_)) => {
+                let theirs = serde_json::from_value(with["fingerprints"].clone())?;
+                Ok(json!({ "differ": self.0.shared.borrow_mut().differing(&theirs)? }))
+            }
+            ("peer:panel", Caller::Listed(_)) => {
+                let panel = text("panelId");
+                self.take_values(panel, with["list"].clone())?;
+                Ok(json!({ "list": self.0.shared.borrow_mut().list(panel)? }))
+            }
             _ => Err(refused("NOT_FOUND", "That computer's Paperboard is newer. Update Paperboard on this one.")),
         }
     }

@@ -16,6 +16,7 @@ import {
     PaperListLabel,
     PaperLoader,
     PaperModal,
+    PaperQuote,
     PaperSeparator,
     PaperText,
     PaperToggle,
@@ -177,6 +178,11 @@ const PARTS: Record<string, Part> = {
             label={some(props.node.label)}
             centered={props.node.centered}
         />
+    ),
+    PaperQuote: (props) => (
+        <PaperQuote variant={props.node.variant ?? undefined} icon={some(props.node.icon)} title={some(props.node.title)} role="status">
+            <Children of={props.node.children} />
+        </PaperQuote>
     ),
     PaperEmptyState: (props) => (
         <PaperEmptyState icon={props.node.icon} title={props.node.title} description={some(props.node.description)}>

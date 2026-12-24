@@ -13,7 +13,12 @@
         "title": "Cette page a expiré",
         "body": "Ouvrez-la de nouveau à partir de Paperboard."
     },
-    "lost": "{panel} s’est arrêté",
+    "lost": {
+        "stopped": "{panel} s’est arrêté",
+        "failed": "{panel} n’a pas pu démarrer",
+        "slow": "{panel} a mis trop de temps à démarrer",
+        "noPanel": "Cet ordinateur n’a pas {panel}"
+    },
     "tryAgain": "Réessayer",
     "noPanels": "Aucun panneau"
 }

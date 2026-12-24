@@ -2,6 +2,7 @@
 use std::{
     collections::HashMap,
     path::Path,
+    sync::atomic::{AtomicU32, Ordering::Relaxed},
     time::{Duration, Instant},
 };
 
@@ -21,7 +22,18 @@ use tokio::{
 use crate::{
     marks::{Mark, Marks},
     shell, tabs,
+    words::Live,
 };
+
+/// Whoever shows a session: a window, or the Terminal of another computer for one of its windows.
+/// The view, and the number the session has there.
+pub type Watcher = (u64, u32);
+
+/// Every session has its own in all windows, also one on another computer.
+pub fn next_stream() -> u32 {
+    static NEXT: AtomicU32 = AtomicU32::new(1);
+    NEXT.fetch_add(1, Relaxed)
+}
 
 /// What happens to a session, by its stream.
 pub enum News {
@@ -70,12 +82,11 @@ struct Shell {
 
 pub struct Session {
     pub stream: u32,
-    pub program: String,
-    pub doing: Doing,
+    pub live: Live,
     shell: Option<Shell>,
     marks: Marks,
     history: History,
-    watching: HashMap<u64, Watch>,
+    watching: HashMap<Watcher, Watch>,
     /// The shell waits for a window to draw.
     paused: bool,
     active: Instant,
@@ -85,11 +96,10 @@ pub struct Session {
 }
 
 impl Session {
-    pub fn new(stream: u32, news: UnboundedSender<News>) -> Self {
+    pub fn new(news: UnboundedSender<News>) -> Self {
         Self {
-            stream,
-            program: String::new(),
-            doing: Doing::default(),
+            stream: next_stream(),
+            live: Live::default(),
             shell: None,
             marks: Marks::default(),
             history: History::new(80, 24),
@@ -106,11 +116,11 @@ impl Session {
         let size = self.history.size();
         self.history = History::new(size.0, size.1);
         self.history.add(note.as_bytes());
-        for (view, watch) in &mut self.watching {
-            replay(panel, *view, self.stream, &self.history, watch);
+        for (watcher, watch) in &mut self.watching {
+            replay(panel, *watcher, &self.history, watch);
         }
         self.marks = Marks::default();
-        self.doing = Doing::default();
+        self.live.doing = Doing::default();
         let command = shell::command(tab.shell.as_deref(), tab.cwd.as_deref().map(Path::new), scripts)?;
         self.have(Kept::start(&tab.id, &command, size)?);
         Ok(())
@@ -137,7 +147,7 @@ impl Session {
                 None => bail!("its keeper said nothing"),
             }
         };
-        self.doing = serde_json::from_str(&note).unwrap_or_default();
+        self.live.doing = serde_json::from_str(&note).unwrap_or_default();
         self.have((kept, hearing));
         // These are newer than the note, or what it was made from
         for mark in &marks {
@@ -183,29 +193,34 @@ impl Session {
         self.marks.read(bytes)
     }
 
-    /// Keeps what a mark says about what the shell is doing. True when that's something else now.
-    pub fn hear(&mut self, mark: &Mark) -> bool {
+    /// Keeps what a mark says about what the shell is doing.
+    pub fn hear(&mut self, mark: &Mark) {
+        let was = &self.live.doing;
         let doing = match mark {
-            Mark::Prompt => Doing { at_prompt: true, ..self.doing.clone() },
+            Mark::Prompt => Doing { at_prompt: true, ..was.clone() },
             Mark::Started(line) => Doing { command: Some(line.clone()), at_prompt: false },
-            Mark::Ended { .. } => Doing { command: None, ..self.doing.clone() },
-            Mark::Folder(_) | Mark::Bell => return false,
+            Mark::Ended { .. } => Doing { command: None, ..was.clone() },
+            Mark::Bell => return self.live.rang += 1,
+            Mark::Folder(_) => return,
         };
-        let changed = self.doing != doing;
-        if changed {
-            self.doing = doing;
-            if let (Some(shell), Ok(text)) = (&self.shell, serde_json::to_string(&self.doing)) {
-                shell.kept.ask(&Ask::Note { text });
-            }
+        if *was == doing {
+            return;
         }
-        changed
+        if let Mark::Ended { failed } = mark {
+            self.live.ended += 1;
+            self.live.failed = *failed;
+        }
+        if let (Some(shell), Ok(text)) = (&self.shell, serde_json::to_string(&doing)) {
+            shell.kept.ask(&Ask::Note { text });
+        }
+        self.live.doing = doing;
     }
 
     /// The program in it has ended.
     pub fn ended(&mut self, panel: &Panel, note: &str) {
         self.shell = None;
-        self.doing = Doing::default();
-        self.program.clear();
+        self.live.doing = Doing::default();
+        self.live.program.clear();
         self.paused = false;
         self.print(panel, note.as_bytes());
     }
@@ -215,24 +230,24 @@ impl Session {
         self.history.runs().iter().all(|run| run.bytes.is_empty())
     }
 
-    pub fn is_watched_by(&self, view: u64) -> bool {
-        self.watching.contains_key(&view)
+    pub fn is_watched_by(&self, watcher: Watcher) -> bool {
+        self.watching.contains_key(&watcher)
     }
 
     /// Every window answers what a program asks its terminal, and it's to hear one of them.
-    pub fn answers(&self, view: u64) -> bool {
-        self.watching.keys().min() == Some(&view)
+    pub fn answers(&self, watcher: Watcher) -> bool {
+        self.watching.keys().min() == Some(&watcher)
     }
 
     /// A window shows this terminal from now on.
-    pub fn watch(&mut self, panel: &Panel, view: u64) {
+    pub fn watch(&mut self, panel: &Panel, watcher: Watcher) {
         let mut watch = Watch::default();
-        replay(panel, view, self.stream, &self.history, &mut watch);
-        self.watching.insert(view, watch);
+        replay(panel, watcher, &self.history, &mut watch);
+        self.watching.insert(watcher, watch);
     }
 
-    pub fn unwatch(&mut self, view: u64) {
-        self.watching.remove(&view);
+    pub fn unwatch(&mut self, gone: impl Fn(Watcher) -> bool) {
+        self.watching.retain(|watcher, _| !gone(*watcher));
         self.pace();
     }
 
@@ -245,16 +260,16 @@ impl Session {
             shell.kept.ask(&Ask::Resize { cols, rows });
         }
         self.history.resize(cols, rows);
-        for (view, _) in self.watching.iter().filter(|(_, watch)| !watch.skipped) {
-            panel.say(*view, &ViewMessage::Screen { stream: self.stream, cols, rows, past: false });
+        for ((view, stream), _) in self.watching.iter().filter(|(_, watch)| !watch.skipped) {
+            panel.say(*view, &ViewMessage::Screen { stream: *stream, cols, rows, past: false });
         }
     }
 
-    pub fn drawn(&mut self, panel: &Panel, view: u64, bytes: u64) {
-        if let Some(watch) = self.watching.get_mut(&view) {
+    pub fn drawn(&mut self, panel: &Panel, watcher: Watcher, bytes: u64) {
+        if let Some(watch) = self.watching.get_mut(&watcher) {
             watch.undrawn = watch.undrawn.saturating_sub(bytes);
             if watch.skipped && watch.undrawn == 0 {
-                replay(panel, view, self.stream, &self.history, watch);
+                replay(panel, watcher, &self.history, watch);
             }
         }
         self.pace();
@@ -292,8 +307,8 @@ impl Session {
 
     fn print(&mut self, panel: &Panel, bytes: &[u8]) {
         self.history.add(bytes);
-        for (view, watch) in self.watching.iter_mut().filter(|(_, watch)| !watch.skipped) {
-            panel.stream(*view, self.stream, bytes);
+        for ((view, stream), watch) in self.watching.iter_mut().filter(|(_, watch)| !watch.skipped) {
+            panel.stream(*view, *stream, bytes);
             watch.undrawn += bytes.len() as u64;
         }
     }
@@ -301,17 +316,17 @@ impl Session {
     /// Something happened: `News::Soon` comes a moment later, and again until it's quiet.
     pub fn stir(&mut self) {
         self.active = Instant::now();
+        self.live.busy = true;
         self.expect();
     }
 
-    /// Whether it's still busy, a moment later.
-    pub fn soon(&mut self) -> bool {
+    /// It's a moment later, and maybe quiet by now.
+    pub fn soon(&mut self) {
         self.expected = false;
-        let busy = self.active.elapsed() < BUSY;
-        if busy {
+        self.live.busy = self.active.elapsed() < BUSY;
+        if self.live.busy {
             self.expect();
         }
-        busy
     }
 
     fn expect(&mut self) {
@@ -331,7 +346,7 @@ impl Session {
 
     /// Ends its shell, and its terminal in every window.
     pub fn close(self, panel: &Panel) {
-        self.watching.keys().for_each(|view| panel.end_stream(*view, self.stream));
+        self.watching.keys().for_each(|(view, stream)| panel.end_stream(*view, *stream));
         if let Some(shell) = self.shell {
             end(&shell.kept);
         }
@@ -343,7 +358,7 @@ pub fn end(shell: &Kept) {
     shell.ask(&Ask::End { within: 5 });
 }
 
-fn replay(panel: &Panel, view: u64, stream: u32, history: &History, watch: &mut Watch) {
+fn replay(panel: &Panel, (view, stream): Watcher, history: &History, watch: &mut Watch) {
     watch.skipped = false;
     for run in history.runs() {
         panel.say(view, &ViewMessage::Screen { stream, cols: run.cols, rows: run.rows, past: true });

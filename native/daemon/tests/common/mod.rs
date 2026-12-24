@@ -83,7 +83,9 @@ impl Daemon {
         fs::remove_file(token).unwrap();
         let Control::Welcome { views, .. } = panel.hear().await else { panic!("no welcome") };
         panel.views = views;
-        panel.frame().await.unwrap();
+        for _ in ["computers", "shared"] {
+            panel.frame().await.unwrap();
+        }
         panel
     }
 

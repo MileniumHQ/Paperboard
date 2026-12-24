@@ -8,6 +8,7 @@ use std::{
 
 use anyhow::{Context, Result, ensure};
 use base64::Engine;
+use serde::{Deserialize, Serialize};
 
 /// Starts a shell, the computer's own when none is named.
 pub fn command(shell: Option<&str>, folder: Option<&Path>, scripts: &Path) -> Result<Command> {
@@ -28,7 +29,7 @@ pub fn command(shell: Option<&str>, folder: Option<&Path>, scripts: &Path) -> Re
 }
 
 /// A shell a new tab can start with.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Offered {
     pub path: String,
     pub name: String,
