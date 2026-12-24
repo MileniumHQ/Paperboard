@@ -1,6 +1,499 @@
 {
+    "common": {
+        "replace": "Remplacer",
+        "cancel": "Annuler",
+        "delete": "Supprimer",
+        "open": "Ouvrir",
+        "tryAgain": "Réessayer",
+        "online": "En ligne",
+        "runsWhilePaperboard": "Activé : s’exécute tant que Paperboard est ouvert",
+        "off": "Désactivé",
+        "back": "Retour"
+    },
+    "home": {
+        "status": {
+            "platformState": "{platform} · {state}",
+            "needsToken": "Jeton requis",
+            "connecting": "Connexion…",
+            "offline": "Hors ligne",
+            "off": "Désactivé"
+        },
+        "cameOnlineFailed": "{name} ne s’est pas connecté",
+        "wentOfflineFailed": "{name} ne s’est pas déconnecté",
+        "newBot": "Nouveau bot",
+        "title": "Bots",
+        "empty": {
+            "title": "Aucun bot pour l’instant",
+            "description": "Créez un bot pour Discord, Telegram ou Slack, puis décidez de ce qu’il fait dans Blocs."
+        },
+        "badge": {
+            "unreachable": "Injoignable",
+            "connecting": "Connexion",
+            "error": "Erreur"
+        },
+        "more": "Plus",
+        "menu": {
+            "replaceToken": "Remplacer le jeton"
+        }
+    },
+    "setup": {
+        "choosePlatform": "Choisissez une plateforme",
+        "taglines": {
+            "discord": "Commandes slash, boutons et modération pour vos serveurs",
+            "telegram": "Un bot que tout le monde peut contacter et ajouter à des groupes et à des canaux",
+            "slack": "Commandes, boutons et réponses dans les canaux de votre espace de travail"
+        },
+        "newBot": "Nouveau bot {platform}",
+        "addBot": "Ajouter le bot",
+        "connecting": "Connexion…",
+        "pasteToken": "Collez le jeton",
+        "runsOn": "S’exécute sur",
+        "vaultNote": "Il est conservé dans le coffre-fort de Paperboard, pas dans les fichiers du bot.",
+        "discord": {
+            "openPortal": "Ouvrir le Developer Portal",
+            "makeApplication": {
+                "title": "Créez une application",
+                "body": "Chaque bot est sa propre application Discord. Dans le Developer Portal, choisissez New Application.",
+                "alt": "La page Applications du Developer Portal avec New Application encadré"
+            },
+            "nameIt": {
+                "title": "Donnez-lui un nom",
+                "body": "Saisissez le nom que verront les gens, acceptez les conditions et appuyez sur Create.",
+                "alt": "La boîte de dialogue Create a new app nommée Infinibot, avec Create encadré"
+            },
+            "openBotTab": {
+                "title": "Ouvrez l’onglet Bot",
+                "body": "Choisissez Bot dans la barre latérale de l’application.",
+                "alt": "La barre latérale de l’application avec Bot encadré"
+            },
+            "resetToken": {
+                "title": "Réinitialisez le jeton",
+                "body": "Sous Token, appuyez sur Reset Token.",
+                "alt": "La section du jeton de la page Bot avec Reset Token encadré"
+            },
+            "confirm": {
+                "title": "Confirmez",
+                "body": "Appuyez sur Yes, do it! Si Discord le demande, saisissez votre mot de passe.",
+                "alt": "La boîte de dialogue Reset Bot's Token avec Yes, do it! encadré"
+            },
+            "copyToken": {
+                "title": "Copiez le jeton",
+                "body": "Appuyez sur Copy. Discord n’affiche le jeton qu’une seule fois, alors gardez-le jusqu’à la dernière étape.",
+                "alt": "Le nouveau jeton avec Copy encadré"
+            },
+            "intents": {
+                "title": "Activez les intents",
+                "body": "Sous Privileged Gateway Intents, activez Server Members et Message Content pour que les flux de messages et de membres reçoivent leurs événements.",
+                "alt": "Les Privileged Gateway Intents avec Server Members et Message Content encadrés"
+            },
+            "save": {
+                "title": "Enregistrez",
+                "body": "Appuyez sur Save Changes.",
+                "alt": "Les deux intents activés, avec Save Changes encadré"
+            }
+        },
+        "telegram": {
+            "openBotFather": "Ouvrir BotFather",
+            "message": {
+                "title": "Écrivez à BotFather",
+                "body": "BotFather est le bot de Telegram qui sert à créer des bots. Envoyez-lui /newbot.",
+                "alt": "La discussion avec BotFather, avec /newbot saisi et le bouton d’envoi encadré"
+            },
+            "name": {
+                "title": "Nommez le bot",
+                "body": "Envoyez à BotFather le nom que verront les gens, comme Infinibot.",
+                "alt": "BotFather demandant un nom, avec Infinibot saisi"
+            },
+            "username": {
+                "title": "Choisissez un nom d’utilisateur",
+                "body": "Envoyez-lui un nom d’utilisateur qui se termine par « bot ». Il doit être inutilisé.",
+                "alt": "BotFather demandant un nom d’utilisateur, avec infinibot_fans_bot saisi"
+            },
+            "token": {
+                "title": "Copiez le jeton",
+                "body": "BotFather répond avec le jeton du bot. Cliquez dessus pour le copier.",
+                "alt": "Le message Done de BotFather avec le jeton du bot encadré"
+            },
+            "privacy": {
+                "title": "Laissez-le écouter les groupes",
+                "body": "Dans les groupes, un bot n’entend que les commandes et les réponses qui lui sont adressées. Pour qu’il entende tous les messages, envoyez /setprivacy à BotFather, choisissez le bot, puis envoyez Disable. Vous pouvez passer cette étape.",
+                "alt": "Le déroulement de /setprivacy avec BotFather, avec Disable saisi"
+            }
+        },
+        "slack": {
+            "makeApp": {
+                "title": "Créez l’application",
+                "body": "Chaque bot est sa propre application Slack. Nommez-la, et Slack s’ouvre avec tout le nécessaire déjà rempli.",
+                "name": "Nom",
+                "nameNeeded": "Nommez l’application pour continuer.",
+                "create": "Créer l’application dans Slack"
+            },
+            "createIt": {
+                "title": "Créez-la",
+                "body": "Dans Slack, choisissez l’espace de travail que le bot rejoint et appuyez sur Next, puis sur Create."
+            },
+            "appToken": {
+                "title": "Créez un jeton de niveau application",
+                "body": "Dans Basic Information, sous App-Level Tokens, appuyez sur Generate Token and Scopes. Nommez-le, ajoutez la portée connections:write, puis appuyez sur Generate."
+            },
+            "pasteAppToken": {
+                "title": "Collez le jeton de niveau application",
+                "body": "Copiez le nouveau jeton et collez-le ici. Il est conservé dans le coffre-fort de Paperboard."
+            },
+            "install": {
+                "title": "Installez l’application",
+                "body": "Choisissez Install App dans la barre latérale, appuyez sur Install to your workspace, puis sur Allow."
+            },
+            "pasteBotToken": "Copiez le Bot User OAuth Token de la page Install App et collez-le ici. Il est aussi conservé dans le coffre-fort de Paperboard."
+        }
+    },
+    "credentials": {
+        "notToken": {
+            "discord": "Ce n’est pas un jeton de bot. Le jeton d’un bot Discord est une longue ligne de trois parties reliées par des points. Copiez-le en entier depuis l’onglet Bot de votre application dans le Developer Portal; Reset Token l’affiche de nouveau.",
+            "telegram": "Ce n’est pas un jeton de bot. Les jetons de BotFather sont composés du numéro du bot, de deux-points, puis d’un long code, comme 123456789:AA…"
+        },
+        "otherBot": "Ce jeton appartient à un autre bot ({id}), pas à celui-ci ({expected}). Ajoutez-le plutôt comme nouveau bot.",
+        "pasteBotToken": "Collez le jeton du bot pour continuer.",
+        "notSlackBotToken": "Ce n’est pas un jeton de bot. Le jeton de bot de Slack commence par xoxb-.",
+        "pasteAppToken": "Collez le jeton de niveau application pour continuer.",
+        "notAppToken": "Ce n’est pas un jeton de niveau application. Il commence par xapp-.",
+        "appToken": "Jeton de niveau application",
+        "botToken": "Jeton du bot"
+    },
+    "replaceToken": {
+        "titleOne": "Remplacer le jeton",
+        "titleMany": "Remplacer les jetons",
+        "discord": "Après avoir réinitialisé son jeton dans le Developer Portal, collez le nouveau ici.",
+        "telegram": "Après avoir révoqué son jeton avec /revoke de BotFather, collez le nouveau ici.",
+        "slack": "Après avoir régénéré ses jetons dans les paramètres de l’application, collez les nouveaux ici.",
+        "intro": "{where} Ses commandes et ses flux restent tels quels."
+    },
+    "deleteBot": {
+        "title": "Supprimer le bot?",
+        "anyway": "Supprimer quand même",
+        "failed": "Impossible de supprimer {name}",
+        "withCommands": "{name} se déconnecte, ses commandes sont retirées de {platform} et son jeton est supprimé.",
+        "plain": "{name} se déconnecte et son jeton est supprimé.",
+        "keptTitle": "{platform} a conservé ses commandes",
+        "keptBody": "Supprimer quand même retire le bot d’ici. Ses commandes restent sur {platform}."
+    },
+    "app": {
+        "tabs": {
+            "overview": "Aperçu",
+            "commands": "Commandes",
+            "servers": "Serveurs",
+            "invite": "Inviter",
+            "configuration": "Configuration"
+        }
+    },
+    "overview": {
+        "toggleFailed": "Impossible d’activer ou de désactiver le bot",
+        "runFailed": "Impossible d’exécuter le bot",
+        "status": {
+            "connecting": "Connexion",
+            "offline": "Hors ligne"
+        },
+        "copyId": "Copier l’ID {platform}",
+        "checking": "Vérification de l’état…",
+        "uptime": "Temps d’activité",
+        "commandsUsed": "Commandes utilisées",
+        "recent": "Messages récents",
+        "noText": "(aucun texte)"
+    },
+    "commands": {
+        "subtitle": {
+            "discord": "Commandes slash que ce bot enregistre auprès de Discord",
+            "telegram": "Commandes que ce bot affiche dans le menu de Telegram",
+            "slack": "Commandes slash auxquelles ce bot répond dans Slack"
+        },
+        "scopeGlobal": "Global",
+        "alreadyExists": "Une commande portant ce nom existe déjà dans cette portée.",
+        "createFailed": "Impossible de créer la commande",
+        "stillOn": "/{name} est toujours sur {platform}",
+        "deleteFailed": "Impossible de supprimer /{name}",
+        "title": "Commandes",
+        "create": "Créer une commande",
+        "offline": {
+            "title": "Bot hors ligne",
+            "body": "Les commandes sont conservées ici et s’enregistrent à la prochaine connexion du bot."
+        },
+        "registerFailed": "Impossible d’enregistrer les commandes auprès de {platform}",
+        "slack": {
+            "title": "Ajoutez aussi chaque commande dans Slack",
+            "body": "Slack n’envoie une commande que si l’application la liste. Ajoutez le même nom sous {link}.",
+            "link": "Slash Commands dans les paramètres de l’application"
+        },
+        "empty": {
+            "titleDiscord": "Aucune commande slash pour l’instant",
+            "title": "Aucune commande pour l’instant",
+            "description": "Créez-en une, puis bâtissez un flux sur son déclencheur pour y répondre."
+        },
+        "parameters": {
+            "one": "{count} paramètre",
+            "other": "{count} paramètres",
+            "many": "{count} de paramètres"
+        },
+        "userApp": "Application utilisateur",
+        "copy": "Copier la commande",
+        "deleteTitle": "Supprimer la commande",
+        "form": {
+            "titleDiscord": "Créer une commande slash",
+            "title": "Créer une commande",
+            "creating": "Création…",
+            "create": "Créer",
+            "command": "Commande",
+            "commandPlaceholder": "ping",
+            "description": "Description",
+            "globalScope": "Global (tous les serveurs)",
+            "thisServerOnly": "{server} (ce serveur seulement)",
+            "propagation": {
+                "title": "Propagation",
+                "body": "Les commandes globales peuvent prendre jusqu’à une heure à apparaître. Choisissez un serveur pendant vos essais pour les enregistrer instantanément."
+            },
+            "userApp": "Aussi offerte comme application utilisateur",
+            "userAppHint": "Les utilisateurs peuvent installer cette commande sur leur compte pour l’utiliser en messages privés et dans les serveurs sans le bot. Nécessite d’activer User Install dans le portail des développeurs de Discord.",
+            "parameters": "Paramètres",
+            "addParameter": "Ajouter un paramètre",
+            "noParameters": "Aucun paramètre. Discord affiche cette commande sans arguments.",
+            "parameterName": "Nom du paramètre",
+            "moveUp": "Monter",
+            "moveDown": "Descendre",
+            "removeParameter": "Retirer le paramètre",
+            "parameterDescription": "Description du paramètre",
+            "required": "Obligatoire",
+            "requiredFirst": "Les paramètres obligatoires doivent précéder les paramètres facultatifs."
+        },
+        "delete": {
+            "title": "Supprimer /{name}",
+            "body": "Cela supprime la commande et son déclencheur. Les flux liés au déclencheur cessent de se déclencher jusqu’à ce qu’une commande portant ce nom soit recréée dans la même portée."
+        }
+    },
+    "servers": {
+        "joinUnknown": "date d’arrivée inconnue",
+        "joined": "a rejoint le {date}",
+        "loadingServer": "Chargement du serveur…",
+        "sendFailed": "Impossible d’envoyer le message",
+        "writeFirst": "Écrivez d’abord un message.",
+        "sent": "Message envoyé",
+        "postedTo": "Publié dans #{channel}.",
+        "botConnecting": "Bot en connexion",
+        "botOffline": "Bot hors ligne",
+        "appearWhenConnected": "Les serveurs apparaissent ici tant que le bot est connecté.",
+        "refresh": "Actualiser",
+        "copyId": "Copier l’ID du serveur",
+        "members": {
+            "one": "{count} membre",
+            "other": "{count} membres",
+            "many": "{count} de membres"
+        },
+        "channels": {
+            "one": "{count} salon",
+            "other": "{count} salons",
+            "many": "{count} de salons"
+        },
+        "roles": {
+            "one": "{count} rôle",
+            "other": "{count} rôles",
+            "many": "{count} de rôles"
+        },
+        "servers": {
+            "one": "{count} serveur",
+            "other": "{count} serveurs",
+            "many": "{count} de serveurs"
+        },
+        "created": "Créé le {date}",
+        "channelsHeading": "Salons",
+        "noCategory": "Aucune catégorie",
+        "rolesHeading": "Rôles",
+        "managed": "Géré",
+        "membersHeading": "Membres",
+        "memberPlaceholder": "Membre",
+        "searching": "Recherche…",
+        "search": "Rechercher",
+        "searchFailed": "Impossible de rechercher parmi les membres",
+        "noMembers": "Aucun membre ne correspond.",
+        "memberLine": "@{username} · {joined}",
+        "bot": "Bot",
+        "sendHeading": "Envoyer un message",
+        "messagePlaceholder": "Message",
+        "sending": "Envoi…",
+        "send": "Envoyer",
+        "empty": {
+            "title": "Aucun serveur",
+            "description": "Invitez le bot sur un serveur depuis l’onglet Inviter et il apparaîtra ici."
+        },
+        "title": "Serveurs",
+        "channelsAndRoles": "{channels} · {roles}"
+    },
+    "invite": {
+        "permissions": {
+            "administrator": "Administrateur",
+            "viewChannel": "Voir les salons",
+            "manageChannels": "Gérer les salons",
+            "manageRoles": "Gérer les rôles",
+            "manageGuild": "Gérer le serveur",
+            "viewAuditLog": "Voir les logs du serveur",
+            "changeNickname": "Changer de pseudo",
+            "manageNicknames": "Gérer les pseudos",
+            "kickMembers": "Expulser des membres",
+            "banMembers": "Bannir des membres",
+            "sendMessages": "Envoyer des messages",
+            "sendMessagesInThreads": "Envoyer des messages dans les fils",
+            "createPublicThreads": "Créer des fils publics",
+            "createPrivateThreads": "Créer des fils privés",
+            "embedLinks": "Intégrer des liens",
+            "attachFiles": "Joindre des fichiers",
+            "readMessageHistory": "Voir les anciens messages",
+            "mentionEveryone": "Mentionner @everyone",
+            "useExternalEmojis": "Utiliser des émojis externes",
+            "addReactions": "Ajouter des réactions",
+            "manageMessages": "Gérer les messages",
+            "connect": "Se connecter",
+            "speak": "Parler",
+            "stream": "Vidéo / Diffusion",
+            "muteMembers": "Couper le micro des membres",
+            "deafenMembers": "Mettre en sourdine des membres",
+            "moveMembers": "Déplacer des membres",
+            "prioritySpeaker": "Voix prioritaire"
+        },
+        "header": {
+            "title": "Inviter",
+            "subtitle": "Ajoutez le bot à un serveur ou installez-le sur votre compte"
+        },
+        "server": {
+            "title": "Ajouter à un serveur",
+            "hint": "Choisissez ce que le bot peut faire. Le lien ci-dessous suit vos choix."
+        },
+        "groups": {
+            "general": "Général",
+            "text": "Texte",
+            "voice": "Vocal"
+        },
+        "copyLink": "Copier le lien",
+        "copyTitle": "Copier le lien d’{what}",
+        "whatServer": "invitation au serveur",
+        "whatInstall": "installation",
+        "serverFailed": "Impossible de créer le lien d’invitation",
+        "account": {
+            "title": "Installer sur votre compte",
+            "hint": "Utilisez les commandes du bot en messages privés et en discussions de groupe. Activez d’abord User Install dans le portail des développeurs de Discord."
+        },
+        "installFailed": "Impossible de créer le lien d’installation"
+    },
+    "configuration": {
+        "header": {
+            "title": "Configuration",
+            "subtitle": "Identifiants et suppression"
+        },
+        "id": {
+            "description": "Le nom sous lequel {platform} connaît ce bot",
+            "unknown": "Inconnu"
+        },
+        "platform": {
+            "title": "Sur {platform}"
+        },
+        "token": {
+            "titleOne": "Jeton",
+            "titleMany": "Jetons",
+            "kept": "Conservé dans le magasin de secrets de Paperboard. {replace}",
+            "missing": "Aucun jeton n’est enregistré, le bot ne peut donc pas se connecter"
+        },
+        "delete": {
+            "title": "Supprimer le bot",
+            "descriptionSlack": "Le déconnecter et supprimer ses jetons",
+            "description": "Retirer ses commandes de {platform}, le déconnecter et supprimer son jeton"
+        },
+        "discord": {
+            "idName": "ID de l’application",
+            "where": "Son nom, son image et ses intents se trouvent dans le Discord Developer Portal",
+            "replace": "Remplacez-le après l’avoir réinitialisé dans le Developer Portal"
+        },
+        "telegram": {
+            "idName": "ID du bot",
+            "where": "Son nom, son image et sa confidentialité se modifient en écrivant à BotFather",
+            "replace": "Remplacez-le après l’avoir révoqué avec /revoke de BotFather"
+        },
+        "slack": {
+            "idName": "ID de l’application",
+            "where": "Son nom, son image, ses portées et ses commandes slash se trouvent dans les paramètres de l’application",
+            "replace": "Remplacez-les après les avoir régénérés dans les paramètres de l’application"
+        }
+    },
+    "channelKinds": {
+        "text": "Texte",
+        "voice": "Vocal",
+        "announcement": "Annonces",
+        "stage": "Conférence",
+        "forum": "Forum",
+        "media": "Médias",
+        "other": "Autre"
+    },
+    "optionTypes": {
+        "string": "Texte",
+        "integer": "Entier",
+        "number": "Nombre",
+        "boolean": "Vrai / Faux",
+        "user": "Utilisateur",
+        "channel": "Salon",
+        "role": "Rôle",
+        "mentionable": "Utilisateur ou rôle"
+    },
+    "duration": {
+        "daysHours": "{days} j {hours} h",
+        "hoursMinutes": "{hours} h {minutes} min",
+        "minutesSeconds": "{minutes} min {seconds} s",
+        "seconds": "{seconds} s",
+        "milliseconds": "{ms} ms"
+    },
+    "session": {
+        "latency": "Latence",
+        "awaitingReply": "En attente de réponse"
+    },
+    "discord": {
+        "session": {
+            "servers": "Serveurs",
+            "usersSeen": "Utilisateurs vus"
+        }
+    },
+    "telegram": {
+        "session": {
+            "chats": "Clavardages",
+            "updates": "Mises à jour",
+            "unansweredPresses": "Appuis sans réponse"
+        }
+    },
+    "slack": {
+        "session": {
+            "workspace": "Espace de travail",
+            "notConnected": "Non connecté",
+            "channels": "Canaux"
+        }
+    },
     "platforms": {
-        "botName": "Bot {platform}"
+        "botName": "Bot {platform}",
+        "places": {
+            "discord": {
+                "one": "{count} serveur",
+                "other": "{count} serveurs",
+                "many": "{count} de serveurs"
+            },
+            "slack": {
+                "one": "{count} canal",
+                "other": "{count} canaux",
+                "many": "{count} de canaux"
+            }
+        }
+    },
+    "wizard": {
+        "next": "Suivant"
+    },
+    "computers": {
+        "connecting": "Connexion…",
+        "off": "Éteint",
+        "outdated": "Doit être mis à jour",
+        "missing": "N’a pas encore ce panneau",
+        "readFailedOn": "Impossible de lire les bots sur {computer}",
+        "readFailed": "Impossible de lire les bots"
     },
     "errors": {
         "command": {
@@ -125,6 +618,11 @@
             "cantSaveList": "Impossible d’enregistrer la liste des bots : {error}",
             "differentBot": "Ce jeton appartient à un autre bot. Ajoutez-le plutôt comme nouveau bot.",
             "discordOnly": "{name} est un bot {platform}. Les serveurs, les liens d’invitation et les installations par l’utilisateur relèvent de Discord.",
+            "inSeconds": "dans {count} secondes",
+            "inMinutes": {
+                "one": "dans {count} minute",
+                "other": "dans {count} minutes"
+            },
             "isOff": "{name} est désactivé. Activez-le plutôt.",
             "isSavedButItsPlatform": "{what} est enregistré, mais sa plateforme l’a refusé : {syncError}",
             "keptBecauseRefused": "Impossible de retirer ses commandes de sa plateforme, le bot est donc conservé : {refused} Supprimez-le dans le Créateur de bots pour le retirer quand même.",

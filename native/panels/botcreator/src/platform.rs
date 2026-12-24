@@ -84,7 +84,7 @@ fn telegram(token: &str) -> Option<String> {
 }
 
 /// Slack's app tokens name their app: `xapp-1-A0123456789-…`.
-fn slack_app(token: &str) -> Option<String> {
+pub fn slack_app(token: &str) -> Option<String> {
     let parts: Vec<&str> = token.trim().strip_prefix("xapp-")?.split('-').collect();
     let [version, app, made, secret] = parts[..] else { return None };
     let is_app = app.len() >= 7 && app.starts_with('A') && app.bytes().all(|own| own.is_ascii_uppercase() || own.is_ascii_digit());
@@ -92,7 +92,7 @@ fn slack_app(token: &str) -> Option<String> {
     (is_number(version, 1..=20) && is_app && is_number(made, 1..=30) && is_secret).then(|| app.into())
 }
 
-fn is_slack_bot(token: &str) -> bool {
+pub fn is_slack_bot(token: &str) -> bool {
     token.trim().strip_prefix("xoxb-").is_some_and(|rest| rest.len() >= 20 && rest.bytes().all(|own| own.is_ascii_alphanumeric() || own == b'-'))
 }
 

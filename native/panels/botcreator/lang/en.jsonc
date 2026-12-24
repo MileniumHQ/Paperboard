@@ -1,6 +1,492 @@
 {
+    "common": {
+        "replace": "Replace",
+        "cancel": "Cancel",
+        "delete": "Delete",
+        "open": "Open",
+        "tryAgain": "Try again",
+        "online": "Online",
+        "runsWhilePaperboard": "On: runs while Paperboard does",
+        "off": "Off",
+        "back": "Back"
+    },
+    "home": {
+        "status": {
+            "platformState": "{platform} · {state}",
+            "needsToken": "Needs a token",
+            "connecting": "Connecting…",
+            "offline": "Offline",
+            "off": "Off"
+        },
+        "cameOnlineFailed": "{name} didn't come online",
+        "wentOfflineFailed": "{name} didn't go offline",
+        "newBot": "New bot",
+        "title": "Bots",
+        "empty": {
+            "title": "No bots yet",
+            "description": "Make a bot for Discord, Telegram or Slack, then decide what it does in Blocks."
+        },
+        "badge": {
+            "unreachable": "Unreachable",
+            "connecting": "Connecting",
+            "error": "Error"
+        },
+        "more": "More",
+        "menu": {
+            "replaceToken": "Replace token"
+        }
+    },
+    "setup": {
+        "choosePlatform": "Choose a platform",
+        "taglines": {
+            "discord": "Slash commands, buttons and moderation for your servers",
+            "telegram": "A bot anyone can message, and add to groups and channels",
+            "slack": "Commands, buttons and replies in your workspace's channels"
+        },
+        "newBot": "New {platform} bot",
+        "addBot": "Add bot",
+        "connecting": "Connecting…",
+        "pasteToken": "Paste the token",
+        "runsOn": "Runs on",
+        "vaultNote": "It's kept in Paperboard's vault, not in the bot's files.",
+        "discord": {
+            "openPortal": "Open the Developer Portal",
+            "makeApplication": {
+                "title": "Make an application",
+                "body": "Each bot is its own Discord application. In the Developer Portal, choose New Application.",
+                "alt": "The Developer Portal's Applications page with New Application outlined"
+            },
+            "nameIt": {
+                "title": "Name it",
+                "body": "Give it the name people will see, agree to the terms and press Create.",
+                "alt": "The Create a new app dialog named Infinibot, with Create outlined"
+            },
+            "openBotTab": {
+                "title": "Open the Bot tab",
+                "body": "Choose Bot in the application's sidebar.",
+                "alt": "The application's sidebar with Bot outlined"
+            },
+            "resetToken": {
+                "title": "Reset the token",
+                "body": "Under Token, press Reset Token.",
+                "alt": "The Bot page's token section with Reset Token outlined"
+            },
+            "confirm": {
+                "title": "Confirm",
+                "body": "Press Yes, do it! If Discord asks, enter your password.",
+                "alt": "The Reset Bot's Token dialog with Yes, do it! outlined"
+            },
+            "copyToken": {
+                "title": "Copy the token",
+                "body": "Press Copy. Discord shows the token only once, so keep it until the last step.",
+                "alt": "The new token with Copy outlined"
+            },
+            "intents": {
+                "title": "Turn on the intents",
+                "body": "Under Privileged Gateway Intents, switch on Server Members and Message Content, so message and member flows get their events.",
+                "alt": "The Privileged Gateway Intents with Server Members and Message Content outlined"
+            },
+            "save": {
+                "title": "Save",
+                "body": "Press Save Changes.",
+                "alt": "Both intents switched on, with Save Changes outlined"
+            }
+        },
+        "telegram": {
+            "openBotFather": "Open BotFather",
+            "message": {
+                "title": "Message BotFather",
+                "body": "BotFather is Telegram's bot for making bots. Send it /newbot.",
+                "alt": "BotFather's chat with /newbot typed and the send button outlined"
+            },
+            "name": {
+                "title": "Name the bot",
+                "body": "Send BotFather the name people will see, like Infinibot.",
+                "alt": "BotFather asking for a name, with Infinibot typed"
+            },
+            "username": {
+                "title": "Pick a username",
+                "body": "Send it a username that ends in \"bot\". It has to be one nobody else has taken.",
+                "alt": "BotFather asking for a username, with infinibot_fans_bot typed"
+            },
+            "token": {
+                "title": "Copy the token",
+                "body": "BotFather answers with the bot's token. Click it to copy it.",
+                "alt": "BotFather's Done message with the bot's token outlined"
+            },
+            "privacy": {
+                "title": "Let it hear groups",
+                "body": "In groups, a bot only hears commands and replies to it. To let it hear every message, send BotFather /setprivacy, choose the bot, then send Disable. You can skip this.",
+                "alt": "BotFather's /setprivacy flow with Disable typed"
+            }
+        },
+        "slack": {
+            "makeApp": {
+                "title": "Make the app",
+                "body": "Each bot is its own Slack app. Name it, and Slack opens with everything it needs filled in.",
+                "name": "Name",
+                "nameNeeded": "Name the app to go on.",
+                "create": "Create the app in Slack"
+            },
+            "createIt": {
+                "title": "Create it",
+                "body": "In Slack, choose the workspace the bot joins and press Next, then press Create."
+            },
+            "appToken": {
+                "title": "Make an app-level token",
+                "body": "In Basic Information, under App-Level Tokens, press Generate Token and Scopes. Name it, add the connections:write scope, then press Generate."
+            },
+            "pasteAppToken": {
+                "title": "Paste the app-level token",
+                "body": "Copy the new token and paste it here. It's kept in Paperboard's vault."
+            },
+            "install": {
+                "title": "Install the app",
+                "body": "Choose Install App in the sidebar, press Install to your workspace, then press Allow."
+            },
+            "pasteBotToken": "Copy the Bot User OAuth Token on the Install App page and paste it here. It's kept in Paperboard's vault too."
+        }
+    },
+    "credentials": {
+        "notToken": {
+            "discord": "That isn't a bot token. A Discord bot token is a long line of three parts joined by dots. Copy all of it from the Bot tab of your application in the Developer Portal; Reset Token shows it again.",
+            "telegram": "That isn't a bot token. BotFather's tokens are the bot's number, a colon, then a long code, like 123456789:AA…"
+        },
+        "otherBot": "This token is for another bot ({id}), not this one ({expected}). Add it as a new bot instead.",
+        "pasteBotToken": "Paste the bot token to go on.",
+        "notSlackBotToken": "That isn't a bot token. Slack's bot token starts with xoxb-.",
+        "pasteAppToken": "Paste the app-level token to go on.",
+        "notAppToken": "That isn't an app-level token. It starts with xapp-.",
+        "appToken": "App-level token",
+        "botToken": "Bot token"
+    },
+    "replaceToken": {
+        "titleOne": "Replace token",
+        "titleMany": "Replace tokens",
+        "discord": "After you reset its token in the Developer Portal, paste the new one here.",
+        "telegram": "After you revoke its token with BotFather's /revoke, paste the new one here.",
+        "slack": "After you regenerate its tokens in the app's settings, paste the new ones here.",
+        "intro": "{where} Its commands and flows stay as they are."
+    },
+    "deleteBot": {
+        "title": "Delete bot?",
+        "anyway": "Delete anyway",
+        "failed": "Couldn't delete {name}",
+        "withCommands": "{name} goes offline, its commands are removed from {platform}, and its token is deleted.",
+        "plain": "{name} goes offline and its token is deleted.",
+        "keptTitle": "{platform} kept its commands",
+        "keptBody": "Delete anyway removes the bot here. Its commands stay on {platform}."
+    },
+    "app": {
+        "tabs": {
+            "overview": "Overview",
+            "commands": "Commands",
+            "servers": "Servers",
+            "invite": "Invite",
+            "configuration": "Configuration"
+        }
+    },
+    "overview": {
+        "toggleFailed": "Couldn't turn the bot on or off",
+        "runFailed": "Couldn't run the bot",
+        "status": {
+            "connecting": "Connecting",
+            "offline": "Offline"
+        },
+        "copyId": "Copy {platform} ID",
+        "checking": "Checking health…",
+        "uptime": "Uptime",
+        "commandsUsed": "Commands used",
+        "recent": "Recent messages",
+        "noText": "(no text)"
+    },
+    "commands": {
+        "subtitle": {
+            "discord": "Slash commands this bot registers with Discord",
+            "telegram": "Commands this bot lists in Telegram's menu",
+            "slack": "Slash commands this bot answers in Slack"
+        },
+        "scopeGlobal": "Global",
+        "alreadyExists": "A command with this name already exists in this scope.",
+        "createFailed": "Couldn't create the command",
+        "stillOn": "/{name} is still on {platform}",
+        "deleteFailed": "Couldn't delete /{name}",
+        "title": "Commands",
+        "create": "Create command",
+        "offline": {
+            "title": "Bot offline",
+            "body": "Commands are stored here and register the next time the bot connects."
+        },
+        "registerFailed": "Couldn't register the commands with {platform}",
+        "slack": {
+            "title": "Add each command in Slack too",
+            "body": "Slack only sends a command its app lists. Add the same name under {link}.",
+            "link": "Slash Commands in the app's settings"
+        },
+        "empty": {
+            "titleDiscord": "No slash commands yet",
+            "title": "No commands yet",
+            "description": "Create one, then build a flow on its trigger to answer it."
+        },
+        "parameters": {
+            "one": "{count} parameter",
+            "other": "{count} parameters"
+        },
+        "userApp": "User app",
+        "copy": "Copy command",
+        "deleteTitle": "Delete command",
+        "form": {
+            "titleDiscord": "Create Slash Command",
+            "title": "Create Command",
+            "creating": "Creating…",
+            "create": "Create",
+            "command": "Command",
+            "commandPlaceholder": "ping",
+            "description": "Description",
+            "globalScope": "Global (every server)",
+            "thisServerOnly": "{server} (this server only)",
+            "propagation": {
+                "title": "Propagation",
+                "body": "Global commands can take up to an hour to appear. Pick a server while testing to register instantly."
+            },
+            "userApp": "Also available as a user app",
+            "userAppHint": "Users can install this command on their account so it works in DMs and servers without the bot. Needs User Install enabled in the Discord developer portal.",
+            "parameters": "Parameters",
+            "addParameter": "Add parameter",
+            "noParameters": "No parameters. Discord shows this command with no arguments.",
+            "parameterName": "Parameter name",
+            "moveUp": "Move up",
+            "moveDown": "Move down",
+            "removeParameter": "Remove parameter",
+            "parameterDescription": "Parameter description",
+            "required": "Required",
+            "requiredFirst": "Required parameters must come before optional ones."
+        },
+        "delete": {
+            "title": "Delete /{name}",
+            "body": "This removes the command and its trigger. Flows bound to the trigger stop firing until a command with this name is created again in the same scope."
+        }
+    },
+    "servers": {
+        "joinUnknown": "join date unknown",
+        "joined": "joined {date}",
+        "loadingServer": "Loading server…",
+        "sendFailed": "Couldn't send the message",
+        "writeFirst": "Write a message first.",
+        "sent": "Message sent",
+        "postedTo": "Posted to #{channel}.",
+        "botConnecting": "Bot connecting",
+        "botOffline": "Bot offline",
+        "appearWhenConnected": "Servers appear here while the bot is connected.",
+        "refresh": "Refresh",
+        "copyId": "Copy server ID",
+        "members": {
+            "one": "{count} member",
+            "other": "{count} members"
+        },
+        "channels": {
+            "one": "{count} channel",
+            "other": "{count} channels"
+        },
+        "roles": {
+            "one": "{count} role",
+            "other": "{count} roles"
+        },
+        "servers": {
+            "one": "{count} server",
+            "other": "{count} servers"
+        },
+        "created": "Created {date}",
+        "channelsHeading": "Channels",
+        "noCategory": "No category",
+        "rolesHeading": "Roles",
+        "managed": "Managed",
+        "membersHeading": "Members",
+        "memberPlaceholder": "Member",
+        "searching": "Searching…",
+        "search": "Search",
+        "searchFailed": "Couldn't search the members",
+        "noMembers": "No members matched.",
+        "memberLine": "@{username} · {joined}",
+        "bot": "Bot",
+        "sendHeading": "Send a message",
+        "messagePlaceholder": "Message",
+        "sending": "Sending…",
+        "send": "Send",
+        "empty": {
+            "title": "No servers",
+            "description": "Invite the bot to a server from the Invite tab and it will show up here."
+        },
+        "title": "Servers",
+        "channelsAndRoles": "{channels} · {roles}"
+    },
+    "invite": {
+        "permissions": {
+            "administrator": "Administrator",
+            "viewChannel": "View Channels",
+            "manageChannels": "Manage Channels",
+            "manageRoles": "Manage Roles",
+            "manageGuild": "Manage Server",
+            "viewAuditLog": "View Audit Log",
+            "changeNickname": "Change Nickname",
+            "manageNicknames": "Manage Nicknames",
+            "kickMembers": "Kick Members",
+            "banMembers": "Ban Members",
+            "sendMessages": "Send Messages",
+            "sendMessagesInThreads": "Send Messages in Threads",
+            "createPublicThreads": "Create Public Threads",
+            "createPrivateThreads": "Create Private Threads",
+            "embedLinks": "Embed Links",
+            "attachFiles": "Attach Files",
+            "readMessageHistory": "Read Message History",
+            "mentionEveryone": "Mention @everyone",
+            "useExternalEmojis": "Use External Emojis",
+            "addReactions": "Add Reactions",
+            "manageMessages": "Manage Messages",
+            "connect": "Connect",
+            "speak": "Speak",
+            "stream": "Video / Stream",
+            "muteMembers": "Mute Members",
+            "deafenMembers": "Deafen Members",
+            "moveMembers": "Move Members",
+            "prioritySpeaker": "Priority Speaker"
+        },
+        "header": {
+            "title": "Invite",
+            "subtitle": "Add the bot to a server, or install it on your account"
+        },
+        "server": {
+            "title": "Add to a server",
+            "hint": "Pick what the bot can do. The link below follows your picks."
+        },
+        "groups": {
+            "general": "General",
+            "text": "Text",
+            "voice": "Voice"
+        },
+        "copyLink": "Copy link",
+        "copyTitle": "Copy the {what} link",
+        "whatServer": "server invite",
+        "whatInstall": "install",
+        "serverFailed": "Couldn't make the invite link",
+        "account": {
+            "title": "Install on your account",
+            "hint": "Use the bot's commands in DMs and group chats. Turn on User Install in the Discord developer portal first."
+        },
+        "installFailed": "Couldn't make the install link"
+    },
+    "configuration": {
+        "header": {
+            "title": "Configuration",
+            "subtitle": "Credentials and removal"
+        },
+        "id": {
+            "description": "What {platform} knows this bot by",
+            "unknown": "Unknown"
+        },
+        "platform": {
+            "title": "On {platform}"
+        },
+        "token": {
+            "titleOne": "Token",
+            "titleMany": "Tokens",
+            "kept": "Kept in Paperboard's secret store. {replace}",
+            "missing": "No token is saved, so the bot can't connect"
+        },
+        "delete": {
+            "title": "Delete Bot",
+            "descriptionSlack": "Take it offline and delete its tokens",
+            "description": "Remove its commands from {platform}, take it offline and delete its token"
+        },
+        "discord": {
+            "idName": "Application ID",
+            "where": "Its name, picture and intents are in the Discord Developer Portal",
+            "replace": "Replace it after resetting it in the Developer Portal"
+        },
+        "telegram": {
+            "idName": "Bot ID",
+            "where": "Its name, picture and privacy are changed by messaging BotFather",
+            "replace": "Replace it after revoking it with BotFather's /revoke"
+        },
+        "slack": {
+            "idName": "App ID",
+            "where": "Its name, picture, scopes and slash commands are in the app's settings",
+            "replace": "Replace them after regenerating them in the app's settings"
+        }
+    },
+    "channelKinds": {
+        "text": "Text",
+        "voice": "Voice",
+        "announcement": "Announcement",
+        "stage": "Stage",
+        "forum": "Forum",
+        "media": "Media",
+        "other": "Other"
+    },
+    "optionTypes": {
+        "string": "Text",
+        "integer": "Integer",
+        "number": "Number",
+        "boolean": "True / False",
+        "user": "User",
+        "channel": "Channel",
+        "role": "Role",
+        "mentionable": "User or Role"
+    },
+    "duration": {
+        "daysHours": "{days}d {hours}h",
+        "hoursMinutes": "{hours}h {minutes}m",
+        "minutesSeconds": "{minutes}m {seconds}s",
+        "seconds": "{seconds}s",
+        "milliseconds": "{ms} ms"
+    },
+    "session": {
+        "latency": "Latency",
+        "awaitingReply": "Awaiting reply"
+    },
+    "discord": {
+        "session": {
+            "servers": "Servers",
+            "usersSeen": "Users seen"
+        }
+    },
+    "telegram": {
+        "session": {
+            "chats": "Chats",
+            "updates": "Updates",
+            "unansweredPresses": "Unanswered presses"
+        }
+    },
+    "slack": {
+        "session": {
+            "workspace": "Workspace",
+            "notConnected": "Not connected",
+            "channels": "Channels"
+        }
+    },
     "platforms": {
-        "botName": "{platform} bot"
+        "botName": "{platform} bot",
+        "places": {
+            "discord": {
+                "one": "{count} server",
+                "other": "{count} servers"
+            },
+            "slack": {
+                "one": "{count} channel",
+                "other": "{count} channels"
+            }
+        }
+    },
+    "wizard": {
+        "next": "Next"
+    },
+    "computers": {
+        "connecting": "Connecting…",
+        "off": "Off",
+        "outdated": "Needs an update",
+        "missing": "Doesn't have this panel yet",
+        "readFailedOn": "Couldn't read the bots on {computer}",
+        "readFailed": "Couldn't read the bots"
     },
     "errors": {
         "command": {
@@ -125,6 +611,11 @@
             "cantSaveList": "Couldn't save the bot list: {error}",
             "differentBot": "That token is for a different bot. Add it as a new bot instead.",
             "discordOnly": "{name} is a {platform} bot. Servers, invite links and user installs are Discord's.",
+            "inSeconds": "in {count} seconds",
+            "inMinutes": {
+                "one": "in {count} minute",
+                "other": "in {count} minutes"
+            },
             "isOff": "{name} is turned off. Turn it on instead.",
             "isSavedButItsPlatform": "{what} is saved, but its platform refused it: {syncError}",
             "keptBecauseRefused": "Couldn't remove its commands from its platform, so the bot is kept: {refused} Delete it in Bot Creator to remove it anyway.",
@@ -301,7 +792,6 @@
             "webhook": "Another program gets this bot's messages through a webhook. Stop it and remove its webhook, or reset the token in BotFather."
         }
     },
-    // what flows and agents can do here. Each block has a name, what it says with its {gaps}, and names for what goes in those
     "blocks": {
         "commandInServer": "/{name} in its server",
         "notGiven": "{description}. None when not given",

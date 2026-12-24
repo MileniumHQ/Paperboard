@@ -47,6 +47,8 @@ pub struct Shown {
     /// It has one, and the name of it as a picture once that's here.
     pub has_picture: bool,
     pub picture: String,
+    /// It has one that can't be had.
+    pub picture_lost: bool,
     pub application_id: String,
     pub enabled: bool,
     pub has_token: bool,

@@ -688,6 +688,7 @@ impl BotCreator {
                 name: bot.name.clone(),
                 has_picture: !bot.avatar.is_empty(),
                 picture: self.pictures.of(&bot.avatar),
+                picture_lost: self.pictures.is_lost(&bot.avatar),
                 application_id: bot.application_id.clone(),
                 enabled: bot.enabled,
                 has_token: self.panel.secrets().is_ok_and(|own| own.contains_key(&token_name(&bot.id))),
@@ -777,5 +778,19 @@ fn member(discord: &Discord, own: &Value) -> Member {
         joined: own["joined_at"].as_str().and_then(discord::moment),
         is_bot: user["bot"] == true,
         username,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_that_tries_again_says_when() {
+        let why = problem("platforms.unreachable").with("platform", "Slack").with("error", "connection refused");
+        let trouble = |seconds| Trouble { why: why.clone(), again: Some(Duration::from_secs(seconds)) };
+        let say = |seconds, lang| say_trouble(Platform::Slack, &trouble(seconds), lang);
+        assert_eq!(say(4, "en"), "Slack couldn't be reached, so Bot Creator tries again in 4 seconds. Connection refused.");
+        assert!(say(61, "en").contains("in 2 minutes") && say(60, "fr-CA").contains("dans 1 minute."));
     }
 }
