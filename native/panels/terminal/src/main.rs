@@ -11,8 +11,8 @@ use std::{collections::HashMap, process::ExitCode, sync::LazyLock};
 
 use anyhow::Result;
 use paper::{
-    LoaderStatus, ToastVariant, ViewMessage,
-    everywhere::{Away, Everywhere, News},
+    LoaderStatus, ViewMessage,
+    everywhere::{Asked, Asker, Away, Everywhere, News, key, place_of},
     lang::Strings,
     panel::{Event, Panel},
     strings,
@@ -23,7 +23,7 @@ use tokio::sync::mpsc;
 use crate::{
     own::{Own, new_id},
     tabs::{Layout, Tab},
-    window::{Act, Asked, Computer, Dialog, Placed, Then, Window, key, place_of},
+    window::{Act, Computer, Dialog, Placed, Then, Window},
     words::{Change, Part, State},
 };
 
@@ -36,7 +36,7 @@ const LAST: &str = "lastTab/last";
 struct Terminal {
     panel: Panel,
     own: Own,
-    all: Everywhere<State, Change, Asked>,
+    all: Everywhere<State, Change, Then>,
     windows: HashMap<u64, Window>,
 }
 
@@ -55,7 +55,7 @@ async fn run() -> Result<()> {
     let (news, mut heard) = mpsc::unbounded_channel();
     let panel = Panel::connect().await?;
     let own = Own::load(Panel::data(), news, &panel).await?;
-    let all = Everywhere::new(&panel);
+    let all = Everywhere::new(&panel, "Terminal", &WORDS);
     let mut terminal = Terminal { panel, own, all, windows: HashMap::new() };
     loop {
         let changed = tokio::select! {
@@ -82,15 +82,8 @@ impl Terminal {
             News::Nothing => return false,
             News::Changed => {}
             News::State { place, was } => self.note_missed(place, &was),
-            News::Do { asker, change } => {
-                let went = self.apply(change);
-                // How it is now is said first
-                self.settle();
-                self.all.did(&self.panel, &asker, went.err().map(|error| format!("{error:#}")));
-                return false;
-            }
-            News::Done { then, error } => self.done(&then, error),
-            News::Lost { place, then } => then.into_iter().for_each(|asked| self.refuse(&asked, place)),
+            News::Do { asker, change } => self.carry_out(asker, change),
+            News::Done { view, then } => self.done(view, then),
             News::Said { name, by, message } => return self.own.hear(&self.panel, &name, by, message),
             News::Typed { name, bytes } => return self.own.typed(&self.panel, &name, &bytes),
             News::Unwatched { view, stream } => {
@@ -121,7 +114,7 @@ impl Terminal {
             News::Event(Event::NotShared { key, why }) => {
                 eprintln!("{key} isn't the same on every computer: {why}");
                 if key == ORDER {
-                    self.windows.keys().for_each(|view| self.toast(*view, "errors.saveOrder", why.clone()));
+                    self.windows.keys().for_each(|view| self.all.toast(&self.panel, *view, "errors.saveOrder", why.clone()));
                 }
             }
             News::Event(Event::Shared) => {}
@@ -285,7 +278,7 @@ impl Terminal {
                         let shows = Then::Show(key(&there.info.id, &id));
                         self.change(view, place, "errors.openTab", Change::Open { id, label, shell, beside }, shows);
                     }
-                    Err(error) => self.toast(view, "errors.openTab", format!("{error:#}")),
+                    Err(error) => self.all.toast(&self.panel, view, "errors.openTab", format!("{error:#}")),
                 }
             }
             Act::ToggleLayout => {
@@ -294,7 +287,7 @@ impl Terminal {
                     Ok(())
                 });
                 if let Err(error) = toggled {
-                    self.toast(view, "errors.saveLayout", format!("{error:#}"));
+                    self.all.toast(&self.panel, view, "errors.saveLayout", format!("{error:#}"));
                 }
             }
             Act::Menu(menu) => window.menu = Some(menu),
@@ -372,14 +365,17 @@ impl Terminal {
 
     /// Changes something about the tabs of one computer, for a window that hears how it went.
     fn change(&mut self, view: u64, place: usize, title: &'static str, change: Change, then: Then) {
-        let asked = Asked { view, title, then };
-        if place == 0 {
-            let went = self.apply(change);
-            self.done(&asked, went.err().map(|error| format!("{error:#}")));
-        } else if self.all.computers()[place].away.is_some() {
-            self.refuse(&asked, place);
-        } else {
-            self.all.ask(&self.panel, place, change, asked);
+        if let Some((asker, change)) = self.all.ask(&self.panel, place, change, Asked { view, title, then }) {
+            self.carry_out(asker, change);
+        }
+    }
+
+    fn carry_out(&mut self, asker: Asker<Then>, change: Change) {
+        let went = self.apply(change);
+        // How it is now is said first
+        self.settle();
+        if let Some((view, then)) = self.all.did(&self.panel, asker, went.err().map(|error| format!("{error:#}"))) {
+            self.done(view, then);
         }
     }
 
@@ -397,30 +393,12 @@ impl Terminal {
         Ok(())
     }
 
-    fn done(&mut self, asked: &Asked, error: Option<String>) {
-        if let Some(error) = error {
-            return self.toast(asked.view, asked.title, error);
-        }
-        let Some(window) = self.windows.get_mut(&asked.view) else { return };
-        match &asked.then {
+    fn done(&mut self, view: u64, then: Then) {
+        let Some(window) = self.windows.get_mut(&view) else { return };
+        match then {
             Then::Nothing => {}
-            Then::Show(tab) => window.wants = Some(tab.clone()),
+            Then::Show(tab) => window.wants = Some(tab),
             Then::CloseDialog => window.dialog = None,
         }
-    }
-
-    /// Its computer is away.
-    fn refuse(&self, asked: &Asked, place: usize) {
-        let Some(window) = self.windows.get(&asked.view) else { return };
-        if let Some((title, message)) = self.all.computers()[place].why_not(&window.lang, "Terminal") {
-            self.toast(asked.view, asked.title, [title, message].join(". "));
-        }
-    }
-
-    fn toast(&self, view: u64, title: &str, message: String) {
-        let Some(window) = self.windows.get(&view) else { return };
-        let title = WORDS.get(&window.lang, title, &[]);
-        eprintln!("{title}: {message}");
-        self.panel.say(view, &ViewMessage::Toast { title, message, variant: ToastVariant::Danger });
     }
 }

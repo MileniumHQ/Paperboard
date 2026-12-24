@@ -1,10 +1,10 @@
 //! One panel that's the same on every computer. A window shows what all of them have, and what's
 //! done there is done by the computer it's about.
 //!
-//! The panel says how things are here (`own_is`) and does what it hears (`News::Do`), without
-//! having to know who asked. This takes care of the rest: each computer's panel tells the others how
-//! things are there, asks them for changes, and carries the streams of its terminals and consoles to
-//! whoever shows them.
+//! The panel says how things are here (`own_is`), has changes made where they belong (`ask`) and
+//! makes those that are for this computer, whoever wants them. This takes care of the rest: each
+//! computer's panel tells the others how things are there, asks them for changes, and carries the
+//! streams of its terminals and consoles, and its pictures, to whoever shows them.
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     mem,
@@ -12,8 +12,11 @@ use std::{
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
+use base64::{Engine, prelude::BASE64_STANDARD as BASE64};
+
 use crate::{
-    ComputerInfo, Loss, Trouble, ViewMessage,
+    ComputerInfo, Loss, ToastVariant, Trouble, ViewMessage,
+    lang::Strings,
     panel::{Event, Panel},
 };
 
@@ -26,6 +29,31 @@ pub trait State: Clone + Default + PartialEq + Serialize + DeserializeOwned {
 /// Who shows a stream: a window or another computer, and its number for the stream.
 pub type Watcher = (u64, u32);
 
+/// Something on one of the computers, wherever that's named: `<computer>/<name>`.
+pub fn key(computer: &str, name: &str) -> String {
+    format!("{computer}/{name}")
+}
+
+/// The computer and the name in a `key`.
+pub fn place_of(key: &str) -> (&str, &str) {
+    key.split_once('/').unwrap_or(("", key))
+}
+
+/// What a window wants done.
+pub struct Asked<A> {
+    pub view: u64,
+    /// The key of the words for when it can't be.
+    pub title: &'static str,
+    /// What the panel does in that window afterwards.
+    pub then: A,
+}
+
+/// Who wants something done here. `Everywhere::did` tells them how that went.
+pub enum Asker<A> {
+    Window(Asked<A>),
+    Computer { line: u64, ask: u32 },
+}
+
 /// What there is for the panel to do. `A` is what it noted to do after something it asked for.
 #[expect(clippy::large_enum_variant, reason = "it is handed over once and never kept")]
 pub enum News<S, C, A> {
@@ -37,20 +65,15 @@ pub enum News<S, C, A> {
         place: usize,
         was: S,
     },
-    /// Another computer wants this done here. `Everywhere::did` tells it how that went.
+    /// Another computer wants this done here.
     Do {
-        asker: Asker,
+        asker: Asker<A>,
         change: C,
     },
-    /// The computer here in the list did what it was asked for, or why it didn't.
+    /// What this window wanted is done. When it can't be, the window has been told why.
     Done {
+        view: u64,
         then: A,
-        error: Option<String>,
-    },
-    /// The computer went away before it answered these.
-    Lost {
-        place: usize,
-        then: Vec<A>,
     },
     /// Someone who shows something of this computer's said this about its stream.
     Said {
@@ -70,11 +93,6 @@ pub enum News<S, C, A> {
     },
     /// Nothing about other computers.
     Event(Event),
-}
-
-pub struct Asker {
-    line: u64,
-    ask: u32,
 }
 
 /// What two of them say to each other.
@@ -113,7 +131,7 @@ pub struct Computer<S, A> {
     line: Option<u64>,
     open: bool,
     /// What it was asked, and hasn't answered.
-    asked: HashMap<u32, A>,
+    asked: HashMap<u32, Asked<A>>,
     /// The last number for something said there. Never the same twice, so what was said on a line
     /// that broke isn't taken for something newer.
     last: u32,
@@ -134,20 +152,33 @@ struct Relay {
 pub struct Everywhere<S, C, A> {
     /// This one first.
     computers: Vec<Computer<S, A>>,
-    windows: HashSet<u64>,
+    /// The windows of this computer, with the language of each.
+    windows: HashMap<u64, String>,
     /// The other computers that show what's here, by line, with the name of each of their streams.
     callers: HashMap<u64, HashMap<u32, String>>,
     last_stream: u32,
     /// The language of whoever opened something here last.
     pub lang: String,
+    /// The panel's own.
+    name: &'static str,
+    words: &'static Strings,
     said: std::marker::PhantomData<C>,
 }
 
 impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
-    pub fn new(panel: &Panel) -> Self {
+    pub fn new(panel: &Panel, name: &'static str, words: &'static Strings) -> Self {
         let mut computers = vec![Computer { away: None, ..Computer::new(panel.own().clone()) }];
         computers.extend(panel.others().iter().cloned().map(Computer::new));
-        Self { computers, windows: HashSet::new(), callers: HashMap::new(), last_stream: 0, lang: "en".into(), said: std::marker::PhantomData }
+        Self {
+            computers,
+            windows: HashMap::new(),
+            callers: HashMap::new(),
+            last_stream: 0,
+            lang: "en".into(),
+            name,
+            words,
+            said: std::marker::PhantomData,
+        }
     }
 
     /// This one first.
@@ -170,19 +201,48 @@ impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
         Some(self.take(panel, 0, state))
     }
 
-    /// Asks a computer other than this one, which has to be there.
-    pub fn ask(&mut self, panel: &Panel, place: usize, change: C, then: A) {
+    /// Has something done on one of the computers. When that's this one, the panel is to do it now.
+    pub fn ask(&mut self, panel: &Panel, place: usize, change: C, asked: Asked<A>) -> Option<(Asker<A>, C)> {
+        if place == 0 {
+            return Some((Asker::Window(asked), change));
+        }
         let computer = &mut self.computers[place];
-        if let Some(line) = computer.open_line() {
-            computer.last += 1;
-            computer.asked.insert(computer.last, then);
-            panel.tell(line, &Say::<S, C>::Do { ask: computer.last, change });
+        match computer.open_line() {
+            Some(line) if computer.away.is_none() => {
+                computer.last += 1;
+                computer.asked.insert(computer.last, asked);
+                panel.tell(line, &Say::<S, C>::Do { ask: computer.last, change });
+            }
+            _ => self.refuse(panel, place, &asked),
+        }
+        None
+    }
+
+    /// How something went that the panel was to do here. How things are now has to be said first.
+    /// Returns what's next in the window that wanted it, if that's one of this computer's.
+    pub fn did(&self, panel: &Panel, asker: Asker<A>, error: Option<String>) -> Option<(u64, A)> {
+        match (asker, error) {
+            (Asker::Window(asked), None) => return Some((asked.view, asked.then)),
+            (Asker::Window(asked), Some(error)) => self.toast(panel, asked.view, asked.title, error),
+            (Asker::Computer { line, ask }, error) => panel.tell(line, &Say::<S, C>::Did { ask, error }),
+        }
+        None
+    }
+
+    /// The computer that would do it is away.
+    fn refuse(&self, panel: &Panel, place: usize, asked: &Asked<A>) {
+        let lang = self.windows.get(&asked.view).unwrap_or(&self.lang);
+        if let Some((title, message)) = self.computers[place].why_not(lang, self.name) {
+            self.toast(panel, asked.view, asked.title, [title, message].join(". "));
         }
     }
 
-    /// The answer to `News::Do`. How things are now has to be said first.
-    pub fn did(&self, panel: &Panel, asker: &Asker, error: Option<String>) {
-        panel.tell(asker.line, &Say::<S, C>::Did { ask: asker.ask, error });
+    /// Tells a window that something couldn't be done. `title` is the key of its words.
+    pub fn toast(&self, panel: &Panel, view: u64, title: &str, message: String) {
+        let Some(lang) = self.windows.get(&view) else { return };
+        let title = self.words.get(lang, title, &[]);
+        eprintln!("{title}: {message}");
+        panel.say(view, &ViewMessage::Toast { title, message, variant: ToastVariant::Danger });
     }
 
     pub fn hear(&mut self, panel: &mut Panel, event: Event) -> News<S, C, A> {
@@ -190,7 +250,7 @@ impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
             Event::Opened { view, ref lang } => {
                 self.lang.clone_from(lang);
                 self.unwatch(panel, view);
-                self.windows.insert(view);
+                self.windows.insert(view, lang.clone());
                 self.call(panel);
                 News::Event(event)
             }
@@ -224,7 +284,8 @@ impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
                 let Some(place) = self.computers.iter().position(|other| other.line == Some(line)) else { return News::Nothing };
                 let other = &mut self.computers[place];
                 (other.open, other.away) = (false, Some(Away::Lost(why)));
-                News::Lost { place, then: mem::take(&mut other.asked).into_values().collect() }
+                mem::take(&mut other.asked).into_values().for_each(|asked| self.refuse(panel, place, &asked));
+                News::Changed
             }
             Event::Heard { line, message } => match serde_json::from_value(message) {
                 Ok(said) => self.on_said(panel, line, said),
@@ -249,6 +310,11 @@ impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
             }
             Event::Said { view, message } => match stream_of(&message) {
                 Some(stream) => self.on_window(panel, (view, stream), *message),
+                // One that isn't of this computer, so one of the others has it
+                None if matches!(*message, ViewMessage::AskPicture { .. }) => {
+                    self.computers.iter().filter_map(Computer::open_line).for_each(|line| panel.say(line, &message));
+                    News::Nothing
+                }
                 None => News::Event(Event::Said { view, message }),
             },
             other => News::Event(other),
@@ -276,7 +342,7 @@ impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
         }
     }
 
-    fn on_said(&mut self, panel: &Panel, line: u64, said: Say<S, C>) -> News<S, C, A> {
+    fn on_said(&mut self, panel: &mut Panel, line: u64, said: Say<S, C>) -> News<S, C, A> {
         if let Some(streams) = self.callers.get_mut(&line) {
             return match said {
                 Say::Show { stream, name, lang } => {
@@ -292,9 +358,14 @@ impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
                         }
                         news
                     }
-                    None => News::Nothing,
+                    None => {
+                        if let ViewMessage::AskPicture { name } = message {
+                            panel.give_picture(line, name);
+                        }
+                        News::Nothing
+                    }
                 },
-                Say::Do { ask, change } => News::Do { asker: Asker { line, ask }, change },
+                Say::Do { ask, change } => News::Do { asker: Asker::Computer { line, ask }, change },
                 Say::State { .. } | Say::Did { .. } => News::Nothing,
             };
         }
@@ -305,12 +376,22 @@ impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
                 News::State { place, was: self.take(panel, place, state) }
             }
             Say::Did { ask, error } => match self.computers[place].asked.remove(&ask) {
-                Some(then) => News::Done { then, error },
+                Some(asked) => match self.did(panel, Asker::Window(asked), error) {
+                    Some((view, then)) => News::Done { view, then },
+                    None => News::Nothing,
+                },
                 None => News::Nothing,
             },
             Say::Window(ViewMessage::Screen { stream: there, cols, rows, past }) => {
                 if let Some(Relay { by: (view, stream), .. }) = self.computers[place].relays.iter().find(|relay| relay.there == there) {
                     panel.say(*view, &ViewMessage::Screen { stream: *stream, cols, rows, past });
+                }
+                News::Nothing
+            }
+            Say::Window(ViewMessage::Picture { name, data }) => {
+                match BASE64.decode(data) {
+                    Ok(file) => panel.take_picture(name, file),
+                    Err(error) => eprintln!("{name} isn't a picture: {error}"),
                 }
                 News::Nothing
             }
@@ -413,6 +494,9 @@ impl<S: State, A> Computer<S, A> {
     fn begin<C: Serialize>(&mut self, panel: &Panel) {
         self.open = true;
         let Some(line) = self.line else { return };
+        for name in panel.missing_pictures() {
+            panel.say(line, &ViewMessage::AskPicture { name: name.into() });
+        }
         for relay in &mut self.relays {
             self.last += 1;
             relay.there = self.last;

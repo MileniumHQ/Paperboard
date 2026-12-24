@@ -2,7 +2,7 @@
 use std::collections::{HashMap, HashSet};
 
 use paper::{
-    everywhere::{self, Away},
+    everywhere::{self, Away, key},
     *,
 };
 use serde::{Deserialize, Serialize};
@@ -13,17 +13,7 @@ use crate::{
     words::{Part, State},
 };
 
-pub type Computer = everywhere::Computer<State, Asked>;
-
-/// A tab, or a session in it, by the names all computers know them by. A computer's ID has no slash.
-pub fn key(computer: &str, session: &str) -> String {
-    format!("{computer}/{session}")
-}
-
-/// The computer and the session.
-pub fn place_of(key: &str) -> (&str, &str) {
-    key.split_once('/').unwrap_or_default()
-}
+pub type Computer = everywhere::Computer<State, Then>;
 
 /// A tab in the bar.
 pub struct Placed<'a> {
@@ -81,14 +71,6 @@ pub struct Missed {
 }
 
 /// What to do in a window once something is done.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Asked {
-    pub view: u64,
-    /// The words for when it can't be.
-    pub title: &'static str,
-    pub then: Then,
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub enum Then {
     Nothing,

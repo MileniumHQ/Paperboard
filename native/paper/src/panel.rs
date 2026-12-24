@@ -76,6 +76,8 @@ pub struct Panel {
     shown: HashMap<u64, Node>,
     /// By the name windows ask for them with.
     pictures: HashMap<String, Cow<'static, [u8]>>,
+    /// Those that windows asked for and that aren't here.
+    missing: HashMap<String, HashSet<u64>>,
     own: ComputerInfo,
     others: Vec<ComputerInfo>,
     shared: BTreeMap<String, Value>,
@@ -112,6 +114,7 @@ impl Panel {
             frames,
             shown: HashMap::new(),
             pictures: HashMap::new(),
+            missing: HashMap::new(),
             own: ComputerInfo::default(),
             others: Vec::new(),
             shared: BTreeMap::new(),
@@ -164,13 +167,7 @@ impl Panel {
             },
             FrameKind::View if self.lines.contains(&view) => Event::Heard { line: view, message: frame.read_json()? },
             FrameKind::View => match frame.read_json()? {
-                ViewMessage::AskPicture { name } => {
-                    match self.pictures.get(&name) {
-                        Some(picture) => self.say(view, &ViewMessage::Picture { name, data: BASE64.encode(picture) }),
-                        None => eprintln!("a window asks for {name}, which isn't a picture here"),
-                    }
-                    return Ok(None);
-                }
+                ViewMessage::AskPicture { name } if self.give_picture(view, name.clone()) => return Ok(None),
                 message => Event::Said { view, message: Box::new(message) },
             },
             FrameKind::Control => match frame.read_json()? {
@@ -185,6 +182,7 @@ impl Panel {
                 Control::CloseView { view } if self.lines.remove(&view) => Event::Lost { line: view, why: Loss::Closed },
                 Control::CloseView { view } => {
                     self.shown.remove(&view);
+                    self.missing.retain(|_, views| !views.remove(&view) || !views.is_empty());
                     Event::Closed { view }
                 }
                 Control::ViewLost { view, why } => Event::Lost { line: view, why },
@@ -227,6 +225,29 @@ impl Panel {
         let name = format!("{:016x}", hash.finish());
         self.pictures.insert(name.clone(), file);
         name
+    }
+
+    /// False when it isn't here. It's given once it is.
+    pub fn give_picture(&mut self, view: u64, name: String) -> bool {
+        let found = self.pictures.get(&name).map(|file| BASE64.encode(file));
+        let here = found.is_some();
+        match found {
+            Some(data) => self.say(view, &ViewMessage::Picture { name, data }),
+            None => drop(self.missing.entry(name).or_default().insert(view)),
+        }
+        here
+    }
+
+    /// One that windows here asked for came from elsewhere.
+    pub fn take_picture(&mut self, name: String, file: Vec<u8>) {
+        self.pictures.insert(name.clone(), file.into());
+        for view in self.missing.remove(&name).into_iter().flatten() {
+            self.give_picture(view, name.clone());
+        }
+    }
+
+    pub fn missing_pictures(&self) -> impl Iterator<Item = &str> {
+        self.missing.keys().map(String::as_str)
     }
 
     pub fn stream(&self, view: u64, stream: u32, bytes: &[u8]) {
