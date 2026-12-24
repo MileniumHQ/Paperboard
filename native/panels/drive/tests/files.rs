@@ -3,6 +3,12 @@
 use std::{
     fs,
     path::{Path, PathBuf},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering::Relaxed},
+    },
+    thread,
+    time::Duration,
 };
 
 use paper::{FileKind, FileNamed, FileRef, FilesPut};
@@ -321,13 +327,27 @@ async fn files_move_to_another_computer_once_all_of_them_are_there() {
     fs::write(root(&b).join("two"), &large).unwrap();
     act(&at_a, "onCut", [&FileRef { kind: FileKind::Folder, ..file(&at_a, "Trip") }, &file(&at_a, "two")]);
     go_to(&mut at_a, 0).await;
+    // Something new is there whenever it looks
+    let (stop, trip) = (Arc::new(AtomicBool::new(false)), root(&b).join("Trip"));
+    let adds = thread::spawn({
+        let stop = stop.clone();
+        move || {
+            let mut last = 0;
+            while !stop.load(Relaxed) {
+                last += 1;
+                fs::write(trip.join(format!("new {last}")), "").unwrap();
+                thread::sleep(Duration::from_millis(5));
+            }
+            last
+        }
+    });
     act(&at_a, "onPaste", Value::Null);
-    shows(&mut at_a, "PaperProgress").await;
-    fs::write(root(&b).join("Trip/new"), "new").unwrap();
     at_a.until(|own| own.toasts.iter().any(|toast| toast.contains("changed"))).await;
+    stop.store(true, Relaxed);
+    let last = adds.join().unwrap();
     lists(&mut at_a, on_a, &["Trip", "two"]).await;
     lists(&mut at_a, on_b, &["Trip", "two"]).await;
-    assert_eq!(content(root(&b).join("Trip/new")), b"new");
+    assert_eq!(fs::read_dir(root(&b).join("Trip")).unwrap().count(), last + 2);
     assert!(content(root(&b).join("two")) == large);
     // Here it was a copy then
     act(&at_a, "onUndo", Value::Null);
