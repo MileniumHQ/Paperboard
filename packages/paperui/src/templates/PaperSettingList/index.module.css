@@ -119,7 +119,7 @@
         justify-self: end;
     }
 
-    .PaperSettingItem:has(textarea, input:not([type="checkbox"], [type="radio"], [aria-hidden="true"])) {
+    .PaperSettingItem:has(textarea, [role="slider"], input:not([type="checkbox"], [type="radio"], [aria-hidden="true"])) {
         grid-template-columns: minmax(0, 1fr);
         grid-template-areas:
             "title"
@@ -127,12 +127,12 @@
             "control";
     }
 
-    .PaperSettingItem:has(textarea, input:not([type="checkbox"], [type="radio"], [aria-hidden="true"])) > .control {
+    .PaperSettingItem:has(textarea, [role="slider"], input:not([type="checkbox"], [type="radio"], [aria-hidden="true"])) > .control {
         justify-self: stretch;
         margin-top: var(--paper-uigap-half);
     }
 
-    .PaperSettingItem:has(textarea, input:not([type="checkbox"], [type="radio"], [aria-hidden="true"])) > .control > * {
+    .PaperSettingItem:has(textarea, [role="slider"], input:not([type="checkbox"], [type="radio"], [aria-hidden="true"])) > .control > * {
         flex: 1 1 0%;
     }
 }
