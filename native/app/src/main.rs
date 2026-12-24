@@ -1,5 +1,8 @@
 //! Paperboard's window: Home, and the panel that's open. What a panel shows comes from its own
 //! program, through the daemon.
+// Without this, Windows opens a console beside the window
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
 mod daemon;
 mod files;
 mod shell;
