@@ -144,7 +144,7 @@ function Shell() {
         for (const id of [lost() ? undefined : open()?.id, ...leaving.keys()]) if (id !== undefined) link.say({ is: "closeView", view: id });
     };
     // What's on its way ends with the page, so the browser asks first
-    const ask = (event: BeforeUnloadEvent) => [open()?.view, ...leaving.values()].some((view) => view?.files.busy) && event.preventDefault();
+    const ask = (event: BeforeUnloadEvent) => [open()?.view, ...leaving.values()].some((view) => view?.files.busy || view?.files.unsaved) && event.preventDefault();
     addEventListener("pagehide", gone);
     addEventListener("beforeunload", ask);
     onCleanup(() => {

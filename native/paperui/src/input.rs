@@ -1,4 +1,4 @@
-//! Text being typed: a line of it, or a few whose words have looks.
+//! Text being typed: a line of it, a few whose words have looks, or a whole file.
 use std::{collections::VecDeque, ops::Range, rc::Rc};
 
 use gpui::{prelude::FluentBuilder, *};
@@ -9,11 +9,12 @@ use paper::{
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::{
-    FONT_ROUNDED,
+    FONT_CODE, FONT_ROUNDED,
     draw::{
         icon,
         name::{Edge, name},
     },
+    lines::{Edit, indent, new_line},
     styled::highlight,
     tokens::{self as t, Theme},
 };
@@ -49,6 +50,14 @@ actions!(
         SelectUp,
         SelectDown,
         NewLine,
+        PageUp,
+        PageDown,
+        Top,
+        Bottom,
+        SelectTop,
+        SelectBottom,
+        Indent,
+        Outdent,
         Bold,
         Italic,
         Underline,
@@ -66,6 +75,13 @@ macro_rules! word {
 macro_rules! main {
     ($key:literal) => {
         if cfg!(target_os = "macos") { concat!("cmd-", $key) } else { concat!("ctrl-", $key) }
+    };
+}
+
+/// The key that goes to an end of all of it: with the first of these on a Mac, and the second elsewhere.
+macro_rules! whole {
+    ($mac:literal $other:literal) => {
+        if cfg!(target_os = "macos") { concat!("cmd-", $mac) } else { concat!("ctrl-", $other) }
     };
 }
 
@@ -97,7 +113,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(main!("shift-z"), Redo, on),
         KeyBinding::new("enter", Submit, on),
     ]);
-    let on = Some("Input && styled");
+    let on = Some("Input && lines");
     cx.bind_keys([
         KeyBinding::new("up", Up, on),
         KeyBinding::new("down", Down, on),
@@ -105,10 +121,17 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("shift-down", SelectDown, on),
         KeyBinding::new("enter", NewLine, on),
         KeyBinding::new("shift-enter", NewLine, on),
-        KeyBinding::new(main!("b"), Bold, on),
-        KeyBinding::new(main!("i"), Italic, on),
-        KeyBinding::new(main!("u"), Underline, on),
+        KeyBinding::new("pageup", PageUp, on),
+        KeyBinding::new("pagedown", PageDown, on),
+        KeyBinding::new(whole!("up" "home"), Top, on),
+        KeyBinding::new(whole!("down" "end"), Bottom, on),
+        KeyBinding::new(whole!("shift-up" "shift-home"), SelectTop, on),
+        KeyBinding::new(whole!("shift-down" "shift-end"), SelectBottom, on),
     ]);
+    let on = Some("Input && code");
+    cx.bind_keys([KeyBinding::new("tab", Indent, on), KeyBinding::new("shift-tab", Outdent, on)]);
+    let on = Some("Input && styled");
+    cx.bind_keys([KeyBinding::new(main!("b"), Bold, on), KeyBinding::new(main!("i"), Italic, on), KeyBinding::new(main!("u"), Underline, on)]);
     let on = Some("Input");
     if cfg!(target_os = "macos") {
         cx.bind_keys([
@@ -124,6 +147,8 @@ pub fn bind_keys(cx: &mut App) {
 
 /// How many changes can be undone.
 const UNDONE: usize = 100;
+/// And how much text there may be in them.
+const UNDONE_BYTES: usize = 32 * 1024 * 1024;
 /// How many letters the panel can be behind.
 const UNHEARD: usize = 200;
 /// The width of the caret.
@@ -153,9 +178,31 @@ struct Before {
     caret: usize,
 }
 
+/// A file that's written in.
+struct Code {
+    yaml: bool,
+    page: ScrollHandle,
+    /// The caret has moved, and is to be in view.
+    follow: bool,
+    /// How wide the numbers of its lines are, with what's around them.
+    gutter: Pixels,
+    laid: Option<Laid>,
+}
+
+/// Its lines, for as long as they're the same.
+#[derive(Clone)]
+struct Laid {
+    text: SharedString,
+    count: usize,
+    width: Pixels,
+    ink: Hsla,
+    lines: Rc<Vec<WrappedLine>>,
+}
+
 pub struct Input {
     pub own: PaperInput,
     looks: Option<Looks>,
+    code: Option<Code>,
     /// What it's for, as far as something around it says so.
     pub name: String,
     pub text: String,
@@ -191,6 +238,7 @@ impl Input {
         Self {
             own: own.clone(),
             looks: None,
+            code: None,
             name: String::new(),
             said: text.clone(),
             told: VecDeque::new(),
@@ -236,6 +284,26 @@ impl Input {
         input
     }
 
+    /// All of a file. `name` says what kind it is.
+    pub fn code(name: &str, text: String, cx: &mut Context<Self>) -> Self {
+        let yaml = [".yml", ".yaml"].iter().any(|own| name.to_lowercase().ends_with(own));
+        let mut input = Self::new(&PaperInput::default(), cx);
+        input.code = Some(Code { yaml, page: ScrollHandle::new(), follow: false, gutter: px(0.), laid: None });
+        input.name = name.into();
+        input.put(text, Vec::new());
+        (input.from, input.caret) = (0, 0);
+        input
+    }
+
+    /// Other text for a file, with the caret about where it was.
+    pub fn renew(&mut self, text: String, cx: &mut Context<Self>) {
+        let line = self.text[..self.caret].matches('\n').count();
+        self.put(text, Vec::new());
+        let at = self.text.split_inclusive('\n').take(line).map(str::len).sum();
+        (self.from, self.caret) = (at, at);
+        cx.notify();
+    }
+
     pub fn describe(&mut self, own: &PaperInput) {
         if own.value != self.own.value && !self.is_echo(&own.value) {
             self.said.clone_from(&own.value);
@@ -270,6 +338,7 @@ impl Input {
         self.text = text;
         self.undo.clear();
         self.redo.clear();
+        self.unlay();
         if let Some(own) = &mut self.looks {
             (own.of, own.next) = (looks, None);
         }
@@ -347,8 +416,20 @@ impl Input {
         self.typing = None;
         self.redo.clear();
         self.undo.push(self.before_now());
-        if self.undo.len() > UNDONE {
+        while self.undo.len() > UNDONE || self.undo.len() > 1 && self.undo.iter().map(|own| own.text.len()).sum::<usize>() > UNDONE_BYTES {
             self.undo.remove(0);
+        }
+    }
+
+    fn unlay(&mut self) {
+        if let Some(code) = &mut self.code {
+            code.laid = None;
+        }
+    }
+
+    fn follow(&mut self) {
+        if let Some(code) = &mut self.code {
+            code.follow = true;
         }
     }
 
@@ -365,6 +446,8 @@ impl Input {
     }
 
     fn changed(&mut self, window: &Window, cx: &mut Context<Self>) {
+        self.unlay();
+        self.follow();
         window.notify_text_input_changed(&self.focus);
         cx.emit(Typed::Changed);
         cx.notify();
@@ -397,6 +480,7 @@ impl Input {
         if let Some(looks) = &mut self.looks {
             looks.next = None;
         }
+        self.follow();
         window.notify_text_selection_changed(&self.focus);
         cx.notify();
     }
@@ -423,7 +507,7 @@ impl Input {
     /// As much of it as may take the place of what's there.
     fn fitting(&self, range: Range<usize>, with: &str) -> String {
         let with = with.replace("\r\n", "\n").replace('\r', "\n");
-        let Some(looks) = &self.looks else { return with.replace('\n', " ") };
+        let Some(looks) = &self.looks else { return if self.code.is_some() { with } else { with.replace('\n', " ") } };
         let (stays, breaks) = (self.text.chars().count() - self.text[range.clone()].chars().count(), self.text.matches('\n').count());
         let gone = self.text[range].matches('\n').count();
         let mut lines = looks.own.lines.map_or(usize::MAX, |most| most.max(1) as usize - 1).saturating_sub(breaks - gone);
@@ -437,6 +521,11 @@ impl Input {
             Some(if c == '\n' { ' ' } else { c })
         };
         with.chars().filter_map(fits).collect()
+    }
+
+    fn edit(&mut self, own: Edit, window: &Window, cx: &mut Context<Self>) {
+        self.replace(own.range, &own.with, window, cx);
+        (self.from, self.caret) = (own.select.start, own.select.end);
     }
 
     /// Deletes what's selected, or up to `to` when nothing is.
@@ -528,6 +617,28 @@ impl Input {
         self.by_lines(1.)
     }
 
+    /// As many lines as are in view, but for one.
+    fn page(&self) -> f32 {
+        let height = self.code.as_ref().map_or(self.bounds.size.height, |own| own.page.bounds().size.height);
+        (height / self.line_height.max(px(1.)) - 1.).floor().max(1.)
+    }
+
+    fn page_up(&self) -> usize {
+        self.by_lines(-self.page())
+    }
+
+    fn page_down(&self) -> usize {
+        self.by_lines(self.page())
+    }
+
+    fn top(&self) -> usize {
+        0
+    }
+
+    fn bottom(&self) -> usize {
+        self.text.len()
+    }
+
     /// What's drawn: a password is dots, of three bytes for each of its characters.
     fn shown(&self) -> SharedString {
         match self.own.r#type {
@@ -591,6 +702,11 @@ impl Input {
                 }
                 cx.notify();
             }
+            3 if self.code.is_some() => {
+                self.go(at, false, window, cx);
+                self.select(self.start()..(self.end() + 1).min(self.text.len()));
+                cx.notify();
+            }
             _ => {
                 self.select_all();
                 cx.notify();
@@ -626,6 +742,7 @@ impl EntityInputHandler for Input {
 
     fn unmark_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.marked = None;
+        self.unlay();
         window.notify_text_input_changed(&self.focus);
         cx.notify();
     }
@@ -647,6 +764,7 @@ impl EntityInputHandler for Input {
         let start = range.start;
         self.replace(range, text, window, cx);
         self.marked = (self.caret > start).then_some(start..self.caret);
+        self.unlay();
         if let Some(selected) = selected {
             let base = self.to_utf16(0..start).end;
             let selected = self.from_utf16(&(base + selected.start..base + selected.end));
@@ -702,13 +820,26 @@ impl Input {
     }
 }
 
-impl Render for Input {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = Theme::now(cx);
-        let focused = self.focus.is_focused(window);
-        if std::mem::replace(&mut self.used, focused) && !focused {
-            self.done(cx);
-        }
+impl Input {
+    fn draw_code(&self, code: &Code, theme: Theme, cx: &mut Context<Self>) -> Stateful<Div> {
+        div()
+            .id("field")
+            .role(Role::MultilineTextInput)
+            .aria_label(self.name.clone())
+            .key_context("Input lines code")
+            .track_focus(&self.focus)
+            .size_full()
+            .overflow_y_scroll()
+            .track_scroll(&code.page)
+            .py(px(t::UIGAP_HALF))
+            .cursor(CursorStyle::IBeam)
+            .font_family(FONT_CODE)
+            .text_size(px(t::TEXT_SIZE_2))
+            .text_color(theme.text)
+            .child(Line(cx.entity()))
+    }
+
+    fn draw(&self, focused: bool, theme: Theme, cx: &mut Context<Self>) -> Stateful<Div> {
         let own = &self.own;
         let (height, size) = match own.size {
             ControlSize::Tiny | ControlSize::Small => (t::FIELD_SIZE_SMALL, t::TEXT_SIZE_2),
@@ -717,11 +848,11 @@ impl Render for Input {
         };
         let is_small = size == t::TEXT_SIZE_2;
         let label = self.looks.as_ref().map(|looks| &looks.own.label);
-        let field = div()
+        div()
             .id("field")
             .role(if own.r#type == InputType::Password { Role::PasswordInput } else { Role::TextInput })
             .aria_label([&self.name, label.unwrap_or(&own.label), &own.placeholder].into_iter().find(|name| !name.is_empty()).cloned().unwrap_or_default())
-            .key_context(if self.looks.is_some() { "Input styled" } else { "Input" })
+            .key_context(if self.looks.is_some() { "Input lines styled" } else { "Input" })
             .track_focus(&self.focus)
             .relative()
             .flex()
@@ -758,11 +889,26 @@ impl Render for Input {
                 // Its own shape, as rounded corners don't cut what's inside
                 let line = div().absolute().inset(px(-1.)).rounded(px(t::BORDER_RADIUS)).border_b(px(t::THICKEST_BORDER_WIDTH));
                 field.child(line.border_color(theme.primary))
-            });
+            })
+    }
+}
+
+impl Render for Input {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = Theme::now(cx);
+        let focused = self.focus.is_focused(window);
+        if std::mem::replace(&mut self.used, focused) && !focused {
+            self.done(cx);
+        }
+        let field = match &self.code {
+            Some(code) => self.draw_code(code, theme, cx),
+            None => self.draw(focused, theme, cx),
+        };
         let field = moves!(field, cx,
             Left: left false, Right: right false, WordLeft: word_before false, WordRight: word_after false, Home: start false, End: end false,
             SelectLeft: before true, SelectRight: after true, SelectWordLeft: word_before true, SelectWordRight: word_after true,
             SelectHome: start true, SelectEnd: end true, Up: up false, Down: down false, SelectUp: up true, SelectDown: down true,
+            PageUp: page_up false, PageDown: page_down false, Top: top false, Bottom: bottom false, SelectTop: top true, SelectBottom: bottom true,
         );
         field
             .on_action(cx.listener(|own, _: &Backspace, window, cx| own.delete(own.before(), window, cx)))
@@ -782,7 +928,8 @@ impl Render for Input {
             }))
             .on_action(cx.listener(|own, _: &Paste, window, cx| {
                 if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-                    own.replace_text_in_range(None, text.trim_end_matches(['\r', '\n']), window, cx);
+                    let text = if own.code.is_some() { &text } else { text.trim_end_matches(['\r', '\n']) };
+                    own.replace_text_in_range(None, text, window, cx);
                 }
             }))
             .on_action(cx.listener(|own, _: &Undo, window, cx| own.undo(true, window, cx)))
@@ -790,7 +937,20 @@ impl Render for Input {
             .on_action(cx.listener(|own, _: &Bold, window, cx| own.turn_on(|look| &mut look.bold, window, cx)))
             .on_action(cx.listener(|own, _: &Italic, window, cx| own.turn_on(|look| &mut look.italic, window, cx)))
             .on_action(cx.listener(|own, _: &Underline, window, cx| own.turn_on(|look| &mut look.underline, window, cx)))
+            .on_action(cx.listener(|own, _: &Indent, window, cx| {
+                if let Some(edit) = indent(&own.text, own.selection(), false) {
+                    own.edit(edit, window, cx);
+                }
+            }))
+            .on_action(cx.listener(|own, _: &Outdent, window, cx| {
+                if let Some(edit) = indent(&own.text, own.selection(), true) {
+                    own.edit(edit, window, cx);
+                }
+            }))
             .on_action(cx.listener(|own, _: &NewLine, window, cx| {
+                if let Some(code) = &own.code {
+                    return own.edit(new_line(&own.text, own.selection(), code.yaml), window, cx);
+                }
                 if own.fitting(own.selection(), "\n") == "\n" {
                     own.replace(own.selection(), "\n", window, cx);
                 }
@@ -833,6 +993,10 @@ impl Said {
             let style = TextStyle { color: theme.text_faint.into(), font_family: FONT_ROUNDED.into(), font_weight: FontWeight::BOLD, ..style };
             return Self { runs: vec![style.to_run(text.len())], text, size, line_height };
         }
+        if let Some(code) = input.code.as_ref().filter(|_| input.marked.is_none()) {
+            let text = code.laid.as_ref().map_or_else(|| input.shown(), |laid| laid.text.clone());
+            return Self { runs: vec![style.to_run(text.len())], text, size, line_height };
+        }
         let text = input.shown();
         let marked = input.marked.clone().map_or(0..0, |range| input.to_shown(range.start)..input.to_shown(range.end));
         let look = |at: usize| (input.looks.as_ref().map(|looks| looks.of[at]).unwrap_or_default(), marked.contains(&at));
@@ -868,6 +1032,46 @@ impl Said {
     }
 }
 
+impl Input {
+    /// The width of the numbers of its lines, for as many as there are.
+    fn number_lines(&mut self, said: &Said, window: &Window) {
+        let count = self.code.as_ref().and_then(|own| own.laid.as_ref()).map_or_else(|| said.text.matches('\n').count() + 1, |laid| laid.count);
+        let Some(code) = &mut self.code else { return };
+        let digits = "0".repeat(count.to_string().len().max(2));
+        let run = said.runs.first().map(|run| TextRun { len: digits.len(), ..run.clone() });
+        let width = window.text_system().shape_line(digits.into(), said.size, run.as_slice(), None).width();
+        code.gutter = width + px(t::UIGAP + t::UIGAP_THREEFOURTHS);
+    }
+
+    /// Lays out a file, unless it's laid out like that already. Returns how high it is.
+    fn lay(&mut self, said: &Said, width: Pixels, window: &Window) -> Pixels {
+        let Some(code) = &mut self.code else { return px(0.) };
+        let (width, ink) = (width - code.gutter - px(t::UIGAP), said.runs.first().map(|run| run.color).unwrap_or_default());
+        if code.laid.as_ref().is_none_or(|laid| (laid.width, laid.ink) != (width, ink)) {
+            let lines = Rc::new(said.lay_out(Some(width), window));
+            code.laid = Some(Laid { text: said.text.clone(), count: lines.len(), width, ink, lines });
+        }
+        self.lines = code.laid.as_ref().map(|laid| laid.lines.clone()).unwrap_or_default();
+        self.line_height = said.line_height;
+        self.lines.iter().map(|line| line.size(said.line_height).height).sum::<Pixels>().max(said.line_height)
+    }
+
+    /// Scrolls to where the caret is, if it has moved out of view.
+    fn show_caret(&mut self, window: &mut Window) {
+        let (caret, top) = (self.place(self.caret).y, self.bounds.origin.y);
+        let Some(code) = self.code.as_mut().filter(|own| own.follow) else { return };
+        code.follow = false;
+        let (view, room) = (code.page.bounds(), px(t::UIGAP_HALF));
+        let (above, below) = (view.top() + room - (top + caret), top + caret + self.line_height + room - view.bottom());
+        let by = if above > px(0.) { above } else { -below.max(px(0.)) };
+        if by != px(0.) {
+            let at = code.page.offset();
+            code.page.set_offset(point(at.x, (at.y + by).min(px(0.))));
+            window.on_next_frame(|window, _| window.refresh());
+        }
+    }
+}
+
 impl Element for Line {
     type RequestLayoutState = Said;
     type PrepaintState = ();
@@ -883,6 +1087,16 @@ impl Element for Line {
     fn request_layout(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, window: &mut Window, cx: &mut App) -> (LayoutId, Said) {
         let input = self.0.read(cx);
         let said = Said::new(input, window, cx);
+        if input.code.is_some() {
+            self.0.update(cx, |input, _| input.number_lines(&said, window));
+            let (own, input) = (said.clone(), self.0.clone());
+            let style = Style { size: size(relative(1.).into(), Length::Auto), ..Default::default() };
+            let id = window.request_measured_layout(style, move |known, room, window, cx| {
+                let width = known.width.or(if let AvailableSpace::Definite(width) = room.width { Some(width) } else { None }).unwrap_or_default();
+                size(width, input.update(cx, |input, _| input.lay(&own, width, window)))
+            });
+            return (id, said);
+        }
         let Some(looks) = &input.looks else {
             let style = Style { size: size(relative(1.).into(), said.line_height.into()), ..Default::default() };
             return (window.request_layout(style, [], cx), said);
@@ -908,6 +1122,12 @@ impl Element for Line {
         cx: &mut App,
     ) {
         self.0.update(cx, |input, _| {
+            if input.code.is_some() {
+                input.lay(said, bounds.size.width, window);
+                let gutter = input.code.as_ref().map_or(px(0.), |code| code.gutter);
+                input.bounds = Bounds::from_corners(bounds.origin + point(gutter, px(0.)), bounds.bottom_right());
+                return input.show_caret(window);
+            }
             let wraps = input.looks.is_some();
             input.lines = Rc::new(said.lay_out(wraps.then_some(bounds.size.width), window));
             (input.line_height, input.bounds) = (said.line_height, bounds);
@@ -922,23 +1142,27 @@ impl Element for Line {
         &mut self,
         _: Option<&GlobalElementId>,
         _: Option<&InspectorElementId>,
-        bounds: Bounds<Pixels>,
-        _: &mut Said,
+        whole: Bounds<Pixels>,
+        said: &mut Said,
         _: &mut (),
         window: &mut Window,
         cx: &mut App,
     ) {
         let input = self.0.read(cx);
         let (focus, lines, height, theme) = (input.focus.clone(), input.lines.clone(), input.line_height, Theme::now(cx));
+        let (bounds, is_code) = (input.bounds, input.code.is_some());
         let origin = bounds.origin - point(input.scroll, px(0.));
         let (selection, caret) = (input.selection(), input.place(input.caret));
         let (from, to) = (input.place(selection.start), input.place(selection.end));
         let focused = focus.is_focused(window);
         window.handle_input(&focus, ElementInputHandler::new(bounds, self.0.clone()), cx);
-        window.with_content_mask(Some(ContentMask { bounds }), |window| {
+        window.with_content_mask(Some(ContentMask { bounds: whole }), |window| {
+            // Of a long file, only what's in view
+            let view = window.content_mask().bounds;
             if focused && !selection.is_empty() {
-                let mut y = from.y;
-                while y <= to.y {
+                let above = ((view.top() - origin.y - from.y) / height).floor().max(0.);
+                let mut y = from.y + height * above;
+                while y <= to.y && origin.y + y < view.bottom() {
                     let left = if y == from.y { from.x } else { px(0.) };
                     let right = if y == to.y { to.x } else { bounds.size.width };
                     window.paint_quad(fill(Bounds::from_corners(origin + point(left, y), origin + point(right, y + height)), theme.selection));
@@ -946,14 +1170,31 @@ impl Element for Line {
                 }
             }
             let mut top = origin;
-            for line in lines.iter() {
+            for (place, line) in lines.iter().enumerate() {
+                let bottom = top.y + line.size(height).height;
+                if bottom < view.top() {
+                    top.y = bottom;
+                    continue;
+                }
+                if top.y > view.bottom() {
+                    break;
+                }
+                if is_code {
+                    let (number, run) = ((place + 1).to_string(), said.runs.first());
+                    let run = run.map(|run| TextRun { len: number.len(), color: theme.text_faint.into(), ..run.clone() });
+                    let number = window.text_system().shape_line(number.into(), said.size, run.as_slice(), None);
+                    let at = point(origin.x - px(t::UIGAP_THREEFOURTHS) - number.width(), top.y);
+                    if let Err(error) = number.paint(at, height, TextAlign::Left, None, window, cx) {
+                        eprintln!("the number of a line wasn't drawn: {error:#}");
+                    }
+                }
                 let drawn = line
                     .paint_background(top, height, TextAlign::Left, None, window, cx)
                     .and_then(|()| line.paint(top, height, TextAlign::Left, None, window, cx));
                 if let Err(error) = drawn {
                     eprintln!("text wasn't drawn: {error:#}");
                 }
-                top.y += line.size(height).height;
+                top.y = bottom;
             }
             if focused && selection.is_empty() {
                 window.paint_quad(fill(Bounds::new(origin + caret, size(CARET, height)), theme.primary));

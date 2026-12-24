@@ -9,9 +9,10 @@ use std::{
     time::{Duration, UNIX_EPOCH},
 };
 
+use futures_channel::oneshot;
 use gpui::{Context, PathPromptOptions};
 use paper::{
-    Action, FileInfo, FileKind, FileOffered, FilesPut, ToastVariant, ViewMessage,
+    Action, FileInfo, FileKind, FileOffered, FileRef, FileSaved, FilesPut, ToastVariant, ViewMessage,
     files::{Incoming, Offered},
     lang::size,
     place,
@@ -133,6 +134,18 @@ impl Shell {
             None => json!(offered),
         };
         self.say_to(view, &ViewMessage::Act { on: on.clone(), value });
+    }
+
+    /// Has the panel of this view change what's in a file.
+    pub fn put_in(&mut self, view: u64, on: &Action, file: FileRef, texts: [Vec<u8>; 2], done: oneshot::Sender<bool>) {
+        let Some(open) = self.view_mut(view) else { return };
+        let bytes = |bytes: Vec<u8>| {
+            let size = bytes.len() as u64;
+            (Offered::Bytes(FileInfo { size: Some(size), ..Default::default() }, Arc::from(bytes)), FileOffered { size, ..Default::default() })
+        };
+        let offered = open.files.offer(texts.map(bytes).into(), Vec::new());
+        open.changing.insert(offered.offer.clone(), done);
+        self.say_to(view, &ViewMessage::Act { on: on.clone(), value: json!(FileSaved { file, offered }) });
     }
 
     /// Asks where a panel's file should go, and saves it there.

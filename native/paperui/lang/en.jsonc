@@ -59,6 +59,14 @@
             "zoomOut": "Zoom out",
             "fit": "Fit",
             "fitWidth": "Fit width",
+            // a text that's written in
+            "save": "Save",
+            "loadAgain": "Load Again",
+            "changed": "This file changed after you opened it. Saving puts your text in its place.",
+            // the question when someone leaves a text with changes, and its buttons
+            "unsaved": "Save Your Changes?",
+            "willBeLost": "Your changes to “{name}” will be lost if you don't save them.",
+            "dontSave": "Don't Save",
             // under a text of which only the start is shown
             "cut": "Showing the first {size} MB.",
             "firstRows": "Showing the first {count} rows.",

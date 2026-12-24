@@ -580,6 +580,9 @@ props! {
         on_open: Action,
         /// Sent with a `FileNamed`.
         on_rename: Action,
+        /// With it, text is written in where a file is shown. Sent with a `FileSaved`, whose offer is `Taken` once
+        /// that's done, or `undone`.
+        on_save: Action,
         /// These are sent with the chosen `FileRef`s, at the usual keys.
         on_delete: Action,
         on_copy: Action,
@@ -786,6 +789,19 @@ pub struct FileNamed {
     pub file: FileRef,
     /// What it's to be called.
     pub name: String,
+}
+
+/// The largest text that's written in, in bytes.
+pub const WRITTEN_MOST: u64 = 2 * 1024 * 1024;
+
+/// Someone changed what's in a file.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct FileSaved {
+    pub file: FileRef,
+    /// What's to be in it, and then what was in it when that was written. When something else is there by now, it's
+    /// left alone.
+    pub offered: FilesOffered,
 }
 
 /// Files that a window has, for `everywhere::offered`. It keeps them, and stays open for them when it's left,

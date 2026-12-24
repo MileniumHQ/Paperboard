@@ -400,6 +400,12 @@ export function Example(props: { src: string }) {
                         <td>Called when the preview asks to close: the Close button, a press on the empty space around the file, Escape, or the system Back action. Set <PaperCode>open</PaperCode> to <PaperCode>false</PaperCode> in it, or the preview stays open.</td>
                     </tr>
                     <tr>
+                        <td><PaperCode>children</PaperCode></td>
+                        <td><PaperCode>JSX.Element</PaperCode></td>
+                        <td>No default</td>
+                        <td>Shown in place of the viewer, such as a <PaperLink href="/docs/paperui/papereditor/">PaperEditor</PaperLink> for a text that's written in. Space doesn't close the preview then.</td>
+                    </tr>
+                    <tr>
                         <td><PaperCode>actions</PaperCode></td>
                         <td><PaperCode>JSX.Element</PaperCode></td>
                         <td>No default</td>

@@ -525,7 +525,7 @@ impl Window {
     pub fn hear(&mut self, message: &ViewMessage) -> bool {
         let (stream, file, from, upto) = match message {
             ViewMessage::Fetch { stream, file, from, upto, .. } => (stream, file, from, upto),
-            ViewMessage::Taken { offer } => {
+            ViewMessage::Taken { offer, .. } => {
                 self.offers.remove(offer);
                 return true;
             }

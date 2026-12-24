@@ -8,6 +8,7 @@ use std::{
 };
 
 use base64::{Engine, prelude::BASE64_STANDARD as BASE64};
+use futures_channel::oneshot;
 use gpui::{prelude::FluentBuilder, *};
 use paper::{
     Action, Control, Frame, FrameKind, LoaderStatus, Loss, Node, PROTOCOL, PanelInfo, PaperButton, PaperEmptyState, SETTINGS, ToastVariant, ViewMessage, files,
@@ -31,7 +32,7 @@ actions!(shell, [GoBack]);
 
 pub fn init(cx: &mut App) {
     let key = if cfg!(target_os = "macos") { "cmd-[" } else { "alt-left" };
-    cx.bind_keys([KeyBinding::new(key, GoBack, Some("Shell && !Terminal"))]);
+    cx.bind_keys([KeyBinding::new(key, GoBack, Some("Shell && !Terminal && !Preview"))]);
 }
 
 /// What the window's own messages offer.
@@ -45,6 +46,8 @@ pub struct Open {
     panel: String,
     view: u64,
     pub files: files::Window,
+    /// Who hears whether what they wrote in a file is there, by its offer.
+    pub changing: HashMap<String, oneshot::Sender<bool>>,
     /// How many of its files are being saved.
     pub saving: usize,
     paper: Entity<PaperView>,
@@ -215,6 +218,12 @@ impl Shell {
 
     fn on_said(&mut self, view: u64, message: ViewMessage, cx: &mut Context<Self>) {
         let Some(open) = self.view_mut(view) else { return };
+        if let ViewMessage::Taken { offer, undone } = &message
+            && let Some(done) = open.changing.remove(offer)
+        {
+            // quiet: nobody waits for it anymore
+            let _ = done.send(!undone);
+        }
         let paper = open.paper.clone();
         let is_shown = match &message {
             ViewMessage::File { stream, info } => paper.update(cx, |paper, cx| paper.file(*stream, info, cx)),
@@ -349,6 +358,7 @@ impl Shell {
                         Out::Say(message) => own.say_to(view, &message),
                         Out::Stream(stream, bytes) => own.send(Frame::stream(view, stream, &bytes)),
                         Out::Open(file) => own.open_file(view, file, cx),
+                        Out::Save { on, file, now, was, done } => own.put_in(view, &on, file, [now, was], done),
                         Out::Offer { on, put, files } => own.offer(view, on, put, files, cx),
                     });
                 });
@@ -356,7 +366,7 @@ impl Shell {
             PaperView::new(self.lang.clone(), say, cx)
         });
         self.control(&Control::OpenView { view, panel: panel.clone(), computer: String::new(), lang: self.lang.clone() });
-        self.open = Some(Open { panel, view, files, saving: 0, paper, since: Instant::now(), lost: false });
+        self.open = Some(Open { panel, view, files, changing: HashMap::new(), saving: 0, paper, since: Instant::now(), lost: false });
         self.wake(cx);
         cx.notify();
     }

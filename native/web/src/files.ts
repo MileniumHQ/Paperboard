@@ -50,7 +50,11 @@ export class Files {
     private readonly coming = new Map<number, Coming>();
     private readonly going = new Map<number, Going>();
     private readonly offers = new Map<string, File[]>();
+    /** Who hears whether what they wrote in a file is there, by its offer. */
+    private readonly changing = new Map<string, (done: boolean) => void>();
     private saving = 0;
+    /** Someone wrote something that would be lost with the page. */
+    unsaved = false;
     private last = 0;
 
     constructor(
@@ -85,6 +89,21 @@ export class Files {
         };
     }
 
+    /** Offers what's to be in a file and what was in it. `done` is whether that's there once the panel has it. */
+    change(contents: [now: Blob, was: Blob]) {
+        const offered = this.offer({ files: contents.map((bytes) => ({ file: new File([bytes], ""), path: "" })), folders: [] });
+        return { offered, done: new Promise<boolean>((done) => this.changing.set(offered.offer, done)) };
+    }
+
+    /** Nobody says anymore how these went. */
+    private forget() {
+        for (const [offer, done] of this.changing) {
+            this.offers.delete(offer);
+            done(false);
+        }
+        this.changing.clear();
+    }
+
     /** Something is being saved, or the panel may still want some of what was offered. */
     get busy(): boolean {
         return this.saving > 0 || this.offers.size > 0;
@@ -103,7 +122,12 @@ export class Files {
     /** True for a message that's about a file. */
     hear(message: any): boolean {
         const { is, stream } = message;
-        if (is === "taken") return this.offers.delete(message.offer) || true;
+        if (is === "taken") {
+            this.offers.delete(message.offer);
+            this.changing.get(message.offer)?.(!message.undone);
+            this.changing.delete(message.offer);
+            return true;
+        }
         if (!isFile(stream)) return false;
         const coming = this.coming.get(stream);
         if (is === "file") {
@@ -187,6 +211,7 @@ export class Files {
     /** The panel knows nothing anymore of what was on its way. */
     reconnected() {
         for (const stream of [...this.going.keys()]) this.stop(stream);
+        this.forget();
         for (const [stream, coming] of this.coming) {
             if (coming.info?.live) coming.got = 0;
             else if (coming.got && coming.info?.size == null) {
@@ -200,6 +225,7 @@ export class Files {
 
     dispose() {
         for (const stream of [...this.going.keys()]) this.stop(stream);
+        this.forget();
         for (const { taker } of this.coming.values()) taker.failed("");
         this.coming.clear();
     }

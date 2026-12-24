@@ -50,6 +50,12 @@
             "zoomOut": "Alejar",
             "fit": "Ajustar",
             "fitWidth": "Ajustar al ancho",
+            "save": "Guardar",
+            "loadAgain": "Cargar de nuevo",
+            "changed": "Este archivo cambió después de que lo abriste. Si guardas, tu texto lo reemplaza.",
+            "unsaved": "¿Guardar los cambios?",
+            "willBeLost": "Tus cambios en “{name}” se perderán si no los guardas.",
+            "dontSave": "No guardar",
             "cut": "Mostrando los primeros {size} MB.",
             "firstRows": "Mostrando las primeras {count} filas.",
             "someRows": "Mostrando {shown} de {total} filas."

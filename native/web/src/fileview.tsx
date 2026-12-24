@@ -18,13 +18,14 @@ import {
     type PaperFileViewEntry,
     type PaperFileViewRef,
 } from "@mileniumhq/paperui";
-import { batch, createEffect, createMemo, createSignal, For, Index, on, onCleanup, onMount, Show, type JSX } from "solid-js";
+import { batch, createEffect, createMemo, createSignal, For, Index, on, onCleanup, onMount, Show, untrack, type JSX } from "solid-js";
 import { lend, whole } from "./files";
 import { Listing, type Entry, type Ref } from "./listing";
 import { inOrder, Photos, type PhotosRef } from "./photos";
 import type { Node } from "./tree";
 import type { View } from "./view";
 import { lang, readPanel, say } from "./words";
+import { Editor, isWritten, SaveButton, Unsaved, Writing } from "./writing";
 
 const mac = /Mac|iPhone|iPad/.test(navigator.platform);
 const mod = (event: KeyboardEvent) => (mac ? event.metaKey : event.ctrlKey);
@@ -47,6 +48,9 @@ function Look(props: {
     /** What to get by that's known of it, besides what the list says. */
     facts?: string;
     where: string;
+    /** What it is in its list, and what's said to have it changed when it can be. */
+    own?: Ref;
+    onSave: unknown;
     onStep: (delta: 1 | -1) => void;
     onClose: () => void;
     children: JSX.Element;
@@ -59,26 +63,39 @@ function Look(props: {
         const own = previewKind(entry.name);
         return own === "video" || own === "audio" || (entry.size ?? 0) <= SHOWN ? own : null;
     };
+    const [writing, setWriting] = createSignal<Writing>();
+    /** Whether it can be written in is only known once it's read. */
+    const [unread, setUnread] = createSignal(false);
+    const [reads, setReads] = createSignal(0);
+    const file = createMemo(() => props.file);
     // What a closed one showed is let go once it has left the screen
     let letGo = () => {};
     createEffect(
         on(
-            () => props.file,
-            (file) => {
+            () => [file(), reads()] as const,
+            ([file]) => {
                 if (!file) return;
                 letGo();
                 setSrc();
                 setError();
+                setWriting();
                 const { name, ...entry } = props.entry!;
                 const own = kind({ name, ...entry });
-                if (!own) return;
+                const writes = props.onSave !== null && !props.isDrawn && isWritten(name, entry.size);
+                setUnread(writes);
+                if (!own && !writes) return;
                 const stop = new AbortController();
-                let back = () => stop.abort();
+                let back: () => void = () => stop.abort();
                 letGo = () => back();
                 const got =
                     own === "video" || own === "audio"
                         ? lend(props.view.files, file, false)
-                        : whole(props.view.files, file, props.isDrawn ? "image/jpeg" : previewMediaType(name), stop.signal).then((blob) => {
+                        : whole(props.view.files, file, props.isDrawn ? "image/jpeg" : previewMediaType(name), stop.signal).then(async (blob) => {
+                              const text = writes ? await Writing.of(props.view, file, props.own!, props.onSave, blob) : undefined;
+                              if (text) {
+                                  if (!stop.signal.aborted) setWriting(text);
+                                  return ["", () => text.dispose()] as const;
+                              }
                               const address = URL.createObjectURL(blob);
                               return [address, () => URL.revokeObjectURL(address)] as const;
                           });
@@ -86,29 +103,30 @@ function Look(props: {
                     ([address, end]) => {
                         if (stop.signal.aborted) return end();
                         back = end;
-                        setSrc(address);
+                        setUnread(false);
+                        setSrc(address || undefined);
                     },
-                    (error) => stop.signal.aborted || setError(error.message),
+                    (error) => stop.signal.aborted || (setUnread(false), setError(error.message)),
                 );
             },
         ),
     );
     onCleanup(() => letGo());
+    createEffect(on(() => `${props.entry?.size} ${props.entry?.modified}`, () => untrack(writing)?.renew(), { defer: true }));
+    const leave = (to: () => void) => (writing() ? writing()!.leave(to) : to());
     const [facts, setFacts] = createSignal<{ label: string; value: string }[]>([]);
+    const known = createMemo(() => props.facts);
     createEffect(
-        on(
-            () => props.facts,
-            (file) => {
-                setFacts([]);
-                if (!file) return;
-                const gone = new AbortController();
-                onCleanup(() => gone.abort());
-                whole(props.view.files, file, "", gone.signal)
-                    .then((blob) => blob.text())
-                    // quiet: the file is shown, and why it can't be read is said there
-                    .then((text) => gone.signal.aborted || setFacts(readPanel(text)), (error) => gone.signal.aborted || console.error("what's known of a file can't be read:", error));
-            },
-        ),
+        on(known, (file) => {
+            setFacts([]);
+            if (!file) return;
+            const gone = new AbortController();
+            onCleanup(() => gone.abort());
+            whole(props.view.files, file, "", gone.signal)
+                .then((blob) => blob.text())
+                // quiet: the file is shown, and why it can't be read is said there
+                .then((text) => gone.signal.aborted || setFacts(readPanel(text)), (error) => gone.signal.aborted || console.error("what's known of a file can't be read:", error));
+        }),
     );
     const say_ = (key: string) => say("paperui", `files.${key}`);
     const details = (entry: PaperFileViewEntry) => [
@@ -119,19 +137,34 @@ function Look(props: {
         ...(props.where ? [{ label: say_("place"), value: props.where }] : []),
     ];
     return (
-        <PaperPreviewModal
-            open={!!props.entry}
-            name={props.entry?.name ?? ""}
-            src={src()}
-            error={error()}
-            kind={props.entry && kind(props.entry)}
-            size={props.entry?.size}
-            details={props.entry && details(props.entry)}
-            actions={props.children}
-            onStep={props.onStep}
-            onClose={props.onClose}
-            onExited={() => letGo()}
-        />
+        <>
+            <PaperPreviewModal
+                open={!!props.entry}
+                name={props.entry?.name ?? ""}
+                src={src()}
+                error={error()}
+                kind={writing() || unread() ? "text" : props.entry && kind(props.entry)}
+                size={props.entry?.size}
+                details={props.entry && details(props.entry)}
+                actions={
+                    <>
+                        <Show when={writing()} keyed>{(own) => <SaveButton writing={own} />}</Show>
+                        {props.children}
+                    </>
+                }
+                onStep={writing()?.asked() ? undefined : (delta) => leave(() => props.onStep(delta))}
+                onClose={() => leave(props.onClose)}
+                onExited={() => {
+                    letGo();
+                    setWriting();
+                }}
+            >
+                <Show when={writing()} keyed>
+                    {(own) => <Editor writing={own} name={props.entry?.name ?? ""} onAgain={() => setReads((reads) => reads + 1)} />}
+                </Show>
+            </PaperPreviewModal>
+            <Unsaved writing={writing()} name={props.entry?.name ?? ""} />
+        </>
     );
 }
 
@@ -207,6 +240,9 @@ export function FileView(props: { view: View; node: Node; draw: (nodes: Node[], 
         // Other lists may be shown by the time it's known what's in these
         while ((entries = await from.list(folder)) && from !== listing()) from = listing();
         if (folder === props.node.folder) setAbout(from.about(folder));
+        // The one that's shown may not be what it was
+        const now = untrack(look) && entries.find(({ path }) => path === untrack(look)!.path);
+        if (now) setLook(now);
         setTimeout(choose);
         return entries;
     };
@@ -435,6 +471,8 @@ export function FileView(props: { view: View; node: Node; draw: (nodes: Node[], 
                 isDrawn={!!drawn()}
                 facts={look() && address(look()!, "facts")}
                 where={place(look())}
+                own={look() && ref(look()!.path)}
+                onSave={props.node.onSave}
                 onStep={step}
                 onClose={() => {
                     setLook();

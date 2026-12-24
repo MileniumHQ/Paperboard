@@ -6,6 +6,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use futures_channel::oneshot;
 use gpui::{prelude::FluentBuilder, *};
 use paper::{
     Action, ControlSize, FileKind, FileNamed, FileRef, FileSort, FileSortKey, FileViewMode, FilesPut, Node, PaperContextMenu, PaperContextMenuItem,
@@ -21,7 +22,7 @@ use super::{
     kind::{amount, extension, kind},
     listing::{By, Key, Listed, Listing},
     photos::Photos,
-    preview::{Does, Preview},
+    preview::{Does, Leave, Preview},
     shape::{LIST_ICON, NARROW, Shape, name_height},
 };
 use crate::{
@@ -336,6 +337,17 @@ impl FileView {
                 self.renaming = None;
             }
             self.reshape();
+            if let Some(preview) = self.preview.clone() {
+                let own = preview.read(cx);
+                let row = self.items.iter().find(|item| own.is_of(&self.shown.names[item.key.0], &item.key.1)).map(|item| item.row.clone());
+                // Later, as it's being drawn
+                row.into_iter().for_each(|row| {
+                    cx.defer({
+                        let preview = preview.clone();
+                        move |cx| preview.update(cx, |own, cx| own.row_is(row, cx))
+                    })
+                });
+            }
         }
         if self.next.is_some() || self.width == px(0.) {
             return;
@@ -465,14 +477,37 @@ impl FileView {
         let Some(source) = self.own.sources.get(key.0).filter(|_| row.kind == FileKind::File) else { return };
         let file = format!("{source}/{}", key.1);
         let facts = self.own.facts.get(key.0).map(|facts| format!("{facts}/{}", key.1));
-        let own = cx.weak_entity();
+        let (own, of) = (cx.weak_entity(), self.ref_of(&self.items[place]));
         let preview = self.preview.get_or_insert_with(|| cx.new(|cx| Preview::new(own, self.lang.clone(), self.fetches.clone(), cx)));
-        preview.update(cx, |own, cx| own.show(row, file, facts, &self.own.file_tools, cx));
+        preview.update(cx, |own, cx| own.show(row, of, file, facts, &self.own, cx));
         cx.notify();
     }
 
+    /// Goes from the file that's over the page, unless there are changes in it: then that's asked first.
+    pub fn leave_preview(&mut self, to: Leave, cx: &mut Context<Self>) {
+        if self.preview.as_ref().is_some_and(|own| !own.update(cx, |own, cx| own.may_leave(to, cx))) {
+            return;
+        }
+        self.go_from_preview(to, cx);
+    }
+
+    fn go_from_preview(&mut self, to: Leave, cx: &mut Context<Self>) {
+        match to {
+            Leave::Close => {
+                self.preview = None;
+                cx.notify();
+            }
+            Leave::Step(by) => self.step_preview(by, cx),
+        }
+    }
+
+    /// Has the panel put `now` in a file, unless there's something else than `was` in it.
+    pub fn save(&self, file: FileRef, now: Vec<u8>, was: Vec<u8>, done: oneshot::Sender<bool>, cx: &mut Context<Self>) {
+        (self.send)(Out::Save { on: self.own.on_save.clone(), file, now, was, done }, cx);
+    }
+
     /// The file before or after the one that's over the page.
-    pub fn step_preview(&mut self, by: isize, cx: &mut Context<Self>) {
+    fn step_preview(&mut self, by: isize, cx: &mut Context<Self>) {
         let is_file = |item: &&Listed| item.row.kind == FileKind::File && !item.row.disabled;
         let Some(place) = self.lead.as_ref().and_then(|lead| self.find(lead)) else { return };
         let next = if by > 0 { self.items[place + 1..].iter().find(is_file) } else { self.items[..place].iter().rfind(is_file) };
@@ -486,17 +521,22 @@ impl FileView {
         }
     }
 
-    pub fn close_preview(&mut self, cx: &mut Context<Self>) {
-        self.preview = None;
-        cx.notify();
-    }
-
     /// What was done with the buttons over a file.
     pub fn on_preview(&mut self, out: Out, cx: &mut Context<Self>) {
         let Out::Say(ViewMessage::Act { on, .. }) = out else { return };
         let Some(preview) = self.preview.clone() else { return };
         match on.read() {
-            Ok(Does::Close) => self.close_preview(cx),
+            Ok(Does::Close) => self.leave_preview(Leave::Close, cx),
+            Ok(Does::Save) => preview.update(cx, |own, cx| own.save(None, cx)),
+            Ok(Does::Stay) => preview.update(cx, |own, cx| own.answered(cx)),
+            Ok(Does::Leave(to)) => {
+                preview.update(cx, |own, cx| own.answered(cx));
+                self.go_from_preview(to, cx);
+            }
+            Ok(Does::SaveAnd(to)) => preview.update(cx, |own, cx| {
+                own.answered(cx);
+                own.save(Some(to), cx);
+            }),
             Ok(Does::Again) => preview.update(cx, |own, cx| own.get(cx)),
             Ok(Does::Open) => (self.send)(Out::Open(preview.read(cx).file()), cx),
             Ok(Does::Theirs(on)) => {
@@ -1206,6 +1246,10 @@ impl FileView {
                 if let Some(before) = self.before.take() {
                     window.focus(&before, cx);
                 }
+            }
+            Some(own) if own.update(cx, |own, _| std::mem::take(&mut own.answered)) => {
+                let focus = own.read(cx).keyboard(cx);
+                window.focus(&focus, cx);
             }
             _ => {}
         }

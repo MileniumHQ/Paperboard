@@ -50,6 +50,12 @@
             "zoomOut": "Zoom arrière",
             "fit": "Ajuster",
             "fitWidth": "Ajuster à la largeur",
+            "save": "Enregistrer",
+            "loadAgain": "Charger de nouveau",
+            "changed": "Ce fichier a changé après son ouverture. Si vous enregistrez, votre texte le remplace.",
+            "unsaved": "Enregistrer vos modifications?",
+            "willBeLost": "Vos modifications à « {name} » seront perdues si vous ne les enregistrez pas.",
+            "dontSave": "Ne pas enregistrer",
             "cut": "Affichage des {size} premiers Mo.",
             "firstRows": "Affichage des {count} premières lignes.",
             "someRows": "Affichage de {shown} lignes sur {total}."

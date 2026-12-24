@@ -6,8 +6,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+use futures_channel::oneshot;
 use gpui::{prelude::FluentBuilder, *};
-use paper::{Action, FileInfo, FileKind, Node, ViewMessage};
+use paper::{Action, FileInfo, FileKind, FileRef, Node, ViewMessage};
 use serde_json::Value;
 
 use crate::{
@@ -30,6 +31,15 @@ pub enum Out {
         on: Action,
         put: Option<String>,
         files: Handed,
+    },
+    /// Has the panel put `now` in a file that had `was` in it, with this action and a `FileSaved`. `done` hears how
+    /// that went.
+    Save {
+        on: Action,
+        file: FileRef,
+        now: Vec<u8>,
+        was: Vec<u8>,
+        done: oneshot::Sender<bool>,
     },
     /// Gets this file, and opens it with whatever this computer has for such a one.
     Open(String),
