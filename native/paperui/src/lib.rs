@@ -1,0 +1,76 @@
+//! Draws PaperUI's components with GPUI. What each looks like is `packages/paperui`'s to say.
+mod draw;
+mod input;
+mod keys;
+mod terminal;
+mod tokens;
+mod view;
+
+use std::{borrow::Cow, sync::LazyLock};
+
+use gpui::{App, Global, Hsla, KeyBinding, Rgba, WindowAppearance, actions, rgba};
+use paper::{lang::Strings, strings};
+
+pub use draw::{icon, loader};
+pub use tokens::*;
+pub use view::{Out, PaperView};
+
+pub(crate) static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
+
+actions!(paper, [FocusNext, FocusPrevious]);
+
+pub const FONT: &str = "Nunito Sans";
+pub const FONT_ROUNDED: &str = "Nunito";
+pub const FONT_CODE: &str = "SUSE Mono";
+pub const FONT_ICONS: &str = "Material Symbols Rounded";
+
+impl Global for Theme {}
+
+impl Theme {
+    pub fn now(cx: &App) -> Self {
+        *cx.global::<Self>()
+    }
+
+    /// Takes the system's light or dark.
+    pub fn follow(appearance: WindowAppearance, cx: &mut App) {
+        let dark = matches!(appearance, WindowAppearance::Dark | WindowAppearance::VibrantDark);
+        if cx.try_global::<Self>().is_none_or(|now| now.dark != dark) {
+            cx.set_global(if dark { self::dark() } else { light() });
+            cx.refresh_windows();
+        }
+    }
+}
+
+/// CSS's `color-mix(in srgb, a share, b)`.
+pub fn mix(a: Rgba, share: f32, b: Rgba) -> Hsla {
+    let alpha = a.a * share + b.a * (1. - share);
+    let part = |a_part: f32, b_part: f32| if alpha == 0. { 0. } else { (a_part * a.a * share + b_part * b.a * (1. - share)) / alpha };
+    Rgba { r: part(a.r, b.r), g: part(a.g, b.g), b: part(a.b, b.b), a: alpha }.into()
+}
+
+/// The same, with nothing on the other side.
+pub fn tint(color: Rgba, share: f32) -> Hsla {
+    mix(color, share, rgba(0))
+}
+
+/// Before anything is drawn: the fonts, the theme and the keys.
+pub fn init(cx: &mut App) -> gpui::Result<()> {
+    let fonts: [&'static [u8]; 10] = [
+        include_bytes!("../fonts/MaterialSymbolsRounded-Regular.ttf"),
+        include_bytes!("../fonts/Nunito-Bold.ttf"),
+        include_bytes!("../fonts/Nunito-Medium.ttf"),
+        include_bytes!("../fonts/NunitoSans-Bold.ttf"),
+        include_bytes!("../fonts/NunitoSans-ExtraBold.ttf"),
+        include_bytes!("../fonts/NunitoSans-Medium.ttf"),
+        include_bytes!("../fonts/NunitoSans-Regular.ttf"),
+        include_bytes!("../fonts/NunitoSans-SemiBold.ttf"),
+        include_bytes!("../fonts/SUSEMono-Bold.ttf"),
+        include_bytes!("../fonts/SUSEMono-Regular.ttf"),
+    ];
+    cx.text_system().add_fonts(fonts.into_iter().map(Cow::Borrowed).collect())?;
+    Theme::follow(cx.window_appearance(), cx);
+    // A terminal reads Tab itself
+    cx.bind_keys([KeyBinding::new("tab", FocusNext, Some("Paper && !Terminal")), KeyBinding::new("shift-tab", FocusPrevious, Some("Paper && !Terminal"))]);
+    input::bind_keys(cx);
+    Ok(())
+}

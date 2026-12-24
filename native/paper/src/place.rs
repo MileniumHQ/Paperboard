@@ -20,5 +20,32 @@ pub fn home() -> Option<PathBuf> {
 
 /// The daemon's socket. v0.5 keeps its own in the same folder, under other names.
 pub fn socket(home: &Path) -> PathBuf {
-    home.join("sockets/daemon-v1.sock")
+    let own = home.join("sockets/daemon-v1.sock");
+    // Systems take about 100 bytes, and a folder can be deeper than that. The other place is private too.
+    let private = env::var_os(if cfg!(target_os = "macos") { "TMPDIR" } else { "XDG_RUNTIME_DIR" });
+    match private {
+        Some(folder) if own.as_os_str().len() > LONGEST => Path::new(&folder).join(format!("paperboard-{:016x}.sock", name_of(home))),
+        _ => own,
+    }
+}
+
+const LONGEST: usize = 85;
+
+/// A number for a path, the same in every version (FNV-1a).
+fn name_of(path: &Path) -> u64 {
+    path.as_os_str().as_encoded_bytes().iter().fold(0xcbf2_9ce4_8422_2325, |hash, byte| (hash ^ u64::from(*byte)).wrapping_mul(0x100_0000_01b3))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_deep_folder_still_has_a_socket() {
+        let short = Path::new("/home/a/.paperboard");
+        assert_eq!(socket(short), short.join("sockets/daemon-v1.sock"));
+        let deep = Path::new("/home/a").join("b".repeat(120));
+        assert!(env::var_os("XDG_RUNTIME_DIR").is_none() || socket(&deep).as_os_str().len() < 104);
+        assert_eq!(name_of(Path::new("a")), 0xaf63_dc4c_8601_ec8c);
+    }
 }

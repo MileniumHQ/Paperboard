@@ -1,0 +1,29 @@
+{
+    "close": "Cerrar",
+    "terminal": {
+        "copy": "Copiar",
+        "paste": "Pegar",
+        "find": "Buscar…",
+        "cancel": "Cancelar"
+    },
+    "shortcut": "Ctrl+Shift+{key}",
+    "find": {
+        "placeholder": "Buscar",
+        "noMatches": "Sin resultados",
+        "previous": "Resultado anterior",
+        "next": "Resultado siguiente",
+        "close": "Cerrar búsqueda"
+    },
+    "paste": {
+        "title": {
+            "one": "¿Pegar {count} línea?",
+            "other": "¿Pegar {count} líneas?",
+            "many": "¿Pegar {count} de líneas?"
+        },
+        "body": {
+            "one": "Se ejecuta como comando en cuanto se pega.",
+            "other": "Cada línea se ejecuta como comando en cuanto se pega.",
+            "many": "Cada línea se ejecuta como comando en cuanto se pega."
+        }
+    }
+}

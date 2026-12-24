@@ -7,6 +7,8 @@ const LONGEST: usize = 8192;
 
 #[derive(Debug, PartialEq)]
 pub enum Mark {
+    /// The shell waits for a command.
+    Prompt,
     /// A command started; its line is empty when the shell didn't say.
     Started(String),
     Ended {
@@ -58,6 +60,7 @@ fn parse(body: &[u8]) -> Option<Mark> {
     }
     let mut parts = body.strip_prefix("133;")?.split(';');
     match parts.next()? {
+        "A" => Some(Mark::Prompt),
         "C" => Some(Mark::Started(parts.find_map(|part| part.strip_prefix("cmdline_url=")).and_then(decode).unwrap_or_default().trim().into())),
         "D" => Some(Mark::Ended { failed: parts.next().is_some_and(|code| code != "0") }),
         _ => None,
@@ -84,7 +87,7 @@ mod tests {
     #[test]
     fn marks_are_found_however_output_is_cut() {
         let output = b"\x1b]7;file://host/home/a%20b\x07\x1b]133;A\x07$ ls\r\n\x1b]133;C;cmdline_url=ls%20-l\x1b\\file\x07\r\n\x1b]133;D;2\x07\x1b]0;title\x07";
-        let expected = [Mark::Folder("/home/a b".into()), Mark::Started("ls -l".into()), Mark::Bell, Mark::Ended { failed: true }];
+        let expected = [Mark::Folder("/home/a b".into()), Mark::Prompt, Mark::Started("ls -l".into()), Mark::Bell, Mark::Ended { failed: true }];
         assert_eq!(Marks::default().read(output), expected);
         let mut marks = Marks::default();
         assert_eq!(output.iter().flat_map(|byte| marks.read(&[*byte])).collect::<Vec<_>>(), expected);

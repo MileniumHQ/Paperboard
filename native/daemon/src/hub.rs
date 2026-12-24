@@ -3,6 +3,7 @@
 use std::{collections::HashMap, path::PathBuf, time::Duration};
 
 use anyhow::Result;
+use base64::{Engine, prelude::BASE64_STANDARD as BASE64};
 use paper::{
     Control, Frame, FrameKind, PROTOCOL,
     link::{self, Reader, Sender},
@@ -203,6 +204,11 @@ impl Hub {
             }
             (Who::App, Control::OpenView { view, panel, lang }) => self.open_view(id, view, &panel, lang),
             (Who::App, Control::CloseView { view }) if self.views.get(&view).is_some_and(|v| v.app == id) => self.close_view(view),
+            (Who::App, Control::AskIcon { panel }) => {
+                if let Some(found) = self.panels.iter().find(|p| p.panel.info.id == panel) {
+                    self.say(id, &Control::Icon { panel, data: BASE64.encode(&found.panel.icon) });
+                }
+            }
             // Its panel stopped at the same moment
             (Who::App, Control::CloseView { .. }) => {}
             _ => self.refuse(id, "That message doesn't belong here."),

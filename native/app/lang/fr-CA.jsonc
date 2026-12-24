@@ -1,0 +1,14 @@
+{
+    "version": "Version {version}",
+    "back": "Retour",
+    "failed": {
+        "title": "Impossible de démarrer Paperboard",
+        "early": "Son service en arrière-plan s’est arrêté dès son démarrage.",
+        "slow": "Son service en arrière-plan n’a pas répondu.",
+        "missing": "Son service en arrière-plan est introuvable. Réinstallez Paperboard.",
+        "different": "Le service en arrière-plan de Paperboard est d’une autre version. Redémarrez Paperboard pour le mettre à jour."
+    },
+    "lost": "{panel} s’est arrêté",
+    "tryAgain": "Réessayer",
+    "noPanels": "Aucun panneau"
+}

@@ -1,0 +1,29 @@
+{
+    "close": "Fermer",
+    "terminal": {
+        "copy": "Copier",
+        "paste": "Coller",
+        "find": "Rechercher…",
+        "cancel": "Annuler"
+    },
+    "shortcut": "Ctrl+Shift+{key}",
+    "find": {
+        "placeholder": "Rechercher",
+        "noMatches": "Aucun résultat",
+        "previous": "Résultat précédent",
+        "next": "Résultat suivant",
+        "close": "Fermer la recherche"
+    },
+    "paste": {
+        "title": {
+            "one": "Coller {count} ligne?",
+            "other": "Coller {count} lignes?",
+            "many": "Coller {count} de lignes?"
+        },
+        "body": {
+            "one": "Elle s’exécute comme une commande dès qu’elle est collée.",
+            "other": "Chaque ligne s’exécute comme une commande dès qu’elle est collée.",
+            "many": "Chaque ligne s’exécute comme une commande dès qu’elle est collée."
+        }
+    }
+}

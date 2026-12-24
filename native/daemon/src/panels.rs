@@ -1,6 +1,7 @@
 //! The panels on this computer: finding and starting them.
 use std::{
     fs::{self, File},
+    hash::{DefaultHasher, Hash, Hasher},
     path::{Path, PathBuf},
     process::Stdio,
     time::Duration,
@@ -16,6 +17,8 @@ const STOP: Duration = Duration::from_secs(3);
 
 pub struct Panel {
     pub info: PanelInfo,
+    /// A PNG picture.
+    pub icon: Vec<u8>,
     folder: PathBuf,
     program: PathBuf,
 }
@@ -50,14 +53,18 @@ pub fn find(folder: &Path) -> Result<Vec<Panel>> {
 fn read(folder: &Path) -> Result<Panel> {
     let manifest: Manifest = serde_json::from_slice(&fs::read(folder.join("manifest.json")).context("no manifest.json")?)?;
     ensure!(folder.file_name().is_some_and(|name| name == manifest.id.as_str()), "its folder isn't named {}", manifest.id);
+    let icon = if manifest.icon.is_empty() { Vec::new() } else { fs::read(folder.join(&manifest.icon)).with_context(|| format!("no {}", manifest.icon))? };
+    let mut name = DefaultHasher::new();
+    icon.hash(&mut name);
     Ok(Panel {
         info: PanelInfo {
             id: manifest.id,
             name: manifest.name,
             description: manifest.description,
             version: manifest.version,
-            icon: if manifest.icon.is_empty() { String::new() } else { folder.join(manifest.icon).to_string_lossy().into() },
+            icon: if icon.is_empty() { String::new() } else { format!("{:016x}", name.finish()) },
         },
+        icon,
         program: folder.join(manifest.program),
         folder: folder.into(),
     })

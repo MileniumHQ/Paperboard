@@ -40,6 +40,15 @@ pub enum Control {
     CloseView {
         view: u64,
     },
+    /// From an app: what a panel's icon looks like.
+    AskIcon {
+        panel: String,
+    },
+    /// The answer: a PNG picture in base64.
+    Icon {
+        panel: String,
+        data: String,
+    },
     /// The panel behind a view stopped, so the view has nothing to show.
     ViewLost {
         view: u64,
@@ -57,12 +66,13 @@ pub struct PanelInfo {
     pub name: String,
     pub description: String,
     pub version: String,
-    /// Where its icon is, as a file on that computer.
+    /// Names the picture an `AskIcon` gets, so that one already here isn't sent again.
     pub icon: String,
 }
 
 /// Between a panel and the window showing its view.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[expect(clippy::large_enum_variant, reason = "most of what's sent is the large one")]
 #[serde(tag = "is", rename_all = "camelCase")]
 pub enum ViewMessage {
     /// Panel to window: the whole view as it is now.

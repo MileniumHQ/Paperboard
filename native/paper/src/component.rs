@@ -278,6 +278,8 @@ props! {
         key: String,
         stream: u32,
         focused: bool,
+        /// At a prompt that runs each line of a paste as it lands, so a paste of several is asked about.
+        confirm_paste: bool,
         on_focus: Action,
         /// What its menu has besides its own copy, paste and find.
         menu: Vec<Node>,

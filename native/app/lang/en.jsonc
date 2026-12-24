@@ -1,0 +1,14 @@
+{
+    "version": "Version {version}",
+    "back": "Back",
+    "failed": {
+        "title": "Paperboard couldn't start",
+        "early": "Its background service stopped as soon as it started.",
+        "slow": "Its background service didn't answer.",
+        "missing": "Its background service is missing. Install Paperboard again.",
+        "different": "Paperboard's background service is from another version. Restart Paperboard to update it."
+    },
+    "lost": "{panel} stopped",
+    "tryAgain": "Try again",
+    "noPanels": "No panels"
+}

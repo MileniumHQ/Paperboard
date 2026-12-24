@@ -38,6 +38,8 @@ pub struct Session {
     pub program: String,
     /// The command running in it, as typed, or empty when the shell didn't say.
     pub command: Option<String>,
+    /// Its shell said it waits for a command, and none has started since.
+    pub at_prompt: bool,
     history: History,
     watching: HashMap<u64, Watch>,
     /// The shell waits for a window to draw.
@@ -56,6 +58,7 @@ impl Session {
             marks: Marks::default(),
             program: String::new(),
             command: None,
+            at_prompt: false,
             history: History::new(80, 24),
             watching: HashMap::new(),
             paused: false,
@@ -83,6 +86,7 @@ impl Session {
     pub fn ended(&mut self, panel: &Panel, note: &str) {
         self.shell = None;
         self.command = None;
+        self.at_prompt = false;
         self.program.clear();
         self.paused = false;
         self.print(panel, note.as_bytes());

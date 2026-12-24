@@ -213,7 +213,11 @@ impl Terminal {
     fn on_mark(&mut self, id: &str, mark: Mark) -> bool {
         let Some(live) = self.live.get_mut(id) else { return false };
         match mark {
-            Mark::Started(line) => live.command = Some(line),
+            Mark::Prompt => return !std::mem::replace(&mut live.at_prompt, true),
+            Mark::Started(line) => {
+                live.command = Some(line);
+                return std::mem::replace(&mut live.at_prompt, false);
+            }
             Mark::Ended { failed } => {
                 if live.command.take().is_some() {
                     let how = if failed { LoaderStatus::Error } else { LoaderStatus::Success };

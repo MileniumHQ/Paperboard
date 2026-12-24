@@ -1,0 +1,14 @@
+{
+    "version": "Versión {version}",
+    "back": "Atrás",
+    "failed": {
+        "title": "No se pudo iniciar Paperboard",
+        "early": "Su servicio en segundo plano se detuvo apenas se inició.",
+        "slow": "Su servicio en segundo plano no respondió.",
+        "missing": "Falta su servicio en segundo plano. Instala Paperboard de nuevo.",
+        "different": "El servicio en segundo plano de Paperboard es de otra versión. Reinicia Paperboard para actualizarlo."
+    },
+    "lost": "{panel} se detuvo",
+    "tryAgain": "Intentar de nuevo",
+    "noPanels": "No hay paneles"
+}

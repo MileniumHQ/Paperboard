@@ -1,0 +1,27 @@
+{
+    "close": "Close",
+    "terminal": {
+        "copy": "Copy",
+        "paste": "Paste",
+        "find": "Find…",
+        "cancel": "Cancel"
+    },
+    "shortcut": "Ctrl+Shift+{key}",
+    "find": {
+        "placeholder": "Find",
+        "noMatches": "No matches",
+        "previous": "Previous match",
+        "next": "Next match",
+        "close": "Close find"
+    },
+    "paste": {
+        "title": {
+            "one": "Paste {count} line?",
+            "other": "Paste {count} lines?"
+        },
+        "body": {
+            "one": "It runs as a command as soon as it lands.",
+            "other": "Each line runs as a command as soon as it lands."
+        }
+    }
+}

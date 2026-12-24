@@ -1,0 +1,1112 @@
+//! What each component looks like: `packages/paperui`'s styles, in GPUI's words.
+use std::{
+    collections::HashSet,
+    f32::consts::{FRAC_PI_2, TAU},
+    hash::{DefaultHasher, Hash, Hasher},
+    time::Duration,
+};
+
+use gpui::{prelude::FluentBuilder, *};
+use paper::{Action, FlexDirection, *};
+use serde_json::Value;
+
+use crate::{
+    input::{Input, Typed},
+    tokens::{self as t, Theme},
+    *,
+};
+
+/// Everything drawing one frame needs.
+pub(crate) struct Pen<'a, 'b> {
+    view: &'a mut PaperView,
+    window: &'a mut Window,
+    cx: &'a mut Context<'b, PaperView>,
+    theme: Theme,
+    act: view::Act,
+    /// Tab reaches what's drawn now. Behind a dialog it doesn't.
+    tabs: bool,
+    seen: HashSet<ElementId>,
+    streams: HashSet<u32>,
+}
+
+/// A component's place in the tree, or its key: what it's known by from one frame to the next.
+#[derive(Clone, Copy)]
+struct Place(u64);
+
+impl Place {
+    fn child(self, name: impl Hash) -> Self {
+        let mut hash = DefaultHasher::new();
+        (self.0, name).hash(&mut hash);
+        Self(hash.finish())
+    }
+
+    fn id(self) -> ElementId {
+        ElementId::Integer(self.0)
+    }
+}
+
+impl PaperView {
+    pub(crate) fn draw(&mut self, root: &Node, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let (theme, act) = (Theme::now(cx), self.act());
+        let modal = holds(root, &|node| matches!(node, Node::PaperModal(_)));
+        self.lend_keyboard(modal || holds(root, &|node| matches!(node, Node::PaperContextMenu(_))), window, cx);
+        let mut pen = Pen { view: self, window, cx, theme, act, tabs: !modal, seen: HashSet::new(), streams: HashSet::new() };
+        let drawn = pen.node(root, Place(0));
+        let Pen { seen, streams, .. } = pen;
+        self.keep(&seen, &streams, cx);
+        drawn
+    }
+}
+
+/// Whether there's such a component among those that hold others.
+fn holds(node: &Node, wanted: &impl Fn(&Node) -> bool) -> bool {
+    let children = match node {
+        Node::PaperFlex(own) => &own.children,
+        Node::PaperCard(own) => &own.children,
+        _ => return wanted(node),
+    };
+    children.iter().any(|child| holds(child, wanted))
+}
+
+fn space(step: PaperSpacing) -> Pixels {
+    px(match step {
+        PaperSpacing::None => 0.,
+        PaperSpacing::Onefourth => t::UIGAP_ONEFOURTH,
+        PaperSpacing::Half => t::UIGAP_HALF,
+        PaperSpacing::Threefourths => t::UIGAP_THREEFOURTHS,
+        PaperSpacing::Full => t::UIGAP,
+        PaperSpacing::Sixfourths => t::UIGAP_SIXFOURTHS,
+        PaperSpacing::Double => t::UIGAP_DOUBLE,
+        PaperSpacing::Triple => t::UIGAP_TRIPLE,
+        PaperSpacing::Quadruple => t::UIGAP_QUADRUPLE,
+        PaperSpacing::Inset => t::INSET,
+    })
+}
+
+fn length(size: PaperSize) -> Pixels {
+    px(match size {
+        PaperSize::Panel => t::SIZE_PANEL,
+        PaperSize::PanelHeight => t::SIZE_PANEL_HEIGHT,
+        PaperSize::PanelSmall => t::SIZE_PANEL_SMALL,
+        PaperSize::PanelHeightSmall => t::SIZE_PANEL_HEIGHT_SMALL,
+        PaperSize::PanelMedium => t::SIZE_PANEL_MEDIUM,
+        PaperSize::PanelHeightMedium => t::SIZE_PANEL_HEIGHT_MEDIUM,
+        PaperSize::PanelLarge => t::SIZE_PANEL_LARGE,
+        PaperSize::PanelHeightLarge => t::SIZE_PANEL_HEIGHT_LARGE,
+        PaperSize::PanelWide => t::SIZE_PANEL_WIDE,
+        PaperSize::PanelHeightWide => t::SIZE_PANEL_HEIGHT_WIDE,
+        PaperSize::Sidebar => t::SIZE_SIDEBAR,
+        PaperSize::Loader => t::SIZE_LOADER,
+        PaperSize::FieldSmall => t::SIZE_FIELD_SMALL,
+        PaperSize::FieldMedium => t::SIZE_FIELD_MEDIUM,
+        PaperSize::Field => t::SIZE_FIELD,
+        PaperSize::FieldWide => t::SIZE_FIELD_WIDE,
+        PaperSize::Bar => t::SIZE_BAR,
+        PaperSize::CardMin => t::SIZE_CARD_MIN,
+        PaperSize::SplitSide => t::SIZE_SPLIT_SIDE,
+        PaperSize::MenuMax => t::SIZE_MENU_MAX,
+    })
+}
+
+/// A role's color, and what's drawn on it.
+fn role(theme: &Theme, variant: PaperButtonVariant) -> Option<Rgba> {
+    Some(match variant {
+        PaperButtonVariant::Primary => theme.primary,
+        PaperButtonVariant::Brand => theme.brand,
+        PaperButtonVariant::Success => theme.success,
+        PaperButtonVariant::Danger => theme.danger,
+        PaperButtonVariant::Warning => theme.warning,
+        PaperButtonVariant::Attention => theme.attention,
+        PaperButtonVariant::Extra1 => theme.extra_1,
+        PaperButtonVariant::Extra2 => theme.extra_2,
+        PaperButtonVariant::Extra3 => theme.extra_3,
+        PaperButtonVariant::Text | PaperButtonVariant::Outline => return None,
+    })
+}
+
+fn shadow(y: f32, blur: f32, spread: f32, color: impl Into<Hsla>) -> BoxShadow {
+    BoxShadow { color: color.into(), offset: point(px(0.), px(y)), blur_radius: px(blur), spread_radius: px(spread), inset: false }
+}
+
+/// A glyph of the icon font, in the color of the text around it.
+pub fn icon(symbol: impl Into<SharedString>, size: f32) -> Div {
+    div().flex_none().font_family(FONT_ICONS).font_weight(FontWeight::NORMAL).text_size(px(size)).line_height(px(size)).child(symbol.into())
+}
+
+/// The words shown while the pointer rests on something.
+struct Hint(SharedString);
+
+impl Render for Hint {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = Theme::now(cx);
+        div()
+            .font_family(FONT)
+            .text_size(px(t::TEXT_SIZE_2))
+            .text_color(theme.text)
+            .bg(theme.surface_raised)
+            .border_1()
+            .border_color(theme.border)
+            .rounded(px(t::BORDER_RADIUS_HALF))
+            .shadow(vec![shadow(2., 6., 1., rgba(0x00000033))])
+            .px(px(t::UIGAP_THREEFOURTHS))
+            .py(px(t::UIGAP_ONEFOURTH))
+            .child(self.0.clone())
+    }
+}
+
+fn hint(text: &str) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+    let text = SharedString::from(text.to_string());
+    move |_, cx| cx.new(|_| Hint(text.clone())).into()
+}
+
+/// The ring around what the keyboard is on.
+fn ring(theme: Theme) -> impl FnOnce(StyleRefinement) -> StyleRefinement {
+    move |style| style.shadow(vec![shadow(0., 0., 2., theme.primary)])
+}
+
+/// A ring that turns while something is going on, or a mark for how it went.
+pub fn loader(id: ElementId, status: LoaderStatus, size: f32, percent: Option<f32>, theme: Theme) -> AnyElement {
+    let arc = move |from: f32, share: f32| {
+        canvas(
+            |_, _, _| {},
+            move |bounds, _, window, _| {
+                let width = size * 0.14;
+                let mut circle = |from: f32, share: f32, color: Rgba| {
+                    let mut path = PathBuilder::stroke(px(width));
+                    let steps = (share * 48.).ceil().max(1.) as usize;
+                    for step in 0..=steps {
+                        let turn = (from + share * step as f32 / steps as f32) * TAU - FRAC_PI_2;
+                        let at = bounds.center() + point(px(turn.cos()), px(turn.sin())) * ((size - width) / 2.);
+                        if step == 0 { path.move_to(at) } else { path.line_to(at) }
+                    }
+                    if let Ok(path) = path.build() {
+                        window.paint_path(path, color);
+                    }
+                };
+                circle(0., 1., theme.surface_inset);
+                circle(from, share, theme.primary);
+            },
+        )
+        .size(px(size))
+        .flex_none()
+    };
+    let mark = |symbol: &'static str, color| {
+        let mark = icon(symbol, size * 0.75).text_color(theme.on_color);
+        div().size(px(size)).flex_none().flex().items_center().justify_center().rounded_full().bg(color).child(mark).into_any_element()
+    };
+    match (status, percent) {
+        (LoaderStatus::Success, _) => mark("check", theme.success),
+        (LoaderStatus::Error, _) => mark("close", theme.danger),
+        (LoaderStatus::Loading, Some(percent)) => arc(0., (percent / 100.).clamp(0., 1.)).into_any_element(),
+        _ => {
+            let turning = Animation::new(Duration::from_secs(1)).repeat_synced().with_max_fps(30.);
+            div().size(px(size)).flex_none().with_animation(id, turning, move |ring, turn| ring.child(arc(turn, 0.35))).into_any_element()
+        }
+    }
+}
+
+impl Pen<'_, '_> {
+    fn scroll(&mut self, at: Place) -> ScrollHandle {
+        self.seen.insert(at.id());
+        self.view.scrolls.entry(at.id()).or_default().clone()
+    }
+
+    fn node(&mut self, node: &Node, at: Place) -> AnyElement {
+        match node {
+            Node::Text(text) => div().child(SharedString::from(text)).into_any_element(),
+            Node::PaperFlex(flex) => self.flex(flex, at),
+            Node::PaperCard(card) => self.card(card, at),
+            Node::PaperSeparator(separator) => self.separator(separator),
+            Node::PaperText(text) => self.text(text),
+            Node::PaperIcon(own) => self.icon(own, t::ICON_SIZE_MEDIUM),
+            Node::PaperBadge(badge) => self.badge(badge),
+            Node::PaperLoader(own) => self.loader(own, at),
+            Node::PaperEmptyState(state) => self.empty_state(state, at),
+            Node::PaperButton(button) => self.button(button, at),
+            Node::PaperToggle(toggle) => self.toggle(toggle, at),
+            Node::PaperInput(input) => self.input(input, at),
+            Node::PaperList(list) => self.list(list, at),
+            Node::PaperListItem(item) => self.list_item(item, &PaperList::default(), at),
+            Node::PaperListLabel(label) => self.list_label(label),
+            Node::PaperModal(modal) => self.modal(modal, at),
+            Node::PaperContextMenu(menu) => self.menu(menu, at),
+            Node::PaperContextMenuItem(item) => self.menu_item(item, false, at),
+            Node::PaperContextMenuHeader(header) => self.menu_header(header),
+            Node::PaperTerminal(terminal) => self.terminal(terminal),
+        }
+    }
+
+    fn nodes(&mut self, nodes: &[Node], at: Place) -> Vec<AnyElement> {
+        nodes.iter().enumerate().map(|(place, node)| self.node(node, key_of(node).map_or(at.child(place), |key| at.child(key)))).collect()
+    }
+
+    fn flex(&mut self, flex: &PaperFlex, at: Place) -> AnyElement {
+        let children = self.nodes(&flex.children, at);
+        let scroll = flex.scrollable.then(|| self.scroll(at));
+        let background = flex.background.map(|surface| match surface {
+            PaperBackgroundSurface::SurfaceRaised => self.theme.surface_raised,
+            PaperBackgroundSurface::Surface => self.theme.surface,
+            PaperBackgroundSurface::SurfaceSunken => self.theme.surface_sunken,
+            PaperBackgroundSurface::SurfaceApp => self.theme.surface_app,
+            PaperBackgroundSurface::SurfaceInset => self.theme.surface_inset,
+            PaperBackgroundSurface::SurfaceElement => self.theme.surface_element,
+        });
+        div()
+            .id(at.id())
+            .flex()
+            .map(|own| if flex.direction == FlexDirection::Row { own.flex_row() } else { own.flex_col() })
+            .map(|own| match flex.align {
+                Align::Stretch => own.items_stretch(),
+                Align::Start => own.items_start(),
+                Align::Center => own.items_center(),
+                Align::End => own.items_end(),
+            })
+            .map(|own| match flex.justify {
+                Justify::Start => own.justify_start(),
+                Justify::Center => own.justify_center(),
+                Justify::End => own.justify_end(),
+                Justify::SpaceBetween => own.justify_between(),
+            })
+            .gap(space(flex.gap))
+            .px(space(flex.padding_x.unwrap_or(flex.padding)))
+            .py(space(flex.padding_y.unwrap_or(flex.padding)))
+            .when_some(background, |own, color| own.bg(color))
+            .when_some(flex.width, |own, width| own.w(length(width)).flex_none())
+            .when(flex.grow, |own| own.flex_1().min_w_0().min_h_0())
+            .when_some(scroll, |own, scroll| own.track_scroll(&scroll).overflow_y_scroll())
+            .children(children)
+            .into_any_element()
+    }
+
+    fn card(&mut self, card: &PaperCard, at: Place) -> AnyElement {
+        let children = self.nodes(&card.children, at);
+        let theme = self.theme;
+        let accent = card.accent.map(|accent| match accent {
+            PaperRole::Primary => theme.primary,
+            PaperRole::Brand => theme.brand,
+            PaperRole::Success => theme.success,
+            PaperRole::Danger => theme.danger,
+            PaperRole::Warning => theme.warning,
+            PaperRole::Attention => theme.attention,
+            PaperRole::Extra1 => theme.extra_1,
+            PaperRole::Extra2 => theme.extra_2,
+            PaperRole::Extra3 => theme.extra_3,
+        });
+        let surface = match card.surface {
+            CardSurface::Front => theme.surface,
+            CardSurface::Frontest => theme.surface_raised,
+            CardSurface::Back => theme.surface_sunken,
+            CardSurface::Element => theme.surface_element,
+            CardSurface::Transparent => rgba(0),
+        };
+        let (act, on) = (self.act.clone(), card.on_click.clone());
+        div()
+            .id(at.id())
+            .flex()
+            .flex_col()
+            .flex_none()
+            .w_full()
+            .overflow_hidden()
+            .rounded(px(t::BORDER_RADIUS))
+            .border_1()
+            .border_color(accent.map_or(theme.border.into(), |accent| tint(accent, 0.45)))
+            .bg(accent.map_or(surface.into(), |accent| mix(accent, 0.05, theme.surface)))
+            .p(space(card.padding.unwrap_or(PaperSpacing::Full)))
+            .gap(space(card.gap))
+            .children(children)
+            .when(!on.is_none(), |own| own.cursor_pointer().on_click(move |_, _, cx| act.send(&on, Value::Null, cx)))
+            .into_any_element()
+    }
+
+    fn separator(&self, separator: &PaperSeparator) -> AnyElement {
+        let line = div().flex_none().bg(self.theme.border);
+        match separator.direction {
+            SeparatorDirection::Horizontal => line.h(px(t::BORDER_WIDTH)).w_full(),
+            SeparatorDirection::Vertical => line.w(px(t::BORDER_WIDTH)).self_stretch(),
+        }
+        .into_any_element()
+    }
+
+    fn text(&self, text: &PaperText) -> AnyElement {
+        let (size, weight) = preset(text.preset);
+        let default = match text.preset {
+            PaperTextPreset::Heading | PaperTextPreset::Section | PaperTextPreset::Hint => self.theme.text_subtle,
+            PaperTextPreset::Error => self.theme.danger_ink,
+            _ => self.theme.text,
+        };
+        let words = if text.preset == PaperTextPreset::Section { text.children.to_uppercase() } else { text.children.clone() };
+        div()
+            .text_size(px(TEXT_SIZES[usize::from(text.size.unwrap_or(size)).min(TEXT_SIZES.len() - 1)]))
+            .font_weight(FontWeight(text.weight.map_or(weight, f32::from)))
+            .when(text.family == TextFamily::Code, |own| own.font_family(FONT_CODE))
+            .when(text.preset == PaperTextPreset::Body, |own| own.line_height(relative(1.75)))
+            .text_color(text.color.map_or(default, |color| self.theme.color(color)))
+            .when(text.truncate, |own| own.min_w_0().truncate())
+            .when(text.inset, |own| own.px(px(t::INSET_OUTSIDE)))
+            .map(|own| match text.align {
+                Align::Center => own.text_center(),
+                Align::End => own.text_right(),
+                Align::Start | Align::Stretch => own,
+            })
+            .child(SharedString::from(words))
+            .into_any_element()
+    }
+
+    fn icon(&self, own: &PaperIcon, size: f32) -> AnyElement {
+        icon(own.symbol.clone(), size).when_some(own.color, |icon, color| icon.text_color(self.theme.color(color))).into_any_element()
+    }
+
+    fn badge(&self, badge: &PaperBadge) -> AnyElement {
+        let theme = &self.theme;
+        let role = match badge.variant {
+            PaperBadgeVariant::Monochrome => None,
+            PaperBadgeVariant::Primary => Some(theme.primary),
+            PaperBadgeVariant::Brand => Some(theme.brand),
+            PaperBadgeVariant::Success => Some(theme.success),
+            PaperBadgeVariant::Danger => Some(theme.danger),
+            PaperBadgeVariant::Warning => Some(theme.warning),
+            PaperBadgeVariant::Attention => Some(theme.attention),
+            PaperBadgeVariant::Extra1 => Some(theme.extra_1),
+            PaperBadgeVariant::Extra2 => Some(theme.extra_2),
+            PaperBadgeVariant::Extra3 => Some(theme.extra_3),
+        };
+        let (background, color, border) = match role {
+            None => (theme.surface_sunken.into(), theme.text_subtle.into(), theme.border.into()),
+            Some(role) => (tint(role, 0.12), mix(role, 0.7, theme.contrast), tint(role, 0.3)),
+        };
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(t::UIGAP_ONEFOURTH))
+            .px(px(t::UIGAP_HALF))
+            .py(px(t::UIGAP_ONEFOURTH))
+            .rounded(px(t::BORDER_RADIUS_HALF))
+            .border_1()
+            .border_color(border)
+            .bg(background)
+            .text_color(color)
+            .text_size(px(t::TEXT_SIZE_1))
+            .line_height(relative(1.2))
+            .font_weight(FontWeight::BOLD)
+            .when(!badge.icon.is_empty(), |own| own.child(icon(badge.icon.clone(), t::ICON_SIZE_TINY)))
+            .child(SharedString::from(&badge.children))
+            .into_any_element()
+    }
+
+    fn loader(&self, own: &PaperLoader, at: Place) -> AnyElement {
+        let size = match own.size {
+            ControlSize::Tiny | ControlSize::Small => t::ICON_SIZE_SMALL,
+            ControlSize::Medium => t::CONTROL_SIZE_MEDIUM,
+            ControlSize::Large => t::CONTROL_SIZE_LARGE,
+        };
+        div()
+            .flex()
+            .items_center()
+            .gap(px(t::UIGAP))
+            .when(own.centered, |own| own.size_full().justify_center())
+            .child(loader(at.id(), own.loader_status, size, own.percent, self.theme))
+            .when(!own.label.is_empty(), |line| line.child(SharedString::from(&own.label)))
+            .into_any_element()
+    }
+
+    fn empty_state(&mut self, state: &PaperEmptyState, at: Place) -> AnyElement {
+        let actions = self.nodes(&state.children, at);
+        let theme = self.theme;
+        div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .w_full()
+            .gap(px(t::UIGAP_HALF))
+            .px(px(t::UIGAP))
+            .py(px(t::UIGAP_DOUBLE))
+            .text_center()
+            .when(!state.icon.is_empty(), |own| own.child(icon(state.icon.clone(), t::ICON_SIZE_HUGE).text_color(theme.text_faint)))
+            .child(div().text_size(px(t::TEXT_SIZE_4)).font_weight(FontWeight::SEMIBOLD).child(SharedString::from(&state.title)))
+            .when(!state.description.is_empty(), |own| {
+                let words = div().max_w(px(t::SIZE_PANEL_SMALL)).text_size(px(t::TEXT_SIZE_2)).text_color(theme.text_subtle);
+                own.child(words.child(SharedString::from(&state.description)))
+            })
+            .when(!actions.is_empty(), |own| own.child(div().flex().items_center().gap(px(t::UIGAP_HALF)).mt(px(t::UIGAP_ONEFOURTH)).children(actions)))
+            .into_any_element()
+    }
+
+    fn button(&mut self, button: &PaperButton, at: Place) -> AnyElement {
+        let theme = self.theme;
+        let (height, padding, text, glyph) = match button.size {
+            ControlSize::Tiny => (t::CONTROL_SIZE_TINY, t::UIGAP_THREEFOURTHS, t::TEXT_SIZE_2, t::ICON_SIZE_SMALL),
+            ControlSize::Small => (t::FIELD_SIZE_SMALL, t::UIGAP, t::TEXT_SIZE_2, t::ICON_SIZE_SMALL),
+            ControlSize::Medium => (t::FIELD_SIZE_MEDIUM, t::UIGAP_SIXFOURTHS, t::TEXT_SIZE_3, t::ICON_SIZE_MEDIUM),
+            ControlSize::Large => (t::FIELD_SIZE_LARGE, t::UIGAP_DOUBLE, t::TEXT_SIZE_4, t::ICON_SIZE_LARGE),
+        };
+        let tiny = button.size == ControlSize::Tiny;
+        let fill = role(&theme, button.variant).filter(|_| !tiny);
+        let marked = button.busy || button.done;
+        let mut children = Vec::new();
+        if marked {
+            let status = if button.done { LoaderStatus::Success } else { LoaderStatus::Indeterminate };
+            children.push(loader(at.child("mark").id(), status, t::ICON_SIZE_SMALL, None, theme));
+        }
+        for (place, node) in button.children.iter().enumerate() {
+            match node {
+                Node::PaperIcon(_) if marked => {}
+                // Set in a little, as a glyph has room of its own around it
+                Node::PaperIcon(own) if !button.icon => children.push(div().mx(px(-t::UIGAP_ONEFOURTH)).child(self.icon(own, glyph)).into_any_element()),
+                Node::PaperIcon(own) => children.push(self.icon(own, glyph)),
+                node => children.push(self.node(node, at.child(place))),
+            }
+        }
+        let tabs = self.tabs;
+        let (act, on, able) = (self.act.clone(), button.on_click.clone(), !button.disabled && !button.busy);
+        let words: String = button.children.iter().filter_map(|node| if let Node::Text(text) = node { Some(text.as_str()) } else { None }).collect();
+        let places = (!button.key.is_empty()).then(|| (self.view.places.clone(), button.key.clone()));
+        div()
+            .id(at.id())
+            .role(Role::Button)
+            .aria_label(if words.is_empty() { button.title.clone() } else { words })
+            .relative()
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .h(px(height))
+            .map(|own| if button.icon { own.w(px(height)) } else { own.px(px(padding)).gap(px(t::UIGAP_HALF)) })
+            .when(button.full_width, |own| own.w_full())
+            .rounded(px(if tiny { t::BORDER_RADIUS_HALF } else { t::CONTROL_RADIUS }))
+            .font_family(FONT_ROUNDED)
+            .font_weight(FontWeight::MEDIUM)
+            .text_size(px(text))
+            .whitespace_nowrap()
+            .map(|own| match (fill, button.variant) {
+                (Some(fill), _) => own.bg(fill).text_color(if fill == theme.primary { theme.on_primary } else { theme.on_color }),
+                (None, PaperButtonVariant::Outline) => own.border_1().border_color(theme.border).text_color(theme.text_subtle),
+                (None, _) => own.text_color(if tiny { theme.text_subtle } else { theme.text }),
+            })
+            .when(button.disabled, |own| own.opacity(0.45).cursor_not_allowed())
+            .when(able, |own| {
+                own.cursor_pointer()
+                    .tab_stop(tabs)
+                    .focus_visible(ring(theme))
+                    .map(|own| match fill {
+                        Some(_) => own.hover(|style| style.opacity(0.8)).active(|style| style.opacity(1.)),
+                        None => own.hover(move |style| style.bg(tint(theme.contrast, 0.08))).active(move |style| style.bg(tint(theme.contrast, 0.14))),
+                    })
+                    .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+                    .on_click(move |_, _, cx| {
+                        cx.stop_propagation();
+                        act.send(&on, Value::Null, cx);
+                    })
+            })
+            .when(!button.title.is_empty(), |own| own.tooltip(hint(&button.title)))
+            .children(children)
+            .when_some(places, |own, (places, key)| {
+                let note = canvas(
+                    move |bounds, _, _| {
+                        places.borrow_mut().insert(key, bounds);
+                    },
+                    |_, _, _, _| {},
+                );
+                own.child(note.absolute().size_full())
+            })
+            .into_any_element()
+    }
+
+    fn toggle(&mut self, toggle: &PaperToggle, at: Place) -> AnyElement {
+        let theme = self.theme;
+        let tabs = self.tabs;
+        let (act, on, checked) = (self.act.clone(), toggle.on_change.clone(), toggle.checked);
+        let size = px(t::CONTROL_SIZE_TINY);
+        let (edge, glyph, color) = if checked { (theme.primary_deep, "check", theme.success_ink) } else { (theme.border_strong, "close", theme.text_faint) };
+        let knob = div()
+            .absolute()
+            .top(px(-t::THICK_BORDER_WIDTH))
+            .size(size)
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(t::TOGGLE_RADIUS))
+            .bg(theme.on_color)
+            .border_2()
+            .border_color(edge)
+            .shadow(vec![shadow(t::THICK_BORDER_WIDTH, 0., 0., edge)])
+            .child(icon(glyph, t::ICON_SIZE_SMALL).text_color(color));
+        // It slides only when it changes while in view, so a window doesn't open on moving knobs
+        let slide = Animation::new(Duration::from_millis(280)).with_easing(ease_out_quint());
+        let was = self.window.use_keyed_state(at.child("was").id(), self.cx, |_, _| checked);
+        let moved = *was.read(self.cx) != checked;
+        let left = move |knob: Div, share: f32| knob.left(size * if checked { share } else { 1. - share });
+        let knob = if moved || self.window.use_keyed_state(at.child("moved").id(), self.cx, |_, _| false).read(self.cx) == &true {
+            let done = self.window.use_keyed_state(at.child("moved").id(), self.cx, |_, _| false);
+            done.update(self.cx, |done, _| *done = true);
+            was.update(self.cx, |was, _| *was = checked);
+            knob.with_animation(at.child(("slide", checked)).id(), slide, left).into_any_element()
+        } else {
+            left(knob, 1.).into_any_element()
+        };
+        div()
+            .id(at.id())
+            .role(Role::Switch)
+            .aria_toggled(if checked { Toggled::True } else { Toggled::False })
+            .aria_label(toggle.title.clone())
+            .relative()
+            .flex_none()
+            .h(size)
+            .w(size * 2.)
+            .rounded(px(t::TOGGLE_RADIUS))
+            .border_1()
+            .border_color(theme.border_strong)
+            .bg(if checked { theme.primary.into() } else { mix(theme.border_emphasis, 0.5, theme.surface_raised) })
+            .child(knob)
+            .when(!toggle.title.is_empty(), |own| own.tooltip(hint(&toggle.title)))
+            .map(|own| match toggle.disabled {
+                true => own.opacity(t::OPACITY_DISABLED).cursor_not_allowed(),
+                false => own.cursor_pointer().tab_stop(tabs).focus_visible(ring(theme)).on_click(move |_, _, cx| act.send(&on, !checked, cx)),
+            })
+            .into_any_element()
+    }
+
+    fn input(&mut self, own: &PaperInput, at: Place) -> AnyElement {
+        self.seen.insert(at.id());
+        let entity = match self.view.inputs.get(&at.id()) {
+            Some(entity) => entity.clone(),
+            None => {
+                let entity = self.cx.new(|cx| Input::new(own, cx));
+                let act = self.act.clone();
+                self.cx
+                    .subscribe(&entity, move |_, input, typed, cx| {
+                        let input = input.read(cx);
+                        let on = match typed {
+                            Typed::Changed => &input.own.on_input,
+                            Typed::Submitted => &input.own.on_submit,
+                        };
+                        act.send(&on.clone(), input.text.clone(), cx);
+                    })
+                    .detach();
+                if own.auto_focus {
+                    entity.update(self.cx, |input, _| input.select_all());
+                    let focus = entity.focus_handle(self.cx);
+                    self.window.focus(&focus, self.cx);
+                }
+                self.view.inputs.insert(at.id(), entity.clone());
+                entity
+            }
+        };
+        entity.update(self.cx, |input, _| input.describe(own));
+        let theme = self.theme;
+        let label =
+            (!own.label.is_empty()).then(|| div().text_size(px(t::TEXT_SIZE_2)).font_weight(FontWeight::SEMIBOLD).child(SharedString::from(&own.label)));
+        let error = (!own.error.is_empty())
+            .then(|| div().px(px(t::UIGAP)).text_size(px(t::TEXT_SIZE_2)).text_color(theme.danger_ink).child(SharedString::from(&own.error)));
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(t::UIGAP_ONEFOURTH))
+            .map(|field| if own.full_width { field.w_full() } else { field.w(px(t::SIZE_FIELD_WIDE)) })
+            .children(label)
+            .child(entity)
+            .children(error)
+            .into_any_element()
+    }
+
+    fn list(&mut self, list: &PaperList, at: Place) -> AnyElement {
+        let theme = self.theme;
+        let (menu, across) = (list.variant == ListVariant::Menu, list.direction == Direction::Horizontal);
+        let values: Vec<&str> =
+            list.children.iter().filter_map(|node| if let Node::PaperListItem(item) = node { Some(item.value.as_str()) } else { None }).collect();
+        let mut children = Vec::new();
+        for (place, node) in list.children.iter().enumerate() {
+            children.push(match node {
+                Node::PaperListItem(item) => self.list_item(item, list, at.child(&item.value)),
+                node => self.node(node, at.child(place)),
+            });
+        }
+        let scroll = list.scrollable.then(|| self.scroll(at));
+        if let Some(scroll) = &scroll
+            && let Some(place) = list.children.iter().position(|node| matches!(node, Node::PaperListItem(item) if item.value == list.value))
+        {
+            // The chosen one is brought into view when it changes, not held there
+            let shown = self.window.use_keyed_state(at.child("shown").id(), self.cx, |_, _| (String::new(), 0));
+            let now = (list.value.clone(), list.children.len());
+            if *shown.read(self.cx) != now {
+                shown.update(self.cx, |shown, _| *shown = now);
+                scroll.scroll_to_item(place);
+            }
+        }
+        let order: Vec<String> = values.into_iter().map(String::from).collect();
+        let (act, on) = (self.act.clone(), list.on_reorder.clone());
+        div()
+            .id(at.id())
+            .role(Role::List)
+            .flex()
+            .map(|own| if across { own.flex_row().items_stretch() } else { own.flex_col() })
+            .map(|own| match (across, list.full_width || list.standalone) {
+                (true, _) | (_, true) => own.w_full(),
+                _ => own.w(px(t::SIZE_SIDEBAR)),
+            })
+            .when(!across && !list.standalone && !list.flex, |own| own.h_full())
+            .when(list.flex, |own| own.flex_1().min_w_0().min_h_0())
+            .bg(match (menu, list.standalone) {
+                (true, _) | (_, true) => theme.surface,
+                _ => theme.surface_inset,
+            })
+            .when(menu, |own| own.p(px(t::UIGAP_HALF)).gap(px(t::UIGAP_ONEFOURTH)))
+            .when(list.standalone, |own| own.border_1().border_color(theme.border).rounded(px(t::BORDER_RADIUS)).overflow_hidden().flex_none())
+            .when(!across && !list.standalone && !list.borderless, |own| own.border_r_1().border_color(theme.border))
+            .when_some(scroll, |own, scroll| if across { own.track_scroll(&scroll).overflow_x_scroll() } else { own.track_scroll(&scroll).overflow_y_scroll() })
+            // Dropped past the last one
+            .when(!on.is_none(), |own| {
+                own.on_drop(move |dragged: &Dragged, _, cx| {
+                    let mut order = order.clone();
+                    order.retain(|value| *value != dragged.value);
+                    order.push(dragged.value.clone());
+                    act.send(&on, order, cx);
+                })
+            })
+            .children(children)
+            .into_any_element()
+    }
+
+    fn list_item(&mut self, item: &PaperListItem, list: &PaperList, at: Place) -> AnyElement {
+        let theme = self.theme;
+        let (menu, across) = (list.variant == ListVariant::Menu, list.direction == Direction::Horizontal);
+        let selected = !list.value.is_empty() && list.value == item.value;
+        let actions = self.nodes(&item.actions, at.child("actions"));
+        let glyph = match (menu, list.compact) {
+            (true, _) => t::ICON_SIZE_MEDIUM,
+            (_, true) => t::ICON_SIZE_SMALL,
+            _ => t::ICON_SIZE_LARGE,
+        };
+        let ink = match (menu, selected) {
+            (true, false) => theme.text_faint,
+            _ => theme.primary_ink,
+        };
+        let front = match item.loader_status {
+            Some(status) => Some(loader(at.child("status").id(), status, t::ICON_SIZE_SMALL, None, theme)),
+            None => (!item.icon.is_empty()).then(|| icon(item.icon.clone(), glyph).text_color(ink).into_any_element()),
+        };
+        let close = (!item.on_closed.is_none()).then(|| {
+            let close = PaperButton {
+                size: ControlSize::Tiny,
+                icon: true,
+                on_click: item.on_closed.clone(),
+                title: self.view.say("close"),
+                children: nodes![PaperIcon { symbol: "close".into(), ..Default::default() }],
+                ..Default::default()
+            };
+            self.button(&close, at.child("close"))
+        });
+        let closes = close.is_some();
+        let (act, on_click, on_change, value) = (self.act.clone(), item.on_click.clone(), list.on_value_change.clone(), item.value.clone());
+        let chooses = !item.disabled && (!on_click.is_none() || !on_change.is_none());
+        let words = SharedString::from(&item.children);
+        let (all_around, sides) = match (menu, list.compact, closes) {
+            (true, ..) => (t::UIGAP_HALF, t::UIGAP_THREEFOURTHS),
+            (_, true, true) => (t::UIGAP_ONEFOURTH, t::UIGAP_THREEFOURTHS),
+            (_, true, false) => (t::UIGAP_HALF, t::UIGAP_THREEFOURTHS),
+            (_, _, true) if across => (t::UIGAP_HALF, t::UIGAP_THREEFOURTHS),
+            _ => (t::UIGAP_THREEFOURTHS, t::UIGAP_THREEFOURTHS),
+        };
+        let line = div()
+            .id(at.id())
+            .role(Role::ListItem)
+            .aria_label(words.clone())
+            .aria_selected(selected)
+            .relative()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(t::UIGAP_HALF))
+            .py(px(all_around))
+            .pl(px(sides))
+            .pr(px(if closes { t::UIGAP_HALF } else { sides }))
+            .map(|own| match menu {
+                true => own
+                    .rounded(px(t::BORDER_RADIUS))
+                    .when(selected, |own| own.bg(tint(theme.primary, 0.12)).text_color(theme.primary_ink))
+                    .when(!selected, |own| own.text_color(theme.text_subtle)),
+                false => own.bg(theme.surface_raised).border_color(theme.border).map(|own| if across { own.border_r_1() } else { own.border_b_1() }),
+            })
+            .when(item.disabled, |own| own.opacity(t::OPACITY_DISABLED).cursor_not_allowed())
+            .when(selected && !menu, |own| {
+                let bar = div().absolute().bg(theme.primary);
+                own.child(if across {
+                    bar.left_0().right_0().bottom_0().h(px(t::THICKEST_BORDER_WIDTH))
+                } else {
+                    bar.left_0().top_0().bottom_0().w(px(t::THICKEST_BORDER_WIDTH))
+                })
+            })
+            .children(front)
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .when(!across, |own| own.flex_1().min_w_0())
+                    .child(
+                        div()
+                            .truncate()
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_size(px(if menu || list.compact { t::TEXT_SIZE_2 } else { t::TEXT_SIZE_3 }))
+                            .child(words.clone()),
+                    )
+                    .when(!item.description.is_empty(), |own| {
+                        own.child(
+                            div()
+                                .text_size(px(t::TEXT_SIZE_1))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(theme.text_subtle)
+                                .child(SharedString::from(&item.description)),
+                        )
+                    }),
+            )
+            .children(close)
+            .when(!actions.is_empty(), |own| own.child(div().flex().flex_none().items_center().gap(px(t::UIGAP_HALF)).children(actions)))
+            .when(!item.title.is_empty(), |own| own.tooltip(hint(&item.title)));
+        if !chooses {
+            return line.into_any_element();
+        }
+        let tabs = self.tabs;
+        let line = line
+            .cursor_pointer()
+            .tab_stop(tabs)
+            .focus_visible(move |style| style.bg(tint(theme.primary, 0.14)))
+            .when(!(menu && selected), |own| {
+                own.hover(move |style| style.bg(if menu { tint(theme.contrast, 0.05) } else { mix(theme.contrast, 0.03, theme.surface_raised) }))
+            })
+            .on_click(move |_, _, cx| {
+                act.send(&on_click, Value::Null, cx);
+                act.send(&on_change, value.clone(), cx);
+            });
+        let line = match item.on_context_menu.is_none() {
+            true => line,
+            false => {
+                let (act, on) = (self.act.clone(), item.on_context_menu.clone());
+                line.on_mouse_down(
+                    MouseButton::Right,
+                    self.cx.listener(move |view, event: &MouseDownEvent, _, cx| {
+                        view.pointer = event.position;
+                        act.send(&on, Value::Null, cx);
+                    }),
+                )
+            }
+        };
+        if list.on_reorder.is_none() {
+            return line.into_any_element();
+        }
+        let dragged = Dragged { value: item.value.clone(), words, icon: item.icon.clone().into() };
+        let (act, on, own) = (self.act.clone(), list.on_reorder.clone(), item.value.clone());
+        let order: Vec<String> =
+            list.children.iter().filter_map(|node| if let Node::PaperListItem(item) = node { Some(item.value.clone()) } else { None }).collect();
+        line.on_drag(dragged, |dragged, _, _, cx| cx.new(|_| dragged.clone()))
+            .drag_over::<Dragged>(move |style, _, _, _| style.bg(tint(theme.primary, 0.2)))
+            .on_drop(move |dragged: &Dragged, _, cx| {
+                cx.stop_propagation();
+                let place = |value: &str| order.iter().position(|own| own == value);
+                let (Some(from), Some(to)) = (place(&dragged.value), place(&own)) else { return };
+                let mut order = order.clone();
+                let moved = order.remove(from);
+                order.insert(to, moved);
+                act.send(&on, order, cx);
+            })
+            .into_any_element()
+    }
+
+    fn list_label(&self, label: &PaperListLabel) -> AnyElement {
+        div()
+            .flex_none()
+            .p(px(t::UIGAP_THREEFOURTHS))
+            .text_size(px(t::TEXT_SIZE_1))
+            .font_weight(FontWeight::BOLD)
+            .text_color(self.theme.text_subtle)
+            .child(SharedString::from(label.children.to_uppercase()))
+            .into_any_element()
+    }
+
+    fn modal(&mut self, modal: &PaperModal, at: Place) -> AnyElement {
+        let theme = self.theme;
+        let handle = self.window.use_keyed_state(at.child("focus").id(), self.cx, |window, cx| {
+            let handle = cx.focus_handle();
+            window.focus(&handle, cx);
+            handle
+        });
+        let handle = handle.read(self.cx).clone();
+        self.tabs = true;
+        let children = self.nodes(&modal.children, at);
+        let footer = self.nodes(&modal.footer, at.child("footer"));
+        let (act, on) = (self.act.clone(), modal.on_close.clone());
+        let close = PaperButton {
+            size: ControlSize::Tiny,
+            icon: true,
+            title: self.view.say("close"),
+            on_click: on.clone(),
+            children: nodes![PaperIcon { symbol: "close".into(), ..Default::default() }],
+            ..Default::default()
+        };
+        let header = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(t::UIGAP_HALF))
+            .px(px(t::UIGAP))
+            .py(px(t::UIGAP_HALF))
+            .bg(theme.surface_sunken)
+            .border_b_1()
+            .border_color(theme.border)
+            .when(!modal.icon.is_empty(), |own| own.child(icon(modal.icon.clone(), t::ICON_SIZE_SMALL)))
+            .child(div().flex_1().min_w_0().truncate().text_size(px(t::TEXT_SIZE_2)).font_weight(FontWeight::BOLD).child(SharedString::from(&modal.title)))
+            .child(self.button(&close, at.child("close")));
+        self.tabs = false;
+        let scroll = self.scroll(at);
+        let body = div()
+            .id("body")
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .gap(px(t::UIGAP))
+            .p(px(t::UIGAP_DOUBLE))
+            .track_scroll(&scroll)
+            .overflow_y_scroll()
+            .children(children);
+        let width = match modal.size {
+            ModalSize::Small => t::SIZE_PANEL_SMALL,
+            ModalSize::Medium => t::SIZE_PANEL_MEDIUM,
+            ModalSize::Large => t::SIZE_PANEL_LARGE,
+            ModalSize::Full => t::SIZE_PANEL_WIDE,
+        };
+        let dialog = div()
+            .id(at.id())
+            .role(Role::Dialog)
+            .aria_label(modal.title.clone())
+            .track_focus(&handle)
+            .on_key_down(move |event, _, cx| {
+                if event.keystroke.key == "escape" {
+                    cx.stop_propagation();
+                    act.send(&on, Value::Null, cx);
+                }
+            })
+            .occlude()
+            .flex()
+            .flex_col()
+            .w_full()
+            .max_w(px(width))
+            .max_h(relative(0.85))
+            .overflow_hidden()
+            .rounded(px(t::BORDER_RADIUS))
+            .border_1()
+            .border_color(theme.border)
+            .bg(theme.surface_raised)
+            .shadow(vec![shadow(2., 4., 0., rgba(0x0000000d))])
+            .child(header)
+            .child(body)
+            .when(!footer.is_empty(), |own| {
+                let line = div().flex().flex_none().items_center().justify_end().gap(px(t::UIGAP_HALF)).p(px(t::UIGAP));
+                own.child(line.bg(theme.surface).border_t_1().border_color(theme.border).children(footer))
+            });
+        let scrim = self.over(at, "scrim", modal.on_close.clone()).bg(theme.scrim).flex().items_center().justify_center().p(px(t::UIGAP_DOUBLE)).child(dialog);
+        deferred(anchored().position(point(px(0.), px(0.))).child(scrim)).with_priority(1).into_any_element()
+    }
+
+    /// Covers the window, so that pressing anywhere else closes what's over it.
+    fn over(&self, at: Place, name: &str, on_close: Action) -> Stateful<Div> {
+        let act = self.act.clone();
+        let size = self.window.viewport_size();
+        div().id(at.child(name).id()).w(size.width).h(size.height).occlude().on_any_mouse_down(move |_, _, cx| {
+            cx.stop_propagation();
+            act.send(&on_close, Value::Null, cx);
+        })
+    }
+
+    fn menu(&mut self, menu: &PaperContextMenu, at: Place) -> AnyElement {
+        let theme = self.theme;
+        let under = self.view.places.borrow().get(&menu.target).map(|bounds| bounds.bottom_left() + point(px(0.), px(t::UIGAP_ONEFOURTH)));
+        let position = under.unwrap_or(self.view.pointer);
+        // Which one the arrow keys are on
+        let handle = self.window.use_keyed_state(at.child("focus").id(), self.cx, |window, cx| {
+            let handle = cx.focus_handle();
+            window.focus(&handle, cx);
+            (handle, None::<usize>)
+        });
+        let (focus, picked) = handle.read(self.cx).clone();
+        let places: Vec<usize> =
+            (0..menu.children.len()).filter(|place| matches!(&menu.children[*place], Node::PaperContextMenuItem(item) if !item.disabled)).collect();
+        let children: Vec<_> = menu
+            .children
+            .iter()
+            .enumerate()
+            .map(|(place, node)| match node {
+                Node::PaperContextMenuItem(item) => self.menu_item(item, picked == Some(place), at.child(place)),
+                node => self.node(node, at.child(place)),
+            })
+            .collect();
+        let clicks: Vec<Action> =
+            menu.children.iter().map(|node| if let Node::PaperContextMenuItem(item) = node { item.on_click.clone() } else { Action::default() }).collect();
+        let (act, on_close) = (self.act.clone(), menu.on_close.clone());
+        let scroll = self.scroll(at);
+        let list = div()
+            .id(at.id())
+            .role(Role::Menu)
+            .track_focus(&focus)
+            .on_key_down(move |event, _, cx| {
+                let now = places.iter().position(|place| picked == Some(*place));
+                let next = match event.keystroke.key.as_str() {
+                    "down" => now.map_or(0, |now| (now + 1) % places.len()),
+                    "up" => now.map_or(places.len() - 1, |now| (now + places.len() - 1) % places.len()),
+                    "enter" | "space" if now.is_some() => {
+                        act.send(&clicks[places[now.unwrap_or_default()]], Value::Null, cx);
+                        return cx.stop_propagation();
+                    }
+                    "escape" => {
+                        act.send(&on_close, Value::Null, cx);
+                        return cx.stop_propagation();
+                    }
+                    _ => return,
+                };
+                cx.stop_propagation();
+                if let Some(place) = places.get(next) {
+                    handle.update(cx, |state, cx| {
+                        state.1 = Some(*place);
+                        cx.notify();
+                    });
+                }
+            })
+            .occlude()
+            .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
+            .flex()
+            .flex_col()
+            .gap(px(t::UIGAP_ONEFOURTH))
+            .p(px(t::UIGAP_HALF))
+            .min_w(px(t::SIZE_SIDEBAR * 0.7))
+            .max_w(px(t::SIZE_MENU_MAX))
+            .max_h(self.window.viewport_size().height - px(t::UIGAP_DOUBLE))
+            .track_scroll(&scroll)
+            .overflow_y_scroll()
+            .rounded(px(t::BORDER_RADIUS))
+            .border_1()
+            .border_color(theme.border)
+            .bg(theme.surface_raised)
+            .shadow(vec![shadow(2., 6., 1., rgba(0x00000033))])
+            .children(children);
+        let cover = self.over(at, "cover", menu.on_close.clone());
+        div()
+            .child(deferred(anchored().position(point(px(0.), px(0.))).child(cover)).with_priority(2))
+            .child(deferred(anchored().position(position).snap_to_window_with_margin(px(t::UIGAP)).child(list)).with_priority(3))
+            .into_any_element()
+    }
+
+    fn menu_item(&mut self, item: &PaperContextMenuItem, picked: bool, at: Place) -> AnyElement {
+        let theme = self.theme;
+        let (ink, over) = match item.danger {
+            true => (theme.danger_ink, tint(theme.danger, 0.12)),
+            false => (theme.primary_ink, mix(theme.contrast, 0.06, theme.surface_raised)),
+        };
+        let (act, on) = (self.act.clone(), item.on_click.clone());
+        div()
+            .id(at.id())
+            .role(Role::MenuItem)
+            .aria_label(item.children.clone())
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(t::UIGAP_THREEFOURTHS))
+            .px(px(t::UIGAP_THREEFOURTHS))
+            .py(px(t::UIGAP_HALF))
+            .rounded(px(t::BORDER_RADIUS_HALF))
+            .when(item.danger, |own| own.text_color(theme.danger_ink))
+            .when(picked, |own| own.bg(over))
+            .when(!item.icon.is_empty(), |own| own.child(icon(item.icon.clone(), t::ICON_SIZE_MEDIUM).text_color(ink)))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .child(div().truncate().child(SharedString::from(&item.children)))
+                    .when(!item.description.is_empty(), |own| {
+                        own.child(div().truncate().text_size(px(t::TEXT_SIZE_1)).text_color(theme.text_subtle).child(SharedString::from(&item.description)))
+                    }),
+            )
+            .when(!item.keybind.is_empty(), |own| {
+                own.child(
+                    div()
+                        .flex_none()
+                        .pl(px(t::UIGAP))
+                        .text_size(px(t::TEXT_SIZE_2))
+                        .text_color(theme.text_subtle)
+                        .opacity(0.85)
+                        .child(SharedString::from(&item.keybind)),
+                )
+            })
+            .when(item.checked, |own| own.child(icon("check", t::ICON_SIZE_SMALL).text_color(theme.primary)))
+            .map(|own| match item.disabled {
+                true => own.opacity(0.45),
+                false => own.cursor_pointer().hover(move |style| style.bg(over)).on_click(move |_, _, cx| act.send(&on, Value::Null, cx)),
+            })
+            .into_any_element()
+    }
+
+    fn menu_header(&self, header: &PaperContextMenuHeader) -> AnyElement {
+        div()
+            .flex_none()
+            .px(px(t::UIGAP_THREEFOURTHS))
+            .pt(px(t::UIGAP_HALF))
+            .pb(px(t::UIGAP_ONEFOURTH))
+            .text_size(px(t::TEXT_SIZE_1))
+            .font_weight(FontWeight::BOLD)
+            .text_color(self.theme.text_subtle)
+            .child(SharedString::from(header.children.to_uppercase()))
+            .into_any_element()
+    }
+
+    fn terminal(&mut self, own: &PaperTerminal) -> AnyElement {
+        self.streams.insert(own.stream);
+        let entity = self.view.terminal(own.stream, self.cx);
+        entity.update(self.cx, |terminal, _| terminal.describe(own));
+        div().flex().flex_1().min_w_0().min_h_0().child(entity).into_any_element()
+    }
+}
+
+/// A list's item on its way to another place.
+#[derive(Clone)]
+struct Dragged {
+    value: String,
+    words: SharedString,
+    icon: SharedString,
+}
+
+impl Render for Dragged {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = Theme::now(cx);
+        div()
+            .flex()
+            .items_center()
+            .gap(px(t::UIGAP_HALF))
+            .p(px(t::UIGAP_THREEFOURTHS))
+            .rounded(px(t::BORDER_RADIUS_HALF))
+            .font_family(FONT)
+            .text_color(theme.text)
+            .bg(theme.surface_raised)
+            .border_1()
+            .border_color(theme.border)
+            .shadow(vec![shadow(16., 32., 0., rgba(0x0000008c))])
+            .child(icon(self.icon.clone(), t::ICON_SIZE_SMALL).text_color(theme.primary_ink))
+            .child(self.words.clone())
+    }
+}
+
+fn key_of(node: &Node) -> Option<&str> {
+    let key = match node {
+        Node::PaperFlex(own) => &own.key,
+        Node::PaperCard(own) => &own.key,
+        Node::PaperButton(own) => &own.key,
+        Node::PaperToggle(own) => &own.key,
+        Node::PaperInput(own) => &own.key,
+        Node::PaperList(own) => &own.key,
+        Node::PaperModal(own) => &own.key,
+        Node::PaperContextMenu(own) => &own.key,
+        Node::PaperTerminal(own) => &own.key,
+        _ => return None,
+    };
+    Some(key.as_str()).filter(|key| !key.is_empty())
+}
