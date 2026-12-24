@@ -25,6 +25,9 @@ pub struct State {
 }
 
 impl everywhere::State for State {
+    type Look = ();
+    type Seen = ();
+
     fn streams(&self) -> impl Iterator<Item = &str> {
         self.live.keys().map(String::as_str)
     }

@@ -7,6 +7,7 @@
 //! streams of its terminals and consoles, and its pictures, to whoever shows them.
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
+    hash::Hash,
     mem,
 };
 
@@ -22,6 +23,11 @@ use crate::{
 
 /// How things are on one computer: all that windows on any of them need to show it.
 pub trait State: Clone + Default + PartialEq + Serialize + DeserializeOwned {
+    /// Names something there's more to know of than this says, such as one server's players. Only
+    /// whoever looks at it hears of that.
+    type Look: Clone + Eq + Hash + Serialize + DeserializeOwned;
+    /// What there is to know of it.
+    type Seen: Clone + PartialEq + Serialize + DeserializeOwned;
     /// The names of what has a stream here, such as a terminal or a console.
     fn streams(&self) -> impl Iterator<Item = &str>;
 }
@@ -97,9 +103,9 @@ pub enum News<S, C, A> {
 
 /// What two of them say to each other.
 #[derive(Serialize, Deserialize)]
-#[serde(tag = "is", rename_all = "camelCase")]
+#[serde(tag = "is", rename_all = "camelCase", bound(serialize = "C: Serialize", deserialize = "C: DeserializeOwned"))]
 #[expect(clippy::large_enum_variant, reason = "most of what's sent is the large one")]
-enum Say<S, C> {
+enum Say<S: State, C> {
     /// All of it, at first and whenever something is different.
     State {
         state: S,
@@ -120,6 +126,14 @@ enum Say<S, C> {
         name: String,
         lang: String,
     },
+    /// All that windows look at. Each of them is answered, and again whenever it's different.
+    Look {
+        looks: HashSet<S::Look>,
+    },
+    Seen {
+        look: S::Look,
+        seen: S::Seen,
+    },
     #[serde(untagged)]
     Window(ViewMessage),
 }
@@ -132,7 +146,7 @@ pub enum Away {
     Lost(Loss),
 }
 
-pub struct Computer<S, A> {
+pub struct Computer<S: State, A> {
     pub info: ComputerInfo,
     /// As it last said.
     pub state: S,
@@ -148,6 +162,16 @@ pub struct Computer<S, A> {
     /// that broke isn't taken for something newer.
     last: u32,
     relays: Vec<Relay>,
+    /// What windows here look at on it.
+    looks: HashSet<S::Look>,
+    seen: HashMap<S::Look, S::Seen>,
+}
+
+/// Another computer that shows what's here.
+struct Caller<L> {
+    /// The name of each of its streams.
+    streams: HashMap<u32, String>,
+    looks: HashSet<L>,
 }
 
 /// Something of another computer's in a window here.
@@ -161,13 +185,15 @@ struct Relay {
     size: Option<(u16, u16)>,
 }
 
-pub struct Everywhere<S, C, A> {
+pub struct Everywhere<S: State, C, A> {
     /// This one first.
     computers: Vec<Computer<S, A>>,
     /// The windows of this computer, with the language of each.
     windows: HashMap<u64, String>,
-    /// The other computers that show what's here, by line, with the name of each of their streams.
-    callers: HashMap<u64, HashMap<u32, String>>,
+    /// What each of them looks at, and on which computer.
+    looks: HashMap<u64, Vec<(String, S::Look)>>,
+    /// By line.
+    callers: HashMap<u64, Caller<S::Look>>,
     last_stream: u32,
     /// The language of whoever opened something here last.
     pub lang: String,
@@ -181,7 +207,17 @@ impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
     pub fn new(panel: &Panel, name: &'static str, words: &'static Strings) -> Self {
         let mut computers = vec![Computer { away: None, ..Computer::new(panel.own().clone()) }];
         computers.extend(panel.others().iter().cloned().map(Computer::new));
-        Self { computers, windows: HashMap::new(), callers: HashMap::new(), last_stream: 0, lang: "en".into(), name, words, said: std::marker::PhantomData }
+        Self {
+            computers,
+            windows: HashMap::new(),
+            looks: HashMap::new(),
+            callers: HashMap::new(),
+            last_stream: 0,
+            lang: "en".into(),
+            name,
+            words,
+            said: std::marker::PhantomData,
+        }
     }
 
     /// This one first.
@@ -202,6 +238,41 @@ impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
             panel.tell(*line, &Say::<_, C>::State { state: state.clone() });
         }
         Some(self.take(panel, 0, state))
+    }
+
+    /// All that this window looks at now, and on which computer.
+    pub fn look(&mut self, panel: &Panel, view: u64, looks: Vec<(String, S::Look)>) {
+        self.looks.insert(view, looks);
+        self.tell_looks(panel);
+    }
+
+    fn tell_looks(&mut self, panel: &Panel) {
+        for computer in &mut self.computers {
+            let own = self.looks.values().flatten().filter(|(id, _)| *id == computer.info.id);
+            let looks: HashSet<_> = own.map(|(_, look)| look.clone()).collect();
+            if looks != computer.looks {
+                computer.looks = looks;
+                computer.tell_looks::<C>(panel);
+            }
+        }
+        let (own, others) = self.computers.split_first_mut().expect("this one is always there");
+        own.seen.retain(|look, _| own.looks.contains(look) || self.callers.values().any(|caller| caller.looks.contains(look)));
+        others.iter_mut().for_each(|other| other.seen.retain(|look, _| other.looks.contains(look)));
+    }
+
+    /// What anyone looks at here. The panel says what there is to know of each with `seen_is`.
+    pub fn looks(&self) -> HashSet<S::Look> {
+        self.computers[0].looks.iter().chain(self.callers.values().flat_map(|caller| &caller.looks)).cloned().collect()
+    }
+
+    pub fn seen_is(&mut self, panel: &Panel, look: S::Look, seen: S::Seen) {
+        if self.computers[0].seen(&look) == Some(&seen) {
+            return;
+        }
+        for (line, _) in self.callers.iter().filter(|(_, caller)| caller.looks.contains(&look)) {
+            panel.tell(*line, &Say::<S, C>::Seen { look: look.clone(), seen: seen.clone() });
+        }
+        self.computers[0].seen.insert(look, seen);
     }
 
     /// Has something done on one of the computers. When that's this one, the panel is to do it now.
@@ -260,6 +331,8 @@ impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
             Event::Closed { view } => {
                 self.unwatch(panel, view);
                 self.windows.remove(&view);
+                self.looks.remove(&view);
+                self.tell_looks(panel);
                 if self.windows.is_empty() {
                     self.computers[1..].iter_mut().for_each(|other| other.leave(panel));
                 }
@@ -274,7 +347,7 @@ impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
                     Some(other) => other.begin::<C>(panel),
                     None => {
                         eprintln!("{computer} shows what's here");
-                        self.callers.insert(line, HashMap::new());
+                        self.callers.insert(line, Caller { streams: HashMap::new(), looks: HashSet::new() });
                         panel.tell(line, &Say::<_, C>::State { state: self.computers[0].state.clone() });
                     }
                 }
@@ -326,8 +399,8 @@ impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
 
     /// The computer and the name of what's shown there.
     fn find(&self, by: Watcher) -> Option<(usize, String)> {
-        if let Some(streams) = self.callers.get(&by.0) {
-            return Some((0, streams.get(&by.1)?.clone()));
+        if let Some(caller) = self.callers.get(&by.0) {
+            return Some((0, caller.streams.get(&by.1)?.clone()));
         }
         let name_of = |computer: &Computer<S, A>| computer.streams.iter().find(|(_, own)| **own == by.1).map(|(name, _)| name.clone());
         self.computers.iter().enumerate().find_map(|(place, computer)| Some((place, name_of(computer)?)))
@@ -346,18 +419,28 @@ impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
     }
 
     fn on_said(&mut self, panel: &mut Panel, line: u64, said: Say<S, C>) -> News<S, C, A> {
-        if let Some(streams) = self.callers.get_mut(&line) {
+        if let Some(caller) = self.callers.get_mut(&line) {
             return match said {
                 Say::Show { stream, name, lang } => {
-                    streams.insert(stream, name);
+                    caller.streams.insert(stream, name);
                     self.lang = lang;
                     News::Nothing
+                }
+                Say::Look { looks } => {
+                    // What's known already is said now, and the rest once the panel knows it
+                    for look in looks.difference(&caller.looks) {
+                        if let Some(seen) = self.computers[0].seen(look) {
+                            panel.tell(line, &Say::<S, C>::Seen { look: look.clone(), seen: seen.clone() });
+                        }
+                    }
+                    caller.looks = looks;
+                    News::Changed
                 }
                 Say::Window(message) => match stream_of(&message) {
                     Some(stream) => {
                         let news = self.on_window(panel, (line, stream), message);
-                        if let (News::Unwatched { .. }, Some(streams)) = (&news, self.callers.get_mut(&line)) {
-                            streams.remove(&stream);
+                        if let (News::Unwatched { .. }, Some(caller)) = (&news, self.callers.get_mut(&line)) {
+                            caller.streams.remove(&stream);
                         }
                         news
                     }
@@ -369,7 +452,7 @@ impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
                     }
                 },
                 Say::Do { ask, change } => News::Do { asker: Asker::Computer { line, ask }, change },
-                Say::State { .. } | Say::Did { .. } => News::Nothing,
+                Say::State { .. } | Say::Did { .. } | Say::Seen { .. } => News::Nothing,
             };
         }
         let Some(place) = self.computers.iter().position(|other| other.line == Some(line)) else { return News::Nothing };
@@ -385,6 +468,14 @@ impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
                 },
                 None => News::Nothing,
             },
+            Say::Seen { look, seen } => {
+                let computer = &mut self.computers[place];
+                // It may not be looked at anymore by now
+                if computer.looks.contains(&look) {
+                    computer.seen.insert(look, seen);
+                }
+                News::Changed
+            }
             Say::Window(ViewMessage::Screen { stream: there, cols, rows, past }) => {
                 if let Some(Relay { by: (view, stream), .. }) = self.computers[place].relays.iter().find(|relay| relay.there == there) {
                     panel.say(*view, &ViewMessage::Screen { stream: *stream, cols, rows, past });
@@ -398,7 +489,7 @@ impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
                 }
                 News::Nothing
             }
-            Say::Window(_) | Say::Do { .. } | Say::Show { .. } => News::Nothing,
+            Say::Window(_) | Say::Do { .. } | Say::Show { .. } | Say::Look { .. } => News::Nothing,
         }
     }
 
@@ -470,6 +561,19 @@ impl<S: State, A> Computer<S, A> {
             asked: HashMap::new(),
             last: 0,
             relays: Vec::new(),
+            looks: HashSet::new(),
+            seen: HashMap::new(),
+        }
+    }
+
+    /// What there is to know of what a window looks at, as last heard. `None` until it is.
+    pub fn seen(&self, look: &S::Look) -> Option<&S::Seen> {
+        self.seen.get(look)
+    }
+
+    fn tell_looks<C: Serialize>(&self, panel: &Panel) {
+        if let Some(line) = self.open_line() {
+            panel.tell(line, &Say::<S, C>::Look { looks: self.looks.clone() });
         }
     }
 
@@ -504,6 +608,9 @@ impl<S: State, A> Computer<S, A> {
             self.last += 1;
             relay.there = self.last;
             relay.begin::<S, C>(panel, line);
+        }
+        if !self.looks.is_empty() {
+            self.tell_looks::<C>(panel);
         }
     }
 
@@ -578,7 +685,7 @@ impl<S: State, A> Computer<S, A> {
 }
 
 impl Relay {
-    fn begin<S: Serialize, C: Serialize>(&self, panel: &Panel, line: u64) {
+    fn begin<S: State, C: Serialize>(&self, panel: &Panel, line: u64) {
         let stream = self.there;
         panel.tell(line, &Say::<S, C>::Show { stream, name: self.name.clone(), lang: self.lang.clone() });
         panel.say(
@@ -610,11 +717,20 @@ mod tests {
 
     #[test]
     fn a_windows_words_travel_as_they_are() {
-        type Said = Say<u32, u32>;
+        #[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+        struct Own;
+        impl State for Own {
+            type Look = ();
+            type Seen = ();
+            fn streams(&self) -> impl Iterator<Item = &str> {
+                std::iter::empty()
+            }
+        }
+        type Said = Say<Own, u32>;
         let said = ViewMessage::Drawn { stream: 3, bytes: 9 };
         let text = serde_json::to_string(&Said::Window(said.clone())).unwrap();
         assert_eq!(text, serde_json::to_string(&said).unwrap());
         assert!(matches!(serde_json::from_str(&text).unwrap(), Said::Window(read) if read == said));
-        assert!(matches!(serde_json::from_str(r#"{"is":"state","state":4}"#).unwrap(), Said::State { state: 4 }));
+        assert!(matches!(serde_json::from_str(r#"{"is":"do","ask":1,"change":4}"#).unwrap(), Said::Do { change: 4, .. }));
     }
 }
