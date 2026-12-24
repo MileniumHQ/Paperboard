@@ -43,6 +43,10 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   when its own is taken, starts again after a crash, and goes on when the panel or the daemon ends.
   Tried with real servers: all five kinds were downloaded, installed with their Java, and ran at once
   (Paper and NeoForge 26.3, the others 26.4.1).
+- **Its players**: who's on, who was, and what they did, with their faces. Whitelist, operators, kick,
+  ban, pardon, kill, and deleting someone's data, on a server that runs or is stopped, on any computer.
+  A new Minecraft 26.3 server lets nobody in until someone is on its whitelist, and its page says so.
+  Tried with bots that joined a real Fabric 1.21.10 server, and with Mojang's real accounts and skins.
 - **Packages**: Java comes from Paperboard's registry when a server needs it, and only when it's signed.
 - **PaperUI** in Rust, as far as these need it, in light and dark. The web page uses
   `packages/paperui`.
@@ -52,18 +56,18 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 
 - **Terminal**: missing against v0.5 are saved commands, Blocks bindings,
   the widget, jumping between prompts and Copy Last Output. Box-drawing lines come from the font, so they can have gaps.
-- **Game Server**: **Minecraft 26.3 and later turn the whitelist on for new servers, so nobody can join
-  until `whitelist add <name>` is typed in the console.** There's no page for players yet. Missing are
-  every game but Minecraft (they're listed, and say so), changing a server's software or version, all
-  pages but the overview, colors in the
+- **Game Server**: missing are every game but Minecraft (they're listed, and say so), changing a
+  server's software or version, all pages but the overview and the players, colors in the
   message and the console, editing the icon and message, daily restarts, and backups. After a restart
-  of the panel, the console has what the server printed, but not the panel's own lines.
+  of the panel, the console has what the server printed, but not the panel's own lines. Players from
+  Bedrock Edition (Floodgate) can't be added, and players of a world from before 1.13 have no stats.
 - **Packages**: v0.5 made some of them on the computer, from a recipe. Those can't be got yet, nor can any
   be updated or removed. Zip files, which Windows gets, were only tried in tests.
 - **Settings**: only its Computers page. Against v0.5, that one is missing choosing an
   icon, what a computer is and which ports it uses, and setting one up over SSH.
 - **The window**: the system draws its title bar, and it has no icon.
-- **Phones**: the page fits, but a split stays side by side.
+- **Phones**: the pages fit, but split terminals stay side by side. In the native window, a page that covers
+  a list appears at once instead of sliding in.
 - **Toasts**: no time line, and they don't wait while the pointer is on them.
 - **PaperUI in Rust**: only the components in `paper/src/component.rs`.
 
@@ -84,7 +88,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - macOS and Windows: nothing was ever built there
 - Browsers other than Chrome, and real phones
 - Shells other than bash
-- A player joining one of the servers, and downloads through a proxy
+- A person joining one of the servers with the real game, and downloads through a proxy
 - Input methods for Chinese, Japanese and Korean, and screen readers
 - Two real machines, and networks with IPv6 only. Pairing and finding each other was tried between up
   to three programs on one computer, and with a real v0.5 daemon in a network of their own

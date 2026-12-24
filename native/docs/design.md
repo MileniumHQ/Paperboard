@@ -177,6 +177,11 @@ calls itself on the others and shows everything together, as the Terminal does w
   computer it's for, passes that one's streams to the windows here, and tells the window when it
   didn't work. The panel does a change that's for itself in the same way, whoever asked. A new panel
   is therefore on every computer from its first line, and Terminal and Game Server have no code for it.
+- **What takes looking up goes only to who looks.** Every computer knows a panel's `State`, so that
+  stays small: a server and how many are on it, but not everyone who ever joined. A panel names what
+  else there is to know (`State::Look`, such as a server's players) and what that's like (`State::Seen`).
+  A window says what it looks at, on which computer. That computer finds it out and sends it while
+  someone looks, also when a line comes back. A folder in Drive would be one too.
 - **Pictures go by what's in them.** A panel puts a hash in the tree, and a window that doesn't have
   that picture asks for it, wherever it is.
 - **What went wrong travels as data** (`Trouble`, `Loss`), and is put in words in the language of

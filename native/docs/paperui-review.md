@@ -187,6 +187,10 @@ Leave filtering and submission with the caller.
 - **Rewrite** · `components/PaperCard/index.tsx:47` has no padding unless a caller asks, so 255 of its 295 uses in the app and panels set it. Make that the default, as the JSON contract does.
 - **Main** · `components/PaperSelector/index.module.css:1` pads the list and `motion/PaperEffect/index.module.css:5` adds a margin to items that are already 100% wide, so choice cards end 5px past the fields above and below them. Take both off the width, as `paperui/src/draw/choices.rs` does.
 - **Main** · `components/PaperSelector/index.tsx` has no `label`, which every other field has. A caller puts text above it that a screen reader doesn't connect to the choice, and that looks different from the names around it.
+- **Main** · `components/PaperList/index.module.css:502` makes a panel's menu as wide as a phone, but line 397 still holds it to one and a half side bars, so a third of the screen is empty. The same cuts a menu list with `fullWidth` short. Fixed on this branch.
+- **Main** · `components/PaperStatTile/index.module.css:29` colors `.tone .icon`, while `index.tsx:59` puts both classes on one element, so a tile's icon never gets its tone. Fixed on this branch as `.icon.tone`.
+- **Rewrite** · `templates/PaperPanel/index.tsx` and `templates/PaperSplit/index.tsx` are one idea, a choice that covers the list where both don't fit, built twice with two widths (520 and 680). `paperui/src/draw/beside.rs` draws both with one page and one bar.
+- **Main** · `templates/PaperSplit/index.tsx` puts its page at the screen's own corner (`position="fixed"`), so in a panel's page it covers the bar that names it, unless the app draws that bar. It should fill the page that it's in.
 
 ## Limits
 
