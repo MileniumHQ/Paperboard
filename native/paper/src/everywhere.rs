@@ -101,13 +101,25 @@ pub enum News<S, C, A> {
 #[expect(clippy::large_enum_variant, reason = "most of what's sent is the large one")]
 enum Say<S, C> {
     /// All of it, at first and whenever something is different.
-    State { state: S },
-    Do { ask: u32, change: C },
+    State {
+        state: S,
+    },
+    Do {
+        ask: u32,
+        change: C,
+    },
     /// The answer to the `Do` with this number.
-    Did { ask: u32, error: Option<String> },
+    Did {
+        ask: u32,
+        error: Option<String>,
+    },
     /// A window shows this. Everything about it is said with this stream's number from here on, in
     /// the words a panel and a window use.
-    Show { stream: u32, name: String, lang: String },
+    Show {
+        stream: u32,
+        name: String,
+        lang: String,
+    },
     #[serde(untagged)]
     Window(ViewMessage),
 }
@@ -169,16 +181,7 @@ impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
     pub fn new(panel: &Panel, name: &'static str, words: &'static Strings) -> Self {
         let mut computers = vec![Computer { away: None, ..Computer::new(panel.own().clone()) }];
         computers.extend(panel.others().iter().cloned().map(Computer::new));
-        Self {
-            computers,
-            windows: HashMap::new(),
-            callers: HashMap::new(),
-            last_stream: 0,
-            lang: "en".into(),
-            name,
-            words,
-            said: std::marker::PhantomData,
-        }
+        Self { computers, windows: HashMap::new(), callers: HashMap::new(), last_stream: 0, lang: "en".into(), name, words, said: std::marker::PhantomData }
     }
 
     /// This one first.

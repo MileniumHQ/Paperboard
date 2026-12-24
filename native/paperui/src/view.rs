@@ -3,7 +3,6 @@
 use std::{
     collections::{HashMap, HashSet},
     rc::Rc,
-    sync::Arc,
     time::Duration,
 };
 
@@ -11,7 +10,7 @@ use gpui::{prelude::FluentBuilder, *};
 use paper::{Action, Node, ViewMessage};
 use serde_json::Value;
 
-use crate::{FONT, FocusNext, FocusPrevious, Theme, WORDS, console::Console, input::Input, terminal::Terminal};
+use crate::{FONT, FocusNext, FocusPrevious, Picture, Theme, WORDS, console::Console, input::Input, terminal::Terminal};
 
 /// What a view says to whoever described it.
 #[expect(clippy::large_enum_variant, reason = "it's handed over once and never kept")]
@@ -33,7 +32,7 @@ pub struct PaperView {
     pub(crate) terminals: HashMap<u32, Entity<Terminal>>,
     consoles: HashMap<u32, Entity<Console>>,
     /// By name. `None` for one that was asked for and hasn't come.
-    pictures: HashMap<String, Option<Arc<Image>>>,
+    pictures: HashMap<String, Option<Picture>>,
     /// Where each component with a key is, for the menus that open under one.
     pub(crate) places: Rc<std::cell::RefCell<HashMap<String, Bounds<Pixels>>>>,
     /// Where the last context menu was asked for.
@@ -149,19 +148,23 @@ impl PaperView {
 
     /// What was asked for with `ViewMessage::AskPicture`.
     pub fn picture(&mut self, name: String, file: Vec<u8>, cx: &mut Context<Self>) {
-        let format = match file.as_slice() {
-            [0x89, b'P', b'N', b'G', ..] => ImageFormat::Png,
-            [0xff, 0xd8, ..] => ImageFormat::Jpeg,
-            [b'G', b'I', b'F', ..] => ImageFormat::Gif,
-            [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => ImageFormat::Webp,
-            _ => return eprintln!("paperboard: {name} isn't a picture"),
-        };
-        self.pictures.insert(name, Some(Arc::new(Image::from_bytes(format, file))));
-        cx.notify();
+        let read = cx.background_executor().spawn(async move { Picture::read(&file) });
+        cx.spawn(async move |own, cx| {
+            let read = read.await;
+            // quiet: the view may be gone by now
+            let _ = own.update(cx, |own, cx| match read {
+                Ok(picture) => {
+                    own.pictures.insert(name, Some(picture));
+                    cx.notify();
+                }
+                Err(error) => eprintln!("paperboard: {name} isn't a picture: {error}"),
+            });
+        })
+        .detach();
     }
 
     /// A picture by its name, once it's here.
-    pub(crate) fn picture_of(&mut self, name: &str, cx: &mut Context<Self>) -> Option<Arc<Image>> {
+    pub(crate) fn picture_of(&mut self, name: &str, cx: &mut Context<Self>) -> Option<Picture> {
         if name.is_empty() {
             return None;
         }

@@ -12,7 +12,7 @@ use paper::{
     Action, Control, Frame, FrameKind, LoaderStatus, Loss, Node, PROTOCOL, PanelInfo, PaperButton, PaperEmptyState, SETTINGS, ToastVariant, ViewMessage,
     lang::Strings, nodes, strings,
 };
-use paperui::{self as ui, Out, PaperView, Theme, icon, mix, tint};
+use paperui::{self as ui, Out, PaperView, Picture, Theme, icon, mix, tint};
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -66,7 +66,7 @@ pub struct Shell {
     views: Option<u64>,
     panels: Vec<PanelInfo>,
     /// By the name the daemon has for each.
-    icons: HashMap<String, Arc<Image>>,
+    icons: HashMap<String, Picture>,
     open: Option<Open>,
     /// What stands where Home or a panel would, when neither can be shown.
     notice: Entity<PaperView>,
@@ -216,7 +216,21 @@ impl Shell {
             Control::Icon { panel, data } => {
                 let name = self.panels.iter().find(|own| own.id == panel).map(|panel| panel.icon.clone());
                 match (name, BASE64.decode(data)) {
-                    (Some(name), Ok(bytes)) => drop(self.icons.insert(name, Arc::new(Image::from_bytes(ImageFormat::Png, bytes)))),
+                    (Some(name), Ok(file)) => {
+                        let read = cx.background_executor().spawn(async move { Picture::read(&file) });
+                        cx.spawn(async move |own, cx| {
+                            let read = read.await;
+                            // quiet: the window may be gone by now
+                            let _ = own.update(cx, |own, cx| match read {
+                                Ok(picture) => {
+                                    own.icons.insert(name, picture);
+                                    cx.notify();
+                                }
+                                Err(error) => eprintln!("paperboard: {panel}'s icon isn't one: {error}"),
+                            });
+                        })
+                        .detach();
+                    }
                     (_, Err(error)) => eprintln!("paperboard: {panel}'s icon isn't one: {error}"),
                     (None, _) => {}
                 }
@@ -331,10 +345,8 @@ impl Shell {
     }
 
     fn picture(&self, panel: &PanelInfo, size: f32) -> AnyElement {
-        match self.icons.get(&panel.icon) {
-            Some(picture) => img(picture.clone()).size(px(size)).flex_none().into_any_element(),
-            None => div().size(px(size)).flex_none().into_any_element(),
-        }
+        let picture = self.icons.get(&panel.icon).cloned();
+        div().size(px(size)).flex_none().children(picture.map(|own| own.cover(Corners::default()))).into_any_element()
     }
 
     fn draw_home(&self, cx: &mut Context<Self>) -> Div {

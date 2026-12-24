@@ -47,7 +47,7 @@ components! {
     PaperEmptyState, PaperButton, PaperToggle, PaperInput, PaperList, PaperListItem,
     PaperListLabel, PaperModal, PaperContextMenu, PaperContextMenuItem, PaperContextMenuHeader,
     PaperTerminal, PaperQuote, PaperPage, PaperSectionHeader, PaperPageHeader, PaperGrid,
-    PaperMediaCard, PaperAvatar, PaperStatTile, PaperCopyButton, PaperConsole,
+    PaperMediaCard, PaperAvatar, PaperStatTile, PaperCopyButton, PaperConsole, PaperLink,
 }
 
 impl Node {
@@ -280,6 +280,11 @@ props! {
     PaperCopyButton {
         text: String,
         title: String,
+    }
+    /// Opens a page in the browser. Only `https:` ones.
+    PaperLink {
+        href: String,
+        children: String,
     }
     PaperToggle {
         key: String,

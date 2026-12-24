@@ -1,11 +1,11 @@
 //! What Paperboard's programs say to each other. A program in any language can say it too: nothing
 //! here may depend on Rust, only on JSON and PaperUI's names.
 mod component;
+pub mod everywhere;
 mod frame;
 pub mod history;
 pub mod keep;
 pub mod lang;
-pub mod everywhere;
 pub mod link;
 mod message;
 mod names;

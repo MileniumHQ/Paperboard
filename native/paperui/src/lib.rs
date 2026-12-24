@@ -3,6 +3,7 @@ mod console;
 mod draw;
 mod input;
 mod keys;
+mod picture;
 mod terminal;
 mod tokens;
 mod view;
@@ -13,6 +14,7 @@ use gpui::{App, Global, Hsla, KeyBinding, Rgba, WindowAppearance, actions, rgba}
 use paper::{PaperRole, lang::Strings, strings};
 
 pub use draw::{icon, loader};
+pub use picture::Picture;
 pub use tokens::*;
 pub use view::{Out, PaperView};
 

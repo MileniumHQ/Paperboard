@@ -257,6 +257,7 @@ impl Pen<'_, '_> {
             Node::PaperStatTile(tile) => self.stat_tile(tile),
             Node::PaperCopyButton(button) => self.copy_button(button, at),
             Node::PaperConsole(console) => self.console(console, at),
+            Node::PaperLink(link) => self.link(link, at),
         }
     }
 
@@ -337,8 +338,8 @@ impl Pen<'_, '_> {
         let theme = self.theme;
         let (size, weight) = preset(PaperTextPreset::Title);
         let title = div().text_size(px(TEXT_SIZES[usize::from(size)])).font_weight(FontWeight(weight)).child(SharedString::from(&header.title));
-        let subtitle =
-            (!header.subtitle.is_empty()).then(|| div().text_size(px(t::TEXT_SIZE_3)).text_color(theme.text_subtle).child(SharedString::from(&header.subtitle)));
+        let subtitle = (!header.subtitle.is_empty())
+            .then(|| div().text_size(px(t::TEXT_SIZE_3)).text_color(theme.text_subtle).child(SharedString::from(&header.subtitle)));
         let words = div().flex().flex_col().min_w_0().gap(px(t::UIGAP_ONEFOURTH)).child(title).children(subtitle);
         div()
             .flex()
@@ -431,7 +432,7 @@ impl Pen<'_, '_> {
                 own.child(footer.border_t_1().border_color(theme.border).child(side().children(left)).child(side().children(right)))
             });
         let picture = div().flex_none().w_full().h(px(BANNER)).rounded_t(corner).bg(theme.surface_sunken).border_b_1().border_color(theme.border);
-        let picture = picture.children(banner.map(|file| img(file).size_full().object_fit(ObjectFit::Cover).rounded_t(corner)));
+        let picture = picture.children(banner.map(|own| own.cover(Corners { top_left: corner, top_right: corner, ..Default::default() })));
         let badge_of = div()
             .absolute()
             .left(px(t::UIGAP))
@@ -485,7 +486,7 @@ impl Pen<'_, '_> {
         let (size, round) = fit.unwrap_or((size, round));
         let own = div().flex_none().size(px(size)).rounded(px(round)).flex().items_center().justify_center();
         match self.view.picture_of(&avatar.src, self.cx) {
-            Some(file) => own.child(img(file).size_full().object_fit(ObjectFit::Cover).rounded(px(round))),
+            Some(picture) => own.child(picture.cover(Corners::all(px(round)))),
             None => own.bg(theme.surface_element).text_color(theme.text_faint).child(icon(
                 avatar.fallback_icon.clone(),
                 match avatar.size {
@@ -548,6 +549,37 @@ impl Pen<'_, '_> {
             })
             .detach();
         })
+    }
+
+    fn link(&self, own: &PaperLink, at: Place) -> AnyElement {
+        let theme = self.theme;
+        let href = own.href.clone();
+        let mark = icon("open_in_new", t::ICON_SIZE_SMALL).text_color(theme.text_faint);
+        div()
+            .id(at.id())
+            .role(Role::Link)
+            .aria_label(own.children.clone())
+            .flex()
+            .items_center()
+            // As wide as its words, in a column too
+            .self_start()
+            .gap(px(t::UIGAP_ONEFOURTH))
+            .rounded(px(t::BORDER_RADIUS_HALF))
+            .font_weight(FontWeight(t::WEIGHT_SEMIBOLD))
+            .text_color(theme.primary)
+            .cursor_pointer()
+            .tab_stop(self.tabs)
+            .focus_visible(ring(theme))
+            .hover(move |style| style.text_color(theme.primary_ink).underline())
+            .on_click(move |_, _, cx| {
+                cx.stop_propagation();
+                if href.starts_with("https:") {
+                    cx.open_url(&href);
+                }
+            })
+            .child(SharedString::from(own.children.clone()))
+            .child(mark)
+            .into_any_element()
     }
 
     fn console(&mut self, own: &PaperConsole, at: Place) -> AnyElement {
@@ -653,6 +685,7 @@ impl Pen<'_, '_> {
         div()
             .flex()
             .flex_none()
+            .mx(px(t::UIGAP_ONEFOURTH))
             .items_center()
             .gap(px(t::UIGAP_ONEFOURTH))
             .px(px(t::UIGAP_HALF))
@@ -666,7 +699,7 @@ impl Pen<'_, '_> {
             .line_height(relative(1.2))
             .font_weight(FontWeight::BOLD)
             .when(!badge.icon.is_empty(), |own| own.child(icon(badge.icon.clone(), t::ICON_SIZE_TINY)))
-            .child(SharedString::from(&badge.children))
+            .child(SharedString::from(badge.children.to_uppercase()))
             .into_any_element()
     }
 
@@ -1431,6 +1464,9 @@ fn key_of(node: &Node) -> Option<&str> {
         Node::PaperModal(own) => &own.key,
         Node::PaperContextMenu(own) => &own.key,
         Node::PaperTerminal(own) => &own.key,
+        Node::PaperGrid(own) => &own.key,
+        Node::PaperMediaCard(own) => &own.key,
+        Node::PaperConsole(own) => &own.key,
         _ => return None,
     };
     Some(key.as_str()).filter(|key| !key.is_empty())

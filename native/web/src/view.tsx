@@ -15,6 +15,7 @@ import {
     PaperGrid,
     PaperIcon,
     PaperInput,
+    PaperLink,
     PaperList,
     PaperListItem,
     PaperListLabel,
@@ -337,6 +338,7 @@ const PARTS: Record<string, Part> = {
             </PaperButton>
         );
     },
+    PaperLink: (props) => <PaperLink href={props.node.href.startsWith("https:") ? props.node.href : undefined}>{props.node.children}</PaperLink>,
     PaperToggle: (props) => {
         const view = useView();
         return (

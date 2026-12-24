@@ -346,4 +346,3 @@ impl Render for Console {
             .child(div().absolute().font_family(FONT).child(self.menu.clone()))
     }
 }
-
