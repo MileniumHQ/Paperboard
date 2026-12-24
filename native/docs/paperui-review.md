@@ -180,12 +180,12 @@ Leave filtering and submission with the caller.
 - **Rewrite** · `marketing/MarketingButton/index.module.css:92` hardcodes padding, gap and font size. Keep those values in marketing tokens so a second renderer need not infer a button scale from CSS.
 - **Rewrite** · `marketing/iconPlay/index.ts:78` samples images on canvas and line 352 runs frame physics. Keep these 493 lines site-only. A static icon layout loses scattering and collisions but needs no panel API.
 
-- **Main** · `components/PaperSectionHeader/index.module.css:1` neither wraps nor cuts its title, so on a phone the actions cover it. "Computadoras" beside two buttons does at 390px. Let the row wrap, as `native/web` now makes it.
+- **Main** · `components/PaperSectionHeader/index.module.css:1` neither wraps nor cuts its title, so on a phone the actions cover it. "Computadoras" beside two buttons does at 390px. Let the row wrap.
 - **Main** · `components/PaperList/index.tsx:523` puts a small loader where a large icon goes, so that row's words start left of the others. Keep the icon's width.
 - **Main** · `components/PaperList/index.tsx` marks an item with an empty `value` as chosen in a list that has none. Treat only an equal, non-empty value as chosen.
 - **Rewrite** · `components/PaperBadge/index.module.css:12` gives a badge a margin of its own, so a row of badges is spaced by its gap and that, and one in a corner isn't in line with what's under it. Leave the space to whoever places it.
 - **Rewrite** · `components/PaperCard/index.tsx:47` has no padding unless a caller asks, so 255 of its 295 uses in the app and panels set it. Make that the default, as the JSON contract does.
-- **Main** · `components/PaperSelector/index.module.css:1` pads the list and `motion/PaperEffect/index.module.css:5` adds a margin to items that are already 100% wide, so choice cards end 5px past the fields above and below them. Take both off the width, as `paperui/src/draw/choices.rs` does.
+- **Main** · `components/PaperSelector/index.module.css:1` pads the list and `motion/PaperEffect/index.module.css:5` adds a margin to items that are already 100% wide, so choice cards end 5px past the fields above and below them. Take both off the width.
 - **Main** · `components/PaperSelector/index.tsx` has no `label`, which every other field has. A caller puts text above it that a screen reader doesn't connect to the choice, and that looks different from the names around it.
 - **Main** · `components/PaperList/index.module.css:502` makes a panel's menu as wide as a phone, but line 397 still holds it to one and a half side bars, so a third of the screen is empty. The same cuts a menu list with `fullWidth` short. Lift the limit for both.
 - **Main** · `components/PaperStatTile/index.module.css:29` colors `.tone .icon`, while `index.tsx:59` puts both classes on one element, so a tile's icon never gets its tone. It has to be `.icon.tone`.
@@ -222,6 +222,72 @@ Leave filtering and submission with the caller.
 - **Main** · The count of problems on a panel's tile has its own background so the panel's icon doesn't show through it (`apps/paperboard/src/renderer/src/components/launcher/PanelProblems.module.css`), but under the pointer the button's hover color replaces it, and the icon does show through. The rewrite does the same.
 - **Main** · Home's tiles have no focus ring of their own (`components/launcher/Launcher.module.css`), so Tab draws the browser's black one there and PaperUI's blue one everywhere else.
 
+## From comparing pages
+
+Found while the rewrite's pages were laid beside v0.5's. The rewrite has the same problems on purpose, unless a line says otherwise.
+All are **Main**.
+
+PaperUI:
+
+- A field, card or list that starts at a fraction of a pixel can lose its top border, such as World Size in New World.
+- A card with a picture (`components/PaperMediaCard`) has its title about 5px lower than one with an icon beside it.
+- The symbol of a file (`components/PaperFileView/index.module.css:181`) has an outline that goes around the corner that is folded away.
+- `components/PaperPreview` fits a picture by its size when it opens or by its size when it has loaded, so the same picture shows at 64% or 65%.
+- A search in `components/PaperFileView` that finds nothing turns the "Where" column back into "Kind".
+- The last name in the app's bar nearly touches the edge of a phone's screen.
+- `templates/PaperWizard`'s dots touch a wide button beside them on a phone.
+- `components/PaperPageHeader` without a title, as on a phone, still draws its card when there's nothing in it. Resource Pack shows an empty one.
+
+Game Server:
+
+- Files says "Pick a file on the left" on a phone, where the list is the whole page. Its header then holds only a note, and an open file has no margin.
+- With no file chosen, the word "Server" stands alone where the open file's name goes.
+- Why a file can't be opened is only in English.
+- Logs shows an empty box when a log is empty or the filter finds nothing.
+- Versions disables its button while the server runs and doesn't say why. On a phone that button is cut off under the page's end.
+- After any change of version it says the old plugins "won't load here" and offers to remove all of them, also when they would.
+- New server has no way back from Choose Version to Server Software.
+- A click on an installed datapack's card asks to remove it. Nothing on the card says so.
+- The boxes for optional dependencies go away for a moment each time one is ticked.
+- The question before installing a dependency lists every Minecraft version it supports.
+- "Accept Transfers" says it lets the server send players away. The game's setting is about players that arrive.
+- Game rules have English names and descriptions in every language, and some descriptions from the wiki miss words.
+- `src/lib/versionProfile.ts` hides `locator_bar` on versions that have it: its "since" is 1.21.80.
+- New World starts with the name "world", which is taken, and shows an error before anyone typed.
+- "Bonus Chest" (`src/lib/worlds.ts:37`) writes `bonus-chest` to server.properties, which the game doesn't read.
+- The Nether and the End are only looked for in `<world>_nether` and `<world>_the_end`.
+- "This moves the overworld, nether directories…" misses an "and", and Close is that dialog's blue button.
+- In a player's page Delete works while the server is off and the buttons beside it don't.
+- Update plugins failed on the test stage with "Refusing unsafe trash directory". That may be the stage. I didn't try a real install.
+
+Drive:
+
+- A click on the folder that's chosen in the side menu does nothing while a folder in it is open.
+- Backed Up Folders has a grey area under its list.
+- Files in Earlier Versions have no pictures of what's in them.
+- On a phone the buttons of Earlier Versions are bunched up at the left.
+- In a photo search, the offer to recognize photos pushes the photos down when it comes.
+- "Create" is squeezed by the field beside it in Add to Album.
+
+Settings:
+
+- On a phone the strip of sections doesn't scroll to the one that's open, and nothing says that there are more.
+- "Add this computer" isn't in title case like the other titles.
+- Cancel is the only button of the code's dialog, and it's blue.
+- Add Bucket can be pressed with an empty form.
+- A computer's icon is smaller and another blue in Backup Locations than in Computers.
+
+Terminal:
+
+- A grey strip of 26px stays under the shell when the panel opens. `src/lib/keyboardInset.ts` measures the frame while it still moves and takes the rest
+  for a phone's keyboard. The rewrite doesn't have this one.
+- "No matches" is cut to "No matc…" in the find bar, with room beside it.
+- A split's second tab is 2px shorter than the others.
+- The line beside tabs down the side ends above the buttons.
+- The copy button in the close question covers the end of a long command.
+- On a phone the buttons in the tab bar leave room for about two tabs.
+- Moving the tabs while an ended shell shows says "Couldn't send the screen size".
+
 ## Additions
 
 The rewrite added these to `packages/paperui`. They change nothing that was there, and Pxl hasn't approved them.
@@ -234,7 +300,7 @@ The rewrite added these to `packages/paperui`. They change nothing that was ther
 
 ## Limits
 
-Source review only. I ran the range calculation in isolation. I did not launch the app, measure visual contrast,
+Source review, except for "From comparing pages". I ran the range calculation in isolation. I did not launch the app, measure visual contrast,
 use a screen reader or test touch hardware. I sampled callers and did not audit every prop, generated token lookup,
 media decoder, editor, animation or native renderer. The remote timing cases are design risks inferred from the
 proposed full-tree protocol. I did not reproduce them over a live connection.

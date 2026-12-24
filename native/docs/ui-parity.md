@@ -1,0 +1,130 @@
+# Does the rewrite look like the app?
+
+The rewrite is compared with v0.5, picture beside picture. It should look the same, also where v0.5 is ugly or wrong.
+What's wrong in v0.5 is in [paperui-review.md](paperui-review.md) and isn't fixed here.
+This is how it was at `70e98dc16`, on 2026-12-24. Bot Creator and Blocks aren't in it.
+
+**Yes** means that I saw no difference but the data in it. **Mostly** means that the differences are named beside it.
+A feature that the rewrite doesn't have is left out of the page, not shown as a button that does nothing.
+
+## Everywhere
+
+| What | Same? | What differs, and why |
+| --- | --- | --- |
+| Colors, type, buttons, cards, lists, fields, menus, notices | Yes | |
+| Dialogs | Mostly | The window doesn't blur what's behind one, as GPUI can't. Some lines there break one word earlier. |
+| The bar on top | Mostly | No folder button: there's no such feature. |
+| Notices of what failed | Mostly | "Details" for a long reason is only in the browser. |
+| Rows of settings | Mostly | 84px high in the window, 83px in the browser. |
+
+## Home
+
+| Page | Same? | What differs, and why |
+| --- | --- | --- |
+| Home | Mostly | No + tile, widgets or account: there are no such features. |
+
+Seen in the browser at 1200px and 390px, light and dark, and in the window in both themes.
+
+## Game Server (Minecraft)
+
+| Page | Same? | What differs, and why |
+| --- | --- | --- |
+| Servers | Yes | A card names its computer when there are several. |
+| New server | Mostly | Only Minecraft can be chosen. No Configure button and no upload of a `.mrpack`. |
+| Overview | Yes | |
+| Players | Mostly | At most 200 rows, with a line that says how many more. |
+| Worlds | Mostly | Deleted worlds are listed with Put Back. A copy shows how far it is and can be stopped. |
+| Game Rules | Yes | |
+| Datapacks | Yes | |
+| Resource Pack | Mostly | The empty card on top is left out on a phone. |
+| Versions | Yes | |
+| Plugins, Mods | Yes | |
+| Modpacks | Not compared | The test copy of v0.5 had no server with one. It's made like Plugins and I only looked at the rewrite's. |
+| Options | Yes | The notice also names Whitelist, which applies at once here. |
+| Files | Mostly | Upload, New Folder, Rename and Delete are only in the menu of a right click. Files can't be dragged. The window colors fewer kinds of text. |
+| Logs | Yes | |
+| Backups | Mostly | The folder of the backups isn't shown. |
+| Automation | Mostly | The time zone can be called "US/Pacific" instead of "America/Los_Angeles". |
+| Advanced | Yes | |
+| Chat, Map, Crossplay, Loader | Missing | |
+
+- **Browser:** every page at 1200px in light and dark, and at 390px in light. Dialogs mostly at 1200px in light.
+- **Window:** every page in both themes, but Modpacks only in light. At phone width: Home, Servers and Files, in dark.
+- **Not looked at:** the dialog for uploading a world, a phone in dark, and what pages show while they load.
+
+## Drive
+
+| Page | Same? | What differs, and why |
+| --- | --- | --- |
+| Side menu | Mostly | One My Drive for all computers, as Pxl decided. No backups of single panels. |
+| Folders | Mostly | No star on a file's picture. An upload that failed stays in the list instead of a notice. |
+| Recents, Starred | Mostly | No search in them. |
+| Photos, Collections | Mostly | No People & Pets. On a phone the space between two lists is 24px instead of 30px. |
+| Trash | Yes | |
+| Backed Up Folders | Mostly | Folders that are no longer backed up stay listed, with Remove All Backups. |
+| Earlier Versions | Mostly | No download out of one. A right click removes a single backup. |
+| Preview and details | Yes | |
+| Link a folder | Mostly | No Show Folder. |
+
+- **Browser:** every page at 1200px and 390px, in light and dark, and the dialogs but those below.
+- **Window:** all of it in dark. In light: Photos, Recents, Trash, Backed Up Folders, Earlier Versions, a preview and the backup dialog. At phone width: the menu and Recents, in dark.
+- **Not looked at:** Go to a Year, a folder's own menu on a phone, and in the window a text file's preview and dialogs at phone width.
+
+## Settings
+
+| Page | Same? | What differs, and why |
+| --- | --- | --- |
+| Computers | Mostly | This computer shows its name instead of "This Computer". |
+| A computer | Mostly | No choice of icon, no facts about its system, no ports, no Try Again. |
+| Add a computer | Mostly | Three steps instead of four, as it can't install Paperboard over SSH. An address is checked with the code, not before. |
+| Show Code | Yes | |
+| Backups | Mostly | Folders aren't shown. Disks are listed by themselves, so Add doesn't offer them. |
+| General, Appearance, Updates, Endpoints, Permissions, Help | Missing | |
+
+- **Browser:** every page at 1200px and 390px, in light and dark, and the dialogs but those below.
+- **Window:** in dark all pages, in light Computers, a computer and Add a Computer. At phone width: Computers, in dark.
+- **Not looked at:** the error after a wrong code, Reconnect, removing a location, and signing in to a service.
+- **Only the rewrite's seen, not v0.5's:** a computer that's away, removing one, and the choice when an address has several.
+
+## Terminal
+
+| Part | Same? | What differs, and why |
+| --- | --- | --- |
+| Tabs, along the top and down the side | Yes | |
+| Splits | Mostly | The line between two shells can't be dragged. |
+| Menus | Mostly | No Copy Last Output, Previous Prompt or Next Prompt. |
+| Find | Mostly | In a split it's as wide as its shell instead of the panel. |
+| Questions before closing and pasting | Mostly | The window doesn't color the command. |
+| No tabs, and a shell that ended | Yes | |
+| Saved commands, keys on a phone's screen, Home's widget | Missing | |
+
+- **Browser:** all of it at 1200px in light, and nearly all in dark and at 390px in light. At 390px in dark only the start.
+- **Window:** most of it at 1200px in dark. In light the start, a tab's menu, renaming and closing. At phone width: the start and a menu in dark, a split in light.
+- **Not looked at:** Split Down, notices about a computer that's away, the menu for a tab on another computer, and in the window the question before pasting and the page without tabs.
+
+No page was compared in Spanish or French. The words are the app's own.
+
+## For Pxl to decide
+
+The rewrite could do these before. v0.5 can't, so they were taken out. Should any come back?
+
+1. Files: buttons for uploading and new folders, and dragging files to another folder.
+2. Worlds: uploading a folder, a warning for a world from a newer version, and switching worlds while the server runs.
+3. Players: filters for all and for banned players, and banning while the server is off.
+4. Versions and plugins: installing the same version again, a warning before an older one, stopping an install, Show More in the library, and an update for a single plugin.
+5. Modpacks: choosing one while setting up a server.
+6. Drive: search in Recents and Starred, stars on files, and downloading out of an earlier version.
+
+These are in the rewrite, and v0.5 doesn't have them. Should they stay?
+
+7. Worlds: Recently Deleted with Put Back, and stopping a copy.
+8. Backups: stopping one while it runs. In Drive, removing a single one, and folders that are no longer backed up.
+9. Settings: a link to open a service's sign-in again, and signing in from a browser.
+10. Files: a deleted world's `.trash-…` folder can be seen. Hide it?
+
+And these are choices:
+
+11. Should your own computer be called "This Computer", as in v0.5, or by its name?
+12. Updating a modpack keeps mods that someone added, and a modpack's mods aren't updated one by one. Is that right?
+13. A server whose restore failed stays in the list with a Remove button. Is that right?
+14. Closing the window doesn't ask about a text file that isn't saved. Should it?
