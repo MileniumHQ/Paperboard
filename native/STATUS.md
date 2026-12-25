@@ -125,7 +125,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - **Resource packs**: another kind on the Add-ons page. Players download one from Modrinth or any link, which is checked first.
   Tried for real on Paper 1.21.10, without a player who joins.
 - **Pumpkin**: a server for Minecraft in Rust, which is chosen below Paper. Its players, bans, options, chat, map, backups and its own
-  settings are where the others have them. Tried for real with 0.3.1 in a browser: setup, starts, all pages, a backup while it ran, and changing from Paper
+  settings are where the others have them. Tried for real with 0.3.1: setup, starts, all pages, a backup while it ran, and changing from Paper
   and back. No player joined it. It opens Minecraft's worlds, but Minecraft reads what Pumpkin saved as empty, so each has its own world.
   It sends its makers usage data unless that's turned off on the Loader page. Before a release, the store listing's services
   should name it.
