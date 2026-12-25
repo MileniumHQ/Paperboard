@@ -8,7 +8,7 @@ use std::{
     time::Duration,
 };
 
-use common::{Daemon, ID, open, run, until};
+use common::{Daemon, ID, open, opened, run, until};
 use futures_util::{SinkExt, StreamExt};
 use paper::{Control, Frame, FrameKind, Loss, PROTOCOL, Refusal, place};
 use tokio::{
@@ -26,7 +26,7 @@ async fn a_view_joins_an_app_to_a_panel_until_either_ends() {
     let (mut app, views) = daemon.app().await;
     app.say(&open(views, ID));
     let mut panel = daemon.panel().await;
-    assert_eq!(panel.hear().await, open(views, ""));
+    assert_eq!(panel.hear().await, opened(views, ""));
 
     // Both ways, in order, whatever is inside
     for (from, to) in [(&panel.sender, &mut app.reader), (&app.sender, &mut panel.reader)] {
@@ -49,14 +49,14 @@ async fn a_view_joins_an_app_to_a_panel_until_either_ends() {
 
     let (mut app, views) = daemon.app().await;
     app.say(&open(views + 1, ID));
-    assert_eq!(panel.hear().await, open(views + 1, ""));
+    assert_eq!(panel.hear().await, opened(views + 1, ""));
     fs::write(daemon.data().join("end"), "").unwrap();
     assert_eq!(app.hear().await, Control::ViewLost { view: views + 1, why: Loss::Stopped });
 
     // It starts again when it's next opened
     fs::remove_file(daemon.data().join("end")).unwrap();
     app.say(&open(views + 2, ID));
-    assert_eq!(daemon.panel().await.hear().await, open(views + 2, ""));
+    assert_eq!(daemon.panel().await.hear().await, opened(views + 2, ""));
 }
 
 #[tokio::test]
@@ -159,8 +159,9 @@ async fn a_browser_needs_the_pass_and_comes_back_to_its_views() {
     let [Control::Welcome { views, key, .. }, Control::Preferences { .. }, Control::Panels { .. }, Control::Computers { .. }] = &heard[..] else {
         panic!("{heard:?}")
     };
+    // It can be anywhere, whatever it says
     let mut out = Vec::new();
-    Frame::json(FrameKind::Control, 0, &open(*views, ID)).append_to(&mut out);
+    Frame::json(FrameKind::Control, 0, &opened(*views, ID)).append_to(&mut out);
     socket.send(Message::binary(out)).await.unwrap();
     let mut panel = daemon.panel().await;
     assert_eq!(panel.hear().await, open(*views, ""));

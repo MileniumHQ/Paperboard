@@ -7,6 +7,7 @@
     "updatesPage": "Actualizaciones",
     "helpPage": "Ayuda",
     "computers": "Computadoras",
+    "thisComputer": "Esta computadora",
     "backups": "Copias de seguridad",
     "state": {
         "connected": "Conectada",

@@ -833,15 +833,16 @@ impl Hub {
         Control::OpenView(Opening { view: id, computer, panel: String::new(), lang, ..view.ask.clone() })
     }
 
-    fn open_view(&mut self, conn: ConnId, app: AppId, ask: Opening) {
+    fn open_view(&mut self, conn: ConnId, app: AppId, mut ask: Opening) {
         let view = ask.view;
         if view / VIEWS_PER_APP != app || self.views.contains_key(&view) {
             return self.refuse(conn, Refusal::Mistake, "That view isn't this app's to open.");
         }
+        ask.here = self.conns[&conn].from == Place::Here;
         // Which Cloud account a computer goes with is only for whoever is at it
         let is_account = ask.panel == SETTINGS && ask.at.split('/').next() == Some("account");
         let panel = match self.started(&ask.panel) {
-            _ if is_account && self.conns[&conn].from != Place::Here => return self.say(conn, &Control::ViewLost { view, why: Loss::NoPanel }),
+            _ if is_account && !ask.here => return self.say(conn, &Control::ViewLost { view, why: Loss::NoPanel }),
             Ok(panel) => panel,
             Err(why) => return self.say(conn, &Control::ViewLost { view, why }),
         };

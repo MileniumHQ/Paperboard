@@ -5,7 +5,7 @@ use paper::{panel::Panel, *};
 
 use crate::{
     Window,
-    computers::{Act, on, parts, state},
+    computers::{Act, called, on, parts, state},
     icon,
 };
 
@@ -84,8 +84,13 @@ impl Pages {
         let rename =
             PaperButton { on_click: on(Act::Rename(computer.id.clone())), children: nodes![icon("edit"), window.say("info.changeName")], ..Default::default() };
         let (status, words) = state(window, computer, own);
-        let header =
-            PaperPageHeader { icon: computer.icon.clone(), title: computer.name.clone(), subtitle: words, status: Some(status), children: nodes![rename] };
+        let header = PaperPageHeader {
+            icon: computer.icon.clone(),
+            title: called(panel, window, computer),
+            subtitle: words,
+            status: Some(status),
+            children: nodes![rename],
+        };
         let failed = |title: String, why: &Trouble| {
             let action = window.say(if seen.asking { "info.checking" } else { "preferences.tryAgain" });
             let on_action = on(Act::Ask(computer.id.clone()));

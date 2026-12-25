@@ -105,7 +105,8 @@
         "offline": "Hors ligne",
         "onlineState": "en ligne",
         "offlineState": "hors ligne",
-        "computersOnline": "{online}/{total} en ligne"
+        "computersOnline": "{online}/{total} en ligne",
+        "thisComputer": "Cet ordinateur"
     },
     "tile": {
         "unavailable": "Indisponible",

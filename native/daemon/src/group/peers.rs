@@ -201,6 +201,7 @@ impl Peers {
         ComputerInfo {
             id: group.id(),
             name: group.name(),
+            has_own_name: group.has_own_name(),
             icon: group.icon(),
             has_own_icon: group.own_icon().is_some(),
             address: self.0.chosen.address().unwrap_or_default(),
@@ -219,6 +220,7 @@ impl Peers {
             ComputerInfo {
                 id: other.id(),
                 name: other.name,
+                has_own_name: false,
                 icon: other.icon,
                 has_own_icon: other.has_own_icon,
                 address,

@@ -7,6 +7,8 @@
     "updatesPage": "Updates",
     "helpPage": "Help",
     "computers": "Computers",
+    // this one, until someone gives it a name
+    "thisComputer": "This Computer",
     "backups": "Backups",
     // under a computer's name
     "state": {

@@ -172,7 +172,7 @@ impl Dialog {
             item(icon, key, Act::Turn(own.clone())).into()
         } else {
             let on = computers::all(panel).map(|computer| {
-                let children = computer.name.clone();
+                let children = computers::called(panel, window, computer);
                 let (disabled, checked) = (!disabled.contains_key(&computer.id), is(&computer.id));
                 let on_click = act(Act::Turn(computer.id.clone()));
                 PaperContextMenuItem { icon: computer.icon.clone(), checked, disabled, on_click, children, ..Default::default() }.into()

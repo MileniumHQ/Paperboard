@@ -147,6 +147,10 @@ impl Computers {
             (Act::Allow, Dialog::Open { then }) => *then.clone(),
             (act, _) => act,
         };
+        let name = match &act {
+            Act::Rename(id) | Act::Remove(id) => all(panel).find(|own| own.id == *id).map(|own| called(panel, window, own)),
+            _ => None,
+        };
         match (act, &mut window.computers) {
             (Act::Info(id), _) => window.computer = id,
             (Act::Ask(id), _) => self.pages.ask(panel, &id),
@@ -179,7 +183,7 @@ impl Computers {
             (Act::SetUpAgain, Dialog::Add(draft)) => self.set_up(panel, draft),
             (Act::UseCode, Dialog::Add(draft)) => self.use_code(panel, draft),
             (Act::Rename(id), dialog) => {
-                if let Some(name) = name_of(panel, &id) {
+                if let Some(name) = name {
                     *dialog = Dialog::Rename { id, was: name.clone(), name };
                 }
             }
@@ -196,7 +200,7 @@ impl Computers {
                 }
             }
             (Act::Remove(id), dialog) => {
-                if let Some(name) = name_of(panel, &id) {
+                if let Some(name) = name {
                     *dialog = Dialog::Remove { id, name };
                 }
             }
@@ -341,7 +345,7 @@ impl Computers {
         let buttons =
             vec![button("list.showCode", "pin", PaperButtonVariant::Outline, Act::ShowCode), button("list.add", "add", PaperButtonVariant::Primary, Act::Add)];
         let header = PaperSectionHeader { title: window.say("computers"), children: buttons, ..Default::default() };
-        let rows = all(panel).map(|computer| row(window, computer, computer.id == panel.own().id));
+        let rows = all(panel).map(|computer| row(window, computer, called(panel, window, computer), computer.id == panel.own().id));
         let list = PaperList { key: "computers".into(), standalone: true, full_width: true, children: rows.collect(), ..Default::default() };
         nodes![header, list]
     }
@@ -421,8 +425,9 @@ pub fn reached(panel: &Panel) -> Vec<ComputerInfo> {
     all(panel).filter(|own| own.id == panel.own().id || own.online).cloned().collect()
 }
 
-fn name_of(panel: &Panel, id: &str) -> Option<String> {
-    all(panel).find(|computer| computer.id == id).map(|computer| computer.name.clone())
+/// What this window calls a computer.
+pub fn called(panel: &Panel, window: &Window, computer: &ComputerInfo) -> String {
+    if window.is_here && computer.id == panel.own().id && !computer.has_own_name { window.say("thisComputer") } else { computer.name.clone() }
 }
 
 /// How it is, and where it's reached.
@@ -439,7 +444,7 @@ pub fn state(window: &Window, computer: &ComputerInfo, own: bool) -> (PaperRole,
     (status, words)
 }
 
-fn row(window: &Window, computer: &ComputerInfo, own: bool) -> Node {
+fn row(window: &Window, computer: &ComputerInfo, name: String, own: bool) -> Node {
     let tool = |key: &str, symbol: &str, act| {
         Node::from(PaperButton {
             key: format!("{key} {}", computer.id),
@@ -456,7 +461,7 @@ fn row(window: &Window, computer: &ComputerInfo, own: bool) -> Node {
     PaperListItem {
         value: computer.id.clone(),
         icon: computer.icon.clone(),
-        children: computer.name.clone(),
+        children: name,
         description,
         status: Some(status),
         actions: remove.into_iter().chain([tool("list.info", "info", Act::Info(computer.id.clone()))]).collect(),

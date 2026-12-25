@@ -130,6 +130,11 @@ impl Group {
         of(line.filter(|line| !line.gone)).or_else(|| self.kept.name.clone()).or_else(|| of(line)).unwrap_or_else(|| self.here.name.clone())
     }
 
+    /// It isn't just what the system calls it.
+    pub fn has_own_name(&self) -> bool {
+        self.name() != self.here.name
+    }
+
     pub fn id(&self) -> String {
         id_of(&self.identity.cert.print)
     }
