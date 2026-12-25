@@ -247,6 +247,7 @@ impl GameServer {
         }
         let due = self.own.go_on(&mut self.panel);
         self.panel.keep_running(self.own.has_work());
+        self.panel.hold_ports(self.own.holds());
         let state = self.own.state(&self.panel);
         self.all.own_is(&self.panel, state);
         self.tell_flows();

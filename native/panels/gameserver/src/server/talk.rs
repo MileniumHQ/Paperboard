@@ -7,6 +7,8 @@ use crate::games::{
 
 /// How many bytes of chance are in a secret that nobody set.
 const CHANCE: usize = 18;
+/// The longest that Paperboard has a port called.
+const LABEL: usize = 80;
 
 pub struct Talking {
     pub tells: mpsc::UnboundedSender<String>,
@@ -59,8 +61,36 @@ impl Server {
         runs.fields(self.saved.text("version")).into_iter().filter_map(of).collect()
     }
 
+    fn held(&self, runs: &dyn Runs) -> Vec<HeldPort> {
+        let port = self.live.moved.map_or(self.facts.port, |moved| moved.to);
+        let protocol = |udp| if udp { PortProtocol::Udp } else { PortProtocol::Tcp };
+        let of_beside = |own: &Beside| {
+            let port = self.live.own.get(own.id).and_then(Value::as_u64).and_then(|port| u16::try_from(port).ok())?;
+            Some((self.word(own.label, &[]), protocol(own.udp), port, 1))
+        };
+        // quiet: it began with them, and only what they're called can't be read anymore
+        let crossplay = self.crossplay().and_then(|own| own.listens(&self.folder, &self.lang).ok()).unwrap_or_default();
+        let crossplay = crossplay.into_iter().filter(|own| self.live.also.contains(&own.port));
+        let crossplay = crossplay.map(|own| (own.name.into(), if own.tcp { PortProtocol::Both } else { PortProtocol::Udp }, own.port, 1));
+        [(self.game.map(|game| game.name).unwrap_or_default().into(), protocol(runs.is_udp()), port, runs.ports())]
+            .into_iter()
+            .chain(runs.beside().iter().filter_map(of_beside))
+            .chain(crossplay)
+            .enumerate()
+            .map(|(place, (label, protocol, port, count))| HeldPort {
+                panel_id: String::new(),
+                name: format!("{}-{place}", self.saved.id),
+                label: format!("{} · {label}", self.saved.name).chars().take(LABEL).collect(),
+                protocol,
+                port,
+                count,
+            })
+            .collect()
+    }
+
     /// `again` when it was on before this panel was.
     pub(super) fn begin_talk(&mut self, panel: &mut Panel, runs: &'static dyn Runs, again: bool) {
+        self.holds = self.held(runs);
         let mut secrets = self.secrets.clone();
         for (id, name) in self.running(runs) {
             if !again {

@@ -92,6 +92,26 @@ async fn a_server_starts_once_nothing_else_runs_its_world() {
     window.until(|own| has(own, "\"Start\"")).await;
 }
 
+/// Someone chose in Settings that a port isn't swapped for another.
+#[tokio::test]
+async fn a_port_that_another_panel_has_can_be_refused() {
+    let mut a = host("a");
+    a.computer.stop();
+    let held = json!({ "panelId": "dev.paperboard.other", "name": "web", "label": "Site", "protocol": "tcp", "port": a.port, "count": 1 });
+    fs::write(a.computer.home().with_file_name("ports.json"), json!({ "version": 1, "policy": "refuse", "claims": [held] }).to_string()).unwrap();
+    a.computer.again();
+    let mut window = a.computer.window().await;
+    window.open();
+    window.until(|own| has(own, "Server a")).await;
+    show(&window, "Server a");
+    window.until(|own| has(own, "\"Start\"")).await;
+    press(&window, "Start");
+    window.until(|own| has(own, "Mojang requires")).await;
+    press(&window, "Accept & Start");
+    let refused = format!("Minecraft can't use port {}: Site has it.", a.port);
+    window.until(|own| own.toasts.iter().any(|toast| toast.contains(&refused))).await;
+}
+
 #[tokio::test]
 async fn a_server_runs_goes_on_without_its_panel_and_keeps_its_port() {
     let mut a = host("a");
@@ -114,6 +134,12 @@ async fn a_server_runs_goes_on_without_its_panel_and_keeps_its_port() {
     let moved: u16 = args.trim().rsplit(' ').next().unwrap().parse().unwrap();
     assert!(moved > a.port && args.contains("-Xmx512M") && args.contains("-jar server.jar nogui --port"), "{args}");
     assert!(has(&window, &format!("Port {} was taken, so this run uses {moved}", a.port)));
+    // Paperboard and other panels know of it
+    let held = || fs::read_to_string(a.computer.home().with_file_name("ports.json")).unwrap_or_default();
+    while !held().contains(&moved.to_string()) {
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert!(held().contains("Server a · Minecraft"), "{}", held());
 
     type_in(&window, "/Ash joined the game");
     window.until(|own| has(own, "1 / 20")).await;

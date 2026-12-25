@@ -391,6 +391,9 @@
         "unknownSoftware": "This server's settings name the server software {software}, which Paperboard doesn't run",
         "noRuntime": "Couldn't get {name}. {error}",
         "noPort": "Port {port} and the {count} after it are all taken on this computer.",
+        // {holder} is what another panel calls it
+        "portHeld": "{label} can't use port {port}: {holder} has it.",
+        "portInUse": "{label} can't use port {port}: another program on this computer is using it.",
         "inBoth": "{entry} is in both {link} in the game's folder and {target}; move one aside in Files",
         "isFile": "{link} in the game's folder is a file; remove it in Files"
     },

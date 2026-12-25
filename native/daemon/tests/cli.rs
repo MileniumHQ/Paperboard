@@ -86,7 +86,7 @@ async fn a_program_can_ask_for_a_code_and_what_this_computer_is() {
     let mut lines = read(&mut pair);
     let shown = lines.next().unwrap();
     assert_eq!((shown["code"].as_str().unwrap().len(), shown["fingerprint"].as_str().unwrap().len()), (6, 95), "{shown}");
-    let (mut app, _) = other.app().await;
+    let (app, _) = other.app().await;
     app.say(&Control::AddComputer { address: format!("127.0.0.1:{}", shown["listen"]["port"]), code: shown["code"].as_str().unwrap().into() });
     until(|| pair.try_wait().unwrap().is_some_and(|status| status.success())).await;
     assert!(lines.next().unwrap()["paired"].is_string());
