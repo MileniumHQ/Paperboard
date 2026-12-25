@@ -246,6 +246,20 @@ pub fn as_word(text: &str) -> String {
     word + "\""
 }
 
+/// The panels, by their ID, that have a program running here.
+pub async fn running(kept: &Path) -> Result<Vec<String>> {
+    let mut all = Vec::new();
+    for panel in folders(kept)? {
+        for folder in folders(&panel)? {
+            if link::connect(&place::reachable(&folder.join(SOCKET))).await.is_ok() {
+                all.extend(panel.file_name().map(|own| own.to_string_lossy().into_owned()));
+                break;
+            }
+        }
+    }
+    Ok(all)
+}
+
 /// Ends every program that's kept in this folder, `<panel>/<name>`, and waits until they have.
 pub async fn end_all(kept: &Path) -> Result<usize> {
     let mut ending = JoinSet::new();

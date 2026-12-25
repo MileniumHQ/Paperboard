@@ -8,9 +8,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anyhow::{Context, Result};
-use paper::{Frame, link, place};
+use anyhow::{Context, Result, ensure};
+use paper::{Frame, Moving, link, place};
 use tokio::{
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
     runtime::Handle,
     sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel},
     time::sleep,
@@ -23,6 +24,10 @@ pub enum Heard {
     /// A new connection, and where what goes over it is worked on.
     Connected(link::Sender, Handle),
     Frame(Frame),
+    /// Paperboard's folder is moved to where someone chose in Settings, and nothing is connected until it has. While it
+    /// `Waits`, anything said here has it stay.
+    Moves(UnboundedSender<()>),
+    Moving(Moving),
     /// The daemon can't be reached, and nothing more is tried.
     Failed(Failure),
 }
@@ -40,13 +45,22 @@ impl Failure {
 }
 
 /// Connects, and again each time the connection closes, until that fails.
-pub fn connect(home: PathBuf) -> UnboundedReceiver<Heard> {
+pub fn connect() -> UnboundedReceiver<Heard> {
     let (tell, heard) = unbounded_channel();
     thread::spawn(move || {
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("an event loop");
         runtime.block_on(async {
             loop {
-                match reach(&home).await {
+                match moved(&tell).await {
+                    Ok(true) => {}
+                    Ok(false) => return,
+                    Err(error) => {
+                        // quiet: the window has closed
+                        let _ = tell.send(Heard::Failed(Failure::new("failed.early", format!("{error:#}"))));
+                        return;
+                    }
+                }
+                match reach().await {
                     Ok((sender, reader)) => {
                         let since = Instant::now();
                         if !carry(sender, reader, &tell).await {
@@ -88,13 +102,61 @@ async fn carry(sender: link::Sender, mut reader: link::Reader, tell: &UnboundedS
     }
 }
 
-async fn reach(home: &Path) -> Result<(link::Sender, link::Reader), Failure> {
-    let socket = place::socket(home);
+/// Has the move made that waits, if one does. False when someone is to read how it went first, or the window has closed.
+async fn moved(tell: &UnboundedSender<Heard>) -> Result<bool> {
+    if !place::is_to_move()? {
+        return Ok(true);
+    }
+    let program = program().context("papercrane isn't beside this program")?;
+    let mut command = tokio::process::Command::new(&program);
+    command.arg("move").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    paper::keep::on_its_own(command.as_std_mut());
+    let mut child = command.spawn().with_context(|| format!("can't run {}", program.display()))?;
+    let (mut own, said) = (child.stdin.take().context("it hears nothing")?, child.stdout.take().context("it says nothing")?);
+    let mut wrong = child.stderr.take().context("it says nothing")?;
+    let (stay, mut stays) = unbounded_channel();
+    if tell.send(Heard::Moves(stay)).is_err() {
+        return Ok(false);
+    }
+    let mut lines = BufReader::new(said).lines();
+    let mut is_told = false;
+    loop {
+        tokio::select! {
+            line = lines.next_line() => {
+                let Some(line) = line? else { break };
+                let moving: Moving = serde_json::from_str(&line)?;
+                is_told |= matches!(moving, Moving::Left { .. } | Moving::Failed { .. });
+                if tell.send(Heard::Moving(moving)).is_err() {
+                    // It goes on without this window
+                    return Ok(false);
+                }
+            }
+            Some(()) = stays.recv() => {
+                // quiet: it had just ended
+                let _ = own.write_all(b"c").await;
+            }
+        }
+    }
+    let mut why = String::new();
+    wrong.read_to_string(&mut why).await?;
+    let ended = child.wait().await?;
+    ensure!(ended.success() || is_told, "{}", why.trim().trim_start_matches("papercrane: "));
+    Ok(!is_told)
+}
+
+/// The daemon's, beside this one.
+fn program() -> Option<PathBuf> {
+    let own = env::current_exe().ok()?.parent()?.join("papercrane").with_extension(env::consts::EXE_EXTENSION);
+    own.is_file().then_some(own)
+}
+
+async fn reach() -> Result<(link::Sender, link::Reader), Failure> {
+    let home = place::home().map_err(|error| Failure::new("failed.early", error))?;
+    let socket = place::socket(&home);
     if let Ok(connected) = link::connect(&socket).await {
         return Ok(connected);
     }
-    let program = env::current_exe().ok().and_then(|own| Some(own.parent()?.join("papercrane").with_extension(env::consts::EXE_EXTENSION)));
-    let Some(program) = program.filter(|program| program.is_file()) else { return Err(Failure::new("failed.missing", "")) };
+    let Some(program) = program() else { return Err(Failure::new("failed.missing", "")) };
     let log = home.join("logs/papercrane.log");
     let mut child = start(&program, &log).map_err(|error| Failure::new("failed.early", format!("{error:#}")))?;
     let since = Instant::now();

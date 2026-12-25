@@ -41,6 +41,18 @@
         "dismiss": "Dismiss: {title}",
         "notRead": "Couldn't read what went wrong with {computer}'s panels"
     },
+    // while Paperboard's folder moves
+    "moving": {
+        "cancel": "Cancel",
+        "moving": "Moving your data",
+        "waitingToClose": "Waiting for Paperboard to close.",
+        "gettingReady": "Getting ready…",
+        "counting": "Counting files…",
+        "progress": "{done} of {total} files",
+        "failed": "Your data wasn't moved",
+        "moved": "Your data was moved",
+        "open": "Open Paperboard"
+    },
     "startupNotSet": "Couldn't apply Run on startup",
     "tryAgain": "Try again",
     "noPanels": "No panels"

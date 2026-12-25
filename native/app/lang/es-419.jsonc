@@ -41,6 +41,18 @@
         "dismiss": "Descartar: {title}",
         "notRead": "No se pudo leer qué falló con los paneles de {computer}"
     },
+    // while Paperboard's folder moves
+    "moving": {
+        "cancel": "Cancelar",
+        "moving": "Moviendo tus datos",
+        "waitingToClose": "Esperando a que Paperboard se cierre.",
+        "gettingReady": "Preparando…",
+        "counting": "Contando archivos…",
+        "progress": "{done} de {total} archivos",
+        "failed": "Tus datos no se movieron",
+        "moved": "Tus datos se movieron",
+        "open": "Abrir Paperboard"
+    },
     "startupNotSet": "No se pudo aplicar “Ejecutar al iniciar”",
     "tryAgain": "Intentar de nuevo",
     "noPanels": "No hay paneles"

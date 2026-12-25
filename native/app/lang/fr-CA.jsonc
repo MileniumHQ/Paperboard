@@ -41,6 +41,18 @@
         "dismiss": "Ignorer : {title}",
         "notRead": "Impossible de lire ce qui a échoué avec les panneaux de {computer}"
     },
+    // while Paperboard's folder moves
+    "moving": {
+        "cancel": "Annuler",
+        "moving": "Déplacement de vos données",
+        "waitingToClose": "En attente de la fermeture de Paperboard.",
+        "gettingReady": "Préparation…",
+        "counting": "Comptage des fichiers…",
+        "progress": "{done} fichiers sur {total}",
+        "failed": "Vos données n’ont pas été déplacées",
+        "moved": "Vos données ont été déplacées",
+        "open": "Ouvrir Paperboard"
+    },
     "startupNotSet": "Impossible d’appliquer « Lancer au démarrage »",
     "tryAgain": "Réessayer",
     "noPanels": "Aucun panneau"

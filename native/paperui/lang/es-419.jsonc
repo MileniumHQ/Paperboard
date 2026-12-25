@@ -3,6 +3,7 @@
     "back": "Volver",
     "dismiss": "Descartar",
     "copied": "Copiado",
+    "noChooser": "No se pudo abrir el selector de archivos",
     "terminal": {
         "copy": "Copiar",
         "paste": "Pegar",

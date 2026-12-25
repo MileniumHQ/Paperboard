@@ -10,6 +10,8 @@ name = "papercrane"
 path = "src/main.rs"
 
 [dependencies]
+same-file = "1"
+tempfile = "3"
 backups.workspace = true
 disks.workspace = true
 fetch.workspace = true

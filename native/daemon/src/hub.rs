@@ -11,6 +11,7 @@ use anyhow::{Context, Result};
 use base64::{Engine, prelude::BASE64_STANDARD as BASE64};
 use paper::{
     BackupPlace, Control, Frame, FrameKind, Installed, Loss, PAPERBOARD_ITSELF, PROTOCOL, PackageState, PanelInfo, Preferences, Refusal, SETTINGS, Trouble,
+    Words,
     blocks::{PAPERBOARD, Reply, Said},
     link::{self, Reader, Sender},
     local::Listener,
@@ -28,6 +29,7 @@ use crate::{
     backups::{Asker, Service},
     endpoints,
     group::{Chosen, Peers, random, same, trouble},
+    moving,
     own_blocks::OwnBlocks,
     packages,
     panels::{self, Panel},
@@ -68,6 +70,8 @@ pub enum Event {
     Alone(u64),
     /// Someone asked for that.
     End,
+    /// Whether Paperboard's folder can be another one, which is what's to be done then: a `Control::MoveHome`.
+    HomeChecked(ConnId, Control, Option<Words>),
     /// An app that was away for the nth time didn't come back.
     Forgotten(AppId, u64),
     /// Something about the group of computers changed.
@@ -234,6 +238,8 @@ pub struct Hub {
     page: Option<String>,
     /// Ends once the last app has gone, because an app started it.
     with_app: bool,
+    /// It's an app's own, in a folder that no `PAPERBOARD_DIR` says.
+    is_movable: bool,
     /// Counts apps coming and going, so a wait that an app interrupted is told apart.
     app_changes: u64,
     events: mpsc::UnboundedSender<Event>,
@@ -242,7 +248,15 @@ pub struct Hub {
 }
 
 /// Runs until `stop` resolves, or the last app is gone when `with_app`.
-pub async fn serve(home: PathBuf, panels: Vec<Panel>, with_app: bool, network: Chosen, listener: &mut Listener, stop: impl Future<Output = ()>) -> Result<()> {
+pub async fn serve(
+    home: PathBuf,
+    panels: Vec<Panel>,
+    with_app: bool,
+    is_usual: bool,
+    network: Chosen,
+    listener: &mut Listener,
+    stop: impl Future<Output = ()>,
+) -> Result<()> {
     let (events, mut happened) = mpsc::unbounded_channel();
     let peers = Peers::start(&home, network, events.clone())?;
     let backups = Service::start(&home, peers.clone(), events.clone()).context("can't make backups")?;
@@ -275,6 +289,7 @@ pub async fn serve(home: PathBuf, panels: Vec<Panel>, with_app: bool, network: C
         preferences,
         page: None,
         with_app,
+        is_movable: with_app && is_usual,
         app_changes: 0,
         events,
         programs: JoinSet::new(),
@@ -356,6 +371,7 @@ impl Hub {
                 }
             }
             Event::End => return true,
+            Event::HomeChecked(id, ask, why) => return self.move_home(id, ask, why),
             Event::Disks => self.backups.look(),
             Event::Places(look, places) => {
                 if self.backups.found(look, places) {
@@ -840,7 +856,7 @@ impl Hub {
         };
         let mut parts = vec![part(paperboard, endpoints::paperboard())];
         parts.extend(self.panels.iter().map(|own| part(own.panel.info.clone(), own.panel.endpoints.clone())));
-        Control::Installed { parts, why }
+        Control::Installed { parts, why, movable: self.is_movable }
     }
 
     /// Whether that was for this.
@@ -858,9 +874,32 @@ impl Hub {
                     self.say(id, &Control::EndpointNotChosen { why: (&problem).into() });
                 }
             }
+            Control::MoveHome { to, along, .. } => {
+                let (home, to, along, events) = (self.home.clone(), PathBuf::from(to), *along, self.events.clone());
+                let names = self.panels.iter().map(|own| (own.panel.info.id.clone(), own.panel.info.name.clone())).collect();
+                let (ask, movable) = (change.clone(), self.is_movable);
+                tokio::spawn(async move {
+                    let why = if movable { moving::refusal(home, to, along, names).await } else { Some(moving::not_here()) };
+                    // quiet: the daemon has ended
+                    let _ = events.send(Event::HomeChecked(id, ask, why.as_ref().map(Words::from)));
+                });
+            }
             _ => return false,
         }
         true
+    }
+
+    /// True when the daemon is to end for it.
+    fn move_home(&self, id: ConnId, ask: Control, mut why: Option<Words>) -> bool {
+        let Control::MoveHome { to, along, now } = ask else { return false };
+        if now && why.is_none() {
+            match moving::choose(&self.home, Path::new(&to), along) {
+                Ok(()) => return true,
+                Err(error) => why = Some((&Problem::system(error)).into()),
+            }
+        }
+        self.say(id, &Control::HomeStays { to, along, why });
+        false
     }
 
     fn like(&mut self, preferences: (Preferences, Option<String>)) {

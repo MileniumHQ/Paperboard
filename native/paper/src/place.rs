@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// What a panel is started with: the socket to connect to, its one-time token, and the folder it
 /// keeps its data in.
@@ -30,13 +30,37 @@ pub const OLDER_RUNS: u8 = 3;
 pub fn home() -> io::Result<PathBuf> {
     match env::var_os("PAPERBOARD_DIR") {
         Some(dir) if !dir.is_empty() => Ok(dir.into()),
-        _ => home_of(&env::home_dir().ok_or_else(|| io::Error::other("this account has no home folder"))?, |name| env::var_os(name)),
+        _ => home_of(&account()?, |name| env::var_os(name)),
     }
+}
+
+fn account() -> io::Result<PathBuf> {
+    env::home_dir().ok_or_else(|| io::Error::other("this account has no home folder"))
 }
 
 /// The one of the account whose home folder this is: `.paperboard` in it, or where Settings moved it.
 /// `var` is that account's environment.
 pub fn home_of(home: &Path, var: impl Fn(&str) -> Option<OsString>) -> io::Result<PathBuf> {
+    Ok(read(&file_of(home, var))?.map_or_else(|| home.join(".paperboard"), |own| own.dir))
+}
+
+/// v0.5's file that says where it is, once it isn't in the usual place.
+pub fn location_file() -> io::Result<PathBuf> {
+    Ok(file_of(&account()?, |name| env::var_os(name)))
+}
+
+/// What that says, if there is one.
+pub fn location() -> io::Result<Option<Location>> {
+    read(&location_file()?)
+}
+
+/// Whether it's to go somewhere else before anything opens it. One that `PAPERBOARD_DIR` names never is.
+pub fn is_to_move() -> io::Result<bool> {
+    let is_named = env::var_os("PAPERBOARD_DIR").is_some_and(|dir| !dir.is_empty());
+    Ok(!is_named && location()?.is_some_and(|own| own.move_to.is_some() || own.switch_to.is_some()))
+}
+
+fn file_of(home: &Path, var: impl Fn(&str) -> Option<OsString>) -> PathBuf {
     let (name, usual) = if cfg!(windows) {
         ("APPDATA", "AppData/Roaming")
     } else if cfg!(target_os = "macos") {
@@ -45,22 +69,32 @@ pub fn home_of(home: &Path, var: impl Fn(&str) -> Option<OsString>) -> io::Resul
         ("XDG_CONFIG_HOME", ".config")
     };
     let settings = var(name).filter(|folder| !folder.is_empty()).map_or_else(|| home.join(usual), PathBuf::from);
-    let moved = settings.join("Paperboard").join("location.json");
+    settings.join("Paperboard").join("location.json")
+}
+
+fn read(moved: &Path) -> io::Result<Option<Location>> {
     let wrong = |why: &dyn Display| io::Error::other(format!("{} doesn't say where Paperboard's files are: {why}", moved.display()));
-    match fs::read(&moved) {
+    match fs::read(moved) {
         Ok(said) => {
-            let Location { dir } = serde_json::from_slice(&said).map_err(|error| wrong(&error))?;
+            let own: Location = serde_json::from_slice(&said).map_err(|error| wrong(&error))?;
             // Never looked for in a place that depends on where this was started
-            if dir.is_absolute() { Ok(dir) } else { Err(wrong(&"it isn't a full path")) }
+            let is_full = [Some(&own.dir), own.move_to.as_ref(), own.switch_to.as_ref()].into_iter().flatten().all(|dir| dir.is_absolute());
+            if is_full { Ok(Some(own)) } else { Err(wrong(&"it isn't a full path")) }
         }
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(home.join(".paperboard")),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(wrong(&error)),
     }
 }
 
-#[derive(Deserialize)]
-struct Location {
-    dir: PathBuf,
+/// Where Paperboard's folder is, and where it's to go next: with everything in it, or to use what's there.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Location {
+    pub dir: PathBuf,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub move_to: Option<PathBuf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub switch_to: Option<PathBuf>,
 }
 
 /// The daemon's socket. v0.5 keeps its own in the same folder, under other names.

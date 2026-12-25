@@ -74,6 +74,9 @@ pub enum Command {
     Web,
     /// Ends Paperboard on this computer, with every game server, bot and terminal
     Closeall,
+    /// Moves Paperboard's folder to where someone chose in Settings
+    #[command(hide = true)]
+    Move,
     /// Gives an AI app the blocks of this computer and those it's paired with, over MCP
     Mcp,
     /// Runs Paperboard in the background from now on, starting with the computer

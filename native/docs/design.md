@@ -412,3 +412,7 @@ hears why, and nothing is written over it.
 
 v0.5's folder is read where it is. A panel gets `files/<panel id>`, the folder it has now, so a
 panel's data doesn't move. What v0.5 stores and says is in [v05-contracts.md](v05-contracts.md).
+
+Settings asks the daemon for another folder. It checks that nothing is in the way, writes v0.5's `location.json` and ends.
+A window that finds a move there runs `papercrane move` before it connects again, and shows what that says. So whatever
+starts Paperboard next makes the move, also after a crash, and the program that makes it isn't in the folder that moves.

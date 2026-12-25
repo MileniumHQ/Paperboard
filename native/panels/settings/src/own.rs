@@ -6,7 +6,7 @@ use paper::{lang::in_words, panel::Panel, *};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::{Window, icon};
+use crate::{WORDS, Window, icon};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Act {
@@ -25,6 +25,11 @@ pub enum Act {
     Save,
     /// The address it has by itself.
     Default,
+    /// Paperboard's folder: to have it be another one, what's written, whether its files go along, and to do it.
+    Folder,
+    FolderTyped,
+    Along,
+    Move,
     Close,
 }
 
@@ -44,10 +49,20 @@ struct Change {
     busy: bool,
 }
 
+/// Another folder for Paperboard.
+struct Folder {
+    typed: String,
+    along: bool,
+    wrong: Option<String>,
+    /// It was asked for, and until it can't be nothing more is.
+    moves: bool,
+}
+
 /// What one window shows of this.
 #[derive(Default)]
 pub struct Dialog {
     search: String,
+    folder: Option<Folder>,
     change: Option<Change>,
 }
 
@@ -61,8 +76,15 @@ pub struct Own {
     /// By part, the picture of each.
     icons: HashMap<String, String>,
     flags: [String; 3],
+    /// Paperboard's folder can be another one.
+    movable: bool,
     /// Who hears whether what they changed is kept.
     asked: Option<u64>,
+}
+
+/// Where Paperboard is.
+fn folder() -> String {
+    place::home().map_or_else(|error| error.to_string(), |home| home.display().to_string())
 }
 
 fn act(act: Act) -> Action {
@@ -79,6 +101,7 @@ impl Own {
             unread: None,
             icons: [(PAPERBOARD_ITSELF.into(), paperboard)].into(),
             flags: LANGUAGES.map(|(.., flags)| panel.picture(flags)),
+            movable: false,
             asked: None,
         }
     }
@@ -131,7 +154,23 @@ impl Own {
                 }
                 return;
             }
-            Act::Close => return own.change = None,
+            Act::Folder => return own.folder = Some(Folder { typed: folder(), along: true, wrong: None, moves: false }),
+            Act::FolderTyped | Act::Along | Act::Move => {
+                let Some(to) = own.folder.as_mut().filter(|to| !to.moves) else { return };
+                match act {
+                    Act::FolderTyped => to.typed = text.into(),
+                    Act::Along => to.along = on,
+                    _ => to.moves = to.typed != folder(),
+                }
+                let in_use = to.typed == folder();
+                if in_use {
+                    to.wrong = (act == Act::Move).then(|| WORDS.get(&window.lang, "home.inUse", &[]));
+                } else {
+                    panel.control(&Control::MoveHome { to: to.typed.clone(), along: to.along, now: to.moves });
+                }
+                return;
+            }
+            Act::Close => return (own.change, own.folder) = (None, None),
         }
         self.asked = Some(view);
         panel.control(&Control::Prefer { preferences: self.preferences.clone() });
@@ -149,7 +188,17 @@ impl Own {
                 // What it shows is what's there
                 panel.control(&Control::AskPreferences);
             }
-            Control::Installed { parts, why } => {
+            Control::HomeStays { to, along, why } => {
+                for window in windows.values_mut() {
+                    // Another answer is on its way when something else is written by now
+                    if let Some(own) = window.own.folder.as_mut().filter(|own| own.typed == *to && own.along == *along) {
+                        own.wrong = why.as_ref().map(|why| in_words(why, &window.lang));
+                        own.moves &= why.is_none();
+                    }
+                }
+            }
+            Control::Installed { parts, why, movable } => {
+                self.movable = *movable;
                 for own in parts.iter().filter(|own| !own.info.icon.is_empty() && !self.icons.contains_key(&own.info.id)) {
                     panel.control(&Control::AskIcon { panel: own.info.id.clone() });
                 }
@@ -223,13 +272,68 @@ impl Own {
             items.push(item("language", "languageHint", None, languages.into()));
             items.push(item("runOnStartup", "runOnStartupHint", in_window, startup.into()));
         }
-        let home = place::home().map_or_else(|error| error.to_string(), |home| home.display().to_string());
-        items.push(PaperSettingItem { key: "folder".into(), title: window.say("general.folder"), description: home, only: in_window, ..Default::default() });
+        let change = PaperButton {
+            key: "folder".into(),
+            variant: PaperButtonVariant::Outline,
+            on_click: act(Act::Folder),
+            children: nodes![window.say("home.change")],
+            ..Default::default()
+        };
+        items.push(PaperSettingItem {
+            key: "folder".into(),
+            title: window.say("home.title"),
+            description: folder(),
+            only: in_window,
+            children: if self.movable { nodes![change] } else { Vec::new() },
+            ..Default::default()
+        });
         items.push(item("quit", "quitHint", in_window, leave("close", "quit", PaperButtonVariant::Danger).into()));
         let out = leave("logout", "signOut", PaperButtonVariant::default());
         items.push(PaperSettingItem { title: window.say("general.signOutTitle"), ..item("signOut", "", Some(ShownIn::Browser), out.into()) });
         let list = PaperSettingList { key: "general".into(), children: items.into_iter().map(Node::from).collect() };
         self.failed(window).into_iter().chain(nodes![list]).collect()
+    }
+
+    pub fn folder_dialog(window: &Window) -> Option<Node> {
+        let own = window.own.folder.as_ref()?;
+        let button = |key: &str, variant, disabled, on| {
+            let children = nodes![window.say(key)];
+            Node::from(PaperButton { key: key.into(), variant, disabled, on_click: act(on), children, ..Default::default() })
+        };
+        let children = nodes![
+            PaperInput {
+                key: "folder".into(),
+                label: window.say("home.folder"),
+                full_width: true,
+                value: own.typed.clone(),
+                error: own.wrong.clone().unwrap_or_default(),
+                on_input: act(Act::FolderTyped),
+                on_submit: act(Act::Move),
+                choose: window.say("home.choose"),
+                ..Default::default()
+            },
+            PaperCheckbox {
+                key: "along".into(),
+                label: window.say("home.migrate"),
+                description: window.say("home.migrateHint"),
+                checked: own.along,
+                on_change: act(Act::Along),
+                ..Default::default()
+            },
+        ];
+        let modal = PaperModal {
+            key: "folder dialog".into(),
+            title: window.say("home.title"),
+            size: ModalSize::Small,
+            on_close: act(Act::Close),
+            children,
+            footer: vec![
+                button("cancel", PaperButtonVariant::Text, false, Act::Close),
+                button("home.restart", PaperButtonVariant::Primary, own.moves, Act::Move),
+            ],
+            ..Default::default()
+        };
+        Some(modal.into())
     }
 
     pub fn appearance(&self, window: &Window) -> Vec<Node> {

@@ -118,6 +118,30 @@
     },
     "errors": {
         // for a URL that someone typed in Settings
+        // moving Paperboard's folder
+        "folder": {
+            "full": "The disk is full.",
+            "notWritable": "You can't write in that folder.",
+            "readOnly": "That disk is read-only.",
+            "missing": "{path} isn't there.",
+            "reason": "{reason}.",
+            "same": "That's the folder Paperboard uses now.",
+            "inside": "That folder is inside the one Paperboard uses now.",
+            "around": "The folder Paperboard uses now is inside that one.",
+            "unreadable": "That folder can't be read.",
+            "notFull": "Choose a full folder path.",
+            "file": "That's a file, not a folder.",
+            "notEmpty": "Choose an empty folder to move into.",
+            "others": "That folder holds other files. Choose an empty folder, or one Paperboard used before.",
+            "cannotWrite": "You can't write in {path}.",
+            "othersNow": "{path} has other files in it now.",
+            "notEmptyNow": "{path} isn't empty anymore.",
+            "stayed": "{reason} Your data is still where it was.",
+            "copyLeft": "{reason} Your data is still where it was. What was copied to {path} couldn't be removed: {cleanup} You can delete it yourself.",
+            "left": "Some files were left in {path}. {reason} You can delete them yourself.",
+            "notHere": "This Paperboard folder can't be changed here.",
+            "stopFirst": "Stop what's running in {owners} first."
+        },
         "address": {
             "none": "Enter a URL.",
             "long": "A URL can be at most {count} characters.",

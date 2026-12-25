@@ -10,14 +10,9 @@ mod shell;
 mod startup;
 
 use gpui::*;
-use paper::place;
 
 fn main() {
     paper::end_on_mistakes();
-    let home = place::home().unwrap_or_else(|error| {
-        eprintln!("paperboard: {error}");
-        std::process::exit(1);
-    });
     gpui_platform::application().run(move |cx| {
         if let Err(error) = paperui::init(cx) {
             eprintln!("paperboard: its fonts can't be read: {error:#}");
@@ -34,7 +29,7 @@ fn main() {
             app_id: Some("dev.paperboard.app".into()),
             ..Default::default()
         };
-        let opened = cx.open_window(options, |window, cx| cx.new(|cx| shell::Shell::new(home, window, cx)));
+        let opened = cx.open_window(options, |window, cx| cx.new(|cx| shell::Shell::new(window, cx)));
         cx.spawn(async move |cx| {
             if let Err(error) = opened.await {
                 eprintln!("paperboard: no window opened: {error:#}");

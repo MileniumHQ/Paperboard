@@ -142,8 +142,17 @@
         "quit": "Quit App",
         "quitHint": "Closes Paperboard and its panels.",
         "signOut": "Sign Out",
-        "signOutTitle": "Sign out",
-        "folder": "Paperboard folder"
+        "signOutTitle": "Sign out"
+    },
+    "home": {
+        "title": "Paperboard folder",
+        "change": "Change",
+        "inUse": "That's the folder Paperboard uses now.",
+        "restart": "Restart",
+        "folder": "Folder",
+        "choose": "Choose…",
+        "migrate": "Migrate current directory?",
+        "migrateHint": "This requires a restart."
     },
     "appearance": {
         "theme": "Theme",

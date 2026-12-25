@@ -2,7 +2,6 @@
 use std::{
     collections::HashMap,
     fmt::Display,
-    path::PathBuf,
     sync::{Arc, LazyLock},
     time::{Duration, Instant},
 };
@@ -11,12 +10,15 @@ use base64::{Engine, prelude::BASE64_STANDARD as BASE64};
 use futures_channel::oneshot;
 use gpui::{prelude::FluentBuilder, *};
 use paper::{
-    Action, Control, Frame, FrameKind, LoaderStatus, Loss, Node, PROTOCOL, PanelInfo, PaperButton, PaperEmptyState, Preferences, SETTINGS, ToastVariant,
-    ViewMessage, files, lang::Strings, link::Sender, nodes, strings,
+    Action, Control, Frame, FrameKind, LoaderStatus, Loss, Moving, Node, PROTOCOL, PanelInfo, PaperButton, PaperButtonVariant, PaperEmptyState, PaperFlex,
+    PaperProgress, PaperSpacing, PaperText, PaperTextPreset, Preferences, SETTINGS, ToastVariant, ViewMessage, files,
+    lang::{Strings, in_words},
+    link::Sender,
+    nodes, strings,
 };
 use paperui::{self as ui, Out, PaperView, Picture, Theme, dates, icon, tint};
 use serde::{Deserialize, Serialize};
-use tokio::runtime::Handle;
+use tokio::{runtime::Handle, sync::mpsc::UnboundedSender};
 
 use crate::{
     daemon::{self, Failure, Heard},
@@ -54,6 +56,8 @@ pub fn init(cx: &mut App) {
 enum Act {
     Connect,
     Reopen,
+    /// Paperboard's folder isn't moved after all.
+    Stay,
 }
 
 pub struct Open {
@@ -117,7 +121,6 @@ impl Time {
 
 pub struct Shell {
     window: AnyWindowHandle,
-    home: PathBuf,
     pub lang: String,
     preferences: Preferences,
     focus: FocusHandle,
@@ -136,6 +139,8 @@ pub struct Shell {
     /// What stands where Home or a panel would, when neither can be shown.
     notice: Entity<PaperView>,
     failed: bool,
+    /// Has Paperboard's folder stay where it is, for as long as that's seen to instead of being connected.
+    stay: Option<UnboundedSender<()>>,
     toasts: Vec<Toast>,
     last_toast: usize,
     pub problems: Problems,
@@ -146,7 +151,7 @@ fn system_language() -> String {
 }
 
 impl Shell {
-    pub fn new(home: PathBuf, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let lang = system_language();
         cx.observe_window_appearance(window, |_, window, cx| Theme::follow(window.appearance(), cx)).detach();
         cx.observe_window_activation(window, |_, _, cx| cx.notify()).detach();
@@ -173,7 +178,6 @@ impl Shell {
         window.focus(&focus, cx);
         let mut shell = Self {
             window: window.window_handle(),
-            home,
             lang,
             preferences: Preferences::default(),
             focus,
@@ -187,6 +191,7 @@ impl Shell {
             leaving: Vec::new(),
             notice,
             failed: false,
+            stay: None,
             toasts: Vec::new(),
             last_toast: 0,
             problems: Problems::default(),
@@ -204,10 +209,10 @@ impl Shell {
     }
 
     fn connect(&mut self, cx: &mut Context<Self>) {
-        self.failed = false;
+        (self.failed, self.stay) = (false, None);
         self.since = Instant::now();
         self.wake(cx);
-        let mut heard = daemon::connect(self.home.clone());
+        let mut heard = daemon::connect();
         cx.spawn(async move |shell, cx| {
             while let Some(heard) = heard.recv().await {
                 if shell.update(cx, |shell, cx| shell.on_heard(heard, cx)).is_err() {
@@ -251,7 +256,7 @@ impl Shell {
     fn on_heard(&mut self, heard: Heard, cx: &mut Context<Self>) {
         match heard {
             Heard::Connected(out, runtime) => {
-                (self.out, self.runtime) = (Some(out), Some(runtime));
+                (self.out, self.runtime, self.stay) = (Some(out), Some(runtime), None);
                 self.leaving.clear();
                 self.views = None;
                 self.problems = Problems::default();
@@ -261,6 +266,13 @@ impl Shell {
                 let why = self.say(why);
                 self.fail(if detail.is_empty() { why } else { format!("{why}\n{detail}") }, cx);
             }
+            Heard::Moves(stay) => {
+                // What was open is of the old folder's
+                (self.out, self.open, self.views, self.stay) = (None, None, None, Some(stay));
+                self.leaving.clear();
+                self.show_moving("gettingReady", cx);
+            }
+            Heard::Moving(moving) => self.on_moving(moving, cx),
             Heard::Frame(frame) if frame.kind == FrameKind::Control => match frame.read_json() {
                 Ok(message) => self.on_control(message, cx),
                 Err(error) => eprintln!("paperboard: the daemon said something else: {error}"),
@@ -282,6 +294,42 @@ impl Shell {
                 }
             }
         }
+    }
+
+    /// How the move of Paperboard's folder goes.
+    fn on_moving(&mut self, moving: Moving, cx: &mut Context<Self>) {
+        let (symbol, title, why) = match moving {
+            Moving::Waits => return self.show_moving("waitingToClose", cx),
+            Moving::Moves { done, total } => {
+                let words = total.map_or_else(|| self.say("moving.counting"), |total| self.say_of("moving.progress", &[("done", &done), ("total", &total)]));
+                #[expect(clippy::cast_precision_loss, reason = "it's drawn")]
+                let value = total.map(|total| done as f32 / total.max(1) as f32 * 100.);
+                let caption = PaperText { preset: PaperTextPreset::Caption, children: words, ..Default::default() };
+                let middle = PaperFlex { align: paper::Align::Center, children: nodes![caption], ..Default::default() };
+                let bar = PaperProgress { value, ..Default::default() };
+                let below = PaperFlex { gap: PaperSpacing::Half, children: nodes![bar, middle], ..Default::default() };
+                let state = PaperEmptyState { icon: "drive_file_move".into(), title: self.say("moving.moving"), ..Default::default() };
+                let own = PaperFlex { gap: PaperSpacing::Double, children: nodes![state, below], ..Default::default() };
+                return self.show_notice(own.into(), cx);
+            }
+            Moving::Left { why } => ("check_circle", "moving.moved", why),
+            Moving::Failed { why } => ("error", "moving.failed", why),
+        };
+        let open = PaperButton { on_click: Action::new(Act::Connect), children: nodes![self.say("moving.open")], ..Default::default() };
+        let state = PaperEmptyState { icon: symbol.into(), title: self.say(title), description: in_words(&why, &self.lang), children: nodes![open] };
+        self.show_notice(state.into(), cx);
+    }
+
+    fn show_moving(&mut self, waits: &str, cx: &mut Context<Self>) {
+        let cancel = PaperButton {
+            variant: PaperButtonVariant::Outline,
+            on_click: Action::new(Act::Stay),
+            children: nodes![self.say("moving.cancel")],
+            ..Default::default()
+        };
+        let description = self.say(&format!("moving.{waits}"));
+        let state = PaperEmptyState { icon: "drive_file_move".into(), title: self.say("moving.moving"), description, children: nodes![cancel] };
+        self.show_notice(state.into(), cx);
     }
 
     fn on_said(&mut self, view: u64, message: ViewMessage, cx: &mut Context<Self>) {
@@ -450,7 +498,11 @@ impl Shell {
     fn notify(&mut self, symbol: &str, title: String, description: String, again: Option<Act>, cx: &mut Context<Self>) {
         let button = |act| PaperButton { on_click: Action::new(act), children: nodes![self.say("tryAgain")], ..Default::default() };
         let state = PaperEmptyState { icon: symbol.into(), title, description, children: again.map(button).into_iter().map(Node::from).collect() };
-        let root = paper::PaperFlex { justify: paper::Justify::Center, grow: true, children: nodes![state], ..Default::default() };
+        self.show_notice(state.into(), cx);
+    }
+
+    fn show_notice(&mut self, state: Node, cx: &mut Context<Self>) {
+        let root = PaperFlex { justify: paper::Justify::Center, grow: true, padding: PaperSpacing::Double, children: vec![state], ..Default::default() };
         self.notice.update(cx, |notice, cx| notice.show(root.into(), cx));
         cx.notify();
     }
@@ -458,6 +510,12 @@ impl Shell {
     fn act(&mut self, act: &Act, cx: &mut Context<Self>) {
         match act {
             Act::Connect => self.connect(cx),
+            Act::Stay => {
+                if let Some(stay) = &self.stay {
+                    // quiet: it's done by now
+                    let _ = stay.send(());
+                }
+            }
             Act::Reopen => {
                 if let Some(open) = self.open.take() {
                     self.open(open.panel, cx);
@@ -955,7 +1013,7 @@ impl Render for Shell {
             div().size_full().flex().items_center().justify_center().when(since.elapsed() >= PATIENCE, |own| own.child(ring))
         };
         let shown = match &self.open {
-            _ if self.failed => div().size_full().child(self.notice.clone()),
+            _ if self.failed || self.stay.is_some() => div().size_full().child(self.notice.clone()),
             // It's a dialog of its own, over Home
             Some(open) if open.panel == SETTINGS && !open.lost => {
                 open.paper.update(cx, |paper, _| paper.top = px(0.));

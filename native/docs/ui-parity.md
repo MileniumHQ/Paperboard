@@ -156,7 +156,7 @@ Seen in the browser at 1200px and 390px, light and dark, and in the window in bo
 | Add a computer | Mostly | Three steps instead of four, as it can't install Paperboard over SSH. An address is checked with the code, not before. |
 | Show Code | Yes | |
 | Backups | Mostly | Folders aren't shown. Disks are listed by themselves, so Add doesn't offer them. |
-| General | Mostly | The folder has no Change button yet. |
+| General | Yes | |
 | Appearance, Endpoints, Help | Yes | |
 | Report an Issue | Yes | What's sent has its own order: the computer, its panels, then the end of each log. |
 | Updates | Missing | Nothing updates yet. |

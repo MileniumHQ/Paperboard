@@ -617,6 +617,9 @@ props! {
         on_blur: Action,
         /// The most characters.
         max_length: Option<u32>,
+        /// It's a folder of the computer that the window is on, and a button with these words has someone pick it. A browser
+        /// can't do that, and leaves it out.
+        choose: String,
     }
     /// Words that look different in parts, with what gives them their looks above.
     PaperStyledInput {

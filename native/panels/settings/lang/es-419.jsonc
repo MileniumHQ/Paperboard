@@ -141,8 +141,17 @@
         "quit": "Salir de la app",
         "quitHint": "Cierra Paperboard y sus paneles.",
         "signOut": "Cerrar sesión",
-        "signOutTitle": "Cerrar sesión",
-        "folder": "Carpeta de Paperboard"
+        "signOutTitle": "Cerrar sesión"
+    },
+    "home": {
+        "title": "Carpeta de Paperboard",
+        "change": "Cambiar",
+        "inUse": "Esa es la carpeta que Paperboard usa ahora.",
+        "restart": "Reiniciar",
+        "folder": "Carpeta",
+        "choose": "Elegir…",
+        "migrate": "¿Migrar el directorio actual?",
+        "migrateHint": "Requiere reiniciar."
     },
     "appearance": {
         "theme": "Tema",

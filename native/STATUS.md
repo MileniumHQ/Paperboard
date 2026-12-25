@@ -129,6 +129,8 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   saved flows can go on. Drive tells flows of disks and files that come and go, Game Server of servers, players, chat and backups.
   Tried for real through `papercrane mcp`: a script made a Paper 1.21.4 server from nothing, started it, set its options and
   rules, let a player in, backed it up, gave it a plugin and exported its world. Flows themselves can't run yet.
+- **Paperboard's folder**: Settings moves it, or has Paperboard use another one, as in v0.5. The window goes on without a
+  restart. Tried on Linux, also from one disk to another; never on Windows or macOS
 - **How Paperboard looks here**: Settings has v0.5's General, Appearance, Endpoints and Help pages, in the window and in browsers: the
   language, the theme, animations, blur, running at startup, other addresses for online services, and reports of issues with the scrubbed
   ends of the logs. v0.5's own files keep them. Reports were only sent to a stand-in, and running at startup was only tried on Linux.
@@ -158,8 +160,8 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   ends it without a question, which a browser asks.
 - **Packages**: v0.5 made some of them on the computer, from a recipe. Of those, only what's put together from `.tar.gz` and `.zip` files
   can be got, such as SteamCMD. None can be updated or removed yet. Zip files, which Windows gets, were only tried in tests.
-- **Settings**: Computers is missing choosing an icon, what a computer is and which ports it uses, and setting one up over SSH. General
-  shows Paperboard's folder but can't move it. There's no Updates page. Disable blur only changes browsers, since the window has none, and
+- **Settings**: Computers is missing choosing an icon, what a computer is and which ports it uses, and setting one up over SSH.
+  There's no Updates page. Disable blur only changes browsers, since the window has none, and
   both of those switches start off on a computer without a graphics card, where v0.5 turned them on.
 - **Bot Creator**: its widgets are missing, and what it says about Blocks when that isn't there or a bot is deleted: these
   wait for the Blocks panel.
@@ -181,7 +183,6 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - Backups of Blocks and Bot Creator
 - From the CLI: `identify` and `pair --json`, which setting a computer up over SSH needs, and `cloud link`. The screen it
   opened in a terminal, `--start-pairing`, `--no-auth` and `status --json` are left out on purpose
-- Moving the data folder from Settings. One that v0.5 moved is found
 - Packages, updates and CI
 
 ## Not tested

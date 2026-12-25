@@ -117,6 +117,30 @@
         }
     },
     "errors": {
+        // moving Paperboard's folder
+        "folder": {
+            "full": "Le disque est plein.",
+            "notWritable": "Vous ne pouvez pas écrire dans ce dossier.",
+            "readOnly": "Ce disque est en lecture seule.",
+            "missing": "{path} n’est pas là.",
+            "reason": "{reason}.",
+            "same": "C’est le dossier que Paperboard utilise actuellement.",
+            "inside": "Ce dossier se trouve dans celui que Paperboard utilise actuellement.",
+            "around": "Le dossier que Paperboard utilise actuellement se trouve dans celui-ci.",
+            "unreadable": "Ce dossier ne peut pas être lu.",
+            "notFull": "Choisissez un chemin de dossier complet.",
+            "file": "C’est un fichier, pas un dossier.",
+            "notEmpty": "Choisissez un dossier vide dans lequel déplacer.",
+            "others": "Ce dossier contient d’autres fichiers. Choisissez un dossier vide, ou un dossier que Paperboard a déjà utilisé.",
+            "cannotWrite": "Vous ne pouvez pas écrire dans {path}.",
+            "othersNow": "{path} contient maintenant d’autres fichiers.",
+            "notEmptyNow": "{path} n’est plus vide.",
+            "stayed": "{reason} Vos données sont toujours là où elles étaient.",
+            "copyLeft": "{reason} Vos données sont toujours là où elles étaient. Ce qui a été copié dans {path} n’a pas pu être retiré : {cleanup} Vous pouvez le supprimer vous-même.",
+            "left": "Certains fichiers sont restés dans {path}. {reason} Vous pouvez les supprimer vous-même.",
+            "notHere": "Ce dossier de Paperboard ne peut pas être changé ici.",
+            "stopFirst": "Arrêtez d’abord ce qui s’exécute dans {owners}."
+        },
         "address": {
             "none": "Entrez une URL.",
             "long": "Une URL peut avoir au plus {count} caractères.",

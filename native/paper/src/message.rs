@@ -249,6 +249,9 @@ pub enum Control {
         /// Why the addresses that someone chose can't be read.
         #[serde(default)]
         why: Option<String>,
+        /// Paperboard's folder can be another one (`MoveHome`).
+        #[serde(default)]
+        movable: bool,
     },
     /// From Settings: another address for an online service, or its own without one.
     ChooseEndpoint {
@@ -260,6 +263,19 @@ pub enum Control {
     /// The answer when that didn't work.
     EndpointNotChosen {
         why: Words,
+    },
+    /// From Settings: whether Paperboard's folder can be another one, with its files moved `along` or with what's there. It
+    /// is at once when `now`: the daemon ends, and the next window has `papercrane move` do it. `HomeStays` says why it can't,
+    /// or that it could.
+    MoveHome {
+        to: String,
+        along: bool,
+        now: bool,
+    },
+    HomeStays {
+        to: String,
+        along: bool,
+        why: Option<Words>,
     },
     RemoveComputer {
         id: String,
@@ -302,6 +318,25 @@ pub enum ThemeChoice {
     System,
     Light,
     Dark,
+}
+
+/// What `papercrane move` says, each on a line of its own.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Moving {
+    /// For whatever still runs from the old folder. Until it goes on, a `c` that it's told has it stay there.
+    Waits,
+    /// The total isn't known before everything was counted.
+    Moves {
+        done: u64,
+        total: Option<u64>,
+    },
+    /// It's done, but some files are in the old folder too.
+    Left {
+        why: Words,
+    },
+    Failed {
+        why: Words,
+    },
 }
 
 /// Whose Paperboard's own online services are.

@@ -29,6 +29,32 @@ use crate::{
     *,
 };
 
+/// Has someone pick a folder on this computer, and writes where it is.
+fn pick_folder(input: Entity<Input>, act: view::Act, lang: SharedString, cx: &mut App) {
+    let chosen = cx.prompt_for_paths(PathPromptOptions { files: false, directories: true, multiple: false, prompt: None });
+    cx.spawn(async move |cx| {
+        let chosen = chosen.await;
+        cx.update(|cx| match chosen {
+            Ok(Ok(Some(paths))) => {
+                let Some(path) = paths.first() else { return };
+                let text = input.update(cx, |input, cx| {
+                    input.set(path.display().to_string(), cx);
+                    input.tell()
+                });
+                let on = input.read(cx).own.on_input.clone();
+                act.send(&on, text, cx);
+            }
+            Ok(Err(error)) => {
+                let title = WORDS.get(&lang, "noChooser", &[]);
+                (act.0)(Out::Toast(Toast { title, message: error.to_string(), variant: ToastVariant::Danger, ..Default::default() }), cx);
+            }
+            // They chose nothing
+            Ok(Ok(None)) | Err(_) => {}
+        });
+    })
+    .detach();
+}
+
 /// Everything drawing one frame needs.
 pub(crate) struct Pen<'a, 'b> {
     view: &'a mut PaperView,
@@ -1835,6 +1861,17 @@ impl Pen<'_, '_> {
             input.describe(own);
             input.name = name;
         });
+        let choose = (!own.choose.is_empty()).then(|| {
+            let button = PaperButton {
+                variant: PaperButtonVariant::Outline,
+                size: own.size,
+                disabled: own.disabled,
+                children: nodes![own.choose.clone()],
+                ..Default::default()
+            };
+            let (input, act, lang) = (entity.clone(), self.act.clone(), self.view.lang().clone());
+            self.button_that(&button, at.child("choose"), move |_, cx| pick_folder(input.clone(), act.clone(), lang.clone(), cx))
+        });
         let theme = self.theme;
         let focus = entity.focus_handle(self.cx);
         let follow = self.follow(&focus);
@@ -1855,7 +1892,10 @@ impl Pen<'_, '_> {
                     }
                 })
             })
-            .child(entity)
+            .child(match choose {
+                Some(choose) => div().flex().gap(px(t::UIGAP)).child(div().flex_1().min_w_0().child(entity)).child(choose).into_any_element(),
+                None => entity.into_any_element(),
+            })
             .children(error)
             .children(follow)
             .into_any_element()

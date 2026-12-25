@@ -141,8 +141,17 @@
         "quit": "Quitter l’application",
         "quitHint": "Ferme Paperboard et ses panneaux.",
         "signOut": "Se déconnecter",
-        "signOutTitle": "Se déconnecter",
-        "folder": "Dossier de Paperboard"
+        "signOutTitle": "Se déconnecter"
+    },
+    "home": {
+        "title": "Dossier de Paperboard",
+        "change": "Changer",
+        "inUse": "C’est le dossier que Paperboard utilise actuellement.",
+        "restart": "Redémarrer",
+        "folder": "Dossier",
+        "choose": "Choisir…",
+        "migrate": "Migrer le répertoire actuel?",
+        "migrateHint": "Cela nécessite un redémarrage."
     },
     "appearance": {
         "theme": "Thème",

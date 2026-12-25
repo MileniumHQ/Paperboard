@@ -194,24 +194,7 @@ pub fn lead(link: &Path, target: &Path, lang: &str) -> Result<()> {
         }
         Ok(_) => bail!(WORDS.get(lang, "launch.isFile", &[("link", &name(link))])),
     }
-    join(link, target, &back).with_context(|| link.display().to_string())
-}
-
-#[cfg(unix)]
-fn join(link: &Path, _target: &Path, back: &Path) -> Result<()> {
-    Ok(std::os::unix::fs::symlink(back, link)?)
-}
-
-/// Anyone can make a junction there, but not a link.
-#[cfg(windows)]
-fn join(link: &Path, target: &Path, _back: &Path) -> Result<()> {
-    use std::os::windows::process::CommandExt;
-    // Quoted by hand: its `&` would begin another command, and nothing quotes that without a space beside it
-    let mut make = std::process::Command::new("cmd");
-    make.args(["/D", "/C", "mklink", "/J"]).raw_arg(format!("\"{}\" \"{}\"", link.display(), target.display()));
-    let made = make.output()?;
-    ensure!(made.status.success(), String::from_utf8_lossy(&made.stderr).trim().to_string());
-    Ok(())
+    folders::link(link, if cfg!(windows) { target } else { &back }).with_context(|| link.display().to_string())
 }
 
 /// The number of someone's account, from what a game calls them, such as `Steam_76561198000000001`.

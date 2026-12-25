@@ -824,6 +824,24 @@ pub fn shown(path: &Path) -> String {
     if path.parent().is_some() { text.trim_end_matches(MAIN_SEPARATOR).into() } else { text }
 }
 
+/// Makes a link that leads there. On Windows anyone can make one to a folder, but not to a file, and only by a full path.
+pub fn link(link: &Path, target: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    return std::os::unix::fs::symlink(target, link);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        if !target.is_dir() {
+            return std::os::windows::fs::symlink_file(target, link);
+        }
+        // Quoted by hand: its `&` would begin another command, and nothing quotes that without a space beside it
+        let mut make = std::process::Command::new("cmd");
+        make.args(["/D", "/C", "mklink", "/J"]).raw_arg(format!("\"{}\" \"{}\"", link.display(), target.display()));
+        let made = make.output()?;
+        if made.status.success() { Ok(()) } else { Err(io::Error::other(String::from_utf8_lossy(&made.stderr).trim().to_string())) }
+    }
+}
+
 /// Where a path really leads, as a person writes it. Windows puts `\\?\` before what it tells.
 pub fn real(path: &Path) -> io::Result<PathBuf> {
     let real = path.canonicalize()?;

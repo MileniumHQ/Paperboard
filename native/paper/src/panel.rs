@@ -352,6 +352,7 @@ impl Panel {
                 | Control::NotPreferred { .. }
                 | Control::Installed { .. }
                 | Control::EndpointNotChosen { .. }
+                | Control::HomeStays { .. }
                 | Control::Icon { .. }) => Event::Own(own),
                 _ => return Ok(None),
             },

@@ -6,6 +6,7 @@ mod group;
 mod hub;
 mod keep;
 mod mcp;
+mod moving;
 mod older;
 mod own_blocks;
 mod packages;
@@ -22,7 +23,7 @@ use std::{
     process::ExitCode,
 };
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 use clap::Parser;
 use cli::{Cli, Command};
 use group::Chosen;
@@ -66,18 +67,24 @@ async fn run(cli: Option<Cli>) -> Result<ExitCode> {
     let Some(cli) = cli else { return keep::run().await.map(|()| ExitCode::SUCCESS) };
     let home = place::home;
     match cli.command.unwrap_or(Command::Serve(cli.serve)) {
-        Command::Serve(how) => serve(home()?, &how).await.map(|()| ExitCode::SUCCESS),
+        Command::Serve(how) => {
+            // It would be in a folder that's about to be empty
+            ensure!(cli.data_dir.is_some() || !moving::is_going()?, "Paperboard's folder is being moved");
+            serve(home()?, &how, cli.data_dir.is_none()).await.map(|()| ExitCode::SUCCESS)
+        }
         Command::Pair => running::pair(&home()?).await,
         Command::Status => running::status(&home()?).await,
         Command::Web => running::page(&home()?).await,
         Command::Closeall => running::close_all(&home()?).await,
+        Command::Move => moving::run().await,
         Command::Mcp => mcp::run().await.map(|()| ExitCode::SUCCESS),
         Command::InstallService(how) => service::install(how, cli.data_dir).await,
         Command::UninstallService(which) => service::uninstall(&which).await,
     }
 }
 
-async fn serve(home: PathBuf, how: &cli::Serve) -> Result<()> {
+/// `is_usual` when nobody said which folder.
+async fn serve(home: PathBuf, how: &cli::Serve, is_usual: bool) -> Result<()> {
     if how.log {
         service::log_to_file(&home)?;
     }
@@ -105,16 +112,19 @@ async fn serve(home: PathBuf, how: &cli::Serve) -> Result<()> {
     let stop = async move {
         tokio::select! { () = asked => {}, () = parent => {} }
     };
-    let ended = hub::serve(home, panels::find(&folder)?, how.with_app, network, &mut listener, stop).await;
+    let ended = hub::serve(home, panels::find(&folder)?, how.with_app, is_usual, network, &mut listener, stop).await;
     listener.close()?;
     ended
 }
+
+/// In Paperboard's folder.
+const LOCK: &str = "sockets/daemon-v1.lock";
 
 /// Two daemons never share one folder: this is held for as long as one runs.
 fn lock(home: &Path) -> Result<fs::File> {
     let sockets = home.join("sockets");
     fs::create_dir_all(&sockets).with_context(|| format!("can't make {}", sockets.display()))?;
-    let lock = fs::File::options().create(true).truncate(false).write(true).open(sockets.join("daemon-v1.lock"))?;
+    let lock = fs::File::options().create(true).truncate(false).write(true).open(home.join(LOCK))?;
     match lock.try_lock() {
         Ok(()) => Ok(lock),
         Err(fs::TryLockError::WouldBlock) => bail!("already running for {}", home.display()),
