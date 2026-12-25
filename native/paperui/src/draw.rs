@@ -787,7 +787,7 @@ impl Pen<'_, '_> {
     fn panes(&mut self, across: bool, children: Vec<AnyElement>, at: Place) -> AnyElement {
         let (id, border) = (at.id(), self.theme.border);
         let two = children.len() == 2;
-        let first = self.view.shares.get(&id).copied().unwrap_or(0.5);
+        let first = if two { self.view.shares.get(&id).copied().unwrap_or(0.5) } else { 1. };
         let (cursor, least) = (if across { CursorStyle::ResizeLeftRight } else { CursorStyle::ResizeUpDown }, px(t::SIZE_FIELD));
         let panes = children.into_iter().enumerate().map(|(place, child)| {
             let own = div().relative().flex().flex_grow(if place == 0 { first } else { 1. - first }).flex_shrink(1.).flex_basis(px(0.)).min_w_0().min_h_0();
