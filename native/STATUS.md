@@ -38,11 +38,15 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - **Home**: the panels, with their icons, and how many things went wrong in each while nobody looked, on any computer. In the
   window, Paperboard's own widgets rise over that, as in v0.5: a clock, usage, storage, computers, panels and problems, of every
   computer. They're picked from a gallery, dragged, moved with keys and removed, and arranged the same on all computers.
+- **Widgets of panels**: Game Server, Bot Creator, Drive and the Terminal have v0.5's, for what they have on any computer. Tried for real
+  in the window: a server started from its widget (with a stand-in for Java), a saved command run from its own, and files dragged onto Drive's, which
+  asks where they go. Bots were only tried with stand-ins.
 - **The window**: its own title bar, an icon beside the clock that opens it, only one of it at a time, and closing hides it while
   things go on. Quitting asks when text would be lost. Tried in a virtual KDE desktop on Linux, looked at once on macOS.
 - **Terminal**: tabs on top or at the side, reordering, renaming, splits, find, menus, copy and
   paste with a question before several lines, links, mouse reporting, a question before closing a
-  shell that's busy, and v0.5's tabs and settings read from where they are.
+  shell that's busy, and v0.5's tabs and settings read from where they are. Saved commands run in the background, from the
+  panel, Home and flows, show how they went and what they printed last, go on when the panel or the daemon ends, and v0.5's are used as they are.
 - **Other computers**: adding one that's nearby, or by its address, with a code, giving it a name and an icon, seeing what it is and
   which ports its panels use, and removing it, all in Settings, and
   one Terminal with the tabs of all of them. It pairs with v0.5 computers, but their panels can't be
@@ -171,8 +175,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 
 ## Partly
 
-- **Terminal**: missing against v0.5 are saved commands and their blocks,
-  the widget, jumping between prompts and Copy Last Output. Box-drawing lines come from the font, so they can have gaps.
+- **Terminal**: missing against v0.5 are jumping between prompts and Copy Last Output. Box-drawing lines come from the font, so they can have gaps.
 - **Game Server**: Factorio's server only exists for Linux with an x86 processor, and those of every game from Steam for x86 too. Those from Steam were only tried on Linux, and never with a real player on. Of Steam, signing in with an account is missing. A change of software
   warns that plugins and mods may not survive, but only the Add-ons page says which, afterwards. A plugin that needs a newer
   Java isn't noticed before the server says so. After a restart
@@ -181,18 +184,18 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   The map is there from 1.18 on, and follows players whose server answers `data get`, which no real server was tried with.
 - **Looking at files in the app**: text that's being edited is lost when the window closes, and has no search. No colors in code, no selecting text in PDFs and Markdown, and video, audio,
   fonts, 3D models and archives open with the computer's own programs instead. What's behind isn't blurred.
-- **Drive**: missing are finding people, pets and things in photos, disks on macOS and Windows, and widgets. Emptying the trash is offered when it's empty too. Closing the app during a transfer
+- **Drive**: missing are finding people, pets and things in photos, and disks on macOS and Windows. Emptying the trash is offered when it's empty too. Closing the app during a transfer
   ends it without a question, which a browser asks.
 - **Packages**: v0.5 made some of them on the computer, from a recipe. Of those, only what's put together from `.tar.gz` and `.zip` files
   can be got, such as SteamCMD. None can be updated or removed yet. Zip files, which Windows gets, were only tried in tests.
 - **Settings**: there's no Updates page. Disable blur only changes browsers, since the window has none, and
   both of those switches start off on a computer without a graphics card, where v0.5 turned them on.
-- **Bot Creator**: its widgets are missing, and what it says about Blocks when that isn't there or a bot is deleted: these
-  wait for the Blocks panel.
+- **Bot Creator**: missing is what it says about Blocks when that isn't there or a bot is deleted: this
+  waits for the Blocks panel.
 - **Agents** (`papercrane mcp`): works with all panels that have blocks, also on other computers. Against v0.5, missing are
   its web address (over SSH, `ssh <host> papercrane mcp` does the same) and what Cloud lets in. Only tests and scripts have used it so far, no AI app.
 - **Paperboard's own blocks**: missing are the library, updates, and adding, removing, or turning panels on and off.
-- **Home**: a browser has no widgets yet, and no panel but Paperboard's own has any.
+- **Home**: a browser has no widgets yet.
 - **The window**: no menu bar on macOS, and no shadow of its own on Linux.
 - **Phones**: the pages fit, but split terminals stay side by side. In the native window, a page that covers
   a list appears at once instead of sliding in.

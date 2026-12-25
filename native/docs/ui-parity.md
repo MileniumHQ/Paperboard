@@ -22,10 +22,11 @@ A feature that the rewrite doesn't have is left out of the page, not shown as a 
 | Page | Same? | What differs, and why |
 | --- | --- | --- |
 | Launcher | Mostly | No + tile or account: there are no such features. |
-| Widgets, in the window | Mostly | Paperboard's own only. Cards in the gallery don't grow under the pointer, and the outline of where one lands doesn't glide. |
+| Widgets, in the window | Mostly | A widget whose server, bot or command is gone says so in the same way for every panel. No tooltips on a console's lines. Bot Status says why its bot can't be read, without Retry. Dropping files on Drive's opens Drive at once, without "Opening Drive". Cards in the gallery don't grow under the pointer, and the outline of where one lands doesn't glide. |
 | Widgets, in a browser | No | They aren't there yet. |
 
-The launcher was seen in the browser at 1200px and 390px, light and dark, and in the window in both themes. Widgets were seen in the window at 1100px, in dark and once in light.
+The launcher was seen in the browser at 1200px and 390px, light and dark, and in the window in both themes. Widgets were seen in the window at 1100px, Paperboard's own in dark and once in light, those of panels only in dark and in English.
+Game Server's, and Drive's Storage and Recent Files, were laid beside v0.5's. The others were compared with its code. Not looked at: Bot Creator's while a bot is online.
 
 ## Game Server (Minecraft)
 
@@ -221,7 +222,8 @@ What isn't here is as with Garry's Mod.
 | Find | Mostly | In a split it's as wide as its shell instead of the panel. |
 | Questions before closing and pasting | Mostly | The window doesn't color the command. |
 | No tabs, and a shell that ended | Yes | |
-| Saved commands, keys on a phone's screen, Home's widget | Missing | |
+| Saved commands | Mostly | How a command went stands in its row, without a tooltip. With no tab open their button isn't in the bar. |
+| Keys on a phone's screen | Missing | |
 
 - **Browser:** all of it at 1200px in light, and nearly all in dark and at 390px in light. At 390px in dark only the start.
 - **Window:** most of it at 1200px in dark. In light the start, a tab's menu, renaming and closing. At phone width: the start and a menu in dark, a split in light.
