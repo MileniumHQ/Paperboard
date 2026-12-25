@@ -1,5 +1,14 @@
 //! The commands that ask the Paperboard that's running here.
-use std::{collections::BTreeSet, io::ErrorKind, path::Path, pin::pin, process::ExitCode, time::Duration};
+use std::{
+    collections::BTreeSet,
+    io::{self, ErrorKind},
+    net::IpAddr,
+    path::Path,
+    pin::pin,
+    process::ExitCode,
+    thread,
+    time::Duration,
+};
 
 use anyhow::{Context, Result, bail};
 use paper::{
@@ -7,7 +16,11 @@ use paper::{
     link::{self, Reader, Sender},
     place,
 };
-use tokio::time::{sleep, timeout};
+use serde_json::json;
+use tokio::{
+    sync::oneshot,
+    time::{sleep, timeout},
+};
 
 use crate::{asked_to_end, cli, keep, older};
 
@@ -116,10 +129,14 @@ pub async fn page(home: &Path) -> Result<ExitCode> {
     }
 }
 
-pub async fn pair(home: &Path) -> Result<ExitCode> {
+/// `json` is for a program, which has this end by ending the input.
+pub async fn pair(home: &Path, json: bool) -> Result<ExitCode> {
     let mut running = Running::need(home).await?;
     let known: BTreeSet<String> = running.others.iter().map(|other| other.id.clone()).collect();
-    let cancelled = asked_to_end()?;
+    let ended = asked_to_end()?;
+    let cancelled = async {
+        tokio::select! { () = ended => {}, () = left_alone(), if json => {} }
+    };
     let mut over = pin!(sleep(JOIN));
     tokio::pin!(cancelled);
     running.say(&Control::ShowCode);
@@ -132,16 +149,31 @@ pub async fn pair(home: &Path) -> Result<ExitCode> {
                 running.say(&Control::HideCode);
                 // quiet: once it answers it has heard that, and otherwise the code ends by itself
                 let _ = timeout(ANSWER, running.hear()).await;
-                println!("Cancelled.");
+                if !json {
+                    println!("Cancelled.");
+                }
                 return Ok(ExitCode::from(cli::CANCELLED));
             }
         };
         match said {
             Control::Computers { others, .. } => {
                 if let Some(new) = others.iter().find(|other| !known.contains(&other.id)) {
-                    println!("Paired with {}.", new.name);
+                    if json {
+                        println!("{}", json!({ "paired": new.name }));
+                    } else {
+                        println!("Paired with {}.", new.name);
+                    }
                     return Ok(ExitCode::SUCCESS);
                 }
+            }
+            Control::Pairing { code: Some(code), .. } if !shown && json => {
+                shown = true;
+                if let Some(host) = code.host.as_deref().filter(|host| host.parse::<IpAddr>().is_ok_and(|host| host.is_loopback())) {
+                    running.say(&Control::HideCode);
+                    bail!("this Paperboard only listens on {host}, so other computers can't reach it. Start it with --host ::");
+                }
+                let listen = json!({ "host": code.host.as_deref().unwrap_or("::"), "port": code.port });
+                println!("{}", json!({ "code": code.digits, "listen": listen, "fingerprint": code.fingerprint }));
             }
             Control::Pairing { code: Some(code), .. } if !shown => {
                 shown = true;
@@ -152,10 +184,23 @@ pub async fn pair(home: &Path) -> Result<ExitCode> {
                 println!("and enter this code. It ends in 10 minutes, or with Ctrl+C.");
             }
             // It's typed right, and the person there may still have something to confirm
-            Control::Pairing { code: None, .. } if shown => println!("Waiting for the other computer..."),
+            Control::Pairing { code: None, .. } if shown && !json => println!("Waiting for the other computer..."),
             _ => {}
         }
     }
+}
+
+/// Finishes once nothing more can come in. That's how a program that's reached over SSH hears that nobody is there anymore.
+async fn left_alone() {
+    let (gone, wait) = oneshot::channel();
+    // A thread of its own, which doesn't keep this program from ending
+    thread::spawn(move || {
+        // quiet: input that can't be read has ended too
+        let _ = io::copy(&mut io::stdin().lock(), &mut io::sink());
+        let _ = gone.send(());
+    });
+    // quiet: the same
+    let _ = wait.await;
 }
 
 /// Ends the Paperboard that runs here, if any does, and waits until it has. True if one did.

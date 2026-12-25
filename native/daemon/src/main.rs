@@ -4,6 +4,7 @@ mod cli;
 mod endpoints;
 mod group;
 mod hub;
+mod identity;
 mod keep;
 mod mcp;
 mod moving;
@@ -11,6 +12,7 @@ mod older;
 mod own_blocks;
 mod packages;
 mod panels;
+mod ports;
 mod preferences;
 mod running;
 mod service;
@@ -72,7 +74,8 @@ async fn run(cli: Option<Cli>) -> Result<ExitCode> {
             ensure!(cli.data_dir.is_some() || !moving::is_going()?, "Paperboard's folder is being moved");
             serve(home()?, &how, cli.data_dir.is_none()).await.map(|()| ExitCode::SUCCESS)
         }
-        Command::Pair => running::pair(&home()?).await,
+        Command::Pair { json } => running::pair(&home()?, json).await,
+        Command::Identify { json } => identity::print(json),
         Command::Status => running::status(&home()?).await,
         Command::Web => running::page(&home()?).await,
         Command::Closeall => running::close_all(&home()?).await,

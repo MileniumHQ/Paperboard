@@ -2,6 +2,7 @@
 use std::{
     cell::{Cell, RefCell},
     collections::{BTreeMap, HashMap},
+    env,
     net::{IpAddr, SocketAddr, TcpListener as StdListener},
     path::{Path, PathBuf},
     rc::Rc,
@@ -10,7 +11,7 @@ use std::{
 
 use anyhow::{Context, Result, ensure};
 use paper::{
-    Adding, ComputerInfo, Control, Frame, PROTOCOL, ShownCode, Trouble,
+    About, Adding, ComputerInfo, Control, Frame, Identity, PROTOCOL, Ports, ShownCode, Trouble,
     link::{self, Reader, Sender},
     store,
 };
@@ -31,14 +32,19 @@ use super::{
     door::{Cert, random},
     files::{Way, wants_file},
     group::{Computer, Group, Place, id_of},
-    here::{address, here},
+    here::{address, here, name},
     nearby::{Announced, Looking},
     pairing::{Code, Guess, Paired, SHOWN, Typed},
     shared::{Shared, Values},
     tls::{self, ANSWER, Expected, Secure, call, has_frames},
     v05::{Asked, Asking, Refused, UNAUTHORIZED, trouble},
 };
-use crate::{hub::Event, panels::keep_from_panels};
+use crate::{
+    hub::Event,
+    identity::{OWN, arch},
+    panels::keep_from_panels,
+    ports,
+};
 
 const PORT: u16 = 45464;
 const ROUND: Duration = Duration::from_secs(60);
@@ -69,6 +75,8 @@ struct Inner {
     chosen: Chosen,
     /// `local/network.json`, which holds the port.
     file: PathBuf,
+    /// Paperboard's folder.
+    home: PathBuf,
     /// Where backups are kept, also those of other computers.
     backups: PathBuf,
     port: RefCell<Option<(u16, AbortHandle)>>,
@@ -152,6 +160,7 @@ impl Peers {
             hub,
             chosen,
             file: local.join("network.json"),
+            home: home.into(),
             backups: home.join("backups"),
             port: RefCell::default(),
             code: RefCell::default(),
@@ -182,6 +191,7 @@ impl Peers {
             id: group.id(),
             name: group.name(),
             icon: group.icon(),
+            has_own_icon: group.own_icon().is_some(),
             address: self.0.chosen.address().unwrap_or_default(),
             online: true,
             trouble: None,
@@ -195,7 +205,15 @@ impl Peers {
             // One that answers, whatever it says, is there
             let online = went.is_some_and(|went| !matches!(went, Err(Trouble::Unreachable { .. })));
             let address = other.places.first().map(|(host, _)| host.clone()).unwrap_or_default();
-            ComputerInfo { id: other.id(), name: other.name, icon: other.icon, address, online, trouble: went.and_then(|went| went.clone().err()) }
+            ComputerInfo {
+                id: other.id(),
+                name: other.name,
+                icon: other.icon,
+                has_own_icon: other.has_own_icon,
+                address,
+                online,
+                trouble: went.and_then(|went| went.clone().err()),
+            }
         };
         let mut others: Vec<ComputerInfo> = self.0.group.borrow().others().into_iter().map(info).collect();
         others.sort_by(|a, b| (a.name.to_lowercase(), &a.id).cmp(&(b.name.to_lowercase(), &b.id)));
@@ -210,6 +228,9 @@ impl Peers {
             ShownCode {
                 digits: code.digits.clone(),
                 address: if port == PORT { address } else { format!("{address}:{port}") },
+                host: self.0.chosen.host.filter(|host| !host.is_unspecified()).map(|host| host.to_string()),
+                port,
+                fingerprint: self.0.group.borrow().identity().cert.fingerprint(),
                 until: until.as_millis() as u64,
             }
         };
@@ -390,10 +411,65 @@ impl Peers {
     pub fn rename(&self, id: &str, name: &str) -> Result<()> {
         let name = name.trim();
         ensure!(!name.is_empty() && name.chars().count() <= 64 && !name.chars().any(char::is_control), "that isn't a name");
-        let own = id.is_empty() || id == self.0.group.borrow().id();
-        let print = if own { None } else { Some(self.print_of(id).ok_or(Trouble::Interrupted)?) };
+        let print = self.other(id)?;
         self.0.group.borrow_mut().rename(print.as_deref(), name)?;
         self.settle();
+        Ok(())
+    }
+
+    /// Gives a computer an icon, or that of what it is.
+    pub fn choose_icon(&self, id: &str, icon: Option<&str>) -> Result<()> {
+        ensure!(icon.is_none_or(is_symbol), "that isn't an icon");
+        let print = self.other(id)?;
+        self.0.group.borrow_mut().choose_icon(print.as_deref(), icon)?;
+        self.settle();
+        Ok(())
+    }
+
+    /// The print of the one with this ID, or `None` for this computer.
+    fn other(&self, id: &str) -> Result<Option<String>> {
+        let own = id.is_empty() || id == self.0.group.borrow().id();
+        if own { Ok(None) } else { Ok(Some(self.print_of(id).ok_or(Trouble::Interrupted)?)) }
+    }
+
+    // What they are
+
+    /// What a computer says of itself, and which ports it uses: a `Control::Computer`.
+    pub async fn about(&self, id: &str) -> Control {
+        let asked = async {
+            let Some(print) = self.other(id)? else { return Ok((self.about_here(), self.ports())) };
+            // Whether it can be reached is found out again too
+            self.call(print.clone());
+            let mut asking = self.reach(&self.listed(&print)?).await?;
+            let about = serde_json::from_value(asking.ask("system:info", json!({})).await?)?;
+            Ok::<_, anyhow::Error>((about, asking.ask("ports:all", json!({})).await.and_then(ports_in)))
+        };
+        let (about, ports) = asked.await.map_or_else(|error| (None, Err(error)), |(about, ports): (About, _)| (Some(Box::new(about)), ports));
+        let (ports, why) = ports.map_or_else(|error| (None, Some(trouble(&error))), |ports| (Some(ports), None));
+        Control::Computer { id: id.into(), about, ports, why }
+    }
+
+    fn about_here(&self) -> About {
+        // quiet: an account without a name is shown without
+        let username = ["USER", "USERNAME"].into_iter().find_map(|name| env::var(name).ok()).unwrap_or_default();
+        let identity = Identity { icon: self.0.group.borrow().icon(), ..OWN.clone() };
+        About { identity, arch: arch().into(), version: env!("CARGO_PKG_VERSION").into(), hostname: name(), username }
+    }
+
+    fn ports(&self) -> Result<Ports> {
+        ports::load(&self.0.home).map_err(|error| Trouble::Said { text: format!("{error:#}") }.into())
+    }
+
+    /// Whether a computer refuses a port that's taken.
+    pub async fn refuse_ports(&self, id: &str, on: bool) -> Result<()> {
+        match self.other(id)? {
+            Some(print) => drop(self.ask(&print, "ports:policy-set", json!({ "policy": policy(on) })).await?),
+            None => {
+                ports::refuse(&self.0.home, on).map_err(|error| Trouble::Said { text: format!("{error:#}") })?;
+                // quiet: fails only when the daemon itself is ending
+                let _ = self.0.hub.send(Event::Ports);
+            }
+        }
         Ok(())
     }
 
@@ -919,6 +995,20 @@ impl Peers {
                 Ok(_) => json!({ "reachable": true }),
                 Err(error) => json!({ "reachable": false, "error": format!("{error:#}") }),
             }),
+            ("system:info", Caller::Listed(_)) => {
+                let mut about = serde_json::to_value(self.about_here())?;
+                (about["service"], about["ip"]) = ("papercrane".into(), address().into());
+                Ok(about)
+            }
+            ("ports:all", Caller::Listed(_)) => {
+                let ports = self.ports()?;
+                Ok(json!({ "claims": ports.held, "policy": policy(ports.refuse) }))
+            }
+            ("ports:policy-set", Caller::Listed(_)) => {
+                let on = ["next-free", "refuse"].iter().position(|own| *own == text("policy")).context("that isn't a policy")? == 1;
+                self.refuse_ports("", on).await?;
+                Ok(json!({ "policy": policy(on) }))
+            }
             ("peer:panels", Caller::Listed(_)) => {
                 let theirs = serde_json::from_value(with["fingerprints"].clone())?;
                 Ok(json!({ "differ": self.0.shared.borrow_mut().differing(&theirs)? }))
@@ -929,7 +1019,7 @@ impl Peers {
                 Ok(json!({ "list": self.0.shared.borrow_mut().list(panel)? }))
             }
             ("backup:location-secrets", Caller::Listed(_)) => {
-                let (home, lines) = (self.0.backups.parent().unwrap_or(&self.0.backups).to_path_buf(), self.locations());
+                let (home, lines) = (self.0.home.clone(), self.locations());
                 let id = text("locationId").to_string();
                 tokio::task::spawn_blocking(move || crate::backups::lend(&home, lines, &id)).await?
             }
@@ -941,7 +1031,9 @@ impl Peers {
     fn facts(&self) -> Value {
         let (group, here) = (self.0.group.borrow(), here());
         let local = here.hosts.iter().find(|host| host.ends_with(".local"));
-        let mut facts = json!({ "success": true, "hostname": group.name(), "os": std::env::consts::OS, "arch": arch(), "icon": group.icon() });
+        let identity = Identity { icon: group.icon(), ..OWN.clone() };
+        let mut facts = serde_json::to_value(identity).unwrap_or_else(|_| json!({}));
+        (facts["success"], facts["hostname"], facts["arch"]) = (true.into(), group.name().into(), arch().into());
         if let Some(local) = local {
             facts["mdnsName"] = local.as_str().into();
         }
@@ -972,13 +1064,20 @@ pub(super) fn refused(code: &str, why: &str) -> anyhow::Error {
     Refused { code: code.into(), why: why.into() }.into()
 }
 
-/// As Node names it, which v0.5 goes by.
-fn arch() -> &'static str {
-    match std::env::consts::ARCH {
-        "x86_64" => "x64",
-        "aarch64" => "arm64",
-        other => other,
-    }
+fn policy(refuse: bool) -> &'static str {
+    if refuse { "refuse" } else { "next-free" }
+}
+
+/// As another computer says them.
+fn ports_in(said: Value) -> Result<Ports> {
+    Ok(Ports { refuse: said["policy"] == "refuse", held: serde_json::from_value(said["claims"].clone())? })
+}
+
+/// A Material Symbol, or v0.5's `emoji:` or `monogram:` with what to show.
+fn is_symbol(icon: &str) -> bool {
+    let is_name = |name: &str| !name.is_empty() && name.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_');
+    let shown = icon.strip_prefix("emoji:").or_else(|| icon.strip_prefix("monogram:"));
+    icon.len() <= 250 && shown.map_or_else(|| is_name(icon), |shown| !shown.is_empty() && !shown.contains(char::is_control))
 }
 
 /// `atlas.local`, `192.168.1.20:45465`, `[fe80::1]:45465` or `fe80::1`.

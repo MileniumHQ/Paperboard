@@ -284,6 +284,40 @@ pub enum Control {
         id: String,
         name: String,
     },
+    /// Another icon for a computer, or without one that of what it is.
+    ChooseIcon {
+        id: String,
+        icon: Option<String>,
+    },
+    /// From Settings: what a computer is, and which ports it uses.
+    AskComputer {
+        id: String,
+    },
+    /// The answer.
+    Computer {
+        id: String,
+        about: Option<Box<About>>,
+        ports: Option<Ports>,
+        /// What's missing, and why.
+        why: Option<Trouble>,
+    },
+    /// From Settings: whether a computer refuses a port that's taken, instead of giving the next free one. A `Computer` answers.
+    RefusePorts {
+        id: String,
+        on: bool,
+    },
+    /// The answer when that didn't work.
+    PortsNotKept {
+        id: String,
+        why: Trouble,
+    },
+    /// From a panel: all the ports that its programs have, until it says others. They're kept when it ends, since its
+    /// programs may not.
+    HoldPorts {
+        ports: Vec<HeldPort>,
+    },
+    /// To a panel, at first and whenever it changes: those that others have.
+    PortsTaken(Ports),
     /// The answer when changing the group didn't work.
     GroupTrouble {
         why: Trouble,
@@ -644,14 +678,120 @@ pub struct ComputerInfo {
     /// The same on every computer.
     pub id: String,
     pub name: String,
-    /// A Material Symbol.
+    /// A symbol, as `PaperIcon` has it.
     pub icon: String,
+    /// Someone chose that icon.
+    pub has_own_icon: bool,
     /// Where it's reached, or where others on this network reach it when it's this one. Empty when
     /// that isn't known.
     pub address: String,
     /// Whether it answered last time, or why not.
     pub online: bool,
     pub trouble: Option<Trouble>,
+}
+
+/// What a computer says of itself. v0.5's say the same.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct About {
+    #[serde(flatten)]
+    pub identity: Identity,
+    /// As Node names it, such as `x64`.
+    pub arch: String,
+    /// Paperboard's.
+    pub version: String,
+    /// Its own name, and that of the account that Paperboard runs as.
+    pub hostname: String,
+    pub username: String,
+}
+
+/// What a computer is.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Identity {
+    /// A Material Symbol.
+    pub icon: String,
+    /// `linux`, `macos` or `windows`.
+    pub os: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub os_version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub distro_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub distro_name: Option<String>,
+    /// What's built on its system, such as Proxmox VE.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub flavor: Option<Part>,
+    /// What it runs in: a cloud, a virtual machine, a container.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub machine: Option<Part>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub board: Option<String>,
+    /// The agent whose computer it is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub operator: Option<Part>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Part {
+    pub id: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+}
+
+impl fmt::Display for Part {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.name)?;
+        self.version.iter().try_for_each(|version| write!(f, " {version}"))
+    }
+}
+
+/// The ports that programs have on a computer.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Ports {
+    /// Whoever wants one that's taken is refused, rather than given the next free one.
+    pub refuse: bool,
+    pub held: Vec<HeldPort>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HeldPort {
+    /// A panel doesn't have to say its own.
+    #[serde(default)]
+    pub panel_id: String,
+    /// The panel's own name for it: up to 32 of `a-z0-9-`.
+    pub name: String,
+    /// For people.
+    pub label: String,
+    pub protocol: PortProtocol,
+    pub port: u16,
+    /// How many in a row, from that one.
+    #[serde(default = "one")]
+    pub count: u16,
+}
+
+fn one() -> u16 {
+    1
+}
+
+impl HeldPort {
+    /// The last of them.
+    pub fn last(&self) -> u16 {
+        self.port.saturating_add(self.count.saturating_sub(1))
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum PortProtocol {
+    #[serde(rename = "tcp")]
+    Tcp,
+    #[serde(rename = "udp")]
+    Udp,
+    #[serde(rename = "tcp+udp")]
+    Both,
 }
 
 /// One that says it's on this network, which nobody has checked.
@@ -672,6 +812,14 @@ pub struct ShownCode {
     pub digits: String,
     /// Where the other computer finds this one.
     pub address: String,
+    /// The only address it listens on, or none when it's all, and the port.
+    #[serde(default)]
+    pub host: Option<String>,
+    #[serde(default)]
+    pub port: u16,
+    /// Of this computer's certificate.
+    #[serde(default)]
+    pub fingerprint: String,
     /// Milliseconds since 1970.
     pub until: u64,
 }

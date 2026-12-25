@@ -62,6 +62,8 @@ pub struct Computer {
     pub cert: Cert,
     pub name: String,
     pub icon: String,
+    /// Someone chose that icon.
+    pub has_own_icon: bool,
     /// Where it may answer, best first.
     pub places: Vec<(String, u16)>,
 }
@@ -117,8 +119,10 @@ impl Group {
     }
 
     pub fn name(&self) -> String {
-        let line = self.list.get(&self.own_key()).and_then(|line| line.value["name"].as_str());
-        line.or(self.kept.name.as_deref()).unwrap_or(&self.here.name).into()
+        let line = self.list.get(&self.own_key());
+        let of = |line: Option<&Line>| line.and_then(|line| line.value["name"].as_str()).map(String::from);
+        // One that was removed may have been named again since
+        of(line.filter(|line| !line.gone)).or_else(|| self.kept.name.clone()).or_else(|| of(line)).unwrap_or_else(|| self.here.name.clone())
     }
 
     pub fn id(&self) -> String {
@@ -126,8 +130,15 @@ impl Group {
     }
 
     pub fn icon(&self) -> String {
-        let line = self.list.get(&self.own_key()).and_then(|line| line.value["customIcon"].as_str());
-        line.or(self.kept.custom_icon.as_ref().and_then(Value::as_str)).unwrap_or(&self.here.icon).into()
+        self.own_icon().unwrap_or(&self.here.icon).into()
+    }
+
+    /// The one that someone chose for this computer.
+    pub fn own_icon(&self) -> Option<&str> {
+        match self.list.present(&self.own_key()) {
+            Some(line) => line.value["customIcon"].as_str(),
+            None => self.kept.custom_icon.as_ref().and_then(Value::as_str),
+        }
     }
 
     pub fn lines(&self) -> &Lines {
@@ -153,7 +164,7 @@ impl Group {
             }
         }
         let icon = [&value["customIcon"], &value["icon"]].into_iter().find_map(Value::as_str).unwrap_or("devices_other").into();
-        Some(Computer { name: value["name"].as_str()?.into(), icon, places, cert })
+        Some(Computer { name: value["name"].as_str()?.into(), icon, has_own_icon: value["customIcon"].is_string(), places, cert })
     }
 
     /// Computers that were taken off the list and haven't been told, with their line.
@@ -349,16 +360,26 @@ impl Group {
 
     /// Names a computer, or this one, for all of them.
     pub fn rename(&mut self, print: Option<&str>, name: &str) -> Result<bool> {
+        self.describe(print, "name", name.into(), |kept| kept.name = Some(name.into()))
+    }
+
+    /// Gives a computer this icon for all of them, or that of what it is.
+    pub fn choose_icon(&mut self, print: Option<&str>, icon: Option<&str>) -> Result<bool> {
+        self.describe(print, "customIcon", icon.into(), |kept| kept.custom_icon = icon.map(Into::into))
+    }
+
+    /// `keep` is for this computer while it has no line.
+    fn describe(&mut self, print: Option<&str>, field: &str, to: Value, keep: impl FnOnce(&mut Kept)) -> Result<bool> {
         let key = key_of(print.unwrap_or(&self.identity.cert.print));
         if self.list.present(&key).is_none() {
             ensure!(print.is_none(), Trouble::Interrupted);
-            self.keep(|kept| kept.name = Some(name.into()))?;
+            self.keep(keep)?;
             return Ok(true);
         }
         self.edit(|list| {
             if let Some(line) = list.present(&key) {
                 let mut value = line.value.clone();
-                value["name"] = name.into();
+                value[field] = to;
                 list.set(&key, value);
             }
             Ok(())
@@ -433,8 +454,9 @@ impl Group {
     /// This computer was removed, so the others are over for it.
     fn leave(&mut self) -> Result<()> {
         let key = self.own_key();
-        let icon = self.list.get(&key).map(|line| line.value["customIcon"].clone());
-        self.keep(|kept| kept.custom_icon = icon.filter(|icon| !icon.is_null()))?;
+        let of_line = |field: &str| self.list.get(&key).map(|line| line.value[field].clone()).filter(|value| !value.is_null());
+        let (name, icon) = (of_line("name"), of_line("customIcon"));
+        self.keep(|kept| (kept.name, kept.custom_icon) = (name.and_then(|name| name.as_str().map(Into::into)), icon))?;
         self.edit(|list| {
             forget(list, &key);
             Ok(())
@@ -495,6 +517,13 @@ fn announce(list: &mut Draft, own: &Cert, (here, port): (&Here, u16), kept: &Kep
     let mut value = line.as_ref().map_or_else(|| json!({}), |line| line.value.clone());
     if let Some(value) = value.as_object_mut() {
         value.remove("stopped");
+        // What was chosen while it was on its own
+        if line.as_ref().is_some_and(|line| line.gone) {
+            value.insert("customIcon".into(), kept.custom_icon.clone().unwrap_or_default());
+            if let Some(name) = &kept.name {
+                value.insert("name".into(), name.clone().into());
+            }
+        }
         value.entry("name").or_insert_with(|| kept.name.clone().unwrap_or_else(|| here.name.clone()).into());
         value.entry("customIcon").or_insert_with(|| kept.custom_icon.clone().unwrap_or_default());
         value.insert("cert".into(), own.pem.clone().into());

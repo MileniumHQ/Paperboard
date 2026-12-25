@@ -33,7 +33,7 @@ use crate::{
     own_blocks::OwnBlocks,
     packages,
     panels::{self, Panel},
-    preferences, web,
+    ports, preferences, web,
 };
 
 /// How long a panel has to connect after it's started.
@@ -78,6 +78,8 @@ pub enum Event {
     Computers,
     /// Which computers are nearby changed.
     Nearby,
+    /// Whether ports that are taken are refused changed.
+    Ports,
     /// What this panel shares changed on another computer.
     Shared(String),
     /// A disk may have been plugged in or pulled out.
@@ -327,6 +329,10 @@ pub async fn serve(
     Ok(())
 }
 
+fn control(message: &Control) -> Frame {
+    Frame::json(FrameKind::Control, 0, message)
+}
+
 fn preferences_in(home: &Path) -> (Preferences, Option<String>) {
     preferences::load(home).map_or_else(|error| (Preferences::default(), Some(error.to_string())), |own| (own, None))
 }
@@ -365,6 +371,7 @@ impl Hub {
             }
             Event::Computers => self.computers_changed(),
             Event::Nearby => self.tell_nearby(),
+            Event::Ports => (0..self.panels.len()).for_each(|panel| self.tell_ports(panel)),
             Event::Shared(id) => {
                 if let Some(panel) = self.panels.iter().position(|p| p.panel.info.id == id) {
                     self.tell_shared(panel, None);
@@ -459,6 +466,7 @@ impl Hub {
                     return self.refuse(id, Refusal::Mistake, &format!("{error:#}"));
                 }
                 self.tell_secrets(id, panel);
+                self.tell_ports(panel);
                 self.tell_shared(panel, None);
                 self.tell_places(panel);
                 if self.panels[panel].panel.info.id == SETTINGS {
@@ -510,6 +518,11 @@ impl Hub {
                     eprintln!("papercrane: which panels run without a window isn't remembered: {error}");
                 }
             }
+            (Who::Panel(panel), Control::HoldPorts { ports }) => match ports::hold(&self.home, &self.panels[panel].panel.info.id, ports) {
+                Ok(true) => (0..self.panels.len()).filter(|other| *other != panel).for_each(|other| self.tell_ports(other)),
+                Ok(false) => {}
+                Err(error) => eprintln!("papercrane: the ports of {} aren't kept: {error:#}", self.panels[panel].panel.info.id),
+            },
             (Who::Panel(_), Control::StopBackup { ask }) => self.backups.stop(id, ask),
             (Who::Far(far), message) => self.on_far(id, far, message),
             (Who::App(_), Control::Ping) => self.say(id, &Control::Pong),
@@ -730,6 +743,18 @@ impl Hub {
         }
     }
 
+    fn tell_ports(&self, panel: usize) {
+        let Some(conn) = self.conn_of(panel) else { return };
+        match ports::load(&self.home) {
+            Ok(mut ports) => {
+                ports.held.retain(|own| own.panel_id != self.panels[panel].panel.info.id);
+                self.say(conn, &Control::PortsTaken(ports));
+            }
+            // Settings shows it
+            Err(error) => eprintln!("papercrane: {error:#}"),
+        }
+    }
+
     fn tell_places(&self, panel: usize) {
         if let (Some(conn), Some(places)) = (self.conn_of(panel), self.backups.places_for(&self.panels[panel].panel.info.id)) {
             self.say(conn, &places);
@@ -825,6 +850,7 @@ impl Hub {
             Control::EndLookNearby => self.stop_looking(id),
             Control::RemoveComputer { id } => changed = self.peers.remove(&id),
             Control::RenameComputer { id, name } => changed = self.peers.rename(&id, &name),
+            Control::ChooseIcon { id, icon } => changed = self.peers.choose_icon(&id, icon.as_deref()),
             _ => return self.refuse(id, Refusal::Mistake, "That message doesn't belong here."),
         }
         if let Err(error) = changed {
@@ -873,6 +899,19 @@ impl Hub {
                 if let Err(problem) = self.choose_endpoint(part, endpoint, url.as_deref()) {
                     self.say(id, &Control::EndpointNotChosen { why: (&problem).into() });
                 }
+            }
+            Control::AskComputer { id: computer } => {
+                let (peers, sender, computer) = (self.peers.clone(), self.conns[&id].sender.clone(), computer.clone());
+                spawn_local(async move { sender.send(control(&peers.about(&computer).await)) });
+            }
+            Control::RefusePorts { id: computer, on } => {
+                let (peers, sender, computer, on) = (self.peers.clone(), self.conns[&id].sender.clone(), computer.clone(), *on);
+                spawn_local(async move {
+                    if let Err(error) = peers.refuse_ports(&computer, on).await {
+                        sender.send(control(&Control::PortsNotKept { id: computer.clone(), why: trouble(&error) }));
+                    }
+                    sender.send(control(&peers.about(&computer).await));
+                });
             }
             Control::MoveHome { to, along, .. } => {
                 let (home, to, along, events) = (self.home.clone(), PathBuf::from(to), *along, self.events.clone());
@@ -1299,7 +1338,7 @@ impl Hub {
 
     fn say(&self, to: ConnId, message: &Control) {
         if let Some(conn) = self.conns.get(&to) {
-            conn.sender.send(Frame::json(FrameKind::Control, 0, message));
+            conn.sender.send(control(message));
         }
     }
 

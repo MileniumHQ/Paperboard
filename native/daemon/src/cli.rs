@@ -67,9 +67,19 @@ pub enum Command {
     #[command(hide = true)]
     Serve(Serve),
     /// Shows a code that another computer can be paired with, until one is
-    Pair,
+    Pair {
+        /// For programs: the code, and then the computer, each as a line of JSON. Pairing ends when the input does, so keep it open
+        #[arg(long)]
+        json: bool,
+    },
     /// Shows whether Paperboard is running, and the computers it's paired with
     Status,
+    /// Shows what this computer is, as Paperboard names it
+    Identify {
+        /// For programs
+        #[arg(long)]
+        json: bool,
+    },
     /// Prints an address that opens Paperboard in a browser on this computer
     Web,
     /// Ends Paperboard on this computer, with every game server, bot and terminal
