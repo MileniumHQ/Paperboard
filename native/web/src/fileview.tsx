@@ -28,7 +28,7 @@ import type { View } from "./view";
 import { lang, longDate, readPanel, say } from "./words";
 import { Editor, isWritten, SaveButton, Unsaved, Writing } from "./writing";
 
-const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+export const mac = /Mac|iPhone|iPad/.test(navigator.platform);
 const mod = (event: KeyboardEvent) => (mac ? event.metaKey : event.ctrlKey);
 
 /** Someone is typing, or something else has the keyboard than what `own` is in. */

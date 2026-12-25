@@ -266,7 +266,7 @@ impl GameServer {
                     self.let_go(view, Some(offer), Some(String::new()));
                 }
                 (Then::Added(offer), _) => self.let_go(view, Some(offer), Some(String::new())),
-                (Then::Files(after), _) => self.let_go(view, Some(after.offer()), Some(why)),
+                (Then::Files(after), _) => self.let_go(view, after.offer(), Some(why)),
                 _ => {}
             }
         }
@@ -598,7 +598,7 @@ impl GameServer {
                         None
                     }
                     Some(Dialog::AddWorld { offered, .. } | Dialog::AddPack { offered, .. }) => Some(offered.offer),
-                    Some(Dialog::TakenFiles { offer, .. }) => Some(offer),
+                    Some(Dialog::TakenFiles { offer, .. }) => offer,
                     _ => None,
                 };
                 self.let_go(view, offer, Some(String::new()));

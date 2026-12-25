@@ -128,6 +128,11 @@ impl Pen<'_, '_> {
             ..Default::default()
         };
         let refresh = self.node(&refresh.into(), at.child("refresh"));
+        let theirs = |node: &Node| match node {
+            Node::PaperButton(button) => PaperButton { on_click: Action::new(Does::Theirs(button.on_click.clone())), ..button.clone() }.into(),
+            other => other.clone(),
+        };
+        let tools = self.nodes(&own.tools.iter().map(theirs).collect::<Vec<_>>(), at.child("tools"));
         let title = div()
             .flex()
             .flex_1()
@@ -149,7 +154,8 @@ impl Pen<'_, '_> {
             .border_b_1()
             .border_color(theme.border_subtle)
             .child(title)
-            .child(refresh);
+            .child(refresh)
+            .children(tools);
         let tree = div()
             .flex()
             .flex_col()

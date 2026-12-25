@@ -1233,6 +1233,11 @@ async fn the_files_of_another_computer_s_server_are_changed_by_hand() {
     let is = |file: &str, text: &str| fs::read_to_string(b.server.join(file)).is_ok_and(|own| own == text);
     fs::create_dir(b.server.join("plugins")).unwrap();
     fs::write(b.server.join("plugins/own.yml"), "own").unwrap();
+    // A deleted world is on its own page, and someone's deleted things are only here
+    for file in [".trash-1-ab/world/level.dat", ".trash-2-cd/world/playerdata/ash.dat"] {
+        fs::create_dir_all(b.server.join(file).parent().unwrap()).unwrap();
+        fs::write(b.server.join(file), "").unwrap();
+    }
 
     at_a.open();
     show_soon(&mut at_a, "Server b").await;
@@ -1249,7 +1254,8 @@ async fn the_files_of_another_computer_s_server_are_changed_by_hand() {
         window.say(&ViewMessage::Act { on: Action::new(&item["onClick"]), value });
     };
     let there = |window: &Window, path: &str| window.files[&list].rows().is_some_and(|rows| rows.iter().any(|row| row.path == path));
-    at_a.until(|own| there(own, "server.jar") && there(own, "plugins")).await;
+    at_a.until(|own| there(own, "server.jar") && there(own, "plugins") && there(own, ".trash-2-cd")).await;
+    assert!(!there(&at_a, ".trash-1-ab"));
 
     does(&at_a, "spaceMenu", "create_new_folder", json!([]));
     at_a.until(|own| !own.all("PaperModal").is_empty()).await;
@@ -1274,6 +1280,16 @@ async fn the_files_of_another_computer_s_server_are_changed_by_hand() {
         assert!(is("plugins/own.yml", now), "{answer}");
         assert_eq!(b.server.join("plugins/own 2.yml").exists(), answer != "cancel");
     }
+
+    // One of its own that's let go on another folder goes there, or a copy of it does
+    let put = |window: &Window, path: &str, folder: &str, copy: bool| {
+        window.act("PaperFileBrowser", |_| true, "onPut", json!({"folder": folder, "files": [file(path, "file")], "copy": copy}));
+    };
+    put(&at_a, "plugins/own 2.yml", "notes", true);
+    soon(|| is("notes/own 2.yml", "mine")).await;
+    assert!(is("plugins/own 2.yml", "mine"));
+    put(&at_a, "notes/own 2.yml", "", false);
+    soon(|| is("own 2.yml", "mine") && !b.server.join("notes/own 2.yml").exists()).await;
 
     // What someone writes doesn't undo what the server wrote since they read it
     let write = |window: &mut Window, now: &str, was: &str| {

@@ -198,6 +198,9 @@ pub struct Kept {
     pub why: Problem,
 }
 
+/// Says of a name whether it is left out.
+type Apart = Box<dyn Fn(&str) -> bool + Send + Sync>;
+
 pub struct Folder {
     root: PathBuf,
     real: PathBuf,
@@ -205,7 +208,7 @@ pub struct Folder {
     paperboard: Option<PathBuf>,
     has_trash: bool,
     /// What's at the top that isn't of this folder, by name.
-    apart: Vec<String>,
+    apart: Option<Apart>,
     kept: Vec<Kept>,
 }
 
@@ -218,7 +221,7 @@ impl Folder {
         }
         // One in Paperboard's folder, which is Drive's own, isn't kept out of itself
         let paperboard = home.canonicalize().ok().filter(|home| home.starts_with(&real) && *home != real);
-        Ok(Self { root: root.into(), real, paperboard, has_trash: true, apart: Vec::new(), kept: Vec::new() })
+        Ok(Self { root: root.into(), real, paperboard, has_trash: true, apart: None, kept: Vec::new() })
     }
 
     /// What's deleted or replaced here is gone.
@@ -227,8 +230,8 @@ impl Folder {
     }
 
     /// These at its top are something else's. They aren't there for anyone who looks here.
-    pub fn without(self, apart: Vec<String>) -> Self {
-        Self { apart, ..self }
+    pub fn without(self, apart: impl Fn(&str) -> bool + Send + Sync + 'static) -> Self {
+        Self { apart: Some(Box::new(apart)), ..self }
     }
 
     pub fn keeping(self, kept: Vec<Kept>) -> Self {
@@ -255,7 +258,7 @@ impl Folder {
     }
 
     fn is_apart(&self, folder: &str, name: &str) -> bool {
-        folder.is_empty() && self.apart.iter().any(|own| own == name)
+        folder.is_empty() && self.apart.as_ref().is_some_and(|apart| apart(name))
     }
 
     pub fn root(&self) -> &Path {

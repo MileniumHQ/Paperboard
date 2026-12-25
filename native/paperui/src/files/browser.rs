@@ -4,11 +4,12 @@ use std::{collections::HashSet, rc::Rc};
 
 use futures_channel::oneshot;
 use gpui::{prelude::FluentBuilder, *};
-use paper::{Action, FileKind, FileRef, FileRow, Node, PaperFileBrowser, ViewMessage};
+use paper::{Action, FileKind, FileRef, FileRow, FilesPut, Node, PaperFileBrowser, ViewMessage};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use super::{
+    Carried, Handed, SPRING,
     fetch::Fetches,
     listing::{Branch, Listing},
     preview::{
@@ -42,7 +43,7 @@ pub enum Does {
     /// The file's own menu.
     Menu,
     CloseMenu,
-    /// Something in the menu of what's in the tree, which the panel does.
+    /// Something in the menu of what's in the tree, or a button over it, which the panel does.
     Theirs(Action),
     // What someone may answer when there are changes
     Stay,
@@ -124,6 +125,10 @@ pub struct FileBrowser {
     pub notice: Option<Notice>,
     pub menu: Option<Menu>,
     pub pointer: Point<Pixels>,
+    /// The folder that something dragged would go to.
+    over: Option<String>,
+    /// Opens that one when it's held there.
+    spring: Option<Task<()>>,
     then: Option<Then>,
     focus: FocusHandle,
     /// It's as high as what's in it, when there's room for more.
@@ -182,6 +187,8 @@ impl FileBrowser {
             notice: None,
             menu: None,
             pointer: Point::default(),
+            over: None,
+            spring: None,
             then: None,
             focus: cx.focus_handle().tab_stop(true),
             is_short: false,
@@ -449,6 +456,16 @@ impl FileBrowser {
         self.chosen.as_ref().filter(|path| self.folders.contains(*path)).map(|path| file_name(path))
     }
 
+    /// Where something new goes: the folder that's chosen, or the one that the chosen file is in.
+    fn aim(&self) -> &str {
+        let chosen = self.chosen.as_ref().and_then(|path| self.files().find(|row| row.path == *path));
+        chosen.map_or("", |row| if row.kind == FileKind::Folder { &row.path } else { parent(&row.path) })
+    }
+
+    fn folder_ref(&self, path: &str) -> FileRef {
+        FileRef { list: self.own.list.clone(), path: path.into(), kind: FileKind::Folder }
+    }
+
     /// `then` is done once it's saved, if that's still all there is.
     fn save(&mut self, then: Option<Then>, cx: &mut Context<Self>) {
         let (on, list, not_saved) = (self.own.on_save.clone(), self.own.list.clone(), self.say("notSaved"));
@@ -567,7 +584,16 @@ impl FileBrowser {
             Does::Menu => self.menu = (menu != Some(Menu::File)).then_some(Menu::File),
             Does::CloseMenu => {}
             Does::Theirs(on) => {
-                let Some(Menu::Tree(about)) = menu else { return };
+                let about = match menu {
+                    Some(Menu::Tree(about)) => about,
+                    _ => {
+                        let folder = self.aim().to_string();
+                        if !folder.is_empty() {
+                            self.turn(&folder, true, cx);
+                        }
+                        Some(self.folder_ref(&folder))
+                    }
+                };
                 match out {
                     Out::Offer { files, .. } => {
                         (self.send)(Out::Offer { on, put: Some(about.map(|file| file.path).unwrap_or_default()), files }, cx);
@@ -646,6 +672,52 @@ impl FileBrowser {
         cx.notify();
     }
 
+    // ---------- dragging ----------
+
+    /// The folder that something let go here would go to, and whether that would copy it. Beside a file it's the one
+    /// that this is in.
+    fn target(&self, at: Point<Pixels>, carried: Option<&Carried>, held: Modifiers) -> Option<(String, bool)> {
+        let place = (0..self.rows.len()).find(|place| self.list.bounds_for_item(*place).is_some_and(|own| own.contains(&at)));
+        let above = place.and_then(|place| self.rows[..=place].iter().rev().find_map(|row| if let Branch::File { row, .. } = row { Some(row) } else { None }));
+        let folder = above.map_or("", |row| if row.kind == FileKind::Folder { &row.path } else { parent(&row.path) });
+        let copies = carried.map_or(Some(true), |own| own.copies(folder, Some(&self.own.list), true, held))?;
+        Some((folder.into(), copies))
+    }
+
+    fn drag_over(&mut self, is_in: bool, at: Point<Pixels>, carried: Option<&Carried>, window: &mut Window, cx: &mut Context<Self>) {
+        let target = if is_in { self.target(at, carried, window.modifiers()) } else { None };
+        let cursor = target.as_ref().map(|(_, copies)| if *copies { CursorStyle::DragCopy } else { CursorStyle::ClosedHand });
+        let over = target.map(|(folder, _)| folder);
+        if (over.is_some() || self.over.is_some()) && cx.active_drag_cursor_style() != cursor {
+            cx.set_active_drag_cursor_style(cursor.unwrap_or(CursorStyle::Arrow), window);
+        }
+        if over == self.over {
+            return;
+        }
+        self.spring = over.clone().filter(|folder| !folder.is_empty() && !self.folders.contains(folder)).map(|folder| {
+            cx.spawn(async move |own, cx| {
+                cx.background_executor().timer(SPRING).await;
+                // quiet: it isn't in view anymore
+                let _ = own.update(cx, |own, cx| own.turn(&folder, true, cx));
+            })
+        });
+        self.over = over;
+        cx.notify();
+    }
+
+    fn drop(&mut self, carried: Option<&Carried>, paths: Option<&ExternalPaths>, window: &Window, cx: &mut Context<Self>) {
+        let target = self.target(window.mouse_position(), carried, window.modifiers());
+        (self.over, self.spring) = (None, None);
+        cx.notify();
+        let Some((folder, copy)) = target else { return };
+        let on = self.own.on_put.clone();
+        if let Some(own) = carried {
+            self.act.send(&on, json!(FilesPut { folder, files: own.files.to_vec(), copy, ..Default::default() }), cx);
+        } else if let Some(paths) = paths {
+            (self.send)(Out::Offer { on, put: Some(folder), files: Handed::Paths(paths.paths().to_vec()) }, cx);
+        }
+    }
+
     fn draw_row(&mut self, place: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let theme = Theme::now(cx);
         let Some(row) = self.rows.get(place) else { return Empty.into_any_element() };
@@ -707,6 +779,8 @@ impl FileBrowser {
         let front = front.when(is_folder, |own| own.child(icon(if is_open { "keyboard_arrow_down" } else { "chevron_right" }, t::ICON_SIZE_SMALL)));
         let (path, kind) = (row.path.clone(), row.kind);
         let about = FileRef { list: self.own.list.clone(), path: path.clone(), kind };
+        let carried = Carried { files: [about.clone()].into(), words: row.name().to_string().into(), at: Point::default() };
+        let over = is_folder && cx.has_active_drag() && self.over.as_ref() == Some(&row.path);
         line(depth)
             .id(("row", place))
             .role(Role::TreeItem)
@@ -721,6 +795,8 @@ impl FileBrowser {
                 let edge = div().absolute().left_0().top_0().bottom_0().w(px(t::THICK_BORDER_WIDTH)).bg(theme.primary);
                 own.bg(tint(theme.primary, 0.14)).child(edge)
             })
+            .when(over, |own| own.bg(theme.selection))
+            .when(!self.own.on_put.is_none(), |own| own.on_drag(carried, |carried, at, _, cx| cx.new(|_| Carried { at, ..carried.clone() })))
             .when(led, |own| own.child(div().absolute().inset_0().border(px(t::THICK_BORDER_WIDTH)).border_color(theme.primary)))
             .on_click(cx.listener(move |own, _, _, cx| own.press(&path, kind, cx)))
             .on_mouse_down(
@@ -755,6 +831,7 @@ pub fn dot(theme: Theme) -> Div {
 
 impl Render for FileBrowser {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (theme, over) = (Theme::now(cx), cx.has_active_drag() && self.over.as_deref() == Some(""));
         let sizing = if self.is_short { ListSizingBehavior::Infer } else { ListSizingBehavior::Auto };
         let rows = list(self.list.clone(), cx.processor(Self::draw_row)).with_sizing_behavior(sizing).w_full().flex_grow(1.).min_h_0();
         div()
@@ -770,6 +847,19 @@ impl Render for FileBrowser {
             .w_full()
             .map(|own| if self.is_short { own.min_h_0() } else { own.size_full() })
             .py(px(t::UIGAP_ONEFOURTH))
+            .when(!self.own.on_put.is_none(), |own| {
+                own.on_drag_move(cx.listener(|own, event: &DragMoveEvent<Carried>, window, cx| {
+                    let (at, carried) = (event.event.position, event.drag(cx).clone());
+                    own.drag_over(event.bounds.contains(&at), at, Some(&carried), window, cx);
+                }))
+                .on_drag_move(cx.listener(|own, event: &DragMoveEvent<ExternalPaths>, window, cx| {
+                    let at = event.event.position;
+                    own.drag_over(event.bounds.contains(&at), at, None, window, cx);
+                }))
+                .on_drop(cx.listener(|own, carried: &Carried, window, cx| own.drop(Some(carried), None, window, cx)))
+                .on_drop(cx.listener(|own, paths: &ExternalPaths, window, cx| own.drop(None, Some(paths), window, cx)))
+            })
+            .when(over, |own| own.bg(theme.selection))
             .child(rows)
     }
 }

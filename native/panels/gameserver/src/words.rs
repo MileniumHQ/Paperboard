@@ -1293,12 +1293,10 @@ pub enum Filing {
     },
     /// For good.
     Delete(Vec<String>),
-    /// Puts files in a folder that a window has, on this computer. Answers with `Brought`.
+    /// Answers with `Brought`.
     Bring {
         folder: String,
-        computer: String,
-        view: u64,
-        what: FilesOffered,
+        what: Stuff,
         taken: Option<Taken>,
     },
     /// `what` is a `FileSaved`'s, on this computer.
@@ -1313,6 +1311,16 @@ pub enum Filing {
         path: String,
         text: String,
     },
+}
+
+/// What goes into a folder.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Stuff {
+    /// Of the same server.
+    Own { paths: Vec<String>, keep: bool },
+    /// Files that a window has, on this computer.
+    Offered { computer: String, view: u64, what: FilesOffered },
 }
 
 /// What's done about players.

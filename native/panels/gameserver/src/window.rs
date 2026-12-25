@@ -341,7 +341,7 @@ pub enum Dialog {
         server: String,
         filing: Filing,
         names: Vec<String>,
-        offer: String,
+        offer: Option<String>,
     },
     /// Where backups go from now on, by its ID, and what waits for that.
     KeepAt {

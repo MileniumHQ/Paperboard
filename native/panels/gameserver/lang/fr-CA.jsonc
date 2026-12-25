@@ -322,7 +322,9 @@
             "make": "Impossible de créer le dossier",
             "rename": "Impossible de renommer",
             "delete": "Impossible de supprimer",
-            "upload": "Impossible de téléverser"
+            "upload": "Impossible de téléverser",
+            "copy": "Impossible de copier",
+            "move": "Impossible de déplacer"
         },
         "world": {
             "choose": "Impossible de changer de monde",
@@ -1095,6 +1097,8 @@
         "title": "Fichiers",
         "going": "Arrivée des fichiers",
         "newFolder": "Nouveau dossier",
+        "newFolderIn": "Nouveau dossier dans {name}",
+        "upload": "Téléverser des fichiers",
         "uploadFiles": "Téléverser des fichiers…",
         "uploadFolder": "Téléverser un dossier…",
         "downloadZip": "Télécharger en zip",

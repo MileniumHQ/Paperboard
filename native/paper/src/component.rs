@@ -483,6 +483,10 @@ props! {
         on_save: Action,
         /// Said beside a text that was saved.
         saved: String,
+        /// Sent with `FilesPut` once files are let go on a folder, which only then can be dragged.
+        on_put: Action,
+        /// Buttons over the tree. Sent with the folder that's chosen there, or the one that the chosen file is in.
+        tools: Vec<Node>,
         /// What's in the menu of a file, a folder, and the tree itself. Sent with the `FileRef` that it's about.
         file_menu: Vec<Node>,
         folder_menu: Vec<Node>,

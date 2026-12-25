@@ -322,7 +322,9 @@
             "make": "No se pudo crear la carpeta",
             "rename": "No se pudo renombrar",
             "delete": "No se pudo eliminar",
-            "upload": "No se pudo subir"
+            "upload": "No se pudo subir",
+            "copy": "No se pudo copiar",
+            "move": "No se pudo mover"
         },
         "world": {
             "choose": "No se pudo cambiar de mundo",
@@ -1095,6 +1097,8 @@
         "title": "Archivos",
         "going": "Trayendo archivos",
         "newFolder": "Nueva carpeta",
+        "newFolderIn": "Nueva carpeta en {name}",
+        "upload": "Subir archivos",
         "uploadFiles": "Subir archivos…",
         "uploadFolder": "Subir carpeta…",
         "downloadZip": "Descargar como zip",

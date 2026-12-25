@@ -1010,9 +1010,10 @@ const PARTS: Record<string, Part> = {
     PaperButton: (props) => {
         const view = useView();
         const about = useContext(About);
+        const into = useContext(Into);
         const press = () => {
             const { picks, of, onClick } = props.node;
-            if (picks) pick(view, picks, onClick);
+            if (picks) pick(view, picks, onClick, into);
             else view.act(onClick, of ? (view.chosen.get(of)?.() ?? []) : about());
         };
         // Made anew when it becomes a raised one, as an element can't be in both
@@ -1390,8 +1391,8 @@ const PARTS: Record<string, Part> = {
             view={useView()}
             node={props.node}
             draw={(nodes, about, folder) => (
-                <About.Provider value={() => about}>
-                    <Into.Provider value={(offered) => ({ folder, offered })}>
+                <About.Provider value={about}>
+                    <Into.Provider value={(offered) => ({ folder: folder(), offered })}>
                         <Children of={nodes} />
                     </Into.Provider>
                 </About.Provider>

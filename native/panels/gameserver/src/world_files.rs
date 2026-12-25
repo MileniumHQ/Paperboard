@@ -112,6 +112,12 @@ fn is_trash(name: &str) -> bool {
     name.strip_prefix(TRASH).is_some_and(|own| own.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-'))
 }
 
+/// Whether this folder of a server is one with deleted worlds, which are put back or thrown out on
+/// the Worlds page. A player's things have only their folder.
+pub fn has_deleted(worlds: &dyn Worlds, folder: &Path, name: &str) -> bool {
+    is_trash(name) && worlds.names(&folder.join(name)).is_ok_and(|own| !own.is_empty())
+}
+
 /// All worlds of a server: the one it runs, the others, and those that were deleted.
 pub fn read(worlds: &dyn Worlds, folder: &Path, active: &str) -> Result<Vec<World>> {
     let mut names = worlds.names(folder)?;

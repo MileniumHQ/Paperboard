@@ -325,7 +325,9 @@
             "make": "Couldn't make the folder",
             "rename": "Couldn't rename it",
             "delete": "Couldn't delete it",
-            "upload": "Couldn't upload"
+            "upload": "Couldn't upload",
+            "copy": "Couldn't copy",
+            "move": "Couldn't move"
         },
         "world": {
             "choose": "Couldn't switch the world",
@@ -1089,6 +1091,8 @@
         "going": "Bringing files",
         // also the name it gets on disk
         "newFolder": "New folder",
+        "newFolderIn": "New folder in {name}",
+        "upload": "Upload files",
         "uploadFiles": "Upload files…",
         "uploadFolder": "Upload folder…",
         "downloadZip": "Download as Zip",
