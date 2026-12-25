@@ -61,9 +61,8 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   used from here.
 - **Setting up another computer over SSH**, in v0.5's four steps, with the computer's own `ssh`: hosts of the SSH config, jumps, keys and
   agents work as they do in a shell. A host key that's new is shown and agreed to, and a changed one is refused. Tried with a real `sshd`
-  and OpenSSH 10.6 on this computer, with keys, passwords, a jump and a changed key. **Installing can't have been tried for real**, as
-  there's no published build: a stand-in release is installed in the tests, and what's got is behind `daemon/src/group/release.rs`.
-  There a release is one signed program, as v0.5's is, but ours has its panels beside it, which the first real release has to settle.
+  and OpenSSH 10.6 on this computer, with keys, passwords, a jump and a changed key. Installing was only tried with a stand-in release in
+  the tests, as there's no published build. The other computer then gets its panels from the registry.
 - **Game Server, for Minecraft**: one list with the servers of all computers, new ones on any of them
   with Paper, Vanilla, Fabric, NeoForge or Forge, and for each its address, start, stop, restart,
   save, console, players and uptime. It asks before players are disconnected, takes the next free port

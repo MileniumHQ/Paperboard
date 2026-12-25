@@ -5,7 +5,8 @@ set -euo pipefail
 shopt -s nullglob
 cd "$(dirname "$0")/.."
 export PAPERBOARD_DIR="${PAPERBOARD_DIR:-$PWD/target/try}" PAPERBOARD_WEB="$PWD/web/dist"
-cargo build --release --workspace
+# Without what makes a release small, which takes most of its time
+CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 cargo build --release -p app -p daemon -p botcreator -p drive -p gameserver -p terminal
 out="$PWD/target/release"
 for manifest in panels/*/manifest.json; do
     panel="$(dirname "$manifest")"
