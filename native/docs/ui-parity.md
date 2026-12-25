@@ -30,7 +30,7 @@ Seen in the browser at 1200px and 390px, light and dark, and in the window in bo
 | Page | Same? | What differs, and why |
 | --- | --- | --- |
 | Servers | Yes | A card names its computer when there are several. |
-| New server | Mostly | Only Minecraft, Factorio and Valheim can be chosen. No Configure button and no upload of a `.mrpack`. |
+| New server | Mostly | Only Minecraft, Factorio, Valheim and Terraria can be chosen. No Configure button and no upload of a `.mrpack`. |
 | Overview | Yes | "Port Conflict Detected" never comes up, as a server whose port is taken starts on a free one. |
 | Players | Mostly | At most 200 rows, with a line that says how many more. |
 | Worlds | Mostly | Deleted worlds are listed with Put Back. A copy shows how far it is and can be stopped. |
@@ -68,6 +68,22 @@ Seen in the browser at 1200px and 390px, light and dark, and in the window in bo
 
 - **Browser:** every page at 1200px in light, half of them in dark, and most with their dialogs at 390px in light. Players, Worlds, Options and Automation in Spanish and French.
 - **Window:** Overview, Chat, Players, Worlds, Versions, Options and Automation in light, Versions and Players in dark.
+
+### Terraria
+
+| Page | Same? | What differs, and why |
+| --- | --- | --- |
+| Setup | Yes | tModLoader's page doesn't name the Terraria version it's made from. |
+| Overview, Chat, Options, Versions, Automation, Advanced | Yes | |
+| Players | Yes | |
+| Worlds | Mostly | Deleted worlds are listed with Put Back. |
+| Mods | Yes | One mod that can't be updated doesn't hold up the others, and those that left the Workshop are named in a dialog. A damaged file has one reason instead of six. |
+| Logs | Yes | Empty for tModLoader, as in v0.5. |
+| Backups | Yes | The server isn't stopped for one. |
+
+- **Browser:** every page and most dialogs at 1200px in light; Worlds, a player, the message and Mods at 390px in dark. Mods and Overview in Spanish and French.
+- **Window:** Overview in dark, Mods with its dialogs in both themes.
+- **Not looked at:** the dialog for uploading a world.
 
 ### Valheim
 

@@ -229,6 +229,8 @@ All are **Main**.
 
 PaperUI:
 
+- On a phone, the title of an add-on's page (`AddonDetail`) runs into its Uninstall button, and a long address in the text runs off the edge.
+- On a phone, when such a page is short, its Uninstall button touches the X that closes it.
 - A field, card or list that starts at a fraction of a pixel can lose its top border, such as World Size in New World.
 - A card with a picture (`components/PaperMediaCard`) has its title about 5px lower than one with an icon beside it.
 - The symbol of a file (`components/PaperFileView/index.module.css:181`) has an outline that goes around the corner that is folded away.

@@ -390,6 +390,24 @@ As with Factorio (finding 40), a backup throws everyone out. A server counts as 
 - **Rewrite:** `save` and then `port` are typed, and the answer to the second only comes once the world is on the disk, so the copy is made while it runs. Online is `Server started`. The menu ends the start and says why.
 - **Fix on `main`:** worth it.
 
+### 44. One mod that left the Workshop blocks the updates of all the others
+`panels/dev.paperboard.gameserver/src/games/terraria/modStore.ts` (`update`), `services/panelapis/src/modscan.ts`
+
+"Update mods" asks for every installed mod at once. When one of them was removed or made private, the answer for the whole list is 404.
+
+- **Causes:** no mod can be updated until that one is uninstalled, and nothing says which one it is. The message that a mod is no longer listed can never show.
+- **Rewrite:** a refused list is halved until the missing one is found. The rest is updated, and the missing one is named.
+- **Fix on `main`:** yes, best in the service: answer with the mods that exist.
+
+### 45. Addresses on a Workshop mod's page have backslashes in them
+`panels/dev.paperboard.gameserver/src/lib/addons/workshop.ts` (`escapeMarkdown`)
+
+The text is escaped for Markdown with its addresses, so a page shows `https://github\.com/…`.
+
+- **Causes:** links that look broken.
+- **Rewrite:** addresses are left alone.
+- **Fix on `main`:** yes, small.
+
 ### 50. A second Valheim player with the same name shifts everyone's account by one
 `panels/dev.paperboard.gameserver/src/games/valheim/log.ts:69-76`
 
