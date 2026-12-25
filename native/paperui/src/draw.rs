@@ -1724,11 +1724,13 @@ impl Pen<'_, '_> {
                             Typed::Done => &own.on_change,
                             Typed::Left => &own.on_blur,
                         };
-                        if !on.is_none() {
-                            let (on, text) = (on.clone(), input.update(cx, |input, _| input.tell()));
-                            act.send(&on, text, cx);
+                        if on.is_none() {
+                            return;
                         }
-                        if matches!(typed, Typed::Submitted | Typed::Done) && !on.is_none() && input.read(cx).own.clears {
+                        let (on, clears) = (on.clone(), own.clears && matches!(typed, Typed::Submitted | Typed::Done));
+                        let text = input.update(cx, |input, _| input.tell());
+                        act.send(&on, text, cx);
+                        if clears {
                             input.update(cx, |input, cx| input.clear(cx));
                         }
                     })
