@@ -18,10 +18,10 @@ use paper::{
     problem::{self, Problem},
     strings,
 };
-use serde_json::Value;
+use serde_json::{Value, json};
 use tokio::{
     select,
-    sync::{mpsc, oneshot},
+    sync::{mpsc, oneshot, watch},
     task::spawn_local,
     time::{Instant, sleep_until},
 };
@@ -114,11 +114,12 @@ fn tidy(folder: &Path) -> io::Result<()> {
 }
 
 pub enum Ask {
-    Add(String, oneshot::Sender<problem::Result<()>>),
+    /// It says how far it is on its way, from 0 to 1.
+    Add(String, watch::Sender<f64>, oneshot::Sender<problem::Result<()>>),
     /// With all it keeps on this computer, if that's true.
     Remove(String, bool, oneshot::Sender<problem::Result<()>>),
     /// The newest version of this one.
-    Update(String, oneshot::Sender<problem::Result<()>>),
+    Update(String, watch::Sender<f64>, oneshot::Sender<problem::Result<()>>),
     /// Someone wants the newest of everything now.
     Look(oneshot::Sender<Outcome>),
     /// Something about the group changed, or a window closed a panel.
@@ -135,6 +136,14 @@ pub struct Outcome {
     pub failed: u32,
     /// The first that failed, and why.
     pub why: Option<Problem>,
+}
+
+impl Outcome {
+    /// As `update-all` gives it.
+    pub fn told(&self, lang: &str) -> Value {
+        let why = self.why.as_ref().map(|why| why.say(lang));
+        json!({ "updated": self.updated, "held": self.held, "linked": self.linked, "failed": self.failed, "why": why })
+    }
 }
 
 enum Went {
@@ -170,6 +179,8 @@ struct Library {
     /// Versions that didn't start, or need a newer Paperboard, which this one won't become.
     refused: BTreeMap<String, (Version, Problem)>,
     waiting: BTreeMap<String, Waiting>,
+    /// Whoever wants to know how far something is on its way.
+    far: Option<watch::Sender<f64>>,
 }
 
 /// Keeps them for as long as the daemon runs.
@@ -187,19 +198,27 @@ pub fn keep(home: &Path, here: &Here, peers: Peers, events: mpsc::UnboundedSende
         held: BTreeMap::new(),
         refused: BTreeMap::new(),
         waiting: BTreeMap::new(),
+        far: None,
     };
     spawn_local(async move {
         let mut look = Instant::now() + FIRST_LOOK;
         loop {
+            library.far = None;
             library.settle().await;
             let again = library.waiting.values().map(|own| own.until).min().map_or(look, |until| until.min(look));
             select! {
                 ask = asked.recv() => match ask {
                     None => return,
                     // quiet: whoever asked may have gone
-                    Some(Ask::Add(id, told)) => drop(told.send(library.add(&id).await)),
+                    Some(Ask::Add(id, far, told)) => {
+                        library.far = Some(far);
+                        let _ = told.send(library.add(&id).await);
+                    }
                     Some(Ask::Remove(id, data, told)) => drop(told.send(library.remove_everywhere(&id, data).await)),
-                    Some(Ask::Update(id, told)) => drop(told.send(library.update(&id).await)),
+                    Some(Ask::Update(id, far, told)) => {
+                        library.far = Some(far);
+                        let _ = told.send(library.update(&id).await);
+                    }
                     Some(Ask::Look(told)) => drop(told.send(library.look().await)),
                     Some(Ask::Changed) => library.waiting.retain(|id, own| own.why.is_some() || !library.held.contains_key(id)),
                 },
@@ -373,6 +392,9 @@ impl Library {
         if self.linked.contains(id) {
             return Err(problem("library.linked"));
         }
+        if !is_panel_id(id) {
+            return Err(problem("library.notYet"));
+        }
         self.peers.end_panel(id).map_err(|error| Problem::system(format!("{error:#}")))?;
         let went = self.remove(id, data).await;
         match &went {
@@ -411,8 +433,8 @@ impl Library {
         let went = async {
             let folder = offer
                 .bring(&getting, |news| {
-                    if let PackageState::Getting { bytes, of: Some(of @ 1..) } = news {
-                        self.tell(Event::Adding(id.into(), (bytes.min(of) * 100 / of) as u8));
+                    if let (Some(far), PackageState::Getting { bytes, of: Some(of @ 1..) }) = (&self.far, news) {
+                        far.send_replace(bytes as f64 / of as f64);
                     }
                 })
                 .await?;

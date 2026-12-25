@@ -9,7 +9,7 @@ use std::{
 
 use paper::{
     ComputerInfo, PanelInfo, Report, Words,
-    blocks::{self, Blocks, Call, Choice, Does, Offer, Reply, Said, field, flag, number, own, text},
+    blocks::{self, Blocks, Call, Choice, Does, Inputs, Offer, Reply, Said, field, flag, number, own, text},
     is_under,
     lang::{Strings, in_words},
     strings,
@@ -137,7 +137,10 @@ impl OwnBlocks {
                     None => return Some((Wish::Add, panel.into(), call.reply)),
                 }
             }
-            (Does::Run, does) if let Some(wish) = Wish::of(does) => match call.inputs.text("panel") {
+            (Does::Run, "update-all") => return Some((Wish::UpdateAll, String::new(), call.reply)),
+            (Does::Run, does) if let Some(wish) = Wish::of(does, &call.inputs) => match call.inputs.text("panel") {
+                // Another computer may have had it go from all of them just now, and what it kept is still here
+                panel if wish == (Wish::Remove { data: true }) => return Some((wish, panel.into(), call.reply)),
                 panel if panels.iter().any(|(own, _)| own.id == panel) => return Some((wish, panel.into(), call.reply)),
                 panel => Err(gone(&call.lang, "panel", panel)),
             },
@@ -188,17 +191,21 @@ impl OwnBlocks {
 #[derive(Clone, Copy, PartialEq)]
 pub enum Wish {
     Add,
-    Remove,
+    /// With all that it keeps here, if that's true.
+    Remove {
+        data: bool,
+    },
     Update,
+    UpdateAll,
     Enable,
     Disable,
     Restart,
 }
 
 impl Wish {
-    fn of(command: &str) -> Option<Self> {
+    fn of(command: &str, inputs: &Inputs) -> Option<Self> {
         Some(match command {
-            "remove-panel" => Self::Remove,
+            "remove-panel" => Self::Remove { data: inputs.flag("data") },
             "update-panel" => Self::Update,
             "enable-panel" => Self::Enable,
             "disable-panel" => Self::Disable,
@@ -273,13 +280,15 @@ fn offer() -> Offer {
     let listed = [text("name").asked(), text("description").asked(), text("version").asked(), flag("installed").asked()];
     let panels = [
         blocks::kind("panel", "text").icon("widgets").listed().with(fields),
+        blocks::kind("updates", "object").icon("update").with([number("updated"), number("held"), number("linked"), number("failed"), text("why").maybe()]),
         blocks::value("installed-panels", "list<panel>").icon("widgets"),
         blocks::kind("store-panel", "text").icon("storefront").listed().with(listed),
         blocks::value("available-updates", "list<panel>").icon("update"),
         blocks::value("store-panels", "list<store-panel>").icon("storefront"),
         blocks::command("add-panel").icon("add_circle").with([field("panel", "store-panel")]).gives("panel"),
-        blocks::command("remove-panel").icon("delete").with([own("panel")]).dangerous(),
+        blocks::command("remove-panel").icon("delete").with([own("panel"), flag("data").maybe()]).dangerous(),
         blocks::command("update-panel").icon("update").with([own("panel")]).gives("panel"),
+        blocks::command("update-all").icon("update").gives("updates"),
         blocks::command("enable-panel").icon("play_circle").with([own("panel")]),
         blocks::command("disable-panel").icon("block").with([own("panel")]),
         blocks::command("restart-panel").icon("restart_alt").with([own("panel")]),

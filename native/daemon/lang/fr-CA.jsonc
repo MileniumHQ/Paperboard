@@ -83,6 +83,21 @@
                     "update": "La version plus récente de la boutique; rien s’il est à jour"
                 }
             },
+            "updates": {
+                "name": "Mises à jour",
+                "description": "Ce qu’a donné la mise à jour de tout",
+                "with": {
+                    "updated": "Mis à jour",
+                    "held": "En attente",
+                    "linked": "Liés",
+                    "failed": "En échec",
+                    "why": "Pourquoi l’une a échoué"
+                },
+                "about": {
+                    "held": "Les panneaux ouverts dans une fenêtre se mettent à jour une fois celle-ci fermée",
+                    "linked": "Les panneaux qui s’exécutent depuis leur dossier source ne sont pas mis à jour"
+                }
+            },
             "store-panel": {
                 "name": "Panneau de la boutique",
                 "description": "Un panneau de la boutique, installé ou non",
@@ -111,12 +126,23 @@
             "remove-panel": {
                 "name": "Retirer un panneau",
                 "description": "Désinstalle un panneau de tous les ordinateurs jumelés; ses paramètres et ses fichiers sont conservés",
-                "text": "Retirer le panneau {panel}"
+                "text": "Retirer le panneau {panel}",
+                "with": {
+                    "data": "Supprimer ses données"
+                },
+                "about": {
+                    "data": "Aussi ses paramètres, ses fichiers et ses clés enregistrées sur cet ordinateur; ses sauvegardes restent"
+                }
             },
             "update-panel": {
                 "name": "Mettre à jour un panneau",
                 "description": "Met à jour un panneau vers la version la plus récente du magasin sur tous les ordinateurs jumelés; ne fait rien s’il est à jour et échoue tant qu’une fenêtre l’affiche",
                 "text": "Mettre à jour le panneau {panel}"
+            },
+            "update-all": {
+                "name": "Tout mettre à jour",
+                "description": "Met à jour maintenant chaque panneau de cet ordinateur vers sa version la plus récente",
+                "text": "Tout mettre à jour"
             },
             "enable-panel": {
                 "name": "Activer un panneau",

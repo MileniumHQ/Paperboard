@@ -105,6 +105,9 @@ async fn heard(peer: &mut Peer, view: u64) -> Value {
 async fn ask(peer: &mut Peer, view: u64, want: Value) -> Value {
     peer.sender.send(Frame::json(FrameKind::View, view, &json!({ "ask": 1, "lang": "en", "want": want })));
     let mut said = heard(peer, view).await["news"].take();
+    while said["is"] == "progress" {
+        said = heard(peer, view).await["news"].take();
+    }
     if said["is"] == "failed" { said["why"].take() } else { said["value"].take() }
 }
 
@@ -150,6 +153,10 @@ async fn a_panel_is_added_and_removed_for_all_computers() {
     assert!(daemon.dir.path().join("files").join(OTHER).is_dir());
     assert!(lines(&daemon).iter().any(|own| own.0 == format!("panel/{OTHER}") && own.2));
     assert_eq!(ask(&mut app, line, json!({ "is": "read", "block": "value.installed-panels" })).await, json!([ID]));
+    // Another computer may have removed it by now, and with it goes what this one kept
+    let data = json!({ "is": "run", "block": "command.remove-panel", "inputs": { "panel": OTHER, "data": true } });
+    assert_eq!(ask(&mut app, line, data).await, Value::Null);
+    assert!(!daemon.dir.path().join("files").join(OTHER).exists());
     let missing = ask(&mut app, line, run("add-panel", "dev.paperboard.nothing")).await;
     assert_eq!(missing, "There's no version of it for this Paperboard yet.");
     assert!(lines(&daemon).iter().all(|own| !own.0.contains("nothing")));
@@ -184,6 +191,8 @@ async fn an_update_waits_for_windows_and_is_undone_when_it_does_not_start() {
     let newer = ask(&mut app, line, run("update-panel", ID)).await;
     assert!(newer.as_str().unwrap().starts_with("It needs Paperboard 99.0.0 or newer"), "{newer}");
     assert_eq!(version(&daemon, ID).unwrap(), "1.1.0");
+    let all = ask(&mut app, line, json!({ "is": "run", "block": "command.update-all", "inputs": {} })).await;
+    assert_eq!(all, json!({ "updated": 0, "held": 0, "linked": 0, "failed": 1, "why": newer }));
 }
 
 /// After an update from v0.5, whose panels need another program.

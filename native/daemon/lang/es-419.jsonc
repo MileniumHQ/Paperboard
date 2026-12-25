@@ -83,6 +83,21 @@
                     "update": "La versión más reciente de la tienda; nada si está al día"
                 }
             },
+            "updates": {
+                "name": "Actualizaciones",
+                "description": "En qué terminó actualizar todo",
+                "with": {
+                    "updated": "Actualizados",
+                    "held": "En espera",
+                    "linked": "Enlazados",
+                    "failed": "Con errores",
+                    "why": "Por qué falló uno"
+                },
+                "about": {
+                    "held": "Los paneles abiertos en una ventana se actualizan cuando se cierra",
+                    "linked": "Los paneles que se ejecutan desde su carpeta de origen no se actualizan"
+                }
+            },
             "store-panel": {
                 "name": "Panel de la tienda",
                 "description": "Un panel de la tienda, esté instalado o no",
@@ -111,12 +126,23 @@
             "remove-panel": {
                 "name": "Quitar panel",
                 "description": "Desinstala un panel de todas las computadoras vinculadas; se conservan su configuración y sus archivos",
-                "text": "Quitar el panel {panel}"
+                "text": "Quitar el panel {panel}",
+                "with": {
+                    "data": "Eliminar sus datos"
+                },
+                "about": {
+                    "data": "También su configuración, sus archivos y sus claves guardadas en esta computadora; sus copias de seguridad se conservan"
+                }
             },
             "update-panel": {
                 "name": "Actualizar panel",
                 "description": "Actualiza un panel a la versión más reciente de la tienda en todas las computadoras vinculadas; no hace nada si está al día y falla mientras una ventana lo tenga abierto",
                 "text": "Actualizar el panel {panel}"
+            },
+            "update-all": {
+                "name": "Actualizar todo",
+                "description": "Actualiza ahora cada panel de esta computadora a su versión más reciente",
+                "text": "Actualizar todo"
             },
             "enable-panel": {
                 "name": "Habilitar panel",

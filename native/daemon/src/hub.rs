@@ -22,7 +22,7 @@ use paper::{
 };
 use serde::{Deserialize, Serialize};
 use tokio::{
-    sync::{mpsc, oneshot},
+    sync::{mpsc, oneshot, watch},
     task::{JoinSet, spawn_local},
     time::{interval, sleep, timeout},
 };
@@ -119,8 +119,6 @@ pub enum Event {
     Back(String),
     /// It isn't there anymore. With `true` neither is what it kept.
     Gone(String, bool, oneshot::Sender<problem::Result<()>>),
-    /// How much of one is here, in percent.
-    Adding(String, u8),
     /// What's wrong with having it here, or nothing anymore.
     PanelTrouble(String, Option<Report>),
     /// It's time to start this panel, unless it runs or has nothing to do anymore.
@@ -403,10 +401,6 @@ pub async fn serve(
     Ok(())
 }
 
-fn words(went: problem::Result<()>) -> Option<Words> {
-    went.err().as_ref().map(Words::from)
-}
-
 fn control(message: &Control) -> Frame {
     Frame::json(FrameKind::Control, 0, message)
 }
@@ -454,7 +448,6 @@ impl Hub {
                 // quiet: whoever asked may have gone
                 let _ = told.send(self.take_out(&id, data).map_err(|error| packages::problem(&error)));
             }
-            Event::Adding(id, percent) => self.tell_settings(&Control::Adding { id, percent }),
             Event::PanelTrouble(id, report) => self.own_blocks.report(&id, LIBRARY, report),
             Event::Alone(changes) => return changes == self.app_changes,
             Event::Forgotten(app, away) => {
@@ -993,18 +986,6 @@ impl Hub {
         reply.with(async move { keep::end_of(&kept).await.map(|_| serde_json::Value::Null).map_err(|error| format!("{error:#}")) });
     }
 
-    fn ask_library<T: 'static>(&self, by: ConnId, ask: impl FnOnce(oneshot::Sender<T>) -> library::Ask, say: impl FnOnce(T) -> Control + 'static) {
-        let (told, went) = oneshot::channel();
-        let sender = self.conns[&by].sender.clone();
-        // quiet: the daemon is ending
-        let _ = self.library.send(ask(told));
-        spawn_local(async move {
-            if let Ok(went) = went.await {
-                sender.send(control(&say(went)));
-            }
-        });
-    }
-
     fn hold(&mut self, id: &str, in_any_case: bool, told: oneshot::Sender<bool>) {
         let panel = self.place_of(id);
         let shows = |view: &View, panel| view.at == At::Panel(panel) && view.ask.by.is_empty() && self.is_window(view.opener);
@@ -1204,21 +1185,6 @@ impl Hub {
                     sender.send(control(&peers.about(&computer).await));
                 });
             }
-            Control::AddPanel { id: panel } => {
-                let (own, panel) = (panel.clone(), panel.clone());
-                self.ask_library(id, |told| library::Ask::Add(own, told), |went| Control::Added { id: panel, why: words(went) });
-            }
-            Control::RemovePanel { id: panel, data } => {
-                let (own, panel) = (panel.clone(), panel.clone());
-                self.ask_library(id, |told| library::Ask::Remove(own, *data, told), |went| Control::Removed { id: panel, why: words(went) });
-            }
-            Control::Update => self.ask_library(id, library::Ask::Look, |own| Control::Updates {
-                updated: own.updated,
-                held: own.held,
-                linked: own.linked,
-                failed: own.failed,
-                why: own.why.as_ref().map(Words::from),
-            }),
             Control::MoveHome { to, along, .. } => {
                 let (home, to, along, events) = (self.home.clone(), PathBuf::from(to), *along, self.events.clone());
                 let names = self.here().map(|own| (own.panel.info.id.clone(), own.panel.info.name.clone())).collect();
@@ -1395,25 +1361,37 @@ impl Hub {
         let said = Said::Asked(frame.view, conn.sender.clone(), ask);
         let programs = || self.panels.iter().filter_map(|own| Some((own.panel.program.clone()?, own.panel.info.id.clone()))).collect();
         let Some((wish, id, reply)) = self.own_blocks.hear(said, &computers, &panels, &self.home, programs) else { return };
-        let ask = match wish {
+        match wish {
             Wish::Restart => {
-                return if let Some(panel) = self.place_of(&id) {
-                    self.restart(panel, reply)
-                };
+                if let Some(panel) = self.place_of(&id) {
+                    self.restart(panel, reply);
+                }
             }
-            Wish::Enable | Wish::Disable => return self.enable(&id, wish == Wish::Enable, reply),
-            Wish::Add => library::Ask::Add,
-            Wish::Update => library::Ask::Update,
-            Wish::Remove => |id, told| library::Ask::Remove(id, false, told),
-        };
-        let (told, went) = oneshot::channel();
-        // quiet: the daemon is ending
-        let _ = self.library.send(ask(id.clone(), told));
+            Wish::Enable | Wish::Disable => self.enable(&id, wish == Wish::Enable, reply),
+            Wish::Add => self.ask_library(reply, |far, told| library::Ask::Add(id.clone(), far, told), id.clone().into()),
+            Wish::Update => self.ask_library(reply, |far, told| library::Ask::Update(id.clone(), far, told), id.clone().into()),
+            Wish::Remove { data } => self.ask_library(reply, |_, told| library::Ask::Remove(id, data, told), serde_json::Value::Null),
+            Wish::UpdateAll => {
+                let (told, went) = oneshot::channel();
+                // quiet: the daemon is ending
+                let _ = self.library.send(library::Ask::Look(told));
+                let lang = reply.lang().to_string();
+                reply.with(async move { went.await.map(|went| went.told(&lang)).map_err(|error| error.to_string()) });
+            }
+        }
+    }
+
+    /// Answers with `value` once the library has done it.
+    fn ask_library(&self, reply: Reply, ask: impl FnOnce(watch::Sender<f64>, oneshot::Sender<problem::Result<()>>) -> library::Ask, value: serde_json::Value) {
         let lang = reply.lang().to_string();
-        reply.with(async move {
-            // quiet: the same
-            let went = went.await.unwrap_or(Ok(()));
-            went.map(|()| if wish == Wish::Remove { serde_json::Value::Null } else { id.into() }).map_err(|why| why.say(&lang))
+        reply.going(|far| {
+            let (told, went) = oneshot::channel();
+            // quiet: the daemon is ending
+            let _ = self.library.send(ask(far, told));
+            async move {
+                // quiet: the same
+                went.await.unwrap_or(Ok(())).map(|()| value).map_err(|why| why.say(&lang))
+            }
         });
     }
 

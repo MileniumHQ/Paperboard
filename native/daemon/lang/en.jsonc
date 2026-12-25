@@ -83,6 +83,21 @@
                     "update": "The store's newer version; nothing when it's up to date"
                 }
             },
+            "updates": {
+                "name": "Updates",
+                "description": "What an update of everything came to",
+                "with": {
+                    "updated": "Updated",
+                    "held": "Waiting",
+                    "linked": "Linked",
+                    "failed": "Failed",
+                    "why": "Why One Failed"
+                },
+                "about": {
+                    "held": "Panels that are open in a window update once it's closed",
+                    "linked": "Panels that run from their source folder aren't updated"
+                }
+            },
             "store-panel": {
                 "name": "Store Panel",
                 "description": "A panel in the store, installed or not",
@@ -111,12 +126,23 @@
             "remove-panel": {
                 "name": "Remove Panel",
                 "description": "Uninstalls a panel from every paired computer; its settings and files are kept",
-                "text": "Remove panel {panel}"
+                "text": "Remove panel {panel}",
+                "with": {
+                    "data": "Delete Its Data"
+                },
+                "about": {
+                    "data": "Also its settings, files and saved keys on this computer; its backups stay"
+                }
             },
             "update-panel": {
                 "name": "Update Panel",
                 "description": "Updates a panel to the store's newest version on every paired computer; does nothing when it's up to date, and fails while a window has it open",
                 "text": "Update panel {panel}"
+            },
+            "update-all": {
+                "name": "Update Everything",
+                "description": "Updates every panel on this computer to its newest version now",
+                "text": "Update everything"
             },
             "enable-panel": {
                 "name": "Enable Panel",

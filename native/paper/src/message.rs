@@ -283,42 +283,6 @@ pub enum Control {
         #[serde(default)]
         movable: bool,
     },
-    /// From Settings: gets a panel from Paperboard's registry, for all of the computers. It's answered with `Adding`
-    /// while it comes, and with `Added`.
-    AddPanel {
-        id: String,
-    },
-    Adding {
-        id: String,
-        percent: u8,
-    },
-    Added {
-        id: String,
-        /// Why it can't be.
-        why: Option<Words>,
-    },
-    /// From Settings: takes a panel off all of the computers, with what it runs. It's answered with `Removed`.
-    RemovePanel {
-        id: String,
-        /// Also what it kept here, but for its backups.
-        data: bool,
-    },
-    Removed {
-        id: String,
-        why: Option<Words>,
-    },
-    /// From Settings: gets the newest version of every panel now. It's answered with `Updates`.
-    Update,
-    Updates {
-        updated: u32,
-        /// They wait until no window shows them.
-        held: u32,
-        /// Those that someone works on are left alone.
-        linked: u32,
-        failed: u32,
-        /// Why the first of those failed.
-        why: Option<Words>,
-    },
     /// From Settings: another address for an online service, or its own without one.
     ChooseEndpoint {
         /// The ID of what uses it.
