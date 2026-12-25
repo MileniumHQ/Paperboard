@@ -187,7 +187,8 @@ impl Guard {
 
     /// Begins the next one that's due, unless one is under way. `here` says where it is, when its disk is there.
     pub fn advance(&mut self, here: impl Fn(&Guarded) -> Option<Here>) {
-        if self.going.is_some() {
+        // One that begins before it's known where backups go would leave its old ones there
+        if self.going.is_some() || self.places.is_empty() {
             return;
         }
         // quiet: the windows say that they can't be read
