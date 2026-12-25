@@ -29,6 +29,7 @@ impl Window {
         let what = |count: usize, words: &str| WORDS.get(&self.lang, words, &[("count", &count)]);
         let asked = match self.dialogs.front()? {
             Dialog::Link { at, chosen } => return Some(self.link_dialog(computers, at, chosen)),
+            Dialog::Add(adding) => return Some(self.add_files_dialog(computers, adding)),
             Dialog::Guard { .. } => return self.guard_dialog(computers),
             Dialog::Where { at, .. } => return self.where_dialog(computers, at),
             Dialog::Taken { names, .. } => {

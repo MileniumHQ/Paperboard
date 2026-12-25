@@ -57,7 +57,7 @@ components! {
     PaperMarkdown, PaperImage, PaperTable, PaperTableRow, PaperSwatch, PaperFileBrowser, PaperPageBar, PaperButtonGroup, PaperAside,
     PaperTabs, PaperCode, PaperCollapsible, PaperMap, PaperWidgetGrid, PaperWidgetTile, PaperWidgetGallery,
     PaperWidgetPreview, PaperWidget, PaperWidgetDot, PaperWidgetStat, PaperWidgetStats, PaperWidgetRows, PaperWidgetMessage,
-    PaperWidgetRing, PaperWidgetTrend, PaperClock, PaperStripes,
+    PaperWidgetRing, PaperWidgetTrend, PaperWidgetDrop, PaperClock, PaperStripes,
 }
 
 impl Node {
@@ -795,6 +795,8 @@ props! {
         description: String,
         /// A second line under that.
         more: String,
+        /// Lines under those, such as `PaperText`s in other looks.
+        about: Vec<Node>,
         /// That's on one line, ending in an ellipsis.
         truncate: bool,
         /// A dot in this color before the description, for how a computer or a place is doing.
@@ -1106,14 +1108,17 @@ props! {
     PaperWidgetStat {
         value: String,
         caption: String,
-        /// A dot after the caption.
+        /// A dot after the caption, and words after that.
         dot: Option<PaperRole>,
+        dot_label: String,
         tone: Option<PaperRole>,
         /// How much of a bar under it is filled, from 0 to 1, and in which color.
         meter: Option<f32>,
         meter_tone: PaperRole,
         /// All of it in words.
         label: String,
+        /// Said on hover.
+        hint: String,
     }
     /// Those next to each other.
     PaperWidgetStats {
@@ -1129,6 +1134,8 @@ props! {
         /// Left out where there's no room for it.
         description: String,
         tone: Option<PaperRole>,
+        /// Said on hover, for what there's no room for at all.
+        hint: String,
         /// `PaperButton`s.
         children: Vec<Node>,
     }
@@ -1150,6 +1157,15 @@ props! {
         span: u32,
         /// What's under a line is in its color too.
         fill: bool,
+    }
+    /// A whole tile that files can be let go on. A press has someone choose them.
+    PaperWidgetDrop {
+        icon: String,
+        /// For a screen reader.
+        label: String,
+        /// Sent with `FilesOffered`.
+        on_offer: Action,
+        children: String,
     }
     /// The time of the window. A square one has hands.
     PaperClock {
@@ -1414,7 +1430,12 @@ pub struct WidgetAdded {
 pub struct WidgetRow {
     pub key: String,
     pub label: String,
+    /// The label is something a program said, in the font of code.
+    pub code: bool,
     pub detail: String,
+    /// Before the label, a picture by its name, and this icon without one or until it's there.
+    pub picture: String,
+    pub icon: String,
     /// A dot before it, in this color or hollow.
     pub tone: Option<PaperRole>,
     pub hollow: bool,

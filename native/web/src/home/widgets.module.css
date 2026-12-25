@@ -234,6 +234,99 @@
     gap: var(--paper-uigap-onefourth);
 }
 
+/* what's before a row's words is as tall as they are */
+.named {
+    display: flex;
+    align-items: center;
+    gap: var(--paper-uigap-half);
+    min-width: 0;
+}
+
+.code {
+    font-family: var(--paper-font-family-code);
+}
+
+.front {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 1lh;
+    height: 1lh;
+    font-size: inherit;
+    color: var(--paper-text-subtle);
+}
+
+.front img {
+    width: 100%;
+    height: 100%;
+}
+
+.name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* ── Drop files ───────────────────────────────────────────────────────── */
+
+.drop {
+    position: relative;
+    height: 100%;
+}
+
+.zone {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--paper-uigap-onefourth);
+    padding: var(--paper-uigap-half);
+    border: var(--paper-thick-border-width) dashed var(--paper-border);
+    border-radius: var(--paper-border-radius-half);
+    color: var(--paper-text-subtle);
+    text-align: center;
+    transition:
+        border-color var(--paper-tiny-transition) var(--paper-ease-standard),
+        background-color var(--paper-tiny-transition) var(--paper-ease-standard),
+        color var(--paper-tiny-transition) var(--paper-ease-standard);
+}
+
+.over {
+    border-color: var(--paper-primary);
+    background: color-mix(in srgb, var(--paper-primary) 10%, transparent);
+    color: var(--paper-primary-ink);
+}
+
+.dropIcon {
+    flex-shrink: 0;
+    font-size: clamp(var(--paper-icon-size-medium), 40cqmin, var(--paper-icon-size-xlarge));
+}
+
+.dropLabel {
+    min-width: 0;
+    font-size: var(--paper-text-size-2);
+    font-weight: var(--paper-weight-bold);
+    color: var(--paper-text);
+}
+
+@container (min-aspect-ratio: 3 / 2) {
+    .zone {
+        flex-direction: row;
+        gap: var(--paper-uigap-half);
+        text-align: left;
+    }
+}
+
+@container (max-width: 140px) {
+    .dropLabel {
+        font-size: var(--paper-text-size-1);
+        white-space: nowrap;
+    }
+}
+
 .picture {
     flex-shrink: 0;
     width: var(--paper-icon-size-tiny);

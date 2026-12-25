@@ -180,7 +180,11 @@ function Shell() {
         else if (message.is === "close") void close();
         else if (message.is === "open") {
             const panel = panels().find((panel) => panel.id === message.panel);
-            if (panel) show(panel, message.at);
+            const [on, offered] = message.with ?? [];
+            const files = offered && view.files.takeBack(offered);
+            if (!panel) return;
+            const { view: opened } = show(panel, message.at);
+            if (files) opened.act(on, opened.files.offer(files));
         }
         else if (message.is === "browse" && message.address.startsWith("https:")) window.open(message.address, "_blank", "noopener");
     }
@@ -203,7 +207,9 @@ function Shell() {
 
     function show(panel: PanelInfo, at?: string) {
         open()?.view.dispose();
-        setOpen(make(panel, at));
+        const made = make(panel, at);
+        setOpen(made);
+        return made;
     }
 
     /** Leaves what's open. It goes on behind until its files are where they should be. */
@@ -212,7 +218,10 @@ function Shell() {
         if (!now) return;
         leaving.set(now.id, now);
         if (now.lost()) end(now.id);
-        else letGo();
+        else {
+            if (now.view.files.hasOffers) now.view.left();
+            letGo();
+        }
     }
 
     function letGo() {

@@ -7,7 +7,7 @@ use std::{
 };
 
 use disks::{Disk, Stays};
-use folders::{Bring, Brought, Folder, Follow, From, Going, listing, outermost, random, shown, split, sweep_all, zip};
+use folders::{AGAIN, Bring, Brought, Folder, Follow, From, Going, listing, outermost, random, shown, split, sweep_all, zip};
 use paper::{
     BackupPlace, FileBadge, FileInfo, FileKind, FileRow, PaperRole,
     everywhere::key,
@@ -21,7 +21,7 @@ use tokio::{
     io::AsyncWriteExt,
     sync::{mpsc, watch},
     task::{JoinHandle, spawn_blocking},
-    time::{interval, sleep},
+    time::{interval, sleep, timeout},
 };
 
 use crate::{
@@ -30,7 +30,7 @@ use crate::{
     found::{Found, Here, Titles, searching, way},
     guard::{self, Guard, GuardNews, guards},
     host,
-    kept::{Entry, Kept, Noted, follows},
+    kept::{Kept, Noted, follows},
     past::{self, Past},
     photos::{AlbumInfo, Marked, Photos, Sum, Which},
     problem::{Problem, Result, problem},
@@ -38,8 +38,8 @@ use crate::{
     small::{self, Shape, Small},
     watch::{Became, Told, Watch},
     words::{
-        self, BACKED, COMPUTERS, COVER, Change, DRAWN, Effect, FACTS, FILE, GUARDED, Guarded, HOST, Job, Kind, LIST, Left, Look, OLD, OWN, OnDisk, PHOTOS,
-        Place, Pulled, RECENT, SEARCH, SMALL, SQUARE, STARRED, Seen, State, TREE, To, WAS, What, ZIP,
+        self, BACKED, COMPUTERS, COVER, Change, DRAWN, Effect, FACTS, FILE, FOLDERS, Few, GUARDED, Guarded, HOST, Job, Kind, LIST, Left, Look, OLD, OWN,
+        OnDisk, PHOTOS, Place, Pulled, RECENT, SEARCH, SMALL, SQUARE, STARRED, Seen, State, TREE, To, WAS, What, ZIP,
     },
 };
 
@@ -66,8 +66,8 @@ pub enum News {
     /// This place was ejected, or why it stays.
     Ejected(Ticket, String, Result<(), Why>),
     Looked(HashMap<String, Looked>, Vec<Disk>),
-    /// What the photos add up to, in this language.
-    Sum(String, Sum),
+    /// How something is now that's followed.
+    Seen(Look, Seen),
     /// Why this folder can't be linked, or nothing, for `Look::Linkable`.
     Linkable(Look, String),
     Guard(GuardNews),
@@ -91,6 +91,7 @@ pub struct Looked {
     folder: Option<Arc<Folder>>,
     trashed: bool,
     free: Option<u64>,
+    total: Option<u64>,
     volume: Option<u64>,
 }
 
@@ -152,8 +153,8 @@ pub struct Own {
     reports: Reports,
     small: Small,
     photos: Photos,
-    /// What the photos add up to, in each language that someone looks at them in.
-    sums: HashMap<String, (Summing, Option<Sum>)>,
+    /// What someone looks at that's found out again whenever it's different: photos, and what widgets show.
+    followed: HashMap<Look, (Following, Option<Seen>)>,
     /// Whether the folders can be linked that someone looks at for that, once it's known.
     linkable: HashMap<Look, Option<String>>,
     pub guard: Guard,
@@ -208,9 +209,9 @@ struct Marks {
 }
 
 /// Goes on until nobody has it anymore.
-struct Summing(JoinHandle<()>);
+struct Following(JoinHandle<()>);
 
-impl Drop for Summing {
+impl Drop for Following {
     fn drop(&mut self) {
         self.0.abort();
     }
@@ -320,7 +321,7 @@ impl Own {
             recent: Arc::new(Kept::or_none(data.join("recents.json"))),
             noted: Noted { stars: Arc::new(Kept::new(data.join("starred.json"))), albums: Arc::new(Kept::new(data.join("album-photos.json"))) },
             albums: Arc::new(Saved::new(data.join("albums.json"))),
-            sums: HashMap::new(),
+            followed: HashMap::new(),
             linkable: HashMap::new(),
             looking: None,
             jobs: Vec::new(),
@@ -390,7 +391,7 @@ impl Own {
             let find = |root: &Path| {
                 let folder = Folder::open(root, &home).ok().map(Arc::new);
                 let trashed = folder.as_ref().is_some_and(|own| own.in_trash().is_ok_and(|all| !all.is_empty()));
-                Looked { folder, trashed, free: fs4::available_space(root).ok(), volume: volume_of(root) }
+                Looked { folder, trashed, free: fs4::available_space(root).ok(), total: fs4::total_space(root).ok(), volume: volume_of(root) }
             };
             let roots = roots.into_iter().chain(disks.iter().map(|disk| (place_of(disk), disk.root.clone())));
             let found: HashMap<_, _> = roots.map(|(id, root)| (id, find(&root))).collect();
@@ -446,7 +447,8 @@ impl Own {
             }
         }
         self.linkable.retain(|look, _| looks.contains(look));
-        let (mut of_backups, mut of_photos) = (HashSet::new(), HashSet::new());
+        self.followed.retain(|look, _| looks.contains(look));
+        let mut of_backups = HashSet::new();
         for look in looks {
             match look {
                 Look::Linkable { .. } if self.linkable.contains_key(&look) => {}
@@ -461,24 +463,26 @@ impl Own {
                     });
                 }
                 Look::Versions { target, lang } => drop(of_backups.insert((target, lang))),
-                Look::Photos { lang } => drop(of_photos.insert(lang)),
+                Look::Photos { .. } | Look::Few { .. } if self.followed.contains_key(&look) => {}
+                Look::Photos { ref lang } => {
+                    let following = self.sum(lang.clone());
+                    self.followed.insert(look, (following, None));
+                }
+                Look::Few { ref of, ref lang } => {
+                    let following = self.few(look.clone(), if of == RECENT { self.recent.clone() } else { self.noted.stars.clone() }, lang.clone());
+                    self.followed.insert(look, (following, None));
+                }
             }
         }
         self.guard.look(of_backups);
-        self.sums.retain(|lang, _| of_photos.contains(lang));
-        for lang in of_photos {
-            if !self.sums.contains_key(&lang) {
-                self.sums.insert(lang.clone(), (self.sum(lang), None));
-            }
-        }
         self.back_up();
     }
 
     /// Adds the photos up, and again whenever they're different.
-    fn sum(&self, lang: String) -> Summing {
+    fn sum(&self, lang: String) -> Following {
         let (photos, noted, albums, news) = (self.photos.clone(), self.noted.clone(), self.albums.clone(), self.news.clone());
         let (mut own, mut changed) = (self.photos.news(), self.changed.subscribe());
-        Summing(tokio::spawn(async move {
+        Following(tokio::spawn(async move {
             let _wanted = photos.wanted();
             loop {
                 own.mark_unchanged();
@@ -496,7 +500,7 @@ impl Own {
                 });
                 match sum.await {
                     // quiet: the panel is ending
-                    Ok(sum) => drop(news.send(News::Sum(lang.clone(), sum))),
+                    Ok(sum) => drop(news.send(News::Seen(Look::Photos { lang: lang.clone() }, Seen::Photos(sum)))),
                     Err(error) => eprintln!("photos can't be added up: {error}"),
                 }
                 tokio::select! { _ = own.changed() => {}, _ = changed.changed() => {} }
@@ -506,13 +510,37 @@ impl Own {
         }))
     }
 
+    /// The files something is kept of, for a widget.
+    fn few(&self, look: Look, kept: Arc<Kept>, lang: String) -> Following {
+        let (here, mut changed, news) = (Found { here: self.here.clone(), titles: Titles::default() }, self.changed.subscribe(), self.news.clone());
+        Following(tokio::spawn(async move {
+            loop {
+                changed.mark_unchanged();
+                let (kept, here, lang) = (kept.clone(), here.clone(), lang.clone());
+                let read = spawn_blocking(move || {
+                    let few =
+                        |row: FileRow| Few { name: row.name().into(), size: row.size.filter(|_| row.kind == FileKind::File), at: row.modified, path: row.path };
+                    here.all_of(&kept).map(|rows| rows.into_iter().map(few).collect()).map_err(|why| why.say(&lang))
+                });
+                match read.await {
+                    // quiet: the panel is ending
+                    Ok(few) => drop(news.send(News::Seen(look.clone(), Seen::Few(few)))),
+                    Err(error) => eprintln!("a widget's files can't be read: {error}"),
+                }
+                // quiet: they're read again either way, as one may be changed from elsewhere
+                let _ = timeout(AGAIN, changed.changed()).await;
+                sleep(NEWS).await;
+            }
+        }))
+    }
+
     /// What there is to know of what's looked at.
     pub fn seen(&self) -> Vec<(Look, Seen)> {
-        let photos = self.sums.iter().filter_map(|(lang, (_, sum))| Some((Look::Photos { lang: lang.clone() }, Seen::Photos(sum.clone()?))));
+        let followed = self.followed.iter().filter_map(|(look, (_, seen))| Some((look.clone(), seen.clone()?)));
         let versions =
             self.guard.versions().map(|((target, lang), own)| (Look::Versions { target: target.clone(), lang: lang.clone() }, Seen::Versions(own.clone())));
         let linkable = self.linkable.iter().filter_map(|(look, why)| Some((look.clone(), Seen::Linkable(why.clone()?))));
-        versions.chain(photos).chain(linkable).collect()
+        versions.chain(followed).chain(linkable).collect()
     }
 
     pub fn state(&self) -> State {
@@ -526,6 +554,7 @@ impl Own {
                 available: found.is_none_or(|found| found.folder.is_some()),
                 trashed: found.is_some_and(|found| found.trashed),
                 free: found.and_then(|found| found.free),
+                total: found.and_then(|found| found.total),
                 volume: found.and_then(|found| found.volume),
                 id,
             }
@@ -656,14 +685,7 @@ impl Own {
             }
             if let Some(kept) = kept {
                 let list = move || {
-                    let all = kept.all()?.into_iter().filter(|own| own.trash.is_none());
-                    let row = |own: Entry| here.row(&own.place, &own.path).map(|row| FileRow { modified: own.at.or(row.modified), ..row });
-                    // Only files are opened, and a folder that came in isn't one of the last
-                    let mut rows: Vec<_> = all
-                        .filter_map(|own| Some((own.at.is_some(), row(own)?)))
-                        .filter(|(opened, row)| !opened || row.kind == FileKind::File)
-                        .map(|(_, row)| row)
-                        .collect();
+                    let mut rows = here.all_of(&kept)?;
                     dress(&mut rows, "", &marks);
                     Ok(rows)
                 };
@@ -671,10 +693,11 @@ impl Own {
             }
             let place = place.map_err(say)?;
             match what.as_str() {
-                LIST => {
+                LIST | FOLDERS => {
                     let full = place.at(&path).map_err(say)?;
                     let list = move || {
                         let mut rows = place.list(&path)?;
+                        rows.retain(|row| what == LIST || row.kind == FileKind::Folder);
                         dress(&mut rows, &id, &marks);
                         Ok(rows)
                     };
@@ -1154,9 +1177,9 @@ impl Own {
                     *own = Some(why);
                 }
             }
-            News::Sum(lang, sum) => {
-                if let Some(own) = self.sums.get_mut(&lang) {
-                    own.1 = Some(sum);
+            News::Seen(look, seen) => {
+                if let Some(own) = self.followed.get_mut(&look) {
+                    own.1 = Some(seen);
                 }
             }
             News::Guard(news) => return self.guard.on_news(news),

@@ -632,6 +632,7 @@ impl Pen<'_, '_> {
             Node::PaperWidgetMessage(own) => self.widget_message(own, at),
             Node::PaperWidgetRing(own) => self.widget_ring(own, at),
             Node::PaperWidgetTrend(own) => self.widget_trend(own, at),
+            Node::PaperWidgetDrop(own) => self.widget_drop(own, at),
             Node::PaperClock(own) => self.clock(own, at),
             Node::PaperStripes(own) => self.stripes(own, at),
         }
@@ -1509,7 +1510,7 @@ impl Pen<'_, '_> {
             _ => crate::styled::shown(&text.children, &text.colors, &self.theme),
         };
         div()
-            .text_size(px(TEXT_SIZES[usize::from(text.size.unwrap_or(size)).min(TEXT_SIZES.len() - 1)]))
+            .text_size(px(TEXT_SIZES[usize::from(text.size.unwrap_or(size)).min(TEXT_SIZES.len() - 1)] * self.tiled.zoom))
             .font_weight(FontWeight(text.weight.map_or(weight, f32::from)))
             .when(text.family == TextFamily::Code, |own| own.font_family(FONT_CODE))
             .when(text.preset == PaperTextPreset::Body, |own| own.line_height(relative(1.75)))
@@ -1729,6 +1730,7 @@ impl Pen<'_, '_> {
             ControlSize::Medium => (t::FIELD_SIZE_MEDIUM, t::UIGAP_SIXFOURTHS, t::TEXT_SIZE_3, t::ICON_SIZE_MEDIUM),
             ControlSize::Large => (t::FIELD_SIZE_LARGE, t::UIGAP_DOUBLE, t::TEXT_SIZE_4, t::ICON_SIZE_LARGE),
         };
+        let [height, padding, text, glyph] = [height, padding, text, glyph].map(|own| own * self.tiled.zoom);
         let tiny = button.size == ControlSize::Tiny;
         let fill = role(&theme, button.variant);
         // A tiny one is only filled while it's on
@@ -2063,6 +2065,7 @@ impl Pen<'_, '_> {
         let (first, last) = (is_own(list.children.first()), is_own(list.children.last()));
         let corner = px(t::BORDER_RADIUS - 1.);
         let actions = self.nodes(&item.actions, at.child("actions"));
+        let about = self.nodes(&item.about, at.child("about"));
         let glyph = match (menu, list.compact) {
             (true, _) => t::ICON_SIZE_MEDIUM,
             (_, true) => t::ICON_SIZE_SMALL,
@@ -2189,7 +2192,8 @@ impl Pen<'_, '_> {
                                         .when(!item.more.is_empty(), |own| own.child(div().child(flowing(&item.more)))),
                                 }),
                         )
-                    }),
+                    })
+                    .when(!about.is_empty(), |own| own.child(div().flex().flex_col().gap(px(t::UIGAP_HALF)).min_w_0().children(about))),
             )
             .children(close)
             .when(!actions.is_empty(), |own| own.child(div().flex().flex_none().items_center().gap(px(t::UIGAP_HALF)).children(actions)))

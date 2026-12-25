@@ -114,6 +114,15 @@ fn day(time: DateTime, with_year: bool, lang: &str) -> String {
     WORDS.get(lang, words, &[("month", &month), ("day", &time.day()), ("year", &time.year())])
 }
 
+/// "4:05 PM" on that day, "yesterday", "Nov 3" or "Mar 2, 2024".
+fn lately(time: &Zoned, now: &Zoned, lang: &str) -> String {
+    match now.date().since(time.date()).map_or(-1, |own| own.get_days()) {
+        0 => clock(time.datetime(), lang),
+        1 => WORDS.get(lang, "files.lastDay", &[]),
+        _ => day(time.datetime(), time.year() != now.year(), lang),
+    }
+}
+
 /// As it's inside a sentence.
 fn date_from(time: &Zoned, now: &Zoned, lang: &str, with_time: bool) -> String {
     let clock = clock(time.datetime(), lang);
@@ -137,6 +146,8 @@ pub fn read<T: DeserializeOwned>(text: &[u8], lang: &str) -> serde_json::Result<
     let clock = |time: &str| Some(Timestamp::from_millisecond(time.parse().ok()?).ok()?.to_zoned(TimeZone::UTC).datetime());
     fill(&mut value, &|time| match (time.strip_prefix('='), time.split_once('~')) {
         _ if time.starts_with(['!', '#', '*', '%']) => Some(whole(local(time[1..].parse().ok()?)?.datetime(), time.chars().next()?, lang)),
+        _ if time.starts_with('^') => Some(self::clock(local(time[1..].parse().ok()?)?.datetime(), lang)),
+        _ if time.starts_with('&') => Some(lately(&local(time[1..].parse().ok()?)?, &Zoned::now(), lang)),
         _ if time.starts_with('@') => Some(self::clock(Date::MIN.at(time[1..].parse().ok()?, 0, 0, 0), lang)),
         (Some(time), _) => Some(moment(clock(time)?, lang)),
         (_, Some(("", day))) => Some(day_name(clock(day)?.date(), Zoned::now().date(), lang)),
@@ -176,7 +187,7 @@ mod tests {
     use jiff::civil::date;
     use paper::lang::{clock, when};
 
-    use super::{TimeZone, Zoned, capital, date_from, day_name, days, filled, moment, month, read, whole};
+    use super::{TimeZone, Zoned, capital, date_from, day_name, days, filled, lately, moment, month, read, whole};
 
     fn at(year: i16, month: i8, day: i8, hour: i8, minute: i8) -> Zoned {
         date(year, month, day).at(hour, minute, 0, 0).to_zoned(TimeZone::UTC).unwrap()
@@ -190,6 +201,8 @@ mod tests {
         assert_eq!(date_from(&at(2026, 3, 2, 1, 0), &now, "es-MX", true), "mañana, 1:00 a.m.");
         assert_eq!(date_from(&at(2026, 1, 7, 1, 0), &now, "es-MX", false), "7 ene");
         assert_eq!(date_from(&at(2026, 1, 7, 1, 0), &at(2027, 1, 7, 1, 0), "en", true), "Jan 7, 2026 at 1:00 AM");
+        let short = [at(2026, 3, 1, 0, 5), at(2026, 2, 28, 16, 52), at(2026, 1, 7, 1, 0), at(2024, 3, 2, 1, 0)].map(|own| lately(&own, &now, "en"));
+        assert_eq!(short, ["12:05 AM", "yesterday", "Jan 7", "Mar 2, 2024"]);
         let taken = date(2024, 7, 19).at(18, 4, 0, 0);
         assert_eq!([month(taken, "en"), moment(taken, "en")], ["July 2024", "Jul 19, 2024 at 6:04 PM"]);
         assert_eq!([month(taken, "fr-CA"), month(taken, "es-MX")], ["Juillet 2024", "Julio de 2024"]);

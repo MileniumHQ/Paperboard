@@ -28,6 +28,16 @@ pub fn command(shell: Option<&str>, folder: Option<&Path>, scripts: &Path) -> Re
     Ok(command)
 }
 
+/// Runs one line in the home folder, without anyone at it.
+pub fn one_shot(line: &str) -> Command {
+    let mut command = if cfg!(windows) { Command::new("cmd.exe") } else { Command::new("sh") };
+    command.args(if cfg!(windows) { &["/d", "/s", "/c"][..] } else { &["-c"] }).arg(line);
+    if let Some(home) = env::home_dir() {
+        command.current_dir(home);
+    }
+    command
+}
+
 /// A shell a new tab can start with.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Offered {

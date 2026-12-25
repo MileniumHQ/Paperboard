@@ -21,6 +21,7 @@ pub mod place;
 pub mod problem;
 pub mod store;
 pub mod styled;
+pub mod widget;
 
 pub use component::*;
 pub use frame::*;

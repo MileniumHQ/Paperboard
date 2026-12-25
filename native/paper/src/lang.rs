@@ -100,6 +100,16 @@ pub fn stamp(time: u64) -> String {
     format!("{WHEN}#{time}{WHEN_ENDS}")
 }
 
+/// Only the time of that, such as "4:05 PM".
+pub fn time_of(time: u64) -> String {
+    format!("{WHEN}^{time}{WHEN_ENDS}")
+}
+
+/// As short as a list has it: "4:05 PM" when it's today, "yesterday", "Nov 3" or "Mar 2, 2024".
+pub fn lately(time: u64) -> String {
+    format!("{WHEN}&{time}{WHEN_ENDS}")
+}
+
 /// The same for a time that a clock showed somewhere, in milliseconds since 1970 as if that were UTC. It's
 /// the same in every time zone, such as "Jul 19, 2024 at 6:04 PM".
 pub fn clock(time: i64) -> String {

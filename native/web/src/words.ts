@@ -104,13 +104,24 @@ function daysOf(first: number, last: number): string {
     return say("paperui", "files.fromTo", { from: dateOnly(from, from.getUTCFullYear() !== year), to: dateOnly(to, true) });
 }
 
+/** As short as a list has it: "4:05 PM" when it's today, "yesterday", "Nov 3" or "Mar 2, 2024". */
+function lately(time: number): string {
+    const at = new Date(time);
+    const shown = Date.UTC(at.getFullYear(), at.getMonth(), at.getDate());
+    const now = new Date();
+    const ago = (Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - shown) / DAY;
+    if (ago === 0) return timeOf(at.getHours(), at.getMinutes());
+    return ago === 1 ? say("paperui", "files.lastDay") : dateOnly(new Date(shown), at.getFullYear() !== now.getFullYear());
+}
+
 /** Reads what a panel says, with each time in it the way it's said here. A panel puts them between two marks. */
 export function readPanel(text: string): any {
     if (!/\uE000|\\ue000/i.test(text)) return JSON.parse(text);
     const said = (_: string, clock: string, from: string | undefined, time: string, place: number) => {
         const day = () => (from === "~" ? dayOf(Number(time)) : daysOf(Number(from!.slice(0, -1)), Number(time)));
-        const date = clock === "@" ? timeOf(Number(time), 0) : "!#*%".includes(clock || " ") ? wholeOf(Number(time), clock) : clock ? clockOf(Number(time), "moment") : from ? day() : dateOf(Number(time));
+        const at = new Date(Number(time));
+        const date = clock === "@" ? timeOf(Number(time), 0) : clock === "^" ? timeOf(at.getHours(), at.getMinutes()) : clock === "&" ? lately(Number(time)) : "!#*%".includes(clock || " ") ? wholeOf(Number(time), clock) : clock ? clockOf(Number(time), "moment") : from ? day() : dateOf(Number(time));
         return place === 0 ? capital(date) : date;
     };
-    return JSON.parse(text, (_, value) => (typeof value === "string" ? value.replace(/\uE000([=@!#*%]?)((?:-?\d+)?~)?(-?\d+)\uE001/g, said) : value));
+    return JSON.parse(text, (_, value) => (typeof value === "string" ? value.replace(/\uE000([=@!#*%^&]?)((?:-?\d+)?~)?(-?\d+)\uE001/g, said) : value));
 }

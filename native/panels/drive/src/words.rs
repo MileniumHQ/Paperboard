@@ -13,6 +13,8 @@ pub const OWN: &str = "drive";
 
 /// What can be fetched from a computer. Each goes before `/<place>/<path>`, and this one lists a folder.
 pub const LIST: &str = "list";
+/// The same with only the folders in it.
+pub const FOLDERS: &str = "folders";
 /// What's in the trash of a place.
 pub const TRASH: &str = "trash";
 pub const FILE: &str = "file";
@@ -52,7 +54,7 @@ pub const GUARDED: &str = "guarded";
 pub const BACKED: &str = "backed";
 /// The note of a search that found more than it tells.
 pub const MORE: &str = "more";
-/// Lists the computers whose folders can be linked: JSON of the ID, name and icon of each goes after it.
+/// Lists the computers whose folders can be linked, or places: JSON of the ID, name and icon of each goes after it.
 pub const COMPUTERS: &str = "computers";
 
 pub fn in_past(what: &str, at: &BackupAt) -> String {
@@ -155,6 +157,8 @@ pub enum Look {
     Versions { target: String, lang: String },
     /// What the photos add up to.
     Photos { lang: String },
+    /// What a widget shows of `RECENT` or `STARRED`.
+    Few { of: String, lang: String },
     /// Whether this folder of the computer can be linked.
     Linkable { folder: String, lang: String },
 }
@@ -164,8 +168,22 @@ pub enum Look {
 pub enum Seen {
     Versions(Versions),
     Photos(Sum),
+    /// Or why they can't be read.
+    Few(Result<Vec<Few>, String>),
     /// Why it can't be, or nothing.
     Linkable(String),
+}
+
+/// A file, as short as a widget has it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Few {
+    /// After its place.
+    pub path: String,
+    pub name: String,
+    /// `None` for a folder.
+    pub size: Option<u64>,
+    /// When it was opened or came in, or was changed.
+    pub at: Option<u64>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -198,6 +216,8 @@ pub struct Place {
     pub trashed: bool,
     /// In bytes, when that's known.
     pub free: Option<u64>,
+    /// How much its disk holds.
+    pub total: Option<u64>,
     /// Which disk it's on. Files are moved between places on the same one, and copied to another.
     pub volume: Option<u64>,
 }

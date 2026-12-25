@@ -8,7 +8,7 @@ use std::{
 };
 
 use folders::{AGAIN, Folder, Follow, join, line_of, split};
-use paper::{FileInfo, FileRow, FileRows, files::Source};
+use paper::{FileInfo, FileKind, FileRow, FileRows, files::Source};
 use serde::{Deserialize, Serialize};
 use tokio::{
     io::AsyncWriteExt,
@@ -20,6 +20,7 @@ use unicode_normalization::UnicodeNormalization;
 
 use crate::{
     WORDS,
+    kept::{Entry, Kept},
     problem::Result,
     words::{MORE, OWN},
 };
@@ -80,6 +81,15 @@ impl Found {
         let (name, folder) = self.here.read().ok()?.get(place)?.clone();
         let (row, title) = (folder.row(path).ok()?, self.titles.of(place, &name));
         Some(FileRow { path: join(place, path), place: way(&title, split(path).0), ..row })
+    }
+
+    /// The files that something is kept of, the last one first. What was opened is from when it was.
+    pub fn all_of(&self, kept: &Kept) -> Result<Vec<FileRow>> {
+        let all = kept.all()?.into_iter().filter(|own| own.trash.is_none());
+        let row = |own: Entry| self.row(&own.place, &own.path).map(|row| FileRow { modified: own.at.or(row.modified), ..row });
+        // Only files are opened, and a folder that came in isn't one of the last
+        let rows = all.filter_map(|own| Some((own.at.is_some(), row(own)?))).filter(|(opened, row)| !opened || row.kind == FileKind::File);
+        Ok(rows.map(|(_, row)| row).collect())
     }
 
     /// Says where these are, whose path has their place.

@@ -4,6 +4,7 @@ mod offer;
 mod own;
 mod pages;
 mod pictures;
+mod widgets;
 mod window;
 mod words;
 
@@ -22,6 +23,7 @@ use paper::{
     images::Images,
     panel::{Event, Panel},
     problem::{self, Problem},
+    widget::{self, Shown},
 };
 use serde_json::Value;
 use tokio::{
@@ -34,6 +36,7 @@ use crate::{
     offer::offer,
     own::{Adding, Live, Who},
     pages::{commands::Draft, servers, setup::Setup},
+    widgets::Tile,
     window::{Act, Art, Dialog, Page, Then, Window, find, overview},
     words::{Change, Look, Member, Refusal, Standing, State, Token},
 };
@@ -49,6 +52,8 @@ struct BotCreator {
     panel: Panel,
     all: Everywhere<State, Change, Then>,
     windows: HashMap<u64, Window>,
+    /// On Home, here or on another computer.
+    tiles: HashMap<u64, Tile>,
     art: Art,
     blocks: Blocks,
     bots: Bots,
@@ -86,6 +91,7 @@ async fn run() -> Result<()> {
         all: Everywhere::new(&panel, "Bot Creator", &WORDS),
         panel,
         windows: HashMap::new(),
+        tiles: HashMap::new(),
         art,
         blocks: Blocks::default(),
         bots: Bots::default(),
@@ -103,7 +109,7 @@ async fn run() -> Result<()> {
     own.settle();
     let mut due = None;
     loop {
-        let watched = !own.all.looks().is_empty();
+        let watched = !own.all.looks().is_empty() || !own.tiles.is_empty();
         let changed = tokio::select! {
             event = own.panel.next() => match event {
                 Some(event) => own.on_event(event),
@@ -142,9 +148,17 @@ impl BotCreator {
             News::Event(Event::Opened { view, lang, .. }) => {
                 self.windows.entry(view).or_default().lang = lang;
             }
-            News::Event(Event::Closed { view }) => drop(self.windows.remove(&view)),
+            News::Event(Event::Widget { view, lang, widget }) => drop(self.tiles.insert(view, Tile::new(Shown { lang, ask: widget }))),
+            News::Event(Event::Closed { view }) => drop((self.windows.remove(&view), self.tiles.remove(&view))),
             News::Event(Event::Said { view, message }) => {
                 if let ViewMessage::Act { on, value } = *message {
+                    if self.tiles.contains_key(&view) {
+                        match on.read() {
+                            Ok(act) => self.act_in_tile(view, &act),
+                            Err(error) => eprintln!("not something to do in a widget: {error}"),
+                        }
+                        return true;
+                    }
                     match on.read() {
                         Ok(act) => self.act(view, act, value),
                         Err(error) => eprintln!("not something to do here: {error}"),
@@ -191,6 +205,26 @@ impl BotCreator {
         for (view, window) in &mut self.windows {
             let root = window.draw(self.all.computers(), &self.art);
             self.panel.show(*view, root);
+        }
+        let known = &self.all.computers()[0].state;
+        for (view, tile) in &mut self.tiles {
+            let why = || known.unreadable.clone().unwrap_or_else(|| Problem::new(&WORDS, "life.botDeleted").say(&tile.shown.lang));
+            let bot = known.bots.iter().find(|own| own.id == tile.bot()).map(|own| (own, &self.live[&own.id].uses)).ok_or_else(why);
+            let root = tile.draw(bot, &self.art);
+            self.panel.show(*view, root);
+        }
+    }
+
+    fn act_in_tile(&mut self, view: u64, act: &widgets::Act) {
+        let Some(bot) = self.tiles.get(&view).map(|own| own.bot().to_string()) else { return };
+        match act {
+            widgets::Act::Open => self.panel.say(view, &widget::open()),
+            widgets::Act::Connect => {
+                let went = self.connect(&bot);
+                if let Some(tile) = self.tiles.get_mut(&view) {
+                    tile.wanted = Some(went.err().map(|why| why.say(&tile.shown.lang)));
+                }
+            }
         }
     }
 

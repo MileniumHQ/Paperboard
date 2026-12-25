@@ -5,6 +5,7 @@ use paper::everywhere;
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    saved::Run,
     session::Doing,
     shell::Offered,
     tabs::{Beside, Tab},
@@ -22,6 +23,8 @@ pub struct State {
     pub home: String,
     /// Why its tabs can't be read.
     pub unreadable: Option<String>,
+    /// The last run here of each saved command, or the one that goes on.
+    pub runs: BTreeMap<String, Run>,
 }
 
 impl everywhere::State for State {
@@ -74,6 +77,10 @@ pub enum Change {
     Close {
         tab: String,
         part: Part,
+    },
+    /// Runs the saved command with this ID.
+    Run {
+        id: String,
     },
 }
 

@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     WORDS,
+    adding::Adding,
     photos::{AlbumInfo, Page, Section, Which},
     words::{Guarding, Kind, LIST, Look, OLD, OWN, PHOTOS, Place, RECENT, SEARCH, STARRED, State, TRASH, To},
 };
@@ -114,6 +115,13 @@ pub enum Act {
     LinkOpen,
     LinkChoose,
     Link,
+    /// Asks where the `FilesOffered` that are the value go, first in the own drive of this computer.
+    AskAdd(String),
+    /// To what the folder is in, by how far that is from the top. That's the value when it isn't said.
+    AddStep(Option<usize>),
+    AddOpen,
+    AddChoose,
+    Add,
     /// Stops something that's on its way, or lets go of one that failed.
     End(String, u64),
     /// What to do about names that are taken.
@@ -181,6 +189,8 @@ pub enum Dialog {
         at: String,
         chosen: Vec<FileRef>,
     },
+    /// Where files go that Drive was opened with.
+    Add(Adding),
     /// These names are taken where that goes.
     Taken {
         computer: String,
@@ -436,6 +446,24 @@ pub fn find<'a>(computers: &'a [Computer], place: &str) -> Option<(&'a Computer,
     Some((computer, places_of(computer).into_iter().find(|own| own.id == id)?))
 }
 
+/// What a place is called: Drive's own folder has its computer's name when there are several.
+pub fn title_of(lang: &str, computers: &[Computer], computer: &Computer, place: &Place) -> String {
+    match place.kind {
+        Kind::Own if computers.len() > 1 => computer.info.name.clone(),
+        Kind::Own => WORDS.get(lang, "places.own", &[]),
+        Kind::Disk | Kind::Folder => place.name.clone(),
+    }
+}
+
+pub fn icon_of(computers: &[Computer], computer: &Computer, place: &Place) -> String {
+    match place.kind {
+        Kind::Own if computers.len() > 1 => computer.info.icon.clone(),
+        Kind::Own => "home_storage".into(),
+        Kind::Disk => "hard_drive".into(),
+        Kind::Folder => "folder".into(),
+    }
+}
+
 /// The home folder there, for linking one.
 pub fn home_of(computer: &Computer) -> String {
     key(&computer.info.id, &computer.state.home)
@@ -530,13 +558,8 @@ impl Window {
         if self.known.0 == view { self.known.1.clone() } else { FileTotal::default() }
     }
 
-    /// What a place is called: Drive's own folder has its computer's name when there are several.
     pub fn title(&self, computers: &[Computer], computer: &Computer, place: &Place) -> String {
-        match place.kind {
-            Kind::Own if computers.len() > 1 => computer.info.name.clone(),
-            Kind::Own => self.say("places.own"),
-            Kind::Disk | Kind::Folder => place.name.clone(),
-        }
+        title_of(&self.lang, computers, computer, place)
     }
 
     pub fn draw(&mut self, computers: &[Computer]) -> Node {
@@ -553,6 +576,9 @@ impl Window {
             self.liking.place = key(&computers[0].info.id, OWN);
         }
         self.pin(computers);
+        if let Some(Dialog::Add(adding)) = self.dialogs.front_mut() {
+            adding.stays(computers);
+        }
         let (steps, inside) = match (self.shows(), find(computers, &self.liking.place)) {
             (BACKUPS, _) => (Vec::new(), self.backups(computers)),
             (PHOTOS, _) => self.photos(computers),

@@ -266,7 +266,8 @@ and what's in a folder. The code is in `paper/src/files.rs` and, for browsers, `
   opens folders by itself. Several lists can be shown as one, as the trash of all computers is.
 - **A console and a log are files that go on as well**, so one of another computer's needs nothing of its own. What's searched
   for is in the file's name, and the computer that has the log looks for it.
-- **A window that's left stays open behind** until what it saves or offers is where it should be.
+- **A window that's left stays open behind** until what it saves or offers is where it should be. `Left` tells the panel
+  that nobody sees it.
 - **What arrives is only there once it's whole.** It's written in a hidden place beside where it goes and
   gets its name at the end.
 - **Moving or copying** is decided by the window while something is dragged, since only it knows the keys
@@ -379,8 +380,16 @@ A widget is a tree of components that a panel shows for a while, like a page:
 - A panel says which ones it has among its blocks (`Offer::widgets`): sizes, options and what those can be.
 - Home opens a line to it, on whichever computer the widget is for, and the panel hears `Event::Widget`. It answers with
   `show`, as for a window, and gets what's pressed there back as its own actions.
-- The line ends when nobody sees Home. What a widget shows is kept meanwhile, so that Home is never empty.
-- `PaperWidget` has a few looks (a figure, rows, a ring, a trend, a message) and none that fits only one panel.
+- The line ends when nobody sees Home, and with it whatever the panel watched for that widget. What a widget shows is kept
+  meanwhile, so that Home is never empty.
+- `PaperWidget` has a few looks (a figure, rows, a ring, a trend, a message, a place to drop files) and none that fits only
+  one panel. What panels do alike with theirs is in `paper/src/widget.rs`.
+- **Home passes on what a widget wants from the window**: a notice, a page to open, text to copy. It goes to the window that
+  last used the widget, and only its own panel can be opened from it.
+- **Files dropped on a widget** (`PaperWidgetDrop`) don't go through Home. The panel answers with `Open` and the offer in `with`.
+  The window opens the panel, offers the files anew there and says the action to it, as if they had been dropped there.
+- **Times** in a widget are marks in its words, `^` for a time of day and `&` for a time as short as a list has it (`paper/src/lang.rs`), so
+  that the window keeps them right and the panel says nothing while time passes.
 
 ## Backups
 

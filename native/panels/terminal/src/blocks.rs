@@ -2,8 +2,9 @@
 use std::{process::Stdio, time::Duration};
 
 use paper::{
-    blocks::{Call, Choice, Does, Offer, command, event, flag, kind, number, own, text, value},
+    blocks::{Call, Choice, Does, Offer, command, event, field, flag, kind, number, own, text, value, widget},
     everywhere::key,
+    problem::Problem,
 };
 use serde_json::{Value, json};
 use tokio::{process::Command, time::timeout};
@@ -11,15 +12,27 @@ use tokio::{process::Command, time::timeout};
 use crate::{
     ORDER, Terminal, WORDS,
     own::new_id,
+    saved::{
+        self, How, LONGEST as LONGEST_COMMAND, LONGEST_NAME, Saved,
+        widget::{COMMAND, PINNED},
+    },
+    shell,
     tabs::{Beside, Tab},
+    tail,
     words::{Change, Part, State},
 };
 
-/// How long a command of its own may take, and how much of what it said when it failed is shown.
+/// How long a command of its own may take.
 const LONGEST: Duration = Duration::from_secs(30);
-const TAIL: usize = 1000;
 
-pub fn offer(lang: &str) -> Offer {
+/// The type of a saved command, whose values are IDs.
+const SAVED: &str = "saved-command";
+
+fn choice(saved: &Saved) -> Choice {
+    Choice { label: saved.label.clone(), value: json!(saved.id) }
+}
+
+pub fn offer(lang: &str, saved: &[Saved]) -> Offer {
     let mut all = Offer::default();
     let about = [text("name").asked(), text("program").asked(), text("folder").asked(), flag("split").asked()];
     all.add("", "", "", [kind("tab", "text").icon("terminal").with(about).listed()]);
@@ -48,6 +61,31 @@ pub fn offer(lang: &str) -> Offer {
         ],
     );
     all.add("shell", "terminal", "", [command("run-shell-command").icon("terminal").with([text("command")]).gives("text").dangerous()]);
+    let about = [text("name").asked(), text("command").asked(), flag("running").asked(), text("last-result").asked(), number("last-exit-code").asked().maybe()];
+    all.add("", "", "", [kind(SAVED, "text").icon("bookmark").with(about).listed()]);
+    let which = || field("command", SAVED);
+    all.add(
+        "saved",
+        "bookmarks",
+        "",
+        [
+            command("save-command")
+                .icon("bookmark_add")
+                .with([text("command").longest(LONGEST_COMMAND), text("name").maybe().longest(LONGEST_NAME)])
+                .gives(SAVED),
+            command("remove-saved-command").icon("bookmark_remove").with([which()]),
+            command("run-saved-command").icon("play_arrow").with([which()]),
+            command("stop-saved-command").icon("stop").with([which()]),
+            value("saved-commands", "list<saved-command>").icon("bookmarks").changes(),
+            event("saved-command-finished").icon("flag").with([which().narrows("command")]).tells([
+                which(),
+                flag("succeeded"),
+                number("exit-code").maybe(),
+                text("result"),
+            ]),
+        ],
+    );
+    all.widgets.push(widget(PINNED, &[(2, 1)]).asks(COMMAND, saved.iter().map(choice)));
     all.say(lang, &WORDS)
 }
 
@@ -60,7 +98,14 @@ impl Terminal {
         if call.id == "run-shell-command" {
             return call.reply.with(run_in_shell(call.inputs.text("command").into(), call.lang));
         }
-        let answer = self.answered(&call);
+        if call.id == "stop-saved-command" {
+            return match self.saved(call.inputs.text("command")) {
+                Ok(saved) => self.own.runs.stop(&saved, &call.lang, call.reply),
+                Err(why) => call.reply.fail(why.say(&call.lang)),
+            };
+        }
+        let is_saved = call.id == "save-command" || call.id.contains(SAVED);
+        let answer = if is_saved { self.answered_saved(&call).map_err(|why| why.say(&call.lang)) } else { self.answered(&call) };
         // How it is now is said first
         self.settle();
         call.reply.answer(answer);
@@ -72,6 +117,36 @@ impl Terminal {
         let own = &self.all.computers()[0].info.id;
         let ids: Vec<String> = self.placed(&order).iter().filter(|tab| tab.computer.info.id == *own).map(|tab| tab.tab.id().into()).collect();
         ids.iter().filter_map(|id| self.own.tabs.get(id)).collect()
+    }
+
+    fn saved(&self, id: &str) -> Result<Saved, Problem> {
+        saved::list(&self.panel).into_iter().find(|own| own.id == id).ok_or_else(|| Problem::new(&WORDS, "notFound").with("id", id))
+    }
+
+    fn answered_saved(&mut self, call: &Call) -> Result<Value, Problem> {
+        let id = call.inputs.text("command");
+        match (&call.does, call.id.as_str()) {
+            (Does::Values, _) => Ok(saved::list(&self.panel).iter().map(|own| json!(choice(own))).collect()),
+            (Does::Field(field, id), _) => {
+                let saved = self.saved(id.as_str().unwrap_or_default())?;
+                let run = self.own.runs.of(&saved.id);
+                Ok(match field.as_str() {
+                    "name" => json!(saved.label),
+                    "command" => json!(saved.command),
+                    "running" => json!(run.is_some_and(|run| run.state == How::Running)),
+                    "last-result" => json!(run.map_or_else(|| "Not run yet".into(), |run| run.result())),
+                    _ => json!(run.and_then(|run| run.exit_code)),
+                })
+            }
+            (_, "saved-commands") => Ok(saved::list(&self.panel).iter().map(|own| json!(own.id)).collect()),
+            (_, "save-command") => saved::keep(&mut self.panel, call.inputs.text("name"), id, &call.lang).map(Value::from),
+            (_, "remove-saved-command") => {
+                self.saved(id)?;
+                saved::forget(&mut self.panel, id);
+                Ok(Value::Null)
+            }
+            _ => self.saved(id).and_then(|saved| self.own.runs.start(&saved)).map(|()| Value::Null),
+        }
     }
 
     fn answered(&mut self, call: &Call) -> Result<Value, String> {
@@ -171,19 +246,15 @@ impl Terminal {
 
 /// What a command prints, in a shell of its own.
 async fn run_in_shell(line: String, lang: String) -> Result<Value, String> {
-    let mut command = if cfg!(windows) { Command::new("cmd.exe") } else { Command::new("sh") };
-    command.args(if cfg!(windows) { &["/d", "/s", "/c"][..] } else { &["-c"] }).arg(line).stdin(Stdio::null()).kill_on_drop(true);
-    if let Some(home) = std::env::home_dir() {
-        command.current_dir(home);
-    }
+    let mut command = Command::from(shell::one_shot(&line));
+    command.stdin(Stdio::null()).kill_on_drop(true);
     let late = || WORDS.get(&lang, "blocks.errors.timedOut", &[("seconds", &LONGEST.as_secs())]);
     let done = timeout(LONGEST, command.output()).await.map_err(|_| late())?.map_err(|error| error.to_string())?;
     if done.status.success() {
         return Ok(json!(String::from_utf8_lossy(&done.stdout)));
     }
     let said = if done.stderr.is_empty() { &done.stdout } else { &done.stderr };
-    let said = String::from_utf8_lossy(said);
-    let tail: String = said.trim_end().chars().rev().take(TAIL).collect::<Vec<_>>().into_iter().rev().collect();
+    let tail = tail(&String::from_utf8_lossy(said));
     let code = done.status.code().map_or("?".into(), |code| code.to_string());
     Err(WORDS.get(&lang, "blocks.errors.failed", &[("code", &code), ("output", &tail)]).trim_end().into())
 }
@@ -195,7 +266,7 @@ mod tests {
     #[test]
     fn they_are_whole_and_have_words() {
         for lang in ["en", "es", "fr"] {
-            assert_eq!(offer(lang).mistakes(), Vec::<String>::new());
+            assert_eq!(offer(lang, &[]).mistakes(), Vec::<String>::new());
         }
     }
 }

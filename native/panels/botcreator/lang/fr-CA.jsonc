@@ -2598,5 +2598,67 @@
                 }
             }
         }
+    },
+    "widgets": {
+        "bot-status": {
+            "name": "État du bot",
+            "description": "Le nom d’un bot et où il se trouve, avec son avatar et son état en ligne sur la tuile plus large"
+        },
+        "command-activity": {
+            "name": "Activité des commandes",
+            "description": "Les commandes d’un bot exécutées par heure au cours de la dernière journée"
+        },
+        "options": {
+            "bot": "Bot"
+        }
+    },
+    "widget": {
+        "connecting": "Connexion",
+        "connectBot": "Connecter le bot",
+        "openBotCreator": "Ouvrir le Créateur de bots",
+        "connect": "Connecter",
+        "placeNoun": {
+            "discord": {
+                "one": "serveur",
+                "other": "serveurs",
+                "many": "serveurs"
+            },
+            "slack": {
+                "one": "canal",
+                "other": "canaux",
+                "many": "canaux"
+            }
+        },
+        "status": {
+            "title": "État du bot",
+            "loadFailed": "Impossible de charger l’état",
+            "connectFailed": "Impossible de se connecter",
+            "noTokenWide": "Aucun jeton de bot",
+            "noToken": "Aucun jeton",
+            "replaceInBotCreator": "Remplacez-le dans le Créateur de bots",
+            "open": "Ouvrir",
+            "notConnected": "Non connecté",
+            "offline": "Hors ligne",
+            "connectToBringOnline": "Connectez-le pour mettre le bot en ligne",
+            "online": "En ligne",
+            "running": "{name} est en cours d’exécution",
+            "onlineIn": "{name} est en ligne dans {places}",
+            "caption": "{noun} · {dot} En ligne"
+        },
+        "commands": {
+            "title": "Commandes",
+            "dayAgo": "Il y a 24 h",
+            "since": "Depuis {time}",
+            "now": "Maintenant",
+            "loadFailed": "Impossible de charger l’activité",
+            "chartLabelDay": "Commandes slash exécutées par heure, dernières 24 heures",
+            "chartLabelSince": "Commandes slash exécutées par heure, depuis {time}",
+            "thisHour": "Cette heure",
+            "thisHourDetail": {
+                "one": "{count} commande",
+                "other": "{count} commandes",
+                "many": "{count} de commandes"
+            }
+        }
     }
 }

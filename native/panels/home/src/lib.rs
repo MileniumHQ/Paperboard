@@ -15,8 +15,8 @@ use std::{
 
 use base64::{Engine, prelude::BASE64_STANDARD as BASE64};
 use paper::{
-    Action, Align, Control, ControlSize, Loss, Node, PaperButton, PaperButtonVariant, PaperEmptyState, PaperError, PaperFlex, PaperSpacing, PaperWidget,
-    PaperWidgetGrid, PaperWidgetMessage, PaperWidgetTile, SETTINGS, Toast, ToastVariant, ViewMessage, WidgetAdded, WidgetMoved, WidgetRoom,
+    Action, Align, Control, ControlSize, FilesOffered, Loss, Node, PaperButton, PaperButtonVariant, PaperEmptyState, PaperError, PaperFlex, PaperSpacing,
+    PaperWidget, PaperWidgetGrid, PaperWidgetMessage, PaperWidgetTile, SETTINGS, Toast, ToastVariant, ViewMessage, WidgetAdded, WidgetMoved, WidgetRoom,
     blocks::PAPERBOARD,
     lang::Strings,
     nodes,
@@ -209,7 +209,7 @@ impl Home {
             Act::Pick(card, option) => {
                 window.gallery.change(card).picked.insert(option, value.as_str().unwrap_or_default().into());
             }
-            Act::Open { panel: id, at } => open(shown, view, id, at),
+            Act::Open { panel: id, at } => open(shown, view, id, at, None),
             Act::Retry(id) => {
                 let previews = window.gallery.items(shown, Some(&id));
                 if let Some(item) = items.iter().flatten().chain(&previews).find(|item| item.id == id) {
@@ -428,14 +428,17 @@ fn no_room(shown: Shown, view: u64, window: &Window, item: &Item) {
 }
 
 /// Opens a panel in a window. It shows what's on every computer, but has to be on this one.
-fn open(shown: Shown, view: u64, id: String, at: String) {
+fn open(shown: Shown, view: u64, id: String, at: String, with: Option<(Action, FilesOffered)>) {
     let own = shown.panel.own();
     let is_here = id == SETTINGS || shown.panels(&own.id).is_none_or(|mut all| all.any(|own| own.id == id));
     let message = if is_here {
-        ViewMessage::Open { panel: id, at }
+        ViewMessage::Open { panel: id, at, with }
     } else {
         let on = shown.computers().find(|(computer, ..)| shown.panels(computer).is_some_and(|mut all| all.any(|own| own.id == id)));
         let name = shown.panel_name(on.map_or(&own.id, |(computer, ..)| computer), &id);
+        if let Some((_, FilesOffered { offer, .. })) = with {
+            shown.panel.say(view, &ViewMessage::Taken { offer, undone: true, why: String::new() });
+        }
         let title = Loss::NoPanel.say(shown.lang, &name, &own.name).0;
         ViewMessage::Toast(Toast { title, variant: ToastVariant::Warning, ..Default::default() })
     };
@@ -492,7 +495,7 @@ pub async fn main() -> ExitCode {
                 {
                     let shown = Shown { lang: &window.lang, panel: &panel, sources: &home.sources };
                     match wish.message {
-                        ViewMessage::Open { panel, at } => open(shown, wish.window, panel, at),
+                        ViewMessage::Open { panel, at, with } => open(shown, wish.window, panel, at, with),
                         message => panel.say(wish.window, &message),
                     }
                 }

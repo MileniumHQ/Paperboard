@@ -5,9 +5,12 @@ use botcreator::{
     commands::{Command, GLOBAL, OptionType},
     platform::Platform,
 };
-use paper::blocks::{Block, Field, Offer, Project, command, event, field, flag, kind, number, own, text, value};
+use paper::blocks::{Block, Choice, Field, Offer, Project, command, event, field, flag, kind, number, own, text, value, widget};
 
-use crate::blocks::{command_event, option_keys};
+use crate::{
+    blocks::{command_event, option_keys},
+    widgets::{ACTIVITY, BOT, STATUS},
+};
 
 /// What there is with these bots, in a language.
 pub fn offer(bots: &[Bot], lang: &str) -> Offer {
@@ -21,6 +24,8 @@ pub fn offer(bots: &[Bot], lang: &str) -> Offer {
         let sets = vec![bot.platform.id().into(), bot.id.clone()];
         all.projects.push(Project { id: bot.id.clone(), name: bot.name.clone(), icon: "smart_toy".into(), image: String::new(), sets });
     }
+    let choices = || bots.iter().map(|own| Choice { label: own.name.clone(), value: own.id.clone().into() });
+    all.widgets = vec![widget(STATUS, &[(1, 1), (2, 1)]).asks(BOT, choices()), widget(ACTIVITY, &[(2, 2)]).asks(BOT, choices())];
     all.say(lang, &WORDS)
 }
 

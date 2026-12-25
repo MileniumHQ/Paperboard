@@ -31,6 +31,7 @@ mod server;
 mod setup;
 mod steam;
 mod versions;
+mod widgets;
 mod window;
 mod words;
 mod world_files;
@@ -48,6 +49,7 @@ use paper::{
     lang::Strings,
     panel::{Event, Panel},
     strings,
+    widget::{self, Shown},
 };
 use serde_json::Value;
 use tokio::{sync::mpsc, time::sleep};
@@ -62,6 +64,7 @@ use crate::{
     own::{OfBackups, Own, looking},
     server::CALLED_OFF,
     setup::{At, Draft},
+    widgets::{CONSOLE, LINES_SHOWN, Tile},
     window::{Act, Art, Dialog, Notice, Page, Tab, Then, Window},
     words::{Change, Deed, Errand, Given, NewIcon, Order, Staging, State, To, Updated, Who, World},
 };
@@ -82,6 +85,8 @@ struct GameServer {
     own: Own,
     all: Everywhere<State, Change, Then>,
     windows: HashMap<u64, Window>,
+    /// On Home, here or on another computer.
+    tiles: HashMap<u64, Tile>,
     art: Art,
     catalog: Catalog,
     /// Whoever wants something that isn't done yet, by its ticket.
@@ -124,6 +129,7 @@ async fn run() -> Result<()> {
         all,
         picked: opened,
         windows: HashMap::new(),
+        tiles: HashMap::new(),
         art,
         catalog: Catalog::new(found),
         asked: HashMap::new(),
@@ -193,9 +199,22 @@ impl GameServer {
             }
             News::Event(Event::Closed { view }) => {
                 self.windows.remove(&view);
+                self.tiles.remove(&view);
+            }
+            News::Event(Event::Widget { view, lang, widget }) => {
+                let tile = Tile::new(Shown { lang, ask: widget });
+                self.own.heed(&mut self.panel, &tile.shown.lang, tile.server()).await;
+                self.tiles.insert(view, tile);
             }
             News::Event(Event::Said { view, message }) => {
                 if let ViewMessage::Act { on, value } = *message {
+                    if self.tiles.contains_key(&view) {
+                        match on.read() {
+                            Ok(act) => self.act_in_tile(view, &act).await,
+                            Err(error) => eprintln!("not something to do in a widget: {error}"),
+                        }
+                        return;
+                    }
                     match on.read() {
                         Ok(act) => self.act(view, act, value),
                         Err(error) => eprintln!("not something to do here: {error}"),
@@ -259,6 +278,8 @@ impl GameServer {
         for (view, window) in &self.windows {
             self.all.look(&self.panel, *view, window.looks(self.all.computers()));
         }
+        let here = self.panel.own().id.clone();
+        self.tiles.iter().for_each(|(view, tile)| self.all.look(&self.panel, *view, tile.looks(&here)));
         let looks = self.all.looks();
         let wanted = looks.iter().chain(self.flows.looks()).cloned().collect();
         self.due = self.own.watch(&self.panel, &wanted).into_iter().chain(due).min();
@@ -276,6 +297,26 @@ impl GameServer {
         for (view, window) in &mut self.windows {
             let root = window.draw(self.all.computers(), &self.art, &self.catalog);
             self.panel.show(*view, root);
+        }
+        for (view, tile) in &mut self.tiles {
+            let own = (tile.shown.ask.id == CONSOLE).then(|| self.own.find(tile.server())).flatten();
+            let lines = own.map(|own| own.console().last(LINES_SHOWN)).unwrap_or_default();
+            let root = tile.draw(&self.all.computers()[0], lines);
+            self.panel.show(*view, root);
+        }
+    }
+
+    async fn act_in_tile(&mut self, view: u64, act: &widgets::Act) {
+        if let widgets::Act::Open = act {
+            return self.panel.say(view, &widget::open());
+        }
+        let Some(tile) = self.tiles.get_mut(&view) else { return };
+        let (lang, server) = (tile.shown.lang.clone(), tile.server().to_string());
+        let Some(to) = tile.act(act, &self.all.computers()[0].state.servers) else { return };
+        self.own.heed(&mut self.panel, &lang, &server).await;
+        self.last_ticket += 1;
+        if let Err(error) = self.own.apply(&mut self.panel, Change { server, to }, self.last_ticket) {
+            tile.fail(act, format!("{error:#}"));
         }
     }
 

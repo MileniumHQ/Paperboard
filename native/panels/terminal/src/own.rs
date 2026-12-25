@@ -4,10 +4,9 @@ use std::{
     env,
     fmt::Display,
     path::{Path, PathBuf},
-    time::{SystemTime, UNIX_EPOCH},
 };
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 use paper::{
     ViewMessage,
     everywhere::Watcher,
@@ -22,6 +21,8 @@ use tokio::sync::mpsc::UnboundedSender;
 use crate::{
     WORDS,
     marks::Mark,
+    now,
+    saved::{self, Runs},
     session::{self, News, Session},
     shell::{self, Offered},
     tabs::{self, Split, Tab, Tabs},
@@ -41,15 +42,18 @@ pub struct Own {
     /// The events that happened and nobody was told of yet.
     pub happened: Vec<(&'static str, Value)>,
     news: UnboundedSender<News>,
+    pub runs: Runs,
 }
 
 impl Own {
-    pub async fn load(data: PathBuf, news: UnboundedSender<News>, panel: &Panel) -> Result<Self> {
+    pub async fn load(data: PathBuf, news: UnboundedSender<News>, ran: UnboundedSender<saved::News>, panel: &mut Panel) -> Result<Self> {
         let (tabs, unreadable) = match Tabs::load(&data.join("tabs.json")) {
             Ok(tabs) => (tabs, None),
             Err(error) => (Tabs::default(), Some(error.to_string())),
         };
-        let mut own = Self { data, offered: shell::offered(), tabs, unreadable, live: HashMap::new(), lang: "en".into(), happened: Vec::new(), news };
+        let runs = Runs::load(&data, ran, panel).await?;
+        let (offered, live, happened) = (shell::offered(), HashMap::new(), Vec::new());
+        let mut own = Self { data, offered, tabs, unreadable, live, lang: "en".into(), happened, news, runs };
         let sessions: Vec<String> = own.tabs.list.iter().flat_map(Tab::sessions).map(|session| session.id.clone()).collect();
         for id in sessions {
             own.add_session(id.clone());
@@ -57,7 +61,7 @@ impl Own {
         }
         // One whose tab closed just before this panel stopped
         if own.unreadable.is_none() {
-            for id in Kept::names()?.iter().filter(|id| !own.live.contains_key(*id)) {
+            for id in Kept::names()?.iter().filter(|id| !own.live.contains_key(*id) && !id.starts_with(saved::RUN)) {
                 if let Found::Runs(kept, _) = Kept::find(id).await? {
                     session::end(&kept);
                 }
@@ -88,6 +92,7 @@ impl Own {
             offered: self.offered.clone(),
             home: env::home_dir().unwrap_or_default().to_string_lossy().into(),
             unreadable: self.unreadable.clone(),
+            runs: self.runs.all(),
         }
     }
 
@@ -292,6 +297,11 @@ impl Own {
                     }
                 }
             }
+            Change::Run { id } => {
+                let all = saved::list(panel);
+                let saved = all.iter().find(|own| own.id == id).ok_or_else(|| Problem::new(&WORDS, "notFound").with("id", &id));
+                saved.and_then(|saved| self.runs.start(saved)).map_err(|why| anyhow!(why.say(&self.lang)))?;
+            }
         }
         Ok(())
     }
@@ -359,6 +369,5 @@ fn dim(text: impl Display) -> String {
 pub fn new_id(kind: &str) -> Result<String> {
     let mut random = [0; 4];
     getrandom::fill(&mut random)?;
-    let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis();
-    Ok(format!("{kind}_{now}_{:08x}", u32::from_le_bytes(random)))
+    Ok(format!("{kind}_{}_{:08x}", now(), u32::from_le_bytes(random)))
 }

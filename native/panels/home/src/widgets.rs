@@ -169,6 +169,7 @@ pub fn missing(shown: Shown, item: &Item, title: String, icon: &str, why: String
             description: why,
             tone: Some(PaperRole::Warning),
             children: if is_small { vec![] } else { buttons.collect() },
+            ..Default::default()
         }],
         on_press: again.filter(|_| is_small).unwrap_or_default(),
         press_label: shown.say("home.retry"),
@@ -305,7 +306,7 @@ fn row(shown: Shown, key: &str, name: &str, state: Option<(String, String, bool)
     let (label, key) = (name.into(), key.into());
     let Some((detail, said, is_on)) = state else { return WidgetRow { key, label, on_click, ..Default::default() } };
     let about = shown.say_with("widgets.openRowState", &[("name", &name), ("state", &said)]);
-    WidgetRow { key, label, detail, tone: is_on.then_some(PaperRole::Success), hollow: !is_on, about, on_click }
+    WidgetRow { key, label, detail, tone: is_on.then_some(PaperRole::Success), hollow: !is_on, about, on_click, ..Default::default() }
 }
 
 /// Every panel of a computer, and whether it runs.

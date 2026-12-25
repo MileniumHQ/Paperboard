@@ -89,6 +89,17 @@ export class Files {
         };
     }
 
+    /** Takes back what was offered, for another view to offer it. */
+    takeBack({ offer, files, folders }: ReturnType<Files["offer"]>): PaperFileViewFiles | undefined {
+        const own = this.offers.get(offer);
+        this.offers.delete(offer);
+        return own && { files: own.map((file, place) => ({ file, path: files[place].path })), folders };
+    }
+
+    get hasOffers(): boolean {
+        return this.offers.size > 0;
+    }
+
     /**
      * Offers what's to be in a file and what was in it. `done` is nothing once that's there, and otherwise why it
      * isn't, which is empty when that was said elsewhere.
@@ -109,7 +120,7 @@ export class Files {
 
     /** Something is being saved, or the panel may still want some of what was offered. */
     get busy(): boolean {
-        return this.saving > 0 || this.offers.size > 0;
+        return this.saving > 0 || this.hasOffers;
     }
 
     /** Has the person save a file. */

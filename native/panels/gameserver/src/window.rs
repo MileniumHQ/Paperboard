@@ -634,6 +634,31 @@ fn uptime(server: &Server) -> Option<Duration> {
     Some(now.saturating_sub(since))
 }
 
+/// Where players join it.
+pub fn address(computer: &Computer, server: &Server) -> String {
+    let host = if computer.state.address.is_empty() { "localhost" } else { &computer.state.address };
+    format!("{host}:{}", server.port())
+}
+
+/// Which version it has. Steam only knows the build, and the game says its version once it runs.
+fn version(server: &Server, lang: &str) -> String {
+    let facts = &server.facts;
+    let is_build = facts.version.is_empty() && !facts.build.is_empty() && Window::steam_of(server).is_some();
+    if is_build { WORDS.get(lang, "steam.build", &[("build", &facts.build)]) } else { facts.version.clone() }
+}
+
+/// Its game has only its own software.
+fn is_only(server: &Server) -> bool {
+    Window::game(server).and_then(|game| game.runs).is_some_and(|runs| runs.software().len() == 1)
+}
+
+/// What runs it, such as `Paper 1.21.4`.
+pub fn software(server: &Server, lang: &str) -> String {
+    let only = Window::game(server).filter(|_| is_only(server));
+    let name = only.map_or(server.facts.software.as_str(), |game| game.name);
+    [name, &version(server, lang)].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" ")
+}
+
 pub fn is_online(computer: &Computer, server: &Server) -> bool {
     computer.away.is_none() && server.live.status == Status::Online
 }
@@ -866,21 +891,12 @@ impl Window {
     }
 
     fn subtitle(&self, server: &Server) -> String {
-        let game = Self::game(server);
-        let name = game.map_or(server.game.as_str(), |game| game.name);
+        let name = Self::game(server).map_or(server.game.as_str(), |game| game.name);
         // Its game isn't known before its backup is here
-        if !server.is_set_up {
-            return name.into();
-        }
-        let version = self.version(server);
+        let has = if server.is_set_up { software(server, &self.lang) } else { String::new() };
         // One that has only its own software is named once
-        let is_only = game.and_then(|game| game.runs).is_some_and(|runs| runs.software().len() == 1);
-        let has = [if is_only { name } else { &server.facts.software }, &version].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" ");
-        match has.as_str() {
-            "" => name.into(),
-            _ if is_only => has,
-            _ => format!("{name} · {has}"),
-        }
+        let own = if is_only(server) && !has.is_empty() { "" } else { name };
+        [own, &has].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" · ")
     }
 
     fn badge(&self, computer: &Computer, server: &Server) -> PaperBadge {
@@ -901,7 +917,7 @@ impl Window {
 
     fn players(&self, server: &Server) -> String {
         let count = server.live.players.len();
-        match server.live.max_players.or(server.facts.most) {
+        match server.most_players() {
             Some(max) => WORDS.get(&self.lang, "servers.playersOfMax", &[("count", &count), ("max", &max)]),
             None => WORDS.get(&self.lang, "servers.players", &[("count", &count)]),
         }
@@ -1184,8 +1200,7 @@ impl Window {
     }
 
     fn address(&self, id: &str, computer: &Computer, server: &Server, art: &Art) -> PaperCard {
-        let host = if computer.state.address.is_empty() { "localhost" } else { &computer.state.address };
-        let address = format!("{host}:{}", server.port());
+        let address = address(computer, server);
         let place = row(
             PaperSpacing::Half,
             nodes![
@@ -1289,7 +1304,7 @@ impl Window {
         }
         let mut badges = nodes![self.badge(computer, server)];
         let own = Self::game(server).and_then(|game| game.runs?.badge(&server.facts)).map(|words| self.say(words));
-        for words in [self.version(server), own.unwrap_or_else(|| server.facts.software.clone())] {
+        for words in [version(server, &self.lang), own.unwrap_or_else(|| server.facts.software.clone())] {
             if !words.is_empty() {
                 badges.extend(nodes![PaperBadge { children: words, ..Default::default() }]);
             }
@@ -1300,13 +1315,6 @@ impl Window {
             wrap: true,
             ..row(PaperSpacing::Half, nodes![group(PaperSpacing::Half, buttons), group(PaperSpacing::Onefourth, badges)])
         }
-    }
-
-    /// Which one it has. Steam only knows the build, and the game says its version once it runs.
-    fn version(&self, server: &Server) -> String {
-        let facts = &server.facts;
-        let is_build = facts.version.is_empty() && !facts.build.is_empty() && Self::steam_of(server).is_some();
-        if is_build { WORDS.get(&self.lang, "steam.build", &[("build", &facts.build)]) } else { facts.version.clone() }
     }
 
     /// How it's running, when its game measures that.

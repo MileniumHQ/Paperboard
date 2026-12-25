@@ -381,6 +381,11 @@ impl BotCreator {
         Ok(())
     }
 
+    /// Turns it on, or has it log in again when it already is on.
+    pub fn connect(&mut self, id: &str) -> Result<()> {
+        if self.bot(id)?.enabled { self.restart(id) } else { self.set_enabled(id, true) }
+    }
+
     fn restart(&mut self, id: &str) -> Result<()> {
         let bot = self.bot(id)?;
         if !bot.enabled {

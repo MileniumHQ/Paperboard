@@ -1363,6 +1363,10 @@ impl Server {
     pub fn port(&self) -> u16 {
         self.live.moved.map_or(self.facts.port, |moved| moved.to)
     }
+
+    pub fn most_players(&self) -> Option<u32> {
+        self.live.max_players.or(self.facts.most)
+    }
 }
 
 impl everywhere::State for State {

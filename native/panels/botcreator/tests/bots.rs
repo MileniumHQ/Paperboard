@@ -154,3 +154,51 @@ async fn bots_for_telegram_and_slack_work_beside_each_other() {
     let link = app.read("value.invite-link", json!({ "bot": slack })).await;
     assert!(link.unwrap_err().contains("is a Slack bot"));
 }
+
+#[tokio::test]
+async fn its_widgets_say_how_it_is_and_connect_it() {
+    let (platforms, computer, mut app) = start().await;
+    let bot = app.run("command.add-bot", json!({ "platform": "discord", "token": DISCORD })).await.unwrap();
+    let telegram = app.run("command.add-bot", json!({ "platform": "telegram", "token": TELEGRAM })).await.unwrap();
+    let (mut wide, mut small, mut other, mut activity) = (computer.window().await, computer.window().await, computer.window().await, computer.window().await);
+    let of = |own: &Value| own.as_str().unwrap().to_string();
+    wide.open_widget("bot-status", (2, 1), &[("bot", &of(&bot))]);
+    small.open_widget("bot-status", (1, 1), &[("bot", &of(&bot))]);
+    other.open_widget("bot-status", (2, 1), &[("bot", &of(&telegram))]);
+    activity.open_widget("command-activity", (2, 2), &[("bot", &of(&bot))]);
+    let is = |own: &Window, words: &str| own.shown.to_string().contains(words);
+    let stat = |own: &Window| own.all("PaperWidgetStat").into_iter().next();
+    wide.until(|own| stat(own).is_some_and(|own| own["value"] == "0" && own["caption"] == "servers ·" && own["dotLabel"] == "Online")).await;
+    let server =
+        json!({ "id": SERVER, "name": "Tworple", "owner_id": PERSON, "member_count": 3, "channels": [], "roles": [], "members": [], "voice_states": [] });
+    platforms.discord("GUILD_CREATE", server);
+    small.until(|own| stat(own).is_some_and(|own| own["value"] == "1" && own["caption"] == "server")).await;
+    small.until(|own| own.all("PaperWidget")[0]["onPress"] != Value::Null).await;
+    other.until(|own| is(own, " is running")).await;
+
+    activity.until(|own| own.all("PaperWidgetTrend").iter().any(|own| own["lines"][0]["values"] == json!([0.0]))).await;
+    app.run("command.create-slash-command", json!({ "name": "ping", "bot": bot, "description": "Says pong", "dms": true })).await.unwrap();
+    let id = ((botcreator::life::now() - 1_420_070_400_000) << 22).to_string();
+    let user = json!({ "id": PERSON, "username": "tworpian" });
+    let used = json!({ "id": id, "application_id": BOT, "type": 2, "token": "secret", "channel_id": CHANNEL, "guild_id": SERVER, "member": { "user": user }, "data": { "name": "ping", "type": 1 } });
+    platforms.discord("INTERACTION_CREATE", used);
+    activity.until(|own| own.all("PaperWidgetTrend").iter().any(|own| own["lines"][0]["detail"] == "1 command")).await;
+
+    app.run("command.turn-off-bot", json!({ "bot": bot })).await.unwrap();
+    wide.until(|own| is(own, "Not connected") && is(own, "Connect to bring the bot online")).await;
+    platforms.kept().answers.insert("/api/v10/gateway/bot".into(), (401, json!({ "message": "401: Unauthorized" })));
+    small.until(|own| is(own, "\"Offline\"")).await;
+    wide.act("PaperButton", |own| own["title"] == "Connect bot", "onClick", Value::Null);
+    wide.until(|own| is(own, "Couldn't connect")).await;
+    // Whoever didn't press it sees only that it's off
+    small.until(|own| is(own, "\"Offline\"") && own.all("PaperButton")[0]["disabled"] == false).await;
+    platforms.kept().answers.clear();
+    small.act("PaperButton", |_| true, "onClick", Value::Null);
+    for own in [&mut wide, &mut small] {
+        own.until(|own| stat(own).is_some()).await;
+    }
+    app.run("command.delete-bot", json!({ "bot": bot })).await.unwrap();
+    wide.until(|own| is(own, "Couldn't load status")).await;
+    wide.act("PaperButton", |_| true, "onClick", Value::Null);
+    wide.until(|own| own.opened.len() == 1).await;
+}

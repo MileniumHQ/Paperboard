@@ -5,7 +5,10 @@
         "newTab": "New Tab",
         "renameTab": "Rename Tab",
         "closeTab": "Close Tab",
-        "closeSplit": "Close Split"
+        "closeSplit": "Close Split",
+        "tryAgain": "Try again",
+        "savedCommands": "Saved commands",
+        "runCommand": "Run {command}"
     },
     "tabs": {
         // a tab on another computer whose icon looks like another's
@@ -51,7 +54,25 @@
         "saveLayout": "Couldn't save the layout",
         "renameTab": "Couldn't rename the tab",
         "lastTab": "The last tab wasn't remembered",
-        "lastTabWhy": "The next window may open on another tab: {error}"
+        "lastTabWhy": "The next window may open on another tab: {error}",
+        "startSaved": "Couldn't start the command",
+        "saveCommand": "Couldn't save the command",
+        "removeCommand": "Couldn't remove the command",
+        "savedUnreadable": "Saved commands could not be read: {error}",
+        "fileVersion": "the saved commands file has version {version}, expected {expected}",
+        "commandRequired": "A command is required",
+        "commandTooLong": "A saved command can be at most {max} characters",
+        "commandNul": "A saved command cannot contain a NUL character",
+        "nameControl": "A name cannot contain control characters",
+        "nameTooLong": "A name can be at most {max} characters",
+        "tooMany": "You can save at most {max} commands; remove one first",
+        "notFound": "No saved command \"{id}\"; it may have been removed",
+        "alreadyRunning": "\"{command}\" is already running",
+        "tooManyRuns": "At most {max} saved commands can run at once",
+        "couldNotStart": "\"{command}\" could not start: {error}",
+        "notRunning": "\"{command}\" is not running",
+        "restartedUnseen": "The service restarted and did not see how this run ended",
+        "lastRunNotSaved": "A command's last run couldn't be saved"
     },
     "screen": {
         "exited": "This shell exited.",
@@ -89,7 +110,8 @@
         },
         "categories": {
             "tabs": "Tabs",
-            "shell": "Shell"
+            "shell": "Shell",
+            "saved": "Saved Commands"
         },
         "names": {
             "command": "Command",
@@ -104,7 +126,11 @@
             "split": "Is Split",
             "succeeded": "Shell Succeeded",
             "tab": "Tab",
-            "text": "Text"
+            "text": "Text",
+            "running": "Is Running",
+            "last-result": "Last Result",
+            "last-exit-code": "Last Exit Code",
+            "saved-command": "Saved Command"
         },
         "choices": {
             "direction": {
@@ -120,6 +146,14 @@
                     "program": "What runs in front of the tab's shell, such as vim, or the shell itself at its prompt; empty while no shell runs",
                     "folder": "The folder the tab's shell is in; empty until the shell has said (sh and cmd never say)",
                     "split": "It holds a second shell beside the first"
+                }
+            },
+            "saved-command": {
+                "name": "Saved Command",
+                "description": "A command saved in the Terminal panel",
+                "about": {
+                    "last-result": "How its last run went: Running, Exit 0, Stopped, Timed out, why it failed, or Not run yet",
+                    "last-exit-code": "None while it runs, before it has run, or when its last run ended without one"
                 }
             }
         },
@@ -176,6 +210,34 @@
                 "text": "Run {command} in a shell",
                 "description": "Runs a command in a shell of its own, waits for it, and gives back its standard output; fails if it exits with an error",
                 "gives": "Shell Output"
+            },
+            "save-command": {
+                "name": "Save Command",
+                "description": "Saves a command to run later from the panel or Home",
+                "text": "Save command {command} as {name}"
+            },
+            "remove-saved-command": {
+                "name": "Remove Saved Command",
+                "text": "Remove saved command {command}",
+                "with": {
+                    "command": "Saved Command"
+                }
+            },
+            "run-saved-command": {
+                "name": "Run Saved Command",
+                "description": "Starts a saved command without waiting for it; When a Saved Command Finishes says how it ended",
+                "text": "Run saved command {command}",
+                "with": {
+                    "command": "Saved Command"
+                }
+            },
+            "stop-saved-command": {
+                "name": "Stop Saved Command",
+                "description": "Stops a saved command that is running, and waits for it to end",
+                "text": "Stop saved command {command}",
+                "with": {
+                    "command": "Saved Command"
+                }
             }
         },
         "value": {
@@ -191,6 +253,10 @@
                 "name": "Tab Output",
                 "text": "Last {lines} lines of tab {tab}",
                 "description": "The last lines a tab's shell printed"
+            },
+            "saved-commands": {
+                "name": "Saved Commands",
+                "description": "The commands saved in the Terminal panel"
             }
         },
         "event": {
@@ -241,7 +307,80 @@
                     "succeeded": "It exited with code 0",
                     "result": "How it ended, such as Exit 1"
                 }
+            },
+            "saved-command-finished": {
+                "name": "When a Saved Command Finishes",
+                "description": "Fires when a run of a saved command ends: it exited, timed out or failed",
+                "text": "When saved command {command} finishes",
+                "with": {
+                    "command": "Finished Saved Command",
+                    "succeeded": "Saved Command Succeeded",
+                    "exit-code": "Saved Command Exit Code",
+                    "result": "How the Saved Command Ended"
+                },
+                "about": {
+                    "succeeded": "It exited with code 0",
+                    "exit-code": "None when it was stopped, timed out or failed to start",
+                    "result": "How it ended: Exit 0, Stopped, Timed out, or why it failed"
+                }
             }
+        }
+    },
+    "savedCommands": {
+        "runOn": "Run on {computer}",
+        "unreadable": "Saved commands could not be read",
+        "none": "No saved commands",
+        "manage": "Manage saved commands…",
+        "name": "Name (optional)",
+        "command": "Command",
+        "full": "Terminal keeps {max} saved commands at most. Remove one to save another.",
+        "introOn": "Saved on all your computers. They run on {computer}, where you are now.",
+        "intro": "Run these from here, or pin one to Home with the Pinned command widget.",
+        "readFailed": "Couldn't read the saved commands",
+        "noneDescription": "Save one below.",
+        "remove": "Remove {command}",
+        "fallbackName": "Command"
+    },
+    "runStatus": {
+        "justNow": "just now",
+        "secondsAgo": "{seconds}s ago",
+        "minutesAgo": "{minutes}m ago",
+        "hoursAgo": "{hours}h ago",
+        "daysAgo": "{days}d ago",
+        "notRunYet": "Not run yet",
+        "pressRun": "Press Run to start it",
+        "notRunYetDetail": "This command has not run yet",
+        "running": "Running…",
+        "startedCaption": "started {ago}",
+        "startedDetail": "Started {ago}",
+        "exit": "Exit {code}",
+        "exitLine": "Exit {code} · {ago}",
+        "exitDetail": "Exited with code {code}, {ago}",
+        "timedOut": "Timed out",
+        "timedOutLine": "Timed out · {ago}",
+        "timedOutDetail": "Stopped after running too long, {ago}",
+        "stopped": "Stopped",
+        "stoppedLine": "Stopped · {ago}",
+        "stoppedDetail": "Stopped before it finished, {ago}",
+        "failed": "Failed",
+        "failedLine": "Failed · {ago}"
+    },
+    "widget": {
+        "title": "Pinned command",
+        "unreadable": "Saved commands unreadable",
+        "open": "Open",
+        "removed": "Command removed",
+        "removedDescription": "It is no longer saved in Terminal; open the panel to pin another",
+        "running": "Running",
+        "notStarted": "Not started"
+    },
+    "widgets": {
+        "pinned-command": {
+            "name": "Pinned command",
+            "description": "Runs a saved command and shows how it last exited"
+        },
+        "options": {
+            "command": "Command"
         }
     }
 }

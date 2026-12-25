@@ -3,21 +3,25 @@ import {
     getVarCss,
     PaperChart,
     PaperChartLegend,
+    PaperIcon,
     PaperWidget,
     PaperWidgetDot,
     PaperWidgetMessage,
     PaperWidgetRows,
     PaperWidgetStat,
     PaperWidgetStats,
+    readPaperFileViewDrop,
+    showError,
     type PaperChartSegment,
     type PaperColor,
+    type PaperFileViewFiles,
     type PaperRole,
 } from "@mileniumhq/paperui";
 import { createSignal, For, onCleanup, Show, type JSX } from "solid-js";
 import styles from "./widgets.module.css";
 import type { Node } from "../tree";
 import { sizeOf } from "./layout";
-import { Children, useView } from "../view";
+import { Children, pick, useView } from "../view";
 import { lang } from "../words";
 
 type Part = (props: { node: Node }) => JSX.Element;
@@ -27,16 +31,21 @@ interface Stat {
     value: string;
     caption: string;
     dot: PaperRole | null;
+    dotLabel: string;
     tone: PaperRole | null;
     meter: number | null;
     meterTone: PaperRole;
     label: string;
+    hint: string;
 }
 
 interface Row {
     key: string;
     label: string;
+    code: boolean;
     detail: string;
+    picture: string;
+    icon: string;
     tone: PaperRole | null;
     hollow: boolean;
     about: string;
@@ -66,6 +75,7 @@ function StatOf(props: { of: Stat }) {
                 <span class={styles.dotted}>
                     {props.of.caption}
                     <PaperWidgetDot tone={dot()} />
+                    {props.of.dotLabel}
                 </span>
             )}
         </Show>
@@ -74,6 +84,7 @@ function StatOf(props: { of: Stat }) {
         <PaperWidgetStat
             role={props.of.label ? "img" : undefined}
             aria-label={some(props.of.label)}
+            title={some(props.of.hint)}
             value={props.of.value}
             caption={props.of.caption ? caption() : undefined}
             tone={props.of.tone ?? undefined}
@@ -124,6 +135,39 @@ function Ring(props: { node: Node }) {
             <div ref={fit} class={styles.legendBox} aria-hidden="true">
                 <PaperChartLegend class={styles.legend} segments={parts().slice(-rows()).map(segment)} total={1} />
             </div>
+        </div>
+    );
+}
+
+/** Files that are let go on it, or chosen after a press. */
+function Drop(props: { node: Node }) {
+    const view = useView();
+    const [isOver, setOver] = createSignal(false);
+    const offer = (files: PaperFileViewFiles) => {
+        if (files.files.length + files.folders.length) view.act(props.node.onOffer, view.files.offer(files));
+    };
+    const over = (event: DragEvent) => {
+        if (!event.dataTransfer?.types.includes("Files")) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "copy";
+        setOver(true);
+    };
+    const drop = (event: DragEvent) => {
+        setOver(false);
+        if (!event.dataTransfer?.types.includes("Files")) return;
+        event.preventDefault();
+        // It can only be read during this event
+        readPaperFileViewDrop(event.dataTransfer)?.then(offer, (error: Error) => showError(props.node.children, error.message));
+    };
+    const leave = (event: DragEvent & { currentTarget: HTMLElement }) => event.currentTarget.contains(event.relatedTarget as HTMLElement | null) || setOver(false);
+    return (
+        <div class={styles.drop} onDragEnter={over} onDragOver={over} onDragLeave={leave} onDrop={drop}>
+            <PaperWidget onPress={() => pick(view, "file", props.node.onOffer)} pressLabel={props.node.label}>
+                <div class={styles.zone} classList={{ [styles.over]: isOver() }}>
+                    <PaperIcon class={styles.dropIcon} symbol={props.node.icon} />
+                    <span class={styles.dropLabel}>{props.node.children}</span>
+                </div>
+            </PaperWidget>
         </div>
     );
 }
@@ -200,7 +244,7 @@ export const WIDGETS: Record<string, Part> = {
                 }
                 detail={props.node.detail.length ? <span class={styles.dotted}><Children of={props.node.detail} /></span> : undefined}
                 action={props.node.action.length ? <Children of={props.node.action} /> : undefined}
-                footer={props.node.footer.length ? <Children of={props.node.footer} /> : undefined}
+                footer={props.node.footer.length ? <For each={props.node.footer}>{(own) => <span class={styles.dotted}><Children of={[own]} /></span>}</For> : undefined}
                 onPress={props.node.onPress === null ? undefined : () => view.act(props.node.onPress)}
                 pressLabel={some(props.node.pressLabel)}
             >
@@ -222,9 +266,22 @@ export const WIDGETS: Record<string, Part> = {
     ),
     PaperWidgetRows: (props) => {
         const view = useView();
-        const row = ({ key, label, detail, tone, hollow, about, onClick }: Row) => ({
+        // The one box holds the picture once it's there, so the row doesn't move
+        const words = ({ label, code, picture, icon }: Row) => (
+            <span class={styles.named} classList={{ [styles.code]: code }} title={label}>
+                <Show when={picture || icon}>
+                    <span class={styles.front} aria-hidden="true">
+                        <Show when={picture && view.picture(picture)} fallback={<PaperIcon symbol={icon} />}>
+                            {(source) => <img src={source()} alt="" />}
+                        </Show>
+                    </span>
+                </Show>
+                <span class={styles.name}>{label}</span>
+            </span>
+        );
+        const row = (own: Row) => ({ ...shown(own), label: own.code || own.picture || own.icon ? words(own) : own.label });
+        const shown = ({ key, detail, tone, hollow, about, onClick }: Row) => ({
             id: key,
-            label,
             detail: some(detail),
             tone: tone ?? (hollow ? ("none" as const) : undefined),
             ariaLabel: some(about),
@@ -233,10 +290,11 @@ export const WIDGETS: Record<string, Part> = {
         return <PaperWidgetRows rows={(props.node.rows as Row[]).map(row)} />;
     },
     PaperWidgetMessage: (props) => (
-        <PaperWidgetMessage title={props.node.title} description={some(props.node.description)} hint={some(props.node.description)} tone={props.node.tone ?? undefined}>
+        <PaperWidgetMessage title={props.node.title} description={some(props.node.description)} hint={some(props.node.hint || props.node.description)} tone={props.node.tone ?? undefined}>
             {props.node.children.length ? <Children of={props.node.children} /> : undefined}
         </PaperWidgetMessage>
     ),
+    PaperWidgetDrop: Drop,
     PaperWidgetRing: Ring,
     PaperWidgetTrend: (props) => <TrendOf of={props.node as unknown as Trend} class={styles.trendAlone} />,
     PaperClock: (props) => <div class={styles.face}><Clock node={props.node} /></div>,

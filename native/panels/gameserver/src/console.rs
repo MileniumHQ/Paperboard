@@ -60,11 +60,16 @@ impl Console {
         self.changed.send_replace(());
     }
 
-    /// The last so many lines, as text.
-    pub fn last(&self, many: usize) -> String {
+    /// The last so many lines.
+    pub fn last(&self, many: usize) -> Vec<ConsoleLine> {
         let held = read(&self.held);
         let lines = held.lines.range(held.lines.len().saturating_sub(many)..);
-        lines.filter_map(|line| Some(Styled::read(&serde_json::from_str::<ConsoleLine>(line).ok()?.content).text)).collect::<Vec<_>>().join("\n")
+        lines.map(|line| serde_json::from_str(line).expect("it's what `sent` made")).collect()
+    }
+
+    /// The same, as text.
+    pub fn last_words(&self, many: usize) -> String {
+        self.last(many).iter().map(|line| Styled::read(&line.content).text).collect::<Vec<_>>().join("\n")
     }
 
     /// All of it, and what's added for as long as it's here. Whoever falls behind misses the middle of a flood.

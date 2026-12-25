@@ -707,5 +707,55 @@
         "rename": "Couldn't undo renaming “{name}”",
         "make": "Couldn't undo making “{name}”",
         "cannotTrash": "{why} Delete it yourself if you don't want it."
+    },
+    "widgets": {
+        "storage": {
+            "name": "Storage",
+            "description": "How much room is left on your computers' disks"
+        },
+        "recents": {
+            "name": "Recent files",
+            "description": "The files opened or added lately"
+        },
+        "starred": {
+            "name": "Starred",
+            "description": "The files and folders with a star"
+        },
+        "drop": {
+            "name": "Drop files",
+            "description": "Files dropped on it, or chosen from it, go into Drive"
+        }
+    },
+    "widget": {
+        "loading": "Loading…",
+        "open": "Open Drive",
+        "ofTotalNamed": "{name} · of {total}",
+        "ofTotal": "of {total}",
+        "storage": "Storage",
+        "disks": {
+            "other": "{count} disks"
+        },
+        "recentFiles": "Recent files",
+        "starredEmptyNote": "Star files and folders in Drive to keep them here.",
+        "folder": "Folder",
+        "dropFiles": "Drop files",
+        "addFiles": "Add files to Drive"
+    },
+    "add": {
+        "folders": {
+            "one": "a folder",
+            "other": "{count} folders"
+        },
+        "files": {
+            "one": "a file",
+            "other": "{count} files"
+        },
+        "foldersAndFiles": "{folders} and {files}",
+        "title": "Add {what} to Drive",
+        "add": "Add",
+        "addTo": "Add to “{name}”",
+        "noPlaces": "No place can take files now",
+        "noFoldersNote": "They can still go here.",
+        "places": "Places"
     }
 }

@@ -172,6 +172,11 @@ export class View {
         return blob;
     }
 
+    /** Nobody sees it anymore, and it's only open for what it offered. */
+    left() {
+        this.wire.message({ is: "left" });
+    }
+
     /** Has the person save a file. */
     async save(file: string) {
         try {
@@ -350,7 +355,7 @@ class Told {
 }
 
 /** Has a person choose files, or a folder with all that's in it, and sends them as `FilesOffered`. */
-function pick(view: View, kind: "file" | "folder", on: unknown, value = (offered: unknown) => offered) {
+export function pick(view: View, kind: "file" | "folder", on: unknown, value = (offered: unknown) => offered) {
     const field = document.createElement("input");
     field.type = "file";
     field.multiple = true;
@@ -1231,6 +1236,11 @@ const PARTS: Record<string, Part> = {
                 <PaperFlex direction="column">
                     <span>{props.node.description}</span>
                     <span>{props.node.more}</span>
+                </PaperFlex>
+            ) : props.node.about.length ? (
+                <PaperFlex direction="column" gap="half" minWidth={0}>
+                    {some(props.node.description)}
+                    <Children of={props.node.about} />
                 </PaperFlex>
             ) : (
                 some(props.node.description)

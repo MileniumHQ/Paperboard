@@ -699,5 +699,59 @@
         "rename": "Impossible d’annuler le renommage de « {name} »",
         "make": "Impossible d’annuler la création de « {name} »",
         "cannotTrash": "{why} Supprimez-le vous-même si vous n’en voulez plus."
+    },
+    "widgets": {
+        "storage": {
+            "name": "Stockage",
+            "description": "L’espace qui reste sur les disques de vos ordinateurs"
+        },
+        "recents": {
+            "name": "Fichiers récents",
+            "description": "Les fichiers ouverts ou ajoutés dernièrement"
+        },
+        "starred": {
+            "name": "Favoris",
+            "description": "Les fichiers et dossiers marqués d’une étoile"
+        },
+        "drop": {
+            "name": "Déposer des fichiers",
+            "description": "Les fichiers que vous y déposez, ou que vous y choisissez, vont dans Drive"
+        }
+    },
+    "widget": {
+        "loading": "Chargement…",
+        "open": "Ouvrir Drive",
+        "ofTotalNamed": "{name} · sur {total}",
+        "ofTotal": "sur {total}",
+        "storage": "Stockage",
+        "disks": {
+            "other": "{count} disques",
+            "one": "{count} disque",
+            "many": "{count} de disques"
+        },
+        "recentFiles": "Fichiers récents",
+        "starredEmptyNote": "Ajoutez des fichiers et des dossiers aux favoris dans Drive pour les garder ici.",
+        "folder": "Dossier",
+        "dropFiles": "Déposez des fichiers",
+        "addFiles": "Ajouter des fichiers à Drive"
+    },
+    "add": {
+        "folders": {
+            "one": "un dossier",
+            "other": "{count} dossiers",
+            "many": "{count} de dossiers"
+        },
+        "files": {
+            "one": "un fichier",
+            "other": "{count} fichiers",
+            "many": "{count} de fichiers"
+        },
+        "foldersAndFiles": "{folders} et {files}",
+        "title": "Ajouter {what} à Drive",
+        "add": "Ajouter",
+        "addTo": "Ajouter à « {name} »",
+        "noPlaces": "Aucun emplacement ne peut recevoir de fichiers pour l’instant",
+        "noFoldersNote": "Ils peuvent quand même aller ici.",
+        "places": "Emplacements"
     }
 }

@@ -13,7 +13,7 @@ use folders::{Brought, Folder, Taken, pack, random, split};
 use paper::{
     FileKind, FileRow,
     backups::kept_at,
-    blocks::{BlockFile, Call, Choice, Does, Inputs, Offer, Reply, command, event, field, flag, kind, number, own, text, value},
+    blocks::{BlockFile, Call, Choice, Does, Inputs, Offer, Reply, command, event, field, flag, kind, number, own, text, value, widget},
     everywhere::Asker,
     files::{Why, natural},
 };
@@ -101,6 +101,8 @@ pub fn offer(lang: &str) -> Offer {
             event("file-removed").icon("scan_delete").with([own("place").narrows("place")]).tells([text("file"), text("name"), own("place")]),
         ],
     );
+    let small = [(2, 1), (2, 2)];
+    all.widgets = vec![widget("storage", &small), widget("recents", &small), widget("starred", &small), widget("drop", &[(1, 1), (2, 1)])];
     all.say(lang, &WORDS)
 }
 
