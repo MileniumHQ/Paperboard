@@ -2591,5 +2591,64 @@
                 }
             }
         }
+    },
+    "widgets": {
+        "bot-status": {
+            "name": "Bot status",
+            "description": "A bot's name and where it is, with its avatar and online state on the wider tile"
+        },
+        "command-activity": {
+            "name": "Command activity",
+            "description": "A bot's commands run per hour over the last day"
+        },
+        "options": {
+            "bot": "Bot"
+        }
+    },
+    "widget": {
+        "connecting": "Connecting",
+        "connectBot": "Connect bot",
+        "openBotCreator": "Open Bot Creator",
+        "connect": "Connect",
+        "placeNoun": {
+            "discord": {
+                "one": "server",
+                "other": "servers"
+            },
+            "slack": {
+                "one": "channel",
+                "other": "channels"
+            }
+        },
+        "status": {
+            "title": "Bot status",
+            "loadFailed": "Couldn't load status",
+            "connectFailed": "Couldn't connect",
+            "noTokenWide": "No bot token",
+            "noToken": "No token",
+            "replaceInBotCreator": "Replace it in Bot Creator",
+            "open": "Open",
+            "notConnected": "Not connected",
+            "offline": "Offline",
+            "connectToBringOnline": "Connect to bring the bot online",
+            "online": "Online",
+            "running": "{name} is running",
+            "onlineIn": "{name} is online in {places}",
+            "caption": "{noun} · {dot} Online"
+        },
+        "commands": {
+            "title": "Commands",
+            "dayAgo": "24h ago",
+            "since": "Since {time}",
+            "now": "Now",
+            "loadFailed": "Couldn't load activity",
+            "chartLabelDay": "Slash commands run per hour, last 24 hours",
+            "chartLabelSince": "Slash commands run per hour, since {time}",
+            "thisHour": "This hour",
+            "thisHourDetail": {
+                "one": "{count} command",
+                "other": "{count} commands"
+            }
+        }
     }
 }

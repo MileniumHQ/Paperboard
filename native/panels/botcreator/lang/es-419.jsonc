@@ -2598,5 +2598,67 @@
                 }
             }
         }
+    },
+    "widgets": {
+        "bot-status": {
+            "name": "Estado del bot",
+            "description": "El nombre de un bot y dónde está, con su avatar y su estado en línea en el mosaico más ancho"
+        },
+        "command-activity": {
+            "name": "Actividad de comandos",
+            "description": "Los comandos de un bot ejecutados por hora durante el último día"
+        },
+        "options": {
+            "bot": "Bot"
+        }
+    },
+    "widget": {
+        "connecting": "Conectando",
+        "connectBot": "Conectar bot",
+        "openBotCreator": "Abrir el Creador de bots",
+        "connect": "Conectar",
+        "placeNoun": {
+            "discord": {
+                "one": "servidor",
+                "other": "servidores",
+                "many": "servidores"
+            },
+            "slack": {
+                "one": "canal",
+                "other": "canales",
+                "many": "canales"
+            }
+        },
+        "status": {
+            "title": "Estado del bot",
+            "loadFailed": "No se pudo cargar el estado",
+            "connectFailed": "No se pudo conectar",
+            "noTokenWide": "Sin token de bot",
+            "noToken": "Sin token",
+            "replaceInBotCreator": "Reemplázalo en el Creador de bots",
+            "open": "Abrir",
+            "notConnected": "Sin conectar",
+            "offline": "Sin conexión",
+            "connectToBringOnline": "Conéctalo para poner el bot en línea",
+            "online": "En línea",
+            "running": "{name} se está ejecutando",
+            "onlineIn": "{name} está en línea en {places}",
+            "caption": "{noun} · {dot} En línea"
+        },
+        "commands": {
+            "title": "Comandos",
+            "dayAgo": "Hace 24 h",
+            "since": "Desde {time}",
+            "now": "Ahora",
+            "loadFailed": "No se pudo cargar la actividad",
+            "chartLabelDay": "Comandos de barra ejecutados por hora, últimas 24 horas",
+            "chartLabelSince": "Comandos de barra ejecutados por hora, desde {time}",
+            "thisHour": "Esta hora",
+            "thisHourDetail": {
+                "one": "{count} comando",
+                "other": "{count} comandos",
+                "many": "{count} de comandos"
+            }
+        }
     }
 }
