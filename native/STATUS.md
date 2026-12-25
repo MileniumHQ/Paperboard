@@ -173,6 +173,8 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - **PaperUI** in Rust, as far as these need it, in light and dark. The web page uses
   `packages/paperui`.
 - English, Spanish and French.
+- **The library**: panels are found, added, updated, disabled and removed, on every computer, from the launcher, Settings and
+  blocks. Tried with a stand-in registry (`tools/registry.ts`). Only tests had several computers.
 
 ## Partly
 
@@ -189,13 +191,12 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   ends it without a question, which a browser asks.
 - **Packages**: v0.5 made some of them on the computer, from a recipe. Of those, only what's put together from `.tar.gz` and `.zip` files
   can be got, such as SteamCMD. None can be updated or removed yet. Zip files, which Windows gets, were only tried in tests.
-- **Settings**: there's no Updates page. Disable blur only changes browsers, since the window has none, and
+- **Settings**: Disable blur only changes browsers, since the window has none, and
   both of those switches start off on a computer without a graphics card, where v0.5 turned them on.
 - **Bot Creator**: missing is what it says about Blocks when that isn't there or a bot is deleted: this
   waits for the Blocks panel.
 - **Agents** (`papercrane mcp`): works with all panels that have blocks, also on other computers. Against v0.5, missing are
   its web address (over SSH, `ssh <host> papercrane mcp` does the same) and what Cloud lets in. Only tests and scripts have used it so far, no AI app.
-- **Paperboard's own blocks**: missing are the library, updates, and adding, removing, or turning panels on and off.
 - **The window**: no menu bar on macOS, and no shadow of its own on Linux.
 - **Phones**: the pages fit, but split terminals stay side by side. In the native window, a page that covers
   a list appears at once instead of sliding in.
@@ -207,11 +208,11 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - Sharing settings between computers; Cloud and its relay
 - Telling v0.5 computers which panels are here
 - Going on with shells that v0.5 left running. Without it, they'd end up without a window
-- The library, installing and updating panels and Paperboard
+- Updating Paperboard itself
 - Backups of Blocks and Bot Creator
 - From the CLI: `cloud link`. The screen it
   opened in a terminal, `--start-pairing`, `--no-auth` and `status --json` are left out on purpose
-- Packages, updates and CI
+- Building what people download, and CI. Panels aren't in the real registry
 
 ## Not tested
 

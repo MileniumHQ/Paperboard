@@ -21,7 +21,7 @@ A feature that the rewrite doesn't have is left out of the page, not shown as a 
 
 | Page | Same? | What differs, and why |
 | --- | --- | --- |
-| Launcher | Mostly | No + tile or account: there are no such features. |
+| Launcher | Mostly | No account: there is no such feature. A tile is this computer's panel, where v0.5 could show another computer's. |
 | Widgets, in the window | Mostly | A widget whose server, bot or command is gone says so in the same way for every panel. No tooltips on a console's lines. Bot Status says why its bot can't be read, without Retry. Dropping files on Drive's opens Drive at once, without "Opening Drive". Cards in the gallery don't grow under the pointer, and the outline of where one lands doesn't glide. |
 | Widgets, in a browser | Yes | A panel's own widget is drawn while it's dragged, where v0.5 only had its name. |
 
@@ -202,12 +202,15 @@ What isn't here is as with Garry's Mod.
 | General | Yes | |
 | Appearance, Endpoints, Help | Yes | |
 | Report an Issue | Yes | What's sent has its own order: the computer, its panels, then the end of each log. |
-| Updates | Missing | Nothing updates yet. |
+| Updates | Mostly | Also in a browser. Its words leave out the button at the top right, which isn't there. |
+| Panel Library, and a panel's page | Yes | A panel that's installed but not in the library only has its Information. |
+| A tile's menu, and its dialogs | Yes | |
 | Permissions | Left out | Panels are programs now, and have none to ask for. |
 
 - **Browser:** every page at 1200px and 390px, in light and dark, and the dialogs but those below.
 - **Window:** in dark all pages, in light Computers, a computer and Add a Computer. At phone width: Computers, in dark.
 - **General, Appearance, Endpoints, Help and their dialogs:** beside v0.5 at 1200px in light, and in the window in light and dark. Their menus are wider than v0.5's.
+- **Panel Library, a tile's menu, its dialogs and Updates:** in the browser and in the window at 1100px in light, with one computer. Not beside v0.5, only compared with its code.
 - **A computer and Add a Computer over SSH:** each step beside v0.5 in the browser at 1200px in light, with a stand-in for what's set up.
 - **Not looked at:** signing in with a password over SSH in the window. Everywhere, the error after a wrong code, Reconnect, removing a location, and signing in to a service.
 - **Only the rewrite's seen, not v0.5's:** a computer that's away, removing one, and the choice when an address has several.

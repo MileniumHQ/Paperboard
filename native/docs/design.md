@@ -443,6 +443,25 @@ A panel hears its own when it connects (`Panel::secrets`) and changes one with `
 `local/secrets.json`, as v0.5 did, and never gives one panel another's. When that file can't be read, the panel
 hears why, and nothing is written over it.
 
+## Panels come and go
+
+- **A panel is a package of the registry**, named by its ID: `<registry>/package/<panel id>.json` says its version, and per kind
+  of computer an archive with its SHA-256 and signature. In the archive are `manifest.json`, the icon, the program and what it
+  reads. The registry didn't have to change for this. Its list for people (`panels/index.json`) stays too: the library shows what's
+  in it and also has a package for this computer.
+- **Which panels there are is one list for all computers**: a line `panel/<id>` in what they share. Each computer gets what's
+  missing and removes what isn't wanted anymore, now or once it's on again. Which are disabled is each computer's own.
+- **What the panels keep stays** when one is removed, unless someone says otherwise, and only on the computers that are reached.
+- **Updates come by themselves**: a look 20 seconds after the start and every 6 hours. One waits while a window shows the panel,
+  and what its keepers hold goes on. A new version is started once, as a trial. If it doesn't come up, the one before is put back.
+- **One that's linked** (from `PAPERBOARD_PANELS`, or a link in the folder of panels) is someone's work: never updated or removed.
+- **v0.5's panels** in the folder count as wanted, so their versions for this Paperboard come in their place.
+- **All of this is asked with Paperboard's own blocks**, by Settings, by an AI and later by flows: one way in, on any computer.
+  Settings draws the library, a tile's menu and what asks before a panel goes, as places in its view (`library`, `menu/<id>`,
+  `enable/<id>`). The app and the web page only have the tiles.
+
+`tools/registry.ts` is a registry to try this with: it packs what's built, signs it with a key of its own and serves it here.
+
 ## The data folder
 
 v0.5's folder is read where it is. A panel gets `files/<panel id>`, the folder it has now, so a
