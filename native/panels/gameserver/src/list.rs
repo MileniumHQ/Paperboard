@@ -87,12 +87,9 @@ impl Saved {
                 kept: serde_json::from_value(own["kept"].clone()).unwrap_or_default(),
             }
         });
-        // Some games have only one, which v0.5 doesn't write down
-        let only = || match crate::games::find(&self.game).and_then(|game| game.runs).map(|runs| runs.software()) {
-            Some([own]) => own.id,
-            _ => "",
-        };
-        let software = Some(self.text("software")).filter(|own| !own.is_empty()).unwrap_or_else(only);
+        // v0.5 didn't always write it down
+        let unsaid = || crate::games::find(&self.game).and_then(|game| game.runs).map(|runs| runs.unsaid()).filter(|_| self.is_set_up());
+        let software = Some(self.text("software")).filter(|own| !own.is_empty()).or_else(unsaid).unwrap_or_default();
         Choice { software: software.into(), version: self.text("version").into(), pack }
     }
 

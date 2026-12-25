@@ -2,16 +2,26 @@
 use super::*;
 use paper::styled::{Ink, Look};
 
-type Part = fn(&mut Look) -> &mut bool;
+/// Its symbol, and what it's called among the words.
+fn tool_of(format: StyledFormat) -> (&'static str, &'static str) {
+    match format {
+        StyledFormat::Bold => ("format_bold", "styled.bold"),
+        StyledFormat::Italic => ("format_italic", "styled.italic"),
+        StyledFormat::Underline => ("format_underlined", "styled.underline"),
+        StyledFormat::Strikethrough => ("format_strikethrough", "styled.strikethrough"),
+        StyledFormat::Hidden => ("blur_on", "styled.hidden"),
+    }
+}
 
-/// Each with its symbol, and what it's called among the words.
-const FORMATS: [(&str, &str, Part); 5] = [
-    ("format_bold", "styled.bold", |look| &mut look.bold),
-    ("format_italic", "styled.italic", |look| &mut look.italic),
-    ("format_underlined", "styled.underline", |look| &mut look.underline),
-    ("format_strikethrough", "styled.strikethrough", |look| &mut look.strikethrough),
-    ("blur_on", "styled.hidden", |look| &mut look.hidden),
-];
+pub fn part(look: &mut Look, format: StyledFormat) -> &mut bool {
+    match format {
+        StyledFormat::Bold => &mut look.bold,
+        StyledFormat::Italic => &mut look.italic,
+        StyledFormat::Underline => &mut look.underline,
+        StyledFormat::Strikethrough => &mut look.strikethrough,
+        StyledFormat::Hidden => &mut look.hidden,
+    }
+}
 
 impl Pen<'_, '_> {
     pub(super) fn styled_input(&mut self, own: &PaperStyledInput, at: Place) -> AnyElement {
@@ -46,9 +56,9 @@ impl Pen<'_, '_> {
         });
         let mut look = entity.read(self.cx).look();
         let mut tools = Vec::new();
-        for (symbol, words, which) in FORMATS.into_iter().take(if own.hides { 5 } else { 4 }) {
-            let on = *which(&mut look);
-            tools.push(self.tool(&entity, symbol, words, Some(on), at, move |look| *which(look) = !on));
+        for format in own.formats.iter().copied() {
+            let ((symbol, words), on) = (tool_of(format), *part(&mut look, format));
+            tools.push(self.tool(&entity, symbol, words, Some(on), at, move |look| *part(look, format) = !on));
         }
         tools.push(self.tool(&entity, "format_clear", "styled.clear", None, at, |look| *look = Look::default()));
         for color in &own.colors {

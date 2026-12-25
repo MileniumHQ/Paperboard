@@ -7,7 +7,7 @@ use std::{
 
 use anyhow::{Context, Result, bail};
 use paper::store;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use super::{DATA, options};
 use crate::{
@@ -90,8 +90,8 @@ impl Players for Factorio {
         Ok(all.into_values().collect())
     }
 
-    fn see(&self, folder: &Path, name: &str) -> Result<()> {
-        seen::note(&folder.join(SEEN), name)
+    fn see(&self, folder: &Path, name: &str, _line: &str) -> Result<()> {
+        seen::note(&folder.join(SEEN), name, Map::new())
     }
 
     fn find(&self, _folder: PathBuf, name: String, _naming: Option<Naming>, _endpoints: Endpoints, _lang: String) -> Pending<Who> {
@@ -126,7 +126,7 @@ impl Players for Factorio {
         change(order).map_or(Ok(false), |(file, who, on)| Ok(is_on(folder, file, who)? == on))
     }
 
-    fn apply(&self, folder: &Path, order: &Order) -> Result<()> {
+    fn apply(&self, folder: &Path, order: &Order, _lang: &str) -> Result<()> {
         let Some((file, who, on)) = change(order) else { bail!("this game can't do that") };
         let path = folder.join(DATA).join(file);
         let mut all: Vec<Value> = store::load(&path)?.unwrap_or_default();
@@ -147,17 +147,17 @@ mod tests {
         let own = tempfile::tempdir().unwrap();
         let folder = own.path();
         let who = |name: &str| Who { id: name.to_lowercase(), name: name.into() };
-        Factorio.apply(folder, &Order::Operator { who: who("Alice"), on: true }).unwrap();
-        Factorio.apply(folder, &Order::Ban { who: who("Bob"), why: "Rude".into() }).unwrap();
-        Factorio.apply(folder, &Order::Ban { who: who("bob"), why: "Rude again".into() }).unwrap();
+        Factorio.apply(folder, &Order::Operator { who: who("Alice"), on: true }, "en").unwrap();
+        Factorio.apply(folder, &Order::Ban { who: who("Bob"), why: "Rude".into() }, "en").unwrap();
+        Factorio.apply(folder, &Order::Ban { who: who("bob"), why: "Rude again".into() }, "en").unwrap();
         assert_eq!(store::load::<Value>(&folder.join(DATA).join(LISTS[1])).unwrap().unwrap(), json!([{"username": "bob", "reason": "Rude again"}]));
         assert!(Factorio.is_so(folder, &Order::Operator { who: who("ALICE"), on: true }).unwrap());
 
-        Factorio.see(folder, "Bob").unwrap();
+        Factorio.see(folder, "Bob", "").unwrap();
         let all = Factorio.read(folder, &["Alice".into()], None).unwrap();
         let own: Vec<_> = all.iter().map(|own| (own.who.name.as_str(), own.operator, own.banned.as_deref(), own.seen.is_some())).collect();
         assert_eq!(own, [("Alice", true, None, false), ("Bob", false, Some("Rude again"), true)]);
-        Factorio.apply(folder, &Order::Pardon(who("Bob"))).unwrap();
+        Factorio.apply(folder, &Order::Pardon(who("Bob")), "en").unwrap();
         assert!(list(folder, LISTS[1]).unwrap().is_empty());
     }
 

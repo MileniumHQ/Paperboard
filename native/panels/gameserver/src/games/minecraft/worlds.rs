@@ -73,9 +73,9 @@ impl Worlds for Minecraft {
         world.parts.iter().map(|part| called(part, lang)).collect::<Vec<_>>().join(" · ")
     }
 
-    fn rows(&self, world: &World, lang: &str) -> Vec<[String; 2]> {
+    fn rows(&self, world: &World, lang: &str) -> Vec<(String, String, bool)> {
         let is = |part: &str| if world.parts.iter().any(|own| own == part) { "worlds.made" } else { "worlds.unmade" };
-        PARTS.iter().map(|part| [called(part, lang), WORDS.get(lang, is(part), &[])]).collect()
+        PARTS.iter().map(|part| (called(part, lang), WORDS.get(lang, is(part), &[]), false)).collect()
     }
 
     fn delete_note(&self, world: &World, lang: &str) -> String {

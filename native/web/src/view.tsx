@@ -551,8 +551,15 @@ const PARTS: Record<string, Part> = {
                         </tr>
                     )}
                 </Index>
+                <Children of={props.node.children} />
             </tbody>
         </PaperTable>
+    ),
+    PaperTableRow: (props) => (
+        <tr>
+            <th>{props.node.label}</th>
+            <td><Children of={props.node.children} /></td>
+        </tr>
     ),
     PaperWizardStep: (props) => (
         // PaperUI's wizard goes from step to step by itself. Here the panel does that, so this only looks like it
@@ -1013,7 +1020,7 @@ const PARTS: Record<string, Part> = {
                 maxLength={some(props.node.maxLength)}
                 colors={props.node.colors}
                 defaultColor={some(props.node.defaultColor)}
-                hides={props.node.hides}
+                formats={props.node.formats}
                 autofocus={props.node.autoFocus}
                 onInput={(value) => view.act(props.node.onInput, told.tell(value))}
             />

@@ -9,8 +9,8 @@ use paper::{files::Fetcher, *};
 use crate::{
     WORDS,
     games::Runs,
-    window::{Act, Dialog, Window, icon, row},
-    words::{NewIcon, Server},
+    window::{Act, Dialog, Notice, Then, Window, icon, row},
+    words::{NewIcon, Server, Status},
 };
 
 /// The largest file an icon is made from.
@@ -92,18 +92,38 @@ impl Window {
             shown.push(&own.text[range], styled::Look { ink: look.ink.or(styled::Ink::from_hex(&listing.default_color)), ..look });
         }
         let line = |children| PaperText { family: TextFamily::Code, truncate: true, children, colors: listing.colors.clone(), ..Default::default() };
+        let none = WORDS.find(&self.lang, &format!("{}.none", listing.words), &[]).filter(|_| own.text.is_empty());
+        let none = none.map(|children| PaperText { color: Some(PaperColor::TextSubtle), size: Some(4), children, ..Default::default() });
         let lines = PaperFlex { children: shown.lines().into_iter().map(|own| line(own).into()).collect(), ..Default::default() };
         let edit = PaperButton {
             key: "message".into(),
             size: ControlSize::Tiny,
             icon: true,
             disabled: away || !server.is_set_up,
-            title: self.say("listing.edit"),
+            title: self.say(&format!("{}.edit", listing.words)),
             on_click: Action::new(Act::Ask(Dialog::Message { server: id.into(), message: None })),
             children: nodes![icon("edit")],
             ..Default::default()
         };
-        Some(row(PaperSpacing::Half, nodes![lines, edit]))
+        Some(row(PaperSpacing::Half, vec![none.map_or_else(|| lines.into(), Node::from), edit.into()]))
+    }
+
+    /// How a game says that what was taken away stays for now, when that's so.
+    fn stays(&self, server: &Server, part: &str) -> Option<String> {
+        WORDS.find(&self.lang, &format!("{}.{part}", Self::game(server)?.runs?.listing()?.words), &[])
+    }
+
+    pub fn message_stays(&self, server: &Server) -> Option<PaperQuote> {
+        let (title, body) = (self.stays(server, "stays")?, self.stays(server, "staysBody")?);
+        let quote = PaperQuote { variant: Some(PaperRole::Warning), icon: "info".into(), title, children: nodes![body], ..Default::default() };
+        (self.notice == Some(Notice::MessageStays)).then(|| PaperQuote { on_dismiss: Action::new(Act::Dismiss), ..quote })
+    }
+
+    /// What follows once this is its message.
+    pub fn after_message(&self, server: &Server, message: Option<&str>) -> Then {
+        let is_none = message.is_some_and(|own| styled::Styled::read(own).text.is_empty());
+        let stays = is_none && server.live.status != Status::Offline && self.stays(server, "stays").is_some();
+        if stays { Then::MessageGone } else { Then::CloseDialog }
     }
 
     /// Where it's written. `None` is the one it has.
@@ -113,12 +133,12 @@ impl Window {
         Some(PaperStyledInput {
             key: "message".into(),
             value: message.unwrap_or_else(|| server.facts.message.clone()),
-            label: self.say("listing.title"),
+            label: self.say(&format!("{}.title", listing.words)),
             lines: Some(listing.lines),
             max_length: Some(listing.longest),
             colors: listing.colors.into_iter().map(color).collect(),
             default_color: listing.default_color,
-            hides: true,
+            formats: listing.formats.into(),
             auto_focus: true,
             on_input: Action::new(Act::Typed),
         })

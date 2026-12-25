@@ -94,6 +94,10 @@ impl Runs for Factorio {
         &[&Headless]
     }
 
+    fn updates(&self) -> bool {
+        true
+    }
+
     fn hosts(&self) -> Option<Hosts> {
         Some(Hosts { server: "factorio.server", systems: &[("linux", "Linux")], processors: &["x86_64"], processor: "factorio.notArm" })
     }

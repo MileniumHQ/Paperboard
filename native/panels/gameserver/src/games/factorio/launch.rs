@@ -1,10 +1,5 @@
 //! How a server is started, and what's cleared away after it.
-use std::{
-    fs,
-    io::{self, Write},
-    path::Path,
-    process::Command,
-};
+use std::{fs, io, path::Path, process::Command};
 
 use anyhow::{Context, Result, bail};
 use paper::{ConsoleLineType, store};
@@ -13,7 +8,7 @@ use serde_json::{Value, json};
 use super::{DATA, options, players::LISTS, worlds};
 use crate::{
     WORDS,
-    games::{Its, Launch},
+    games::{Its, Launch, keep_private},
     words::Facts,
 };
 
@@ -39,19 +34,6 @@ fn line(program: &Path, words: &[&str]) -> Result<String> {
     let program = program.to_str().context("its folder has a name that can't be read")?;
     let quoted = [program].into_iter().chain(words.iter().copied()).map(|own| format!("'{}'", own.replace('\'', r"'\''")));
     Ok(quoted.collect::<Vec<_>>().join(" "))
-}
-
-/// Only this account can read it.
-fn keep_private(path: &Path, text: &str) -> io::Result<()> {
-    let mut how = fs::OpenOptions::new();
-    how.write(true).create_new(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut how, 0o600);
-    match fs::remove_file(path) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-        _ => {}
-    }
-    how.open(path)?.write_all(text.as_bytes())
 }
 
 pub fn launch(its: &Its, facts: &Facts, moved: Option<u16>) -> Result<Launch> {

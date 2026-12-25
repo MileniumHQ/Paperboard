@@ -37,6 +37,7 @@ use paper::{
     FilesOffered, Toast, ToastVariant, ViewMessage,
     blocks::Blocks,
     everywhere::{self, Asked, Asker, Everywhere, News, place_of},
+    files::Fetcher,
     images::Images,
     lang::Strings,
     panel::{Event, Panel},
@@ -56,13 +57,19 @@ use crate::{
     server::CALLED_OFF,
     setup::{At, Draft},
     window::{Act, Art, Dialog, Notice, Page, Tab, Then, Window},
-    words::{Change, Deed, Errand, Given, NewIcon, Order, State, To, Updated, Who},
+    words::{Change, Deed, Errand, Given, NewIcon, Order, State, To, Updated, Who, World},
 };
 
 static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
 
-/// The window it's from, what that offered, the server, and the icon.
-type Icon = (u64, String, String, Result<Vec<u8>, String>);
+/// What's in a file that someone picked, or why nobody can tell.
+enum Opened {
+    Icon(Result<Vec<u8>, String>),
+    World(Result<World, String>),
+}
+
+/// With the view it was picked in, all that was picked there, and the server it's for.
+type Picked = (u64, FilesOffered, String, Opened);
 
 struct GameServer {
     panel: Panel,
@@ -76,8 +83,8 @@ struct GameServer {
     last_ticket: u64,
     blocks: Blocks,
     flows: Flows,
-    /// Hears of the icons that are made for servers.
-    icons: mpsc::UnboundedSender<Icon>,
+    /// Hears of what was in files that someone picked.
+    picked: mpsc::UnboundedSender<Picked>,
     /// When to find out again what someone looks at.
     due: Option<Duration>,
 }
@@ -103,13 +110,13 @@ async fn run() -> Result<()> {
     let all = Everywhere::new(&panel, "Game Server", &WORDS);
     let art = Art::new(&mut panel);
     let (found, mut lists) = mpsc::unbounded_channel::<Found>();
-    let (made, mut icons) = mpsc::unbounded_channel();
+    let (opened, mut picked) = mpsc::unbounded_channel();
     let (wishes, mut wished) = mpsc::unbounded_channel();
     let mut own = GameServer {
         panel,
         own,
         all,
-        icons: made,
+        picked: opened,
         windows: HashMap::new(),
         art,
         catalog: Catalog::new(found),
@@ -129,7 +136,7 @@ async fn run() -> Result<()> {
             Some(news) = heard.recv() => own.own.on_news(&mut own.panel, news),
             Some(found) = lists.recv() => own.catalog.hear(found),
             Some(heard) = backups.recv() => own.own.hear_backups(heard),
-            Some(icon) = icons.recv() => own.on_icon(icon),
+            Some(own_file) = picked.recv() => own.on_picked(own_file),
             Some(wish) = wished.recv() => own.on_wish(wish),
             Some(found) = looks.recv() => own.own.on_image(&mut own.panel, found, own.catalog.icons()),
             () = sleep(tick.unwrap_or_default()), if tick.is_some() => {}
@@ -360,8 +367,12 @@ impl GameServer {
                 }
             }
             Act::UploadWorld(server) => {
-                if let Ok(offered) = serde_json::from_value(value) {
-                    window.upload_world(self.all.computers(), server, offered);
+                let Ok(offered) = serde_json::from_value::<FilesOffered>(value) else { return };
+                match Window::opens_worlds(self.all.computers(), &server) {
+                    Some(opens) => self.open_picked(view, server, offered, move |fetcher, file, lang| async move {
+                        Opened::World(worlds::opened(fetcher, file, opens, lang).await)
+                    }),
+                    None => window.upload_world(self.all.computers(), server, offered, None),
                 }
             }
             Act::NewWorldIs(id) => window.new_world_is(self.all.computers(), id, &value),
@@ -375,7 +386,7 @@ impl GameServer {
                 self.change(view, &server, "errors.world.add", to, Then::Added(offered.offer));
             }
             Act::DownloadWorld(server, name) => {
-                let then = Then::Save(worlds::file_of(&server, &name));
+                let then = Then::Save(worlds::file_of(self.all.computers(), &server, &name));
                 self.change(view, &server, "errors.world.pack", To::World(Deed::Pack(name)), then);
             }
             Act::UploadAddons(server, kind) => {
@@ -513,7 +524,9 @@ impl GameServer {
             Act::Message => {
                 if let Some(Dialog::Message { server, message }) = &window.dialog {
                     let (server, to) = (server.clone(), To::List { message: message.clone(), icon: NewIcon::Stay });
-                    self.change(view, &server, "errors.message", to, Then::CloseDialog);
+                    let own = window::find(self.all.computers(), &server);
+                    let then = own.map_or(Then::CloseDialog, |(_, own)| window.after_message(own, message.as_deref()));
+                    self.change(view, &server, "errors.message", to, then);
                 }
             }
             Act::Rename => {
@@ -643,29 +656,45 @@ impl GameServer {
 
     /// Makes the icon here, where the window with the picture is.
     fn pick_icon(&mut self, view: u64, server: String, value: Value) {
-        let Some(Window { lang, .. }) = self.windows.get(&view) else { return };
-        let listing = window::find(self.all.computers(), &server).and_then(|(_, own)| Window::game(own)?.runs?.listing());
+        let listing = window::find(self.all.computers(), &server).and_then(|(_, own)| Window::game(own)?.runs?.listing()?.icon);
         let offered: Option<FilesOffered> = serde_json::from_value(value).ok();
-        let Some((offered, listing)) = offered.zip(listing) else { return };
+        let Some((offered, (side, _))) = offered.zip(listing) else { return };
+        self.open_picked(view, server, offered, move |fetcher, file, lang| async move { Opened::Icon(icon_of(fetcher, file, side, lang).await) });
+    }
+
+    /// Has a look at the first of these.
+    fn open_picked<F: Future<Output = Opened> + Send + 'static>(
+        &mut self,
+        view: u64,
+        server: String,
+        offered: FilesOffered,
+        opens: impl FnOnce(Fetcher, String, String) -> F,
+    ) {
+        let Some(Window { lang, .. }) = self.windows.get(&view) else { return };
         let Some(file) = offered.files.first().map(|own| everywhere::offered(&self.all.computers()[0].info.id, view, &own.file)) else { return };
-        let making = icon_of(self.panel.fetcher(), file, listing.icon, lang.clone());
-        let icons = self.icons.clone();
+        let (opening, picked) = (opens(self.panel.fetcher(), file, lang.clone()), self.picked.clone());
         tokio::spawn(async move {
             // quiet: fails only when this program is ending
-            let _ = icons.send((view, offered.offer, server, making.await));
+            let _ = picked.send((view, offered, server, opening.await));
         });
     }
 
-    fn on_icon(&mut self, (view, offer, server, went): Icon) {
-        self.let_go(view, Some(offer), None);
-        let Some(window) = self.windows.get(&view) else { return };
-        match went {
-            Ok(png) => self.change(view, &server, "errors.icon", To::List { message: None, icon: NewIcon::put(&png) }, Then::Nothing),
-            Err(message) => {
-                let toast = ViewMessage::Toast(Toast { title: window.say("errors.icon"), message, variant: ToastVariant::Danger, ..Default::default() });
-                self.panel.say(view, &toast);
-            }
+    fn on_picked(&mut self, (view, offered, server, opened): Picked) {
+        let stays = matches!(opened, Opened::World(Ok(_)));
+        if !stays {
+            self.let_go(view, Some(offered.offer.clone()), None);
         }
+        let Some(window) = self.windows.get_mut(&view) else { return };
+        let (title, message) = match opened {
+            Opened::Icon(Ok(png)) => {
+                return self.change(view, &server, "errors.icon", To::List { message: None, icon: NewIcon::put(&png) }, Then::Nothing);
+            }
+            Opened::World(Ok(world)) => return window.upload_world(self.all.computers(), server, offered, Some(&world)),
+            Opened::Icon(Err(why)) => ("errors.icon", why),
+            Opened::World(Err(why)) => ("errors.world.upload", why),
+        };
+        let toast = ViewMessage::Toast(Toast { title: window.say(title), message, variant: ToastVariant::Danger, ..Default::default() });
+        self.panel.say(view, &toast);
     }
 
     /// Shows a server.
@@ -741,6 +770,12 @@ impl GameServer {
             (Then::Save(file), _) => self.panel.say(view, &ViewMessage::Save { file }),
             // Whoever closed it may have opened another by now
             (Then::CloseDialog, Some(window)) if window.waits => drop(window.close_dialog()),
+            (Then::MessageGone, Some(window)) => {
+                if window.waits {
+                    window.close_dialog();
+                }
+                window.notice = Some(Notice::MessageStays);
+            }
             (Then::Linked, Some(window)) => window.browsing = Browsing { typed: std::mem::take(&mut window.browsing.typed), ..Default::default() },
             (Then::AddonsAdded { offer, kind }, window) => {
                 if let Some(window) = window {

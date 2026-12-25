@@ -185,7 +185,7 @@ impl Server {
         let Ok(worlds) = self.worlds() else { return };
         let (folder, server, lang) = (self.folder.clone(), self.saved.id.clone(), self.lang.clone());
         self.work(|tell| async move {
-            let (hears, packed) = (tell.clone(), world_files::packed(&server, &name));
+            let (hears, packed) = (tell.clone(), world_files::packed(&server, &world_files::file_of(worlds, &name)));
             // quiet: nobody wants it anymore
             let going: world_files::Going = Arc::new(move |done, of| _ = hears.send(Backed::Share(games::share(done, Some(of)))));
             let went = spawn_blocking(move || world_files::pack(worlds, (&folder, &server), &name, &lang, &going)).await;

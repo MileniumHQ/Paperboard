@@ -47,6 +47,8 @@ enum Doing {
         quiet: bool,
         /// And its files are copied while it runs.
         runs: bool,
+        /// Those of them that it writes when it saves, as they were then.
+        were: Vec<Option<(SystemTime, u64)>>,
     },
     Restore {
         brought: Option<Box<Brought>>,
@@ -160,14 +162,18 @@ impl Server {
         match &mut self.under {
             Some(under) if matches!(under.what, Doing::Make { what: Copied::Backup { .. }, .. }) => under.tickets.extend(ticket),
             Some(_) => bail!(self.word("backups.busy", &[])),
-            None => self.begin_under(BackingStep::Waiting, Doing::Make { what: Copied::Backup { routine, place, label }, quiet: false, runs: false }, ticket),
+            None => self.begin_under(
+                BackingStep::Waiting,
+                Doing::Make { what: Copied::Backup { routine, place, label }, quiet: false, runs: false, were: Vec::new() },
+                ticket,
+            ),
         }
         Ok(())
     }
 
     /// The same, but for a zip of this world.
     pub(super) fn begin_packing(&mut self, name: String, ticket: u64) {
-        self.begin_under(BackingStep::Waiting, Doing::Make { what: Copied::World(name), quiet: false, runs: false }, Some(ticket));
+        self.begin_under(BackingStep::Waiting, Doing::Make { what: Copied::World(name), quiet: false, runs: false, were: Vec::new() }, Some(ticket));
     }
 
     pub(super) fn begin_adding(&mut self, name: String, ticket: u64) {
@@ -246,10 +252,30 @@ impl Server {
         }
     }
 
+    /// When the files were written last that a save writes bit by bit, and how large they are.
+    fn rewritten(&self) -> Vec<Option<(SystemTime, u64)>> {
+        let all = self.runs().map(|runs| runs.rewrites(&self.its())).unwrap_or_default();
+        let how = |path: PathBuf| path.metadata().ok().and_then(|own| Some((own.modified().ok()?, own.len())));
+        all.into_iter().map(how).collect()
+    }
+
+    /// It saved while its files were copied, so they're copied again.
+    fn copies_again(&mut self) -> bool {
+        let now = self.rewritten();
+        let Some(Under { step, percent, job, what: Doing::Make { runs: true, were, .. }, .. }) = &mut self.under else { return false };
+        if *were == now {
+            return false;
+        }
+        (*job, *step, *percent) = (JoinSet::new(), BackingStep::Waiting, None);
+        self.unpause();
+        true
+    }
+
     /// Whatever writes to its files waits, and so does this for what's been written.
     fn copy(&mut self, runs: bool) {
-        let Some(Under { step, percent, what: Doing::Make { what, runs: own, .. }, .. }) = &mut self.under else { return };
-        (*step, *percent, *own) = (BackingStep::Copying, None, runs);
+        let now = self.rewritten();
+        let Some(Under { step, percent, what: Doing::Make { what, runs: own, were, .. }, .. }) = &mut self.under else { return };
+        (*step, *percent, *own, *were) = (BackingStep::Copying, None, runs, now);
         let (routine, place, label) = match what {
             Copied::World(name) => {
                 let name = name.clone();
@@ -289,6 +315,10 @@ impl Server {
             // quiet: nobody wants it anymore
             let _ = tell.send(Backed::Made(went));
         });
+    }
+
+    pub(super) fn is_pausing(&self) -> bool {
+        self.under.as_ref().is_some_and(|own| own.step == BackingStep::Pausing)
     }
 
     /// What it says about writing its world, which a backup waits for.
@@ -344,7 +374,11 @@ impl Server {
     }
 
     pub(super) fn backed(&mut self, number: u32, news: Backed) -> Next {
-        let Some(under) = self.under.as_mut().filter(|own| own.number == number) else { return Next::Nothing };
+        let is_so = self.under.as_ref().is_some_and(|own| own.number == number);
+        if !is_so || (matches!(news, Backed::Passed(_) | Backed::Copied) && self.copies_again()) {
+            return Next::Nothing;
+        }
+        let Some(under) = &mut self.under else { return Next::Nothing };
         match news {
             Backed::Going(step, percent) => {
                 let its = [(BackupStep::Packing, BackingStep::Copying), (BackupStep::Saving, BackingStep::Saving), (BackupStep::Loading, BackingStep::Loading)];

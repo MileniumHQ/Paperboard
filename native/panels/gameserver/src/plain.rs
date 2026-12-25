@@ -14,6 +14,12 @@ pub const FILTERS: [(Filter, &str); 2] = [(Filter::Online, "players.online"), (F
 pub const BANNED: &str = "Banned by the server admin";
 const KICKED: &str = "Kicked by the server admin";
 
+/// What says who someone is, for other programs.
+fn to_copy(text: String) -> PaperFlex {
+    let own = PaperText { family: TextFamily::Code, size: Some(2), children: text.clone(), ..Default::default() };
+    row(PaperSpacing::Half, nodes![own, PaperCopyButton { text, ..Default::default() }])
+}
+
 impl Window {
     pub fn plain_of(server: &Server) -> Option<Plain> {
         Self::game(server)?.runs?.players().plain()
@@ -106,9 +112,20 @@ impl Window {
         if let Some(why) = player.banned.as_ref().filter(|why| !why.is_empty()) {
             rows.push([self.of_players(server, "banReason"), why.clone()]);
         }
-        children.extend(nodes![PaperSeparator::default(), heading("players.details"), PaperTable { rows }]);
+        children.extend(nodes![
+            PaperSeparator::default(),
+            heading("players.details"),
+            PaperTable { rows, children: self.address_of(server, player).into_iter().collect() }
+        ]);
         let (gap, padding) = (PaperSpacing::Full, PaperSpacing::Full);
         PaperFlex { key: format!("player {}", who.key()), gap, padding, grow: true, scrollable: true, children, ..Default::default() }.into()
+    }
+
+    /// Where they joined from, for games that ban that.
+    fn address_of(&self, server: &Server, player: &Player) -> Option<Node> {
+        let label = WORDS.find(&self.lang, &format!("players.{}.address", server.game), &[])?;
+        let children = if player.address.is_empty() { nodes![self.say("players.notSeen")] } else { nodes![to_copy(player.address.clone())] };
+        Some(PaperTableRow { label, children }.into())
     }
 
     /// Whether to ban someone, which says what that takes. No reason is asked for.

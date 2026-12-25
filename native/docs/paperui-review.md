@@ -294,7 +294,7 @@ Terminal:
 The rewrite added these to `packages/paperui`. They change nothing that was there, and Pxl hasn't approved them.
 
 - `components/PaperStyledInput`: a field for words with looks, with `readAnsi`, `writeAnsi` and `ansiStyle`. It looks like the
-  editor for a server's message in Game Server.
+  editor for a server's message in Game Server. `formats` says which of bold, italic and so on a game knows.
 - `templates/PaperGrid`: `across`, a row that is scrolled across, and in `templates/PaperPage/index.module.css` the variable
   `--page-edge` with the page's own padding, which that row runs over.
 - `components/PaperPreview/PaperPreviewModal.tsx`: `children`, shown in place of the viewer, for text that's edited where it's shown.

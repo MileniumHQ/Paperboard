@@ -303,11 +303,11 @@ impl Window {
 
     fn software(&self, server: &Server, art: &Art) -> PaperSelector {
         let item = |own: &Software| {
-            let about = self.say(&format!("setup.about.{}", own.id));
+            let about = self.say(&format!("setup.about.{}.{}", server.game, own.id));
             let first = self.say("setup.recommended");
             Node::from(PaperSelectorItem {
                 value: own.id.into(),
-                icon: nodes![art.software(own.id)],
+                icon: nodes![art.software(&server.game, own.id)],
                 description: if own.recommended { format!("\x1b[1m{first}\x1b[0m {about}") } else { about },
                 disabled: false,
                 children: own.name.into(),
@@ -453,7 +453,12 @@ impl Window {
     pub fn steps(&self, server: &Server, choice: &Choice, done: bool) -> Option<Node> {
         let software = software_of(server, &choice.software)?;
         let release = Self::game(server)?.runs?.releases().iter().find(|own| own.software() == choice.software);
-        let (is_release, needs) = (release.is_some(), release.and_then(|own| own.runs_on()));
+        // The server's computer may need something that this one doesn't
+        let needed = match server.setup {
+            Some(Setup::Going { step: Step::Runtime { own, .. }, .. } | Setup::Failed { step: Step::Runtime { own, .. }, .. }) => Some(own),
+            _ => None,
+        };
+        let (is_release, needs) = (release.is_some(), release.and_then(|own| needed.or(own.runs_on())));
         if is_release && !done && server.setup.is_none() && !server.is_set_up {
             let label = WORDS.get(&self.lang, "release.checking", &[("game", &software.name)]);
             let label = WORDS.get(&self.lang, "setup.steps.running", &[("label", &label)]);
@@ -468,7 +473,7 @@ impl Window {
             None => Far::Going(Step::Looking, None, None),
         };
         let place = |step: Step| match step {
-            Step::Runtime { .. } if is_release => 0,
+            Step::Looking | Step::Runtime { .. } if is_release => 0,
             Step::Installing if is_release => 1 + usize::from(needs.is_some()),
             _ if is_release => usize::from(needs.is_some()),
             Step::Looking | Step::Runtime { here: false, .. } => 0,

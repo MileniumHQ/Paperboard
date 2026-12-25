@@ -208,6 +208,8 @@ pub struct Server {
     updates: Updates,
     /// It said that it crashed. Its exit code may still be a good one.
     crashed: bool,
+    /// What it was busy with in the line before.
+    progress: Option<String>,
     crashes: Vec<Instant>,
     /// Something in its files is different by now.
     unread: bool,
@@ -263,6 +265,7 @@ impl Server {
             daily: Daily::default(),
             updates: Updates::default(),
             crashed: false,
+            progress: None,
             crashes: Vec::new(),
             unread: false,
             known: Known::default(),
@@ -499,8 +502,10 @@ impl Server {
         self.job.spawn(async move {
             loop {
                 let (what, over) = tokio::select! {
-                    went = &mut job => (What::Ready(went), true),
+                    // Which step it was at when it ended matters too
+                    biased;
                     Ok(()) = later.changed() => (What::Setup(later.borrow_and_update().clone()), false),
+                    went = &mut job => (What::Ready(went), true),
                 };
                 if news.send(News { server: server.clone(), run, what }).await.is_err() || over {
                     return;
@@ -841,21 +846,28 @@ impl Server {
         for secret in self.secrets.values() {
             line = line.replace(secret, "[redacted]");
         }
-        let own = Styled::read(&line);
+        let own = Styled::read(runs.plain(&line));
         let line = &own.text;
         if line.trim().is_empty() {
             return;
         }
+        let progress = runs.progress(line).map(String::from);
+        if progress.is_some() && progress == self.progress {
+            return;
+        }
+        self.progress = progress;
         let said = runs.read(line);
         self.answered(runs, line, &said);
         self.hear_rule(line);
         self.known.news |= self.chat.hear(&said);
         if let (false, Said::Joined(name) | Said::Left(name) | Said::Player(name)) = (past, &said)
-            && let Err(error) = runs.players().see(&self.folder, name)
+            && let Err(error) = runs.players().see(&self.folder, name, line)
         {
             eprintln!("that {name} was on {} isn't written down: {error:#}", self.saved.id);
         }
-        let mut greets = false;
+        // Only what follows such an answer belongs to it
+        self.is_quiet &= matches!(said, Said::Player(_));
+        let (mut greets, mut asks) = (false, false);
         let live = &mut self.live;
         self.known.stale |= matches!(said, Said::Joined(_) | Said::Left(_) | Said::Players { names: Some(_), .. } | Said::Player(_) | Said::Lists);
         match said {
@@ -873,6 +885,7 @@ impl Server {
                 live.players.retain(|own| !own.eq_ignore_ascii_case(&name));
                 live.players.push(name.clone());
                 self.happened.extend((!past).then_some(Happened::Joined(name)));
+                asks = !past && runs.players().asks_at_join();
             }
             Said::Left(name) => {
                 live.players.retain(|own| !own.eq_ignore_ascii_case(&name));
@@ -893,18 +906,27 @@ impl Server {
             Said::Player(name) => {
                 live.players.retain(|own| !own.eq_ignore_ascii_case(&name));
                 live.players.push(name);
-                if self.is_quiet {
+                // Some say how many there are only after them
+                if past || self.is_quiet || self.quiet > 0 {
                     return;
                 }
             }
-            Said::Saved => {
-                self.saving = false;
-                self.answers.extend(self.savers.drain(..).map(|ticket| (ticket, Ok(Value::Null))));
-                self.book.stale();
-                self.heard_paused(true);
-            }
+            Said::Saved => self.heard_saved(),
             Said::Paused => self.heard_paused(false),
+            Said::Answered => {
+                let asked = self.saving || self.is_pausing();
+                self.heard_paused(false);
+                self.heard_saved();
+                if asked {
+                    return;
+                }
+            }
             Said::Crashed => self.crashed = true,
+            Said::Stuck(why) if !past => {
+                self.console.add(ConsoleLineType::Error, &self.word(why, &[]));
+                self.crashed = true;
+                return self.end();
+            }
             Said::Locked if !past && self.live.status == Status::Starting => self.lock = Lock::Held,
             Said::Lists => self.unread = true,
             // Only this panel asks for it with these numbers
@@ -912,17 +934,26 @@ impl Server {
             // Nobody can tell anymore who asked for it
             Said::Place { .. } if past => return,
             Said::Place { whose, at } if self.is_at(&whose, at.clone()) => return,
-            Said::Ready | Said::Stopping | Said::Locked | Said::Place { .. } | Said::Server(_) | Said::Nothing => {}
+            Said::Ready | Said::Stopping | Said::Locked | Said::Place { .. } | Said::Stuck(_) | Said::Server(_) | Said::Nothing => {}
         }
         self.console.add(runs.kind(line), &own.to_string());
         if greets {
             self.greet();
+        } else if asks {
+            self.ask_who();
         }
     }
 
+    fn heard_saved(&mut self) {
+        self.saving = false;
+        self.answers.extend(self.savers.drain(..).map(|ticket| (ticket, Ok(Value::Null))));
+        self.book.stale();
+        self.heard_paused(true);
+    }
+
     fn write(&self, line: &str) {
-        if let Some(program) = &self.program {
-            program.write(format!("{line}\n").as_bytes());
+        if let (Some(program), Some(runs)) = (&self.program, self.runs()) {
+            program.write(&runs.bytes(line));
         }
     }
 

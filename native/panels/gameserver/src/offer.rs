@@ -1,5 +1,5 @@
 //! All that flows and agents can do with servers. What each one does is in `blocks.rs`.
-use paper::blocks::{Choice, Field, Offer, Project, command, event, field, flag, kind, number, own, text, value};
+use paper::blocks::{Block, Choice, Field, Offer, Project, command, event, field, flag, kind, number, own, text, value};
 use serde_json::Value;
 
 use crate::{
@@ -58,6 +58,7 @@ pub fn offer(projects: &[Project], lang: &str) -> Offer {
     minecraft(&mut all);
     alike(&mut all);
     factorio(&mut all, lang);
+    terraria(&mut all, lang);
     all.say(lang, &WORDS)
 }
 
@@ -226,10 +227,15 @@ fn server(all: &mut Offer) {
     );
 }
 
+fn install_software(game: &str) -> Block {
+    let software = games::find(game).and_then(|own| own.runs).into_iter().flat_map(|own| own.software());
+    let choices = software.map(|own| Choice { label: own.name.into(), value: own.id.into() }).collect();
+    let version = text("version").longest(64).follows(&["software"]).any_value();
+    command("install-software").icon("deployed_code").with([Field { choices, ..text("software") }, version])
+}
+
 /// What one of Minecraft has.
 fn minecraft(all: &mut Offer) {
-    let software = games::find("minecraft").and_then(|own| own.runs).into_iter().flat_map(|own| own.software());
-    let software = software.map(|own| Choice { label: own.name.into(), value: own.id.into() }).collect();
     all.add(
         "players",
         "group",
@@ -282,9 +288,7 @@ fn minecraft(all: &mut Offer) {
         "dns",
         "minecraft",
         [
-            command("install-software")
-                .icon("deployed_code")
-                .with([Field { choices: software, ..text("software") }, text("version").longest(64).follows(&["software"]).any_value()]),
+            install_software("minecraft"),
             command("set-server-icon").icon("image").with([field("icon", "image")]),
             command("remove-server-icon").icon("hide_image"),
             command("accept-eula").icon("gavel"),
@@ -438,6 +442,12 @@ fn factorio(all: &mut Offer, lang: &str) {
         ],
     );
     all.add("worlds", "public", "factorio", [command("create-world").icon("add_location_alt").with(new_world("factorio", lang))]);
+}
+
+fn terraria(all: &mut Offer, lang: &str) {
+    all.add("server", "dns", "terraria", [install_software("terraria")]);
+    all.add("worlds", "public", "terraria", [command("create-world").icon("add_location_alt").with(new_world("terraria", lang))]);
+    all.add("chat", "chat", "terraria", [command("set-message-of-the-day").icon("campaign").with([text("message").maybe()])]);
 }
 
 #[cfg(test)]

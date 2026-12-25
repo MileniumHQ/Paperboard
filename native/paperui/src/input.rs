@@ -3,7 +3,7 @@ use std::{collections::VecDeque, ops::Range, rc::Rc};
 
 use gpui::{prelude::FluentBuilder, *};
 use paper::{
-    Action, ControlSize, InputType, PaperInput, PaperStyledInput,
+    Action, ControlSize, InputType, PaperInput, PaperStyledInput, StyledFormat,
     styled::{Ink, Look, Styled as Words},
 };
 use unicode_segmentation::UnicodeSegmentation;
@@ -13,6 +13,7 @@ use crate::{
     draw::{
         icon,
         name::{Edge, name},
+        styled::part,
     },
     files::Language,
     lines::{Edit, indent, new_line},
@@ -437,9 +438,11 @@ impl Input {
         self.changed(window, cx);
     }
 
-    fn turn_on(&mut self, which: impl Fn(&mut Look) -> &mut bool, window: &Window, cx: &mut Context<Self>) {
-        let on = !*which(&mut self.look());
-        self.turn(|look| *which(look) = on, window, cx);
+    fn turn_on(&mut self, format: StyledFormat, window: &Window, cx: &mut Context<Self>) {
+        if self.looks.as_ref().is_some_and(|looks| looks.own.formats.contains(&format)) {
+            let on = !*part(&mut self.look(), format);
+            self.turn(|look| *part(look, format) = on, window, cx);
+        }
     }
 
     fn before_now(&self) -> Before {
@@ -1020,9 +1023,9 @@ impl Render for Input {
             }))
             .on_action(cx.listener(|own, _: &Undo, window, cx| own.undo(true, window, cx)))
             .on_action(cx.listener(|own, _: &Redo, window, cx| own.undo(false, window, cx)))
-            .on_action(cx.listener(|own, _: &Bold, window, cx| own.turn_on(|look| &mut look.bold, window, cx)))
-            .on_action(cx.listener(|own, _: &Italic, window, cx| own.turn_on(|look| &mut look.italic, window, cx)))
-            .on_action(cx.listener(|own, _: &Underline, window, cx| own.turn_on(|look| &mut look.underline, window, cx)))
+            .on_action(cx.listener(|own, _: &Bold, window, cx| own.turn_on(StyledFormat::Bold, window, cx)))
+            .on_action(cx.listener(|own, _: &Italic, window, cx| own.turn_on(StyledFormat::Italic, window, cx)))
+            .on_action(cx.listener(|own, _: &Underline, window, cx| own.turn_on(StyledFormat::Underline, window, cx)))
             .on_action(cx.listener(|own, _: &Indent, window, cx| {
                 if let Some(edit) = indent(&own.text, own.selection(), false) {
                     own.edit(edit, window, cx);

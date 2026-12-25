@@ -17,7 +17,7 @@ use crate::{
     addons::{self, Chosen, Shown},
     catalog::{Catalog, Query},
     chat::Writing,
-    choosing::Choosing,
+    choosing::{self, Choosing},
     console,
     files::{After, FilesAct, Named},
     games::{self, Game, Icon, Tile},
@@ -251,6 +251,8 @@ pub enum Dialog {
     /// One that was picked, until its name is chosen.
     AddWorld {
         server: String,
+        /// What's said of the world in it.
+        about: String,
         name: String,
         offered: FilesOffered,
     },
@@ -358,6 +360,8 @@ pub enum Notice {
     Updated(String, usize, usize),
     /// The server reads those of this kind again.
     Reloading(String),
+    /// A running server keeps the message that was taken away.
+    MessageStays,
     Pack {
         name: String,
         version: String,
@@ -373,6 +377,8 @@ pub enum Notice {
 pub enum Then {
     Nothing,
     CloseDialog,
+    /// The message was taken away from a running server.
+    MessageGone,
     /// The new server.
     Show(String),
     /// It's being made from a backup, and shown once it's there.
@@ -428,7 +434,8 @@ pub enum Page {
 pub struct Art {
     /// Each game's banner and icon.
     games: HashMap<&'static str, (String, String)>,
-    software: HashMap<&'static str, PaperIcon>,
+    /// By the game and its ID.
+    software: HashMap<(&'static str, &'static str), PaperIcon>,
     /// Those that aren't its own, by where they're from.
     pub web: HashMap<String, String>,
 }
@@ -444,14 +451,14 @@ impl Art {
                     Icon::Picture(file) => PaperIcon { src: panel.picture(file), ..Default::default() },
                     Icon::Shape(file) => PaperIcon { src: panel.picture(file), color: Some(PaperColor::Primary), ..Default::default() },
                 };
-                own.software.insert(software.id, picture);
+                own.software.insert((game.id, software.id), picture);
             }
         }
         own
     }
 
-    pub fn software(&self, id: &str) -> PaperIcon {
-        self.software.get(id).cloned().unwrap_or_else(|| icon("deployed_code"))
+    pub fn software(&self, game: &str, id: &str) -> PaperIcon {
+        self.software.get(&(game, id)).cloned().unwrap_or_else(|| icon("deployed_code"))
     }
 
     pub fn web_icon(&self, address: &str) -> String {
@@ -834,22 +841,15 @@ impl Window {
         let runs = Self::game(server).and_then(|game| game.runs);
         let worlds = runs.and_then(|runs| runs.worlds()).map(|_| (Tab::Worlds, "public"));
         let rules = runs.and_then(|runs| runs.rules()).map(|_| (Tab::GameRules, "list_alt_check"));
+        let has_more = choosing::fields(server).iter().any(|field| field.page == games::options::Page::Advanced);
+        let more = has_more.then_some((Tab::Advanced, "settings"));
+        let ours = [(Tab::Options, "tune"), (Tab::Files, "folder"), (Tab::Logs, "description"), (Tab::Backups, "backup"), (Tab::Automation, "schedule")];
         let groups: [(&str, Vec<(Tab, &str)>); 5] = [
             ("", vec![(Tab::Overview, "dashboard")]),
             ("play", [(Tab::Chat, "chat"), (Tab::Players, "group")].into_iter().chain(map).chain(crossplay).collect()),
             ("world", worlds.into_iter().chain(rules).chain(kinds(true)).collect()),
             ("software", [(Tab::Versions, "deployed_code")].into_iter().chain(loader).chain(kinds(false)).chain(packs).collect()),
-            (
-                "server",
-                vec![
-                    (Tab::Options, "tune"),
-                    (Tab::Files, "folder"),
-                    (Tab::Logs, "description"),
-                    (Tab::Backups, "backup"),
-                    (Tab::Automation, "schedule"),
-                    (Tab::Advanced, "settings"),
-                ],
-            ),
+            ("server", ours.into_iter().chain(more).collect()),
         ];
         let mut children = Vec::new();
         for (group, tabs) in groups.into_iter().filter(|(_, tabs)| !tabs.is_empty()) {
@@ -908,6 +908,7 @@ impl Window {
             above.extend(nodes![PaperError { title: trouble, ..Default::default() }]);
         }
         above.extend(self.shut(server));
+        above.extend(self.message_stays(server).map(Node::from));
         if let Some(moved) = server.live.moved {
             let title = WORDS.get(&self.lang, "server.portMoved", &[("from", &moved.from), ("to", &moved.to)]);
             let join = WORDS.get(&self.lang, "server.playersJoinOn", &[("port", &moved.to)]);
@@ -1028,7 +1029,7 @@ impl Window {
                 ..Default::default()
             }]);
         }
-        let listed = Self::game(server).and_then(|game| game.runs?.listing()).is_some_and(|_| server.is_set_up && computer.away.is_none());
+        let listed = Self::game(server).and_then(|game| game.runs?.listing()?.icon).is_some_and(|_| server.is_set_up && computer.away.is_none());
         let avatar = PaperAvatar {
             key: "icon".into(),
             src: art.icon(server),
@@ -1225,12 +1226,13 @@ impl Window {
             Dialog::Switched { server, choice, had } => return Some(self.switched_dialog(server, find(computers, server)?.1, choice, *had)),
             Dialog::World { server, name } => return self.world_dialog(computers, server, name),
             Dialog::NewWorld(draft) => return self.new_world_dialog(computers, draft),
-            Dialog::AddWorld { server, name, .. } => return self.upload_dialog(computers, server, name),
+            Dialog::AddWorld { server, name, about, .. } => return self.upload_dialog(computers, server, name, about),
             Dialog::AddPack { offered, .. } => return Some(self.add_pack_dialog(offered)),
             Dialog::DeleteWorld { server, name } => {
-                let body = self.delete_world_words(find(computers, server)?.1, Self::world_of(computers, server, name)?)?;
+                let world = Self::world_of(computers, server, name)?;
+                let body = self.delete_world_words(find(computers, server)?.1, world)?;
                 let act = Act::Do(server.clone(), To::World(Deed::Delete(name.clone())));
-                (WORDS.get(&self.lang, "worlds.deleteTitle", &[("title", name)]), vec![text(body)], "common.delete", PaperButtonVariant::Danger, act)
+                (WORDS.get(&self.lang, "worlds.deleteTitle", &[("title", &world.title())]), vec![text(body)], "common.delete", PaperButtonVariant::Danger, act)
             }
             Dialog::TakenFiles { names, .. } => {
                 let answer = |own| Action::new(Act::Files(FilesAct::Answer(own)));
@@ -1355,7 +1357,8 @@ impl Window {
             }
             Dialog::Message { server, message } => {
                 let input = self.message_input(find(computers, server)?.1, message.clone())?;
-                (self.say("listing.title"), nodes![input], "common.save", PaperButtonVariant::Primary, Act::Message)
+                let words = Self::game(find(computers, server)?.1)?.runs?.listing()?.words;
+                (self.say(&format!("{words}.title")), nodes![input], "common.save", PaperButtonVariant::Primary, Act::Message)
             }
             Dialog::Remove(id) => {
                 let (_, title) = named(id, "dialogs.removeTitle")?;

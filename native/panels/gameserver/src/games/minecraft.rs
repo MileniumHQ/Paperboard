@@ -22,13 +22,13 @@ mod worlds;
 use std::{collections::HashSet, fs, io::ErrorKind, path::Path};
 
 use anyhow::{Context, Result};
-use paper::{ConsoleLineType, StyledColor, styled::Styled};
+use paper::{ConsoleLineType, StyledFormat, styled::Styled};
 use serde_json::{Map, Value, json};
 
 use self::properties::Properties;
 use super::{
     Addons, Agreement, Crossplay, Endpoints, Its, Job, Launch, Listing, Maps, Packs, Pending, Players, Rules, Runs, Said, Software, Tile, Version, Worlds,
-    config::File, options::Field,
+    colors, config::File, options::Field,
 };
 use crate::{
     WORDS,
@@ -126,14 +126,9 @@ impl Runs for Minecraft {
     }
 
     fn listing(&self) -> Option<Listing> {
-        let shade = |(_, name, color, [light, dark]): &(char, &str, &str, [&str; 2])| StyledColor {
-            name: (*name).into(),
-            color: (*color).into(),
-            light: (*light).into(),
-            dark: (*dark).into(),
-        };
-        let colors = message::COLORS.iter().map(shade).collect();
-        Some(Listing { option: options::MESSAGE, lines: 2, longest: 256, colors, default_color: message::DEFAULT.into(), icon: 64, icon_file: ICON })
+        let formats = &[StyledFormat::Bold, StyledFormat::Italic, StyledFormat::Underline, StyledFormat::Strikethrough, StyledFormat::Hidden];
+        let (option, default_color, icon) = (options::MESSAGE, message::DEFAULT.into(), Some((64, ICON)));
+        Some(Listing { option, words: "listing", lines: 2, longest: 256, formats, colors: colors::shades(), default_color, icon })
     }
 
     fn read_message(&self, own: &str) -> Styled {

@@ -611,7 +611,7 @@ impl Window {
             Some(own) => versioned(&own.version),
         };
         rows.push(("installedVersion", version));
-        PaperTable { rows: rows.into_iter().map(|(words, value)| [self.say(&format!("addons.detail.{words}")), value]).collect() }.into()
+        PaperTable { rows: rows.into_iter().map(|(words, value)| [self.say(&format!("addons.detail.{words}")), value]).collect(), ..Default::default() }.into()
     }
 
     /// Which version of one to install, and what comes with that.

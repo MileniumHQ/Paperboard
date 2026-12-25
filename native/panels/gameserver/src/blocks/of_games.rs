@@ -6,7 +6,6 @@ use paper::blocks::BlockFile;
 use super::*;
 use crate::{
     games::{
-        Listing,
         config::{File, Setting},
         options::Kind,
     },
@@ -14,7 +13,7 @@ use crate::{
     offer::key_of,
     words::{Addon, ConfigFile, Deed, Errand, Given, Naming, NewIcon, NewPack, Order, Pack, Player, Project, Release, Rule, Wanted, Who, World},
     world_files,
-    worlds::name_of,
+    worlds::{START, name_as, name_of},
 };
 
 const DATAPACK: &str = "datapack";
@@ -142,14 +141,21 @@ impl OnServer {
                 None => Ok(Value::Null),
             },
             "export-world" => {
-                let world = self.made_world(own.text("world")).await?;
+                let (world, worlds) = (self.made_world(own.text("world")).await?, self.game()?.1.worlds().ok_or_else(|| removed(&self.lang))?);
                 self.have(To::World(Deed::Pack(world.name.clone()))).await?;
-                self.file_at(&world_files::packed(&self.id, &world.name))
+                self.file_at(&world_files::packed(&self.id, &world_files::file_of(worlds, &world.name)))
             }
             "import-world" => {
                 let (mut name, given) = (own.text("world").trim().to_string(), self.given(own)?);
                 if let (true, Given::File(file), Some(worlds)) = (name.is_empty(), &given, self.game()?.1.worlds()) {
-                    name = name_of(worlds, &self.worlds().await?, &file.name);
+                    let all = self.worlds().await?;
+                    name = match worlds.opens() {
+                        Some(opens) => {
+                            let start = file.start(&self.here, &self.fetcher, START, &self.lang).await?;
+                            name_as(worlds, &all, opens(&start, &self.lang).map_err(|error| error.to_string())?.title())
+                        }
+                        None => name_of(worlds, &all, &file.name),
+                    };
                 }
                 self.have(To::World(Deed::Add { name, given })).await
             }
@@ -162,13 +168,17 @@ impl OnServer {
                 let software = Software { software: own.text("software").into(), version: own.text("version").trim().into(), pack: None };
                 self.install(software).await
             }
+            "set-message-of-the-day" => {
+                let message = self.game()?.1.read_message(own.text("message")).to_string();
+                self.have(To::List { message: Some(message), icon: NewIcon::Stay }).await
+            }
             "set-server-icon" => {
                 let file = own.file("icon").ok_or_else(|| Problem::gone().say(&self.lang))?;
                 if file.kind != "image/png" {
                     return Err(self.say("notPng", &[("name", &file.name), ("type", &file.kind)]));
                 }
                 let whole = file.read(&self.here, &self.fetcher, ICON_MOST, &self.lang).await?;
-                let icon = icon_in(whole, self.listing()?.icon, &self.lang).await?;
+                let icon = icon_in(whole, self.icon()?.0, &self.lang).await?;
                 self.have(To::List { message: None, icon: NewIcon::put(&icon) }).await
             }
             "remove-server-icon" => self.have(To::List { message: None, icon: NewIcon::Remove }).await,
@@ -275,7 +285,7 @@ impl OnServer {
                 all
             }
             "server-icon" => {
-                let file = self.listing()?.icon_file;
+                let file = self.icon()?.1;
                 match self.with_files(move |place| Ok(place.list("")?.iter().any(|own| own.path == file).then(|| place.at(file)))).await? {
                     Some(at) => self.file_at(&at.map_err(|why| why.say(&self.lang))?)?,
                     None => Value::Null,
@@ -355,8 +365,9 @@ impl OnServer {
         all.into_iter().find(|own| !own.early).map(|own| own.id).ok_or_else(|| self.no_version(name, ""))
     }
 
-    fn listing(&self) -> Went<Listing> {
-        self.game()?.1.listing().ok_or_else(|| removed(&self.lang))
+    /// How large the server's icon is, and the file that's in.
+    fn icon(&self) -> Went<(u32, &'static str)> {
+        self.game()?.1.listing().and_then(|own| own.icon).ok_or_else(|| removed(&self.lang))
     }
 
     /// A file on this computer as a value.

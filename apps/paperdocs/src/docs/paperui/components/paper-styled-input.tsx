@@ -120,10 +120,10 @@ export function Example() {
                         <td>What words without a color have, as one of <PaperCode>colors</PaperCode>.</td>
                     </tr>
                     <tr>
-                        <td><PaperCode>hides</PaperCode></td>
-                        <td><PaperCode>boolean</PaperCode></td>
-                        <td><PaperCode>false</PaperCode></td>
-                        <td>Offers to hide words, for programs that can show that something is there but not what it says.</td>
+                        <td><PaperCode>formats</PaperCode></td>
+                        <td><PaperCode>PaperStyledFormat[]</PaperCode></td>
+                        <td>all but <PaperCode>"hidden"</PaperCode></td>
+                        <td>The looks it offers besides colors: <PaperCode>"bold"</PaperCode>, <PaperCode>"italic"</PaperCode>, <PaperCode>"underline"</PaperCode>, <PaperCode>"strikethrough"</PaperCode> and <PaperCode>"hidden"</PaperCode>, for programs that can show that something is there but not what it says. An empty array offers none.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>autofocus</PaperCode></td>

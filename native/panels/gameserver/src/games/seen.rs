@@ -15,18 +15,20 @@ pub struct Seen {
     pub name: String,
     /// In milliseconds since 1970.
     pub last_seen: f64,
+    /// What else is known of them, which each game has its own of.
     #[serde(flatten)]
-    rest: Map<String, Value>,
+    pub rest: Map<String, Value>,
 }
 
 pub fn read(path: &Path) -> Result<Vec<Seen>> {
     Ok(store::load(path)?.unwrap_or_default())
 }
 
-/// This one is on, or was just now.
-pub fn note(path: &Path, name: &str) -> Result<()> {
+/// This one is on, or was just now, and this is so of them.
+pub fn note(path: &Path, name: &str, more: Map<String, Value>) -> Result<()> {
     let mut all = read(path)?;
-    let rest = all.iter().position(|own| own.name.eq_ignore_ascii_case(name)).map(|place| all.remove(place).rest).unwrap_or_default();
+    let mut rest = all.iter().position(|own| own.name.eq_ignore_ascii_case(name)).map(|place| all.remove(place).rest).unwrap_or_default();
+    rest.extend(more);
     let last_seen = SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis() as f64;
     all.push(Seen { name: name.into(), last_seen, rest });
     Ok(store::save(path, &all)?)

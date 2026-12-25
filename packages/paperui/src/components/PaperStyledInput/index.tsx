@@ -14,6 +14,8 @@ export interface PaperStyledColor extends AnsiShade {
     name: string;
 }
 
+export type PaperStyledFormat = "bold" | "italic" | "underline" | "strikethrough" | "hidden";
+
 export interface PaperStyledInputProps {
     /** The text, with ANSI codes for its looks. It is taken over when it changes. */
     value: string;
@@ -28,14 +30,12 @@ export interface PaperStyledInputProps {
     colors?: readonly PaperStyledColor[];
     /** What words without a color have, as one of `colors`. */
     defaultColor?: string;
-    /** Offers to hide words, so that their place shows and not what they say. */
-    hides?: boolean;
+    /** The looks it offers besides colors: all but `hidden`, which shows the place of words and not what they say. */
+    formats?: readonly PaperStyledFormat[];
     autofocus?: boolean;
 }
 
-type Format = "bold" | "italic" | "underline" | "strikethrough" | "hidden";
-
-const FORMATS: readonly (readonly [Format, icon: string, title: () => string])[] = [
+const FORMATS: readonly (readonly [PaperStyledFormat, icon: string, title: () => string])[] = [
     ["bold", "format_bold", () => t("styledInput.bold")],
     ["italic", "format_italic", () => t("styledInput.italic")],
     ["underline", "format_underlined", () => t("styledInput.underline")],
@@ -44,8 +44,8 @@ const FORMATS: readonly (readonly [Format, icon: string, title: () => string])[]
 ];
 
 /** What the browser calls them, in an input event, and with Ctrl or Cmd. */
-const ASKED: Record<string, Format> = { formatBold: "bold", formatItalic: "italic", formatUnderline: "underline", formatStrikeThrough: "strikethrough" };
-const KEYS: Record<string, Format> = { b: "bold", i: "italic", u: "underline" };
+const ASKED: Record<string, PaperStyledFormat> = { formatBold: "bold", formatItalic: "italic", formatUnderline: "underline", formatStrikeThrough: "strikethrough" };
+const KEYS: Record<string, PaperStyledFormat> = { b: "bold", i: "italic", u: "underline" };
 
 const UNDONE = 100;
 
@@ -122,7 +122,10 @@ export function PaperStyledInput(props: PaperStyledInputProps) {
         change({ cells: cells.map((cell, at) => (at >= start && at < end && cell.text !== "\n" ? { ...cell, look: turned(cell.look) } : cell)), start, end });
     };
 
-    const turnFormat = (format: Format) => {
+    const offers = (format: PaperStyledFormat) => props.formats?.includes(format) ?? format !== "hidden";
+
+    const turnFormat = (format: PaperStyledFormat) => {
+        if (!offers(format)) return;
         const on = !look()[format] || undefined;
         turn((own) => ({ ...own, [format]: on }));
     };
@@ -218,7 +221,7 @@ export function PaperStyledInput(props: PaperStyledInputProps) {
     return (
         <PaperFlex direction="column" gap="half" fullWidth>
             <PaperFlex direction="row" gap="onefourth" align="center" wrap class={styles.palette}>
-                <For each={FORMATS.filter(([format]) => format !== "hidden" || props.hides)}>
+                <For each={FORMATS.filter(([format]) => offers(format))}>
                     {([format, icon, title]) => tool(title(), () => !!look()[format], () => turnFormat(format), () => icon)}
                 </For>
                 {tool(t("styledInput.clear"), () => undefined, () => turn(() => ({})), () => "format_clear")}

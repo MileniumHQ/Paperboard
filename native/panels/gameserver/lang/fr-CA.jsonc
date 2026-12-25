@@ -126,11 +126,17 @@
             "backedUp": "En attente de sa sauvegarde"
         },
         "about": {
-            "paper": "Vaste prise en charge des plugins et hautes performances, mais apporte des changements discutables à certaines mécaniques du jeu.",
-            "vanilla": "Version officielle de Mojang. Directement de la source, mais avec des problèmes de performance et sans prise en charge des plugins ni des mods.",
-            "fabric": "Chargeur de mods léger. Prise en charge limitée des plugins traditionnels, et n’améliore pas les performances à lui seul.",
-            "neoforge": "Chargeur de mods pour les gros mods de contenu et la plupart des modpacks modernes.",
-            "forge": "Le chargeur de mods d’origine. Nécessaire pour les anciens modpacks et les mods qui ne sont jamais passés à NeoForge."
+            "minecraft": {
+                "paper": "Vaste prise en charge des plugins et hautes performances, mais apporte des changements discutables à certaines mécaniques du jeu.",
+                "vanilla": "Version officielle de Mojang. Directement de la source, mais avec des problèmes de performance et sans prise en charge des plugins ni des mods.",
+                "fabric": "Chargeur de mods léger. Prise en charge limitée des plugins traditionnels, et n’améliore pas les performances à lui seul.",
+                "neoforge": "Chargeur de mods pour les gros mods de contenu et la plupart des modpacks modernes.",
+                "forge": "Le chargeur de mods d’origine. Nécessaire pour les anciens modpacks et les mods qui ne sont jamais passés à NeoForge."
+            },
+            "terraria": {
+                "vanilla": "Le serveur dédié officiel de terraria.org.",
+                "tmodloader": "Mods du Steam Workshop. Tous ceux qui se connectent jouent aussi avec tModLoader."
+            }
         },
         "chooseGame": "Choisir un jeu",
         "fromBackup": "À partir d’une sauvegarde",
@@ -138,7 +144,8 @@
         "continue": "Passer à la configuration",
         "taglines": {
             "minecraft": "Créez! Explorez! Survivez!",
-            "factorio": "Utilisez votre imagination pour concevoir votre usine."
+            "factorio": "Utilisez votre imagination pour concevoir votre usine.",
+            "terraria": "Creusez, combattez, explorez, bâtissez!"
         },
         "softwareTitle": "Logiciel du serveur",
         "softwareBody": "Choisissez un logiciel de serveur selon vos besoins. Vous pourrez le changer plus tard.",
@@ -314,7 +321,8 @@
             "delete": "Impossible de supprimer le monde",
             "putBack": "Impossible de remettre le monde",
             "add": "Impossible d’ajouter le monde",
-            "pack": "Impossible de télécharger le monde"
+            "pack": "Impossible de télécharger le monde",
+            "upload": "Impossible de téléverser le monde"
         },
         "noIcon": "Impossible de retirer l’icône du serveur",
         "message": "Impossible d’enregistrer le message",
@@ -488,7 +496,19 @@
             "notAllowed": "{name} n’a pas été ajouté à la liste blanche",
             "stillAllowed": "{name} n’a pas été retiré de la liste blanche",
             "badName": "Choisissez un joueur par son nom d’utilisateur Factorio : lettres, chiffres, _, . et -."
-        }
+        },
+        "terraria": {
+            "playing": "En jeu",
+            "choose": "Les joueurs apparaissent ici dès qu’ils se connectent. Choisissez-en un pour voir quand il a joué et pour l’expulser ou le bannir.",
+            "banNote": "Terraria bannit l’adresse depuis laquelle un joueur se connecte; toute autre personne qui se connecte depuis cette adresse est donc refusée aussi.",
+            "address": "Adresse",
+            "badName": "Les noms de joueur de Terraria tiennent sur une ligne d’au plus 20 caractères",
+            "neverJoined": "{name} ne s’est jamais connecté à ce serveur",
+            "noAddress": "Paperboard n’a pas encore d’adresse pour {name}; bannissez-le pendant qu’il est en ligne",
+            "alreadyBanned": "L’adresse de {name} est déjà bannie",
+            "notBanned": "{name} n’est pas banni"
+        },
+        "notOnline": "{name} n’est pas en ligne"
     },
     "packs": {
         "gone": "Ce modpack n’existe plus.",
@@ -833,6 +853,36 @@
             "generatedNow": "Factorio crée le monde maintenant, et le serveur le joue dès son prochain démarrage.",
             "deleteNote": "Cela déplace « {name} » dans la corbeille du dossier du serveur, avec tout ce qui y a été construit. Les sauvegardes automatiques du serveur restent dans le dossier des sauvegardes.",
             "deleteNoteActive": "Cela déplace « {name} » dans la corbeille du dossier du serveur, avec tout ce qui y a été construit. Les sauvegardes automatiques du serveur restent dans le dossier des sauvegardes. C’est le monde actif; choisissez-en donc un autre avant le prochain démarrage. S’il ne reste aucun monde, le prochain démarrage en crée un nouveau."
+        },
+        "terraria": {
+            "damaged": "Illisible",
+            "damagedTitle": "Ce monde est illisible",
+            "world": "Monde",
+            "nextStart": "Généré au prochain démarrage du serveur",
+            "size": "Taille",
+            "difficulty": "Difficulté",
+            "seed": "Graine",
+            "specialSeeds": "Graines spéciales",
+            "file": "Fichier",
+            "lastSaved": "Dernier enregistrement",
+            "nameHint": "Lettres, chiffres, espaces, _ et - seulement.",
+            "uploadNote": "{name} : {summary}.",
+            "fileName": "Nom du fichier",
+            "generatedNext": "Le monde est généré au prochain démarrage du serveur.",
+            "tiles": "{size} ({width} × {height} tuiles)",
+            "fileAndSize": "{file} · {size}",
+            "wide": "{width} de large",
+            "badName": "Le nom du monde doit comporter de 1 à 80 lettres, chiffres, espaces, traits de soulignement ou traits d’union",
+            "deleteNote": "Cela déplace « {name} » et sa sauvegarde dans la corbeille du dossier du serveur, avec tout ce qui y a été construit.",
+            "deleteNoteActive": "Cela déplace « {name} » et sa sauvegarde dans la corbeille du dossier du serveur, avec tout ce qui y a été construit. C’est le monde actif. Le serveur en générera un nouveau au prochain démarrage.",
+            "wrong": {
+                "endsEarly": "Ce n’est pas un monde Terraria : le fichier se termine trop tôt",
+                "malformedText": "Ce n’est pas un monde Terraria : un champ de texte est mal formé",
+                "notWorld": "Ce n’est pas un fichier de monde Terraria",
+                "oldRelease": "Ce monde provient d’une ancienne version de Terraria (version de fichier {version}); ouvrez-le d’abord dans Terraria 1.4 ou une version ultérieure",
+                "noSections": "Ce n’est pas un monde Terraria : il n’a aucune section",
+                "damagedHeader": "Ce n’est pas un monde Terraria : son en-tête est endommagé"
+            }
         }
     },
     "files": {
@@ -1156,6 +1206,142 @@
                 },
                 "gameplay": {
                     "title": "Jouabilité"
+                }
+            }
+        },
+        "terraria": {
+            "maxplayers": {
+                "name": "Nombre maximal de joueurs"
+            },
+            "password": {
+                "name": "Mot de passe d’accès",
+                "set": "Mot de passe défini",
+                "placeholder": "Aucun mot de passe"
+            },
+            "port": {
+                "name": "Port",
+                "about": "Le port TCP par lequel les joueurs se connectent."
+            },
+            "world": {
+                "name": "Monde"
+            },
+            "autocreate": {
+                "name": "Taille du monde",
+                "1": "Petit",
+                "2": "Moyen",
+                "3": "Grand"
+            },
+            "difficulty": {
+                "name": "Difficulté",
+                "0": "Classique",
+                "1": "Expert",
+                "2": "Maître",
+                "3": "Voyage"
+            },
+            "seed": {
+                "name": "Graine",
+                "about": "Laissez vide pour un monde aléatoire."
+            },
+            "motd": {
+                "name": "Message du jour"
+            },
+            "secure": {
+                "name": "Protection anti-triche supplémentaire"
+            },
+            "journeypermission_time_setfrozen": {
+                "name": "Figer le temps",
+                "2": "Tout le monde",
+                "1": "Hôte seulement",
+                "0": "Personne"
+            },
+            "journeypermission_time_setdawn": {
+                "name": "Régler l’heure à l’aube",
+                "2": "Tout le monde",
+                "1": "Hôte seulement",
+                "0": "Personne"
+            },
+            "journeypermission_time_setnoon": {
+                "name": "Régler l’heure à midi",
+                "2": "Tout le monde",
+                "1": "Hôte seulement",
+                "0": "Personne"
+            },
+            "journeypermission_time_setdusk": {
+                "name": "Régler l’heure au crépuscule",
+                "2": "Tout le monde",
+                "1": "Hôte seulement",
+                "0": "Personne"
+            },
+            "journeypermission_time_setmidnight": {
+                "name": "Régler l’heure à minuit",
+                "2": "Tout le monde",
+                "1": "Hôte seulement",
+                "0": "Personne"
+            },
+            "journeypermission_time_setspeed": {
+                "name": "Vitesse du temps",
+                "2": "Tout le monde",
+                "1": "Hôte seulement",
+                "0": "Personne"
+            },
+            "journeypermission_godmode": {
+                "name": "Mode dieu",
+                "2": "Tout le monde",
+                "1": "Hôte seulement",
+                "0": "Personne"
+            },
+            "journeypermission_increaseplacementrange": {
+                "name": "Portée de placement",
+                "2": "Tout le monde",
+                "1": "Hôte seulement",
+                "0": "Personne"
+            },
+            "journeypermission_setdifficulty": {
+                "name": "Difficulté",
+                "2": "Tout le monde",
+                "1": "Hôte seulement",
+                "0": "Personne"
+            },
+            "journeypermission_setspawnrate": {
+                "name": "Fréquence d’apparition des ennemis",
+                "2": "Tout le monde",
+                "1": "Hôte seulement",
+                "0": "Personne"
+            },
+            "journeypermission_biomespread_setfrozen": {
+                "name": "Figer l’expansion des biomes",
+                "2": "Tout le monde",
+                "1": "Hôte seulement",
+                "0": "Personne"
+            },
+            "journeypermission_rain_setstrength": {
+                "name": "Intensité de la pluie",
+                "2": "Tout le monde",
+                "1": "Hôte seulement",
+                "0": "Personne"
+            },
+            "journeypermission_rain_setfrozen": {
+                "name": "Figer la pluie",
+                "2": "Tout le monde",
+                "1": "Hôte seulement",
+                "0": "Personne"
+            },
+            "journeypermission_wind_setstrength": {
+                "name": "Intensité du vent",
+                "2": "Tout le monde",
+                "1": "Hôte seulement",
+                "0": "Personne"
+            },
+            "journeypermission_wind_setfrozen": {
+                "name": "Figer le vent",
+                "2": "Tout le monde",
+                "1": "Hôte seulement",
+                "0": "Personne"
+            },
+            "sections": {
+                "journey": {
+                    "title": "Pouvoirs du mode Voyage",
+                    "about": "Qui peut utiliser chaque pouvoir dans un monde en mode Voyage. L’hôte est un joueur qui se connecte depuis l’ordinateur sur lequel le serveur fonctionne."
                 }
             }
         }
@@ -1615,7 +1801,8 @@
                 "paper": "Paper",
                 "fabric": "Fabric",
                 "neoforge": "NeoForge",
-                "forge": "Forge"
+                "forge": "Forge",
+                "tmodloader": "tModLoader"
             },
             "on": {
                 "true": "activé",
@@ -2441,6 +2628,25 @@
                     "description": "Les joueurs de la liste blanche de Factorio"
                 }
             }
+        },
+        "terraria": {
+            "command": {
+                "install-software": {
+                    "name": "Installer le logiciel du serveur",
+                    "description": "Installe Terraria vanilla ou tModLoader à une version, comme le font Configuration et Versions, avec l’environnement .NET sur lequel tModLoader s’exécute; le serveur doit être arrêté et garde le logiciel avec lequel il a d’abord été configuré",
+                    "text": "Installer {software} {version}"
+                },
+                "create-world": {
+                    "name": "Créer un monde",
+                    "text": "Créer le monde {world}, taille {autocreate}, {difficulty}, graine {seed}",
+                    "description": "Fait d’un nouveau monde celui avec lequel le serveur démarre, avec les paramètres que demande Nouveau monde; il est généré au prochain démarrage. Le serveur doit être arrêté"
+                },
+                "set-message-of-the-day": {
+                    "name": "Définir le message du jour",
+                    "description": "Le message que les joueurs voient à leur connexion, tel que le définit Aperçu : un serveur en cours d’exécution le prend en compte tout de suite, sauf un message vide, qui attend le prochain démarrage",
+                    "text": "Définir le message du jour à {message}"
+                }
+            }
         }
     },
     "chat": {
@@ -2541,5 +2747,30 @@
         "keeps": "Mondes, mods et options",
         "backUp": "Une version plus ancienne de Factorio ne peut pas ouvrir un monde enregistré par une version plus récente. Sauvegardez d’abord vos mondes.",
         "notMade": "Factorio n’a pas pu créer le monde {name} : {error}"
+    },
+    "terraria": {
+        "server": "serveur dédié Terraria",
+        "pickSoftware": "Choisissez Terraria vanilla, ou tModLoader pour jouer avec des mods. Un serveur garde le logiciel avec lequel il a été créé.",
+        "versionNote": "Un monde est créé au premier démarrage; pour choisir sa taille, sa difficulté et sa graine, créez-en un d’abord dans Mondes.",
+        "keeps": "Mondes et options",
+        "backUp": "Une version plus récente de Terraria peut mettre à niveau un monde au point que les versions plus anciennes ne puissent plus l’ouvrir. Sauvegardez d’abord vos mondes.",
+        "starting": "Démarrage de Terraria {version}…",
+        "startingModded": "Démarrage de tModLoader {version}…",
+        "unreadableWorld": "Terraria ne peut pas ouvrir le monde actif. Un Terraria plus récent l’a peut-être enregistré; mettez à jour le serveur dans Versions ou choisissez un autre monde.",
+        "reserved": "Utilisez Options pour le mot de passe et Arrêter pour un arrêt avec enregistrement",
+        "useOptions": "Utilisez Options pour le serverconfig.txt généré (il contient des identifiants du coffre-fort tant qu’il est en cours d’exécution)",
+        "managed": "Les fichiers installés de Terraria sont gérés par Versions",
+        "stopFirst": "Arrêtez Terraria avant de modifier ses fichiers",
+        "message": {
+            "title": "Message du jour",
+            "edit": "Modifier le message du jour",
+            "none": "Aucun message du jour",
+            "stays": "Message effacé",
+            "staysBody": "Les joueurs continuent de voir l’ancien message jusqu’au redémarrage du serveur."
+        },
+        "password": "Mot de passe d’accès",
+        "on": "Oui",
+        "off": "Non",
+        "activeWorld": "Monde actif"
     }
 }

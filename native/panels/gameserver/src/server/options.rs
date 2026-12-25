@@ -51,7 +51,7 @@ impl Server {
         if let Some(order) = runs.order(id, &value) {
             return self.order(panel, order, ticket);
         }
-        if !self.is_offline() && !runs.sets_while_running() {
+        if !self.is_offline() && !runs.sets_while_running() && !matches!(field.kind, Kind::Message) {
             bail!(self.word("options.runningMessage", &[]));
         }
         if let Kind::Secret { name } = field.kind {

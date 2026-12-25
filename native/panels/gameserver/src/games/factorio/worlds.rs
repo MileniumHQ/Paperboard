@@ -148,10 +148,10 @@ impl Worlds for Factorio {
         WORDS.get(lang, "worlds.factorio.summary", &[("size", &size(lang, world.size)), ("date", &date_only(world.played.unwrap_or_default()))])
     }
 
-    fn rows(&self, world: &World, lang: &str) -> Vec<[String; 2]> {
+    fn rows(&self, world: &World, lang: &str) -> Vec<(String, String, bool)> {
         let say = |words: &str| WORDS.get(lang, words, &[]);
         let file = WORDS.get(lang, "worlds.factorio.fileAndSize", &[("file", &format!("{}{ENDING}", world.name)), ("size", &size(lang, world.size))]);
-        vec![[say("worlds.factorio.file"), file], [say("worlds.factorio.lastSaved"), date(world.played.unwrap_or_default())]]
+        vec![(say("worlds.factorio.file"), file, false), (say("worlds.factorio.lastSaved"), date(world.played.unwrap_or_default()), false)]
     }
 
     fn delete_note(&self, world: &World, lang: &str) -> String {

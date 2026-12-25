@@ -400,7 +400,7 @@ impl Players for Minecraft {
         })
     }
 
-    fn apply(&self, folder: &Path, order: &Order) -> Result<()> {
+    fn apply(&self, folder: &Path, order: &Order, _lang: &str) -> Result<()> {
         let set = |file: &str, who: &Who, more: Option<Value>| {
             let mut all = list(folder, file)?;
             all.retain(|own| !is_of(own, who));

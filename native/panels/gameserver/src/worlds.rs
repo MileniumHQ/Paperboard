@@ -1,6 +1,7 @@
 //! What a window shows of a server's worlds.
 use paper::{
     everywhere::key,
+    files::Fetcher,
     lang::{size, when},
     *,
 };
@@ -10,11 +11,12 @@ use crate::{
     WORDS,
     choosing::fields,
     games::{
-        Runs, Worlds,
+        Opens, Runs, Worlds,
         options::{Kind, Page, text},
     },
     window::{Act, Computer, Dialog, Window, find, icon, row},
     words::{Deed, Given, Look, Seen, Server, Status, To, World},
+    world_files,
 };
 
 /// How a new world is to be.
@@ -53,8 +55,15 @@ pub fn name_of(worlds: &dyn Worlds, all: &[World], path: &str) -> String {
     free_name(all, if worlds.is_name(plain) { plain } else { "world" })
 }
 
+/// The same for one that's called this in the game.
+pub fn name_as(worlds: &dyn Worlds, all: &[World], title: &str) -> String {
+    let plain: String = title.chars().filter(|own| own.is_whitespace() || worlds.is_name(&own.to_string())).collect();
+    let plain: String = plain.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(70).collect();
+    free_name(all, if worlds.is_name(plain.trim()) { plain.trim() } else { "World" })
+}
+
 impl Window {
-    fn worlds_of(server: &Server) -> Option<(&'static dyn Runs, &'static dyn Worlds)> {
+    pub(super) fn worlds_of(server: &Server) -> Option<(&'static dyn Runs, &'static dyn Worlds)> {
         let runs = Self::game(server)?.runs?;
         Some((runs, runs.worlds()?))
     }
@@ -115,7 +124,8 @@ impl Window {
                 }
                 let (deleted, mut here): (Vec<_>, Vec<_>) = all.iter().partition(|own| own.deleted.is_some());
                 // Nobody asked for the one that the server makes by itself
-                here.retain(|own| own.made || own.name != usual);
+                let shows_unmade = Self::worlds_of(server).is_some_and(|(_, worlds)| worlds.shows_unmade());
+                here.retain(|own| own.made || shows_unmade || own.name != usual);
                 if !here.is_empty() {
                     let cards = here.into_iter().map(|own| self.world_card(id, server, own)).collect();
                     children.extend(nodes![PaperGrid {
@@ -142,9 +152,14 @@ impl Window {
         PaperPage { key: "worlds".into(), children, ..Default::default() }.into()
     }
 
+    /// What a game says of its worlds, where it has words of its own for that.
+    fn own_words(&self, server: &Server, words: &str) -> Option<String> {
+        WORDS.find(&self.lang, &format!("worlds.{}.{words}", server.game), &[])
+    }
+
     fn summary(&self, server: &Server, world: &World) -> String {
         match Self::worlds_of(server) {
-            _ if world.trouble.is_some() => self.say("worlds.damaged"),
+            _ if world.trouble.is_some() => self.own_words(server, "damaged").unwrap_or_else(|| self.say("worlds.damaged")),
             _ if !world.made => self.say("worlds.unmade"),
             Some((_, worlds)) => worlds.summary(world, &self.lang),
             None => String::new(),
@@ -166,7 +181,7 @@ impl Window {
         PaperMediaCard {
             key: format!("world {}", world.name),
             icon: nodes![Self::tile(world)],
-            title: world.name.clone(),
+            title: world.title().into(),
             subtitle: self.summary(server, world),
             badge: if world.active { nodes![active] } else { Vec::new() },
             on_click: Action::new(Act::Ask(Dialog::World { server: id.into(), name: world.name.clone() })),
@@ -252,10 +267,25 @@ impl Window {
         };
         let beside = PaperFlex { gap: PaperSpacing::Onefourth, children: nodes![how, text(self.summary(server, world))], ..Default::default() };
         let mut children = nodes![row(PaperSpacing::Full, nodes![Self::tile(world), beside])];
-        if let Some(why) = &world.trouble {
-            children.extend(nodes![PaperError { title: say("worlds.damaged"), error: why.clone(), ..Default::default() }]);
-        } else {
-            children.extend(nodes![PaperTable { rows: worlds.rows(world, &self.lang) }]);
+        let unreadable = self.own_words(server, "damagedTitle");
+        match (&world.trouble, &unreadable) {
+            (None, _) => {}
+            (Some(why), None) => children.extend(nodes![PaperError { title: say("worlds.damaged"), error: why.clone(), ..Default::default() }]),
+            (Some(why), Some(title)) => children.extend(nodes![PaperQuote {
+                variant: Some(PaperRole::Warning),
+                icon: "warning".into(),
+                title: title.clone(),
+                children: nodes![why.clone()],
+                ..Default::default()
+            }]),
+        }
+        if world.trouble.is_none() || unreadable.is_some() {
+            let row = |(label, value, copied): (String, String, bool)| {
+                let copy = PaperCopyButton { text: value.clone(), ..Default::default() };
+                let children = if copied { nodes![row(PaperSpacing::Half, nodes![value, copy])] } else { nodes![value] };
+                Node::from(PaperTableRow { label, children })
+            };
+            children.extend(nodes![PaperTable { children: worlds.rows(world, &self.lang).into_iter().map(row).collect(), ..Default::default() }]);
         }
         let mut footer = nodes![PaperButton { on_click: Action::new(Act::CloseDialog), children: nodes![say("common.close")], ..Default::default() }];
         if world.made {
@@ -268,26 +298,28 @@ impl Window {
                 ..Default::default()
             }]);
         }
-        footer.extend(nodes![PaperButton {
-            key: "delete world".into(),
-            variant: PaperButtonVariant::Danger,
-            disabled: busy || !stopped || !world.made,
-            on_click: Action::new(Act::Ask(Dialog::DeleteWorld { server: id.into(), name: name.into() })),
-            children: nodes![icon("delete"), say("common.delete")],
-            ..Default::default()
-        }]);
+        if world.made || !worlds.shows_unmade() {
+            footer.extend(nodes![PaperButton {
+                key: "delete world".into(),
+                variant: PaperButtonVariant::Danger,
+                disabled: busy || !stopped || !world.made,
+                on_click: Action::new(Act::Ask(Dialog::DeleteWorld { server: id.into(), name: name.into() })),
+                children: nodes![icon("delete"), say("common.delete")],
+                ..Default::default()
+            }]);
+        }
         if !world.active {
             footer.extend(nodes![PaperButton {
                 key: "switch world".into(),
                 variant: PaperButtonVariant::Success,
-                disabled: busy || !stopped,
+                disabled: busy || !stopped || (world.trouble.is_some() && unreadable.is_some()),
                 on_click: Action::new(Act::Do(id.into(), To::World(Deed::Choose { name: name.into(), new: None }))),
                 children: nodes![say("worlds.switch")],
                 ..Default::default()
             }]);
         }
         let children = nodes![PaperFlex { gap: PaperSpacing::Full, children, ..Default::default() }];
-        Some(Self::modal(world.name.clone(), ModalSize::Medium, children, footer))
+        Some(Self::modal(world.title().into(), ModalSize::Medium, children, footer))
     }
 
     /// What deleting a world takes along.
@@ -306,10 +338,10 @@ impl Window {
         (free_name(Self::all_worlds(computer, server), name) != name).then(|| self.say("worlds.taken"))
     }
 
-    fn name_field(&self, name: &str, wrong: Option<&String>, submit: Act) -> PaperInput {
+    fn name_field(&self, label: String, name: &str, wrong: Option<&String>, submit: Act) -> PaperInput {
         PaperInput {
             key: "name".into(),
-            label: self.say("worlds.name"),
+            label,
             value: name.into(),
             error: wrong.cloned().unwrap_or_default(),
             full_width: true,
@@ -324,7 +356,7 @@ impl Window {
         let (computer, server) = find(computers, &draft.server)?;
         let worlds = Self::worlds_of(server)?.1;
         let wrong = self.wrong_name(computers, &draft.server, &draft.name);
-        let mut name = nodes![self.name_field(&draft.name, wrong.as_ref(), Act::MakeWorld)];
+        let mut name = nodes![self.name_field(self.say("worlds.name"), &draft.name, wrong.as_ref(), Act::MakeWorld)];
         name.extend(worlds.notes()[1].map(|note| {
             let note = PaperText { size: Some(2), color: Some(PaperColor::TextSubtle), children: self.say(note), ..Default::default() };
             Node::from(note)
@@ -379,7 +411,7 @@ impl Window {
         }
     }
 
-    pub fn upload_dialog(&self, computers: &[Computer], server: &str, name: &str) -> Option<Node> {
+    pub fn upload_dialog(&self, computers: &[Computer], server: &str, name: &str, about: &str) -> Option<Node> {
         let (computer, own) = find(computers, server)?;
         let wrong = self.wrong_name(computers, server, name);
         let sure = PaperButton {
@@ -391,20 +423,31 @@ impl Window {
             ..Default::default()
         };
         let first = Self::worlds_of(own)?.1.notes()[0].map(|note| self.say(note));
+        let first = first.or((!about.is_empty()).then(|| about.into()));
         let note = first.into_iter().chain([self.say("worlds.uploadNote")]).collect::<Vec<_>>().join(" ");
         let note = PaperText { size: Some(3), children: note, ..Default::default() };
-        let children = nodes![note, self.name_field(name, wrong.as_ref(), Act::AddWorld)];
+        let label = self.own_words(own, "fileName").unwrap_or_else(|| self.say("worlds.name"));
+        let children = nodes![note, self.name_field(label, name, wrong.as_ref(), Act::AddWorld)];
         let children = nodes![PaperFlex { gap: PaperSpacing::Half, children, ..Default::default() }];
         Some(Self::modal(self.say("worlds.addTitle"), ModalSize::Small, children, nodes![self.cancel(), sure]))
     }
 
-    /// Asks what to call the one that was picked.
-    pub fn upload_world(&mut self, computers: &[Computer], server: String, offered: FilesOffered) {
+    /// Asks what to call the one that was picked. `opened` is what its file says of it.
+    pub fn upload_world(&mut self, computers: &[Computer], server: String, offered: FilesOffered, opened: Option<&World>) {
         let Some((computer, own)) = find(computers, &server) else { return };
         let Some((_, worlds)) = Self::worlds_of(own) else { return };
-        let Some(first) = offered.files.first() else { return };
-        let name = name_of(worlds, Self::all_worlds(computer, own), &first.path);
-        self.dialog = Some(Dialog::AddWorld { server, name, offered });
+        let (Some(first), all) = (offered.files.first(), Self::all_worlds(computer, own)) else { return };
+        let name = opened.map_or_else(|| name_of(worlds, all, &first.path), |own| name_as(worlds, all, &own.title));
+        let about = opened.and_then(|world| {
+            let values: [(&str, &dyn std::fmt::Display); 2] = [("name", &world.title), ("summary", &worlds.summary(world, &self.lang))];
+            WORDS.find(&self.lang, &format!("worlds.{}.uploadNote", own.game), &values)
+        });
+        self.dialog = Some(Dialog::AddWorld { server, name, about: about.unwrap_or_default(), offered });
+    }
+
+    /// What reads the start of a world that someone picked, when its game says what's in there.
+    pub fn opens_worlds(computers: &[Computer], server: &str) -> Option<Opens> {
+        Self::worlds_of(find(computers, server)?.1)?.1.opens()
     }
 
     /// The new world, once it can have its name.
@@ -415,7 +458,7 @@ impl Window {
     }
 
     pub fn add_world(&self, computers: &[Computer], view: u64) -> Option<(String, To)> {
-        let Some(Dialog::AddWorld { server, name, offered }) = &self.dialog else { return None };
+        let Some(Dialog::AddWorld { server, name, offered, .. }) = &self.dialog else { return None };
         if self.wrong_name(computers, server, name).is_some() {
             return None;
         }
@@ -424,13 +467,24 @@ impl Window {
     }
 }
 
+/// So much of a file has all that it says of its world.
+pub const START: usize = 64 * 1024;
+
+/// What a file that a window offers says of the world in it.
+pub async fn opened(fetcher: Fetcher, file: String, opens: Opens, lang: String) -> Result<World, String> {
+    let start = fetcher.get(file, &lang).await?.start(START).await?;
+    opens(&start, &lang).map_err(|error| format!("{error:#}"))
+}
+
 /// What worlds that were packed are fetched by: `world/<server>/<name>`.
 pub const FILE: &str = "world";
 
 /// The same for this one, from anywhere.
-pub fn file_of(server: &str, name: &str) -> String {
+pub fn file_of(computers: &[Computer], server: &str, name: &str) -> String {
     let (computer, id) = everywhere::place_of(server);
-    key(computer, &format!("{FILE}/{id}/{name}"))
+    let worlds = find(computers, server).and_then(|(_, own)| Window::worlds_of(own));
+    let file = worlds.map_or_else(|| name.into(), |(_, worlds)| world_files::file_of(worlds, name));
+    key(computer, &format!("{FILE}/{id}/{file}"))
 }
 
 /// The key of the words for when this can't be done.

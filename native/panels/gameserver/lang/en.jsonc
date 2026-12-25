@@ -126,11 +126,17 @@
             "backedUp": "Waiting for its backup"
         },
         "about": {
-            "paper": "Vast plugin support and high performance, but makes opinionated changes to some game mechanics.",
-            "vanilla": "Official Mojang release. Straight from the source, but suffers from performance issues and has no plugin or mod support.",
-            "fabric": "Lightweight mod loader. Limited traditional plugin support, and does not improve performance out of the box.",
-            "neoforge": "Mod loader for large content mods and most modern modpacks.",
-            "forge": "The original mod loader. Needed for older modpacks and mods that never moved to NeoForge."
+            "minecraft": {
+                "paper": "Vast plugin support and high performance, but makes opinionated changes to some game mechanics.",
+                "vanilla": "Official Mojang release. Straight from the source, but suffers from performance issues and has no plugin or mod support.",
+                "fabric": "Lightweight mod loader. Limited traditional plugin support, and does not improve performance out of the box.",
+                "neoforge": "Mod loader for large content mods and most modern modpacks.",
+                "forge": "The original mod loader. Needed for older modpacks and mods that never moved to NeoForge."
+            },
+            "terraria": {
+                "vanilla": "The official dedicated server from terraria.org.",
+                "tmodloader": "Mods from the Steam Workshop. Everyone who joins plays with tModLoader too."
+            }
         },
         "chooseGame": "Choose a game",
         "fromBackup": "From a Backup",
@@ -138,7 +144,8 @@
         "continue": "Continue to setup",
         "taglines": {
             "minecraft": "Create! Explore! Survive!",
-            "factorio": "Use your imagination to design your factory."
+            "factorio": "Use your imagination to design your factory.",
+            "terraria": "Dig, fight, explore, build!"
         },
         "softwareTitle": "Server Software",
         "softwareBody": "Pick a server software depending on your needs. You can change this later.",
@@ -317,7 +324,8 @@
             "delete": "Couldn't delete the world",
             "putBack": "Couldn't put the world back",
             "add": "Couldn't add the world",
-            "pack": "Couldn't download the world"
+            "pack": "Couldn't download the world",
+            "upload": "Couldn't upload the world"
         },
         "noIcon": "Couldn't remove the server icon",
         "message": "Couldn't save the message",
@@ -490,7 +498,19 @@
             "notAllowed": "{name} was not whitelisted",
             "stillAllowed": "{name} was not taken off the whitelist",
             "badName": "Choose a player by their Factorio username: letters, digits, _, . and -."
-        }
+        },
+        "terraria": {
+            "playing": "Playing",
+            "choose": "Players appear here once they join. Pick one to see when they played and to kick or ban them.",
+            "banNote": "Terraria bans the address a player joins from, so anyone else joining from it is turned away too.",
+            "address": "Address",
+            "badName": "Terraria player names are one line of up to 20 characters",
+            "neverJoined": "{name} has never joined this server",
+            "noAddress": "Paperboard has no address for {name} yet; ban them while they are online",
+            "alreadyBanned": "{name}'s address is already banned",
+            "notBanned": "{name} is not banned"
+        },
+        "notOnline": "{name} is not online"
     },
     "packs": {
         "gone": "This modpack isn't there anymore.",
@@ -830,6 +850,36 @@
             "generatedNow": "Factorio makes the world now, and the server plays it from its next start.",
             "deleteNote": "This moves \"{name}\" to the server folder's trash, with everything built in it. The server's autosaves stay in the saves folder.",
             "deleteNoteActive": "This moves \"{name}\" to the server folder's trash, with everything built in it. The server's autosaves stay in the saves folder. This is the active world, so choose another before the next start; with no worlds left, the next start makes a new one."
+        },
+        "terraria": {
+            "damaged": "Can't be read",
+            "damagedTitle": "This world can't be read",
+            "world": "World",
+            "nextStart": "Generated the next time the server starts",
+            "size": "Size",
+            "difficulty": "Difficulty",
+            "seed": "Seed",
+            "specialSeeds": "Special seeds",
+            "file": "File",
+            "lastSaved": "Last saved",
+            "nameHint": "Letters, numbers, spaces, _ and - only.",
+            "uploadNote": "{name}: {summary}.",
+            "fileName": "File name",
+            "generatedNext": "The world is generated the next time the server starts.",
+            "tiles": "{size} ({width} × {height} tiles)",
+            "fileAndSize": "{file} · {size}",
+            "wide": "{width} wide",
+            "badName": "World name must be 1–80 letters, numbers, spaces, underscores or hyphens",
+            "deleteNote": "This moves \"{name}\" and its backup to the server folder's trash, with everything built in it.",
+            "deleteNoteActive": "This moves \"{name}\" and its backup to the server folder's trash, with everything built in it. This is the active world. The server will generate a fresh one on the next start.",
+            "wrong": {
+                "endsEarly": "This is not a Terraria world: the file ends early",
+                "malformedText": "This is not a Terraria world: a text field is malformed",
+                "notWorld": "This is not a Terraria world file",
+                "oldRelease": "This world is from an old Terraria release (file version {version}); open it in Terraria 1.4 or later first",
+                "noSections": "This is not a Terraria world: it has no sections",
+                "damagedHeader": "This is not a Terraria world: its header is damaged"
+            }
         }
     },
     "files": {
@@ -1155,6 +1205,142 @@
                 },
                 "gameplay": {
                     "title": "Gameplay"
+                }
+            }
+        },
+        "terraria": {
+            "maxplayers": {
+                "name": "Maximum players"
+            },
+            "password": {
+                "name": "Join password",
+                "set": "Password set",
+                "placeholder": "No password"
+            },
+            "port": {
+                "name": "Port",
+                "about": "The TCP port players join on."
+            },
+            "world": {
+                "name": "World"
+            },
+            "autocreate": {
+                "name": "World size",
+                "1": "Small",
+                "2": "Medium",
+                "3": "Large"
+            },
+            "difficulty": {
+                "name": "Difficulty",
+                "0": "Classic",
+                "1": "Expert",
+                "2": "Master",
+                "3": "Journey"
+            },
+            "seed": {
+                "name": "Seed",
+                "about": "Leave empty for a random world."
+            },
+            "motd": {
+                "name": "Message of the day"
+            },
+            "secure": {
+                "name": "Additional cheat protection"
+            },
+            "journeypermission_time_setfrozen": {
+                "name": "Freeze time",
+                "2": "Everyone",
+                "1": "Host only",
+                "0": "No one"
+            },
+            "journeypermission_time_setdawn": {
+                "name": "Set time to dawn",
+                "2": "Everyone",
+                "1": "Host only",
+                "0": "No one"
+            },
+            "journeypermission_time_setnoon": {
+                "name": "Set time to noon",
+                "2": "Everyone",
+                "1": "Host only",
+                "0": "No one"
+            },
+            "journeypermission_time_setdusk": {
+                "name": "Set time to dusk",
+                "2": "Everyone",
+                "1": "Host only",
+                "0": "No one"
+            },
+            "journeypermission_time_setmidnight": {
+                "name": "Set time to midnight",
+                "2": "Everyone",
+                "1": "Host only",
+                "0": "No one"
+            },
+            "journeypermission_time_setspeed": {
+                "name": "Time speed",
+                "2": "Everyone",
+                "1": "Host only",
+                "0": "No one"
+            },
+            "journeypermission_godmode": {
+                "name": "Godmode",
+                "2": "Everyone",
+                "1": "Host only",
+                "0": "No one"
+            },
+            "journeypermission_increaseplacementrange": {
+                "name": "Placement range",
+                "2": "Everyone",
+                "1": "Host only",
+                "0": "No one"
+            },
+            "journeypermission_setdifficulty": {
+                "name": "Difficulty",
+                "2": "Everyone",
+                "1": "Host only",
+                "0": "No one"
+            },
+            "journeypermission_setspawnrate": {
+                "name": "Enemy spawn rate",
+                "2": "Everyone",
+                "1": "Host only",
+                "0": "No one"
+            },
+            "journeypermission_biomespread_setfrozen": {
+                "name": "Freeze biome spread",
+                "2": "Everyone",
+                "1": "Host only",
+                "0": "No one"
+            },
+            "journeypermission_rain_setstrength": {
+                "name": "Rain strength",
+                "2": "Everyone",
+                "1": "Host only",
+                "0": "No one"
+            },
+            "journeypermission_rain_setfrozen": {
+                "name": "Freeze rain",
+                "2": "Everyone",
+                "1": "Host only",
+                "0": "No one"
+            },
+            "journeypermission_wind_setstrength": {
+                "name": "Wind strength",
+                "2": "Everyone",
+                "1": "Host only",
+                "0": "No one"
+            },
+            "journeypermission_wind_setfrozen": {
+                "name": "Freeze wind",
+                "2": "Everyone",
+                "1": "Host only",
+                "0": "No one"
+            },
+            "sections": {
+                "journey": {
+                    "title": "Journey powers",
+                    "about": "Who may use each power in a Journey world. The host is a player joining from the computer the server runs on."
                 }
             }
         }
@@ -1615,7 +1801,8 @@
                 "paper": "Paper",
                 "fabric": "Fabric",
                 "neoforge": "NeoForge",
-                "forge": "Forge"
+                "forge": "Forge",
+                "tmodloader": "tModLoader"
             },
             "on": {
                 "true": "on",
@@ -2441,6 +2628,25 @@
                     "description": "The players on Factorio's whitelist"
                 }
             }
+        },
+        "terraria": {
+            "command": {
+                "install-software": {
+                    "name": "Install Server Software",
+                    "description": "Installs vanilla Terraria or tModLoader at a release, as Setup and Versions do, with the .NET runtime tModLoader runs on; the server must be stopped, and keeps the software it was first set up with",
+                    "text": "Install {software} {version}"
+                },
+                "create-world": {
+                    "name": "Create World",
+                    "text": "Create world {world}, size {autocreate}, {difficulty}, seed {seed}",
+                    "description": "Makes a new world the one the server starts with, with the settings New World asks for; it generates on the next start. The server must be stopped"
+                },
+                "set-message-of-the-day": {
+                    "name": "Set Message of the Day",
+                    "description": "The message players see when they join, as the Overview sets it: a running server takes it at once, except an empty one, which waits for the next start",
+                    "text": "Set the message of the day to {message}"
+                }
+            }
         }
     },
     "chat": {
@@ -2541,5 +2747,30 @@
         "keeps": "Worlds, mods and options",
         "backUp": "A world saved by a newer Factorio can't be opened by an older one. Back up your worlds first.",
         "notMade": "Factorio couldn't make the world {name}: {error}"
+    },
+    "terraria": {
+        "server": "Terraria dedicated server",
+        "pickSoftware": "Pick vanilla Terraria, or tModLoader to play with mods. A server keeps the software it is made with.",
+        "versionNote": "A world is created on the first start; to choose its size, difficulty and seed, make one in Worlds first.",
+        "keeps": "Worlds and options",
+        "backUp": "A newer Terraria can upgrade a world so older releases can't open it. Back up your worlds first.",
+        "starting": "Starting Terraria {version}…",
+        "startingModded": "Starting tModLoader {version}…",
+        "unreadableWorld": "Terraria can't open the active world. A newer Terraria may have saved it; update the server in Versions, or choose another world.",
+        "reserved": "Use Options for the password and Stop for a saved shutdown",
+        "useOptions": "Use Options for generated serverconfig.txt (contains vault credentials while running)",
+        "managed": "Installed Terraria files are managed by Versions",
+        "stopFirst": "Stop Terraria before editing its files",
+        "message": {
+            "title": "Message of the day",
+            "edit": "Edit message of the day",
+            "none": "No message of the day",
+            "stays": "Message cleared",
+            "staysBody": "Players keep seeing the old message until the server restarts."
+        },
+        "password": "Join password",
+        "on": "On",
+        "off": "Off",
+        "activeWorld": "Active world"
     }
 }

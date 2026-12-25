@@ -20,6 +20,9 @@
         "mojang-accounts": { "name": "Mojang accounts", "url": "https://api.mojang.com" },
         "mojang-sessions": { "name": "Mojang sessions", "url": "https://sessionserver.mojang.com" },
         "minecraft-textures": { "name": "Minecraft skins", "url": "https://textures.minecraft.net" },
-        "factorio": { "name": "Factorio", "url": "https://factorio.com" }
+        "factorio": { "name": "Factorio", "url": "https://factorio.com" },
+        "terraria": { "name": "Terraria", "url": "https://terraria.org" },
+        "github": { "name": "GitHub", "url": "https://github.com" },
+        "github-api": { "name": "GitHub releases", "url": "https://api.github.com" }
     }
 }

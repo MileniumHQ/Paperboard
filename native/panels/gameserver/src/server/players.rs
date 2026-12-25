@@ -131,7 +131,10 @@ impl Server {
             }
         }
         let is_on = |who: &Who| self.live.players.iter().any(|name| who.is(name));
+        let finds_all = !players.finds_only_those_on();
         match (&order, status) {
+            (Order::Kick { who, .. }, Status::Online) if !finds_all && !is_on(who) => bail!(self.word("players.notOnline", &[("name", &who.name)])),
+            (Order::Ban { who, .. }, Status::Online) if !finds_all && !is_on(who) => {}
             (Order::Kick { .. } | Order::Kill(_), Status::Offline) => bail!(self.word("errors.commandOffline", &[])),
             // It has nothing of them in mind that it could write again
             (Order::Forget(who), Status::Online) if !is_on(who) => {}
@@ -143,7 +146,7 @@ impl Server {
             }
             _ => {}
         }
-        players.apply(&self.folder, &order)?;
+        players.apply(&self.folder, &order, &self.lang)?;
         self.known.stale = true;
         self.look(panel);
         Ok(true)
@@ -212,12 +215,12 @@ impl Server {
                     // It writes what it has of them first
                     own.left = true;
                     if let Some(program) = &self.program {
-                        program.write(format!("{}\n", runs.save()).as_bytes());
+                        program.write(&runs.bytes(runs.save()));
                     }
                     return;
                 }
                 (Order::Forget(_), Said::Saved) if own.left => {
-                    done = Some((own.ticket, players.apply(&self.folder, &own.order).map_err(|error| format!("{error:#}"))));
+                    done = Some((own.ticket, players.apply(&self.folder, &own.order, &self.lang).map_err(|error| format!("{error:#}"))));
                 }
                 _ => done = players.answer(&own.order, line).map(|went| (own.ticket, went)),
             }

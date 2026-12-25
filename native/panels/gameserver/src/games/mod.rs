@@ -1,4 +1,5 @@
 //! The games, and what a server of each needs.
+mod colors;
 pub mod config;
 mod factorio;
 mod minecraft;
@@ -6,10 +7,12 @@ pub mod options;
 pub mod release;
 mod seen;
 pub mod swap;
+mod terraria;
 
 use std::{
     collections::{BTreeMap, HashSet},
-    fmt,
+    fmt, fs,
+    io::{self, Write},
     path::{Path, PathBuf},
     pin::Pin,
     process::Command,
@@ -17,7 +20,7 @@ use std::{
 
 use anyhow::{Result, anyhow, bail};
 use fetch::Check;
-use paper::{ConsoleLineType, PackageState, StyledColor, files::Fetcher, panel::Packages, styled::Styled};
+use paper::{ConsoleLineType, PackageState, StyledColor, StyledFormat, files::Fetcher, panel::Packages, styled::Styled};
 use serde_json::{Map, Value};
 
 #[cfg(test)]
@@ -52,23 +55,27 @@ pub struct Agreement {
     pub url: &'static str,
 }
 
-/// What a server shows of itself in the game's own list of servers.
+/// What a server says to those who see it in the game's own list of servers, or who join.
 pub struct Listing {
-    /// What it says there is this option.
+    /// That's this option.
     pub option: &'static str,
+    /// Its `title`, what the button to `edit` it says, and what's shown for `none` are words under this key. So is that the
+    /// old one `stays` until the next start once there's none, in a game that can't take it away from a running server.
+    pub words: &'static str,
     /// How much that can be.
     pub lines: u32,
     pub longest: u32,
+    /// The looks that words can have besides a color.
+    pub formats: &'static [StyledFormat],
     /// Named as among the words, `colors.<name>`.
     pub colors: Vec<StyledColor>,
     /// The color of words without one.
     pub default_color: String,
-    /// How wide and high its icon is, in pixels, and the file that's in.
-    pub icon: u32,
-    pub icon_file: &'static str,
+    /// How wide and high the icon beside it is, in pixels, and the file that's in.
+    pub icon: Option<(u32, &'static str)>,
 }
 
-/// What can run a game's servers. `setup.about.<id>` says what it's like.
+/// What can run a game's servers. `setup.about.<game>.<id>` says what it's like.
 pub struct Software {
     pub id: &'static str,
     pub name: &'static str,
@@ -110,7 +117,8 @@ impl Hosts {
             let system = [("linux", "Linux"), ("macos", "macOS"), ("windows", "Windows")].iter().find(|(own, _)| *own == system).map_or(system, |own| own.1);
             return Some(WORDS.get(lang, "hosts.system", &[("server", &server), ("systems", &systems), ("system", &system)]));
         }
-        (!self.processors.contains(&processor)).then(|| WORDS.get(lang, self.processor, &[]))
+        let processors = self.processors.iter().map(|own| if *own == "x86_64" { "x64" } else { *own }).collect::<Vec<_>>().join(", ");
+        (!self.processors.contains(&processor)).then(|| WORDS.get(lang, self.processor, &[("server", &server), ("architectures", &processors)]))
     }
 }
 
@@ -146,6 +154,19 @@ pub struct Version {
     pub id: String,
     /// It isn't quite ready.
     pub early: bool,
+}
+
+/// Writes a file anew that only this account can read.
+pub fn keep_private(path: &Path, text: &str) -> io::Result<()> {
+    let mut how = fs::OpenOptions::new();
+    how.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut how, 0o600);
+    match fs::remove_file(path) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    how.open(path)?.write_all(text.as_bytes())
 }
 
 /// Whether Windows keeps this name for itself, whatever comes after a dot.
@@ -254,7 +275,12 @@ pub enum Said {
     Saved,
     /// It writes nothing to the disk by itself anymore.
     Paused,
+    /// The answer to what comes last in `Runs::save` and `Runs::pause`, for a game that doesn't say when it saved.
+    /// It answers one after the other.
+    Answered,
     Crashed,
+    /// It waits for something that nobody can tell it. The key of what's wrong.
+    Stuck(&'static str),
     /// Another program has its world open.
     Locked,
     /// The answer to one of `Players::ask`.
@@ -301,9 +327,17 @@ pub trait Players: Sync {
     fn is_account(&self, name: &str, naming: Option<&Naming>) -> bool;
     /// Everyone the server's files know, and those who are on now.
     fn read(&self, folder: &Path, online: &[String], naming: Option<&Naming>) -> Result<Vec<Player>>;
-    /// This one is on, or was just now.
-    fn see(&self, _folder: &Path, _name: &str) -> Result<()> {
+    /// This one is on, or was just now, as this line says.
+    fn see(&self, _folder: &Path, _name: &str, _line: &str) -> Result<()> {
         Ok(())
+    }
+    /// Only the answer to `Runs::who` says all that there is to know of someone who joins.
+    fn asks_at_join(&self) -> bool {
+        false
+    }
+    /// Its commands only find those who are on. The others are banned in its files, which it reads whenever someone joins.
+    fn finds_only_those_on(&self) -> bool {
+        false
     }
     /// Whoever has this name.
     fn find(&self, folder: PathBuf, name: String, naming: Option<Naming>, endpoints: Endpoints, lang: String) -> Pending<Who>;
@@ -320,7 +354,7 @@ pub trait Players: Sync {
     fn is_so(&self, folder: &Path, order: &Order) -> Result<bool>;
     /// Does it to the files of a server that doesn't run, or that doesn't have this player on.
     /// Everyone in `order` has an ID.
-    fn apply(&self, folder: &Path, order: &Order) -> Result<()>;
+    fn apply(&self, folder: &Path, order: &Order, lang: &str) -> Result<()>;
     /// The commands that ask how someone is.
     fn ask(&self, _name: &str) -> Vec<String> {
         Vec::new()
@@ -341,6 +375,9 @@ pub trait Rules: Sync {
     fn heard(&self, line: &str) -> Option<(String, Value)>;
 }
 
+/// Which world a file is, by its start.
+pub type Opens = fn(&[u8], &str) -> Result<World>;
+
 /// The worlds that a server has, of which it runs one.
 pub trait Worlds: Sync {
     /// The option that says which one that is.
@@ -359,8 +396,16 @@ pub trait Worlds: Sync {
     fn about(&self, folder: &Path, name: &str) -> Result<Option<World>>;
     /// What's under the name of one that's fine, in someone's language.
     fn summary(&self, world: &World, lang: &str) -> String;
-    /// The rest that there is to know of it: what each is about, and what that is.
-    fn rows(&self, world: &World, lang: &str) -> Vec<[String; 2]>;
+    /// The rest that there is to know of it: what each is about, what that is, and whether people copy that.
+    fn rows(&self, world: &World, lang: &str) -> Vec<(String, String, bool)>;
+    /// The one that it runs is shown before it's made, and they go by their names instead of when they were played.
+    fn shows_unmade(&self) -> bool {
+        false
+    }
+    /// What reads one from the start of its file, where that says what it is.
+    fn opens(&self) -> Option<Opens> {
+        None
+    }
     /// What goes away with it.
     fn delete_note(&self, world: &World, lang: &str) -> String;
     /// The key of what a name has to be.
@@ -537,6 +582,13 @@ pub struct PackRelease {
 /// What's particular to one game's servers. `folder` is the server's own.
 pub trait Runs: Sync {
     fn software(&self) -> &'static [Software];
+    /// The one that a server has whose settings don't say.
+    fn unsaid(&self) -> &'static str {
+        match self.software() {
+            [own] => own.id,
+            _ => "",
+        }
+    }
     /// For each software its releases, when it's one download from its maker.
     fn releases(&self) -> &'static [&'static dyn Releases] {
         &[]
@@ -550,7 +602,7 @@ pub trait Runs: Sync {
     }
     /// A server can get the newest of them by itself.
     fn updates(&self) -> bool {
-        !self.releases().is_empty()
+        false
     }
     fn hosts(&self) -> Option<Hosts> {
         None
@@ -612,8 +664,20 @@ pub trait Runs: Sync {
     fn over(&self, folder: &Path, moved: Option<Moved>) -> Result<()>;
     /// What the program that it runs in is called.
     fn program(&self) -> &'static str;
+    /// Without what a line has before what it says.
+    fn plain<'a>(&self, line: &'a str) -> &'a str {
+        line
+    }
+    /// What it's busy with, for one of many lines that say how far that is. It's shown once.
+    fn progress<'a>(&self, _line: &'a str) -> Option<&'a str> {
+        None
+    }
     fn read(&self, line: &str) -> Said;
     fn kind(&self, line: &str) -> ConsoleLineType;
+    /// How it reads this line.
+    fn bytes(&self, line: &str) -> Vec<u8> {
+        format!("{line}\n").into_bytes()
+    }
     /// The commands that stop it, save its world, and ask who's on.
     fn stop(&self) -> &'static str;
     fn save(&self) -> &'static str;
@@ -631,6 +695,10 @@ pub trait Runs: Sync {
     fn pause(&self) -> &'static [&'static str];
     fn unpause(&self) -> Option<&'static str> {
         None
+    }
+    /// Files that it only writes when it saves, but bit by bit: a copy of one that's written meanwhile is no good.
+    fn rewrites(&self, _its: &Its) -> Vec<PathBuf> {
+        Vec::new()
     }
     /// The folder that it writes down its runs in, and the file of the one that's on, or was last.
     fn logs(&self) -> Option<(&'static str, &'static str)>;
@@ -707,7 +775,7 @@ macro_rules! game {
 
 static GAMES: [Game; 9] = [
     game!("minecraft", "Minecraft", "grass", Some(&minecraft::Minecraft)),
-    game!("terraria", "Terraria", "landscape", None),
+    game!("terraria", "Terraria", "landscape", Some(&terraria::Terraria)),
     game!("valheim", "Valheim", "forest", None),
     game!("factorio", "Factorio", "factory", Some(&factorio::Factorio)),
     game!("palworld", "Palworld", "pets", None),

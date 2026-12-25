@@ -131,6 +131,8 @@ impl BackingStep {
 pub enum Runtime {
     Java(u32),
     Dotnet(u32),
+    /// Microsoft's, for games on Windows.
+    Xna,
 }
 
 impl Runtime {
@@ -138,6 +140,7 @@ impl Runtime {
         match self {
             Self::Java(version) => format!("java-{version}"),
             Self::Dotnet(version) => format!("dotnet-{version}"),
+            Self::Xna => "xna-framework".into(),
         }
     }
 }
@@ -147,6 +150,7 @@ impl std::fmt::Display for Runtime {
         match self {
             Self::Java(version) => write!(f, "Java {version}"),
             Self::Dotnet(version) => write!(f, ".NET {version}"),
+            Self::Xna => write!(f, "XNA Framework"),
         }
     }
 }
@@ -350,6 +354,8 @@ pub struct Player {
     pub banned: Option<String>,
     /// They're of another edition of the game.
     pub crosses: bool,
+    /// Where they joined from, in a game that goes by that.
+    pub address: String,
     /// `None` for one who hasn't played in this world.
     pub record: Option<Record>,
     /// When they were last on, in milliseconds since 1970, where only the panel knows that.
@@ -836,7 +842,10 @@ impl Given {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct World {
+    /// Of its files.
     pub name: String,
+    /// What it's called in the game, when that's not the same.
+    pub title: String,
     /// It's the one that the server runs.
     pub active: bool,
     /// Or else the server makes it at its next start.
@@ -849,6 +858,8 @@ pub struct World {
     pub played: Option<u64>,
     /// Why there's no more to know of it.
     pub trouble: Option<String>,
+    /// What only its game knows how to say.
+    pub own: Map<String, Value>,
     pub deleted: Option<Deleted>,
 }
 
@@ -858,6 +869,12 @@ pub struct Deleted {
     pub folder: String,
     /// In milliseconds since 1970.
     pub at: u64,
+}
+
+impl World {
+    pub fn title(&self) -> &str {
+        if self.title.is_empty() { &self.name } else { &self.title }
+    }
 }
 
 /// What's done about worlds, by their names.

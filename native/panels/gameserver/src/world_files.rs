@@ -46,9 +46,14 @@ pub fn folder_of(server: &str) -> PathBuf {
     Panel::data().join(FOLDER).join(server)
 }
 
+/// The file that a world with this name comes and goes as.
+pub fn file_of(worlds: &dyn Worlds, name: &str) -> String {
+    format!("{name}{}", worlds.ending().unwrap_or(".zip"))
+}
+
 /// Where a world is once it's packed, to be fetched from there.
-pub fn packed(server: &str, name: &str) -> PathBuf {
-    folder_of(server).join(format!("{name}.zip"))
+pub fn packed(server: &str, file: &str) -> PathBuf {
+    folder_of(server).join(file)
 }
 
 /// Nobody fetches anything anymore, and what didn't get here won't.
@@ -124,7 +129,11 @@ pub fn read(worlds: &dyn Worlds, folder: &Path, active: &str) -> Result<Vec<Worl
             all.push(World { deleted: Some(Deleted { folder: trash.clone(), at }), ..look(worlds, &folder.join(&trash), &name)? });
         }
     }
-    all.sort_by_cached_key(|own| (own.deleted.as_ref().map(|own| Reverse(own.at)), !own.active, Reverse(own.played), own.name.clone()));
+    let by_name = worlds.shows_unmade();
+    all.sort_by_cached_key(|own| {
+        let played = (!by_name).then_some((!own.active, Reverse(own.played)));
+        (own.deleted.as_ref().map(|own| Reverse(own.at)), by_name && own.made, played, own.name.to_lowercase(), own.name.clone())
+    });
     Ok(all)
 }
 
@@ -237,7 +246,9 @@ pub fn has_room(folder: &Path, bytes: u64, lang: &str) -> Result<()> {
 /// Makes a zip of a world, that `packed` says the place of.
 pub fn pack(worlds: &dyn Worlds, (folder, server): (&Path, &str), name: &str, lang: &str, going: &Going) -> Result<()> {
     let mut files = Vec::new();
-    for place in worlds.places(name) {
+    // What's beside one that's a file is only good to its game
+    let places = worlds.places(name).into_iter().take(if worlds.ending().is_some() { 1 } else { usize::MAX });
+    for place in places {
         walk(folder, &place, &mut |path, about| {
             if !worlds.is_left_out(path.rsplit('/').next().unwrap_or_default()) {
                 files.push((path.to_string(), about.len()));
@@ -246,7 +257,7 @@ pub fn pack(worlds: &dyn Worlds, (folder, server): (&Path, &str), name: &str, la
         })?;
     }
     let total = files.iter().map(|(_, size)| size).sum();
-    let (to, part) = (packed(server, name), folder_of(server).join(format!("{}.part", new_name())));
+    let (to, part) = (packed(server, &file_of(worlds, name)), folder_of(server).join(format!("{}.part", new_name())));
     fs::create_dir_all(folder_of(server))?;
     has_room(&folder_of(server), total, lang)?;
     let mut done = 0;

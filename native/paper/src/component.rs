@@ -54,7 +54,7 @@ components! {
     PaperSelectorItem, PaperSelectMenu, PaperSelectMenuItem, PaperProgress, PaperPanel, PaperSplit,
     PaperChip, PaperSettingList, PaperSettingItem, PaperRange, PaperFileBar, PaperFileView,
     PaperPlaces, PaperCheckbox, PaperError, PaperLoaderGroup, PaperWizardStep,
-    PaperMarkdown, PaperImage, PaperTable, PaperSwatch, PaperFileBrowser, PaperPageBar, PaperButtonGroup, PaperAside,
+    PaperMarkdown, PaperImage, PaperTable, PaperTableRow, PaperSwatch, PaperFileBrowser, PaperPageBar, PaperButtonGroup, PaperAside,
     PaperTabs, PaperCode, PaperMap,
 }
 
@@ -438,6 +438,13 @@ props! {
     /// What there is to know of something: what each line is about, and what that is.
     PaperTable {
         rows: Vec<[String; 2]>,
+        /// `PaperTableRow`s under those, for what's more than words.
+        children: Vec<Node>,
+    }
+    PaperTableRow {
+        /// What it's about.
+        label: String,
+        children: Vec<Node>,
     }
     /// `PaperLoader`s for the steps of something, one under the other.
     PaperLoaderGroup {
@@ -606,8 +613,8 @@ props! {
         colors: Vec<StyledColor>,
         /// The color of words without one, as one of `colors`.
         default_color: String,
-        /// Words can be hidden, so that there's something to see but not to read.
-        hides: bool,
+        /// The looks that words can have besides a color.
+        formats: Vec<StyledFormat>,
         auto_focus: bool,
         /// Sent with what's written, at each change.
         on_input: Action,
@@ -1185,6 +1192,18 @@ pub struct FilesPut {
 
 /// How many lines a console holds. The oldest go first.
 pub const CONSOLE_LINES: usize = 10_000;
+
+/// What words can look like.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum StyledFormat {
+    Bold,
+    Italic,
+    Underline,
+    Strikethrough,
+    /// There's something to see, but not to read.
+    Hidden,
+}
 
 /// One that words may have.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
