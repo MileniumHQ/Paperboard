@@ -63,6 +63,11 @@ impl On {
     pub fn is_bot(&self) -> bool {
         self.id == BOT
     }
+
+    /// Someone whose account is known, so that it can be written down what they did.
+    fn is_known(&self) -> bool {
+        !self.is_bot() && !self.id.is_empty()
+    }
 }
 
 /// What the panel keeps in mind of a run.
@@ -142,15 +147,15 @@ pub fn label(folder: &Path, name: &str, id: &str) -> String {
 
 /// Whether it's time to write down what they did.
 pub fn is_due(game: &Game) -> bool {
-    now().saturating_sub(game.kept) >= KEPT && game.on.values().any(|own| !own.is_bot())
+    now().saturating_sub(game.kept) >= KEPT && game.on.values().any(|own| own.is_known())
 }
 
 /// Writes down who is on and what they did since the last time.
 pub fn keep(folder: &Path, game: &mut Game) -> Result<()> {
     let now = now();
-    if game.on.values().any(|own| !own.is_bot()) {
+    if game.on.values().any(|own| own.is_known()) {
         let mut all = everyone(folder)?;
-        for own in game.on.values().filter(|own| !own.is_bot()) {
+        for own in game.on.values().filter(|own| own.is_known()) {
             let place = all.iter().position(|known| known.steam_id == own.id).unwrap_or_else(|| {
                 all.push(Person { steam_id: own.id.clone(), ..Default::default() });
                 all.len() - 1
@@ -167,7 +172,7 @@ pub fn keep(folder: &Path, game: &mut Game) -> Result<()> {
     }
     // Only once that's written
     game.on.retain(|_, own| !own.gone);
-    for own in game.on.values_mut().filter(|own| !own.is_bot()) {
+    for own in game.on.values_mut().filter(|own| own.is_known()) {
         (own.did, own.counted) = (Did::default(), now);
     }
     game.kept = now;

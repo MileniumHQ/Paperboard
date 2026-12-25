@@ -151,7 +151,8 @@
             "terraria": "Dig, fight, explore, build!",
             "valheim": "Battle, build, and conquer your way to a saga worthy of Odin's patronage!",
             "garrys-mod": "We give you the tools and leave you to play.",
-            "team-fortress-2": "The most fun you can have online."
+            "team-fortress-2": "The most fun you can have online.",
+            "counter-strike-2": "An elite competitive experience."
         },
         "softwareTitle": "Server Software",
         "softwareBody": "Pick a server software depending on your needs. You can change this later.",
@@ -1731,6 +1732,41 @@
             },
             "token": {
                 "about": "Runs the server under a persistent Steam account, made for app 440 at steamcommunity.com/dev/managegameservers. Without one, Steam gives it a new anonymous account each start."
+            },
+            "sections": {
+                "gameplay": {
+                    "title": "Gameplay"
+                }
+            }
+        },
+        "counter-strike-2": {
+            "gamemode": {
+                "competitive": "Competitive",
+                "casual": "Casual",
+                "wingman": "Wingman",
+                "deathmatch": "Deathmatch",
+                "armsrace": "Arms Race"
+            },
+            "port": {
+                "about": "The UDP port players join on."
+            },
+            "bot_quota": {
+                "name": "Bots",
+                "about": "Bots fill the teams up to this many players."
+            },
+            "bot_difficulty": {
+                "name": "Bot difficulty",
+                "0": "Easy",
+                "1": "Normal",
+                "2": "Hard",
+                "3": "Expert"
+            },
+            "mp_autoteambalance": {
+                "name": "Team balance",
+                "about": "Moves players to keep the teams even."
+            },
+            "token": {
+                "about": "Runs the server under a persistent Steam account, made for app 730 at steamcommunity.com/dev/managegameservers. Counter-Strike 2 lists a server in its browser only with one."
             },
             "sections": {
                 "gameplay": {
@@ -3508,7 +3544,9 @@
             "noItem": "Steam Workshop has no public item {id}",
             "notAMap": "{title} is not a map: Steam Workshop lists no game mode for it, and {game} can only play maps",
             "notAMapTagged": "{title} is not a map: Steam Workshop lists no game mode for it (its tags are {tags}), and {game} can only play maps"
-        }
+        },
+        "counterStrike2": "Counter-Strike 2 dedicated server",
+        "bannedOnJoin": "[Paperboard] {player} is banned and was put out as they joined."
     },
     "levels": {
         "change": "Change map",
@@ -3550,6 +3588,9 @@
                 "training": "Training",
                 "versusSaxtonHale": "Versus Saxton Hale",
                 "zombieInfection": "Zombie Infection",
+                "bombDefusal": "Bomb Defusal",
+                "hostageRescue": "Hostage Rescue",
+                "armsRace": "Arms Race",
                 "workshop": "Steam Workshop",
                 "custom": "Custom"
             }

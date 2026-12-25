@@ -5,6 +5,7 @@ use paper::ConsoleLineType;
 use super::{
     Source, VERSION, files,
     people::{self, BOT, Did, Game, On},
+    second,
 };
 use crate::{
     WORDS,
@@ -56,7 +57,7 @@ fn within<'a>(text: &'a str, before: &str, after: &str) -> Option<&'a str> {
 }
 
 /// How long someone has been on, as `status` has it: `01:02`, or `1:02:03`.
-fn milliseconds(text: &str) -> Option<u64> {
+pub fn milliseconds(text: &str) -> Option<u64> {
     let all: Vec<u64> = text.split(':').map(|own| own.parse().ok()).collect::<Option<_>>()?;
     (2..=3).contains(&all.len()).then(|| all.iter().fold(0, |total: u64, own| total.saturating_mul(60).saturating_add(*own)).saturating_mul(1000))
 }
@@ -78,8 +79,25 @@ fn keep(run: &mut Run) {
     try_to(Game::with(run.live, |game| people::keep(folder, game)));
 }
 
+/// It has run what's in them by now.
+pub fn take_away(source: &Source, run: &Run) {
+    try_to(files::take_away(&source.game(run.its.folder)));
+}
+
+/// Whoever isn't listed next isn't on anymore.
+pub fn ask_again(run: &mut Run) {
+    if !run.past {
+        keep(run);
+        Game::with(run.live, |game| game.on.values_mut().for_each(|own| own.gone = true));
+    }
+    run.live.players.clear();
+}
+
 pub fn hear(source: &Source, line: &str, run: &mut Run) -> Said {
-    let Some((_, own)) = logged(line) else { return printed(source, line, run) };
+    let line = if source.second { &*second::as_before(line) } else { line };
+    let Some((_, own)) = logged(line) else {
+        return if source.second { second::printed(source, line, run) } else { printed(source, line, run) };
+    };
     if let Some(rest) = own.strip_prefix("Started map \"") {
         let map = rest.split('"').next().unwrap_or_default().to_string();
         Game::with(run.live, |game| game.map = map);
@@ -191,11 +209,16 @@ fn did(game: &mut Game, number: &str, how: impl FnOnce(&mut Did)) {
     }
 }
 
+/// Its version, as in `2026.04.29/24 10261 secure`.
+pub fn version(own: &str, run: &Run) -> Said {
+    let own = own.split(['/', ' ']).next().unwrap_or_default();
+    if run.its.saved.text(VERSION) == own { Said::More } else { Said::Settled(VERSION, own.into()) }
+}
+
 /// What a line says that isn't of the log.
 fn printed(source: &Source, line: &str, run: &mut Run) -> Said {
     if ["VAC secure mode is activated.", "VAC secure mode disabled."].contains(&line) {
-        // It has run what's in them by now
-        try_to(files::take_away(&source.game(run.its.folder)));
+        take_away(source, run);
         return Said::Ready;
     }
     if let Some(log) = line.strip_prefix("Server logging data to file ") {
@@ -210,10 +233,7 @@ fn printed(source: &Source, line: &str, run: &mut Run) -> Said {
     }
     let Some((name, own)) = line.split_once(':').map(|(name, own)| (name.trim_end(), own.trim())) else { return Said::Nothing };
     match name {
-        "version" if line.contains(" secure") || line.contains(" insecure") => {
-            let version = own.split(['/', ' ']).next().unwrap_or_default();
-            if run.its.saved.text(VERSION) == version { Said::More } else { Said::Settled(VERSION, version.into()) }
-        }
+        "version" if line.contains(" secure") || line.contains(" insecure") => version(own, run),
         "map" => {
             if let Some(map) = own.split(' ').next().filter(|own| !own.is_empty()) {
                 Game::with(run.live, |game| game.map = map.into());
@@ -229,11 +249,7 @@ fn printed(source: &Source, line: &str, run: &mut Run) -> Said {
 fn listed(source: &Source, row: &str, run: &mut Run) -> Said {
     let row = row.trim();
     if row.starts_with("userid ") {
-        if !run.past {
-            keep(run);
-            Game::with(run.live, |game| game.on.values_mut().for_each(|own| own.gone = true));
-        }
-        run.live.players.clear();
+        ask_again(run);
         return Said::More;
     }
     let Some((number, rest)) = row.split_once(char::is_whitespace).filter(|(own, _)| own.bytes().all(|own| own.is_ascii_digit())) else { return Said::Nothing };
@@ -267,15 +283,16 @@ pub fn shown(line: &str) -> Option<String> {
     logged(line).map(|(time, rest)| format!("[{time}] {rest}"))
 }
 
-pub fn kind(line: &str) -> ConsoleLineType {
+pub fn kind(source: &Source, line: &str) -> ConsoleLineType {
     let line = line.trim().to_lowercase();
     let begins = |own: &str| line.strip_prefix(own).is_some_and(|rest| !rest.starts_with(|own: char| own.is_alphanumeric() || own == '_'));
     let failed = ["host_error", "fatal", "error", "failed", "could not", "couldn't", "unable to"].into_iter().any(begins);
+    let unknown = source.second && line.starts_with("unknown command");
     let workshop = line.strip_prefix('[').and_then(|own| own.split_once(']')).filter(|(name, _)| name.ends_with("workshop")).map(|(_, rest)| rest);
     let wrong = ["invalid", "fail", "error", "will not", "must be", "no filename", "unable", "could not", "couldn't", "cannot", "can't"];
     let refused = workshop.is_some_and(|own| wrong.iter().any(|word| own.contains(word)));
     let no_map = line.starts_with("cmodelloader::map_isvalid:") && line.contains("no such map") || line.starts_with("changelevel failed:");
-    if failed || refused || no_map { ConsoleLineType::Error } else { ConsoleLineType::Output }
+    if failed || refused || no_map || unknown { ConsoleLineType::Error } else { ConsoleLineType::Output }
 }
 
 #[cfg(test)]
@@ -372,10 +389,10 @@ mod tests {
         assert_eq!(shown("#Failed to load bin/linux64/shaderapivk.so: (null)").as_deref(), Some(""));
         assert_eq!(shown("L 12/24 - x"), None);
         for own in ["Error: no map", "Failed to load x", "[GMOD Workshop] Item 5 will not load", "changelevel failed: nope not found"] {
-            assert_eq!(kind(own), ConsoleLineType::Error, "{own}");
+            assert_eq!(kind(&GARRYS_MOD, own), ConsoleLineType::Error, "{own}");
         }
         for own in ["Errors: 0", "[GMOD Workshop] Loaded", "0 errors"] {
-            assert_eq!(kind(own), ConsoleLineType::Output, "{own}");
+            assert_eq!(kind(&GARRYS_MOD, own), ConsoleLineType::Output, "{own}");
         }
     }
 }

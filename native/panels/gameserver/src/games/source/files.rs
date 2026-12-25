@@ -8,7 +8,7 @@ use std::{
 use anyhow::{Context, Result, bail};
 use serde_json::{Map, Value};
 
-use super::{Source, cycle, options, players};
+use super::{Source, cycle, options, players, second};
 use crate::{
     WORDS,
     games::{Its, keep_private},
@@ -18,6 +18,9 @@ use crate::{
 pub const LOGS: &str = "logs";
 /// What it runs once, before its first map.
 pub const SECRETS: &str = "paperboard_secrets.cfg";
+/// A copy of the `server.cfg` that someone put into the server's own folder.
+pub const THEIRS: &str = "paperboard_user.cfg";
+pub const HEAD: &str = "// Written by Paperboard at each start. Edit Options, or server.cfg in the server folder.";
 /// It cuts a line that's typed after this many bytes, and drops all that isn't ASCII. It runs a file as it is.
 const TYPED_MOST: usize = 250;
 /// So many of those are kept, as it reads one a moment after it's told to.
@@ -57,19 +60,25 @@ pub fn write_settings(source: &Source, its: &Its, all: &Map<String, Value>) -> R
     let folder = its.folder;
     let (cfg, own) = (source.game(folder).join("cfg"), folder.join("server.cfg"));
     fs::create_dir_all(&cfg)?;
-    let theirs = cfg.join("paperboard_user.cfg");
-    if own.is_file() {
+    let (theirs, has_theirs) = (cfg.join(THEIRS), own.is_file());
+    if has_theirs {
         fs::copy(&own, &theirs).map(drop)?
     } else {
         remove(&theirs)?
     }
+    if source.second {
+        return second::write_settings(source, &cfg, all, has_theirs);
+    }
     let cycles = source.workshop.is_some() && cycle::write(&cfg, its.saved)?;
-    fs::write(cfg.join("server.cfg"), options::as_config(source, all, &own, cycles))?;
+    fs::write(cfg.join("server.cfg"), options::as_config(source, all, has_theirs, cycles))?;
     write_bans(source, folder)
 }
 
 pub fn write_bans(source: &Source, folder: &Path) -> Result<()> {
     let cfg = source.game(folder).join("cfg");
+    if source.second {
+        return Ok(());
+    }
     // One that isn't installed gets them at its first start
     if !cfg.is_dir() {
         return Ok(());

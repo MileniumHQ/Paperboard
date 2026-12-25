@@ -30,7 +30,7 @@ pub fn launch(source: &Source, its: &Its, facts: &Facts, moved: Option<u16>) -> 
     let all = source.set_in(&saved.settings);
     options::check(source, its, &all)?;
     options::can_play(source, its, &text(&all[MAP]), "source.mapNotInstalled")?;
-    let own = (source.starts)(its, &source.game(folder))?;
+    let own = (source.starts)(its, &all, &source.game(folder))?;
     let libraries = libraries::folders(source, &install, lang)?;
     if source.client && !cfg!(windows) {
         let (client, to) = (steam::client(), home.join(".steam/sdk64"));
@@ -60,7 +60,8 @@ pub fn launch(source: &Source, its: &Its, facts: &Facts, moved: Option<u16>) -> 
         command.env("LD_LIBRARY_PATH", env::join_paths(libraries)?).env("HOME", &home).env("XDG_DATA_HOME", &home).env("TERM", "xterm-256color");
     }
     let port = moved.unwrap_or(facts.port).to_string();
-    command.args(["-game", source.folder, "-console", "-ip", "0.0.0.0", "-port", &port, "-nohltv", "+maxplayers", &text(&all["maxplayers"])]);
+    let (first, most) = if source.second { (vec!["-dedicated"], vec!["-maxplayers"]) } else { (vec!["-game", source.folder], vec!["-nohltv", "+maxplayers"]) };
+    command.args(first).args(["-console", "-ip", "0.0.0.0", "-port", &port]).args(most).arg(text(&all["maxplayers"]));
     command.args(["+sv_lan", if all["internet"] == false { "1" } else { "0" }, "+exec", files::SECRETS]);
     command.args(own).args(["+map", &text(&all[MAP])]);
     let words = if facts.build.is_empty() { "source.starting" } else { "source.startingBuild" };
@@ -81,8 +82,7 @@ pub fn is_right(source: &Source, its: &Its, all: &Map<String, Value>) -> Result<
     Ok(())
 }
 
-pub fn garrys_mod(its: &Its, game: &Path) -> Result<Vec<String>> {
-    let all = super::GARRYS_MOD.set_in(&its.saved.settings);
+pub fn garrys_mod(its: &Its, all: &Map<String, Value>, game: &Path) -> Result<Vec<String>> {
     let (mode, typed) = (text(&all["gamemode"]), text(&all[COLLECTION]));
     let wanted = pasted(&typed);
     // One of the collection's is there once the server got that

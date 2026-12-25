@@ -938,6 +938,7 @@ impl Server {
         {
             eprintln!("that {name} was on {} isn't written down: {error:#}", self.saved.id);
         }
+        let joined = if let (false, Said::Joined(name)) = (past, &said) { Some(name.clone()) } else { None };
         // Only what follows such an answer belongs to it
         self.is_quiet &= matches!(said, Said::Player(_) | Said::More | Said::Settled(..));
         // Its terminal shows what was typed, which its console does already
@@ -1027,6 +1028,9 @@ impl Server {
             Some(own) if own.is_empty() => {}
             Some(own) => self.console.add(runs.kind(line), &own),
             None => self.console.add(runs.kind(line), &own.to_string()),
+        }
+        if let Some(name) = joined {
+            self.turn_away(runs, &name);
         }
         if greets {
             self.greet();

@@ -399,6 +399,10 @@ pub trait Players: Sync {
     fn finds_only_those_on(&self) -> bool {
         false
     }
+    /// What has a running server send away someone who just joined it and is banned, and what its console says of that.
+    fn turns_away(&self, _its: &Its, _live: &Live, _name: &str) -> Result<Option<(String, String)>> {
+        Ok(None)
+    }
     /// Whoever has this name.
     fn find(&self, folder: PathBuf, name: String, naming: Option<Naming>, endpoints: Endpoints, lang: String) -> Pending<Who>;
     /// The key of why this can't be done to this one, who was found.
@@ -1088,7 +1092,7 @@ static GAMES: [Game; 9] = [
     game!("factorio", "Factorio", "factory", Some(&factorio::Factorio)),
     game!("palworld", "Palworld", "pets", None),
     game!("rust", "Rust", "forest", None),
-    game!("counter-strike-2", "Counter-Strike 2", "sports_esports", None),
+    game!("counter-strike-2", "Counter-Strike 2", "sports_esports", Some(&source::COUNTER_STRIKE_2)),
     game!("team-fortress-2", "Team Fortress 2", "sports_esports", Some(&source::TEAM_FORTRESS_2)),
     game!("garrys-mod", "Garry's Mod", "construction", Some(&source::GARRYS_MOD)),
 ];

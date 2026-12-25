@@ -168,6 +168,19 @@ impl Server {
         Ok(true)
     }
 
+    /// Has it send this one away who just joined, if they're banned and the game doesn't see to that.
+    pub(super) fn turn_away(&mut self, runs: &'static dyn Runs, name: &str) {
+        let its = Its { saved: &self.saved, folder: &self.folder, secrets: &self.secrets, lang: &self.lang };
+        match runs.players().turns_away(&its, &self.live, name) {
+            Ok(Some((command, says))) => {
+                self.say_to_it(&command);
+                self.console.add(ConsoleLineType::Warn, &says);
+            }
+            Ok(None) => {}
+            Err(error) => self.console.add(ConsoleLineType::Error, &format!("{error:#}")),
+        }
+    }
+
     fn pass(&mut self, players: &'static dyn Players, order: Order, command: &str, ticket: u64) {
         self.say_to_it(command);
         // A plugin may say it in words of its own, so its files count too

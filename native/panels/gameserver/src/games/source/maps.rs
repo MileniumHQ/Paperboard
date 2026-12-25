@@ -8,7 +8,7 @@ use std::{
 use anyhow::{Context, Result, ensure};
 use tokio::task::spawn_blocking;
 
-use super::{Pictures, Source, cycle, files, options::MAP, people::Game, vpk, wiki};
+use super::{Pictures, Source, cycle, files, options::MAP, people::Game, second, vpk, wiki};
 use crate::{
     WORDS,
     games::{Cycles, Endpoints, Its, Levels, Pending, Stock, steam::workshop::is_id},
@@ -20,6 +20,10 @@ pub const SHARED: &str = "workshop/";
 
 /// Those that nobody plays: one is behind the menu, and the other for looking at things.
 const HIDDEN: [&str; 2] = ["background01", "itemtest"];
+
+fn is_hidden(map: &str) -> bool {
+    HIDDEN.contains(&map) || second::is_hidden(map)
+}
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
 const PICTURE_MOST: usize = 4 << 20;
 
@@ -56,7 +60,7 @@ impl Source {
 
     /// Those that have a file here, of the game and that someone added.
     fn files(&self, its: &Its) -> Result<BTreeSet<String>> {
-        let game = self.game(its.folder);
+        let (game, ending) = (self.game(its.folder), if self.second { ".vpk" } else { ".bsp" });
         let mut folders = vec![game.clone()];
         for own in self.adds {
             folders.extend(files::folders_in(&game.join(own))?);
@@ -71,7 +75,7 @@ impl Source {
             found = true;
             for file in files {
                 let file = file?.file_name();
-                let name = file.to_str().and_then(|own| own.strip_suffix(".bsp")).filter(|own| is_file(own) && !HIDDEN.contains(own));
+                let name = file.to_str().and_then(|own| own.strip_suffix(ending)).filter(|own| is_file(own) && !is_hidden(own));
                 all.extend(name.map(String::from));
             }
         }
@@ -149,11 +153,14 @@ impl Levels for Source {
         };
         Some(Box::pin(async move {
             spawn_blocking(move || {
-                let loose = game.join(loose.replace("{map}", &name));
-                let file = match fs::read(&loose) {
-                    Err(error) if error.kind() == io::ErrorKind::NotFound => vpk::open(&game.join(archive))?.file(&path.replace("{map}", &name))?,
-                    file => Some(file.with_context(|| loose.display().to_string())?),
+                let loose = loose.map(|own| game.join(own.replace("{map}", &name)));
+                let mut file = match loose.filter(|own| own.is_file()) {
+                    Some(own) => Some(fs::read(&own).with_context(|| own.display().to_string())?),
+                    None => vpk::open(&game.join(archive))?.file(&path.replace("{map}", &name))?,
                 };
+                if path.ends_with(second::COMPILED) {
+                    file = file.map(|own| second::picture(&own).map(<[u8]>::to_vec).with_context(|| format!("{name}'s picture isn't one"))).transpose()?;
+                }
                 let is_one = |own: &Vec<u8>| own.starts_with(PNG) && own.len() <= PICTURE_MOST;
                 ensure!(file.as_ref().is_none_or(is_one), "{name}'s picture isn't one");
                 Ok(file)

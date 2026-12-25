@@ -45,6 +45,10 @@ fn bot_id(number: &str) -> String {
     format!("bot-{number}")
 }
 
+fn send_away(number: &str) -> String {
+    format!("kickid {number} Banned from this server")
+}
+
 fn time(milliseconds: u64, lang: &str) -> String {
     let (hours, minutes) = (milliseconds / 3_600_000, milliseconds / 60_000 % 60);
     let words = if hours > 0 { "players.source.hoursMinutes" } else { "players.source.minutes" };
@@ -118,6 +122,13 @@ impl Players for Source {
 
     fn goes_by_ids(&self) -> bool {
         true
+    }
+
+    fn turns_away(&self, its: &Its, live: &Live, name: &str) -> Result<Option<(String, String)>> {
+        let game = Game::of(live);
+        let Some((number, own)) = game.on.iter().find(|(_, own)| own.label == name).filter(|_| self.second) else { return Ok(None) };
+        let is_banned = bans(its.folder)?.iter().any(|ban| ban.steam_id == own.id);
+        Ok(is_banned.then(|| (send_away(number), WORDS.get(its.lang, "source.bannedOnJoin", &[("player", &own.name)]))))
     }
 
     fn find(&self, folder: PathBuf, name: String, _naming: Option<Naming>, _endpoints: Endpoints, lang: String) -> Pending<Who> {
@@ -200,8 +211,10 @@ impl Players for Source {
     fn tells(&self, order: &Order, live: &Live) -> Vec<String> {
         match order {
             Order::Operator { .. } if Game::of(live).mods => vec!["sm_reloadadmins".into()],
+            // Nothing says whether `banid` does anything there, so whoever joins is looked up
+            Order::Ban { who, .. } if self.second => on(&Game::of(live), who).map(|(number, _)| send_away(number)).into_iter().collect(),
             Order::Ban { who, .. } => vec![format!("banid 0 {} kick", who.id)],
-            Order::Pardon(who) => vec![format!("removeid {}", who.id)],
+            Order::Pardon(who) if !self.second => vec![format!("removeid {}", who.id)],
             _ => Vec::new(),
         }
     }

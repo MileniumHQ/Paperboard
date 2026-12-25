@@ -151,7 +151,8 @@
             "terraria": "¡Cava, lucha, explora, construye!",
             "valheim": "¡Lucha, construye y conquista tu camino hacia una saga digna del patrocinio de Odín!",
             "garrys-mod": "Te damos las herramientas y te dejamos jugar.",
-            "team-fortress-2": "Lo más divertido que puedes hacer en línea."
+            "team-fortress-2": "Lo más divertido que puedes hacer en línea.",
+            "counter-strike-2": "Una experiencia competitiva de élite."
         },
         "softwareTitle": "Software del servidor",
         "softwareBody": "Elige un software de servidor según lo que necesites. Puedes cambiarlo después.",
@@ -1736,6 +1737,41 @@
             },
             "token": {
                 "about": "Ejecuta el servidor con una cuenta de Steam persistente, creada para la app 440 en steamcommunity.com/dev/managegameservers. Sin una, Steam le asigna una cuenta anónima nueva en cada inicio."
+            },
+            "sections": {
+                "gameplay": {
+                    "title": "Jugabilidad"
+                }
+            }
+        },
+        "counter-strike-2": {
+            "gamemode": {
+                "competitive": "Competitivo",
+                "casual": "Casual",
+                "wingman": "Wingman",
+                "deathmatch": "Combate a muerte",
+                "armsrace": "Carrera de armamentos"
+            },
+            "port": {
+                "about": "El puerto UDP por el que entran los jugadores."
+            },
+            "bot_quota": {
+                "name": "Bots",
+                "about": "Los bots llenan los equipos hasta esta cantidad de jugadores."
+            },
+            "bot_difficulty": {
+                "name": "Dificultad de los bots",
+                "0": "Fácil",
+                "1": "Normal",
+                "2": "Difícil",
+                "3": "Experto"
+            },
+            "mp_autoteambalance": {
+                "name": "Equilibrio de equipos",
+                "about": "Mueve jugadores para mantener parejos los equipos."
+            },
+            "token": {
+                "about": "Ejecuta el servidor con una cuenta de Steam persistente, creada para la app 730 en steamcommunity.com/dev/managegameservers. Counter-Strike 2 solo lista un servidor en su buscador si tiene una."
             },
             "sections": {
                 "gameplay": {
@@ -3514,7 +3550,9 @@
             "noItem": "El Steam Workshop no tiene ningún elemento público {id}",
             "notAMap": "{title} no es un mapa: el Steam Workshop no lista ningún modo de juego para él, y {game} solo puede jugar mapas",
             "notAMapTagged": "{title} no es un mapa: el Steam Workshop no lista ningún modo de juego para él (sus etiquetas son {tags}), y {game} solo puede jugar mapas"
-        }
+        },
+        "counterStrike2": "Servidor dedicado de Counter-Strike 2",
+        "bannedOnJoin": "[Paperboard] {player} está vetado y fue expulsado al entrar."
     },
     "levels": {
         "change": "Cambiar mapa",
@@ -3557,6 +3595,9 @@
                 "training": "Entrenamiento",
                 "versusSaxtonHale": "Versus Saxton Hale",
                 "zombieInfection": "Infección zombi",
+                "bombDefusal": "Desactivación de bomba",
+                "hostageRescue": "Rescate de rehenes",
+                "armsRace": "Carrera de armamentos",
                 "workshop": "Steam Workshop",
                 "custom": "Personalizado"
             }

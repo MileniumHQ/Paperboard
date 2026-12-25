@@ -12,6 +12,7 @@ mod options;
 mod output;
 mod people;
 mod players;
+mod second;
 mod vpk;
 mod wiki;
 
@@ -74,7 +75,7 @@ enum Pictures {
         archive: &'static str,
         path: &'static str,
         /// And beside it, for a map that someone added.
-        loose: &'static str,
+        loose: Option<&'static str>,
     },
     /// On the page of a wiki, which also says what people call them.
     Wiki(Wiki),
@@ -87,6 +88,9 @@ struct Wiki {
     /// The same for people.
     link: &'static str,
 }
+
+/// From the server, its options and its folder.
+type Starts = fn(&Its, &Map<String, Value>, &Path) -> Result<Vec<String>>;
 
 /// What sets the servers of one game apart.
 pub struct Source {
@@ -118,9 +122,11 @@ pub struct Source {
     workshop: Option<&'static str>,
     /// SourceMod is for it.
     sourcemod: bool,
+    /// It runs on Source 2.
+    second: bool,
     kept: &'static [Keep],
-    /// What only this game is started with. Fails with why it can't start like that.
-    starts: fn(&Its, &Path) -> Result<Vec<String>>,
+    /// What only this game is started with, as it's set. Fails with why it can't start like that.
+    starts: Starts,
 }
 
 pub static GARRYS_MOD: Source = Source {
@@ -138,9 +144,10 @@ pub static GARRYS_MOD: Source = Source {
     adds: &["custom", "addons"],
     mode: Some("gamemode"),
     modes: &[],
-    pictures: Some(Pictures::Its { archive: "garrysmod_dir.vpk", path: "maps/thumb/{map}.png", loose: "maps/thumb/{map}.png" }),
+    pictures: Some(Pictures::Its { archive: "garrysmod_dir.vpk", path: "maps/thumb/{map}.png", loose: Some("maps/thumb/{map}.png") }),
     workshop: None,
     sourcemod: false,
+    second: false,
     kept: &[("install/garrysmod/cfg/paperboard_secrets.cfg", true, "source.passwordsFile"), (FOLDER, false, "source.managed")],
     starts: launch::garrys_mod,
 };
@@ -187,8 +194,32 @@ pub static TEAM_FORTRESS_2: Source = Source {
     pictures: Some(Pictures::Wiki(Wiki { service: "tf2-wiki", page: "/wiki/List_of_maps", link: "https://wiki.teamfortress.com/wiki/List_of_maps" })),
     workshop: Some("tf2"),
     sourcemod: true,
+    second: false,
     kept: &[("install/tf/cfg/paperboard_secrets.cfg", true, "source.passwordsFile"), (FOLDER, false, "source.managed")],
-    starts: |_, _| Ok(Vec::new()),
+    starts: |_, _, _| Ok(Vec::new()),
+};
+
+pub static COUNTER_STRIKE_2: Source = Source {
+    app: App { id: 730, name: "Counter-Strike 2", branch: "public", program: "game/bin/linuxsteamrt64/cs2" },
+    hosts: Hosts { server: "source.counterStrike2", systems: &[("linux", "Linux")], processors: &["x86_64"], processor: "hosts.processor" },
+    folder: "game/csgo",
+    libraries: &["game/bin/linuxsteamrt64"],
+    lends: &[],
+    client: true,
+    ids: Ids::Third,
+    fields: options::counter_strike_2,
+    variables: &["hostname", "bot_quota", "bot_difficulty", "mp_autoteambalance"],
+    folders: &[],
+    database: None,
+    adds: &[],
+    mode: Some(second::MODE),
+    modes: &[("de", "bombDefusal"), ("cs", "hostageRescue"), ("ar", "armsRace")],
+    pictures: Some(Pictures::Its { archive: "pak01_dir.vpk", path: "panorama/images/map_icons/screenshots/360p/{map}_png.vtex_c", loose: None }),
+    workshop: None,
+    sourcemod: false,
+    second: true,
+    kept: &[("install/game/csgo/cfg/paperboard_secrets.cfg", true, "source.passwordsFile"), (FOLDER, false, "source.managed")],
+    starts: |_, all, _| second::starts(all),
 };
 
 impl Source {
@@ -259,7 +290,7 @@ impl Runs for Source {
         let bots = Game::of(live).here().filter(|own| own.is_bot()).count();
         let map = maps::plain(&Game::of(live).map);
         let mode = match facts.own.get("mode").and_then(Value::as_str) {
-            Some(own) => options::as_words(own),
+            Some(own) => second::mode(own, lang).filter(|_| self.second).unwrap_or_else(|| options::as_words(own)),
             None => {
                 let own = self.mode_of(if map.is_empty() { &facts.world } else { &map });
                 WORDS.get(lang, &format!("levels.source.modes.{}", own.unwrap_or("custom")), &[])
@@ -314,7 +345,7 @@ impl Runs for Source {
     }
 
     fn kind(&self, line: &str) -> ConsoleLineType {
-        output::kind(line)
+        output::kind(self, line)
     }
 
     fn pass(&self, folder: &Path, line: &str) -> Result<String> {
@@ -386,4 +417,4 @@ impl Runs for Source {
     }
 }
 
-static ALL: [&Source; 2] = [&GARRYS_MOD, &TEAM_FORTRESS_2];
+static ALL: [&Source; 3] = [&GARRYS_MOD, &TEAM_FORTRESS_2, &COUNTER_STRIKE_2];
