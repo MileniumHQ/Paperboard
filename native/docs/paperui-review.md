@@ -274,6 +274,8 @@ Drive:
 - On a phone the buttons of Earlier Versions are bunched up at the left.
 - In a photo search, the offer to recognize photos pushes the photos down when it comes.
 - "Create" is squeezed by the field beside it in Add to Album.
+- PaperUI has no round picture with a name under it, so People & Pets brings its own CSS for one.
+- People without a name are only told apart by their picture: read aloud, each is "Someone, 4 photos".
 - The bar over the folders in Add Files is only as tall as its words, so it looks squeezed.
 
 Settings:
