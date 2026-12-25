@@ -104,6 +104,7 @@ pub enum Act {
     PlayMode(String),
     /// Back to that from the map that it starts on.
     Before,
+    ToPacks,
     /// One of its software, in a file of that.
     Configure(String, String),
     /// What a server loads beside its game.
@@ -124,10 +125,12 @@ pub enum Act {
     // These are about a server's add-ons of a kind
     /// What was picked is the value.
     UploadAddons(String, String),
-    UpdateAddons(String, String),
+    /// All of this kind, or this file.
+    UpdateAddons(String, String, Option<String>),
     ReloadAddons(String, String),
     /// What to look for in the library is the value.
     Seek,
+    MoreOffers,
     /// The link that players are to get something from is.
     LinkTo,
     Link(String, String),
@@ -196,6 +199,8 @@ pub enum Act {
 pub enum Menu {
     Server(String),
     IconOf(String),
+    /// What a world is uploaded as.
+    WorldFor(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -252,11 +257,12 @@ pub enum Dialog {
         server: String,
         choice: Choice,
     },
-    /// It's getting this. `begun` says that was seen, and `had` how many plugins and mods it had before.
+    /// It's getting this. `begun` says that was seen, and `had` how many plugins and mods it had before, unless it only
+    /// gets the same again.
     Switching {
         server: String,
         choice: Choice,
-        had: usize,
+        had: Option<usize>,
         begun: bool,
     },
     Switched {
@@ -306,6 +312,11 @@ pub enum Dialog {
         server: String,
         name: String,
     },
+    /// Players are on, who leave when the server starts again with it.
+    SwitchWorld {
+        server: String,
+        name: String,
+    },
     /// Starts it over on another map.
     Wipe {
         server: String,
@@ -341,7 +352,7 @@ pub enum Dialog {
         server: String,
         filing: Filing,
         names: Vec<String>,
-        offer: String,
+        offer: Option<String>,
     },
     /// Where backups go from now on, by its ID, and what waits for that.
     KeepAt {
@@ -736,7 +747,7 @@ impl Window {
     pub fn queries(&self, computers: &[Computer]) -> Vec<Query> {
         let Some((_, server)) = self.shown(computers) else { return Vec::new() };
         let chooses = (!server.is_set_up && !server.arriving || self.tab == Tab::Versions) && Self::steam_of(server).is_none();
-        if self.tab == Tab::Modpacks && Self::packs_of(server).is_some() {
+        if self.draft.at == At::Pack || self.tab == Tab::Modpacks && Self::packs_of(server).is_some() {
             return self.looks_for_packs(server);
         }
         chooses.then(|| self.draft.query()).into_iter().collect()
@@ -784,6 +795,7 @@ impl Window {
                 Dialog::Agree(server) | Dialog::Change { server, .. } | Dialog::Wipe { server, .. } => !is(server, Status::Offline),
                 Dialog::World { server, name } => Self::world_of(computers, server, name).is_none(),
                 Dialog::DeleteWorld { server, name } => Self::world_of(computers, server, name).is_none() || !is(server, Status::Offline),
+                Dialog::SwitchWorld { server, name } => Self::world_of(computers, server, name).is_none() || !is(server, Status::Online),
                 Dialog::Stop(server) => !is(server, Status::Online),
                 Dialog::Download(server) => find(computers, server).is_none_or(|(_, own)| own.is_set_up || own.setup.is_some()),
                 Dialog::Rename { server, .. }
@@ -1363,7 +1375,7 @@ impl Window {
 
     fn menu(&self, computers: &[Computer]) -> Option<Node> {
         let menu = self.menu.as_ref()?;
-        let (Menu::Server(id) | Menu::IconOf(id)) = menu;
+        let (Menu::Server(id) | Menu::IconOf(id) | Menu::WorldFor(id)) = menu;
         let (computer, server) = find(computers, id)?;
         let away = computer.away.is_some();
         let item = |symbol: &str, words: &str, disabled: bool, act: Act| PaperContextMenuItem {
@@ -1379,6 +1391,12 @@ impl Window {
             let gone = Act::Do(id.clone(), To::List { message: None, icon: NewIcon::Remove });
             let remove = PaperContextMenuItem { danger: true, ..item("delete", "common.remove", away || server.facts.icon.is_empty(), gone) };
             return Some(PaperContextMenu { key: "icon menu".into(), on_close, children: nodes![change, remove], ..Default::default() }.into());
+        }
+        if let Menu::WorldFor(_) = menu {
+            let upload =
+                |symbol: &str, words: &str, picks| PaperContextMenuItem { picks: Some(picks), ..item(symbol, words, away, Act::UploadWorld(id.clone())) };
+            let children = nodes![upload("folder_zip", "worlds.uploadZip", FileKind::File), upload("folder", "worlds.uploadFolder", FileKind::Folder)];
+            return Some(PaperContextMenu { key: "world menu".into(), target: "upload world".into(), on_close, children, ..Default::default() }.into());
         }
         let runs = Self::game(server).is_some_and(|game| game.runs.is_some());
         let children = nodes![
@@ -1416,7 +1434,7 @@ impl Window {
     fn under(dialog: &Dialog) -> Option<Dialog> {
         match dialog {
             Dialog::InstallAddon(Chosen { shown, over: true, .. }) | Dialog::RemoveAddon { shown, over: true } => Some(Dialog::Addon(shown.clone())),
-            Dialog::DeleteWorld { server, name } => Some(Dialog::World { server: server.clone(), name: name.clone() }),
+            Dialog::DeleteWorld { server, name } | Dialog::SwitchWorld { server, name } => Some(Dialog::World { server: server.clone(), name: name.clone() }),
             _ => None,
         }
     }
@@ -1440,7 +1458,10 @@ impl Window {
             Dialog::FromBackup => return Some(self.backup_dialog(computers)),
             Dialog::Download(server) => return find(computers, server).and_then(|(computer, own)| self.download_dialog(server, computer, own)),
             Dialog::Change { server, choice } => return Some(self.change_dialog(server, find(computers, server)?.1, choice, catalog)),
-            Dialog::Switching { server, choice, .. } => return Some(self.switching_dialog(server, find(computers, server)?.1, choice, catalog)),
+            Dialog::Switching { server, choice, .. } => {
+                let (computer, own) = find(computers, server)?;
+                return Some(self.switching_dialog(server, computer, own, choice, catalog));
+            }
             Dialog::Switched { server, choice, had } => return Some(self.switched_dialog(server, find(computers, server)?.1, choice, *had)),
             Dialog::World { server, name } => return self.world_dialog(computers, server, name),
             Dialog::NewWorld(draft) => return self.new_world_dialog(computers, draft),
@@ -1451,6 +1472,11 @@ impl Window {
                 let body = self.delete_world_words(find(computers, server)?.1, world)?;
                 let act = Act::Do(server.clone(), To::World(Deed::Delete(name.clone())));
                 (WORDS.get(&self.lang, "worlds.deleteTitle", &[("title", &world.title())]), vec![text(body)], "common.delete", PaperButtonVariant::Danger, act)
+            }
+            Dialog::SwitchWorld { server, name } => {
+                let title = WORDS.get(&self.lang, "worlds.switchTitle", &[("title", &Self::world_of(computers, server, name)?.title())]);
+                let online = WORDS.get(&self.lang, "worlds.switchOnline", &[("count", &find(computers, server)?.1.live.players.len())]);
+                (title, vec![text(online)], "worlds.switchNow", PaperButtonVariant::Danger, Self::switch_world(server, name))
             }
             Dialog::TakenFiles { names, .. } => {
                 let answer = |own| Action::new(Act::Files(FilesAct::Answer(own)));

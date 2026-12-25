@@ -49,7 +49,7 @@ run() {
         status)
             echo "hostname: Test"; echo "version : 2026.04.29/24 10261 secure"; echo "udp/ip  : 0.0.0.0:1"; echo "map     : $map at: 0 x, 0 y, 0 z"
             echo "uptime  : 1s map, 4s server"; echo "players : 0 humans, 0 bots (16 max)"; echo ""
-            echo "# userid name                uniqueid            connected ping loss state  adr" ;;
+            echo "# userid name                uniqueid            connected ping loss state  adr"; touch asked ;;
         "") ;;
         *) echo "$1 $2" >> ran ;;
     esac
@@ -60,7 +60,8 @@ begin
 echo "VAC secure mode is activated."
 while :; do
     if [ -f say ]; then mv say said; while read -r line; do log "$line"; done < said; fi
-    if IFS= read -r -t 0.05 line; then run "${line%% *}" "${line#* }"; fi
+    # What's there of a line when the time is over is the beginning of it
+    if IFS= read -r -t 0.05 more; then line=$begun$more; begun=; run "${line%% *}" "${line#* }"; else begun+=$more; fi
 done
 "##;
 
@@ -76,7 +77,9 @@ echo "Host activate: Idle (console)"
 echo "Host activate: Loading ($map)"
 while :; do
     if [ -f say ]; then mv say said; while read -r line; do log "$line"; done < said; fi
-    if IFS= read -r -t 0.05 line; then
+    # What's there of a line when the time is over is the beginning of it
+    if ! IFS= read -r -t 0.05 more; then begun+=$more; else
+        line=$begun$more; begun=
         echo "$line" >> ran
         case "$line" in
             "changelevel "*) map=${line#* }; log "\"sv_password\" = \"let me in\""; echo "Host activate: Changelevel ($map)" ;;
@@ -84,7 +87,7 @@ while :; do
             quit) echo "HostStateRequest::Start(HSR_QUIT)"; exit 0 ;;
             status)
                 echo "Server:  Running [0.0.0.0:1]"; echo "----- Status -----"; echo "version  : 1.42.0.2/14202 10955 secure  public"
-                echo "---------players--------"; echo "  id     time ping loss      state   rate adr name"; echo "#end" ;;
+                echo "---------players--------"; echo "  id     time ping loss      state   rate adr name"; echo "#end"; touch asked ;;
         esac
     fi
 done
@@ -172,8 +175,12 @@ async fn reads(app: &mut Window, value: &str, wanted: Value) {
     panic!("{value} is {own}, not {wanted}");
 }
 
-/// Has the server write these into its log.
-fn say(install: &Path, lines: &[&str]) {
+/// Has the server write these into its log, once it was asked who's on as it was ready. It says that nobody is,
+/// which mustn't come after someone joined.
+async fn say(install: &Path, lines: &[&str]) {
+    while !install.join("asked").exists() {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
     fs::write(install.join("next"), lines.join("\n") + "\n").unwrap();
     fs::rename(install.join("next"), install.join("say")).unwrap();
 }
@@ -252,7 +259,8 @@ async fn players_and_bans_are_kept_as_v0_5_did() {
             "\"x<9> \"y\" <b><4><STEAM_0:1:8><>\" connected, address \"192.0.2.2:27005\"",
             "\"Ash<2><STEAM_0:1:7><>\" killed \"Bot01<3><BOT><>\" with \"crowbar\"",
         ],
-    );
+    )
+    .await;
     reads(app, "online-players", json!(["Ash", "x<9> \"y\" <b>"])).await;
     reads(app, "bots", json!(1)).await;
     run(app, "kick-player", who("Bot01")).await.unwrap();
@@ -441,7 +449,7 @@ async fn counter_strike_2_is_set_and_told_its_own_way() {
     assert_eq!(text(cfg.join("paperboard_user.cfg")), "sv_gravity 300\n");
 
     // It keeps no bans of its own, so they're sent away as they join
-    say(&install, &["\"Ash<2><[U:1:7]><>\" connected, address \"192.0.2.1:27005\"", "\"Rude<3><[U:1:9]><>\" connected, address \"192.0.2.2:27005\""]);
+    say(&install, &["\"Ash<2><[U:1:7]><>\" connected, address \"192.0.2.1:27005\"", "\"Rude<3><[U:1:9]><>\" connected, address \"192.0.2.2:27005\""]).await;
     while !read(app, "console-output").await.as_str().unwrap().contains("Rude is banned and was put out as they joined.") {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }

@@ -12,7 +12,10 @@ use serde_json::json;
 use tokio::time::interval;
 
 use super::*;
-use crate::words::Filing;
+use crate::{
+    words::{Filing, Stuff},
+    world_files::has_deleted,
+};
 
 /// How often it's said how far something is.
 const NEWS: Duration = Duration::from_millis(250);
@@ -25,7 +28,10 @@ impl Server {
         let kept = self.runs().map(|runs| runs.kept(!self.is_offline())).unwrap_or_default();
         let game = games::find(&self.saved.game).map_or("", |own| own.name);
         let kept = kept.into_iter().map(|(path, hides, why)| Kept { path, hides, why: Problem::new(&WORDS, why).with("game", game) }).collect();
-        Ok(Arc::new(place.without(self.not_its_own()).keeping(kept)))
+        let (others, folder) = (self.not_its_own(), self.folder.clone());
+        let worlds = self.runs().and_then(|runs| runs.worlds());
+        let is_apart = move |name: &str| others.iter().any(|own| own == name) || worlds.is_some_and(|worlds| has_deleted(worlds, &folder, name));
+        Ok(Arc::new(place.without(is_apart).keeping(kept)))
     }
 
     /// Does this. `answers` has the ticket once it's done.
@@ -53,8 +59,11 @@ impl Server {
                     at(place, lang, move |own| own.write(&path, &now, &was).map(|()| Value::Null)).await
                 });
             }
-            Filing::Bring { folder, computer, view, what, taken } => {
-                let from = From::Window { computer, view, offered: what };
+            Filing::Bring { folder, what, taken } => {
+                let (from, keep) = match what {
+                    Stuff::Own { paths, keep } => (From::Here { place: place.clone(), paths }, keep),
+                    Stuff::Offered { computer, view, what } => (From::Window { computer, view, offered: what }, true),
+                };
                 if taken.is_none() {
                     let names = place.taken(&folder, &from.names()).map_err(|why| Error::msg(why.say(&lang)))?;
                     if !names.is_empty() {
@@ -65,7 +74,7 @@ impl Server {
                 let going = Arc::new(Going::default());
                 let bring = Bring {
                     from,
-                    keep: true,
+                    keep,
                     into: place,
                     folder,
                     taken: taken.unwrap_or_default(),

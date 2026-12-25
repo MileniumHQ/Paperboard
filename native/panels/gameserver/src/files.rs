@@ -9,8 +9,8 @@ use serde_json::{Value, json};
 
 use crate::{
     GameServer,
-    window::{Act, Computer, Dialog, Page, Then, Window},
-    words::{Filing, Server, Status, To},
+    window::{Act, Computer, Dialog, Page, Then, Window, icon},
+    words::{Filing, Server, Status, Stuff, To},
 };
 
 /// What a server's folders, files, and zips of them are fetched by: `<what>/<server>/<path>`.
@@ -26,8 +26,8 @@ pub enum FilesAct {
     Make,
     /// Has the name that was asked for.
     Name,
-    /// What was picked for a folder is the value.
-    Upload,
+    /// What was picked for a folder, or let go on it, is the value.
+    Put,
     Download,
     /// Asks first.
     Delete,
@@ -49,7 +49,7 @@ pub enum Named {
 pub enum After {
     /// `offer` isn't needed anymore, unless it's asked what to do about names that are taken.
     Brought {
-        offer: String,
+        offer: Option<String>,
         server: String,
         filing: Filing,
     },
@@ -60,9 +60,11 @@ pub enum After {
 
 impl After {
     /// What was offered for it.
-    pub fn offer(self) -> String {
-        let (Self::Brought { offer, .. } | Self::Saved { offer }) = self;
-        offer
+    pub fn offer(self) -> Option<String> {
+        match self {
+            Self::Brought { offer, .. } => offer,
+            Self::Saved { offer } => Some(offer),
+        }
     }
 }
 
@@ -74,7 +76,9 @@ pub fn failed(filing: &Filing) -> &'static str {
         Filing::Delete(_) => "errors.files.delete",
         // Why is said beside the text, or to the flow
         Filing::Save { .. } | Filing::Write { .. } => "",
-        Filing::Bring { .. } => "errors.files.upload",
+        Filing::Bring { what: Stuff::Offered { .. }, .. } => "errors.files.upload",
+        Filing::Bring { what: Stuff::Own { keep: true, .. }, .. } => "errors.files.copy",
+        Filing::Bring { .. } => "errors.files.move",
     }
 }
 
@@ -117,9 +121,20 @@ impl Window {
         let inside = || {
             nodes![
                 item("create_new_folder", "files.newFolder", FilesAct::Make),
-                PaperContextMenuItem { picks: Some(FileKind::File), ..item("upload", "files.uploadFiles", FilesAct::Upload) },
-                PaperContextMenuItem { picks: Some(FileKind::Folder), ..item("drive_folder_upload", "files.uploadFolder", FilesAct::Upload) },
+                PaperContextMenuItem { picks: Some(FileKind::File), ..item("upload", "files.uploadFiles", FilesAct::Put) },
+                PaperContextMenuItem { picks: Some(FileKind::Folder), ..item("drive_folder_upload", "files.uploadFolder", FilesAct::Put) },
             ]
+        };
+        let tool = |key: &str, symbol: &str, picks, does| PaperButton {
+            key: key.into(),
+            size: ControlSize::Tiny,
+            variant: PaperButtonVariant::Text,
+            icon: true,
+            title: self.say(&format!("files.{key}")),
+            picks,
+            on_click: act(does),
+            children: nodes![icon(symbol)],
+            ..Default::default()
         };
         let saved = if server.live.status == Status::Offline { "files.saved" } else { "files.savedRunning" };
         children.extend(nodes![PaperFileBrowser {
@@ -128,6 +143,8 @@ impl Window {
             list: key(&computer.info.id, &format!("{LIST}/{}", server.id)),
             source: key(&computer.info.id, &format!("{FILE}/{}", server.id)),
             on_save: act(FilesAct::Save),
+            on_put: act(FilesAct::Put),
+            tools: nodes![tool("newFolder", "create_new_folder", None, FilesAct::Make), tool("upload", "upload", Some(FileKind::File), FilesAct::Put),],
             saved: self.say(saved),
             file_menu: own("common.download"),
             folder_menu: inside().into_iter().chain(nodes![PaperSeparator::default()]).chain(own("files.downloadZip")).collect(),
@@ -151,7 +168,8 @@ impl Window {
         };
         let (title, does) = match named {
             Named::File(path) => (crate::WORDS.get(&self.lang, "files.renameTitle", &[("name", &split(path).1)]), "common.rename"),
-            Named::New(_) => (self.say("files.newFolder"), "worlds.create"),
+            Named::New(folder) if folder.is_empty() => (self.say("files.newFolder"), "worlds.create"),
+            Named::New(folder) => (crate::WORDS.get(&self.lang, "files.newFolderIn", &[("name", &split(folder).1)]), "worlds.create"),
         };
         (title, input.into(), does)
     }
@@ -204,10 +222,16 @@ impl GameServer {
                     window.dialog = Some(Dialog::DeleteFiles { server, paths });
                 }
             }
-            FilesAct::Upload => {
-                let FilesPut { folder, offered: Some(what), .. } = read(value) else { return };
-                let (offer, computer) = (what.offer.clone(), here(self));
-                self.bring(view, &server, Filing::Bring { folder, computer, view, what, taken: None }, offer);
+            FilesAct::Put => {
+                let FilesPut { folder, offered, files, copy } = read(value);
+                let (what, offer) = match offered {
+                    Some(what) => {
+                        let offer = what.offer.clone();
+                        (Stuff::Offered { computer: here(self), view, what }, Some(offer))
+                    }
+                    None => (Stuff::Own { paths: files.into_iter().map(|file| file.path).collect(), keep: copy }, None),
+                };
+                self.bring(view, &server, Filing::Bring { folder, what, taken: None }, offer);
             }
             FilesAct::Save => {
                 let FileSaved { file, offered: what } = read(value);
@@ -225,7 +249,7 @@ impl GameServer {
         }
     }
 
-    fn bring(&mut self, view: u64, server: &str, filing: Filing, offer: String) {
+    fn bring(&mut self, view: u64, server: &str, filing: Filing, offer: Option<String>) {
         let after = After::Brought { offer, server: server.into(), filing: filing.clone() };
         self.change(view, server, failed(&filing), To::Files(filing), Then::Files(after));
     }
@@ -235,7 +259,7 @@ impl GameServer {
             (After::Brought { offer, server, filing }, Some(window), Ok(Brought::Taken(names))) => {
                 window.dialog = Some(Dialog::TakenFiles { server, filing, names, offer });
             }
-            (after, ..) => self.let_go(view, Some(after.offer()), None),
+            (after, ..) => self.let_go(view, after.offer(), None),
         }
     }
 

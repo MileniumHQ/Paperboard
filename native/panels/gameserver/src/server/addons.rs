@@ -15,7 +15,7 @@ use super::*;
 use crate::{
     games::{AddonKind, Addons, Comes, Download, Endpoints, Label, Link, Packs, Record, numbers, steam::Steam},
     list::new_name,
-    words::{Addon, Errand, Known as Entry, Offer, Plan, Project, Seen, Shelf as Shown, Stands, Terms, Updated, Used, Wanted},
+    words::{Addon, Errand, Known as Entry, Offer, Offers, Plan, Project, Seen, Shelf as Shown, Stands, Terms, Updated, Used, Wanted},
     world_files::{self, Upload},
 };
 
@@ -84,7 +84,7 @@ struct Finding {
 }
 
 pub enum Hit {
-    Library(Vec<Offer>, Terms),
+    Library(Offers, Terms),
     Project(Box<Project>),
     Plan(Plan),
 }
@@ -530,7 +530,7 @@ impl Server {
                 });
                 Ok(false)
             }
-            Errand::Update(kind) => {
+            Errand::Update { kind, file } => {
                 let kind = self.kind(addons, &kind)?;
                 let packs = self.runs().and_then(|runs| runs.packs());
                 let (saved, folder, world, before) = (self.saved.clone(), self.folder.clone(), self.facts.world.clone(), self.shelf.here.clone());
@@ -542,9 +542,10 @@ impl Server {
                         here.sort_by_cached_key(|own| own.file.to_lowercase());
                         let known = getting.known(&here).await?;
                         let mut has: HashSet<String> = known.values().map(|own| own.offer.project.clone()).collect();
-                        let (mut said, mut files) = (Updated { all: here.len(), ..Default::default() }, Vec::new());
+                        let wanted: Vec<_> = here.iter().filter(|own| file.as_ref().is_none_or(|file| own.file == *file)).collect();
+                        let (mut said, mut files) = (Updated { all: wanted.len(), ..Default::default() }, Vec::new());
                         let mut newer = Vec::new();
-                        for own in &here {
+                        for own in wanted {
                             let known = own.mark().and_then(|mark| known.get(&mark));
                             let name = name_of(own, known);
                             let Some(known) = known else {
@@ -848,12 +849,12 @@ impl Server {
     fn finding(&self, addons: &'static dyn Addons, look: &Look, panel: &Panel) -> Finding {
         let (fits, endpoints) = (self.fits(), panel.endpoints().clone());
         let work: Result<Pending<Hit>> = match look.clone() {
-            Look::Library { kind, typed, .. } => self.kind(addons, &kind).map(|kind| -> Pending<Hit> {
+            Look::Library { kind, typed, many, .. } => self.kind(addons, &kind).map(|kind| -> Pending<Hit> {
                 Box::pin(async move {
                     if !typed.is_empty() {
                         sleep(TYPING).await;
                     }
-                    let (all, terms) = addons.find(fits, kind, typed, endpoints).await?;
+                    let (all, terms) = addons.find(fits, kind, typed, many, endpoints).await?;
                     Ok(Hit::Library(all, terms))
                 })
             }),
@@ -891,7 +892,7 @@ impl Server {
 
     fn offers(&self) -> impl Iterator<Item = &Offer> {
         let found = self.hits().flat_map(|hit| match hit {
-            Hit::Library(all, _) => &all[..],
+            Hit::Library(own, _) => &own.all[..],
             Hit::Project(own) => std::slice::from_ref(&own.offer),
             Hit::Plan(_) => &[],
         });
@@ -918,7 +919,9 @@ impl Server {
                 return None;
             }
             let addon = |own: &Here| {
-                let known = self.known_of(own).map(|known| Entry { offer: drawn(&known.offer), ..known });
+                // A modpack says which version its own have
+                let update = |known: &Entry| known.update.clone().filter(|_| !own.packed);
+                let known = self.known_of(own).map(|known| Entry { offer: drawn(&known.offer), update: update(&known), ..known });
                 let labelled = own.label.as_ref().map(|label| label.version.clone()).unwrap_or_default();
                 Addon {
                     kind: own.kind.id.into(),
@@ -947,14 +950,14 @@ impl Server {
         }
         let (Look::Library { lang, .. } | Look::Project { lang, .. } | Look::Plan { lang, .. }) = look else { return None };
         Some(match shelf.finds.get(look)?.found.as_ref()? {
-            Ok(Hit::Library(all, _)) => Seen::Library { all: all.iter().map(drawn).collect(), trouble: None },
+            Ok(Hit::Library(own, _)) => Seen::Library { all: own.all.iter().map(drawn).collect(), more: own.more, trouble: None },
             Ok(Hit::Project(own)) => {
                 let pictures = own.pictures.keys().map(|address| (address.clone(), picture(address))).collect();
                 Seen::Project(Ok(Box::new(Project { offer: drawn(&own.offer), pictures, ..(**own).clone() })))
             }
             Ok(Hit::Plan(own)) => Seen::Plan(Ok(own.clone())),
             Err(error) => match look {
-                Look::Library { .. } => Seen::Library { all: Vec::new(), trouble: Some(explain(error, lang)) },
+                Look::Library { .. } => Seen::Library { all: Vec::new(), more: false, trouble: Some(explain(error, lang)) },
                 Look::Plan { .. } => Seen::Plan(Err(explain(error, lang))),
                 _ => Seen::Project(Err(explain(error, lang))),
             },

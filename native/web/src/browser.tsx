@@ -1,8 +1,18 @@
 // A tree of files with the open one beside it. PaperUI has both; what's in them comes from the panel.
 // See native/paperui/src/files/browser.rs.
-import { PaperContextMenu, PaperFileBrowser, previewMediaType, type PaperFileBrowserRef, type PaperFileContent } from "@mileniumhq/paperui";
+import {
+    createPaperFileViewDropTarget,
+    PaperContextMenu,
+    PaperFileBrowser,
+    previewMediaType,
+    type PaperFileBrowserRef,
+    type PaperFileContent,
+    type PaperFileReveal,
+} from "@mileniumhq/paperui";
 import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show, type JSX } from "solid-js";
+import { Portal } from "solid-js/web";
 import { whole } from "./files";
+import { mac } from "./fileview";
 import { Listing, type Ref } from "./listing";
 import type { Node } from "./tree";
 import type { View } from "./view";
@@ -16,10 +26,11 @@ const PICTURES = /\.(png|jpe?g|gif|webp)$/i;
 const AGAIN = 1000;
 
 const words = (key: string, values?: Record<string, string>) => say("paperui", `files.browser.${key}`, values);
+const parentOf = (path: string) => path.slice(0, Math.max(path.lastIndexOf("/"), 0));
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
-/** `draw` makes a menu of what it's about, and of the folder that files go to from it. */
-export function FileBrowser(props: { view: View; node: Node; draw: (nodes: Node[], about: unknown[], folder: string) => JSX.Element }) {
+/** `draw` makes a menu or buttons of what they're about, and of the folder that files go to from them. */
+export function FileBrowser(props: { view: View; node: Node; draw: (nodes: Node[], about: () => Ref[], folder: () => string) => JSX.Element }) {
     const { view } = props;
     let root!: HTMLDivElement;
     const stop = new AbortController();
@@ -59,7 +70,7 @@ export function FileBrowser(props: { view: View; node: Node; draw: (nodes: Node[
         if (path !== last()) known.clear();
         setLast(path);
         const name = nameOf(path);
-        const row = (await listing().list(path.slice(0, Math.max(path.lastIndexOf("/"), 0)))).find((row) => row.path === path);
+        const row = (await listing().list(parentOf(path))).find((row) => row.path === path);
         if ((row?.size ?? 0) > MOST) return { kind: "unavailable", reason: words("tooLarge", { name }) };
         const bytes = await whole(view.files, `${props.node.source}/${path}`, PICTURES.test(name) ? previewMediaType(name) : "", stop.signal);
         if (PICTURES.test(name)) {
@@ -122,6 +133,81 @@ export function FileBrowser(props: { view: View; node: Node; draw: (nodes: Node[
         const items = !file ? props.node.spaceMenu : file.kind === "folder" ? props.node.folderMenu : props.node.fileMenu;
         if (items.length) setMenu({ x: event.clientX, y: event.clientY, items, about: file ? [file] : [] });
     };
+    /** Where something new goes: the folder that's chosen, or the one that the chosen file is in. */
+    const aim = () => {
+        const chosen = root.querySelector<HTMLElement>("[role=treeitem][aria-selected=true]")?.dataset.path ?? "";
+        return listing().ref(chosen)?.kind === "folder" ? chosen : parentOf(chosen);
+    };
+    const folder = (path: string): Ref => ({ list: names(), path, kind: "folder" });
+    const [reveal, setReveal] = createSignal<PaperFileReveal>();
+    const [tree, setTree] = createSignal<HTMLElement>();
+    onMount(() => setTree(root.querySelector<HTMLElement>("[role=tree]")!));
+
+    // ---------- dragging, which PaperUI's tree doesn't have ----------
+    const [carried, setCarried] = createSignal<Ref>();
+    const [over, setOver] = createSignal<string>();
+    /** Reads what comes from the computer. */
+    const target = createPaperFileViewDropTarget({
+        onDrop: (drop) => drop.kind === "files" && view.act(props.node.onPut, { folder: drop.folder, offered: view.files.offer(drop) }),
+    });
+    const rowOf = (target: EventTarget | null) => (target as Element).closest<HTMLElement>("[data-path]");
+    /** The folder that something let go there goes to. Beside a file it's the one that this is in. */
+    const folderAt = (event: DragEvent) => {
+        let row = rowOf(event.target) ?? (event.target as Element).closest<Element>("[role=none]");
+        while (row && !(row as HTMLElement).dataset.path) row = row.previousElementSibling;
+        const path = (row as HTMLElement | null)?.dataset.path ?? "";
+        return listing().ref(path)?.kind === "folder" ? path : parentOf(path);
+    };
+    const effect = (event: DragEvent, to: string) => {
+        const own = carried();
+        if (!own) return event.dataTransfer!.types.includes("Files") ? "copy" : undefined;
+        if (to === own.path || to.startsWith(`${own.path}/`)) return;
+        if (event.altKey || (event.ctrlKey && !mac)) return "copy";
+        return to === parentOf(own.path) ? undefined : "move";
+    };
+    onMount(() => {
+        if (props.node.onPut === null) return;
+        const on = <K extends keyof HTMLElementEventMap>(name: K, does: (event: HTMLElementEventMap[K]) => void) =>
+            tree()!.addEventListener(name, does, { signal: stop.signal });
+        // A finger that's held opens the menu instead
+        on("pointerdown", (event) => rowOf(event.target)?.setAttribute("draggable", String(event.pointerType === "mouse")));
+        on("dragstart", (event) => {
+            const file = listing().ref(rowOf(event.target)?.dataset.path ?? "");
+            if (!file) return;
+            event.dataTransfer!.setData("text/plain", nameOf(file.path));
+            event.dataTransfer!.effectAllowed = "copyMove";
+            setCarried(file);
+        });
+        on("dragover", (event) => {
+            const to = folderAt(event);
+            const does = effect(event, to);
+            setOver(does && to);
+            if (!does) return;
+            event.preventDefault();
+            event.dataTransfer!.dropEffect = does;
+        });
+        on("dragleave", (event) => tree()!.contains(event.relatedTarget as Element | null) || setOver());
+        on("dragend", () => (setOver(), setCarried()));
+        on("drop", (event) => {
+            const [to, own] = [folderAt(event), carried()];
+            const does = effect(event, to);
+            setOver();
+            if (!does) return;
+            event.preventDefault();
+            if (own) view.act(props.node.onPut, { folder: to, files: [own], copy: does === "copy" });
+            else target.handlers(to).onDrop(event);
+        });
+    });
+    createEffect(
+        on(over, (to) => {
+            if (to === undefined) return;
+            const own = to ? tree()!.querySelector<HTMLElement>(`[data-path="${CSS.escape(to)}"]`) : tree();
+            own?.classList.add("dropHere");
+            const held = own?.getAttribute("aria-expanded") === "false" ? setTimeout(() => setReveal({ path: to, kind: "folder" }), SPRING) : undefined;
+            onCleanup(() => (clearTimeout(held), own?.classList.remove("dropHere")));
+        }),
+    );
+
     // The same menu another time closes first
     createEffect(on(names, () => setMenu(), { defer: true }));
 
@@ -129,6 +215,7 @@ export function FileBrowser(props: { view: View; node: Node; draw: (nodes: Node[
         <div ref={root} class="browser" onContextMenu={onMenu}>
             <PaperFileBrowser
                 rootLabel={props.node.rootLabel}
+                reveal={reveal()}
                 list={list}
                 read={open}
                 write={props.node.onSave === null ? undefined : save}
@@ -138,10 +225,21 @@ export function FileBrowser(props: { view: View; node: Node; draw: (nodes: Node[
                 }}
                 ref={(made) => (own = made)}
             />
+            {/* Beside the button that PaperUI has over the tree */}
+            <Show when={props.node.tools.length > 0 && tree()?.previousElementSibling} keyed>
+                {(head) => (
+                    <Portal mount={head} ref={(own) => (own.className = "tools")}>
+                        {/* What's new in a folder is seen there */}
+                        <div class="tools" onClick={() => listing().ref(aim()) && setReveal({ path: aim(), kind: "folder" })}>
+                            {props.draw(props.node.tools, () => [folder(aim())], aim)}
+                        </div>
+                    </Portal>
+                )}
+            </Show>
             <Show when={menu()} keyed>
                 {(menu) => (
                     <PaperContextMenu open target={menu} placement="mouse" onClose={() => setMenu()}>
-                        {props.draw(menu.items, menu.about, menu.about[0]?.path ?? "")}
+                        {props.draw(menu.items, () => menu.about, () => menu.about[0]?.path ?? "")}
                     </PaperContextMenu>
                 )}
             </Show>
@@ -149,5 +247,7 @@ export function FileBrowser(props: { view: View; node: Node; draw: (nodes: Node[
     );
 }
 
+/** Files held over a folder for this long open it. */
+const SPRING = 900;
 /** What PaperSplit has room for both from. */
 const SPLIT = 680;

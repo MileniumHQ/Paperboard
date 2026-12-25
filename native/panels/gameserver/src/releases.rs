@@ -7,6 +7,7 @@ use crate::{
     games::release::Releases,
     server::explain,
     setup::software_of,
+    versions::is_same,
     window::{Act, Computer, Window, icon, row},
     words::{Choice, Server, Setup, Status, To},
 };
@@ -134,7 +135,7 @@ impl Window {
         }
     }
 
-    pub fn releases_page(&self, computer: &Computer, server: &Server, all: &'static dyn Releases, catalog: &Catalog) -> Node {
+    pub fn releases_page(&self, id: &str, computer: &Computer, server: &Server, all: &'static dyn Releases, catalog: &Catalog) -> Node {
         let mut children = nodes![PaperPageHeader { icon: "deployed_code".into(), title: self.say("versions.title"), ..Default::default() }];
         children.extend(self.away(computer));
         if let Some(title) = server.trouble.clone() {
@@ -167,6 +168,7 @@ impl Window {
             children: nodes![icon(does.symbol()), self.of_change(server, does, &version, "button")],
             ..Default::default()
         };
+        let stop = matches!(server.setup, Some(Setup::Going { .. })).then(|| self.stop_getting(id, computer.away.is_some()).into());
         children.extend(nodes![
             PaperCard {
                 key: "version card".into(),
@@ -175,7 +177,7 @@ impl Window {
                 children: nodes![top, self.release_picker(server, catalog)],
                 ..Default::default()
             },
-            PaperFlex { justify: Justify::End, ..row(PaperSpacing::None, nodes![change]) }
+            PaperFlex { justify: Justify::End, ..row(PaperSpacing::Half, stop.into_iter().chain(nodes![change]).collect()) }
         ]);
         PaperPage { key: "versions".into(), children, ..Default::default() }.into()
     }
@@ -220,8 +222,10 @@ impl Window {
 
     /// What's chosen on the page with what it runs.
     pub fn chosen(&self, computers: &[Computer], catalog: &Catalog) -> Option<Choice> {
-        let release = self.shown(computers).filter(|(_, server)| Self::has_releases(server)).and_then(|(_, server)| self.release(server, catalog));
-        release.or_else(|| self.draft.chosen(catalog))
+        let (_, server) = self.shown(computers)?;
+        let own = if Self::has_releases(server) { self.release(server, catalog) } else { self.draft.chosen(catalog) }?;
+        // The same again comes with its modpack
+        Some(if is_same(&own, &server.choice) { server.choice.clone() } else { own })
     }
 
     pub fn has_one_choice(&self, computers: &[Computer]) -> bool {

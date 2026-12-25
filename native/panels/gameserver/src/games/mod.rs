@@ -41,7 +41,7 @@ use crate::{
     WORDS,
     list::Saved,
     words::{
-        Choice, Cycle, Facts, Ground, Known, Land, Level, Live, Moved, Naming, Offer, Order, Plan, Player, Plugin, Project, Rule, Runtime, Setup, Shop,
+        Choice, Cycle, Facts, Ground, Known, Land, Level, Live, Moved, Naming, Offer, Offers, Order, Plan, Player, Plugin, Project, Rule, Runtime, Setup, Shop,
         Staging, Step, Terms, Wanted, Who, World,
     },
     world_files::Upload,
@@ -571,6 +571,10 @@ pub trait Worlds: Sync {
     fn summary(&self, world: &World, lang: &str) -> String;
     /// The rest that there is to know of it: what each is about, what that is, and whether people copy that.
     fn rows(&self, world: &World, lang: &str) -> Vec<(String, String, bool)>;
+    /// Why this version of the server may not open it, as a title and more of it.
+    fn doubt(&self, _world: &World, _version: &str, _lang: &str) -> Option<[String; 2]> {
+        None
+    }
     /// The one that it runs is shown before it's made, and they go by their names instead of when they were played.
     fn shows_unmade(&self) -> bool {
         false
@@ -752,8 +756,8 @@ pub trait Addons: Sync {
     /// Those of these files that the library has, by their SHA-512, or SHA-1 for what's linked. One that something's
     /// written down about goes by its project and release, with an `@` between them.
     fn known(&self, choice: Choice, files: Vec<(&'static AddonKind, String)>, endpoints: Endpoints) -> Pending<BTreeMap<String, Known>>;
-    /// Those that go by these words, or are used most.
-    fn find(&self, choice: Choice, kind: &'static AddonKind, typed: String, endpoints: Endpoints) -> Pending<(Vec<Offer>, Terms)>;
+    /// Up to `many` of those that go by these words, or are used most.
+    fn find(&self, choice: Choice, kind: &'static AddonKind, typed: String, many: u32, endpoints: Endpoints) -> Pending<(Offers, Terms)>;
     fn about(&self, choice: Choice, kind: &'static AddonKind, project: String, endpoints: Endpoints, lang: String) -> Pending<Project>;
     /// What else the first of these needs beside what the server has. The others are wanted with it.
     fn plan(&self, choice: Choice, wanted: Vec<Wanted>, has: HashSet<String>, endpoints: Endpoints, lang: String) -> Pending<Plan>;
@@ -842,7 +846,7 @@ pub trait Packs: Sync {
     /// Where they're from, and its page of them.
     fn library(&self) -> (&'static str, &'static str);
     /// So `many` for this software that go by these words, or are used most.
-    fn find(&self, software: &str, typed: String, many: u32, endpoints: Endpoints) -> Pending<Vec<Offer>>;
+    fn find(&self, software: &str, typed: String, many: u32, endpoints: Endpoints) -> Pending<Offers>;
     /// One, and all of it that a server can have, the newest first.
     fn releases(&self, project: String, endpoints: Endpoints, lang: String) -> Pending<(Offer, Vec<PackRelease>)>;
     /// The files that a server has from one.
@@ -901,6 +905,10 @@ pub trait Runs: Sync {
     /// Why it doesn't run on a computer with these, if it doesn't.
     fn refuses(&self, system: &str, processor: &str, lang: &str) -> Option<String> {
         self.hosts()?.refuse(system, processor, lang)
+    }
+    /// Whether this version of the game came before that one, whose worlds it may not open.
+    fn is_older(&self, _version: &str, _than: &str) -> bool {
+        false
     }
     /// Makes the software beside the server's files. Returns what's different in the settings of a
     /// server that has it.

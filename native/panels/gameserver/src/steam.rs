@@ -163,9 +163,10 @@ impl Window {
             children: nodes![icon("update"), self.of_steam(app, "update")],
             ..Default::default()
         };
+        let stop = matches!(server.setup, Some(Setup::Going { .. })).then(|| self.stop_getting(id, away).into());
         children.extend(nodes![
             PaperCard { key: "server".into(), children: nodes![card], ..Default::default() },
-            PaperFlex { justify: Justify::End, ..row(PaperSpacing::Full, nodes![check, update]) }
+            PaperFlex { justify: Justify::End, wrap: true, ..row(PaperSpacing::Full, stop.into_iter().chain(nodes![check, update]).collect()) }
         ]);
         PaperPage { key: "versions".into(), children, ..Default::default() }.into()
     }

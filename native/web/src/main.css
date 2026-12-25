@@ -25,6 +25,9 @@
     min-height: 0;
     display: flex;
 }
+.browser .tools {
+    display: contents;
+}
 
 /* The controls of a map are over its edges, and what's between them is dragged */
 .map {

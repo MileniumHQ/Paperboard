@@ -26,7 +26,7 @@ use crate::{
         swap::{Making, Olds, is_plain},
     },
     list::{PACK, Saved},
-    words::{Offer, Setup, Step},
+    words::{Offer, Offers, Setup, Step},
     world_files,
 };
 
@@ -384,7 +384,7 @@ impl Packs for Minecraft {
         ("Modrinth", "https://modrinth.com/modpacks")
     }
 
-    fn find(&self, software: &str, typed: String, many: u32, endpoints: Endpoints) -> Pending<Vec<Offer>> {
+    fn find(&self, software: &str, typed: String, many: u32, endpoints: Endpoints) -> Pending<Offers> {
         Box::pin(modrinth::find_packs(software.into(), typed, many, endpoints))
     }
 

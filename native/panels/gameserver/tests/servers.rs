@@ -496,10 +496,17 @@ async fn a_new_server_is_made_on_another_computer_once_all_it_needs_is_there() {
     let before = names();
     choose(&at_a, "pages", "versions");
     at_a.until(|own| has(own, "Installed: Paper 1.21.4") && version(own) == Some("1.21.4".into())).await;
-    assert!(!is_ready(&at_a, "change"), "it has that already");
+    // The same again keeps what's there
+    fs::write(folder.join("server.jar"), "broken").unwrap();
+    press_soon(&mut at_a, "Reinstall Paper 1.21.4").await;
+    at_a.until(|own| has(own, "Worlds, plugins, mods and settings are kept.")).await;
+    press(&at_a, "Reinstall");
+    soon(|| fs::read_to_string(folder.join("server.jar")).is_ok_and(|own| own == "a server")).await;
+    at_a.until(|own| own.all("PaperModal").is_empty()).await;
+    assert_eq!(names(), before);
     choose(&at_a, "version", "1.21.3");
     press_soon(&mut at_a, "Switch to Paper 1.21.3").await;
-    at_a.until(|own| has(own, "Switch version?")).await;
+    at_a.until(|own| has(own, "Switch version?") && has(own, "1.21.3 is older than 1.21.4")).await;
     press(&at_a, "Switch anyway");
     at_a.until(|own| has(own, "Couldn't switch versions")).await;
     assert_eq!((names(), &settings()["servers"][0]["settings"]["version"]), (before.clone(), &"1.21.4".into()));
@@ -570,11 +577,26 @@ async fn players_of_another_computer_are_let_in_and_sent_away() {
     at_a.until(|own| !own.all("PaperConsole").is_empty()).await;
     assert!(!has(&at_a, "no one can join"));
 
-    // Someone's data goes in the trash
+    // Someone can be kept out before it starts again
     choose(&at_a, "pages", "players");
     at_a.until(|own| has(own, "Cedar")).await;
     choose(&at_a, "all", old);
     at_a.until(|own| has(own, "2.5 km")).await;
+    press(&at_a, "Ban");
+    at_a.until(|own| has(own, "Ban Cedar?")).await;
+    at_a.act("PaperInput", |own| own["key"] == "why", "onInput", "Rude".into());
+    at_a.act("PaperInput", |own| own["key"] == "why", "onSubmit", Value::Null);
+    at_a.until(|own| has(own, "Ban reason: Rude")).await;
+    let banned = list("banned-players.json");
+    assert_eq!((&banned[0]["uuid"], &banned[0]["name"], &banned[0]["reason"]), (&json!(old), &json!("Cedar"), &json!("Rude")));
+    at_a.act("PaperChip", |own| own["children"] == "Banned", "onClick", Value::Null);
+    at_a.until(|own| own.all("PaperListItem").iter().all(|own| own["value"] != ash)).await;
+    at_a.act("PaperChip", |own| own["children"] == "All", "onClick", Value::Null);
+    at_a.until(|own| own.all("PaperListItem").iter().any(|own| own["value"] == ash)).await;
+    press(&at_a, "Pardon");
+    soon(|| list("banned-players.json") == json!([])).await;
+
+    // Someone's data goes in the trash
     press(&at_a, "Delete");
     at_a.until(|own| has(own, "Delete Cedar's data")).await;
     press(&at_a, "Delete Data");
@@ -1104,16 +1126,31 @@ async fn worlds_are_switched_made_and_carried_over_from_another_computer() {
     at_a.until(|own| active(own, "Old one") && !active(own, "world")).await;
     soon(|| is("level-name=Old one")).await;
 
-    // While it runs, its worlds stay the way they are
+    // While it runs, none comes or goes
     choose(&at_a, "pages", "overview");
     press_soon(&mut at_a, "Start").await;
     press_soon(&mut at_a, "Accept & Start").await;
     at_a.until(|own| has(own, "0 / 20")).await;
     choose(&at_a, "pages", "worlds");
-    at_a.until(|own| has(own, "Stop the server to switch, create, or delete worlds.") && off(own, "New World")).await;
+    at_a.until(|own| has(own, "Stop the server to create or delete worlds.") && off(own, "New World")).await;
     open(&mut at_a, "world").await;
-    assert!(off(&at_a, "Switch to this world") && off(&at_a, "Delete"));
-    at_a.act("PaperModal", |_| true, "onClose", Value::Null);
+    assert!(off(&at_a, "Delete"));
+    // It starts again with another one, and says so when someone's on
+    press(&at_a, "Switch and restart");
+    at_a.until(|own| active(own, "world") && own.all("PaperModal").is_empty()).await;
+    soon(|| is("level-name=world") && fs::read_to_string(b.server.join("args")).unwrap().lines().count() == 2).await;
+    choose(&at_a, "pages", "overview");
+    at_a.until(|own| has(own, "0 / 20")).await;
+    at_a.act("PaperConsole", |_| true, "onCommand", "Ash joined the game".into());
+    at_a.until(|own| has(own, "1 / 20")).await;
+    choose(&at_a, "pages", "worlds");
+    open(&mut at_a, "Old one").await;
+    press(&at_a, "Switch and restart");
+    at_a.until(|own| has(own, "1 player is online")).await;
+    assert!(is("level-name=world"));
+    sure(&at_a);
+    at_a.until(|own| active(own, "Old one") && own.all("PaperModal").is_empty()).await;
+    soon(|| is("level-name=Old one") && fs::read_to_string(b.server.join("args")).unwrap().lines().count() == 3).await;
 
     // But all of one can be packed
     open(&mut at_a, "Old one").await;
@@ -1147,9 +1184,11 @@ async fn worlds_are_switched_made_and_carried_over_from_another_computer() {
 
     // A zip from here lands there, whole
     let upload = async |window: &mut Window, files: &[(&str, &Path)], name: &str| {
-        window.until(|own| own.all("PaperButton").iter().any(|own| own["key"] == "upload world" && own["disabled"] != true)).await;
+        press_ready(window, "upload world").await;
+        let kind = if files[0].0.contains('/') { "Folder" } else { "Zip file" };
+        window.until(|own| own.all("PaperContextMenuItem").iter().any(|own| own["children"] == kind)).await;
         let offered = window.offer(files, &[]);
-        window.act("PaperButton", |own| own["key"] == "upload world", "onClick", serde_json::to_value(&offered).unwrap());
+        window.act("PaperContextMenuItem", |own| own["children"] == kind, "onClick", serde_json::to_value(&offered).unwrap());
         window.until(|own| own.all("PaperInput").iter().any(|own| own["key"] == "name" && own["value"] == name)).await;
         sure(window);
     };
@@ -1159,6 +1198,13 @@ async fn worlds_are_switched_made_and_carried_over_from_another_computer() {
     assert_eq!(fs::read(b.server.join("Mine_nether/level.dat")).unwrap(), level(&[("keepInventory", "Old one_nether")]));
     at_a.until(|own| !own.has_offers()).await;
     assert!(at_a.toasts.is_empty(), "{:?}", at_a.toasts);
+    // So does a folder
+    let from = a.computer.dir.path().join("level.dat");
+    fs::write(&from, level(&[("keepInventory", "Island")])).unwrap();
+    upload(&mut at_a, &[("Island/level.dat", &from), ("Island/region/r.0.0.mca", &from)], "Island").await;
+    at_a.until(|own| card(own, "Island").is_some() && !own.has_offers()).await;
+    assert_eq!(fs::read(b.server.join("Island/region/r.0.0.mca")).unwrap(), fs::read(&from).unwrap());
+
     let not_one = a.computer.dir.path().join("notes.zip");
     let mut notes = zip::ZipWriter::new(fs::File::create(&not_one).unwrap());
     notes.start_file("notes.txt", zip::write::SimpleFileOptions::default()).unwrap();
@@ -1233,6 +1279,11 @@ async fn the_files_of_another_computer_s_server_are_changed_by_hand() {
     let is = |file: &str, text: &str| fs::read_to_string(b.server.join(file)).is_ok_and(|own| own == text);
     fs::create_dir(b.server.join("plugins")).unwrap();
     fs::write(b.server.join("plugins/own.yml"), "own").unwrap();
+    // A deleted world is on its own page, and someone's deleted things are only here
+    for file in [".trash-1-ab/world/level.dat", ".trash-2-cd/world/playerdata/ash.dat"] {
+        fs::create_dir_all(b.server.join(file).parent().unwrap()).unwrap();
+        fs::write(b.server.join(file), "").unwrap();
+    }
 
     at_a.open();
     show_soon(&mut at_a, "Server b").await;
@@ -1249,7 +1300,8 @@ async fn the_files_of_another_computer_s_server_are_changed_by_hand() {
         window.say(&ViewMessage::Act { on: Action::new(&item["onClick"]), value });
     };
     let there = |window: &Window, path: &str| window.files[&list].rows().is_some_and(|rows| rows.iter().any(|row| row.path == path));
-    at_a.until(|own| there(own, "server.jar") && there(own, "plugins")).await;
+    at_a.until(|own| there(own, "server.jar") && there(own, "plugins") && there(own, ".trash-2-cd")).await;
+    assert!(!there(&at_a, ".trash-1-ab"));
 
     does(&at_a, "spaceMenu", "create_new_folder", json!([]));
     at_a.until(|own| !own.all("PaperModal").is_empty()).await;
@@ -1274,6 +1326,16 @@ async fn the_files_of_another_computer_s_server_are_changed_by_hand() {
         assert!(is("plugins/own.yml", now), "{answer}");
         assert_eq!(b.server.join("plugins/own 2.yml").exists(), answer != "cancel");
     }
+
+    // One of its own that's let go on another folder goes there, or a copy of it does
+    let put = |window: &Window, path: &str, folder: &str, copy: bool| {
+        window.act("PaperFileBrowser", |_| true, "onPut", json!({"folder": folder, "files": [file(path, "file")], "copy": copy}));
+    };
+    put(&at_a, "plugins/own 2.yml", "notes", true);
+    soon(|| is("notes/own 2.yml", "mine")).await;
+    assert!(is("plugins/own 2.yml", "mine"));
+    put(&at_a, "notes/own 2.yml", "", false);
+    soon(|| is("own 2.yml", "mine") && !b.server.join("notes/own 2.yml").exists()).await;
 
     // What someone writes doesn't undo what the server wrote since they read it
     let write = |window: &mut Window, now: &str, was: &str| {
@@ -1368,12 +1430,22 @@ async fn add_ons_of_another_computer_come_with_what_they_need_and_only_as_they_w
 
     // The newer one is there instead of the old one, with what it needs by now
     at_a.until(|own| card(own, "Travel").is_some_and(|own| own["subtitle"].as_str().unwrap().contains("my travel.jar · v1"))).await;
-    press_soon(&mut at_a, "Update plugins").await;
+    press_ready(&mut at_a, "update my travel.jar").await;
     at_a.until(|own| card(own, "Base").is_some() && card(own, "Travel").is_some_and(|own| own["subtitle"].as_str().unwrap().contains("travel-2.jar · v2")))
         .await;
     assert_eq!(files(), ["Travel", "base-5.jar", "travel-2.jar"]);
     assert_eq!(fs::read(plugins.join("travel-2.jar")).unwrap(), plugin("Travel", "2.0"));
     assert!(at_a.toasts.is_empty(), "{:?}", at_a.toasts);
+
+    // So it is when all of them are to be updated
+    at_a.until(|own| is_ready(own, "upload")).await;
+    fs::write(mine.join("old.jar"), plugin("Travel", "1.0")).unwrap();
+    let offered = serde_json::to_value(at_a.offer(&[("travel-1.jar", &mine.join("old.jar"))], &[])).unwrap();
+    at_a.act("PaperButton", |own| own["key"] == "upload", "onClick", offered);
+    at_a.until(|own| card(own, "Travel").is_some_and(|own| own["subtitle"].as_str().unwrap().contains("travel-1.jar · v1"))).await;
+    press_soon(&mut at_a, "Update plugins").await;
+    at_a.until(|own| card(own, "Travel").is_some_and(|own| own["subtitle"].as_str().unwrap().contains("travel-2.jar · v2"))).await;
+    assert_eq!(files(), ["Travel", "base-5.jar", "travel-2.jar"]);
 
     // One that isn't what it should be is nowhere
     show_soon(&mut at_a, "Broken").await;
@@ -1515,6 +1587,23 @@ async fn a_modpack_is_a_server_s_software_and_goes_without_what_someone_added() 
     at_a.until(|own| !has(own, "Installed Modpack")).await;
     assert_eq!((mods(), read("server.jar")), (vec!["mine.jar".into()], "0.16.9".into()));
     assert!(settings()["settings"]["modpack"].is_null() && !is_there("config/only 1.txt") && !is_there(".modpack"));
+
+    // A new server can begin with one
+    leave(&at_a);
+    begin(&mut at_a, "Cabin").await;
+    at_a.act("PaperSelector", |own| own["key"] == "software", "onValueChange", "fabric".into());
+    press_ready(&mut at_a, "next").await;
+    press_ready(&mut at_a, "packs").await;
+    show_soon(&mut at_a, "Island Pack").await;
+    release(&mut at_a, "release1").await;
+    assert!(!has(&at_a, "This replaces"));
+    press_ready(&mut at_a, "sure").await;
+    press_ready(&mut at_a, "next").await;
+    at_a.until(|own| has(own, "\"Start\"")).await;
+    let all = store::load::<Value>(&b.dir.path().join("configs").join(format!("{ID}.json"))).unwrap().unwrap();
+    let own = &all["servers"][1];
+    assert_eq!((&own["name"], &own["settings"]["modpack"]["versionId"]), (&json!("Cabin"), &json!("release1")));
+    assert!(b.dir.path().join("files").join(ID).join(own["directory"].as_str().unwrap()).join("mods/first.jar").exists());
     assert!(at_a.toasts.is_empty(), "{:?}", at_a.toasts);
 }
 

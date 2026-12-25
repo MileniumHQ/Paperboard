@@ -10,15 +10,16 @@ use tokio::{sync::mpsc, task::JoinSet, time::sleep};
 
 use crate::{
     games::{self, Endpoints, PackRelease, Pending, Runs, Version},
-    words::Offer,
+    words::{Offer, Offers},
 };
 
 /// How long what was looked up is good for.
 const FRESH: Duration = Duration::from_secs(600);
 /// How long nothing may be typed before the library is asked.
 const TYPING: Duration = Duration::from_millis(300);
-/// How many modpacks are shown.
-const SOME: u32 = 24;
+/// How many of a library's are shown, how many more each time, and the most.
+pub const SOME: u32 = 24;
+pub const MANY: u32 = 96;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Query {
@@ -31,6 +32,7 @@ pub enum Query {
         game: String,
         software: String,
         typed: String,
+        many: u32,
     },
     Releases {
         game: String,
@@ -41,7 +43,7 @@ pub enum Query {
 #[derive(Clone)]
 pub enum Answer {
     Versions(Vec<Version>),
-    Packs(Vec<Offer>),
+    Packs(Offers),
     /// The newest first.
     Releases(Offer, Vec<PackRelease>),
 }
@@ -59,11 +61,11 @@ impl Query {
                 let looking = runs.versions(&software, &endpoints);
                 Box::pin(async move { Ok(Answer::Versions(looking.await?)) })
             }
-            Self::Packs { software, typed, .. } => Box::pin(async move {
+            Self::Packs { software, typed, many, .. } => Box::pin(async move {
                 if !typed.is_empty() {
                     sleep(TYPING).await;
                 }
-                Ok(Answer::Packs(runs.packs().context("it has no modpacks")?.find(&software, typed, SOME, endpoints).await?))
+                Ok(Answer::Packs(runs.packs().context("it has no modpacks")?.find(&software, typed, many, endpoints).await?))
             }),
             Self::Releases { project, .. } => {
                 let lang = lang.to_string();
@@ -143,7 +145,7 @@ impl Catalog {
     pub fn icons(&self) -> impl Iterator<Item = &str> {
         let offers = self.all.values().filter_map(|own| own.found.as_ref()?.as_ref().ok()).flat_map(|own| match own {
             Answer::Versions(_) => &[],
-            Answer::Packs(all) => &all[..],
+            Answer::Packs(own) => &own.all[..],
             Answer::Releases(own, _) => std::slice::from_ref(own),
         });
         offers.map(|own| own.icon.as_str()).filter(|own| !own.is_empty())

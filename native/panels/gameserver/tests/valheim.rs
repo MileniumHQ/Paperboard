@@ -112,10 +112,13 @@ async fn players_are_known_by_their_accounts_and_lists_keep_what_someone_wrote()
     run(app, "remove-admin", who(both[0].as_str().unwrap())).await.unwrap();
     assert_eq!(read(app, "admins").await, json!([]));
 
-    // A backup has the world that it saves as it stops, and it's on again after that
+    // A backup has the world that it saves as it stops. It starts again once that's copied, which the backup's answer
+    // doesn't wait for
     run(app, "back-up", json!({})).await.unwrap();
     assert!(list("worlds_local/Old/saved").exists());
-    assert_eq!(read(app, "server-status").await, json!("online"));
+    while read(app, "server-status").await != json!("online") {
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
     assert_eq!(read(app, "online-players").await, json!([]));
     run(app, "stop-server", json!({})).await.unwrap();
 }

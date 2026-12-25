@@ -17,8 +17,10 @@ use crate::{
 /// How many are in the list. The rest can be searched for.
 const MOST: usize = 200;
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub enum Filter {
+    #[default]
+    All,
     Online,
     Whitelisted,
     Operators,
@@ -48,14 +50,19 @@ const SORTS: [(Sort, &str); 7] = [
     (Sort::Distance, "players.distance"),
 ];
 
-const FILTERS: [(Filter, &str); 3] = [(Filter::Online, "players.online"), (Filter::Whitelisted, "players.whitelisted"), (Filter::Operators, "players.op")];
+const FILTERS: [(Filter, &str); 5] = [
+    (Filter::All, "players.all"),
+    (Filter::Online, "players.online"),
+    (Filter::Whitelisted, "players.whitelisted"),
+    (Filter::Operators, "players.op"),
+    (Filter::Banned, "players.banned"),
+];
 
 /// What a window has chosen among a server's players.
 #[derive(Default)]
 pub struct Roster {
     pub search: String,
-    /// Those who only are one of these aren't in the list.
-    pub hidden: Vec<Filter>,
+    pub filter: Filter,
     pub sort: Sort,
     /// The player who's shown, by their key or, before they had one, their name.
     pub open: Option<String>,
@@ -196,6 +203,7 @@ impl Window {
 
     fn list(&self, computer: &Computer, server: &Server, all: &[Player], open: Option<&Player>) -> Vec<Node> {
         let is = |player: &Player, filter: Filter| match filter {
+            Filter::All => true,
             Filter::Online => is_on(server, player),
             Filter::Whitelisted => player.whitelisted,
             Filter::Operators => player.operator,
@@ -207,7 +215,7 @@ impl Window {
         let sort = if is_plain { Sort::Name } else { self.roster.sort };
         let chips = filters.iter().map(|&(filter, words)| {
             Node::from(PaperChip {
-                selected: !self.roster.hidden.contains(&filter),
+                selected: self.roster.filter == filter,
                 count: Some(all.iter().filter(|player| is(player, filter)).count() as u32),
                 on_click: Action::new(Act::Filter(filter)),
                 children: self.say(words),
@@ -226,14 +234,12 @@ impl Window {
         let mut side = nodes![search, PaperFlex { wrap: true, ..row(PaperSpacing::Half, chips.collect()) }];
 
         let wanted = self.roster.search.trim().to_lowercase();
-        // Whoever is none of these is always there
-        let passes = |player: &Player| {
-            let mut own = filters.iter().filter(|(filter, _)| is(player, *filter)).peekable();
-            own.peek().is_none() || own.any(|(filter, _)| !self.roster.hidden.contains(filter))
-        };
         let mut found: Vec<&Player> = all
             .iter()
-            .filter(|player| passes(player) && (player.who.name.to_lowercase().contains(&wanted) || is_plain && player.who.id.to_lowercase().contains(&wanted)))
+            .filter(|player| {
+                is(player, self.roster.filter)
+                    && (player.who.name.to_lowercase().contains(&wanted) || is_plain && player.who.id.to_lowercase().contains(&wanted))
+            })
             .collect();
         if found.is_empty() {
             let words = self.say(if all.is_empty() { "players.none" } else { "players.noMatches" });
@@ -313,7 +319,7 @@ impl Window {
 
     fn player(&self, id: &str, computer: &Computer, server: &Server, player: &Player) -> Node {
         let away = computer.away.is_some();
-        let (on, runs) = (is_on(server, player), server.live.status == Status::Online);
+        let (on, able) = (is_on(server, player), !away && is_steady(server));
         let who = &player.who;
         let does = |order: Order| Action::new(Act::Order(id.into(), order));
         let mut badges = vec![match (player.banned.is_some(), on) {
@@ -355,9 +361,9 @@ impl Window {
         let ban = match player.banned {
             Some(_) => {
                 let (on_click, children) = (does(Order::Pardon(who.clone())), nodes![self.say("players.pardon")]);
-                PaperButton { disabled: away || !runs, on_click, children, ..Default::default() }.into()
+                PaperButton { disabled: !able, on_click, children, ..Default::default() }.into()
             }
-            None => button("block", "players.ban", danger, !runs, ask(true)),
+            None => button("block", "players.ban", danger, !able, ask(true)),
         };
         let buttons =
             vec![button("logout", "players.kick", plain, !on, ask(false)), ban, button("bolt", "players.kill", plain, !on, does(Order::Kill(who.clone())))];
@@ -365,7 +371,6 @@ impl Window {
         let heading = |words: &str, color| {
             Node::from(PaperText { size: Some(2), weight: Some(700), color: Some(color), children: self.say(words), ..Default::default() })
         };
-        let able = !away && is_steady(server);
         let setting = |words: &str, about: &str, checked, order| {
             let toggle = PaperToggle { key: words.into(), checked, disabled: !able, on_change: does(order), ..Default::default() };
             let (title, description) = (self.say(words), self.say(about));

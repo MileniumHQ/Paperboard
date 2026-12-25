@@ -626,6 +626,7 @@ pub enum Look {
         server: String,
         kind: String,
         typed: String,
+        many: u32,
         lang: String,
     },
     /// One of the library's.
@@ -773,6 +774,7 @@ pub enum Seen {
     Addons(Shelf),
     Library {
         all: Vec<Offer>,
+        more: bool,
         trouble: Option<String>,
     },
     Project(Result<Box<Project>, String>),
@@ -952,6 +954,14 @@ impl Default for Used {
     }
 }
 
+/// The first of those that a library found.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Offers {
+    pub all: Vec<Offer>,
+    pub more: bool,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Project {
@@ -1045,8 +1055,11 @@ pub enum Errand {
     },
     /// Every plugin and mod, whichever software they're for.
     RemoveAll,
-    /// Gets the best ones there are of all of this kind. Answers with `Updated`.
-    Update(String),
+    /// Gets the best ones there are of all of this kind, or of this file. Answers with `Updated`.
+    Update {
+        kind: String,
+        file: Option<String>,
+    },
     /// Lets players of another edition in, or not anymore.
     Crossplay(bool),
     /// Something that players get from there.
@@ -1293,12 +1306,10 @@ pub enum Filing {
     },
     /// For good.
     Delete(Vec<String>),
-    /// Puts files in a folder that a window has, on this computer. Answers with `Brought`.
+    /// Answers with `Brought`.
     Bring {
         folder: String,
-        computer: String,
-        view: u64,
-        what: FilesOffered,
+        what: Stuff,
         taken: Option<Taken>,
     },
     /// `what` is a `FileSaved`'s, on this computer.
@@ -1313,6 +1324,16 @@ pub enum Filing {
         path: String,
         text: String,
     },
+}
+
+/// What goes into a folder.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Stuff {
+    /// Of the same server.
+    Own { paths: Vec<String>, keep: bool },
+    /// Files that a window has, on this computer.
+    Offered { computer: String, view: u64, what: FilesOffered },
 }
 
 /// What's done about players.

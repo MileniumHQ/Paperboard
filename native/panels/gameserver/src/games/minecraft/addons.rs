@@ -13,7 +13,7 @@ use zip::ZipArchive;
 use super::{modrinth, options};
 use crate::{
     games::{AddonKind, Addons, Download, Endpoints, Label, Link, Pending},
-    words::{Choice, Known, Offer, Plan, Project, Terms, Wanted},
+    words::{Choice, Known, Offers, Plan, Project, Terms, Wanted},
 };
 
 static PLUGIN: AddonKind = AddonKind { id: "plugin", symbol: "extension", ending: "jar", folders: false, of_world: false, reload: None, linked: false };
@@ -153,8 +153,8 @@ impl Addons for Minecraft {
         Box::pin(modrinth::known(choice, files, endpoints))
     }
 
-    fn find(&self, choice: Choice, kind: &'static AddonKind, typed: String, endpoints: Endpoints) -> Pending<(Vec<Offer>, Terms)> {
-        Box::pin(async move { Ok((modrinth::find(choice, kind, typed, endpoints).await?, Terms::default())) })
+    fn find(&self, choice: Choice, kind: &'static AddonKind, typed: String, many: u32, endpoints: Endpoints) -> Pending<(Offers, Terms)> {
+        Box::pin(async move { Ok((modrinth::find(choice, kind, typed, many, endpoints).await?, Terms::default())) })
     }
 
     fn about(&self, choice: Choice, kind: &'static AddonKind, project: String, endpoints: Endpoints, lang: String) -> Pending<Project> {

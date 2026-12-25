@@ -9,7 +9,7 @@ use serde::Deserialize;
 use crate::{
     WORDS,
     games::{Endpoints, release::service},
-    words::{Offer, Terms, Used},
+    words::{Offer, Offers, Terms, Used},
 };
 
 /// How many it says something about at once.
@@ -106,10 +106,11 @@ impl Workshop {
     }
 
     /// Those that go by these words, or are used most.
-    pub async fn find(&self, typed: &str) -> Result<(Vec<Offer>, Terms)> {
+    pub async fn find(&self, typed: &str) -> Result<(Offers, Terms)> {
         let typed: String = typed.chars().filter(|own| !own.is_control()).take(200).collect();
         let (items, terms) = self.asked(&typed).await?;
-        Ok((items.iter().map(Item::offer).collect(), terms))
+        // The service only has one page of them
+        Ok((Offers { all: items.iter().map(Item::offer).collect(), more: false }, terms))
     }
 
     /// The same with all there is to know of them. A link to one is as good.

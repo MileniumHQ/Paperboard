@@ -5,6 +5,7 @@ use paper::blocks::BlockFile;
 
 use super::*;
 use crate::{
+    catalog::SOME,
     games::{
         config::{File, Setting},
         options::Kind,
@@ -70,7 +71,7 @@ impl OnServer {
             "map" => choices(self.levels().await?.into_iter().map(|own| (own.name.clone(), own.name))),
             "world" => choices(self.worlds().await?.into_iter().map(|own| (own.name.clone(), own.name))),
             "mod" if id == "install-mod" => {
-                let look = Look::Library { server: self.id.clone(), kind: self.modded()?.into(), typed: String::new(), lang: self.lang.clone() };
+                let look = Look::Library { server: self.id.clone(), kind: self.modded()?.into(), typed: String::new(), many: SOME, lang: self.lang.clone() };
                 match self.see(look).await? {
                     Seen::Library { trouble: Some(why), .. } => return Err(why),
                     Seen::Library { all, .. } => choices(all.into_iter().map(|own| (own.name, own.project))),
@@ -260,7 +261,7 @@ impl OnServer {
                 Ok(Value::Null)
             }
             "update-mods" => {
-                let went = self.have(To::Addon(Errand::Update(self.modded()?.into()))).await?;
+                let went = self.have(To::Addon(Errand::Update { kind: self.modded()?.into(), file: None })).await?;
                 let Updated { done, failed, unknown, .. } = serde_json::from_value(went).unwrap_or_default();
                 let mut problems: Vec<String> = failed.into_iter().map(|(name, why)| format!("{name}: {why}")).collect();
                 if !unknown.is_empty() {
