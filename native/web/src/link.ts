@@ -53,34 +53,52 @@ export type Control =
 /** `away` is after a connection that worked broke. */
 export type State = "connecting" | "open" | "away" | "refused";
 
-export function connect(address: string, pass: string, heard: { control(message: Control): void; frame(frame: Frame): void }) {
+/** What carries the connection's bytes both ways, in whatever pieces. */
+export interface Line {
+    send(bytes: Uint8Array<ArrayBuffer>): void;
+    close(): void;
+}
+
+/** Begins one. It's told once it's there, what comes, and once when it's gone or never came. */
+export type Opens = (on: { open(): void; bytes(bytes: Uint8Array): void; close(): void }) => Line;
+
+/** To the computer that a page came from. */
+export const socketTo = (address: string): Opens => (on) => {
+    const socket = new WebSocket(address);
+    socket.binaryType = "arraybuffer";
+    socket.onopen = on.open;
+    socket.onclose = on.close;
+    socket.onmessage = ({ data }) => on.bytes(new Uint8Array(data));
+    return { send: (bytes) => socket.readyState === WebSocket.OPEN && socket.send(bytes), close: () => socket.close() };
+};
+
+/** `pass` is empty when whoever comes this way is known already. */
+export function connect(opens: Opens, pass: string, heard: { control(message: Control): void; frame(frame: Frame): void }) {
     const [state, setState] = createSignal<State>("connecting");
-    let socket: WebSocket | undefined;
+    let line: Line | undefined;
     let key = "";
     let tries = 0;
     let next: ReturnType<typeof setTimeout> | undefined;
     let pong: ReturnType<typeof setTimeout> | undefined;
 
-    const send = (bytes: Uint8Array<ArrayBuffer>) => {
-        if (socket?.readyState === WebSocket.OPEN) socket.send(bytes);
-    };
+    const send = (bytes: Uint8Array<ArrayBuffer>) => line?.send(bytes);
     const say = (message: object) => send(pack(CONTROL, 0, bytesOf(JSON.stringify(message))));
 
     const again = () => {
         clearTimeout(pong);
         pong = undefined;
-        socket = undefined;
+        line = undefined;
         if (state() === "refused") return;
         if (state() === "open") setState("away");
         clearTimeout(next);
         next = setTimeout(open, WAITS[Math.min(tries++, WAITS.length - 1)]);
     };
-    /** A socket can be dead for minutes before the browser says so. */
+    /** A line can be dead for minutes before the browser says so. */
     const ping = () => {
         if (state() !== "open" || pong !== undefined) return;
         say({ is: "ping" });
         pong = setTimeout(() => {
-            const dead = socket;
+            const dead = line;
             again();
             dead?.close();
         }, PONG);
@@ -88,15 +106,10 @@ export function connect(address: string, pass: string, heard: { control(message:
 
     function open() {
         clearTimeout(next);
-        const own = new WebSocket(address);
         const unpacker = new Unpacker();
-        socket = own;
-        own.binaryType = "arraybuffer";
-        own.onopen = () => say({ is: "helloApp", protocol: PROTOCOL, pass, again: key });
-        own.onclose = () => socket === own && again();
-        own.onmessage = ({ data }) => {
-            if (socket !== own) return;
-            for (const frame of unpacker.take(new Uint8Array(data))) {
+        const bytes = (bytes: Uint8Array) => {
+            if (line !== own) return;
+            for (const frame of unpacker.take(bytes)) {
                 if (frame.kind !== CONTROL) {
                     heard.frame(frame);
                     continue;
@@ -116,13 +129,19 @@ export function connect(address: string, pass: string, heard: { control(message:
                 heard.control(message);
             }
         };
+        const own: Line = opens({
+            open: () => say({ is: "helloApp", protocol: PROTOCOL, pass, again: key }),
+            bytes,
+            close: () => line === own && again(),
+        });
+        line = own;
     }
 
     setInterval(ping, PING);
     // A computer that slept or changed networks finds out at once
     const look = () => {
         if (document.visibilityState !== "visible") return;
-        if (socket) ping();
+        if (line) ping();
         else if (state() !== "refused") {
             tries = 0;
             open();
