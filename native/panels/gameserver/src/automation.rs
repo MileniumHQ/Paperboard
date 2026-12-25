@@ -31,7 +31,7 @@ impl Window {
             children: [never].into_iter().chain(hours).map(Into::into).collect(),
             ..Default::default()
         };
-        let settings = nodes![
+        let mut settings = nodes![
             PaperSettingItem {
                 key: "crash".into(),
                 title: self.say("automation.crash"),
@@ -47,6 +47,22 @@ impl Window {
                 ..Default::default()
             },
         ];
+        if Self::game(server).and_then(|own| own.runs).is_some_and(|own| own.updates()) {
+            let update = PaperToggle {
+                key: "update".into(),
+                checked: own.auto_update,
+                disabled,
+                title: self.say("automation.update"),
+                on_change: Action::new(Act::UpdateItself(id.into())),
+            };
+            settings.extend(nodes![PaperSettingItem {
+                key: "update".into(),
+                title: self.say("automation.update"),
+                description: self.say("automation.aboutUpdate"),
+                children: nodes![update],
+                ..Default::default()
+            }]);
+        }
         let mut children = nodes![PaperPageHeader { icon: "schedule".into(), title: self.say("automation.title"), ..Default::default() }];
         children.extend(self.away(computer));
         children.extend(nodes![PaperSettingList { key: "settings".into(), children: settings }]);

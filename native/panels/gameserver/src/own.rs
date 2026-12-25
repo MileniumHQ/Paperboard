@@ -251,7 +251,7 @@ impl Own {
         let mut starts = Vec::new();
         for server in &mut self.servers {
             server.advance();
-            next = next.into_iter().chain(server.restart_daily()).min();
+            next = next.into_iter().chain(server.restart_daily()).chain(server.stay_new(panel)).min();
             if !server.is_held() && !server.is_installing() {
                 starts.extend(server.starts.take().map(|agree| (server.saved.id.clone(), agree)));
             }
@@ -476,6 +476,7 @@ impl Own {
                 let time = hour.map(|hour| format!("{hour:02}:00"));
                 return self.schedule(&id, |own| own.automate("dailyRestart", time.clone().into())).map(|()| true);
             }
+            To::UpdateItself(on) => return self.schedule(&id, |own| own.automate("autoUpdate", on.into())).map(|()| true),
             To::KeepAt(place) => {
                 let lang = self.lang.clone();
                 self.with_backups(ticket, |backups| async move { backups.keep_at(Some(id), place, &lang).await });
@@ -523,7 +524,8 @@ impl Own {
             | To::RemoveBackup(_)
             | To::Routine { .. }
             | To::RestartAfterCrash(_)
-            | To::DailyRestart(_) => {}
+            | To::DailyRestart(_)
+            | To::UpdateItself(_) => {}
             To::BackUp { place, label } => {
                 server.back_up(None, place, label, Some(ticket))?;
                 return Ok(false);

@@ -169,9 +169,16 @@
         "daily": "Reinicio diario",
         "aboutDaily": "Reinicia el servidor en ejecución una vez al día, según el reloj de {computer} ({timeZone}). Se avisa a los jugadores 5 minutos y 1 minuto antes.",
         "never": "Desactivado",
+        "update": "Actualizar automáticamente",
+        "aboutUpdate": "Instala una versión nueva antes de que inicie el servidor. Un servidor en ejecución busca cada hora y se reinicia si hay una, con 5 minutos de aviso si hay jugadores conectados.",
         "warning": {
             "one": "El servidor se reinicia en {count} minuto.",
             "other": "El servidor se reinicia en {count} minutos."
+        },
+        "updateWarning": {
+            "one": "Hay una actualización. El servidor se reinicia para instalarla en {count} minuto.",
+            "many": "Hay una actualización. El servidor se reinicia para instalarla en {count} minutos.",
+            "other": "Hay una actualización. El servidor se reinicia para instalarla en {count} minutos."
         }
     },
     "backups": {
@@ -349,7 +356,13 @@
         "restartingIn": "[Servidor] Reiniciando en {seconds} segundos.",
         "portMoved": "[Servidor] El puerto {from} estaba ocupado, así que esta ejecución usa {to}.",
         "saveUnconfirmed": "[Servidor] El servidor no confirmó que guardó el mundo.",
-        "logNotRead": "[Servidor] No se pudo leer el historial guardado de la consola: {error}"
+        "logNotRead": "[Servidor] No se pudo leer el historial guardado de la consola: {error}",
+        "updateUnknownFirst": "[Servidor] No se pudo buscar una actualización, así que el servidor inicia como está: {error}",
+        "updatesFirst": "[Servidor] Actualizando a la compilación {version} antes de iniciar.",
+        "updated": "[Servidor] Actualizado a la compilación {version}.",
+        "updateRestart": "[Servidor] Reiniciando para instalar una actualización.",
+        "updateUnknown": "[Servidor] No se pudo buscar una actualización: {error}",
+        "updateIsOut": "[Servidor] Salió la compilación {version}."
     },
     "locked": {
         "title": "Mundo ya bloqueado",
@@ -1562,7 +1575,8 @@
             "setting": "Configuración",
             "dimension": "Dimensión",
             "x": "X",
-            "z": "Z"
+            "z": "Z",
+            "update": "Actualizar automáticamente"
         },
         "choices": {
             "restart": {
@@ -1611,6 +1625,10 @@
                 "overworld": "Overworld",
                 "the_nether": "Nether",
                 "the_end": "El End"
+            },
+            "update": {
+                "true": "actualizar",
+                "false": "no actualizar"
             }
         },
         "type": {
@@ -1700,6 +1718,20 @@
                 "about": {
                     "game": "El juego que ejecuta, como Minecraft",
                     "status": "sin conexión, iniciando, en línea, deteniendo o reiniciando"
+                }
+            },
+            "update": {
+                "name": "Estado de actualización",
+                "description": "Si hay una compilación más nueva del juego de un servidor",
+                "with": {
+                    "installed": "Compilación instalada",
+                    "latest": "Última compilación",
+                    "available": "Actualización disponible"
+                },
+                "about": {
+                    "installed": "La compilación que tiene el servidor; ninguna antes de su primera instalación",
+                    "latest": "La compilación más reciente que existe",
+                    "available": "Verdadero cuando el servidor tiene una compilación más antigua que la más reciente"
                 }
             }
         },
@@ -2288,6 +2320,125 @@
                     "name": "Imagen del mapa",
                     "text": "Imagen del mapa alrededor de x {x} z {z} en {dimension}",
                     "description": "Una imagen del mundo activo vista desde arriba, de 512 por 512 bloques alrededor de un punto, tal como la dibuja la pestaña Mapa; ninguna donde nadie ha estado"
+                }
+            }
+        },
+        "roster": {
+            "command": {
+                "kick-player": {
+                    "name": "Expulsar jugador",
+                    "description": "Desconecta a un jugador del servidor",
+                    "text": "Expulsar al jugador {player}"
+                },
+                "ban-player": {
+                    "name": "Vetar jugador",
+                    "description": "Veta a un jugador del servidor y lo desconecta si está en él",
+                    "text": "Vetar al jugador {player}"
+                },
+                "unban-player": {
+                    "name": "Quitar veto a jugador",
+                    "description": "Permite que un jugador vetado vuelva a entrar",
+                    "text": "Quitar el veto al jugador {player}"
+                }
+            },
+            "value": {
+                "banned-players": {
+                    "name": "Jugadores vetados",
+                    "description": "Los jugadores vetados del servidor, como los lista la pestaña Jugadores"
+                }
+            }
+        },
+        "saves": {
+            "command": {
+                "switch-world": {
+                    "name": "Cambiar de mundo",
+                    "description": "Hace que un mundo de este servidor sea con el que inicia; el servidor debe estar detenido",
+                    "text": "Cambiar al mundo {world}"
+                },
+                "delete-world": {
+                    "name": "Eliminar mundo",
+                    "description": "Mueve un mundo a la papelera; el servidor debe estar detenido",
+                    "text": "Eliminar el mundo {world}"
+                },
+                "import-world": {
+                    "name": "Importar mundo",
+                    "description": "Agrega un mundo desde su archivo, como lo sube Mundos; sin nombre se llama como se nombra el propio mundo",
+                    "text": "Importar el mundo {file} como {world}",
+                    "with": {
+                        "file": "Archivo del mundo"
+                    }
+                }
+            },
+            "value": {
+                "worlds": {
+                    "name": "Mundos"
+                },
+                "active-world": {
+                    "name": "Mundo activo",
+                    "description": "El nombre del mundo con el que inicia el servidor; ninguno antes de tener uno"
+                },
+                "world-file": {
+                    "name": "Archivo del mundo",
+                    "description": "El archivo de un mundo, tal como lo descarga Mundos",
+                    "text": "Archivo del mundo {world}"
+                }
+            }
+        },
+        "updates": {
+            "command": {
+                "update-server": {
+                    "name": "Actualizar el servidor",
+                    "description": "Instala la compilación más reciente del juego, como hace la pestaña Actualizaciones, o la primera en un servidor creado desde Bloques; el servidor debe estar detenido"
+                },
+                "set-automatic-updates": {
+                    "name": "Definir actualizaciones automáticas",
+                    "description": "Si el servidor instala una compilación más nueva antes de cada inicio, reiniciando para ello un servidor en ejecución. Solo para juegos que pueden actualizarse solos",
+                    "text": "{update} automáticamente"
+                }
+            },
+            "value": {
+                "update": {
+                    "name": "Estado de actualización",
+                    "description": "La compilación que tiene el servidor, la más reciente y si está desactualizado"
+                }
+            }
+        },
+        "factorio": {
+            "command": {
+                "make-admin": {
+                    "name": "Hacer administrador",
+                    "description": "Hace administrador a un jugador: puede expulsar, vetar y ejecutar los comandos del servidor",
+                    "text": "Hacer administrador a {player}"
+                },
+                "remove-admin": {
+                    "name": "Quitar administrador",
+                    "description": "Quita a un jugador los permisos de administrador",
+                    "text": "Quitar a {player} como administrador"
+                },
+                "whitelist-player": {
+                    "name": "Agregar a la lista blanca",
+                    "description": "Agrega un jugador a la lista blanca, que decide quién entra mientras Lista blanca está activada en Opciones",
+                    "text": "Agregar a {player} a la lista blanca"
+                },
+                "unwhitelist-player": {
+                    "name": "Quitar de la lista blanca",
+                    "description": "Quita a un jugador de la lista blanca",
+                    "text": "Quitar a {player} de la lista blanca"
+                },
+                "create-world": {
+                    "name": "Crear mundo",
+                    "text": "Crear el mundo {world} con el preajuste {preset}, semilla {seed}, Space Age {space-age}",
+                    "description": "Hace que un mundo nuevo sea con el que inicia el servidor, con los ajustes que pide Nuevo mundo; se genera ahora, lo que tarda un poco. El servidor debe estar detenido"
+                }
+            },
+            "value": {
+                "admins": {
+                    "name": "Administradores",
+                    "description": "Los jugadores de la lista de administradores de Factorio"
+                },
+                "whitelisted-players": {
+                    "name": "Jugadores en la lista blanca",
+                    "description": "Los jugadores de la lista blanca de Factorio"
                 }
             }
         }

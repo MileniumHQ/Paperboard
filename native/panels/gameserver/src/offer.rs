@@ -1,9 +1,13 @@
 //! All that flows and agents can do with servers. What each one does is in `blocks.rs`.
 use paper::blocks::{Choice, Field, Offer, Project, command, event, field, flag, kind, number, own, text, value};
+use serde_json::Value;
 
 use crate::{
     WORDS,
-    games::{self, Runs},
+    games::{
+        self, Runs,
+        options::{Field as Setting, Kind, Page},
+    },
     words::Server,
 };
 
@@ -19,11 +23,23 @@ fn sets(server: &Server) -> Vec<String> {
     let set_up = runs.filter(|_| server.is_set_up);
     let loader = set_up.and_then(|own| own.loader(software)).is_some_and(|own| !own.is_empty());
     let crossplay = set_up.is_some_and(|own| own.crossplay(software).is_some());
+    let updates = runs.is_some_and(|own| own.updates());
+    let roster = runs.is_some_and(|own| own.players().plain().is_some());
+    let saves = runs.and_then(|own| own.worlds()).is_some_and(|own| own.ending().is_some());
     let map = set_up.is_some_and(|own| own.map(&server.facts.version).is_some());
-    let more = [(takes, "plugins"), (packs, "modpacks"), (loader, "loader"), (crossplay, "crossplay"), (map, "map")]
-        .into_iter()
-        .filter(|(has, _)| *has)
-        .map(|(_, set)| set.to_string());
+    let more = [
+        (takes, "plugins"),
+        (packs, "modpacks"),
+        (loader, "loader"),
+        (crossplay, "crossplay"),
+        (map, "map"),
+        (updates, "updates"),
+        (roster, "roster"),
+        (saves, "saves"),
+    ]
+    .into_iter()
+    .filter(|(has, _)| *has)
+    .map(|(_, set)| set.to_string());
     ["server".into(), server.game.clone()].into_iter().chain(more).collect()
 }
 
@@ -40,6 +56,8 @@ pub fn offer(projects: &[Project], lang: &str) -> Offer {
     servers(&mut all);
     server(&mut all);
     minecraft(&mut all);
+    alike(&mut all);
+    factorio(&mut all, lang);
     all.say(lang, &WORDS)
 }
 
@@ -74,6 +92,7 @@ fn types(all: &mut Offer) {
                 number("blocks-mined"),
                 number("distance"),
             ]),
+            kind("update", "object").icon("update").with([text("installed").maybe(), text("latest"), flag("available")]),
             kind("server", "text").icon("dns").with([text("name").asked(), text("game").asked(), text("status").asked()]).listed(),
         ],
     );
@@ -343,10 +362,87 @@ fn minecraft(all: &mut Offer) {
     );
 }
 
+/// What several games have in the same way.
+fn alike(all: &mut Offer) {
+    all.add(
+        "players",
+        "group",
+        "roster",
+        [
+            command("kick-player").icon("person_remove").with([own("player")]),
+            command("ban-player").icon("gavel").with([own("player")]),
+            command("unban-player").icon("undo").with([own("player")]),
+            value("banned-players", "list<player>").icon("block"),
+        ],
+    );
+    all.add(
+        "worlds",
+        "public",
+        "saves",
+        [
+            command("switch-world").icon("public").with([text("world").asks()]),
+            command("delete-world").icon("delete").with([text("world").asks()]),
+            command("import-world").icon("upload").with([own("file"), text("world").longest(64).maybe()]),
+            value("worlds", "list<world>").icon("public"),
+            value("active-world", "text").icon("public").maybe(),
+            value("world-file", "file").icon("download").with([text("world").asks()]),
+        ],
+    );
+    all.add("server", "dns", "updates", [command("update-server").icon("system_update_alt"), value("update", "update").icon("update")]);
+    all.add("automation", "autorenew", "updates", [command("set-automatic-updates").icon("update").with([flag("update").one_of([true, false])])]);
+}
+
+/// What blocks call an option, such as `space-age`.
+pub fn key_of(option: &str) -> String {
+    option.chars().flat_map(|own| own.is_ascii_uppercase().then_some('-').into_iter().chain([own.to_ascii_lowercase()])).collect()
+}
+
+/// What `create-world` asks of a game, which is what its page of a new world does.
+fn new_world(game: &str, lang: &str) -> Vec<Field> {
+    let Some(runs) = games::find(game).and_then(|own| own.runs) else { return Vec::new() };
+    let Some(worlds) = runs.worlds() else { return Vec::new() };
+    let say = |id: &str, part: &str| WORDS.find(lang, &format!("options.{game}.{id}.{part}"), &[]);
+    let one = |own: Setting| {
+        let key = key_of(own.id);
+        let field = match own.kind {
+            Kind::Switch { usual } => flag(&key).default(usual),
+            Kind::Number { least, most, usual } => number(&key).whole().within(least as f64, most as f64).default(usual),
+            Kind::Decimal { least, most, usual } | Kind::Slider { least, most, usual, .. } => number(&key).within(least, most).default(usual),
+            Kind::Pick { of, usual } => {
+                let choice = |id: &&str| Choice { label: say(own.id, id).unwrap_or_else(|| id.to_string()), value: (*id).into() };
+                Field { choices: of.iter().map(choice).collect(), ..text(&key).default(usual) }
+            }
+            Kind::Text { optional, longest, usual } => {
+                Field { maybe: optional, ..text(&key).longest(longest).default(if optional { Value::Null } else { usual.into() }) }
+            }
+            Kind::Secret { .. } | Kind::Message => return None,
+        };
+        Some(Field { name: say(own.id, "name")?, description: say(own.id, "about").unwrap_or_default(), ..field })
+    };
+    let own = runs.fields("").into_iter().filter(|own| own.page == Page::NewWorld && own.id != worlds.option()).filter_map(one);
+    [text("world").longest(64)].into_iter().chain(own).collect()
+}
+
+fn factorio(all: &mut Offer, lang: &str) {
+    all.add(
+        "players",
+        "group",
+        "factorio",
+        [
+            command("make-admin").icon("shield_person").with([own("player")]),
+            command("remove-admin").icon("remove_moderator").with([own("player")]),
+            command("whitelist-player").icon("how_to_reg").with([own("player")]),
+            command("unwhitelist-player").icon("person_off").with([own("player")]),
+            value("admins", "list<player>").icon("shield_person"),
+            value("whitelisted-players", "list<player>").icon("how_to_reg"),
+        ],
+    );
+    all.add("worlds", "public", "factorio", [command("create-world").icon("add_location_alt").with(new_world("factorio", lang))]);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::games::options::Page;
 
     #[test]
     fn every_block_is_whole_in_every_language() {

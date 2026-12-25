@@ -535,7 +535,7 @@ impl GameServer {
                     To::Restore(_) | To::Adopt { .. } => "errors.restore",
                     To::RemoveBackup(_) => "errors.removeBackup",
                     To::BackUp { .. } | To::StopBackup => "errors.backUp",
-                    To::RestartAfterCrash(_) | To::DailyRestart(_) => "errors.automation",
+                    To::RestartAfterCrash(_) | To::DailyRestart(_) | To::UpdateItself(_) => "errors.automation",
                     To::KeepAt(_) | To::Routine { .. } => "errors.schedule",
                     To::Start { .. } | To::Agree | To::Stop | To::Restart => "errors.start",
                 };
@@ -580,6 +580,7 @@ impl GameServer {
                 self.back_up(view, server.clone(), to, false);
             }
             Act::AfterCrash(server) => self.change(view, &server, "errors.automation", To::RestartAfterCrash(value == true), Then::Nothing),
+            Act::UpdateItself(server) => self.change(view, &server, "errors.automation", To::UpdateItself(value == true), Then::Nothing),
             Act::Daily(server) => self.change(view, &server, "errors.automation", To::DailyRestart(text().parse().ok()), Then::Nothing),
             Act::FromBackup => {
                 (window.draft, window.dialog) = (Draft::new(self.all.computers(), String::new()), Some(Dialog::FromBackup));

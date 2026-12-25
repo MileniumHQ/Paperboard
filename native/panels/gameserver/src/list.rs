@@ -106,6 +106,7 @@ impl Saved {
         Automation {
             restart_after_crash: own("restartAfterCrash") != Some(&Value::Bool(false)),
             daily_restart: own("dailyRestart").and_then(Value::as_str).and_then(|time| time.strip_suffix(":00")?.parse().ok()).filter(|hour| *hour < 24),
+            auto_update: own("autoUpdate") != Some(&Value::Bool(false)),
         }
     }
 

@@ -66,6 +66,13 @@ impl Daily {
 }
 
 impl Server {
+    /// Says in the game's chat what happens in so many minutes.
+    pub fn tell_players(&self, words: &str, minutes: u64) {
+        if let Some(Ok(line)) = self.runs().map(|runs| runs.tell(&self.word(words, &[("count", &minutes)]))) {
+            self.write(&line);
+        }
+    }
+
     /// Returns when to look again.
     pub fn restart_daily(&mut self) -> Option<Duration> {
         let Some(hour) = self.saved.automation().daily_restart else {
@@ -82,10 +89,7 @@ impl Server {
         let is_online = self.live.status == Status::Online;
         match due {
             Some(Due::Warning(minutes)) if is_online && !self.live.players.is_empty() => {
-                let words = self.word("automation.warning", &[("count", &minutes)]);
-                if let Some(Ok(line)) = self.runs().map(|runs| runs.tell(&words)) {
-                    self.write(&line);
-                }
+                self.tell_players("automation.warning", minutes.unsigned_abs());
             }
             Some(Due::Restart) => self.daily.waits = true,
             _ => {}

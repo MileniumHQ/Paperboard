@@ -84,6 +84,8 @@ pub struct Automation {
     pub restart_after_crash: bool,
     /// The hour, on its computer's clock.
     pub daily_restart: Option<u8>,
+    /// It gets the newest of its software, if its game can.
+    pub auto_update: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -960,6 +962,7 @@ pub enum To {
     },
     RestartAfterCrash(bool),
     DailyRestart(Option<u8>),
+    UpdateItself(bool),
     /// Takes it off the list. Its files stay.
     Remove,
 }

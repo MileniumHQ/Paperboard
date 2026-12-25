@@ -10,55 +10,15 @@ use std::{
     process::Command,
 };
 
-use common::{Host, ID, JAVA, PROGRAM, accounts, host, island, level, packed, paper, plugin, put_java, soon, zipped};
+use common::*;
 use paper::{Action, ViewMessage, store};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use testkit::{Computer, Window, pair, service};
 
-fn has(window: &Window, words: &str) -> bool {
-    window.shown.to_string().contains(words)
-}
-
-/// Presses the button with these words, or this title.
-fn press(window: &Window, words: &str) {
-    window.act("PaperButton", |button| button["title"] == words || button["children"].to_string().contains(&format!("\"{words}\"")), "onClick", Value::Null);
-}
-
-fn show(window: &Window, server: &str) {
-    window.act("PaperMediaCard", |card| card["title"] == server, "onClick", Value::Null);
-}
-
-async fn show_soon(window: &mut Window, server: &str) {
-    window.until(|own| own.all("PaperMediaCard").iter().any(|card| card["title"] == server)).await;
-    show(window, server);
-}
-
-/// Chooses something of the list with this key.
-fn choose(window: &Window, list: &str, value: &str) {
-    window.act("PaperList", |own| own["key"] == list, "onValueChange", value.into());
-}
-
 /// Back to all of them, from the bar.
 fn leave(window: &Window) {
     window.say(&ViewMessage::Act { on: Action::new(&window.all("PaperPlaces")[0]["places"][0]["onBack"]), value: Value::Null });
-}
-
-/// Presses it once it's there.
-async fn press_soon(window: &mut Window, words: &str) {
-    window.until(|own| own.all("PaperButton").iter().any(|button| button["children"].to_string().contains(&format!("\"{words}\"")))).await;
-    press(window, words);
-}
-
-/// Whether there's a button with this key that can be pressed.
-fn is_ready(window: &Window, key: &str) -> bool {
-    window.all("PaperButton").iter().any(|own| own["key"] == key && own["disabled"] == false)
-}
-
-/// Presses the button with this key once it can be.
-async fn press_ready(window: &mut Window, key: &str) {
-    window.until(|own| is_ready(own, key)).await;
-    window.act("PaperButton", |own| own["key"] == key, "onClick", Value::Null);
 }
 
 /// Names a server that's to run on the other computer, up to where its software is chosen.
@@ -90,23 +50,6 @@ async fn software(window: &mut Window, own: &str, number: &str) {
     window.until(|own| version(own) == Some(number.into())).await;
     press_ready(window, "next").await;
     window.until(|own| version(own).is_none()).await;
-}
-
-async fn console(window: &mut Window) -> u32 {
-    window.until(|own| !own.all("PaperConsole").is_empty()).await;
-    window.fetch(window.all("PaperConsole")[0]["file"].clone().as_str().unwrap())
-}
-
-fn type_in(window: &Window, line: &str) {
-    window.act("PaperConsole", |_| true, "onCommand", line.into());
-}
-
-fn printed(window: &Window, stream: u32) -> String {
-    String::from_utf8_lossy(&window.files[&stream].bytes).into_owned()
-}
-
-async fn prints(window: &mut Window, stream: u32, words: &str) {
-    window.until(|own| printed(own, stream).contains(words)).await;
 }
 
 #[tokio::test]

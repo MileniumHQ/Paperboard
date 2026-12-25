@@ -160,6 +160,7 @@ pub enum Act {
     AfterCrash(String),
     /// The hour is the value.
     Daily(String),
+    UpdateItself(String),
     /// Goes on to make the new server from a backup.
     FromBackup,
     /// Whose, and which one.

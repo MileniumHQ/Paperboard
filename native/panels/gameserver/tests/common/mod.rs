@@ -10,7 +10,7 @@ use std::{
 
 use paper::store;
 use serde_json::{Value, json};
-use testkit::{Computer, service};
+use testkit::{Computer, Window, service};
 
 pub const ID: &str = "dev.paperboard.gameserver";
 pub const PROGRAM: &str = env!("CARGO_BIN_EXE_gameserver");
@@ -52,6 +52,51 @@ while read -r line; do
     esac
 done
 "#;
+
+/// Does what Factorio's program would with what it's called with, in the folder with its data.
+pub const FACTORIO: &str = r#"#!/bin/bash
+say() { echo "   0.100 $*"; }
+told() { echo "2026-01-02 03:04:05 [$1] $2"; }
+[ "$1 $2" = "-c config.ini" ] || exit 9
+echo "${@:3}" >> args
+case "$3" in
+    --create) [ "$6" = broken ] && { say "Error Main.cpp:1: Unknown preset broken"; exit 1; }; cp "$(dirname "$0")/map.zip" "$4"; exit ;;
+    --sync-mods) exit ;;
+esac
+save=$4; admins=server-adminlist.json; bans=server-banlist.json; allowed=server-whitelist.json; who=(CamMatcha NineToFiver pxlkt)
+echo $PPID > keeper
+cp .server-settings.json was.json
+echo '{"service-token": "secret", "last-played": {"host-settings": {"password-hash": "secret"}}}' > player-data.json
+say "Info ServerMultiplayerManager.cpp:809: updateTick(0) changing state from(CreatingGame) to(InGame)"
+while read -r command name why; do
+    small=${name,,}
+    case "$command" in
+        "/players") echo "Online players (${#who[@]}):"; for own in "${who[@]}"; do echo "  $own (online)"; done ;;
+        "/promote") echo "[\"$small\"]" > $admins; told PROMOTE "$name was promoted to admin by <server>." ;;
+        "/demote") echo '[]' > $admins; told DEMOTE "$name was demoted from admin by <server>." ;;
+        "/ban") echo "[{\"username\": \"$small\", \"reason\": \"$why\"}]" > $bans; told BAN "$name was banned by <server>. Reason: $why." ;;
+        "/unban") echo '[]' > $bans; told UNBANNED "$name was unbanned by <server>." ;;
+        "/kick") echo "Player $name doesn't exist." ;;
+        "/server-save") say "Info AppManagerStates.cpp:1: Saving game"; cp "$(dirname "$0")/map.zip" "$save.new"; mv "$save.new" "$save"; say "Saving the map"; say "Saving finished" ;;
+        "/quit") say "Quitting: remote-quit."; exit ;;
+        *) told CHAT "<server>: $command $name $why" ;;
+    esac
+done
+"#;
+
+/// Sets this up as a Factorio server, with these saves.
+pub fn put_factorio(server: &Path, saves: &[&str]) {
+    let program = server.join("install/factorio/bin/x64/factorio");
+    fs::create_dir_all(program.parent().unwrap()).unwrap();
+    fs::write(&program, FACTORIO).unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    fs::write(program.with_file_name("map.zip"), zipped(&[("Map/level.dat0", "map"), ("Map/level-init.dat", "")])).unwrap();
+    store::save(&server.join("install/release.json"), &json!({"version": "2.1.25", "sha256": "", "source": ""})).unwrap();
+    fs::create_dir_all(server.join("data/saves")).unwrap();
+    for save in saves {
+        fs::copy(program.with_file_name("map.zip"), server.join(format!("data/saves/{save}.zip"))).unwrap();
+    }
+}
 
 pub struct Host {
     pub computer: Computer,
@@ -218,4 +263,61 @@ pub async fn island() -> String {
         })
     })
     .await
+}
+
+pub fn has(window: &Window, words: &str) -> bool {
+    window.shown.to_string().contains(words)
+}
+
+/// Presses the button with these words, or this title.
+pub fn press(window: &Window, words: &str) {
+    window.act("PaperButton", |button| button["title"] == words || button["children"].to_string().contains(&format!("\"{words}\"")), "onClick", Value::Null);
+}
+
+pub fn show(window: &Window, server: &str) {
+    window.act("PaperMediaCard", |card| card["title"] == server, "onClick", Value::Null);
+}
+
+pub async fn show_soon(window: &mut Window, server: &str) {
+    window.until(|own| own.all("PaperMediaCard").iter().any(|card| card["title"] == server)).await;
+    show(window, server);
+}
+
+/// Chooses something of the list with this key.
+pub fn choose(window: &Window, list: &str, value: &str) {
+    window.act("PaperList", |own| own["key"] == list, "onValueChange", value.into());
+}
+
+/// Presses it once it's there.
+pub async fn press_soon(window: &mut Window, words: &str) {
+    window.until(|own| own.all("PaperButton").iter().any(|button| button["children"].to_string().contains(&format!("\"{words}\"")))).await;
+    press(window, words);
+}
+
+/// Whether there's a button with this key that can be pressed.
+pub fn is_ready(window: &Window, key: &str) -> bool {
+    window.all("PaperButton").iter().any(|own| own["key"] == key && own["disabled"] == false)
+}
+
+/// Presses the button with this key once it can be.
+pub async fn press_ready(window: &mut Window, key: &str) {
+    window.until(|own| is_ready(own, key)).await;
+    window.act("PaperButton", |own| own["key"] == key, "onClick", Value::Null);
+}
+
+pub async fn console(window: &mut Window) -> u32 {
+    window.until(|own| !own.all("PaperConsole").is_empty()).await;
+    window.fetch(window.all("PaperConsole")[0]["file"].clone().as_str().unwrap())
+}
+
+pub fn type_in(window: &Window, line: &str) {
+    window.act("PaperConsole", |_| true, "onCommand", line.into());
+}
+
+pub fn printed(window: &Window, stream: u32) -> String {
+    String::from_utf8_lossy(&window.files[&stream].bytes).into_owned()
+}
+
+pub async fn prints(window: &mut Window, stream: u32, words: &str) {
+    window.until(|own| printed(own, stream).contains(words)).await;
 }

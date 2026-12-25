@@ -1,4 +1,4 @@
-//! What only servers of Minecraft have for flows.
+//! What servers have for flows by their game.
 use std::path::Path;
 
 use paper::blocks::BlockFile;
@@ -11,8 +11,10 @@ use crate::{
         options::Kind,
     },
     listing::icon_in,
+    offer::key_of,
     words::{Addon, ConfigFile, Deed, Errand, Given, Naming, NewIcon, NewPack, Order, Pack, Player, Project, Release, Rule, Wanted, Who, World},
     world_files,
+    worlds::name_of,
 };
 
 const DATAPACK: &str = "datapack";
@@ -50,7 +52,7 @@ fn versions(all: impl Iterator<Item = String>) -> Value {
 }
 
 impl OnServer {
-    pub(super) async fn minecraft_choices(&self, id: &str, input: &str, own: &Inputs) -> Went {
+    pub(super) async fn game_choices(&self, id: &str, input: &str, own: &Inputs) -> Went {
         let named = |key: &str| Some(own.text(key).trim()).filter(|own| !own.is_empty());
         Ok(match input {
             "rule" => choices(self.rules().await?.into_iter().map(|own| (own.name, own.id))),
@@ -90,12 +92,13 @@ impl OnServer {
         })
     }
 
-    pub(super) async fn minecraft_command(&self, id: &str, own: &Inputs) -> Went {
+    pub(super) async fn game_command(&self, id: &str, own: &Inputs) -> Went {
         let who = || Who { id: String::new(), name: own.text("player").into() };
         let order = match id {
+            "make-admin" | "remove-admin" => Some(Order::Operator { who: who(), on: id == "make-admin" }),
             "kick-player" => Some(Order::Kick { who: who(), why: own.text("reason").into() }),
             "ban-player" => Some(Order::Ban { who: who(), why: own.text("reason").into() }),
-            "pardon-player" => Some(Order::Pardon(who())),
+            "pardon-player" | "unban-player" => Some(Order::Pardon(who())),
             "kill-player" => Some(Order::Kill(who())),
             "op-player" | "deop-player" => Some(Order::Operator { who: who(), on: id == "op-player" }),
             "whitelist-player" | "unwhitelist-player" => Some(Order::Allow { who: who(), on: id == "whitelist-player" }),
@@ -120,6 +123,11 @@ impl OnServer {
                 let world = self.world(own.text("world"), "noWorldCreate").await?;
                 if world.active { Ok(Value::Null) } else { self.have(To::World(Deed::Choose { name: world.name, new: None })).await }
             }
+            "create-world" if self.game()?.1.worlds().is_some_and(|own| own.ending().is_some()) => {
+                let how = |field: Field| Some((field.id.to_string(), own.get(&key_of(field.id))?.clone()));
+                let new = self.game()?.1.fields("").into_iter().filter(|own| own.page == Page::NewWorld).filter_map(how).collect();
+                self.have(To::World(Deed::Choose { name: own.text("world").trim().into(), new: Some(new) })).await
+            }
             "create-world" => {
                 let seed = Some(own.text("seed").trim()).filter(|own| !own.is_empty()).map(|own| ("level-seed".to_string(), own.into()));
                 self.have(To::World(Deed::Choose { name: own.text("world").trim().into(), new: Some(seed.into_iter().collect()) })).await
@@ -139,9 +147,17 @@ impl OnServer {
                 self.file_at(&world_files::packed(&self.id, &world.name))
             }
             "import-world" => {
-                let (name, given) = (own.text("world").trim().to_string(), self.given(own)?);
+                let (mut name, given) = (own.text("world").trim().to_string(), self.given(own)?);
+                if let (true, Given::File(file), Some(worlds)) = (name.is_empty(), &given, self.game()?.1.worlds()) {
+                    name = name_of(worlds, &self.worlds().await?, &file.name);
+                }
                 self.have(To::World(Deed::Add { name, given })).await
             }
+            "update-server" => {
+                let choice = self.server()?.choice;
+                self.install(Software { version: self.newest().await?, pack: None, ..choice }).await
+            }
+            "set-automatic-updates" => self.have(To::UpdateItself(own.flag("update"))).await,
             "install-software" => {
                 let software = Software { software: own.text("software").into(), version: own.text("version").trim().into(), pack: None };
                 self.install(software).await
@@ -212,12 +228,12 @@ impl OnServer {
         }
     }
 
-    pub(super) async fn minecraft_read(&self, id: &str, own: &Inputs) -> Went {
+    pub(super) async fn game_read(&self, id: &str, own: &Inputs) -> Went {
         let names =
             |is: fn(&Player) -> bool| async move { Ok::<_, String>(self.players().await?.into_iter().filter(is).map(|own| own.who.name).collect::<Value>()) };
         Ok(match id {
             "whitelisted-players" => names(|own| own.whitelisted).await?,
-            "operators" => names(|own| own.operator).await?,
+            "operators" | "admins" => names(|own| own.operator).await?,
             "banned-players" => names(|own| own.banned.is_some()).await?,
             "player-by-uuid" => {
                 let uuid = own.text("uuid").trim();
@@ -244,7 +260,20 @@ impl OnServer {
                 };
                 self.worlds().await?.into_iter().map(one).collect()
             }
-            "active-world" => self.server()?.facts.world.into(),
+            "active-world" => Some(self.server()?.facts.world).filter(|own| !own.is_empty()).into(),
+            "world-file" => {
+                let (world, worlds) = (self.made_world(own.text("world")).await?, self.game()?.1.worlds().ok_or_else(|| removed(&self.lang))?);
+                let path = worlds.places(&world.name).swap_remove(0);
+                self.file_at(&self.with_files(move |place| place.at(&path)).await?)?
+            }
+            "update" => {
+                let (has, latest) = (self.server()?.facts.version, self.newest().await?);
+                let mut all = json!({ "latest": latest, "available": !has.is_empty() && has != latest });
+                if !has.is_empty() {
+                    all["installed"] = has.into();
+                }
+                all
+            }
             "server-icon" => {
                 let file = self.listing()?.icon_file;
                 match self.with_files(move |place| Ok(place.list("")?.iter().any(|own| own.path == file).then(|| place.at(file)))).await? {
@@ -315,6 +344,15 @@ impl OnServer {
 
     async fn find(&self, query: Query) -> Went<Answer> {
         self.ask(|asks| Wish::Find(query, self.lang.clone(), asks)).await
+    }
+
+    /// The newest there is of its software.
+    async fn newest(&self) -> Went<String> {
+        let (own, name) = (self.server()?, self.game()?.0.name);
+        let Answer::Versions(all) = self.find(Query::Versions { game: own.game, software: own.choice.software }).await? else {
+            return Err(removed(&self.lang));
+        };
+        all.into_iter().find(|own| !own.early).map(|own| own.id).ok_or_else(|| self.no_version(name, ""))
     }
 
     fn listing(&self) -> Went<Listing> {

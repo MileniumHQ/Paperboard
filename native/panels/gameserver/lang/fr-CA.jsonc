@@ -169,9 +169,16 @@
         "daily": "Redémarrage quotidien",
         "aboutDaily": "Redémarre le serveur en cours d’exécution une fois par jour, selon l’horloge de {computer} ({timeZone}). Les joueurs sont avertis 5 minutes et 1 minute avant.",
         "never": "Désactivé",
+        "update": "Mettre à jour automatiquement",
+        "aboutUpdate": "Installe une nouvelle version avant le démarrage du serveur. Un serveur en cours d’exécution vérifie toutes les heures et redémarre s’il y en a une, avec un préavis de 5 minutes si des joueurs sont connectés.",
         "warning": {
             "one": "Le serveur redémarre dans {count} minute.",
             "other": "Le serveur redémarre dans {count} minutes."
+        },
+        "updateWarning": {
+            "one": "Une mise à jour est disponible. Le serveur redémarre pour l’installer dans {count} minute.",
+            "many": "Une mise à jour est disponible. Le serveur redémarre pour l’installer dans {count} minutes.",
+            "other": "Une mise à jour est disponible. Le serveur redémarre pour l’installer dans {count} minutes."
         }
     },
     "backups": {
@@ -349,7 +356,13 @@
         "restartingIn": "[Serveur] Redémarrage dans {seconds} secondes.",
         "portMoved": "[Serveur] Le port {from} était occupé; cette exécution utilise donc {to}.",
         "saveUnconfirmed": "[Serveur] Le serveur n’a pas confirmé l’enregistrement du monde.",
-        "logNotRead": "[Serveur] Impossible de lire l’historique enregistré de la console : {error}"
+        "logNotRead": "[Serveur] Impossible de lire l’historique enregistré de la console : {error}",
+        "updateUnknownFirst": "[Serveur] Impossible de chercher une mise à jour; le serveur démarre donc tel quel : {error}",
+        "updatesFirst": "[Serveur] Mise à jour vers la version {version} avant le démarrage.",
+        "updated": "[Serveur] Mis à jour vers la version {version}.",
+        "updateRestart": "[Serveur] Redémarrage pour installer une mise à jour.",
+        "updateUnknown": "[Serveur] Impossible de chercher une mise à jour : {error}",
+        "updateIsOut": "[Serveur] La version {version} est sortie."
     },
     "locked": {
         "title": "Monde déjà verrouillé",
@@ -1562,7 +1575,8 @@
             "setting": "Paramètre",
             "dimension": "Dimension",
             "x": "X",
-            "z": "Z"
+            "z": "Z",
+            "update": "Mettre à jour automatiquement"
         },
         "choices": {
             "restart": {
@@ -1611,6 +1625,10 @@
                 "overworld": "Overworld",
                 "the_nether": "Nether",
                 "the_end": "L’End"
+            },
+            "update": {
+                "true": "mettre à jour",
+                "false": "ne pas mettre à jour"
             }
         },
         "type": {
@@ -1700,6 +1718,20 @@
                 "about": {
                     "game": "Le jeu qu’il exécute, comme Minecraft",
                     "status": "hors ligne, démarrage, en ligne, arrêt ou redémarrage"
+                }
+            },
+            "update": {
+                "name": "État de la mise à jour",
+                "description": "Si une version plus récente du jeu d’un serveur est sortie",
+                "with": {
+                    "installed": "Version installée",
+                    "latest": "Dernière version",
+                    "available": "Mise à jour disponible"
+                },
+                "about": {
+                    "installed": "La version que le serveur a; aucune avant sa première installation",
+                    "latest": "La version la plus récente qui existe",
+                    "available": "Vrai quand le serveur a une version plus ancienne que la plus récente"
                 }
             }
         },
@@ -2288,6 +2320,125 @@
                     "name": "Image de la carte",
                     "text": "Image de la carte autour de x {x} z {z} dans {dimension}",
                     "description": "Une image du monde actif vu du dessus, de 512 par 512 blocs autour d’un point, telle que la dessine l’onglet Carte; aucune là où personne n’est allé"
+                }
+            }
+        },
+        "roster": {
+            "command": {
+                "kick-player": {
+                    "name": "Expulser un joueur",
+                    "description": "Déconnecte un joueur du serveur",
+                    "text": "Expulser le joueur {player}"
+                },
+                "ban-player": {
+                    "name": "Bannir un joueur",
+                    "description": "Bannit un joueur du serveur et le déconnecte s’il y est",
+                    "text": "Bannir le joueur {player}"
+                },
+                "unban-player": {
+                    "name": "Débannir un joueur",
+                    "description": "Permet à un joueur banni de se joindre de nouveau",
+                    "text": "Débannir le joueur {player}"
+                }
+            },
+            "value": {
+                "banned-players": {
+                    "name": "Joueurs bannis",
+                    "description": "Les joueurs bannis du serveur, tels que les liste l’onglet Joueurs"
+                }
+            }
+        },
+        "saves": {
+            "command": {
+                "switch-world": {
+                    "name": "Changer de monde",
+                    "description": "Fait d’un monde de ce serveur celui avec lequel il démarre; le serveur doit être arrêté",
+                    "text": "Passer au monde {world}"
+                },
+                "delete-world": {
+                    "name": "Supprimer un monde",
+                    "description": "Déplace un monde dans la corbeille; le serveur doit être arrêté",
+                    "text": "Supprimer le monde {world}"
+                },
+                "import-world": {
+                    "name": "Importer un monde",
+                    "description": "Ajoute un monde à partir de son fichier, comme Mondes en téléverse un; sans nom, il porte celui que le monde se donne",
+                    "text": "Importer le monde {file} sous le nom {world}",
+                    "with": {
+                        "file": "Fichier du monde"
+                    }
+                }
+            },
+            "value": {
+                "worlds": {
+                    "name": "Mondes"
+                },
+                "active-world": {
+                    "name": "Monde actif",
+                    "description": "Le nom du monde avec lequel le serveur démarre; aucun avant d’en avoir un"
+                },
+                "world-file": {
+                    "name": "Fichier du monde",
+                    "description": "Le fichier d’un monde, tel que Mondes le télécharge",
+                    "text": "Fichier du monde {world}"
+                }
+            }
+        },
+        "updates": {
+            "command": {
+                "update-server": {
+                    "name": "Mettre à jour le serveur",
+                    "description": "Installe la version la plus récente du jeu, comme le fait l’onglet Mises à jour, ou la première sur un serveur créé depuis Blocs; le serveur doit être arrêté"
+                },
+                "set-automatic-updates": {
+                    "name": "Définir les mises à jour automatiques",
+                    "description": "Si le serveur installe une version plus récente avant chaque démarrage, en redémarrant pour cela un serveur en cours d’exécution. Seulement pour les jeux qui peuvent se mettre à jour seuls",
+                    "text": "{update} automatiquement"
+                }
+            },
+            "value": {
+                "update": {
+                    "name": "État de la mise à jour",
+                    "description": "La version que le serveur a, la plus récente, et s’il est en retard"
+                }
+            }
+        },
+        "factorio": {
+            "command": {
+                "make-admin": {
+                    "name": "Nommer administrateur",
+                    "description": "Fait d’un joueur un administrateur : il peut expulser, bannir et exécuter les commandes du serveur",
+                    "text": "Nommer {player} administrateur"
+                },
+                "remove-admin": {
+                    "name": "Retirer le statut d’administrateur",
+                    "description": "Retire à un joueur ses droits d’administrateur",
+                    "text": "Retirer le statut d’administrateur à {player}"
+                },
+                "whitelist-player": {
+                    "name": "Ajouter à la liste blanche",
+                    "description": "Ajoute un joueur à la liste blanche, qui décide qui peut se connecter lorsque Liste blanche est activée dans Options",
+                    "text": "Ajouter {player} à la liste blanche"
+                },
+                "unwhitelist-player": {
+                    "name": "Retirer de la liste blanche",
+                    "description": "Retire un joueur de la liste blanche",
+                    "text": "Retirer {player} de la liste blanche"
+                },
+                "create-world": {
+                    "name": "Créer un monde",
+                    "text": "Créer le monde {world} avec le préréglage {preset}, graine {seed}, Space Age {space-age}",
+                    "description": "Fait d’un nouveau monde celui avec lequel le serveur démarre, avec les paramètres que demande Nouveau monde; il est généré maintenant, ce qui prend un moment. Le serveur doit être arrêté"
+                }
+            },
+            "value": {
+                "admins": {
+                    "name": "Administrateurs",
+                    "description": "Les joueurs de la liste des administrateurs de Factorio"
+                },
+                "whitelisted-players": {
+                    "name": "Joueurs sur la liste blanche",
+                    "description": "Les joueurs de la liste blanche de Factorio"
                 }
             }
         }

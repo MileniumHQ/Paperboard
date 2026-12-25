@@ -548,6 +548,10 @@ pub trait Runs: Sync {
         let all = self.releases().map(Releases::versions).unwrap_or_default();
         Box::pin(async move { Ok(all) })
     }
+    /// A server can get the newest of them by itself.
+    fn updates(&self) -> bool {
+        self.releases().is_some()
+    }
     fn hosts(&self) -> Option<Hosts> {
         None
     }

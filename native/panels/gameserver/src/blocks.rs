@@ -2,7 +2,7 @@
 //!
 //! Most of it takes a while and needs several things in turn. So each has a future of its own, which has the panel do
 //! things by sending `Wish`es, and sees in `Hand::states` how the servers are.
-mod minecraft;
+mod of_games;
 
 use std::{collections::HashMap, fmt::Display, ops::Deref, sync::Arc};
 
@@ -486,7 +486,7 @@ impl OnServer {
             let game = self.server()?.game;
             return Ok(choices(self.fields()?.into_iter().map(|own| (self.name_of(&game, &own), own.id.into()))));
         }
-        self.minecraft_choices(id, input, own).await
+        self.game_choices(id, input, own).await
     }
 
     async fn command(&self, id: &str, own: &Inputs) -> Went {
@@ -533,7 +533,7 @@ impl OnServer {
                 return self.have(To::Set { option: field.id.into(), value }).await;
             }
             "write-file" => return self.have(To::Files(Filing::Write { path: path_in(own.text("file")), text: own.text("text").into() })).await,
-            _ => return self.minecraft_command(id, own).await,
+            _ => return self.game_command(id, own).await,
         }
         Ok(Value::Null)
     }
@@ -549,7 +549,7 @@ impl OnServer {
             "automation" => json!({
                 "restart-after-crash": server.automation.restart_after_crash,
                 "daily-restart": server.automation.daily_restart.map(|hour| format!("{hour:02}:00")),
-                "automatic-updates": false,
+                "automatic-updates": self.game()?.1.updates() && server.automation.auto_update,
                 "time-zone": self.states.borrow().time_zone,
             }),
             "option" => {
@@ -577,7 +577,7 @@ impl OnServer {
                 self.with_files(move |place| Ok(text_of(&place.at(&path)?)?)).await?.into()
             }
             "console-output" => self.place.console.last(own.number("lines").unwrap_or_default() as usize).into(),
-            _ => return self.minecraft_read(id, own).await,
+            _ => return self.game_read(id, own).await,
         })
     }
 

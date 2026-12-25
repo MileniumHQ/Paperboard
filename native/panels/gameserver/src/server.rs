@@ -12,6 +12,7 @@ mod map;
 mod options;
 mod players;
 mod rules;
+mod updates;
 mod worlds;
 
 use std::{
@@ -65,6 +66,7 @@ pub use options::HELD;
 use options::Options;
 use players::{Known, is_named};
 use rules::{Book, Learned};
+use updates::Updates;
 use worlds::{Atlas, Charted};
 
 /// How long a server may take to write its world before it's made to end.
@@ -110,6 +112,8 @@ enum What {
     /// The parts of its world.
     Lands(Result<Vec<Land>>),
     Addons(Shelved),
+    /// What there is instead of its software, if that's something else.
+    Newest(Result<Option<Choice>>),
     /// How something that was done about its files went, by its ticket.
     Files(u64, Result<Value, String>),
     /// Whom an order is about.
@@ -201,6 +205,7 @@ pub struct Server {
     /// The folder that all servers are in, unless they're from when there was only one.
     servers: String,
     daily: Daily,
+    updates: Updates,
     /// It said that it crashed. Its exit code may still be a good one.
     crashed: bool,
     crashes: Vec<Instant>,
@@ -256,6 +261,7 @@ impl Server {
             backups,
             servers: servers.into(),
             daily: Daily::default(),
+            updates: Updates::default(),
             crashed: false,
             crashes: Vec::new(),
             unread: false,
@@ -497,7 +503,7 @@ impl Server {
     }
 
     pub fn fail(&mut self, installing: bool, why: String) {
-        self.starts = None;
+        (self.starts, self.updates) = (None, Updates::default());
         if self.packs.is_some() {
             self.setup = None;
             return self.packed(Err(why));
@@ -566,6 +572,9 @@ impl Server {
             return Ok(());
         }
         self.setup = None;
+        if self.updates_first(panel, agree) {
+            return Ok(());
+        }
         let went = match self.try_start(panel, agree, taken) {
             Err(error) => match error.downcast::<Lacks>() {
                 Ok(lacks) => self.need(panel, lacks, agree),
@@ -766,7 +775,12 @@ impl Server {
                 self.setup = None;
                 let installing = self.wanted.take().is_some();
                 match went {
-                    Ok(settings) if installing => Next::Made(settings),
+                    Ok(settings) if installing => {
+                        if self.updates.is_known() {
+                            self.say(ConsoleLineType::Info, "console.updated", &[("version", &settings["version"].as_str().unwrap_or_default())]);
+                        }
+                        Next::Made(settings)
+                    }
                     Ok(_) => Next::Start,
                     Err(error) => {
                         eprintln!("{} isn't ready: {error:#}", self.saved.id);
@@ -774,6 +788,10 @@ impl Server {
                         Next::Nothing
                     }
                 }
+            }
+            What::Newest(went) => {
+                self.newest_is(panel, went);
+                Next::Nothing
             }
             What::Freed(ticket, went) => self.freed(ticket, went),
             What::Did { ticket, went } => {
@@ -927,6 +945,7 @@ impl Server {
     pub fn stop(&mut self, again: bool) {
         self.packed(Ok(CALLED_OFF));
         (self.setup, self.wanted, self.starts, self.job) = (None, None, None, JoinSet::new());
+        self.updates = Updates::default();
         match self.live.status {
             Status::Offline => self.run += 1,
             Status::Stopping => {}

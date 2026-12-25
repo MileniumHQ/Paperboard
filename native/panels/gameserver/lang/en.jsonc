@@ -169,10 +169,16 @@
         "daily": "Daily restart",
         "aboutDaily": "Restarts the running server once a day, on {computer}'s clock ({timeZone}). Players are warned 5 minutes and 1 minute before.",
         "never": "Off",
+        "update": "Update automatically",
+        "aboutUpdate": "Installs a new release before the server starts. A running server checks every hour and restarts for one, with 5 minutes' warning when players are on.",
         // said to players in the game
         "warning": {
             "one": "The server restarts in {count} minute.",
             "other": "The server restarts in {count} minutes."
+        },
+        "updateWarning": {
+            "one": "An update is out. The server restarts to install it in {count} minute.",
+            "other": "An update is out. The server restarts to install it in {count} minutes."
         }
     },
     "backups": {
@@ -353,7 +359,13 @@
         "restartingIn": "[Server] Restarting in {seconds} seconds.",
         "portMoved": "[Server] Port {from} was taken, so this run uses {to}.",
         "saveUnconfirmed": "[Server] The server didn't say that it saved the world.",
-        "logNotRead": "[Server] The saved console history could not be read: {error}"
+        "logNotRead": "[Server] The saved console history could not be read: {error}",
+        "updateUnknownFirst": "[Server] Could not check for an update, so the server starts as it is: {error}",
+        "updatesFirst": "[Server] Updating to build {version} before starting.",
+        "updated": "[Server] Updated to build {version}.",
+        "updateRestart": "[Server] Restarting to install an update.",
+        "updateUnknown": "[Server] Could not check for an update: {error}",
+        "updateIsOut": "[Server] Build {version} is out."
     },
     "locked": {
         "title": "World Already Locked",
@@ -1563,7 +1575,8 @@
             "setting": "Setting",
             "dimension": "Dimension",
             "x": "X",
-            "z": "Z"
+            "z": "Z",
+            "update": "Update Automatically"
         },
         "choices": {
             "restart": {
@@ -1612,6 +1625,10 @@
                 "overworld": "Overworld",
                 "the_nether": "Nether",
                 "the_end": "The End"
+            },
+            "update": {
+                "true": "update",
+                "false": "don't update"
             }
         },
         "type": {
@@ -1701,6 +1718,20 @@
                 "about": {
                     "game": "The game it runs, as Minecraft",
                     "status": "offline, starting, online, stopping or restarting"
+                }
+            },
+            "update": {
+                "name": "Update Status",
+                "description": "Whether a newer build of a server's game is out",
+                "with": {
+                    "installed": "Installed Build",
+                    "latest": "Latest Build",
+                    "available": "Update Available"
+                },
+                "about": {
+                    "installed": "The build the server has; none before its first install",
+                    "latest": "The newest build there is",
+                    "available": "True when the server has an older build than the newest"
                 }
             }
         },
@@ -2289,6 +2320,125 @@
                     "name": "Map Picture",
                     "text": "Map picture around x {x} z {z} in {dimension}",
                     "description": "A picture of the active world from above, the 512 by 512 blocks around a spot, as the Map tab draws it; none where nobody has been"
+                }
+            }
+        },
+        "roster": {
+            "command": {
+                "kick-player": {
+                    "name": "Kick Player",
+                    "description": "Disconnects a player from the server",
+                    "text": "Kick player {player}"
+                },
+                "ban-player": {
+                    "name": "Ban Player",
+                    "description": "Bans a player from the server, and disconnects them if they're on it",
+                    "text": "Ban player {player}"
+                },
+                "unban-player": {
+                    "name": "Unban Player",
+                    "description": "Lets a banned player join again",
+                    "text": "Unban player {player}"
+                }
+            },
+            "value": {
+                "banned-players": {
+                    "name": "Banned Players",
+                    "description": "The players banned from the server, as the Players tab lists them"
+                }
+            }
+        },
+        "saves": {
+            "command": {
+                "switch-world": {
+                    "name": "Switch World",
+                    "description": "Makes a world on this server the one it starts with; the server must be stopped",
+                    "text": "Switch to world {world}"
+                },
+                "delete-world": {
+                    "name": "Delete World",
+                    "description": "Moves a world to the trash; the server must be stopped",
+                    "text": "Delete world {world}"
+                },
+                "import-world": {
+                    "name": "Import World",
+                    "description": "Adds a world from its file, as Worlds uploads one; without a name it's named as the world names itself",
+                    "text": "Import world {file} as {world}",
+                    "with": {
+                        "file": "World File"
+                    }
+                }
+            },
+            "value": {
+                "worlds": {
+                    "name": "Worlds"
+                },
+                "active-world": {
+                    "name": "Active World",
+                    "description": "The name of the world the server starts with; none before it has one"
+                },
+                "world-file": {
+                    "name": "World File",
+                    "description": "A world's file, as Worlds downloads it",
+                    "text": "File of world {world}"
+                }
+            }
+        },
+        "updates": {
+            "command": {
+                "update-server": {
+                    "name": "Update the Server",
+                    "description": "Installs the newest build of the game, as the Updates tab does, or its first one on a server made from Blocks; the server must be stopped"
+                },
+                "set-automatic-updates": {
+                    "name": "Set Automatic Updates",
+                    "description": "Whether the server installs a newer build before each start, restarting a running server for one. Only for games that can update themselves",
+                    "text": "{update} automatically"
+                }
+            },
+            "value": {
+                "update": {
+                    "name": "Update Status",
+                    "description": "The build the server has, the newest one, and whether it's behind"
+                }
+            }
+        },
+        "factorio": {
+            "command": {
+                "make-admin": {
+                    "name": "Make Admin",
+                    "description": "Makes a player an admin: they can kick, ban and run the server's commands",
+                    "text": "Make {player} an admin"
+                },
+                "remove-admin": {
+                    "name": "Remove Admin",
+                    "description": "Takes a player's admin rights away",
+                    "text": "Remove {player} as an admin"
+                },
+                "whitelist-player": {
+                    "name": "Add to Whitelist",
+                    "description": "Adds a player to the whitelist, which decides who joins while Whitelist is on in Options",
+                    "text": "Add {player} to the whitelist"
+                },
+                "unwhitelist-player": {
+                    "name": "Remove from Whitelist",
+                    "description": "Takes a player off the whitelist",
+                    "text": "Remove {player} from the whitelist"
+                },
+                "create-world": {
+                    "name": "Create World",
+                    "text": "Create world {world} from preset {preset}, seed {seed}, Space Age {space-age}",
+                    "description": "Makes a new world the one the server starts with, with the settings New World asks for; it's generated now, which takes a while. The server must be stopped"
+                }
+            },
+            "value": {
+                "admins": {
+                    "name": "Admins",
+                    "description": "The players on Factorio's admin list"
+                },
+                "whitelisted-players": {
+                    "name": "Whitelisted Players",
+                    "description": "The players on Factorio's whitelist"
                 }
             }
         }
