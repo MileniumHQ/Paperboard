@@ -2,6 +2,8 @@
 
 Design problems found while reading Paperboard v0.5 for the rewrite, most important first. `D/` is `apps/daemon/src/`, `S/` is `apps/daemon/supervisor/`, `P/` is `packages/paperapi/src/`. Line numbers are from commit `046f7b07e`. Everything here was checked by reading the code; nothing was run unless it says so.
 
+Fixed for v0.5's code on the local branch `fix/rewrite-findings`, which isn't merged: 2–4, 13, 14, 17, 19, 24–29, 31, 32, 34, 35, 39, 42, 44, 45, 50, 51, 60, 71, 81 and 101. The others need a decision, or a rewrite of their own.
+
 ## Design problems
 
 ### 1. The shared list can fill up and then stop syncing
@@ -506,6 +508,14 @@ The app is signed ad hoc, as there's no Developer ID. macOS then knows it only b
 - **Causes:** each update on a Mac is downloaded and then fails, and people get it by hand. That holds for the update to the rewrite too.
 - **Rewrite:** the release key says what's Paperboard's, not Apple's signature, so it works without a Developer ID.
 - **Fix on `main`:** only with a Developer ID.
+
+### 103. What's wrong with an endpoint's address is only said in English
+`P/endpointManifest.ts:75-90`
+
+Settings shows these sentences as they are, in every language.
+
+- **Rewrite:** they are words like any other, in all three languages.
+- **Fix on `main`:** yes, though it's small.
 
 ## PaperUI
 
