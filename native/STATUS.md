@@ -44,7 +44,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   asks where they go. Bots were only tried with stand-ins.
 - **The window**: its own title bar, an icon beside the clock that opens it, only one of it at a time, and closing hides it while
   things go on. Quitting asks when text would be lost. Tried in a virtual KDE desktop on Linux, looked at once on macOS.
-- **Terminal**: tabs on top or at the side, reordering, renaming, splits, find, menus, copy and
+- **Terminal**: tabs on top or at the side, reordering, renaming, splits, find, jumping between prompts, Copy Last Output, menus, copy and
   paste with a question before several lines, links, mouse reporting, a question before closing a
   shell that's busy, and v0.5's tabs and settings read from where they are. Saved commands run in the background, from the
   panel, Home and flows, show how they went and what they printed last, go on when the panel or the daemon ends, and v0.5's are used as they are.
@@ -178,7 +178,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 
 ## Partly
 
-- **Terminal**: missing against v0.5 are jumping between prompts and Copy Last Output. Box-drawing lines come from the font, so they can have gaps.
+- **Terminal**: box-drawing lines come from the font, so they can have gaps.
 - **Game Server**: Factorio's server only exists for Linux with an x86 processor, and those of every game from Steam for x86 too. Those from Steam were only tried on Linux, and never with a real player on. Of Steam, signing in with an account is missing. A change of software
   warns that plugins and mods may not survive, but only the Add-ons page says which, afterwards. A plugin that needs a newer
   Java isn't noticed before the server says so. After a restart

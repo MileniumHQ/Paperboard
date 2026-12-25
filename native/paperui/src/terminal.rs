@@ -9,7 +9,7 @@ use alacritty_terminal::{
     index::{Column, Direction, Point as Cell, Side},
     selection::{Selection, SelectionType},
     term::{
-        ClipboardType, Config, TermMode,
+        ClipboardType, TermMode,
         cell::Flags,
         point_to_viewport,
         search::{Match, RegexIter, RegexSearch},
@@ -28,6 +28,8 @@ use crate::{
     view::Send,
 };
 
+mod marks;
+
 const PADDING: f32 = t::UIGAP;
 const BAR: f32 = 6.;
 const BLINK: Duration = Duration::from_millis(530);
@@ -38,6 +40,9 @@ const BLINKS: u32 = 40;
 #[derive(Serialize, Deserialize)]
 enum Own {
     Copy,
+    CopyOutput,
+    PreviousPrompt,
+    NextPrompt,
     Paste,
     /// Pastes what was asked about.
     PasteSure,
@@ -106,6 +111,7 @@ pub struct Terminal {
     own: PaperTerminal,
     term: Term<Heard>,
     parser: Processor,
+    marks: marks::Marks,
     heard: Heard,
     /// What's shown happened before this window looked.
     past: bool,
@@ -136,12 +142,6 @@ pub struct Terminal {
     late: Option<Task<()>>,
 }
 
-fn new_term(heard: &Heard, fit: Fit) -> Term<Heard> {
-    let mut config = Config::default();
-    config.default_cursor_style.blinking = true;
-    Term::new(config, &fit, heard.clone())
-}
-
 impl Terminal {
     pub fn new(stream: u32, lang: SharedString, send: Send, cx: &mut Context<Self>) -> Self {
         let own = cx.weak_entity();
@@ -162,8 +162,9 @@ impl Terminal {
             lang,
             send,
             own: PaperTerminal::default(),
-            term: new_term(&heard, Fit { cols: 80, rows: 24 }),
+            term: marks::new_term(&Fit { cols: 80, rows: 24 }, heard.clone()),
             parser: Processor::new(),
+            marks: Default::default(),
             heard,
             past: false,
             undrawn: 0,
@@ -203,11 +204,12 @@ impl Terminal {
     pub fn screen(&mut self, cols: u16, rows: u16, past: bool, cx: &mut Context<Self>) {
         let fit = Fit { cols: cols.max(2), rows: rows.max(1) };
         if past && !self.past {
-            self.term = new_term(&self.heard, fit);
+            self.term = marks::new_term(&fit, self.heard.clone());
             self.parser = Processor::new();
+            self.marks = Default::default();
             self.find = self.find.take().map(|find| Find { at: None, ..find });
         } else {
-            self.term.resize(fit);
+            self.marks.resize(&mut self.term, fit);
         }
         self.past = past;
         self.link = None;
@@ -216,7 +218,7 @@ impl Terminal {
 
     pub fn print(&mut self, bytes: &[u8], cx: &mut Context<Self>) {
         self.undrawn += bytes.len() as u64;
-        self.parser.advance(&mut self.term, bytes);
+        self.marks.print(&mut self.term, &mut self.parser, bytes);
         self.late = self.parser.sync_timeout().sync_timeout().map(|until| {
             cx.spawn(async move |own, cx| {
                 cx.background_executor().timer(until.saturating_duration_since(std::time::Instant::now())).await;
@@ -285,11 +287,19 @@ impl Terminal {
     fn copy(&self, cx: &mut App) {
         match self.term.selection_to_string().filter(|text| !text.is_empty()) {
             Some(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
-            None => {
-                let (title, message) = (self.say("terminal.copyFailed"), self.say("terminal.nothingSelected"));
-                (self.send)(Out::Toast(Toast { title, message, variant: ToastVariant::Danger, ..Default::default() }), cx);
-            }
+            None => self.failed("terminal.copyFailed", "terminal.nothingSelected", cx),
         }
+    }
+
+    fn copy_output(&self, cx: &mut App) {
+        match self.marks.output(&self.term) {
+            Some(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
+            None => self.failed("terminal.copyOutputFailed", "terminal.noOutput", cx),
+        }
+    }
+
+    fn failed(&self, title: &str, why: &str, cx: &mut App) {
+        (self.send)(Out::Toast(Toast { title: self.say(title), message: self.say(why), variant: ToastVariant::Danger, ..Default::default() }), cx);
     }
 
     /// How a key that a terminal's own menu shows is pressed.
@@ -321,6 +331,9 @@ impl Terminal {
         let Ok(act) = on.read::<Own>() else { return };
         match act {
             Own::Copy => self.copy(cx),
+            Own::CopyOutput => self.copy_output(cx),
+            Own::PreviousPrompt => self.marks.jump(&mut self.term, true),
+            Own::NextPrompt => self.marks.jump(&mut self.term, false),
             Own::Paste => self.paste(cx.read_from_clipboard().and_then(|item| item.text()), cx),
             Own::PasteSure => {
                 if let Some(text) = self.asking.take() {
@@ -353,6 +366,8 @@ impl Terminal {
 
     fn find_next(&mut self, direction: Direction, cx: &mut Context<Self>) {
         let Some(Find { search: Some(search), at, .. }) = &mut self.find else { return };
+        // Its line can have gone since
+        at.take_if(|at| at.start().line < self.term.topmost_line());
         let from = match (at.as_ref(), direction) {
             (Some(at), Direction::Right) => at.end().add(&self.term, alacritty_terminal::index::Boundary::None, 1),
             (Some(at), Direction::Left) => at.start().sub(&self.term, alacritty_terminal::index::Boundary::None, 1),
@@ -419,7 +434,7 @@ impl Terminal {
         if self.menu {
             let item = |symbol: &str, words: &str, key: &str, act: Own| PaperContextMenuItem {
                 icon: symbol.into(),
-                keybind: if self.on_phone { String::new() } else { self.shortcut(key) },
+                keybind: if self.on_phone || key.is_empty() { String::new() } else { self.shortcut(key) },
                 on_click: Action::new(act),
                 children: self.say(words),
                 ..Default::default()
@@ -427,7 +442,10 @@ impl Terminal {
             let mut items = nodes![
                 item("content_copy", "terminal.copy", "C", Own::Copy),
                 item("content_paste", "terminal.paste", "V", Own::Paste),
+                item("output", "terminal.copyOutput", "", Own::CopyOutput),
                 item("search", "terminal.find", "F", Own::Find),
+                item("keyboard_arrow_up", "terminal.previousPrompt", "↑", Own::PreviousPrompt),
+                item("keyboard_arrow_down", "terminal.nextPrompt", "↓", Own::NextPrompt),
             ];
             items.extend(self.own.menu.iter().cloned().map(|node| match node {
                 Node::PaperContextMenuItem(item) => PaperContextMenuItem { on_click: Action::new(Own::Theirs(item.on_click)), ..item }.into(),
@@ -660,6 +678,8 @@ impl Terminal {
             "c" if ours => self.copy(cx),
             "v" if ours => self.paste(cx.read_from_clipboard().and_then(|item| item.text()), cx),
             "f" if ours => self.open_find(cx),
+            "up" if ours => self.marks.jump(&mut self.term, true),
+            "down" if ours => self.marks.jump(&mut self.term, false),
             "insert" if on.control && !on.shift => self.copy(cx),
             "insert" if on.shift && !on.control => self.paste(cx.read_from_clipboard().and_then(|item| item.text()), cx),
             "pageup" if page => self.term.scroll_display(Scroll::PageUp),

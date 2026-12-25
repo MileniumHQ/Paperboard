@@ -221,7 +221,7 @@ What isn't here is as with Garry's Mod.
 | --- | --- | --- |
 | Tabs, along the top and down the side | Yes | |
 | Splits | Mostly | The line between two shells can't be dragged. |
-| Menus | Mostly | No Copy Last Output, Previous Prompt or Next Prompt. |
+| Menus | Yes | |
 | Find | Mostly | In a split it's as wide as its shell instead of the panel. |
 | Questions before closing and pasting | Mostly | The window doesn't color the command. |
 | No tabs, and a shell that ended | Yes | |

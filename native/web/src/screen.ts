@@ -2,7 +2,7 @@
 import { FitAddon } from "@xterm/addon-fit";
 import { SearchAddon } from "@xterm/addon-search";
 import { WebLinksAddon } from "@xterm/addon-web-links";
-import { Terminal } from "@xterm/xterm";
+import { Terminal, type IMarker } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { copyText, getVar, getVarHex, showError } from "@mileniumhq/paperui";
 import { say } from "./words";
@@ -75,6 +75,10 @@ export class Screen {
     private undrawn = 0;
     private telling = false;
     private readonly offs: (() => void)[] = [];
+    private prompts: IMarker[] = [];
+    private started?: IMarker;
+    /** Where what the last command printed starts and ends. */
+    private output?: [IMarker, IMarker];
 
     constructor(
         private readonly stream: number,
@@ -107,6 +111,24 @@ export class Screen {
             else if (!own) wire.stream(stream, bytesOf(data));
         });
         this.term.onBinary((data) => wire.stream(stream, Uint8Array.from(data, (c) => c.charCodeAt(0))));
+
+        // Where a shell says its prompts and its commands' output are. It can say it twice, once by
+        // itself and once as Paperboard has it do.
+        this.term.parser.registerOscHandler(133, (data) => {
+            const here = this.term.registerMarker(0);
+            // A program with a screen of its own has no lines to come back to
+            if (!here || this.term.buffer.active.type === "alternate") return true;
+            if (data[0] === "A") {
+                this.prompts = this.prompts.filter((prompt) => prompt.line >= 0 && prompt.line < here.line);
+                this.prompts.push(here);
+            } else if (data[0] === "C") {
+                this.started ??= here;
+            } else if (data[0] === "D" && this.started) {
+                this.output = [this.started, here];
+                this.started = undefined;
+            }
+            return true;
+        });
 
         const theme = new MutationObserver(() => {
             const next = colors();
@@ -152,7 +174,11 @@ export class Screen {
     size(cols: number, rows: number, past: boolean) {
         // In turn with what was printed before
         this.term.write("", () => {
-            if (past && !this.past) this.term.reset();
+            if (past && !this.past) {
+                this.term.reset();
+                this.prompts = [];
+                this.started = this.output = undefined;
+            }
             this.past = past;
             this.term.resize(cols, rows);
         });
@@ -177,6 +203,35 @@ export class Screen {
         const why = !text ? "nothingSelected" : (await copyText(text)) ? undefined : "copyRefused";
         if (why) showError(say("paperui", "terminal.copyFailed"), say("paperui", `terminal.${why}`));
         return !why;
+    }
+
+    /** Copies what the last command that ended printed. */
+    async copyOutput(): Promise<boolean> {
+        const text = this.lastOutput();
+        const why = text === undefined ? "noOutput" : (await copyText(text)) ? undefined : "outputRefused";
+        if (why) showError(say("paperui", "terminal.copyOutputFailed"), say("paperui", `terminal.${why}`));
+        return !why;
+    }
+
+    private lastOutput(): string | undefined {
+        const [start, end] = this.output ?? [];
+        if (!start || !end || start.line < 0) return;
+        const lines: string[] = [];
+        for (let at = start.line; at < end.line; at++) {
+            const line = this.term.buffer.normal.getLine(at);
+            if (line?.isWrapped && lines.length) lines.push(lines.pop() + line.translateToString(true));
+            else lines.push(line?.translateToString(true) ?? "");
+        }
+        return lines.map((line) => line.trimEnd()).join("\n").trimEnd();
+    }
+
+    /** Scrolls to the prompt before the first line in view, or to the one after it. */
+    jump(back = false) {
+        const top = this.term.buffer.active.viewportY;
+        const prompts = this.prompts.map((prompt) => prompt.line).filter((line) => line >= 0);
+        const line = back ? prompts.findLast((line) => line < top) : prompts.find((line) => line > top);
+        if (line !== undefined) this.term.scrollToLine(line);
+        else if (!back) this.term.scrollToBottom();
     }
 
     paste(text: string) {
@@ -213,6 +268,8 @@ export class Screen {
         if (event.type !== "keydown" || !((event.ctrlKey && event.shiftKey) || event.metaKey)) return true;
         if (event.code === "KeyC") this.copy();
         else if (event.code === "KeyF") this.onFind?.();
+        else if (event.code === "ArrowUp") this.jump(true);
+        else if (event.code === "ArrowDown") this.jump();
         else return true;
         event.preventDefault();
         return false;

@@ -1552,10 +1552,10 @@ function Terminal(props: { node: Node }) {
         if (text === null) showError(say("paperui", "terminal.pasteFailed"), say("paperui", "terminal.clipboardUnreadable", { shortcut: shortcut("V") }));
         else screen().paste(text);
     };
-    const copy = async () => {
-        // A phone shows no pointer or selection handles, so a copy says it happened
-        if ((await screen().copy()) && mobile()) showToast({ title: say("paperui", "terminal.copied"), variant: "success", duration: 1500 });
-    };
+    // A phone shows no pointer or selection handles, so a copy says it happened
+    const copied = (what: string) => mobile() && showToast({ title: say("paperui", what), variant: "success", duration: 1500 });
+    const copy = async () => (await screen().copy()) && copied("terminal.copied");
+    const copyOutput = async () => (await screen().copyOutput()) && copied("terminal.outputCopied");
     const lines = () => asked().replace(/(\r\n|\r|\n)$/, "").split(/\r\n|\r|\n/);
     const tool = (symbol: string, key: string, onClick: () => void) => (
         <PaperButton size="tiny" icon title={say("paperui", key)} aria-label={say("paperui", key)} onClick={onClick}>
@@ -1613,8 +1613,17 @@ function Terminal(props: { node: Node }) {
                 <PaperContextMenuItem icon="content_paste" keybind={phone() ? undefined : shortcut("V")} onClick={paste}>
                     {say("paperui", "terminal.paste")}
                 </PaperContextMenuItem>
+                <PaperContextMenuItem icon="output" onClick={copyOutput}>
+                    {say("paperui", "terminal.copyOutput")}
+                </PaperContextMenuItem>
                 <PaperContextMenuItem icon="search" keybind={phone() ? undefined : shortcut("F")} onClick={() => setFinding(true)}>
                     {say("paperui", "terminal.find")}
+                </PaperContextMenuItem>
+                <PaperContextMenuItem icon="keyboard_arrow_up" keybind={phone() ? undefined : shortcut("↑")} onClick={() => screen().jump(true)}>
+                    {say("paperui", "terminal.previousPrompt")}
+                </PaperContextMenuItem>
+                <PaperContextMenuItem icon="keyboard_arrow_down" keybind={phone() ? undefined : shortcut("↓")} onClick={() => screen().jump()}>
+                    {say("paperui", "terminal.nextPrompt")}
                 </PaperContextMenuItem>
                 <Children of={props.node.menu} />
             </PaperContextMenu>
