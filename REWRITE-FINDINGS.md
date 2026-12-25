@@ -408,6 +408,24 @@ What's installed is the manifest's `buildid`. When a new build has the same file
 - **Rewrite:** with everything installed and nothing newer known (`StateFlags` 4), the build is the one it aims at.
 - **Fix on `main`:** yes, one line in `installedBuild`. It concerns every game from Steam.
 
+### 60. A password changed while a server runs locks the panel out of it
+`panels/dev.paperboard.gameserver/src/games/rust/service.ts:356`, `:404-409`, `src/games/palworld/service.ts:231`, `:263-269`
+
+Rust and Palworld read the password that Paperboard speaks to them with only when they start. Options takes a new one at any time and overwrites the saved one. When the panel's service restarts, as it does for an update, it finds the server running and speaks to it "with the password it started with", but reads the saved one, which is the new one by now.
+
+- **Causes:** after that, the running server turns everything away: no players, chat or numbers. Stop fails too and puts the server back to online, so it can only be ended from outside of Paperboard, without a save.
+- **Rewrite:** the password of a run is kept as a secret of its own until that run is over.
+- **Fix on `main`:** yes. It takes two ordinary steps, and nothing says what to do.
+
+### 61. Palworld and Rust servers are stopped for every backup
+`panels/dev.paperboard.gameserver/src/games/palworld/service.ts:381`, `src/games/rust/service.ts:525`
+
+As with Factorio and Terraria (findings 40 and 43), a backup throws everyone out, also a routine one. Rust with the smallest maps took half a minute to be back.
+
+- **Causes:** players lose their connection for a copy.
+- **Rewrite:** the server is told to save, and is copied while it runs. When a file of the world was written to meanwhile, it's copied again. Tried with both real servers: what came back from a copy started, and Rust's databases were whole.
+- **Fix on `main`:** worth it.
+
 ## PaperUI
 
 The whole review, big and small, is in `native/docs/paperui-review.md`; its bigger points were read again in the code and hold. The three most worth fixing on `main`:
