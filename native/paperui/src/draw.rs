@@ -2063,6 +2063,7 @@ impl Pen<'_, '_> {
         let (first, last) = (is_own(list.children.first()), is_own(list.children.last()));
         let corner = px(t::BORDER_RADIUS - 1.);
         let actions = self.nodes(&item.actions, at.child("actions"));
+        let about = self.nodes(&item.about, at.child("about"));
         let glyph = match (menu, list.compact) {
             (true, _) => t::ICON_SIZE_MEDIUM,
             (_, true) => t::ICON_SIZE_SMALL,
@@ -2189,7 +2190,8 @@ impl Pen<'_, '_> {
                                         .when(!item.more.is_empty(), |own| own.child(div().child(flowing(&item.more)))),
                                 }),
                         )
-                    }),
+                    })
+                    .when(!about.is_empty(), |own| own.child(div().flex().flex_col().gap(px(t::UIGAP_HALF)).min_w_0().children(about))),
             )
             .children(close)
             .when(!actions.is_empty(), |own| own.child(div().flex().flex_none().items_center().gap(px(t::UIGAP_HALF)).children(actions)))

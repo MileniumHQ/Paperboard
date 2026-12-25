@@ -213,6 +213,7 @@ impl Pen<'_, '_> {
         });
         let label = if own.label.is_empty() { format!("{} {}", own.value, own.caption) } else { own.label.clone() };
         let stat = div().id(at.id()).role(Role::Image).aria_label(label).flex().flex_col().flex_1().flex_basis(px(0.)).min_w_0().gap(self.z(GAP));
+        let stat = stat.when(self.hints && !own.hint.is_empty(), |stat| stat.tooltip(hint(&own.hint)));
         stat.child(value).children(caption).children(meter).into_any_element()
     }
 
@@ -230,11 +231,17 @@ impl Pen<'_, '_> {
             .iter()
             .map(|row| {
                 let place = at.child(&row.key);
-                let label = div().flex_1().min_w_0().truncate().child(SharedString::from(&row.label));
+                let label = div().flex_1().min_w_0().truncate().when(row.code, |own| own.font_family(FONT_CODE)).child(SharedString::from(&row.label));
+                let picture = self.view.picture_of(&row.picture, self.cx).map(|own| own.cover(Corners::default()).into_any_element());
+                let glyph = || icon(row.icon.clone(), LINE * self.tiled.zoom).text_color(theme.text_subtle).into_any_element();
+                let front = picture.or_else(|| (!row.icon.is_empty()).then(glyph)).map(|own| div().flex_none().size(self.z(LINE)).child(own));
                 let detail = div().flex_none().max_w(relative(0.45)).truncate().text_color(theme.text_subtle).child(SharedString::from(&row.detail));
                 let line = div().id(place.id()).flex().flex_none().items_center().gap(self.z(t::UIGAP_HALF)).h(self.z(tall));
-                let line =
-                    line.when(has_dots(row), |own| own.child(self.state_dot(row.tone))).child(label).when(!row.detail.is_empty(), |own| own.child(detail));
+                let line = line
+                    .when(has_dots(row), |own| own.child(self.state_dot(row.tone)))
+                    .children(front)
+                    .child(label)
+                    .when(!row.detail.is_empty(), |own| own.child(detail));
                 if row.on_click.is_none() {
                     return line.into_any_element();
                 }
@@ -278,7 +285,8 @@ impl Pen<'_, '_> {
             let line = div().flex().flex_wrap().gap(self.z(t::UIGAP_HALF)).mt(self.z(t::UIGAP_ONEFOURTH)).ml(self.z(-t::UIGAP_THREEFOURTHS));
             line.children(self.nodes(&own.children, at))
         });
-        let message = div().flex().flex_col().flex_none().items_start().gap(self.z(GAP)).min_w_0();
+        let message = div().id(at.id()).flex().flex_col().flex_none().items_start().gap(self.z(GAP)).min_w_0();
+        let message = message.when(self.hints && !own.hint.is_empty(), |message| message.tooltip(hint(&own.hint)));
         message.child(words.child(SharedString::from(&own.title))).children(description).children(buttons).into_any_element()
     }
 

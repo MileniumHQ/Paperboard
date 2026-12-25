@@ -795,6 +795,8 @@ props! {
         description: String,
         /// A second line under that.
         more: String,
+        /// Lines under those, such as `PaperText`s in other looks.
+        about: Vec<Node>,
         /// That's on one line, ending in an ellipsis.
         truncate: bool,
         /// A dot in this color before the description, for how a computer or a place is doing.
@@ -1114,6 +1116,8 @@ props! {
         meter_tone: PaperRole,
         /// All of it in words.
         label: String,
+        /// Said on hover.
+        hint: String,
     }
     /// Those next to each other.
     PaperWidgetStats {
@@ -1129,6 +1133,8 @@ props! {
         /// Left out where there's no room for it.
         description: String,
         tone: Option<PaperRole>,
+        /// Said on hover, for what there's no room for at all.
+        hint: String,
         /// `PaperButton`s.
         children: Vec<Node>,
     }
@@ -1414,7 +1420,12 @@ pub struct WidgetAdded {
 pub struct WidgetRow {
     pub key: String,
     pub label: String,
+    /// The label is something a program said, in the font of code.
+    pub code: bool,
     pub detail: String,
+    /// Before the label, a picture by its name, and this icon without one or until it's there.
+    pub picture: String,
+    pub icon: String,
     /// A dot before it, in this color or hollow.
     pub tone: Option<PaperRole>,
     pub hollow: bool,
