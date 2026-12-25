@@ -5,8 +5,12 @@ use std::{env, fs};
 const KEPT: &str = "../../apps/paperboard/.env.local";
 
 fn main() {
-    println!("cargo:rerun-if-changed={KEPT}");
     let kept = fs::read_to_string(KEPT).unwrap_or_default();
+    // One that isn't there counts as changed at every build
+    if !kept.is_empty() {
+        println!("cargo:rerun-if-changed={KEPT}");
+    }
+    println!("cargo:rerun-if-changed=build.rs");
     for name in ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "DROPBOX_CLIENT_ID"] {
         let long = format!("MAIN_VITE_{name}");
         println!("cargo:rerun-if-env-changed={long}");
