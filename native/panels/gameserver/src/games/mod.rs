@@ -104,8 +104,17 @@ pub struct Software {
     pub name: &'static str,
     pub icon: Icon,
     pub recommended: bool,
-    /// It comes as a program that makes the server.
-    pub installer: bool,
+    pub steps: Steps,
+}
+
+/// What it takes to get one.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Steps {
+    /// Only itself.
+    Program,
+    Java,
+    /// Java, for a program that makes the server.
+    Installer,
 }
 
 pub enum Icon {
@@ -901,6 +910,10 @@ pub trait Runs: Sync {
             None => Box::pin(async move { bail!("no software {}", job.choice.software) }),
         }
     }
+    /// The key of what's said to someone who's about to choose this, when it can't have the world that's there.
+    fn parting(&self, _was: &Choice, _choice: &Choice) -> Option<&'static str> {
+        None
+    }
     /// The folders in a server's own that only have what `install` made. They aren't in its backups, and nobody
     /// changes anything there.
     fn managed(&self) -> &'static [&'static str] {
@@ -1115,8 +1128,8 @@ pub trait Runs: Sync {
     fn terrain(&self) -> Option<&'static dyn Terrain> {
         None
     }
-    /// What can be set about one of this version.
-    fn fields(&self, version: &str) -> Vec<Field>;
+    /// What can be set about one with this software and version.
+    fn fields(&self, software: &str, version: &str) -> Vec<Field>;
     /// Whether something can be set while it runs. That's held until it has stopped.
     fn sets_while_running(&self) -> bool {
         true
@@ -1128,11 +1141,11 @@ pub trait Runs: Sync {
     /// How they're set, by their ID. One that can't be what it is comes as the text that's there.
     /// `moved` is the port this run uses instead.
     fn options(&self, saved: &Saved, _folder: &Path, _moved: Option<Moved>) -> Result<Map<String, Value>> {
-        Ok(self.fields(saved.text("version")).iter().map(|field| (field.id.into(), field.value(&saved.settings))).collect())
+        Ok(self.fields(saved.text("software"), saved.text("version")).iter().map(|field| (field.id.into(), field.value(&saved.settings))).collect())
     }
     /// Sets some of a server that doesn't run, in its files or in `saved`.
     fn set(&self, saved: &mut Saved, _folder: &Path, changes: &Map<String, Value>) -> Result<()> {
-        let fields = self.fields(saved.text("version"));
+        let fields = self.fields(saved.text("software"), saved.text("version"));
         saved.settings.extend(changes.iter().filter_map(|(id, value)| Some((id.clone(), fields.iter().find(|own| own.id == id)?.kind.fit(value)?))));
         Ok(())
     }

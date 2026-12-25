@@ -4,7 +4,7 @@ use paper::{everywhere::key, *};
 use crate::{
     WORDS,
     catalog::{Answer, Catalog, Query},
-    games::{self, Game, Software, Version, release::Releases},
+    games::{self, Game, Software, Steps, Version, release::Releases},
     levels::Finding,
     list::new_name,
     server::explain,
@@ -517,6 +517,7 @@ impl Window {
             Step::Looking | Step::Runtime { .. } if is_release => 0,
             Step::Installing if is_release => 1 + usize::from(needs.is_some()),
             _ if is_release => usize::from(needs.is_some()),
+            _ if software.steps == Steps::Program => 0,
             Step::Looking | Step::Runtime { here: false, .. } => 0,
             Step::Runtime { here: true, .. } => 1,
             Step::Pack | Step::Software => 2,
@@ -524,7 +525,11 @@ impl Window {
         };
         let mut rows = vec![("setup.steps.downloadingJava", "setup.steps.downloadedJava"), ("setup.steps.installingJava", "setup.steps.installedJava")];
         rows.push(("setup.steps.downloading", "setup.steps.downloaded"));
-        if software.installer {
+        if software.steps == Steps::Program {
+            // There's no Java to get
+            rows.drain(..2);
+        }
+        if software.steps == Steps::Installer {
             rows.push(("setup.steps.installing", "setup.steps.installed"));
         }
         let mut name = software.name.to_string();

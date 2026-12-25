@@ -423,7 +423,7 @@ pub fn is_locked(server: &Server) -> bool {
 
 pub fn fields(server: &Server) -> Vec<Field> {
     let runs = crate::games::find(&server.game).and_then(|game| game.runs);
-    let mut all = runs.map(|runs| runs.fields(&server.facts.version)).unwrap_or_default();
+    let mut all = runs.map(|runs| runs.fields(&server.choice.software, &server.facts.version)).unwrap_or_default();
     all.retain(|field| !matches!(field.kind, Kind::Message));
     all
 }

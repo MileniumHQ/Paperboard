@@ -21,7 +21,7 @@ use paper::{ConsoleLineType, styled::Styled};
 use serde_json::{Map, Value, json};
 
 use self::releases::{MODDED, Modded, VANILLA, Vanilla};
-use super::{Addons, Hosts, Icon, Its, Keep, Launch, Listing, Players, Releases, Runs, Said, Software, Tile, Worlds, colors, options::Field, release};
+use super::{Addons, Hosts, Icon, Its, Keep, Launch, Listing, Players, Releases, Runs, Said, Software, Steps, Tile, Worlds, colors, options::Field, release};
 use crate::{
     WORDS,
     words::{Facts, Moved},
@@ -30,13 +30,19 @@ use crate::{
 const PORT: u16 = 7777;
 
 static SOFTWARE: [Software; 2] = [
-    Software { id: VANILLA, name: "Vanilla", icon: Icon::Picture(include_bytes!("../../art/software/vanilla.webp")), recommended: false, installer: false },
+    Software {
+        id: VANILLA,
+        name: "Vanilla",
+        icon: Icon::Picture(include_bytes!("../../art/software/vanilla.webp")),
+        recommended: false,
+        steps: Steps::Program,
+    },
     Software {
         id: MODDED,
         name: "tModLoader",
         icon: Icon::Picture(include_bytes!("../../art/software/tmodloader.webp")),
         recommended: false,
-        installer: false,
+        steps: Steps::Program,
     },
 ];
 
@@ -215,7 +221,7 @@ impl Runs for Terraria {
         Some(&worlds::Terraria)
     }
 
-    fn fields(&self, _version: &str) -> Vec<Field> {
+    fn fields(&self, _software: &str, _version: &str) -> Vec<Field> {
         options::fields()
     }
 

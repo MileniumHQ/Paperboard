@@ -651,7 +651,8 @@ impl OnServer {
 
     /// Those that blocks can change.
     fn fields(&self) -> Went<Vec<Field>> {
-        let mut all = self.game()?.1.fields(&self.server()?.choice.version);
+        let choice = self.server()?.choice;
+        let mut all = self.game()?.1.fields(&choice.software, &choice.version);
         all.retain(|own| matches!(own.page, Page::Options | Page::Advanced | Page::Overview));
         Ok(all)
     }

@@ -55,6 +55,7 @@
         "memory": "Memory limit",
         "uptime": "Uptime",
         "gb": "{amount} GB",
+        "unlimited": "None",
         "command": "Command",
         "message": "Message",
         "stoppedTitle": "The server is stopped",
@@ -122,6 +123,7 @@
         "runsOn": "Runs on",
         "recommended": "Recommended.",
         "noBuild": "{software} has nothing to install for Minecraft {version}.",
+        "notHere": "{software} {version} has nothing to install for this kind of computer.",
         "unchecked": "{software} {version} has no published checksum, so it can't be checked and wasn't installed.",
         "installerFailed": "{software} {version}'s installer didn't finish.",
         "going": {
@@ -135,6 +137,7 @@
         "about": {
             "minecraft": {
                 "paper": "Vast plugin support and high performance, but makes opinionated changes to some game mechanics.",
+                "pumpkin": "Far lighter and faster, but experimental.",
                 "vanilla": "Official Mojang release. Straight from the source, but suffers from performance issues and has no plugin or mod support.",
                 "fabric": "Lightweight mod loader. Limited traditional plugin support, and does not improve performance out of the box.",
                 "neoforge": "Mod loader for large content mods and most modern modpacks.",
@@ -393,6 +396,9 @@
         "noVersion": "Could not determine the Minecraft version (got {version}) — complete Setup before starting the server.",
         "entryMissing": "{entry} is missing in the server folder — reinstall {software} {version} from Versions (or run Setup) before starting.",
         "starting": "[Server] Starting {software} {version} using {java}...",
+        "startingAlone": "[Server] Starting {software} {version}...",
+        "othersWorld": "\"{world}\" was made by other server software, and {software} would damage it. Choose or create another world in Worlds.",
+        "pumpkinsWorld": "\"{world}\" was made by Pumpkin, and {software} would damage it. Choose or create another world in Worlds.",
         "memoryRefused": "Memory Allocation is {heap}, but the server's computer has {total} of memory and Java needs about {overhead} more than it. Lower Memory Allocation in Options to {limit} or less.",
         "memoryTight": "[Server] Memory Allocation is {heap} of the {total} its computer has. With Java's own share that leaves too little for everything else, so the system may end the server when memory runs out. Lower Memory Allocation in Options if it stops on its own.",
         "unreadable": "The recorded server install is unreadable; reinstall the server software from Versions",
@@ -710,6 +716,7 @@
         "backUpTitle": "Back up first",
         "backUpBody": "Worlds and plugins may not survive every update. Success varies by version, and there is no undo. Back up your world first.",
         "leavesPack": "{pack} and its mods are removed.",
+        "newWorld": "Pumpkin and other server software can't share a world yet, so the server gets another one. \"{world}\" stays in Worlds.",
         "serverSoftware": "Server software",
         "minecraftVersion": "Minecraft version",
         "installedLabel": "Installed: {value}",
@@ -724,6 +731,9 @@
         "done": "Done",
         "installedBody": "{software} {version} is installed.",
         "noAddonSystem": "{software} has no plugin or mod system. Existing plugins and mods stay on disk unused.",
+        "noAddons": {
+            "pumpkin": "{software} can't use plugins or mods for other server software. Existing plugins and mods stay on disk unused."
+        },
         "existingJarsTitle": "Existing jars",
         "existingJars": {
             "one": "{count} plugin/mod jar from the previous software won't load here. Uninstall them?",
@@ -2166,6 +2176,32 @@
             "permanentBlockBreak": {
                 "name": "Allow breaking permanent blocks",
                 "about": "Allow vanilla exploits that break bedrock, end portal frames and similar blocks."
+            }
+        },
+        "pumpkin": {
+            "bedrock": {
+                "name": "Bedrock players",
+                "about": "Lets players of Bedrock Edition join on port 19132. Only one server on a computer can do that."
+            },
+            "nether": {
+                "name": "Nether",
+                "about": "Players can go to the Nether."
+            },
+            "end": {
+                "name": "End",
+                "about": "Players can go to the End."
+            },
+            "pvp": {
+                "name": "PvP",
+                "about": "Players can hurt each other."
+            },
+            "spawnProtection": {
+                "name": "Spawn protection",
+                "about": "Range in blocks around the spawn point where only operators can build."
+            },
+            "telemetry": {
+                "name": "Telemetry",
+                "about": "Sends anonymous usage data to Pumpkin's makers."
             }
         },
         "spigot": {

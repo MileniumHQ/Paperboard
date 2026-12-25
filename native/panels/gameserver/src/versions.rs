@@ -89,12 +89,14 @@ impl Window {
             return self.change_release_dialog(id, server, choice, catalog);
         }
         let ((software, version), (pack, _)) = (called(server, choice), called(server, &server.choice));
-        let say = |words: &str| WORDS.get(&self.lang, words, &[("software", &software), ("version", &version), ("pack", &pack)]);
+        let say =
+            |words: &str| WORDS.get(&self.lang, words, &[("software", &software), ("version", &version), ("pack", &pack), ("world", &server.facts.world)]);
         let text = |words: &str| Node::from(PaperText { preset: PaperTextPreset::Body, children: say(words), ..Default::default() });
         let mut children = vec![text("versions.confirmBody")];
         if server.choice.pack.is_some() {
             children.push(text("versions.leavesPack"));
         }
+        children.extend(Self::game(server).and_then(|game| game.runs?.parting(&server.choice, choice)).map(text));
         children.extend(nodes![PaperQuote {
             variant: Some(PaperRole::Warning),
             icon: "warning".into(),
@@ -137,7 +139,9 @@ impl Window {
         let (software, version) = called(server, choice);
         let kind = Self::mods_of(server);
         let words = if kind.is_some() { "versions.installedBody" } else { "versions.noAddonSystem" };
-        let body = WORDS.get(&self.lang, words, &[("software", &software), ("version", &version)]);
+        let values: &[(&str, &dyn std::fmt::Display)] = &[("software", &software), ("version", &version)];
+        let own = WORDS.find(&self.lang, &format!("versions.noAddons.{}", choice.software), values);
+        let body = own.unwrap_or_else(|| WORDS.get(&self.lang, words, values));
         let mut children = nodes![PaperText { preset: PaperTextPreset::Body, children: body, ..Default::default() }];
         let mut footer = Vec::new();
         if let Some(kind) = kind {

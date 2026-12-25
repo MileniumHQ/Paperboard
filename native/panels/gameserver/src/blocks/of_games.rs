@@ -150,7 +150,7 @@ impl OnServer {
             }
             "create-world" if self.game()?.1.worlds().is_some_and(|own| own.ending().is_some()) => {
                 let how = |field: Field| Some((field.id.to_string(), own.get(&key_of(field.id))?.clone()));
-                let new = self.game()?.1.fields("").into_iter().filter(|own| own.page == Page::NewWorld).filter_map(how).collect();
+                let new = self.game()?.1.fields("", "").into_iter().filter(|own| own.page == Page::NewWorld).filter_map(how).collect();
                 self.have(To::World(Deed::Choose { name: own.text("world").trim().into(), new: Some(new) })).await
             }
             "create-world" => {

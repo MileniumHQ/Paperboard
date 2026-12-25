@@ -45,6 +45,11 @@ impl Properties {
         }
     }
 
+    /// It's saved in this folder from now on.
+    pub fn move_to(&mut self, folder: &Path) {
+        self.path = folder.join(self.path.file_name().unwrap_or_default());
+    }
+
     pub fn save(&self) -> Result<()> {
         let new = self.path.with_extension("new");
         fs::write(&new, self.lines.join("\n") + "\n").and_then(|()| fs::rename(&new, &self.path)).with_context(|| self.path.display().to_string())

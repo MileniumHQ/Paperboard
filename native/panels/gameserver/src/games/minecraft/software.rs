@@ -9,10 +9,11 @@ use serde_json::Value;
 use super::{
     at,
     launch::{OLDEST, numbers},
+    pumpkin,
 };
 use crate::{
     WORDS,
-    games::{Endpoints, Icon, Software, Version},
+    games::{Endpoints, Icon, Software, Steps, Version},
 };
 
 macro_rules! logo {
@@ -22,12 +23,13 @@ macro_rules! logo {
 }
 
 /// v0.5 has the same IDs in a server's settings.
-pub static ALL: [Software; 5] = [
-    Software { id: "vanilla", name: "Vanilla", icon: Icon::Symbol("deployed_code"), recommended: false, installer: false },
-    Software { id: "paper", name: "Paper", icon: Icon::Picture(logo!("paper")), recommended: true, installer: false },
-    Software { id: "fabric", name: "Fabric", icon: Icon::Picture(logo!("fabric")), recommended: false, installer: false },
-    Software { id: "neoforge", name: "NeoForge", icon: Icon::Picture(logo!("neoforge")), recommended: false, installer: true },
-    Software { id: "forge", name: "Forge", icon: Icon::Shape(logo!("forge")), recommended: false, installer: true },
+pub static ALL: [Software; 6] = [
+    Software { id: "vanilla", name: "Vanilla", icon: Icon::Symbol("deployed_code"), recommended: false, steps: Steps::Java },
+    Software { id: "paper", name: "Paper", icon: Icon::Picture(logo!("paper")), recommended: true, steps: Steps::Java },
+    Software { id: pumpkin::ID, name: "Pumpkin", icon: Icon::Picture(logo!("pumpkin")), recommended: false, steps: Steps::Program },
+    Software { id: "fabric", name: "Fabric", icon: Icon::Picture(logo!("fabric")), recommended: false, steps: Steps::Java },
+    Software { id: "neoforge", name: "NeoForge", icon: Icon::Picture(logo!("neoforge")), recommended: false, steps: Steps::Installer },
+    Software { id: "forge", name: "Forge", icon: Icon::Shape(logo!("forge")), recommended: false, steps: Steps::Installer },
 ];
 
 /// Fabric's own installer, which its server's jar is made with.
@@ -47,6 +49,8 @@ pub struct Build {
 pub enum Kind {
     /// The server itself.
     Jar,
+    /// The same, but it runs by itself.
+    Program,
     /// A program that makes the server. It leaves files of arguments in `arguments` to start it
     /// with, or else one of these jars.
     Installer { arguments: String, jars: Vec<String> },
@@ -85,6 +89,8 @@ pub async fn versions(software: &str, endpoints: &Endpoints) -> Result<Vec<Versi
             let found: Project = fetch::json(&format!("{}/projects/paper", at(endpoints, "papermc")?)).await?;
             found.versions.into_values().flatten().map(|id| Version { early: id.contains('-'), id }).collect()
         }
+        // One that isn't for every computer is refused where it's installed
+        pumpkin::ID => pumpkin::releases(endpoints).await?.into_iter().map(|own| Version { early: own.build.contains('-'), id: own.game }).collect(),
         "fabric" => {
             #[derive(Deserialize)]
             struct Own {
@@ -134,6 +140,18 @@ pub async fn build(software: &'static Software, version: &str, wanted: Option<&s
             let own = &found["downloads"]["server:default"];
             let check = Check::Sha256(text(&own["checksums"]["sha256"]).with_context(unchecked)?);
             Build { id: Some(id.to_string()), url: text(&own["url"]).with_context(none)?, check, kind: Kind::Jar }
+        }
+        pumpkin::ID => {
+            let mut all = pumpkin::releases(endpoints).await?;
+            let own = all.iter().position(|own| own.game == *version).map(|at| all.swap_remove(at)).with_context(none)?;
+            let elsewhere = || WORDS.get(lang, "setup.notHere", &[("software", &software.name), ("version", &version)]);
+            let file = pumpkin::file().with_context(elsewhere)?;
+            Build {
+                url: pumpkin::address(endpoints, &own.tag, file)?,
+                check: Check::Sha256(own.sum.with_context(elsewhere)?),
+                id: Some(own.build),
+                kind: Kind::Program,
+            }
         }
         "fabric" => {
             let own = format!("{}/versions/loader/{version}", at(endpoints, "fabric")?);

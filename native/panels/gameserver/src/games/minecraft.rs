@@ -15,7 +15,9 @@ mod output;
 mod packs;
 mod players;
 mod properties;
+mod pumpkin;
 mod rules;
+mod settings;
 mod software;
 mod worlds;
 
@@ -25,7 +27,7 @@ use anyhow::{Context, Result};
 use paper::{ConsoleLineType, StyledFormat, styled::Styled};
 use serde_json::{Map, Value, json};
 
-use self::properties::Properties;
+use self::{properties::Properties, settings::Settings};
 use super::{
     Addons, Agreement, Crossplay, Endpoints, Its, Job, Launch, Listing, Maps, Packs, Pending, Players, Rules, Runs, Said, Software, Tile, Version, Worlds,
     colors, config::File, options::Field,
@@ -33,7 +35,7 @@ use super::{
 use crate::{
     WORDS,
     list::Saved,
-    words::{Facts, Moved, Order},
+    words::{Choice, Facts, Moved, Order},
 };
 
 #[cfg(test)]
@@ -73,7 +75,7 @@ impl Runs for Minecraft {
 
     fn first(&self, folder: &Path, taken: &HashSet<u16>) -> Result<Map<String, Value>> {
         // The game writes the rest of it at its first start
-        let mut own = Properties::load(&folder.join("server.properties"))?;
+        let mut own = Settings::load(folder)?;
         if let Some(port) = (PORT..).find(|port| !taken.contains(port)).filter(|port| *port != PORT && own.get("server-port").is_none()) {
             own.set("server-port", &port.to_string());
             own.save()?;
@@ -92,21 +94,23 @@ impl Runs for Minecraft {
     }
 
     fn facts(&self, &Its { saved, folder, lang, .. }: &Its) -> Result<(Facts, Option<Vec<u8>>)> {
-        let own = Properties::load(&folder.join("server.properties"))?;
+        let own = Settings::load(folder)?;
         let port = own.get("server-port").and_then(|port| port.trim().parse().ok()).filter(|port| *port > 0);
         let held = |id: &str| saved.held(id).and_then(|held| held.as_str().map(String::from)).or_else(|| own.get(id));
         let world = held("level-name").map(|name| name.trim().to_string()).filter(|name| !name.is_empty());
         let message = held(options::MESSAGE);
+        let is_pumpkin = saved.text("software") == pumpkin::ID;
         let facts = Facts {
             software: launch::software(saved, lang)?.into(),
             version: launch::version(saved),
             build: launch::build(saved),
             port: port.unwrap_or(PORT),
-            message: message::read(&message.unwrap_or_else(|| "A Minecraft Server".into())).to_string(),
+            message: message::read(&message.unwrap_or_else(|| options::USUAL_MESSAGE.into())).to_string(),
             world: world.unwrap_or_else(|| "world".into()),
-            memory: launch::memory(saved),
+            memory: if is_pumpkin { 0. } else { launch::memory(saved) },
             icon: String::new(),
-            agreed: Properties::load(&folder.join("eula.txt"))?.get("eula").is_some_and(|answer| answer.eq_ignore_ascii_case("true")),
+            // It has nothing of Mojang's
+            agreed: is_pumpkin || Properties::load(&folder.join("eula.txt"))?.get("eula").is_some_and(|answer| answer.eq_ignore_ascii_case("true")),
             shut: players::shut(folder, launch::numbers(&launch::version(saved)))?,
             ..Default::default()
         };
@@ -114,7 +118,7 @@ impl Runs for Minecraft {
     }
 
     fn tiles(&self, facts: &Facts, lang: &str) -> [Tile; 2] {
-        let gb = WORDS.get(lang, "server.gb", &[("amount", &facts.memory)]);
+        let gb = if facts.memory > 0. { WORDS.get(lang, "server.gb", &[("amount", &facts.memory)]) } else { WORDS.get(lang, "server.unlimited", &[]) };
         [
             Tile { icon: "public", label: WORDS.get(lang, "server.world", &[]), value: facts.world.clone() },
             Tile { icon: "memory", label: WORDS.get(lang, "server.memory", &[]), value: gb },
@@ -152,10 +156,14 @@ impl Runs for Minecraft {
         launch::launch(its, facts, moved)
     }
 
+    fn parting(&self, was: &Choice, choice: &Choice) -> Option<&'static str> {
+        pumpkin::parts(was, choice).then_some("versions.newWorld")
+    }
+
     /// Paper and those built on it write the port they were given into the file.
     fn over(&self, folder: &Path, moved: Option<Moved>) -> Result<()> {
         let Some(moved) = moved else { return Ok(()) };
-        let mut own = Properties::load(&folder.join("server.properties"))?;
+        let mut own = Settings::load(folder)?;
         if own.get("server-port").is_some_and(|port| port.trim() == moved.to.to_string()) {
             own.set("server-port", &moved.from.to_string());
             own.save()?;
@@ -239,8 +247,8 @@ impl Runs for Minecraft {
         launch::numbers(version).is_some_and(|own| own >= [1, 18, 0]).then_some(&map::Minecraft)
     }
 
-    fn fields(&self, version: &str) -> Vec<Field> {
-        options::fields(version)
+    fn fields(&self, software: &str, version: &str) -> Vec<Field> {
+        options::fields(software, version)
     }
 
     fn options(&self, saved: &Saved, folder: &Path, moved: Option<Moved>) -> Result<Map<String, Value>> {

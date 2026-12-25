@@ -1613,3 +1613,73 @@ async fn players_get_a_resource_pack_from_a_link_or_the_library_once_the_server_
     at_a.until(|own| current(own).is_none()).await;
     assert_eq!((set("resource-pack"), set("resource-pack-sha1")), (Some(String::new()), Some(String::new())));
 }
+
+/// There's none for Macs with Intel's processors.
+#[cfg(not(all(target_os = "macos", target_arch = "x86_64")))]
+#[tokio::test]
+async fn a_server_goes_to_pumpkin_and_back_with_a_world_for_each() {
+    let a = host("a");
+    let (papers, github) = (paper().await, pumpkins().await);
+    let urls = json!({ID: {"papermc": papers, "github": github, "github-api": github}});
+    fs::write(a.computer.dir.path().join("local/endpoints.json"), urls.to_string()).unwrap();
+    let read = |file: &str| fs::read_to_string(a.server.join(file)).unwrap_or_default();
+    let world = |name: &str, own: &[u8]| {
+        fs::create_dir_all(a.server.join(name)).unwrap();
+        fs::write(a.server.join(name).join("level.dat"), own).unwrap();
+    };
+    world("world", &level(&[]));
+    fs::write(a.server.join("whitelist.json"), json!([{"uuid": "a", "name": "Ash"}]).to_string()).unwrap();
+
+    let mut window = a.computer.window().await;
+    window.open();
+    show_soon(&mut window, "Server a").await;
+    window.until(|own| has(own, "\"Start\"")).await;
+    choose(&window, "pages", "versions");
+    let software = |own: &Window| own.all("PaperSelector").into_iter().find(|own| own["key"] == "software");
+    window.until(|own| software(own).is_some()).await;
+    let names: Vec<_> = software(&window).unwrap()["children"].as_array().unwrap().iter().map(|own| own["PaperSelectorItem"]["children"].clone()).collect();
+    assert_eq!(names[..3], ["Vanilla", "Paper", "Pumpkin"]);
+    let switch = async |window: &mut Window, own: &str, number: &str| {
+        window.act("PaperSelector", |own| own["key"] == "software", "onValueChange", own.into());
+        window.until(|own| own.all("PaperList").iter().any(|list| list["key"] == "version" && list.to_string().contains(&format!("\"{number}\"")))).await;
+        choose(window, "version", number);
+        window.until(|own| version(own) == Some(number.into())).await;
+        press_ready(window, "change").await;
+        window.until(|own| has(own, "\\\"world\\\" stays in Worlds.") || has(own, "\\\"pumpkin\\\" stays in Worlds.")).await;
+        press_ready(window, "sure").await;
+    };
+    switch(&mut window, "pumpkin", "26.5").await;
+    window.until(|own| has(own, "Couldn't switch versions")).await;
+    assert!(!a.server.join("pumpkin.toml").exists() && a.server.join("server.jar").exists());
+    press(&window, "Dismiss");
+    window.until(|own| own.all("PaperModal").is_empty()).await;
+    switch(&mut window, "pumpkin", "26.4").await;
+    press_ready(&mut window, "done").await;
+    assert!(!a.server.join("server.jar").exists() && read("data/whitelist.json").contains("Ash"));
+    assert!(["motd = \"Hi from a\"", &format!("0.0.0.0:{}", a.port), "default_level_name = \"pumpkin\""].iter().all(|own| read("pumpkin.toml").contains(own)));
+
+    // Neither Java nor Mojang's terms are asked for
+    choose(&window, "pages", "overview");
+    press_soon(&mut window, "Start").await;
+    window.until(|own| has(own, "1 / 7")).await;
+    world("pumpkin", &[&[10, 0, 0, 10, 0, 4][..], b"Data", &[10, 0, 5], b"spawn", &[0, 0, 0]].concat());
+    press(&window, "Stop");
+    press_ready(&mut window, "sure").await;
+    window.until(|own| has(own, "\"Start\"")).await;
+
+    // It isn't started with a world that it would damage
+    let settings = read("pumpkin.toml");
+    fs::write(a.server.join("pumpkin.toml"), settings.replace("\"pumpkin\"", "\"world\"")).unwrap();
+    press(&window, "Start");
+    window.until(|own| own.toasts.iter().any(|toast| toast.contains("would damage it"))).await;
+    fs::write(a.server.join("pumpkin.toml"), settings.replace("Hi from a", "Hi again")).unwrap();
+
+    choose(&window, "pages", "versions");
+    window.until(|own| software(own).is_some()).await;
+    switch(&mut window, "paper", "1.21.4").await;
+    press_ready(&mut window, "done").await;
+    assert_eq!(read("server.jar"), "a server");
+    let own = read("server.properties");
+    assert!(own.contains("motd=Hi again") && own.contains("level-name=world") && own.contains(&format!("server-port={}", a.port)), "{own}");
+    assert!(a.server.join("pumpkin/level.dat").exists() && read("world/level.dat").contains("GameRules"));
+}

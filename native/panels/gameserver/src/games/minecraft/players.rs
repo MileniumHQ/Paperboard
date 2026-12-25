@@ -23,7 +23,8 @@ use super::{
     at, bedrock,
     options::SHUT_SINCE,
     output::{self, VITALS, message},
-    properties::Properties,
+    pumpkin,
+    settings::Settings,
 };
 use crate::{
     WORDS,
@@ -51,7 +52,7 @@ fn list(folder: &Path, file: &str) -> Result<Vec<Entry>> {
     let mut tries = 0;
     loop {
         tries += 1;
-        let Some(text) = super::read(&folder.join(file))? else { return Ok(Vec::new()) };
+        let Some(text) = super::read(&pumpkin::list(folder, file))? else { return Ok(Vec::new()) };
         match serde_json::from_slice(&text) {
             Ok(list) => return Ok(list),
             Err(_) if tries < TRIES => sleep(Duration::from_millis(50)),
@@ -98,7 +99,7 @@ fn is_of(entry: &Entry, who: &Who) -> bool {
 
 /// The world's folder.
 pub(super) fn world(folder: &Path) -> Result<PathBuf> {
-    let name = Properties::load(&folder.join("server.properties"))?.get("level-name").map(|name| name.trim().to_string());
+    let name = Settings::load(folder)?.get("level-name").map(|name| name.trim().to_string());
     let name = PathBuf::from(name.filter(|name| !name.is_empty()).unwrap_or_else(|| "world".into()));
     if !name.components().all(|part| matches!(part, Component::Normal(_) | Component::CurDir)) {
         bail!("{} isn't in the server's folder", name.display());
@@ -107,7 +108,7 @@ pub(super) fn world(folder: &Path) -> Result<PathBuf> {
 }
 
 fn is_whitelist_on(folder: &Path, version: Option<[u32; 3]>) -> Result<bool> {
-    let own = Properties::load(&folder.join("server.properties"))?.get("white-list");
+    let own = Settings::load(folder)?.get("white-list");
     Ok(own.map_or(version.is_some_and(|version| version >= SHUT_SINCE), |own| own.trim().eq_ignore_ascii_case("true")))
 }
 
@@ -185,7 +186,7 @@ async fn find(folder: PathBuf, name: String, naming: Option<Naming>, endpoints: 
     if let Some((naming, gamertag)) = naming.as_ref().and_then(|own| Some((own, own.gamertag(&name)?))) {
         return bedrock::find(&gamertag, naming, &endpoints, &lang).await;
     }
-    let checks = Properties::load(&folder.join("server.properties"))?.get("online-mode").is_none_or(|own| !own.trim().eq_ignore_ascii_case("false"));
+    let checks = Settings::load(&folder)?.get("online-mode").is_none_or(|own| !own.trim().eq_ignore_ascii_case("false"));
     if !checks {
         return Ok(Who { id: made_up(&name), name });
     }
@@ -407,18 +408,22 @@ impl Players for Minecraft {
             if let Some(Value::Object(more)) = more {
                 all.push(Entry::from_iter([("uuid".into(), json!(who.id)), ("name".into(), json!(who.name))].into_iter().chain(more)));
             }
-            store::save(&folder.join(file), &all).with_context(|| file.to_string())
+            // Only this one is picky about what's in it
+            if file == BANNED && pumpkin::is_here(folder) {
+                pumpkin::date_bans(&mut all, true);
+            }
+            store::save(&pumpkin::list(folder, file), &all).with_context(|| file.to_string())
         };
         match order {
             Order::Whitelist(on) => {
-                let mut own = Properties::load(&folder.join("server.properties"))?;
+                let mut own = Settings::load(folder)?;
                 own.set("white-list", if *on { "true" } else { "false" });
                 own.save()
             }
             Order::Allow { who, on } => set(WHITELIST, who, on.then(|| json!({}))),
             Order::Operator { who, on } => {
                 // What `op` gives
-                let level = Properties::load(&folder.join("server.properties"))?.get("op-permission-level");
+                let level = Settings::load(folder)?.get("op-permission-level");
                 let level = level.and_then(|level| level.trim().parse().ok()).filter(|level| (1..=4).contains(level)).unwrap_or(4);
                 set(OPERATORS, who, on.then(|| json!({"level": level, "bypassesPlayerLimit": false})))
             }

@@ -40,7 +40,7 @@ impl Server {
 
     /// Those that it can't be without, unless they're set.
     pub(super) fn make_up(&mut self, panel: &mut Panel, runs: &dyn Runs) -> Result<()> {
-        for field in runs.fields(self.saved.text("version")).into_iter().filter(|field| runs.makes_up().contains(&field.id)) {
+        for field in runs.fields(self.saved.text("software"), self.saved.text("version")).into_iter().filter(|field| runs.makes_up().contains(&field.id)) {
             let Kind::Secret { name } = field.kind else { continue };
             let name = self.secret(name);
             if panel.secrets().map_err(|why| Error::msg(why.to_string()))?.get(&name).is_none_or(|own| own.is_empty()) {
@@ -58,7 +58,7 @@ impl Server {
             Kind::Secret { name } if runs.makes_up().contains(&field.id) => Some((field.id, format!("{}-running", self.secret(name)))),
             _ => None,
         };
-        runs.fields(self.saved.text("version")).into_iter().filter_map(of).collect()
+        runs.fields(self.saved.text("software"), self.saved.text("version")).into_iter().filter_map(of).collect()
     }
 
     fn held(&self, runs: &dyn Runs) -> Vec<HeldPort> {

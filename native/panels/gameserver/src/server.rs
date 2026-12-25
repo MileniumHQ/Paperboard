@@ -415,7 +415,7 @@ impl Server {
     pub fn look(&mut self, panel: &mut Panel) {
         let Some(runs) = self.runs() else { return };
         self.secrets.clear();
-        for field in runs.fields(self.saved.text("version")) {
+        for field in runs.fields(self.saved.text("software"), self.saved.text("version")) {
             let Kind::Secret { name } = field.kind else { continue };
             match panel.secrets() {
                 Ok(all) => self.secrets.extend(all.get(&self.secret(name)).map(|own| (field.id, own.clone()))),

@@ -62,6 +62,20 @@ while read -r line; do
 done
 "#;
 
+/// Says what Pumpkin would.
+pub const PUMPKIN: &str = r#"#!/bin/bash
+say() { echo "12:00:00  INFO $*"; }
+cp pumpkin.toml was.toml
+say "Server is now running. Connect using port: Java Edition: 0.0.0.0:25565"
+while read -r line; do
+    case "$line" in
+        list) echo "There are 1 of a max of 7 players online: Ash" ;;
+        "say "*) say "<chat> Ash: ${line#say }" ;;
+        stop) say "Stopping the server"; exit ;;
+    esac
+done
+"#;
+
 /// Does what Factorio's program would with what it's called with, in the folder with its data.
 pub const FACTORIO: &str = r#"#!/bin/bash
 say() { echo "   0.100 $*"; }
@@ -317,6 +331,23 @@ pub async fn paper() -> String {
                 json!({"downloads": {"server:default": {"url": format!("{own}/paper.jar"), "checksums": checksums}}}).to_string()
             }
             "paper.jar" => "a server".into(),
+            _ => return None,
+        })
+    })
+    .await
+}
+
+/// GitHub, with two releases of Pumpkin. The first isn't what it says it is.
+pub async fn pumpkins() -> String {
+    service(|_, path| {
+        let release = |tag: &str, own: &[u8]| {
+            let sum = format!("sha256:{}", hex(&Sha256::digest(own)));
+            let all = ["X64-Linux", "ARM64-Linux", "ARM64-macOS"].map(|own| json!({"name": format!("pumpkin-{own}"), "digest": sum}));
+            json!({"tag_name": tag, "draft": false, "prerelease": false, "assets": all})
+        };
+        Some(match path.split('?').next()? {
+            "/repos/Pumpkin-MC/Pumpkin/releases" => json!([release("0.3.1+26.5-26.80", b"other"), release("0.3.0+26.4-26.70", PUMPKIN.as_bytes())]).to_string(),
+            own if own.starts_with("/Pumpkin-MC/Pumpkin/releases/download/0.3.") => PUMPKIN.to_string(),
             _ => return None,
         })
     })

@@ -472,7 +472,7 @@ fn new_world(game: &str, lang: &str) -> Vec<Field> {
         };
         Some(Field { name: say(own.id, "name")?, description: say(own.id, "about").unwrap_or_default(), ..field })
     };
-    let own = runs.fields("").into_iter().filter(|own| own.page == Page::NewWorld && own.id != worlds.option()).filter_map(one);
+    let own = runs.fields("", "").into_iter().filter(|own| own.page == Page::NewWorld && own.id != worlds.option()).filter_map(one);
     [text("world").longest(64)].into_iter().chain(own).collect()
 }
 
@@ -602,7 +602,7 @@ mod tests {
         for (game, runs) in games::all().iter().filter_map(|own| Some((own.id, own.runs?))) {
             for field in ["", "1.12.2", "1.21.4", "26.1"]
                 .into_iter()
-                .flat_map(|version| runs.fields(version))
+                .flat_map(|version| runs.fields("", version))
                 .filter(|own| matches!(own.page, Page::Options | Page::Advanced | Page::Overview))
             {
                 assert!(games::words("en", "options", game, &format!("{}.name", field.id), &[]).is_some(), "{game} {}", field.id);

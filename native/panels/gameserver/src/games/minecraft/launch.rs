@@ -6,6 +6,7 @@ use paper::{ConsoleLineType, lang::decimal, panel::Panel};
 use serde::Deserialize;
 use sysinfo::{MemoryRefreshKind, RefreshKind, System};
 
+use super::{pumpkin, settings::Settings, software};
 use crate::{
     WORDS,
     games::{Its, Lacks, Launch},
@@ -30,6 +31,10 @@ enum Entry {
     Jar {
         jar: String,
     },
+    /// One that needs no Java.
+    Program {
+        program: String,
+    },
     /// NeoForge's and Forge's: a file of arguments for each system.
     Argfile {
         unix: String,
@@ -42,6 +47,7 @@ impl Entry {
     fn file(&self) -> &str {
         match self {
             Self::Jar { jar } => jar,
+            Self::Program { program } => program,
             Self::Argfile { unix, windows } => {
                 if cfg!(windows) {
                     windows
@@ -54,14 +60,9 @@ impl Entry {
 }
 
 pub fn software(saved: &Saved, lang: &str) -> Result<&'static str> {
-    Ok(match saved.settings.get("software").map_or("paper", |own| own.as_str().unwrap_or_default()) {
-        "vanilla" => "Vanilla",
-        "paper" => "Paper",
-        "fabric" => "Fabric",
-        "forge" => "Forge",
-        "neoforge" => "NeoForge",
-        other => bail!(WORDS.get(lang, "launch.unknownSoftware", &[("software", &other)])),
-    })
+    let id = saved.settings.get("software").map_or("paper", |own| own.as_str().unwrap_or_default());
+    let own = software::ALL.iter().find(|own| own.id == id);
+    Ok(own.with_context(|| WORDS.get(lang, "launch.unknownSoftware", &[("software", &id)]))?.name)
 }
 
 pub fn version(saved: &Saved) -> String {
@@ -115,7 +116,7 @@ fn entry(saved: &Saved) -> Option<Entry> {
     let entry: Entry = serde_json::from_value(install["launch"].clone()).ok()?;
     let plain = |file: &str| file.split('/').all(|part| !matches!(part, "" | "." | "..") && !part.contains(['\\', ':', '\0']));
     let safe = match &entry {
-        Entry::Jar { jar } => plain(jar),
+        Entry::Jar { jar: own } | Entry::Program { program: own } => plain(own),
         Entry::Argfile { unix, windows } => plain(unix) && plain(windows),
     };
     safe.then_some(entry)
@@ -187,6 +188,22 @@ pub fn launch(&Its { saved, folder, lang, .. }: &Its, facts: &Facts, moved: Opti
     if !folder.join(entry.file()).is_file() {
         bail!(say("launch.entryMissing", &[("entry", &entry.file()), ("software", &facts.software), ("version", &facts.version)]));
     }
+    let is_pumpkin = matches!(entry, Entry::Program { .. });
+    if !pumpkin::fits(folder, &facts.world, is_pumpkin)? {
+        bail!(say(if is_pumpkin { "launch.othersWorld" } else { "launch.pumpkinsWorld" }, &[("world", &facts.world), ("software", &facts.software)]));
+    }
+    if is_pumpkin {
+        if let Some(port) = moved {
+            // It takes that from nowhere else. `over` puts it back
+            let mut own = Settings::load(folder)?;
+            own.set("server-port", &port.to_string());
+            own.save()?;
+        }
+        let mut command = Command::new(folder.join(entry.file()));
+        command.current_dir(folder);
+        let starting = say("launch.startingAlone", &[("software", &facts.software), ("version", &facts.version)]);
+        return Ok(Launch { command, says: vec![(ConsoleLineType::Info, starting)] });
+    }
     let java = java_for(version);
     let name = Runtime::Java(java);
     let Some(home) = Panel::package(&name.package()) else { bail!(Lacks::Runtime(name)) };
@@ -200,8 +217,8 @@ pub fn launch(&Its { saved, folder, lang, .. }: &Its, facts: &Facts, moved: Opti
     // Nothing here is a terminal to it, but the console shows its colors
     command.args(["-Dterminal.ansi=true", "-Dnet.kyori.ansi.colorLevel=truecolor"]);
     match &entry {
-        Entry::Jar { jar } => command.args(["-jar", jar]),
         Entry::Argfile { .. } => command.arg(format!("@{}", entry.file())),
+        _ => command.args(["-jar", entry.file()]),
     };
     command.arg("nogui");
     if let Some(port) = moved {

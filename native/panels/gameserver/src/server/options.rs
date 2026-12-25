@@ -37,7 +37,8 @@ impl Server {
     pub(super) fn options(&self, runs: &dyn Runs) -> Result<Map<String, Value>> {
         let mut all = runs.options(&self.saved, &self.folder, self.live.moved)?;
         all.extend(self.part(HELD));
-        let secrets = runs.fields(self.saved.text("version")).into_iter().filter(|field| matches!(field.kind, Kind::Secret { .. }));
+        let secrets =
+            runs.fields(self.saved.text("software"), self.saved.text("version")).into_iter().filter(|field| matches!(field.kind, Kind::Secret { .. }));
         all.extend(secrets.map(|field| (field.id.into(), self.secrets.contains_key(field.id).into())));
         Ok(all)
     }
@@ -52,7 +53,11 @@ impl Server {
     /// Returns whether that's done by now. If it isn't, `answers` has this ticket once it is.
     pub fn set(&mut self, panel: &mut Panel, id: &str, value: &Value, ticket: u64) -> Result<bool> {
         let runs = self.runs().filter(|_| self.saved.is_set_up()).context("it isn't set up")?;
-        let field = runs.fields(self.saved.text("version")).into_iter().find(|field| field.id == id).with_context(|| format!("no option {id}"))?;
+        let field = runs
+            .fields(self.saved.text("software"), self.saved.text("version"))
+            .into_iter()
+            .find(|field| field.id == id)
+            .with_context(|| format!("no option {id}"))?;
         let value = field.kind.fit(value).with_context(|| format!("{id} can't be {value}"))?;
         self.options.read = None;
         let mut all = self.options(runs)?;

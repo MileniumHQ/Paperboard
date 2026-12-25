@@ -22,7 +22,7 @@ use paper::{ConsoleLineType, PaperRole};
 use serde_json::{Map, Value};
 
 use super::{
-    Beside, Hosts, Icon, Its, Job, Keep, Launch, Listing, Pending, Players, Run, Runs, Said, Software, Tile,
+    Beside, Hosts, Icon, Its, Job, Keep, Launch, Listing, Pending, Players, Run, Runs, Said, Software, Steps, Tile,
     options::Field,
     release::FOLDER,
     steam::{self, App, BUILD, PUBLIC},
@@ -74,7 +74,7 @@ pub struct Palworld;
 
 impl Runs for Palworld {
     fn software(&self) -> &'static [Software] {
-        &[Software { id: "steam", name: "Steam", icon: Icon::Symbol("pets"), recommended: false, installer: false }]
+        &[Software { id: "steam", name: "Steam", icon: Icon::Symbol("pets"), recommended: false, steps: Steps::Program }]
     }
 
     fn steam(&self) -> Option<&'static App> {
@@ -234,7 +234,7 @@ impl Runs for Palworld {
         &players::Palworld
     }
 
-    fn fields(&self, _version: &str) -> Vec<Field> {
+    fn fields(&self, _software: &str, _version: &str) -> Vec<Field> {
         options::fields()
     }
 

@@ -27,7 +27,7 @@ use serde_json::{Map, Value};
 
 use self::people::Game;
 use super::{
-    Hosts, Icon, Its, Job, Keep, Launch, Levels, Mods, Pending, Players, Run, Runs, Said, Software, Tile,
+    Hosts, Icon, Its, Job, Keep, Launch, Levels, Mods, Pending, Players, Run, Runs, Said, Software, Steps, Tile,
     options::Field,
     release::FOLDER,
     steam::{self, App, BUILD},
@@ -240,7 +240,7 @@ impl Runs for Source {
     }
 
     fn software(&self) -> &'static [Software] {
-        &[Software { id: "steam", name: "Steam", icon: Icon::Symbol("sports_esports"), recommended: false, installer: false }]
+        &[Software { id: "steam", name: "Steam", icon: Icon::Symbol("sports_esports"), recommended: false, steps: Steps::Program }]
     }
 
     fn steam(&self) -> Option<&'static App> {
@@ -400,7 +400,7 @@ impl Runs for Source {
         self.sourcemod.then(|| self.whole() as &dyn Mods)
     }
 
-    fn fields(&self, _version: &str) -> Vec<Field> {
+    fn fields(&self, _software: &str, _version: &str) -> Vec<Field> {
         (self.fields)()
     }
 

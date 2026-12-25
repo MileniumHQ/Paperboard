@@ -19,7 +19,7 @@ use paper::ConsoleLineType;
 use serde_json::{Map, Value, json};
 
 use super::{
-    Endpoints, Hosts, Icon, Its, Keep, Lacks, Launch, Pending, Players, Runs, Said, Software, Tile, Worlds,
+    Endpoints, Hosts, Icon, Its, Keep, Lacks, Launch, Pending, Players, Runs, Said, Software, Steps, Tile, Worlds,
     options::Field,
     release::{self, Releases, Source, service},
 };
@@ -87,7 +87,7 @@ pub struct Factorio;
 
 impl Runs for Factorio {
     fn software(&self) -> &'static [Software] {
-        &[Software { id: "factorio", name: "Factorio", icon: Icon::Symbol("factory"), recommended: false, installer: false }]
+        &[Software { id: "factorio", name: "Factorio", icon: Icon::Symbol("factory"), recommended: false, steps: Steps::Program }]
     }
 
     fn releases(&self) -> &'static [&'static dyn Releases] {
@@ -227,7 +227,7 @@ impl Runs for Factorio {
         Some(&worlds::Factorio)
     }
 
-    fn fields(&self, _version: &str) -> Vec<Field> {
+    fn fields(&self, _software: &str, _version: &str) -> Vec<Field> {
         options::fields()
     }
 

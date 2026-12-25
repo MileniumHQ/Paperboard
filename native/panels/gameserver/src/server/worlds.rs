@@ -135,7 +135,10 @@ impl Server {
         let runs = self.runs().context("no such game")?;
         // It's as usual, and mostly not as the last new world was
         let last = if worlds.remembers() { self.options(runs)? } else { Map::new() };
-        let fields = runs.fields(self.saved.text("version")).into_iter().filter(|field| field.page == Page::NewWorld && field.id != worlds.option());
+        let fields = runs
+            .fields(self.saved.text("software"), self.saved.text("version"))
+            .into_iter()
+            .filter(|field| field.page == Page::NewWorld && field.id != worlds.option());
         let own = |field: Field| [new, &last].iter().find_map(|own| field.kind.fit(own.get(field.id)?)).unwrap_or_else(|| field.kind.usual());
         Ok(fields.map(|field| (field.id.into(), own(field))).collect())
     }

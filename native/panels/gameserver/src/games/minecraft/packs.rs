@@ -18,7 +18,7 @@ use serde_json::{Map, Value, json};
 use tokio::task::{JoinSet, spawn_blocking};
 use zip::ZipArchive;
 
-use super::{modrinth, needs, properties::Properties, software};
+use super::{modrinth, needs, properties::Properties, pumpkin, software};
 use crate::{
     WORDS,
     games::{
@@ -237,8 +237,13 @@ impl Pack {
             return Ok(None);
         }
         // A server that was set up has its own world, and is as someone wants it
-        let has = job.was.is_set_up().then(|| Properties::load(&job.folder.join(PROPERTIES))).transpose()?;
-        let has = has.map(|own| own.get("level-name").filter(|name| !name.trim().is_empty()).unwrap_or_else(|| "world".into()));
+        let has = match job.was.is_set_up() {
+            true if pumpkin::is_here(&job.folder) => Some(pumpkin::next_world(&job.folder, false)?),
+            true => {
+                Some(Properties::load(&job.folder.join(PROPERTIES))?.get("level-name").filter(|name| !name.trim().is_empty()).unwrap_or_else(|| "world".into()))
+            }
+            false => None,
+        };
         let (files, lang) = (modrinth::files(&job.endpoints)?.to_string(), job.lang.clone());
         let pack = spawn_blocking(move || read(zip, record, has.as_deref().map(str::trim), &files, &lang)).await??;
         if job.given.is_some() && pack.software.id != job.choice.software {

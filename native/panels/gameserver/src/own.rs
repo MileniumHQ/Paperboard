@@ -703,18 +703,20 @@ impl Own {
         let taken = self.servers.iter().flat_map(Server::usual_ports).collect();
         let server = self.find(id).with_context(missing)?;
         let (runs, saved, folder) = (server.runs().context("no such game")?, server.saved.clone(), server.folder.clone());
-        let mut settings = if saved.is_set_up() { Map::new() } else { runs.first(&folder, &taken)? };
-        settings.extend(saved.settings.clone());
-        settings.extend(new.clone());
         // What Steam gets is made where it stays
         if runs.steam().is_none() {
             swap::swap(&folder, swap::staging(&new))?;
         }
-        let kept = self.list.edit(&Panel::settings(), id, |own| own.settings.clone_from(&settings));
+        // Where that is depends on the software
+        let first = if saved.is_set_up() { Ok(Map::new()) } else { runs.first(&folder, &taken) };
+        let kept = first.and_then(|mut settings| {
+            settings.extend(saved.settings);
+            settings.extend(new);
+            self.list.edit(&Panel::settings(), id, |own| own.settings.clone_from(&settings))?;
+            Ok(settings)
+        });
         let server = self.find(id).with_context(missing)?;
-        if kept.is_ok() {
-            server.saved.settings = settings;
-        }
+        let kept = kept.map(|settings| server.saved.settings = settings);
         // It's as it was when that couldn't be written down
         server.settle()?;
         server.look(panel);

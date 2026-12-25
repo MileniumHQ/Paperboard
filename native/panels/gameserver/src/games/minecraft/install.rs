@@ -1,5 +1,5 @@
 //! Gets a server's software.
-use std::{path::Path, process::Stdio, time::Duration};
+use std::{fs, path::Path, process::Stdio, time::Duration};
 
 use anyhow::{Context, Result, bail};
 use serde_json::{Map, Value, json};
@@ -7,7 +7,9 @@ use tokio::{process::Command, task::spawn_blocking, time::timeout};
 
 use super::{
     launch::{fitting_memory, java_for, numbers},
+    options,
     packs::{self, Pack},
+    pumpkin,
     software::{self, Kind},
 };
 use crate::{
@@ -53,20 +55,31 @@ pub async fn install(job: Job) -> Result<Map<String, Value>> {
     };
     let own = software::ALL.iter().find(|own| own.id == id).with_context(|| format!("no software {id}"))?;
     let say = |key: &str| WORDS.get(&job.lang, key, &[("software", &own.name), ("version", version)]);
-    let java = java_for(numbers(version).with_context(|| say("setup.noBuild"))?);
-    let home = get_runtime(&job.packages, Runtime::Java(java), &job.lang, &*job.news).await?;
+    let home = match numbers(version).with_context(|| say("setup.noBuild"))? {
+        _ if id == pumpkin::ID => None,
+        version => Some(get_runtime(&job.packages, Runtime::Java(java_for(version)), &job.lang, &*job.news).await?),
+    };
 
     going(Step::Software, None, None);
     let build = software::build(own, version, build, &job.endpoints, &job.lang).await?;
     let files = making.files();
-    let file = if build.kind == Kind::Jar { files.join("server.jar") } else { making.beside().join("installer.jar") };
+    let file = match build.kind {
+        Kind::Jar => files.join("server.jar"),
+        Kind::Program => files.join(pumpkin::PROGRAM),
+        Kind::Installer { .. } => making.beside().join("installer.jar"),
+    };
     fetch::file(&build.url, &file, &build.check, |now| going(Step::Software, share(now.bytes, now.of), now.of)).await?;
 
     let launch = match &build.kind {
         Kind::Jar => json!({"type": "jar", "jar": "server.jar"}),
+        Kind::Program => {
+            #[cfg(unix)]
+            fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
+            json!({"type": "program", "program": pumpkin::PROGRAM})
+        }
         Kind::Installer { arguments, jars } => {
             going(Step::Installing, None, None);
-            run(&home, &file, &files, &say("setup.installerFailed")).await?;
+            run(home.as_deref().context("no Java")?, &file, &files, &say("setup.installerFailed")).await?;
             entry(&files, arguments, jars).with_context(|| say("setup.installerFailed"))?
         }
     };
@@ -81,6 +94,10 @@ pub async fn install(job: Job) -> Result<Map<String, Value>> {
     settings.extend(packs::record(&job.was, pack.as_ref().map(|own| own.record.clone())));
     let install = json!({"software": id, "version": version, "build": build.id, "launch": launch, "files": &names, "staging": null});
     settings.insert("install".into(), install);
+    if let Some(here) = pumpkin::turns(&job.folder, id) {
+        // What both have
+        pumpkin::carry(&job.folder, &files, here, &options::fields(pumpkin::ID, version))?;
+    }
     if let Some(pack) = pack {
         pack.lay(&job, &files).await?;
     }

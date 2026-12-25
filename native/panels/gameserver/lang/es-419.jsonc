@@ -55,6 +55,7 @@
         "memory": "Límite de memoria",
         "uptime": "Tiempo activo",
         "gb": "{amount} GB",
+        "unlimited": "Ninguno",
         "command": "Comando",
         "message": "Mensaje",
         "stoppedTitle": "El servidor está detenido",
@@ -122,6 +123,7 @@
         "runsOn": "Se ejecuta en",
         "recommended": "Recomendado.",
         "noBuild": "{software} no tiene nada que instalar para Minecraft {version}.",
+        "notHere": "{software} {version} no tiene nada que instalar para este tipo de computadora.",
         "unchecked": "{software} {version} no tiene una suma de verificación publicada, así que no se puede comprobar y no se instaló.",
         "installerFailed": "El instalador de {software} {version} no terminó.",
         "going": {
@@ -135,6 +137,7 @@
         "about": {
             "minecraft": {
                 "paper": "Amplia compatibilidad con plugins y alto rendimiento, pero hace cambios discutibles en algunas mecánicas del juego.",
+                "pumpkin": "Mucho más ligero y rápido, pero experimental.",
                 "vanilla": "Versión oficial de Mojang. Directo de la fuente, pero con problemas de rendimiento y sin compatibilidad con plugins ni mods.",
                 "fabric": "Cargador de mods ligero. Compatibilidad limitada con plugins tradicionales, y no mejora el rendimiento por sí solo.",
                 "neoforge": "Cargador de mods para mods de contenido grandes y la mayoría de los modpacks modernos.",
@@ -392,6 +395,9 @@
         "noVersion": "No se pudo determinar la versión de Minecraft (se obtuvo {version}). Completa la configuración antes de iniciar el servidor.",
         "entryMissing": "Falta {entry} en la carpeta del servidor. Reinstala {software} {version} desde Versiones (o ejecuta la configuración) antes de iniciar.",
         "starting": "[Servidor] Iniciando {software} {version} con {java}...",
+        "startingAlone": "[Servidor] Iniciando {software} {version}...",
+        "othersWorld": "\"{world}\" se creó con otro software de servidor, y {software} lo dañaría. Elige o crea otro mundo en Mundos.",
+        "pumpkinsWorld": "\"{world}\" se creó con Pumpkin, y {software} lo dañaría. Elige o crea otro mundo en Mundos.",
         "memoryRefused": "La asignación de memoria es {heap}, pero la computadora del servidor tiene {total} de memoria y Java necesita unos {overhead} más que eso. Baja la asignación de memoria en Opciones a {limit} o menos.",
         "memoryTight": "[Servidor] La asignación de memoria es {heap} de los {total} que tiene su computadora. Con la parte propia de Java, queda muy poco para todo lo demás, así que el sistema podría finalizar el servidor cuando se agote la memoria. Baja la asignación de memoria en Opciones si se detiene solo.",
         "unreadable": "El registro de instalación del servidor es ilegible; reinstala el software del servidor desde Versiones",
@@ -713,6 +719,7 @@
         "backUpTitle": "Haz una copia primero",
         "backUpBody": "Es posible que los mundos y los plugins no sobrevivan a todas las actualizaciones. El resultado varía según la versión y no hay forma de deshacerlo. Haz primero una copia de seguridad de tu mundo.",
         "leavesPack": "Se quitan {pack} y sus mods.",
+        "newWorld": "Pumpkin y otro software de servidor todavía no pueden compartir un mundo, así que el servidor recibe otro. \"{world}\" se queda en Mundos.",
         "serverSoftware": "Software del servidor",
         "minecraftVersion": "Versión de Minecraft",
         "installedLabel": "Instalado: {value}",
@@ -727,6 +734,9 @@
         "done": "Listo",
         "installedBody": "{software} {version} está instalado.",
         "noAddonSystem": "{software} no tiene sistema de plugins ni de mods. Los plugins y mods existentes se quedan en el disco sin usarse.",
+        "noAddons": {
+            "pumpkin": "{software} no puede usar plugins ni mods de otro software de servidor. Los plugins y mods existentes se quedan en el disco sin usarse."
+        },
         "existingJarsTitle": "Jars existentes",
         "existingJars": {
             "one": "{count} jar de plugin o mod del software anterior no se cargará aquí. ¿Desinstalarlo?",
@@ -2171,6 +2181,32 @@
             "permanentBlockBreak": {
                 "name": "Permitir romper bloques permanentes",
                 "about": "Permite los exploits de vanilla que rompen la roca madre, los marcos de portal del End y bloques similares."
+            }
+        },
+        "pumpkin": {
+            "bedrock": {
+                "name": "Jugadores de Bedrock",
+                "about": "Permite que los jugadores de Bedrock Edition se unan por el puerto 19132. Solo un servidor por computadora puede hacerlo."
+            },
+            "nether": {
+                "name": "Nether",
+                "about": "Los jugadores pueden ir al Nether."
+            },
+            "end": {
+                "name": "End",
+                "about": "Los jugadores pueden ir al End."
+            },
+            "pvp": {
+                "name": "PvP",
+                "about": "Los jugadores pueden hacerse daño entre ellos."
+            },
+            "spawnProtection": {
+                "name": "Protección del punto de aparición",
+                "about": "Distancia en bloques alrededor del punto de aparición donde solo los operadores pueden construir."
+            },
+            "telemetry": {
+                "name": "Telemetría",
+                "about": "Envía datos de uso anónimos a los creadores de Pumpkin."
             }
         },
         "spigot": {

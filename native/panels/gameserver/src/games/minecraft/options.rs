@@ -1,10 +1,10 @@
-//! What can be set about a Minecraft server: `server.properties`, and how much memory it gets.
+//! What can be set about a Minecraft server: what's in `server.properties`, and how much memory it gets.
 use std::path::Path;
 
 use anyhow::Result;
 use serde_json::{Map, Value, json};
 
-use super::{PORT, launch, properties::Properties};
+use super::{PORT, launch, pumpkin, settings::Settings};
 use crate::{
     games::options::{Field, Kind, Page, text},
     list::Saved,
@@ -13,16 +13,19 @@ use crate::{
 
 /// The one that isn't in `server.properties`.
 const MEMORY: &str = "ramGB";
-const PORT_OPTION: &str = "server-port";
+pub const PORT_OPTION: &str = "server-port";
 const WHITELIST: &str = "white-list";
+pub const SEED: &str = "level-seed";
 pub(super) const SECURE: &str = "enforce-secure-profile";
 pub const MESSAGE: &str = "motd";
+/// What it is until someone writes another.
+pub const USUAL_MESSAGE: &str = "A Minecraft Server";
 /// Where players get their resource pack.
 pub const PACK: &str = "resource-pack";
 pub const PACK_SUM: &str = "resource-pack-sha1";
 pub const PACK_ID: &str = "resource-pack-id";
-const PACK_REQUIRED: &str = "require-resource-pack";
-const PACK_PROMPT: &str = "resource-pack-prompt";
+pub const PACK_REQUIRED: &str = "require-resource-pack";
+pub const PACK_PROMPT: &str = "resource-pack-prompt";
 /// The first where a new server lets in only those on its whitelist.
 pub const SHUT_SINCE: [u32; 3] = [26, 3, 0];
 /// Before this, choices were written as their place among them. Every version still reads that.
@@ -89,7 +92,7 @@ const PRESETS_SINCE: [u32; 3] = [1, 19, 0];
 
 const NEW_WORLD: [(&str, Kind, [u32; 3], [u32; 3]); 7] = [
     ("level-name", Kind::Text { usual: "world", optional: false, longest: LONGEST }, ALWAYS, STILL),
-    ("level-seed", TEXT, ALWAYS, STILL),
+    (SEED, TEXT, ALWAYS, STILL),
     ("level-type", Kind::Pick { of: PRESETS, usual: "normal" }, PRESETS_SINCE, STILL),
     ("level-type", Kind::Pick { of: TYPES, usual: "default" }, ALWAYS, PRESETS_SINCE),
     ("generate-structures", switch(true), ALWAYS, STILL),
@@ -105,8 +108,8 @@ const LINKED: [(&str, Kind, [u32; 3], [u32; 3]); 5] = [
     (PACK_ID, TEXT, [1, 20, 3], STILL),
 ];
 
-/// Those that a version has.
-pub fn fields(version: &str) -> Vec<Field> {
+/// Those that this software has with a version.
+pub fn fields(software: &str, version: &str) -> Vec<Field> {
     let version = launch::numbers(version);
     let of = |all: &'static [(&str, Kind, [u32; 3], [u32; 3])], page| {
         let has = move |since, until| version.is_none_or(|version| (since..until).contains(&version));
@@ -117,56 +120,68 @@ pub fn fields(version: &str) -> Vec<Field> {
     if version.is_some_and(|version| version >= SHUT_SINCE) {
         all.iter_mut().filter(|field| field.id == WHITELIST).for_each(|field| field.kind = switch(true));
     }
+    all.retain(|field| software != pumpkin::ID || pumpkin::has(field.id));
     all
 }
 
-/// How they're set. One that can't be what it is comes as that text.
+/// How one is set. If it can't be what it is, that's the text.
+pub fn value(own: &Settings, field: &Field) -> Value {
+    let Some(mut found) = own.get(field.id) else { return field.kind.usual() };
+    if let Kind::Pick { of, .. } = field.kind
+        && let Some(name) = found.trim().parse().ok().and_then(|place: usize| of.get(place))
+    {
+        found = name.to_string();
+    }
+    if field.id == PACK_PROMPT {
+        found = prompt_text(&found);
+    }
+    let found = json!(found);
+    field.kind.fit(&found).unwrap_or(found)
+}
+
+/// How they're set.
 pub fn read(saved: &Saved, folder: &Path, moved: Option<Moved>) -> Result<Map<String, Value>> {
-    let own = Properties::load(&folder.join("server.properties"))?;
+    let own = Settings::load(folder)?;
     let of = |field: Field| {
-        let found = if field.id == MEMORY { saved.settings.get(MEMORY).cloned() } else { own.get(field.id).map(Value::String) };
-        let Some(mut found) = found else { return field.kind.usual() };
-        if let Kind::Pick { of, .. } = field.kind
-            && let Some(name) = text(&found).trim().parse().ok().and_then(|place: usize| of.get(place))
-        {
-            found = json!(name);
-        }
-        if field.id == PACK_PROMPT {
-            found = json!(prompt_text(&text(&found)));
-        }
-        let value = field.kind.fit(&found).unwrap_or(found);
+        let value = match saved.settings.get(MEMORY).filter(|_| field.id == MEMORY) {
+            Some(memory) => field.kind.fit(memory).unwrap_or_else(|| memory.clone()),
+            None => value(&own, &field),
+        };
         // Some software writes down the port that only this run uses
         match moved.filter(|moved| field.id == PORT_OPTION && value == moved.to) {
             Some(moved) => json!(moved.from),
             None => value,
         }
     };
-    Ok(fields(&launch::version(saved)).into_iter().map(|field| (field.id.into(), of(field))).collect())
+    Ok(fields(saved.text("software"), &launch::version(saved)).into_iter().map(|field| (field.id.into(), of(field))).collect())
 }
 
 /// Sets those of a server that doesn't run.
 pub fn write(saved: &mut Saved, folder: &Path, changes: &Map<String, Value>) -> Result<()> {
     let version = launch::version(saved);
     let named = launch::numbers(&version).is_none_or(|version| version >= NAMED_SINCE);
-    let fields = fields(&version);
-    let mut own = Properties::load(&folder.join("server.properties"))?;
+    let fields = fields(saved.text("software"), &version);
+    let mut own = Settings::load(folder)?;
     let mut memory = None;
     for (id, value) in changes {
         let Some((field, value)) = fields.iter().find(|field| field.id == id).and_then(|field| Some((field, field.kind.fit(value)?))) else { continue };
-        match field.kind {
-            _ if id == MEMORY => memory = Some(value),
-            Kind::Pick { of, .. } if !named && field.page != Page::NewWorld => {
-                own.set(id, &of.iter().position(|name| value == *name).unwrap_or_default().to_string())
-            }
-            _ if id == PACK_PROMPT => own.set(id, &prompt(&text(&value))),
-            _ => own.set(id, &text(&value)),
-        }
+        if id == MEMORY { memory = Some(value) } else { put(&mut own, field, &value, named) }
     }
     if memory.is_none() || changes.len() > 1 {
         own.save()?;
     }
     saved.settings.extend(memory.map(|memory| (MEMORY.into(), memory)));
     Ok(())
+}
+
+/// Sets one. Choices are `named`, or else written as their place among them.
+pub fn put(own: &mut Settings, field: &Field, value: &Value, named: bool) {
+    let text = match field.kind {
+        Kind::Pick { of, .. } if !named && field.page != Page::NewWorld => of.iter().position(|name| value == name).unwrap_or_default().to_string(),
+        _ if field.id == PACK_PROMPT => prompt(&text(value)),
+        _ => text(value),
+    };
+    own.set(field.id, &text);
 }
 
 /// The game wants JSON here. Whoever writes that themselves can.
@@ -211,7 +226,7 @@ mod tests {
 
     #[test]
     fn options_are_those_of_the_version_and_written_the_way_it_reads_them() {
-        let ids = |version: &str| fields(version).iter().map(|field| field.id).collect::<Vec<_>>();
+        let ids = |version: &str| fields("paper", version).iter().map(|field| field.id).collect::<Vec<_>>();
         let (old, new) = (ids("1.12.2"), ids("26.3"));
         assert!(old.contains(&"pvp") && !old.contains(&"log-ips") && !new.contains(&"pvp") && new.contains(&"log-ips"));
 

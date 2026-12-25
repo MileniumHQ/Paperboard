@@ -25,6 +25,7 @@ pub fn files(software: &str) -> Option<&'static [File]> {
         "paper" => Some(&OF_PAPER),
         "neoforge" => Some(&OF_NEOFORGE),
         "forge" => Some(&OF_FORGE),
+        "pumpkin" => Some(&OF_PUMPKIN),
         // It only has where the server's jar is, which is up to this program
         "fabric" => Some(&[]),
         _ => None,
@@ -43,6 +44,8 @@ const PLACES: &[&str] =
     &["{world}/syncedconfig/neoforge-synced.toml", "config/neoforge-synced.toml", "{world}/serverconfig/neoforge-server.toml", "config/neoforge-server.toml"];
 
 static OF_NEOFORGE: [File; 1] = [file("", "neoforge", Format::Toml, PLACES, SYNCED)];
+
+static OF_PUMPKIN: [File; 1] = [file("pumpkin.toml", "pumpkin", Format::Toml, &["pumpkin.toml"], PUMPKIN)];
 
 static OF_FORGE: [File; 2] = [
     file("forge-server.toml (active world)", "forge-server", Format::Toml, &["{world}/serverconfig/forge-server.toml"], SERVER),
@@ -118,6 +121,16 @@ const SERVER: &[Setting] = &[
     setting("forge.use-item-duration-zero", "forge.useItemDurationZero", &["server", "useItemWithDurationZero"], switch(false), ""),
     setting("forge.zombie-summon-chance", "forge.zombieSummonChance", &["server", "zombieBaseSummonChance"], decimal(0.0, 1.0), ""),
     setting("forge.zombie-baby-chance", "forge.zombieBabyChance", &["server", "zombieBabyChance"], decimal(0.0, 1.0), ""),
+];
+
+/// Of 0.3.0.
+const PUMPKIN: &[Setting] = &[
+    setting("pumpkin.bedrock", "pumpkin.bedrock", &["networking", "bedrock", "enabled"], switch(false), ""),
+    setting("pumpkin.nether", "pumpkin.nether", &["allow_nether"], switch(true), ""),
+    setting("pumpkin.end", "pumpkin.end", &["allow_end"], switch(true), ""),
+    setting("pumpkin.pvp", "pumpkin.pvp", &["pvp", "enabled"], switch(true), ""),
+    setting("pumpkin.spawn-protection", "pumpkin.spawnProtection", &["spawn_protection"], number(0, 1000, 16), ""),
+    setting("pumpkin.telemetry", "pumpkin.telemetry", &["telemetry", "enabled"], switch(true), ""),
 ];
 
 /// Of 1.12.2.

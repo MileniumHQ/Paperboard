@@ -22,7 +22,7 @@ use paper::{ConsoleLineType, PaperRole, lang::grouped};
 use serde_json::{Map, Value};
 
 use super::{
-    Beside, Hosts, Icon, Its, Job, Keep, Launch, Pending, Players, Runs, Said, Software, Terrain, Tile,
+    Beside, Hosts, Icon, Its, Job, Keep, Launch, Pending, Players, Runs, Said, Software, Steps, Terrain, Tile,
     options::Field,
     release::FOLDER,
     steam::{self, App, BUILD, PUBLIC},
@@ -61,7 +61,7 @@ pub struct Rust;
 
 impl Runs for Rust {
     fn software(&self) -> &'static [Software] {
-        &[Software { id: "steam", name: "Steam", icon: Icon::Symbol("forest"), recommended: false, installer: false }]
+        &[Software { id: "steam", name: "Steam", icon: Icon::Symbol("forest"), recommended: false, steps: Steps::Program }]
     }
 
     fn steam(&self) -> Option<&'static App> {
@@ -226,7 +226,7 @@ impl Runs for Rust {
         Some(&terrain::Rust)
     }
 
-    fn fields(&self, _version: &str) -> Vec<Field> {
+    fn fields(&self, _software: &str, _version: &str) -> Vec<Field> {
         options::fields()
     }
 

@@ -15,7 +15,7 @@ use paper::ConsoleLineType;
 use serde_json::{Map, Value, json};
 
 use super::{
-    Hosts, Icon, Its, Job, Keep, Launch, Notice, Pending, Players, Run, Runs, Said, Software, Tile,
+    Hosts, Icon, Its, Job, Keep, Launch, Notice, Pending, Players, Run, Runs, Said, Software, Steps, Tile,
     options::Field,
     release::FOLDER,
     steam::{self, App, BUILD, PUBLIC},
@@ -42,7 +42,7 @@ pub struct Valheim;
 
 impl Runs for Valheim {
     fn software(&self) -> &'static [Software] {
-        &[Software { id: "steam", name: "Steam", icon: Icon::Symbol("forest"), recommended: false, installer: false }]
+        &[Software { id: "steam", name: "Steam", icon: Icon::Symbol("forest"), recommended: false, steps: Steps::Program }]
     }
 
     fn steam(&self) -> Option<&'static App> {
@@ -184,7 +184,7 @@ impl Runs for Valheim {
         &players::Valheim
     }
 
-    fn fields(&self, _version: &str) -> Vec<Field> {
+    fn fields(&self, _software: &str, _version: &str) -> Vec<Field> {
         options::fields()
     }
 
