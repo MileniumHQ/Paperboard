@@ -165,6 +165,11 @@ pub enum Control {
         #[serde(default)]
         lang: String,
     },
+    /// From a panel: it doesn't use this package anymore, so it goes unless another one does. The answer says that
+    /// it's gone, or why it can't be.
+    DropPackage {
+        name: String,
+    },
     /// The answer, at first and as it goes on, until it's here or can't be.
     Package {
         name: String,
@@ -535,6 +540,8 @@ pub enum PackageState {
     Here {
         folder: String,
     },
+    /// The panel doesn't use it anymore.
+    Gone,
     /// In the language asked for, or in the words of the system.
     Failed {
         why: String,

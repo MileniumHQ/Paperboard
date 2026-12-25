@@ -581,7 +581,7 @@ impl Library {
         clear(&self.folder.join(format!("{GETTING}{id}")))?;
         clear(&self.folder.join(id))?;
         ports::hold(&self.home, id, Vec::new())?;
-        packages::let_go(&self.home.join("packages"), id)?;
+        packages::let_go(&self.home.join("packages"), id, None)?;
         if data {
             clear(&self.home.join("keep").join(id))?;
             clear(&self.home.join("files").join(id))?;

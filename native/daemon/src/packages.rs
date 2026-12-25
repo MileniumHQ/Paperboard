@@ -146,31 +146,40 @@ pub fn note_user(packages: &Path, name: &str, panel: &str) -> Result<()> {
     Ok(())
 }
 
-/// This panel is gone, and with it what only it used.
-pub fn let_go(packages: &Path, panel: &str) -> Result<()> {
+/// This panel doesn't use this one anymore, or any, and what only it used goes with it.
+pub fn let_go(packages: &Path, panel: &str, only: Option<&str>) -> Result<()> {
     let path = packages.join("users.json");
     let mut users: BTreeMap<String, Vec<String>> = store::load(&path).context("users.json is damaged")?.unwrap_or_default();
     let mut unused = Vec::new();
-    for (name, own) in &mut users {
+    for (name, own) in users.iter_mut().filter(|own| only.is_none_or(|only| own.0 == only)) {
         let had = own.len();
         own.retain(|own| own != panel);
         if own.is_empty() && had > 0 && is_name(name) {
             unused.push(name.clone());
         }
     }
-    let file = packages.join("index.json");
-    let mut index: Map<String, Value> = store::load(&file).context("index.json is damaged")?.unwrap_or_default();
     for name in unused {
-        match fs::remove_dir_all(packages.join(&name)) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error).with_context(|| format!("can't remove {name}")),
-            _ => {}
-        }
+        remove(packages, &name)?;
         users.remove(&name);
-        index.remove(&name);
-        store::save(&file, &index)?;
     }
     if path.exists() {
         store::save(&path, &users)?;
+    }
+    Ok(())
+}
+
+/// Nobody uses this one.
+pub fn remove(packages: &Path, name: &str) -> Result<()> {
+    ensure!(is_name(name), "{name:?} isn't a package's name");
+    for folder in [name.to_string(), format!("{READY}{name}")] {
+        match fs::remove_dir_all(packages.join(folder)) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error).with_context(|| format!("can't remove {name}")),
+            _ => {}
+        }
+    }
+    let mut index = index(packages)?;
+    if index.remove(name).is_some() {
+        store::save(&packages.join("index.json"), &index)?;
     }
     Ok(())
 }
@@ -589,6 +598,13 @@ mod tests {
         assert!(note_user(&packages, "../configs", "a").is_err());
         // Nothing is left of the way here
         assert_eq!(fs::read_dir(&packages).unwrap().count(), 3);
+        // It stays while anyone uses it
+        note_user(&packages, "tool-1", "b").unwrap();
+        let_go(&packages, "a", Some("other")).unwrap();
+        let_go(&packages, "a", Some("tool-1")).unwrap();
+        assert!(got.exists());
+        let_go(&packages, "b", Some("tool-1")).unwrap();
+        assert!(!got.exists() && self::index(&packages).unwrap().is_empty());
 
         // Windows gets a zip
         let packages = folder.path().join("others");
