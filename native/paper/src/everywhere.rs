@@ -454,6 +454,16 @@ impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
         })
     }
 
+    /// This view shows what's on every computer. That's known of windows, and a panel says it of its widgets.
+    pub fn shows(&mut self, panel: &mut Panel, view: u64, lang: &str) {
+        self.lang = lang.into();
+        self.unwatch(panel, view);
+        self.windows.insert(view, lang.into());
+        self.call(panel);
+        self.files.gone(panel.sender(), view);
+        self.begin_files(panel);
+    }
+
     pub fn hear(&mut self, panel: &mut Panel, event: Event) -> News<S, C, A> {
         match event {
             Event::Wanted(wanted) => {
@@ -462,12 +472,7 @@ impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
                 News::Nothing
             }
             Event::Opened { view, ref lang, .. } => {
-                self.lang.clone_from(lang);
-                self.unwatch(panel, view);
-                self.windows.insert(view, lang.clone());
-                self.call(panel);
-                self.files.gone(panel.sender(), view);
-                self.begin_files(panel);
+                self.shows(panel, view, lang);
                 News::Event(event)
             }
             Event::Closed { view } => {

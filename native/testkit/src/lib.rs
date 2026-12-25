@@ -15,7 +15,7 @@ use paper::{
     Action, Adding, Control, FileInfo, FileOffered, FileRow, FileRows, FilesOffered, Frame, FrameKind, Loss, Opening, PROTOCOL, ViewMessage, WidgetAsk,
     WidgetSize,
     blocks::PAPERBOARD,
-    files::{self, OPENED, OPENER, Offered},
+    files::{self, Given, OPENED, OPENER, Offered},
     keep::Ask,
     link::{self, Reader, Sender},
     place,
@@ -117,6 +117,7 @@ impl Computer {
             printed: HashMap::new(),
             toasts: Vec::new(),
             opened: Vec::new(),
+            handed: None,
             files: HashMap::new(),
             saves: Vec::new(),
             answers: Vec::new(),
@@ -173,6 +174,8 @@ pub struct Window {
     pub toasts: Vec<String>,
     /// The panels it was told to open, and where in them.
     pub opened: Vec<(String, String)>,
+    /// What it was to do in the last of those, with what had been offered here.
+    handed: Option<(Action, Given)>,
     /// What it fetches, by stream.
     pub files: HashMap<u32, Fetched>,
     /// The files it was told to save.
@@ -269,7 +272,10 @@ impl Window {
                         ViewMessage::Screen { stream, past: true, .. } => drop(self.printed.remove(&stream)),
                         ViewMessage::File { stream, info } => self.files.insert(stream, Fetched { info: Some(info), ..Default::default() }).map_or((), drop),
                         ViewMessage::NoFile { stream, why } => self.files.entry(stream).or_default().ended = Some(Err(why)),
-                        ViewMessage::Open { panel, at } => self.opened.push((panel, at)),
+                        ViewMessage::Open { panel, at, with } => {
+                            self.opened.push((panel, at));
+                            self.handed = with.and_then(|(on, offered)| Some((on, self.own.take_back(offered)?)));
+                        }
                         ViewMessage::Save { file } => self.saves.push(file),
                         ViewMessage::Toast(own) => self.toasts.push(format!("{}: {}", own.title, own.message)),
                         message => {
@@ -345,6 +351,14 @@ impl Window {
 
     pub fn open(&self) {
         self.control(&Control::OpenView(Opening { view: self.view, panel: self.panel.clone(), lang: "en".into(), ..Default::default() }));
+    }
+
+    /// The same as the panel that another window was told to open, with what had been offered there.
+    pub fn open_from(&mut self, other: &mut Self) {
+        self.open();
+        let (on, (files, folders)) = other.handed.take().expect("nothing came along");
+        let offered = self.own.offer(files, folders);
+        self.say(&ViewMessage::Act { on, value: json!(offered) });
     }
 
     /// Shows one of the panel's widgets, as Home does.

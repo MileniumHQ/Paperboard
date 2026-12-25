@@ -4,7 +4,7 @@ use std::{collections::BTreeMap, fmt, sync::LazyLock};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::{Action, Node, lang::Strings, strings};
+use crate::{Action, FilesOffered, Node, lang::Strings, strings};
 
 pub(crate) static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
 
@@ -1170,6 +1170,10 @@ pub enum ViewMessage {
         panel: String,
         #[serde(default)]
         at: String,
+        /// Goes along: what the window offered this one. It offers that to the other panel, as if this was done there
+        /// with it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        with: Option<(Action, FilesOffered)>,
     },
     /// Panel to window: closes it, as someone chose something that ends with that.
     Close,
@@ -1231,6 +1235,8 @@ pub enum ViewMessage {
         #[serde(default, skip_serializing_if = "String::is_empty")]
         why: String,
     },
+    /// Window to panel: nobody sees it anymore, and it's only open for what it offered.
+    Left,
     /// Panel to window: has the person save this file.
     Save { file: String },
 }

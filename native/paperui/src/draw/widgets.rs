@@ -8,11 +8,13 @@ pub(super) struct Tiled {
     pub zoom: f32,
     /// Between the widget's title and what's at its bottom.
     pub body: Size<f32>,
+    /// How many figures under each other share that.
+    pub figures: f32,
 }
 
 impl Default for Tiled {
     fn default() -> Self {
-        Self { size: Size::default(), zoom: 1., body: Size::default() }
+        Self { size: Size::default(), zoom: 1., body: Size::default(), figures: 1. }
     }
 }
 
@@ -39,8 +41,8 @@ struct Fit {
 }
 
 impl Fit {
-    /// `wide` is how wide the figure is for each unit of its size.
-    fn of(body: Size<f32>, width: f32, wide: f32, caption: bool, meter: bool) -> Self {
+    /// `tall` is how much of the body it has, and `wide` how wide the figure is for each unit of its size.
+    fn of(body: Size<f32>, tall: f32, width: f32, wide: f32, caption: bool, meter: bool) -> Self {
         let (share, most) = match (meter, caption) {
             (true, _) => (0.3, t::TEXT_SIZE_12),
             (false, true) => (0.4, t::TEXT_SIZE_12),
@@ -48,13 +50,13 @@ impl Fit {
         };
         let size = (body.height * share).min(width * 0.2).min(most).max(t::TEXT_SIZE_3).min(width / wide.max(0.01));
         let under = GAP + t::UIGAP_SIXTH + METER;
-        let left = body.height - if meter { under } else { 0. };
+        let left = tall - if meter { under } else { 0. };
         if left >= size + if caption { GAP + LINE } else { 0. } {
             Self { size, caption, meter }
         } else if !meter || left >= size * SHRINKS {
             Self { size: size.min(left), caption: false, meter }
         } else {
-            Self { size: size.min(body.height), caption: false, meter: false }
+            Self { size: size.min(tall), caption: false, meter: false }
         }
     }
 }
@@ -128,7 +130,9 @@ impl Pen<'_, '_> {
         let has_header = !own.title.is_empty() || !own.detail.is_empty() || !own.action.is_empty();
         let ends = [(has_header, HEADER), (!own.footer.is_empty(), t::CONTROL_SIZE_TINY)];
         let taken: f32 = ends.iter().filter(|(there, _)| *there).map(|(_, tall)| tall + gap).sum();
-        self.tiled.body = size((width - PAD * 2.).max(0.), (height - PAD * 2. - taken).max(0.));
+        let figures = own.children.iter().filter(|node| matches!(node, Node::PaperWidgetStat(_))).count().max(1) as f32;
+        let left = (height - PAD * 2. - taken - gap * (figures - 1.)).max(0.);
+        (self.tiled.body, self.tiled.figures) = (size((width - PAD * 2.).max(0.), left), figures);
 
         let header = has_header.then(|| {
             let icon = match own.picture.as_str() {
@@ -199,7 +203,7 @@ impl Pen<'_, '_> {
         let (theme, body, among) = (self.theme, self.tiled.body, among.max(1) as f32);
         let width = (body.width - PAD * (among - 1.)) / among;
         let wide = self.wide(&own.value, 100., t::WEIGHT_BOLD, None).0 / 100.;
-        let fit = Fit::of(body, width, wide, !own.caption.is_empty(), own.meter.is_some());
+        let fit = Fit::of(body, body.height / self.tiled.figures, width, wide, !own.caption.is_empty(), own.meter.is_some());
         let value = div().whitespace_nowrap().font_weight(FontWeight::BOLD).text_size(self.z(fit.size)).line_height(self.z(fit.size));
         let value = value.when_some(own.tone, |own, role| own.text_color(ink(&theme, role))).child(SharedString::from(&own.value));
         let caption = fit.caption.then(|| {
@@ -214,7 +218,8 @@ impl Pen<'_, '_> {
             track.child(div().h_full().w(relative(share.clamp(0., 1.))).rounded(round).bg(theme.role(own.meter_tone)))
         });
         let label = if own.label.is_empty() { format!("{} {}", own.value, own.caption) } else { own.label.clone() };
-        let stat = div().id(at.id()).role(Role::Image).aria_label(label).flex().flex_col().flex_1().flex_basis(px(0.)).min_w_0().gap(self.z(GAP));
+        let stat =
+            div().id(at.id()).role(Role::Image).aria_label(label).flex().flex_col().justify_center().flex_1().flex_basis(px(0.)).min_w_0().gap(self.z(GAP));
         let stat = stat.when(self.hints && !own.hint.is_empty(), |stat| stat.tooltip(hint(&own.hint)));
         stat.child(value).children(caption).children(meter).into_any_element()
     }
@@ -375,6 +380,39 @@ impl Pen<'_, '_> {
         chart.border_b_1().border_color(theme.border_subtle).child(canvas(|_, _, _| {}, paint).absolute().inset_0()).into_any_element()
     }
 
+    pub(super) fn widget_drop(&mut self, own: &PaperWidgetDrop, at: Place) -> AnyElement {
+        const ZONE: &str = "widget drop";
+        let (theme, Size { width, height }) = (self.theme, self.tiled.size);
+        let (is_wide, is_small) = (width >= height * 1.5, width - PAD * 2. <= NARROW);
+        let symbol = icon(own.icon.clone(), (width.min(height) * 0.4).clamp(t::ICON_SIZE_MEDIUM, t::ICON_SIZE_XLARGE) * self.tiled.zoom);
+        let words = div().min_w_0().text_size(self.z(if is_small { TEXT } else { t::TEXT_SIZE_2 })).font_weight(FontWeight::BOLD).text_color(theme.text);
+        let words = words.when(is_small, |own| own.whitespace_nowrap()).child(SharedString::from(&own.children));
+        let zone = div().flex().size_full().items_center().justify_center().p(self.z(t::UIGAP_HALF)).rounded(self.z(t::BORDER_RADIUS_HALF));
+        let zone = zone.border(self.z(t::THICK_BORDER_WIDTH)).border_dashed().border_color(theme.border).text_color(theme.text_subtle);
+        let zone = if is_wide { zone.gap(self.z(t::UIGAP_HALF)) } else { zone.flex_col().text_center().gap(self.z(GAP)) };
+        // GPUI styles only what the pointer can be over, which its cursor makes it
+        let zone = zone
+            .cursor_pointer()
+            .group_drag_over::<ExternalPaths>(ZONE, move |style| style.border_color(theme.primary).bg(tint(theme.primary, 0.1)).text_color(theme.primary_ink));
+        let (stop, act, on) = (self.stop(at).inside(), self.act.clone(), own.on_offer.clone());
+        let (dropped, onto) = (act.clone(), on.clone());
+        div()
+            .id(at.id())
+            .group(ZONE)
+            .role(Role::Button)
+            .aria_label(own.label.clone())
+            .size_full()
+            .p(self.z(PAD))
+            .line_height(relative(t::LEADING_SNUG))
+            .cursor_pointer()
+            .hover(move |style| style.bg(theme.surface_inset))
+            .map(|own| stop.on(own))
+            .on_click(move |_, _, cx| act.press(&on, Some(FileKind::File), cx))
+            .on_drop(move |paths: &ExternalPaths, _, cx| dropped.offer(&onto, None, Handed::Paths(paths.paths().to_vec()), cx))
+            .child(zone.child(symbol).child(words))
+            .into_any_element()
+    }
+
     pub(super) fn clock(&mut self, own: &PaperClock, at: Place) -> AnyElement {
         let (theme, Size { width, height }) = (self.theme, self.tiled.size);
         let has_hands = own.size.h > 1;
@@ -461,7 +499,7 @@ mod tests {
 
     #[test]
     fn what_does_not_fit_is_left_out_whole() {
-        let fit = |height: f32, caption, meter| Fit::of(size(100., height), 100., 2., caption, meter);
+        let fit = |height: f32, caption, meter| Fit::of(size(100., height), height, 100., 2., caption, meter);
         assert_eq!(fit(100., true, true), Fit { size: 20., caption: true, meter: true });
         // The caption goes first, then the figure is a little smaller, and then the meter goes
         assert_eq!(fit(40., true, true), Fit { size: 16., caption: false, meter: true });
@@ -469,7 +507,7 @@ mod tests {
         assert_eq!(fit(20., true, true), Fit { size: 16., caption: false, meter: false });
         assert_eq!(fit(12., true, false), Fit { size: 12., caption: false, meter: false });
         // A long figure is as small as it takes to be whole
-        assert_eq!(Fit::of(size(100., 100.), 100., 10., true, false).size, 10.);
+        assert_eq!(Fit::of(size(100., 100.), 100., 100., 10., true, false).size, 10.);
     }
 
     #[test]

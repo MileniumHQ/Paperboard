@@ -49,7 +49,7 @@ use paper::{
     lang::Strings,
     panel::{Event, Panel},
     strings,
-    widget::Shown,
+    widget::{self, Shown},
 };
 use serde_json::Value;
 use tokio::{sync::mpsc, time::sleep};
@@ -308,7 +308,7 @@ impl GameServer {
 
     async fn act_in_tile(&mut self, view: u64, act: &widgets::Act) {
         if let widgets::Act::Open = act {
-            return self.panel.say(view, &ViewMessage::Open { panel: String::new(), at: String::new() });
+            return self.panel.say(view, &widget::open());
         }
         let Some(tile) = self.tiles.get_mut(&view) else { return };
         let (lang, server) = (tile.shown.lang.clone(), tile.server().to_string());

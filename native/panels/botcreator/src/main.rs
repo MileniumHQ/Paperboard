@@ -23,7 +23,7 @@ use paper::{
     images::Images,
     panel::{Event, Panel},
     problem::{self, Problem},
-    widget::Shown,
+    widget::{self, Shown},
 };
 use serde_json::Value;
 use tokio::{
@@ -218,7 +218,7 @@ impl BotCreator {
     fn act_in_tile(&mut self, view: u64, act: &widgets::Act) {
         let Some(bot) = self.tiles.get(&view).map(|own| own.bot().to_string()) else { return };
         match act {
-            widgets::Act::Open => self.panel.say(view, &ViewMessage::Open { panel: String::new(), at: String::new() }),
+            widgets::Act::Open => self.panel.say(view, &widget::open()),
             widgets::Act::Connect => {
                 let went = self.connect(&bot);
                 if let Some(tile) = self.tiles.get_mut(&view) {

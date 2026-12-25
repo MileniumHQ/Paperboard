@@ -506,7 +506,13 @@ impl Shell {
                     let _ = own.update(cx, |own, cx| own.leave(view, window, cx));
                 });
             }
-            ViewMessage::Open { panel, at } => self.open(panel, at, cx),
+            ViewMessage::Open { panel, at, with } => {
+                let with = with.and_then(|(on, offered)| Some((on, self.view_mut(view)?.files.take_back(offered)?)));
+                self.open(panel, at, cx);
+                if let (Some((on, (files, folders))), Some(open)) = (with, &self.open) {
+                    self.say_offered(open.view, &on, None, files, folders);
+                }
+            }
             ViewMessage::Copy { text } => cx.write_to_clipboard(ClipboardItem::new_string(text)),
             ViewMessage::Toast(own) => {
                 let id = self.toast(own.title, own.message, own.variant, cx);
@@ -723,6 +729,9 @@ impl Shell {
     fn go_home(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(open) = self.open.take() {
             if !open.lost {
+                if open.files.has_offers() {
+                    self.say_to(open.view, &ViewMessage::Left);
+                }
                 self.leaving.push(open);
                 self.let_go();
             }

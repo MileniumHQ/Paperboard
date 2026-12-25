@@ -164,7 +164,7 @@ impl Terminal {
                             self.own.lang.clone_from(&own.shown.lang);
                             own.refused = self.own.apply(&self.panel, Change::Run { id }).err().map(|why| (why.to_string(), from));
                         }
-                        Ok(widget::Act::Open) => self.panel.say(view, &ViewMessage::Open { panel: String::new(), at: String::new() }),
+                        Ok(widget::Act::Open) => self.panel.say(view, &paper::widget::open()),
                         Err(error) => eprintln!("not something to do in a widget: {error}"),
                     }
                     return true;

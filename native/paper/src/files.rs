@@ -516,6 +516,9 @@ impl Offered {
     }
 }
 
+/// Files that are offered, and the folders they came in.
+pub type Given = (Vec<(Offered, FileOffered)>, Vec<String>);
+
 /// What goes between one view and its panel, at the window's end.
 pub struct Window {
     view: u64,
@@ -539,6 +542,12 @@ impl Window {
         let (own, files) = files.into_iter().enumerate().map(|(place, (own, file))| (own, FileOffered { file: format!("{offer}/{place}"), ..file })).unzip();
         self.offers.insert(offer.clone(), own);
         FilesOffered { offer, files, folders }
+    }
+
+    /// Takes back what was offered, for another view to offer it.
+    pub fn take_back(&mut self, offered: FilesOffered) -> Option<Given> {
+        let own = self.offers.remove(&offered.offer)?;
+        Some((own.into_iter().zip(offered.files).collect(), offered.folders))
     }
 
     /// The panel may still want some of what was offered.

@@ -116,6 +116,8 @@ impl Shell {
             let found = found.await;
             // quiet: the window has closed
             let _ = shell.update(cx, |shell, cx| match found {
+                // Such as a pipe
+                Ok((files, folders)) if files.is_empty() && folders.is_empty() => {}
                 Ok((files, folders)) => {
                     let files = files.into_iter().map(|(path, own)| (Offered::Path(path), own)).collect();
                     shell.say_offered(view, &on, put, files, folders);
@@ -126,7 +128,7 @@ impl Shell {
         .detach();
     }
 
-    fn say_offered(&mut self, view: u64, on: &Action, put: Option<String>, files: Vec<(Offered, FileOffered)>, folders: Vec<String>) {
+    pub fn say_offered(&mut self, view: u64, on: &Action, put: Option<String>, files: Vec<(Offered, FileOffered)>, folders: Vec<String>) {
         let Some(open) = self.view_mut(view) else { return };
         let offered = open.files.offer(files, folders);
         let value = match put {

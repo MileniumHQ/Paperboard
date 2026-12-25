@@ -1,5 +1,5 @@
 //! What the widgets of all panels have in common. A panel draws each on its line, as it draws a window.
-use crate::{Action, ControlSize, Node, PaperButton, PaperIcon, WidgetAsk, nodes};
+use crate::{Action, ControlSize, Node, PaperButton, PaperIcon, ViewMessage, WidgetAsk, nodes};
 
 /// One that Home shows, here or on another computer.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -21,6 +21,11 @@ impl Shown {
     pub fn is_tall(&self) -> bool {
         self.ask.size.h > 1
     }
+}
+
+/// Shows the panel itself.
+pub fn open() -> ViewMessage {
+    ViewMessage::Open { panel: String::new(), at: String::new(), with: None }
 }
 
 /// One under a message.

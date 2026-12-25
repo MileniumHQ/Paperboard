@@ -57,7 +57,7 @@ components! {
     PaperMarkdown, PaperImage, PaperTable, PaperTableRow, PaperSwatch, PaperFileBrowser, PaperPageBar, PaperButtonGroup, PaperAside,
     PaperTabs, PaperCode, PaperCollapsible, PaperMap, PaperWidgetGrid, PaperWidgetTile, PaperWidgetGallery,
     PaperWidgetPreview, PaperWidget, PaperWidgetDot, PaperWidgetStat, PaperWidgetStats, PaperWidgetRows, PaperWidgetMessage,
-    PaperWidgetRing, PaperWidgetTrend, PaperClock, PaperStripes,
+    PaperWidgetRing, PaperWidgetTrend, PaperWidgetDrop, PaperClock, PaperStripes,
 }
 
 impl Node {
@@ -1157,6 +1157,15 @@ props! {
         span: u32,
         /// What's under a line is in its color too.
         fill: bool,
+    }
+    /// A whole tile that files can be let go on. A press has someone choose them.
+    PaperWidgetDrop {
+        icon: String,
+        /// For a screen reader.
+        label: String,
+        /// Sent with `FilesOffered`.
+        on_offer: Action,
+        children: String,
     }
     /// The time of the window. A square one has hands.
     PaperClock {
