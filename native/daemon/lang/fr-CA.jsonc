@@ -23,15 +23,30 @@
                     "online": "S’il a répondu la dernière fois qu’on l’a interrogé"
                 }
             },
+            "panel-usage": {
+                "name": "Utilisation d’un panneau",
+                "description": "À quel point un panneau occupe un ordinateur",
+                "with": {
+                    "panel": "Panneau",
+                    "cpu": "Processeur utilisé (%)",
+                    "memory": "Mémoire utilisée (octets)"
+                },
+                "about": {
+                    "panel": "Son identifiant ; vide pour Paperboard lui-même"
+                }
+            },
             "usage": {
                 "name": "Utilisation du système",
                 "description": "À quel point un ordinateur est occupé",
                 "with": {
                     "cpu": "CPU utilisé (%)",
+                    "cores": "Cœurs du processeur",
                     "memory-used": "Mémoire utilisée (octets)",
                     "memory-total": "Mémoire totale (octets)",
                     "disk-used": "Disque utilisé (octets)",
                     "disk-total": "Disque total (octets)",
+                    "received": "Téléchargement (octets par seconde)",
+                    "sent": "Téléversement (octets par seconde)",
                     "uptime": "Durée de fonctionnement"
                 },
                 "about": {
@@ -94,6 +109,11 @@
                 "name": "Version de Paperboard",
                 "description": "La version de Paperboard qu’exécute cet ordinateur",
                 "text": "version de Paperboard"
+            },
+            "usage-by-panel": {
+                "name": "Utilisation par panneau",
+                "description": "Ce que chaque panneau utilise du processeur et de la mémoire de cet ordinateur",
+                "text": "utilisation par panneau"
             },
             "system-usage": {
                 "name": "Utilisation du système",

@@ -23,15 +23,30 @@
                     "online": "Si respondió la última vez que se le consultó"
                 }
             },
+            "panel-usage": {
+                "name": "Uso de un panel",
+                "description": "Cuánto ocupa un panel a una computadora",
+                "with": {
+                    "panel": "Panel",
+                    "cpu": "CPU usada (%)",
+                    "memory": "Memoria usada (bytes)"
+                },
+                "about": {
+                    "panel": "Su ID; vacío para Paperboard mismo"
+                }
+            },
             "usage": {
                 "name": "Uso del sistema",
                 "description": "Qué tan ocupada está una computadora",
                 "with": {
                     "cpu": "CPU usada (%)",
+                    "cores": "Núcleos del procesador",
                     "memory-used": "Memoria usada (bytes)",
                     "memory-total": "Memoria total (bytes)",
                     "disk-used": "Disco usado (bytes)",
                     "disk-total": "Disco total (bytes)",
+                    "received": "Descarga (bytes por segundo)",
+                    "sent": "Carga (bytes por segundo)",
                     "uptime": "Tiempo de actividad"
                 },
                 "about": {
@@ -94,6 +109,11 @@
                 "name": "Versión de Paperboard",
                 "description": "La versión de Paperboard que ejecuta esta computadora",
                 "text": "versión de Paperboard"
+            },
+            "usage-by-panel": {
+                "name": "Uso por panel",
+                "description": "Cuánto usa cada panel del procesador y la memoria de esta computadora",
+                "text": "uso por panel"
             },
             "system-usage": {
                 "name": "Uso del sistema",

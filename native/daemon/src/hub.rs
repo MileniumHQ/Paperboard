@@ -10,9 +10,10 @@ use std::{
 use anyhow::{Context, Result};
 use base64::{Engine, prelude::BASE64_STANDARD as BASE64};
 use paper::{
-    BackupPlace, Control, Frame, FrameKind, Installed, Loss, Opening, PAPERBOARD_ITSELF, PROTOCOL, PackageState, PanelInfo, Preferences, Refusal, SETTINGS,
-    Trouble, Words,
+    BackupPlace, Control, Frame, FrameKind, HOME, Installed, Loss, Opening, PAPERBOARD_ITSELF, PROTOCOL, PackageState, PanelInfo, Preferences, Refusal,
+    SETTINGS, Trouble, Words,
     blocks::{PAPERBOARD, Reply, Said},
+    is_own,
     link::{self, Reader, Sender},
     local::Listener,
     place,
@@ -182,11 +183,8 @@ enum At {
 struct View {
     opener: Opener,
     at: At,
-    /// The ID of the panel that it's to.
-    panel: String,
-    /// Who uses its blocks, when it's for that.
-    by: String,
-    lang: String,
+    /// What was asked for.
+    ask: Opening,
     /// What the opener was told of why its line isn't there.
     lost: Option<Loss>,
 }
@@ -482,17 +480,19 @@ impl Hub {
                 }
             }
             (Who::Unknown, Control::HelloApp { .. } | Control::HelloPanel { .. }) => self.refuse(id, Refusal::Version, OTHER_VERSION),
-            (Who::App(app), Control::OpenView(Opening { view, panel, by, lang, .. })) if by.is_empty() => self.open_view(id, app, view, panel, lang),
-            (Who::App(app), Control::OpenView(Opening { view, panel, computer, by, .. })) => self.open_line(id, Opener::App(app), view, &computer, panel, by),
-            (Who::Panel(own), Control::OpenView(Opening { view, panel, computer, .. })) => {
+            (Who::App(app), Control::OpenView(ask)) if ask.by.is_empty() => self.open_view(id, app, ask),
+            (Who::App(app), Control::OpenView(ask)) => self.open_line(id, Opener::App(app), ask),
+            (Who::Panel(own), Control::OpenView(ask)) => {
                 let id_of_own = self.panels[own].panel.info.id.clone();
-                let (panel, by) = if panel.is_empty() { (id_of_own, String::new()) } else { (panel, id_of_own) };
-                self.open_line(id, Opener::Panel(own), view, &computer, panel, by);
+                let (panel, by) = if ask.panel.is_empty() { (id_of_own, String::new()) } else { (ask.panel, id_of_own) };
+                self.open_line(id, Opener::Panel(own), Opening { panel, by, ..ask });
             }
             (Who::App(app), Control::CloseView { view }) if self.opened_by(view, Opener::App(app)) => self.close_view(view),
             (Who::Panel(panel), Control::CloseView { view }) if self.opened_by(view, Opener::Panel(panel)) => self.close_view(view),
             (Who::Panel(panel), Control::Share { key, value }) => {
-                if let Err(error) = self.peers.share(&self.panels[panel].panel.info.id, &key, value) {
+                let id = &self.panels[panel].panel.info.id;
+                let shared = if id == HOME { self.peers.put_home(&key, value) } else { self.peers.share(id, &key, value) };
+                if let Err(error) = shared {
                     self.tell_shared(panel, Some(&Control::NotShared { key, why: format!("{error:#}") }));
                 }
             }
@@ -548,9 +548,8 @@ impl Hub {
         }
     }
 
-    /// Settings isn't one of those that someone thinks of.
     fn tell_running(&mut self) {
-        let now = self.panels.iter().filter(|own| own.panel.info.id != SETTINGS && !matches!(own.state, State::Stopped)).count();
+        let now = self.panels.iter().filter(|own| !is_own(&own.panel.info.id) && !matches!(own.state, State::Stopped)).count();
         if let Some((id, told)) = self.window
             && told != now
         {
@@ -675,19 +674,22 @@ impl Hub {
             Opener::Panel(_) => None,
         };
         let computer = from.map(|print| self.peers.id_of(&print)).unwrap_or_default();
-        let lang = self.preferences.0.language.as_ref().unwrap_or(&view.lang).clone();
-        Control::OpenView(Opening { view: id, computer, by: view.by.clone(), lang, ..Default::default() })
+        // Whoever asks for a widget has seen to that
+        let chosen = self.preferences.0.language.as_ref().filter(|_| view.ask.widget.is_none());
+        let lang = chosen.unwrap_or(&view.ask.lang).clone();
+        Control::OpenView(Opening { view: id, computer, panel: String::new(), lang, ..view.ask.clone() })
     }
 
-    fn open_view(&mut self, conn: ConnId, app: AppId, view: u64, id: String, lang: String) {
+    fn open_view(&mut self, conn: ConnId, app: AppId, ask: Opening) {
+        let view = ask.view;
         if view / VIEWS_PER_APP != app || self.views.contains_key(&view) {
             return self.refuse(conn, Refusal::Mistake, "That view isn't this app's to open.");
         }
-        let panel = match self.started(&id) {
+        let panel = match self.started(&ask.panel) {
             Ok(panel) => panel,
             Err(why) => return self.say(conn, &Control::ViewLost { view, why }),
         };
-        let opened = View { opener: Opener::App(app), at: At::Panel(panel), panel: id, by: String::new(), lang, lost: None };
+        let opened = View { opener: Opener::App(app), at: At::Panel(panel), ask, lost: None };
         if let Some(conn) = self.conn_of(panel) {
             self.say(conn, &self.opening(view, &opened));
         }
@@ -822,7 +824,8 @@ impl Hub {
     /// Tells a panel what it shares, and what couldn't be.
     fn tell_shared(&self, panel: usize, trouble: Option<&Control>) {
         let Some(conn) = self.conn_of(panel) else { return };
-        let values = self.peers.values(&self.panels[panel].panel.info.id);
+        let id = &self.panels[panel].panel.info.id;
+        let values = if id == HOME { Ok(self.peers.home()) } else { self.peers.values(id) };
         let unreadable = values.as_ref().err().map(|error| Control::NotShared { key: String::new(), why: format!("{error:#}") });
         self.say(conn, &Control::Shared { values: values.unwrap_or_default() });
         trouble.into_iter().chain(&unreadable).for_each(|trouble| self.say(conn, trouble));
@@ -936,7 +939,7 @@ impl Hub {
         apps.chain(self.settings()).for_each(|conn| self.say(conn, &told));
         if spoke != self.preferences.0.language {
             // Each panel draws its views again, in the other language
-            for (id, view) in self.views.iter().filter(|(_, view)| view.by.is_empty() && self.is_window(view.opener)) {
+            for (id, view) in self.views.iter().filter(|(_, view)| view.ask.by.is_empty() && self.is_window(view.opener)) {
                 if let At::Panel(panel) = view.at
                     && let Some(conn) = self.conn_of(panel)
                 {
@@ -1006,13 +1009,17 @@ impl Hub {
                 self.say(*id, &pairing);
             }
         }
+        if let Some(own) = self.panels.iter().position(|own| own.panel.info.id == HOME) {
+            self.tell_shared(own, None);
+        }
         self.tell_nearby();
         // Places are named after computers, and shared by them
         self.backups.look();
     }
 
     /// Opens a line to a panel, here or on another computer.
-    fn open_line(&mut self, conn: ConnId, opener: Opener, view: u64, computer: &str, panel: String, by: String) {
+    fn open_line(&mut self, conn: ConnId, opener: Opener, ask: Opening) {
+        let (view, computer) = (ask.view, ask.computer.clone());
         let own = match opener {
             Opener::App(app) => app,
             Opener::Panel(panel) => self.panels[panel].opener,
@@ -1020,7 +1027,8 @@ impl Hub {
         if view / VIEWS_PER_APP != own || self.views.contains_key(&view) {
             return self.refuse(conn, Refusal::Mistake, "That view isn't this one's to open.");
         }
-        let line = |at, lost| View { opener, at, panel: panel.clone(), by: by.clone(), lang: String::new(), lost };
+        let panel = ask.panel.clone();
+        let line = |at, lost| View { opener, at, ask, lost };
         if computer.is_empty() || computer == self.peers.own().id {
             if panel == PAPERBOARD {
                 self.views.insert(view, line(At::Own, None));
@@ -1032,7 +1040,7 @@ impl Hub {
             self.views.insert(view, line(At::Panel(at), None));
             return self.begin_here(view, at, opener);
         }
-        let Some(print) = self.peers.print_of(computer) else {
+        let Some(print) = self.peers.print_of(&computer) else {
             return self.say(conn, &Control::ViewLost { view, why: Loss::Away { why: Trouble::Interrupted } });
         };
         let known = self.fars.iter().find(|(_, far)| far.print == print).map(|(id, _)| *id);
@@ -1068,7 +1076,9 @@ impl Hub {
         let (Some(conn), Ok(ask)) = (self.conns.get(&from), frame.read_json()) else { return };
         let panels: Vec<_> = self.panels.iter().map(|own| (own.panel.info.clone(), !matches!(own.state, State::Stopped))).collect();
         let computers: Vec<_> = [self.peers.own()].into_iter().chain(self.peers.others()).collect();
-        let restart = self.own_blocks.hear(Said::Asked(frame.view, conn.sender.clone(), ask), &computers, &panels, &self.home);
+        let said = Said::Asked(frame.view, conn.sender.clone(), ask);
+        let programs = || self.panels.iter().map(|own| (own.panel.program.clone(), own.panel.info.id.clone())).collect();
+        let restart = self.own_blocks.hear(said, &computers, &panels, &self.home, programs);
         if let Some((id, reply)) = restart
             && let Some(panel) = panels.iter().position(|(own, _)| own.id == id)
         {
@@ -1136,11 +1146,11 @@ impl Hub {
             let there = far.next;
             far.next += 1;
             view.at = At::Far(id, Some(there));
-            open.push((*near, there, view.panel.clone(), view.by.clone()));
+            open.push((*near, Opening { view: there, computer: String::new(), ..view.ask.clone() }));
         }
         let computer = self.peers.id_of(&far.print);
-        for (near, view, panel, by) in open {
-            self.say(conn, &Control::OpenView(Opening { view, panel, by, ..Default::default() }));
+        for (near, ask) in open {
+            self.say(conn, &Control::OpenView(ask));
             self.begin_line(near, computer.clone());
         }
     }
@@ -1149,7 +1159,7 @@ impl Hub {
     fn begin_line(&mut self, id: u64, computer: String) {
         let Some(view) = self.views.get_mut(&id) else { return };
         view.lost = None;
-        let (opener, panel) = (view.opener, if view.by.is_empty() { String::new() } else { view.panel.clone() });
+        let (opener, panel) = (view.opener, if view.ask.by.is_empty() { String::new() } else { view.ask.panel.clone() });
         if let Some(conn) = self.opener_conn(opener) {
             self.say(conn, &Control::OpenView(Opening { view: id, panel, computer, ..Default::default() }));
         }
@@ -1251,7 +1261,8 @@ impl Hub {
         let opened: Vec<u64> = self.views.iter().filter(|(_, view)| view.opener == Opener::Panel(panel)).map(|(id, _)| *id).collect();
         opened.into_iter().for_each(|view| self.close_view(view));
         // A line comes back by itself. One from another computer does so from there
-        let stays = |view: &View| !view.by.is_empty() && !matches!(view.opener, Opener::App(app) if self.apps.get(&app).is_some_and(|app| app.from.is_some()));
+        let stays =
+            |view: &View| !view.ask.by.is_empty() && !matches!(view.opener, Opener::App(app) if self.apps.get(&app).is_some_and(|app| app.from.is_some()));
         let lines: Vec<u64> = self.views.iter().filter(|(_, view)| view.at == At::Panel(panel) && stays(view)).map(|(id, _)| *id).collect();
         for line in &lines {
             self.break_line(*line, why);

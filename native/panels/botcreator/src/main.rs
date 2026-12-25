@@ -139,7 +139,7 @@ impl BotCreator {
             News::Changed | News::State { .. } | News::Event(Event::Shared) => {}
             News::Do { asker, change } => self.change(Who::Page(asker), change),
             News::Done { view, then, said } => self.done(view, then, said),
-            News::Event(Event::Opened { view, lang }) => {
+            News::Event(Event::Opened { view, lang, .. }) => {
                 self.windows.entry(view).or_default().lang = lang;
             }
             News::Event(Event::Closed { view }) => drop(self.windows.remove(&view)),

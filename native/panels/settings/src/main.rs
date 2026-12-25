@@ -165,7 +165,15 @@ async fn main() -> ExitCode {
         };
         let Some(event) = event else { return ExitCode::SUCCESS };
         match event {
-            Event::Opened { view, lang } => windows.entry(view).or_default().lang = lang,
+            Event::Opened { view, lang, at } => {
+                let window = windows.entry(view).or_default();
+                window.lang = lang;
+                // A page's name, and a computer's ID after `computers/`
+                let (page, computer) = at.split_once('/').unwrap_or((&at, ""));
+                if let Ok(page) = serde_json::from_value(page.into()) {
+                    (window.page, window.computer) = (page, computer.into());
+                }
+            }
             Event::Closed { view } => drop(windows.remove(&view)),
             Event::Said { view, message } => {
                 if let ViewMessage::Act { on, value } = *message

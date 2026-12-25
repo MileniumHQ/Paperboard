@@ -23,15 +23,30 @@
                     "online": "Whether it answered when it was last asked"
                 }
             },
+            "panel-usage": {
+                "name": "Panel Usage",
+                "description": "How busy a panel keeps a computer",
+                "with": {
+                    "panel": "Panel",
+                    "cpu": "CPU Used (%)",
+                    "memory": "Memory Used (bytes)"
+                },
+                "about": {
+                    "panel": "Its ID; empty for Paperboard itself"
+                }
+            },
             "usage": {
                 "name": "System Usage",
                 "description": "How busy a computer is",
                 "with": {
                     "cpu": "CPU Used (%)",
+                    "cores": "Processor Cores",
                     "memory-used": "Memory Used (bytes)",
                     "memory-total": "Memory Total (bytes)",
                     "disk-used": "Disk Used (bytes)",
                     "disk-total": "Disk Total (bytes)",
+                    "received": "Downloading (bytes per second)",
+                    "sent": "Uploading (bytes per second)",
                     "uptime": "Uptime"
                 },
                 "about": {
@@ -94,6 +109,11 @@
                 "name": "Paperboard Version",
                 "description": "The version of Paperboard this computer runs",
                 "text": "Paperboard version"
+            },
+            "usage-by-panel": {
+                "name": "Usage by Panel",
+                "description": "How much of this computer's processor and memory each panel uses",
+                "text": "usage by panel"
             },
             "system-usage": {
                 "name": "System Usage",

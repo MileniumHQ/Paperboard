@@ -25,7 +25,7 @@ use serde_json::{Map, Value, json};
 use tokio::sync::{oneshot, watch};
 
 use crate::{
-    Frame, FrameKind, PanelInfo,
+    Frame, FrameKind, PanelInfo, WidgetSize,
     files::{Fetcher, GIVEN, Incoming},
     lang::{Strings, size},
     link::Sender,
@@ -123,6 +123,31 @@ pub struct Offer {
     /// The panels of this computer, from Paperboard itself.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub panels: Vec<PanelInfo>,
+    /// What it can show on Home, which is asked for with a `WidgetAsk`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub widgets: Vec<Widget>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Widget {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    /// The first is the one it's usually added with.
+    pub sizes: Vec<WidgetSize>,
+    /// What has to be chosen for it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub options: Vec<WidgetOption>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct WidgetOption {
+    pub id: String,
+    pub name: String,
+    /// All there is to choose from now, with `value`s that are text.
+    pub choices: Vec<Choice>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -275,6 +300,27 @@ pub struct BlockFile {
 
 fn no(is: &bool) -> bool {
     !is
+}
+
+/// A widget with these sizes, `2x1` each. Its words are `widgets.<id>.name` and `.description`, and its options'
+/// `widgets.options.<id>`.
+pub fn widget(id: &str, sizes: &[(u32, u32)]) -> Widget {
+    Widget { id: id.into(), sizes: sizes.iter().map(|(w, h)| WidgetSize { w: *w, h: *h }).collect(), ..Default::default() }
+}
+
+impl Widget {
+    pub fn asks(mut self, id: &str, choices: impl IntoIterator<Item = Choice>) -> Self {
+        self.options.push(WidgetOption { id: id.into(), name: String::new(), choices: choices.into_iter().collect() });
+        self
+    }
+
+    fn say(&mut self, lang: &str, words: &Strings) {
+        self.name = words.get(lang, &format!("widgets.{}.name", self.id), &[]);
+        self.description = words.get(lang, &format!("widgets.{}.description", self.id), &[]);
+        for option in &mut self.options {
+            option.name = words.get(lang, &format!("widgets.options.{}", option.id), &[]);
+        }
+    }
 }
 
 // Saying what there is. Names, descriptions and the like come from the panel's `lang` files.
@@ -470,6 +516,7 @@ impl Offer {
             category.name = words.get(lang, &format!("blocks.categories.{}", category.id), &[]);
         }
         self.blocks.iter_mut().for_each(|block| block.say(lang, words));
+        self.widgets.iter_mut().for_each(|widget| widget.say(lang, words));
         self
     }
 

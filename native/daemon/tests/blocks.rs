@@ -4,7 +4,7 @@ mod common;
 use std::fs;
 
 use common::{Daemon, ID, Peer, until};
-use paper::{Control, Frame, FrameKind, Loss, Opening, Report, Words, blocks::PAPERBOARD};
+use paper::{Control, Frame, FrameKind, Loss, Opening, Report, WidgetAsk, WidgetSize, Words, blocks::PAPERBOARD};
 use serde_json::{Value, json};
 
 fn line(view: u64, panel: &str, computer: &str) -> Control {
@@ -63,6 +63,27 @@ async fn paperboard_says_what_it_is_on_every_computer() {
     begins(&mut at_a, views + 2).await;
     let Control::OpenView(Opening { by, computer, .. }) = b.panel().await.hear().await else { panic!("it wasn't opened") };
     assert_eq!((by.as_str(), json!(computer)), ("tests", own));
+
+    // One of its widgets, for Home here
+    let used = ask(&mut at_a, views, json!({ "is": "read", "block": "value.usage-by-panel" })).await;
+    assert!(used["value"].as_array().unwrap().iter().any(|own| own["panel"] == "" && own["memory"].as_u64() > Some(0)), "{used}");
+    let widget = WidgetAsk { id: "status".into(), size: WidgetSize { w: 2, h: 1 }, options: [("server".into(), "one".into())].into() };
+    let opening = Opening {
+        view: views + 3,
+        panel: ID.into(),
+        computer: other,
+        by: "tests".into(),
+        lang: "fr-CA".into(),
+        widget: Some(widget.clone()),
+        ..Default::default()
+    };
+    at_a.say(&Control::OpenView(opening));
+    begins(&mut at_a, views + 3).await;
+    let mut panel = b.panel().await;
+    let asked = panel.news(|news| if let Control::OpenView(own) = news { Some(own).filter(|own| own.widget.is_some()) } else { None }).await;
+    assert_eq!((asked.lang.as_str(), asked.widget), ("fr-CA", Some(widget)));
+    panel.sender.send(Frame::json(FrameKind::View, asked.view, &json!({ "is": "open", "panel": "" })));
+    assert_eq!(heard(&mut at_a, views + 3).await, json!({ "is": "open", "panel": "" }));
 }
 
 #[tokio::test]

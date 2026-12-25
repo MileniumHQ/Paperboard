@@ -1,10 +1,10 @@
 //! Paperboard's own blocks: what this computer is and how busy, the others, its panels, and what went
 //! wrong in them.
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashMap},
     path::{Path, PathBuf},
     sync::LazyLock,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 use paper::{
@@ -15,13 +15,11 @@ use paper::{
     strings,
 };
 use serde_json::{Value, json};
-use sysinfo::{Disks, System};
-use tokio::time::sleep;
+use sysinfo::System;
+
+use crate::meter::Meter;
 
 static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
-
-/// How long the processor is looked at to say how busy it is.
-const LOOK: Duration = Duration::from_millis(250);
 
 /// How many problems of one panel are kept.
 const MOST: usize = 20;
@@ -31,6 +29,7 @@ pub struct OwnBlocks {
     blocks: Blocks,
     /// What went wrong, by panel, the oldest first. A panel that starts again says what's still so.
     problems: BTreeMap<String, Vec<Problem>>,
+    meter: Meter,
 }
 
 struct Problem {
@@ -75,12 +74,25 @@ impl OwnBlocks {
 
     /// `computers` begins with this one. The panels are with whether they run. Returns the ID of one that's
     /// to start again, and who's told when it does.
-    pub fn hear(&mut self, said: Said, computers: &[ComputerInfo], panels: &[(PanelInfo, bool)], home: &Path) -> Option<(String, Reply)> {
+    pub fn hear(
+        &mut self,
+        said: Said,
+        computers: &[ComputerInfo],
+        panels: &[(PanelInfo, bool)],
+        home: &Path,
+        programs: impl FnOnce() -> HashMap<PathBuf, String>,
+    ) -> Option<(String, Reply)> {
         let offer = |lang: &str| Offer { panels: panels.iter().map(|(info, _)| info.clone()).collect(), ..offer().say(lang, &WORDS) };
         let call = self.blocks.hear(said, offer)?;
         let answer = match (&call.does, call.id.as_str()) {
             (Does::Read, "system-usage") => {
-                call.reply.with(usage(home.into()));
+                let (meter, home) = (self.meter.clone(), home.to_path_buf());
+                call.reply.with(async move { meter.computer(home).await });
+                return None;
+            }
+            (Does::Read, "usage-by-panel") => {
+                let (meter, home, programs) = (self.meter.clone(), home.to_path_buf(), programs());
+                call.reply.with(async move { meter.panels(&home, programs).await });
                 return None;
             }
             (Does::Read, "problems") => Ok(self.problems(&call.lang)),
@@ -111,12 +123,17 @@ fn offer() -> Offer {
             blocks::kind("computer", "text").icon("computer").listed().with([text("name").asked(), flag("online").asked(), flag("this").asked()]),
             blocks::kind("usage", "object").icon("monitoring").with([
                 number("cpu").maybe(),
+                number("cores"),
                 number("memory-used"),
                 number("memory-total"),
                 number("disk-used").maybe(),
                 number("disk-total").maybe(),
+                number("received"),
+                number("sent"),
                 field("uptime", "duration"),
             ]),
+            // Without a panel it's what Paperboard itself uses
+            blocks::kind("panel-usage", "object").icon("monitoring").with([text("panel"), number("cpu"), number("memory")]),
             blocks::kind("problem", "object").icon("error").with([
                 field("panel", "panel"),
                 text("key"),
@@ -129,6 +146,7 @@ fn offer() -> Offer {
             blocks::value("operating-system", "text").icon("computer"),
             blocks::value("paperboard-version", "text").icon("info"),
             blocks::value("system-usage", "usage").icon("monitoring"),
+            blocks::value("usage-by-panel", "list<panel-usage>").icon("monitoring"),
             blocks::value("problems", "list<problem>").icon("error").changes(),
             blocks::command("dismiss-problem").icon("close").with([own("problem")]),
         ],
@@ -180,24 +198,6 @@ fn answer(call: &Call, computers: &[ComputerInfo], panels: &[(PanelInfo, bool)])
         }
         _ => Value::Null,
     })
-}
-
-async fn usage(home: PathBuf) -> Result<Value, String> {
-    let mut system = System::new();
-    system.refresh_cpu_usage();
-    sleep(LOOK).await;
-    system.refresh_cpu_usage();
-    system.refresh_memory();
-    let disks = Disks::new_with_refreshed_list();
-    let disk = disks.iter().filter(|disk| home.starts_with(disk.mount_point())).max_by_key(|disk| disk.mount_point().as_os_str().len());
-    Ok(json!({
-        "cpu": (system.global_cpu_usage() * 10.).round() / 10.,
-        "memory-used": system.total_memory() - system.available_memory(),
-        "memory-total": system.total_memory(),
-        "disk-used": disk.map(|disk| disk.total_space() - disk.available_space()),
-        "disk-total": disk.map(|disk| disk.total_space()),
-        "uptime": System::uptime() * 1000,
-    }))
 }
 
 #[cfg(test)]

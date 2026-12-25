@@ -461,7 +461,7 @@ impl<S: State, C: Serialize + DeserializeOwned, A> Everywhere<S, C, A> {
                 self.begin_files(panel);
                 News::Nothing
             }
-            Event::Opened { view, ref lang } => {
+            Event::Opened { view, ref lang, .. } => {
                 self.lang.clone_from(lang);
                 self.unwatch(panel, view);
                 self.windows.insert(view, lang.clone());

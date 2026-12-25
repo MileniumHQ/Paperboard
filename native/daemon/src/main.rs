@@ -6,6 +6,7 @@ mod group;
 mod hub;
 mod keep;
 mod mcp;
+mod meter;
 mod moving;
 mod older;
 mod own_blocks;

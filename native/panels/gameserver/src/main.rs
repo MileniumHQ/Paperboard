@@ -182,7 +182,7 @@ impl GameServer {
             News::Nothing | News::Changed | News::State { .. } | News::Typed { .. } | News::Said { .. } | News::Unwatched { .. } => {}
             News::Do { asker, change } => self.carry_out(asker, change),
             News::Done { view, then, said } => self.done(view, then, &said),
-            News::Event(Event::Opened { view, lang }) => {
+            News::Event(Event::Opened { view, lang, .. }) => {
                 self.own.refresh(&mut self.panel, &lang).await;
                 // One that was here before is as it was, but for its language
                 self.windows.entry(view).or_default().lang = lang;

@@ -94,7 +94,7 @@ impl Terminal {
                 self.own.unwatch(|by| by.0 == view && stream.is_none_or(|stream| by.1 == stream));
                 return false;
             }
-            News::Event(Event::Opened { view, lang }) => {
+            News::Event(Event::Opened { view, lang, .. }) => {
                 self.own.unwatch(|by| by.0 == view);
                 // One that was here before is as it was, but for its language
                 let last = self.panel.shared().get(LAST).and_then(Value::as_str).map(Into::into);

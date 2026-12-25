@@ -374,6 +374,14 @@ impl Group {
         })
     }
 
+    pub fn put_home(&mut self, layout: &str, value: Value) -> Result<bool> {
+        ensure!(["window", "phone"].contains(&layout) && value.is_object(), "that isn't how Home is arranged");
+        self.edit(|list| {
+            list.start(&format!("{HOME}{layout}"), value, 0);
+            Ok(())
+        })
+    }
+
     /// Takes one away from all of them.
     pub fn forget_location(&mut self, id: &str) -> Result<bool> {
         self.edit(|list| {

@@ -155,7 +155,7 @@ impl Drive {
                 let source = self.own.source(&file, from, upto, lang, title);
                 self.all.serve(&self.panel, by, source);
             }
-            News::Event(Event::Opened { view, lang }) => {
+            News::Event(Event::Opened { view, lang, .. }) => {
                 // One that was here before is as it was, but for its language
                 self.windows.entry(view).or_insert_with(|| Window { liking: self.liking.clone(), ..Default::default() }).lang = lang;
             }

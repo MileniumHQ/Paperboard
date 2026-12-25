@@ -27,7 +27,7 @@ use tokio::{
 use tokio_rustls::TlsAcceptor;
 
 use super::{
-    admission::{Handed, LOCATION},
+    admission::{HOME, Handed, LOCATION},
     door::{Cert, random},
     files::{Way, wants_file},
     group::{Computer, Group, Place, id_of},
@@ -500,6 +500,20 @@ impl Peers {
     pub fn put_location(&self, location: &impl Serialize) -> Result<()> {
         let changed = self.0.group.borrow_mut().put_location(serde_json::to_value(location)?)?;
         if changed {
+            self.settle();
+        }
+        Ok(())
+    }
+
+    /// How Home is arranged, on a window and on a phone: the same on all of them.
+    pub fn home(&self) -> BTreeMap<String, Value> {
+        let group = self.0.group.borrow();
+        let own = group.lines().values().filter(|line| !line.gone).filter_map(|line| Some((line.key.strip_prefix(HOME)?.into(), line.value.clone())));
+        own.collect()
+    }
+
+    pub fn put_home(&self, layout: &str, value: Value) -> Result<()> {
+        if self.0.group.borrow_mut().put_home(layout, value)? {
             self.settle();
         }
         Ok(())

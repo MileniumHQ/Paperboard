@@ -16,7 +16,7 @@ use serde_json::Value;
 use tokio::sync::{mpsc, watch};
 
 use crate::{
-    BackupPlace, ComputerInfo, Control, Frame, FrameKind, Loss, Node, Opening, PROTOCOL, PackageState, Report, ViewMessage, Words,
+    BackupPlace, ComputerInfo, Control, Frame, FrameKind, Loss, Node, Opening, PROTOCOL, PackageState, Report, ViewMessage, WidgetAsk, Words,
     backups::Backups,
     blocks::Said,
     end_on_mistakes,
@@ -32,6 +32,15 @@ pub enum Event {
     Opened {
         view: u64,
         lang: String,
+        /// Where in the panel, when whoever opened it said (`ViewMessage::Open`).
+        at: String,
+    },
+    /// Home, here or on another computer, shows this widget of the panel. From here on it's as a window that's
+    /// opened: it's shown something, and tells what's done with that.
+    Widget {
+        view: u64,
+        lang: String,
+        widget: WidgetAsk,
     },
     Closed {
         view: u64,
@@ -288,17 +297,21 @@ impl Panel {
                 message => Event::Said { view, message: Box::new(message) },
             },
             FrameKind::Control => match frame.read_json()? {
+                Control::OpenView(Opening { view, lang, widget: Some(widget), .. }) => {
+                    self.shown.remove(&view);
+                    Event::Widget { view, lang, widget }
+                }
                 Control::OpenView(Opening { view, by, .. }) if !by.is_empty() => {
                     self.users.insert(view);
                     Event::Blocks(Said::Opened(view))
                 }
-                Control::OpenView(Opening { view, computer, .. }) if !computer.is_empty() => {
+                Control::OpenView(Opening { view, computer, .. }) if !computer.is_empty() || self.lines.contains(&view) => {
                     self.lines.insert(view);
                     Event::Line { line: view, computer }
                 }
-                Control::OpenView(Opening { view, lang, .. }) => {
+                Control::OpenView(Opening { view, lang, at, .. }) => {
                     self.shown.remove(&view);
-                    Event::Opened { view, lang }
+                    Event::Opened { view, lang, at }
                 }
                 Control::CloseView { view } if self.users.remove(&view) => Event::Blocks(Said::Ended(view)),
                 Control::CloseView { view } if self.lines.remove(&view) => Event::Lost { line: view, why: Loss::Closed },
@@ -435,10 +448,15 @@ impl Panel {
 
     /// Opens a line to this panel on another computer. `Event::Line` says when it's there.
     pub fn call(&mut self, computer: &str) -> u64 {
+        self.open_line(Opening { computer: computer.into(), ..Default::default() })
+    }
+
+    /// The same to what another panel has on some computer: its blocks, or a widget.
+    pub fn open_line(&mut self, to: Opening) -> u64 {
         let line = self.next_line;
         self.next_line += 1;
         self.lines.insert(line);
-        self.control(&Control::OpenView(Opening { view: line, computer: computer.into(), ..Default::default() }));
+        self.control(&Control::OpenView(Opening { view: line, ..to }));
         line
     }
 

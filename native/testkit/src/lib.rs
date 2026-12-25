@@ -111,6 +111,7 @@ impl Computer {
             shown: Value::Null,
             printed: HashMap::new(),
             toasts: Vec::new(),
+            opened: Vec::new(),
             files: HashMap::new(),
             saves: Vec::new(),
             answers: Vec::new(),
@@ -165,6 +166,8 @@ pub struct Window {
     /// By stream, since its screen last began anew.
     pub printed: HashMap<u32, String>,
     pub toasts: Vec<String>,
+    /// The panels it was told to open, and where in them.
+    pub opened: Vec<(String, String)>,
     /// What it fetches, by stream.
     pub files: HashMap<u32, Fetched>,
     /// The files it was told to save.
@@ -261,6 +264,7 @@ impl Window {
                         ViewMessage::Screen { stream, past: true, .. } => drop(self.printed.remove(&stream)),
                         ViewMessage::File { stream, info } => self.files.insert(stream, Fetched { info: Some(info), ..Default::default() }).map_or((), drop),
                         ViewMessage::NoFile { stream, why } => self.files.entry(stream).or_default().ended = Some(Err(why)),
+                        ViewMessage::Open { panel, at } => self.opened.push((panel, at)),
                         ViewMessage::Save { file } => self.saves.push(file),
                         ViewMessage::Toast(own) => self.toasts.push(format!("{}: {}", own.title, own.message)),
                         message => {

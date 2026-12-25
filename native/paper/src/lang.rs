@@ -161,6 +161,12 @@ pub fn compact(lang: &str, number: u64) -> String {
     decimal(lang, own.strip_suffix(".0").unwrap_or(&own)) + units[unit]
 }
 
+/// How much of a whole this is, from 0 to 1, such as "14%". What's hardly any is "<1%".
+pub fn percent(lang: &str, share: f64) -> String {
+    let own = if share > 0. && share < 0.01 { "<1".into() } else { grouped(lang, (share * 100.).round().max(0.) as u64) };
+    own + if lang.starts_with("fr") { "\u{a0}%" } else { "%" }
+}
+
 const UNITS: [&str; 4] = ["kb", "mb", "gb", "tb"];
 
 /// So much of a unit, with what comes after its point only when it's small.

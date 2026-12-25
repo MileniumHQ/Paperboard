@@ -26,7 +26,7 @@ pub struct Panel {
     /// The online services it uses.
     pub endpoints: Vec<Endpoint>,
     folder: PathBuf,
-    program: PathBuf,
+    pub program: PathBuf,
 }
 
 /// What `manifest.json` says that the daemon needs.
