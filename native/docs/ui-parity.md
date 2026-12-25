@@ -238,27 +238,33 @@ What isn't here is as with Garry's Mod.
 
 No page was compared in Spanish or French. The words are the app's own.
 
-## For Pxl to decide
+## What the rewrite adds
 
-The rewrite could do these before. v0.5 can't, so they were taken out. Should any come back?
+v0.5 has none of these. They were taken out, and Pxl wanted them back on 2026-12-25:
 
-1. Files: buttons for uploading and new folders, and dragging files to another folder.
-2. Worlds: uploading a folder, a warning for a world from a newer version, and switching worlds while the server runs.
-3. Players: filters for all and for banned players, and banning while the server is off.
-4. Versions and plugins: installing the same version again, a warning before an older one, stopping an install, Show More in the library, and an update for a single plugin.
-5. Modpacks: choosing one while setting up a server.
-6. Drive: search in Recents and Starred, stars on files, and downloading out of an earlier version.
+- Files: buttons for uploading and new folders, and dragging files to another folder.
+- Worlds: uploading a folder, a warning for a world from a newer version, and switching worlds while the server runs.
+- Players: filters for all and for banned players, and banning while the server is off.
+- Versions and plugins: installing the same version again, a warning before an older one, stopping an install, Show More in the
+  library, and an update for a single plugin.
+- Modpacks: choosing one while setting up a server.
+- Drive: search in Recents and Starred, stars on files, and downloading out of an earlier version.
+- Pumpkin, as server software for Minecraft.
+- An upgrade in the Account menu says what the saved card is charged, and asks first.
 
-These are in the rewrite, and v0.5 doesn't have them. Should they stay?
+And these were there already, and stay:
 
-7. Worlds: Recently Deleted with Put Back, and stopping a copy.
-8. Backups: stopping one while it runs. In Drive, removing a single one, and folders that are no longer backed up.
-9. Settings: a link to open a service's sign-in again, and signing in from a browser.
-10. Files: a deleted world's `.trash-…` folder can be seen. Hide it?
+- Worlds: Recently Deleted with Put Back, and stopping a copy.
+- Backups: stopping one while it runs. In Drive, removing a single one, and folders that are no longer backed up.
+- Settings: a link to open a service's sign-in again, and signing in from a browser.
 
-And these are choices:
+## Choices
 
-11. Should your own computer be called "This Computer", as in v0.5, or by its name?
-12. Updating a modpack keeps mods that someone added, and a modpack's mods aren't updated one by one. Is that right?
-13. A server whose restore failed stays in the list with a Remove button. Is that right?
-14. Closing the window doesn't ask about a text file that isn't saved. Should it?
+Pxl can still change any of these:
+
+- A deleted world's `.trash-…` folder isn't shown in Files. The one with a deleted player's data is, as its dialog says to look there.
+- The computer someone is at is called "This Computer", as in v0.5, until someone gives it a name. In a browser it goes by its name.
+- Updating a modpack keeps mods that someone added, and a modpack's mods aren't updated one by one.
+- A server whose restore failed stays in the list with a Remove button.
+- Closing the window asks about a text file that isn't saved.
+- When a server's port is taken it uses the next one and says so. v0.5's dialog could stop a program that wasn't its own.

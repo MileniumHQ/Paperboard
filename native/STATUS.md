@@ -124,6 +124,11 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   Forge take the same path, but weren't tried.
 - **Resource packs**: another kind on the Add-ons page. Players download one from Modrinth or any link, which is checked first.
   Tried for real on Paper 1.21.10, without a player who joins.
+- **Pumpkin**: a server for Minecraft in Rust, which is chosen below Paper. Its players, bans, options, chat, map, backups and its own
+  settings are where the others have them. Tried for real with 0.3.1 in a browser: setup, starts, all pages, a backup while it ran, and changing from Paper
+  and back. No player joined it. It opens Minecraft's worlds, but Minecraft reads what Pumpkin saved as empty, so each has its own world.
+  It sends its makers usage data unless that's turned off on the Loader page. Before a release, the store listing's services
+  should name it.
 - **Modpacks**: one from Modrinth is chosen like any other server software, for a new server or one that's there. It brings the
   software it needs, is updated with one button, and goes away again when something else is chosen. Mods someone added stay when
   it's updated. Tried for real: Vanilla Perfected and Prominence II (460 MB, 370 mods) on Fabric, and Cobblemon on NeoForge, updated
@@ -188,7 +193,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   blocks. Tried with a stand-in registry (`tools/registry.ts`). Only tests had several computers.
 
 - **Paperboard Cloud**: signing in from the launcher, and v0.5's Account menu with plans, billing, computers, devices, passkeys and
-  connected apps. A first plan opens the page to pay on. Once linked, a browser anywhere reaches every computer of the group with a passkey, and AI apps what they're allowed.
+  connected apps. A first plan opens the page to pay on, and a bigger one asks with the amount that the saved card is charged. Once linked, a browser anywhere reaches every computer of the group with a passkey, and AI apps what they're allowed.
   `papercrane cloud link` does it without a window. Tried against a stand-in that runs v0.5's own code for the browser's side, never against
   the real Cloud. Its site has to show the new page before anyone can use it from there.
 
@@ -201,7 +206,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   of the panel, the console and the chat have what the server printed, but not the panel's own lines. The chat keeps the last 300 lines, where v0.5 keeps 1000. Players from
   Bedrock Edition join through Crossplay and are whitelisted by their gamertag, which no real server was tried with. Floodgate for Paper isn't updated from the Plugins page. Players of a world from before 1.13 have no stats.
   The map is there from 1.18 on, and follows players whose server answers `data get`, which no real server was tried with.
-- **Looking at files in the app**: text that's being edited is lost when the window closes, and has no search. No colors in code, no selecting text in PDFs and Markdown, and video, audio,
+- **Looking at files in the app**: text that's being edited has no search. No colors in code, no selecting text in PDFs and Markdown, and video, audio,
   fonts, 3D models and archives open with the computer's own programs instead. What's behind isn't blurred.
 - **Drive**: missing are disks on macOS and Windows. New photos are only looked for, and so recognized, while someone looks at photos. Emptying the trash is offered when it's empty too. Closing the app during a transfer
   ends it without a question, which a browser asks.
@@ -214,8 +219,6 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - **Agents** (`papercrane mcp`): works with all panels that have blocks, also on other computers. Against v0.5, missing are
   its web address (over SSH, `ssh <host> papercrane mcp` does the same). Only tests and scripts have used it so far, no AI app.
 - **The window**: no shadow of its own on Linux. The Mac's menu bar (About, Quit, Copy and Paste, as in v0.5) was tried on an Intel Mac.
-- **Phones**: the pages fit. In the native window, a page that covers
-  a list appears at once instead of sliding in.
 - **PaperUI in Rust**: only the components in `paper/src/component.rs`.
 
 ## Missing
