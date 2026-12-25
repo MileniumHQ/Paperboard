@@ -13,6 +13,12 @@ function Global:prompt {
     $ok = $global:?
     $native = $global:LASTEXITCODE
     $marks = ""
+    # first, as whoever hears that a command ended may ask where that left it
+    $here = $executionContext.SessionState.Path.CurrentLocation
+    if ($here.Provider.Name -eq "FileSystem") {
+        $parts = ($here.ProviderPath -replace '\\', '/').TrimStart('/') -split '/' | ForEach-Object { [System.Uri]::EscapeDataString($_) }
+        $marks += "$Global:__pbEsc]7;file://$([Environment]::MachineName)/$($parts -join '/')$Global:__pbBel"
+    }
     if ($Global:__pbRunning) {
         # a cmdlet that fails records an error; a program that fails only
         # sets its exit code
@@ -20,11 +26,6 @@ function Global:prompt {
         if (-not $ok) { if ($Error.Count -eq $Global:__pbErrors -and $native -is [int] -and $native -ne 0) { $code = $native } else { $code = 1 } }
         $marks += "$Global:__pbEsc]133;D;$code$Global:__pbBel"
         $Global:__pbRunning = $false
-    }
-    $here = $executionContext.SessionState.Path.CurrentLocation
-    if ($here.Provider.Name -eq "FileSystem") {
-        $parts = ($here.ProviderPath -replace '\\', '/').TrimStart('/') -split '/' | ForEach-Object { [System.Uri]::EscapeDataString($_) }
-        $marks += "$Global:__pbEsc]7;file://$([Environment]::MachineName)/$($parts -join '/')$Global:__pbBel"
     }
     $marks += "$Global:__pbEsc]133;A$Global:__pbBel"
     $global:LASTEXITCODE = $native

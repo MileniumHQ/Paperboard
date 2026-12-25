@@ -45,11 +45,12 @@ __pb_command_start() {
 
 # the prompt is about to show: the last command ended with $1
 __pb_prompt() {
+    # first, as whoever hears that a command ended may ask where that left it
+    __pb_osc "7;file://${HOSTNAME}$(__pb_urlencode "$PWD")"
     if [ "$__pb_running" = 1 ]; then
         __pb_osc "133;D;$1"
         __pb_running=0
     fi
-    __pb_osc "7;file://${HOSTNAME}$(__pb_urlencode "$PWD")"
     if [[ "$PS1" != *'133;A'* ]]; then PS1='\[\033]133;A\007\]'"$PS1"; fi
 }
 

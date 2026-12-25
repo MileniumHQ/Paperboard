@@ -22,11 +22,12 @@ __pb_urlencode() {
 
 __pb_precmd() {
     local code=$?
+    # first, as whoever hears that a command ended may ask where that left it
+    __pb_osc "7;file://${HOST}$(__pb_urlencode "$PWD")"
     if (( __pb_running )); then
         __pb_osc "133;D;$code"
         __pb_running=0
     fi
-    __pb_osc "7;file://${HOST}$(__pb_urlencode "$PWD")"
     return $code
 }
 
