@@ -138,6 +138,8 @@ pub struct Shell {
     pub views: Option<u64>,
     /// This connection is new, so what is open is of an earlier one.
     is_back: bool,
+    /// Someone can sign in to Paperboard Cloud.
+    pub has_cloud: bool,
     pub panels: Vec<PanelInfo>,
     /// By the name the daemon has for each.
     pub icons: HashMap<String, Picture>,
@@ -195,6 +197,7 @@ impl Shell {
             since: Instant::now(),
             views: None,
             is_back: false,
+            has_cloud: false,
             panels: Vec::new(),
             icons: HashMap::new(),
             open: None,
@@ -497,7 +500,7 @@ impl Shell {
                 Ok(file) => paper.update(cx, |paper, cx| paper.picture(name, file, cx)),
                 Err(error) => eprintln!("paperboard: {name} isn't a picture: {error}"),
             },
-            ViewMessage::Browse { address } if address.starts_with("https:") => cx.open_url(&address),
+            ViewMessage::Browse { address } => paperui::browse(&address, cx),
             ViewMessage::Leave => {
                 let own = cx.entity();
                 cx.defer(move |cx| Self::quit(&own, cx));
@@ -533,7 +536,7 @@ impl Shell {
 
     fn on_control(&mut self, message: Control, cx: &mut Context<Self>) {
         match message {
-            Control::Welcome { views, .. } => (self.views, self.is_back) = (Some(views), true),
+            Control::Welcome { views, cloud, .. } => (self.views, self.is_back, self.has_cloud) = (Some(views), true, cloud),
             Control::Preferences { preferences, .. } => self.prefer(preferences, cx),
             Control::Panels { panels } => {
                 for panel in panels.iter().filter(|panel| !panel.icon.is_empty() && !self.icons.contains_key(&panel.icon)) {

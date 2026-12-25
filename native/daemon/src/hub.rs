@@ -733,7 +733,7 @@ impl Hub {
     }
 
     fn greet(&self, id: ConnId, opener: AppId, key: String) {
-        self.say(id, &Control::Welcome { computer: self.peers.own().name, version: env!("CARGO_PKG_VERSION").into(), views: opener * VIEWS_PER_APP, key });
+        self.say(id, &Control::Welcome { computer: self.peers.own().name, version: env!("CARGO_PKG_VERSION").into(), views: opener * VIEWS_PER_APP, key, cloud: cloud::is_there() });
     }
 
     /// Hands a view's frame to its other side, without looking inside.
@@ -805,7 +805,10 @@ impl Hub {
         if view / VIEWS_PER_APP != app || self.views.contains_key(&view) {
             return self.refuse(conn, Refusal::Mistake, "That view isn't this app's to open.");
         }
+        // Which Cloud account a computer goes with is only for whoever is at it
+        let is_account = ask.panel == SETTINGS && ask.at.split('/').next() == Some("account");
         let panel = match self.started(&ask.panel) {
+            _ if is_account && self.conns[&conn].from != Place::Here => return self.say(conn, &Control::ViewLost { view, why: Loss::NoPanel }),
             Ok(panel) => panel,
             Err(why) => return self.say(conn, &Control::ViewLost { view, why }),
         };
@@ -1143,9 +1146,9 @@ impl Hub {
                     sender.send(control(&Control::Address { address, found }));
                 });
             }
-            Control::Cloud { want } => match &self.cloud {
-                Ok(cloud) => cloud.want(want, self.conns[&id].sender.clone()),
-                Err(why) => self.say(id, &Control::CloudSays { news: CloudNews::Failed { why: why.clone() } }),
+            Control::Cloud { ask, want } => match &self.cloud {
+                Ok(cloud) => cloud.want(ask, want, self.conns[&id].sender.clone()),
+                Err(why) => self.say(id, &Control::CloudSays { ask, news: CloudNews::Failed { code: String::new(), why: why.clone() } }),
             },
             Control::RemoveComputer { id } => changed = self.peers.remove(&id),
             Control::RenameComputer { id, name } => changed = self.peers.rename(&id, &name),
@@ -1163,7 +1166,7 @@ impl Hub {
             Ok(cloud) => cloud.here(),
             Err(why) => CloudHere { trouble: Some(why.clone()), ..CloudHere::default() },
         };
-        Control::CloudSays { news: CloudNews::State { cloud: Box::new(here) } }
+        Control::CloudSays { ask: 0, news: CloudNews::State { cloud: Box::new(here) } }
     }
 
     // What Settings sets

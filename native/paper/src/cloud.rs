@@ -4,6 +4,11 @@ use serde_json::Value;
 
 use crate::message::Words;
 
+/// Nobody approved the link in time.
+pub const LATE: &str = "late";
+/// Someone said no to it.
+pub const DENIED: &str = "denied";
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "is", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum CloudWant {
@@ -17,7 +22,7 @@ pub enum CloudWant {
         /// Whoever approves stays signed in here.
         stay: bool,
     },
-    /// Doesn't wait for that anymore.
+    /// Doesn't wait for that anymore. It has no answer.
     StopLink,
     SignOut,
     /// Every computer of the group at once.
@@ -31,7 +36,6 @@ pub enum CloudWant {
     },
     /// Something of the account that's signed in here.
     Ask {
-        ask: u32,
         method: String,
         path: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -56,24 +60,13 @@ pub enum CloudNews {
     Linked {
         trouble: Option<Words>,
     },
-    NotLinked {
-        /// Whether that may just have taken too long.
-        late: bool,
-        why: Words,
-    },
-    /// The answer to `Unlink`. That holds whatever Cloud says to it, which is told once it's there.
-    Unlinked,
-    /// Something else that was wanted didn't work.
-    Failed {
-        why: Words,
-    },
-    Answer {
-        ask: u32,
+    /// Anything else that was wanted is done. An unlink holds whatever Cloud says to it, which is told once it's there.
+    Done {
+        #[serde(default)]
         body: Value,
     },
-    NoAnswer {
-        ask: u32,
-        /// Cloud's own word for it, or nothing.
+    Failed {
+        /// Cloud's own word for it, `cloud::LATE` or `cloud::DENIED` for a link, or nothing.
         code: String,
         why: Words,
     },

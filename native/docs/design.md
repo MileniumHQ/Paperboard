@@ -160,8 +160,8 @@ is the normal case, and the one on the same computer is a fast version of it.
 - **Who's there is settled first.** Any connection but the daemon's own socket has to prove itself
   before it's told anything.
 - **What carries the bytes doesn't matter.** A WebSocket is used as a plain pipe, whose message
-  borders mean nothing. The Cloud relay will carry the same bytes, encrypted from end to end, so it
-  never needs to know what a view is. Trust stays with the two computers, as in v0.5.
+  borders mean nothing. The Cloud relay carries the same bytes, encrypted from end to end, so it
+  never knows what a view is. Trust stays with the two computers, as in v0.5.
 
 **Commands** such as `papercrane status`, `pair` and `closeall` are apps too: they connect to the daemon's socket, and say
 and hear what the window does (`daemon/src/running.rs`). `Control::End` ends the daemon in the same way on every system,
@@ -171,6 +171,22 @@ since on Windows a program that has no window can't be asked to.
 new each time the daemon starts. Nothing listens until someone asks for it. The page drops the pass
 from the address bar, and the server refuses requests that name another host or come from another
 site.
+
+**Paperboard Cloud** (`daemon/src/cloud/`) speaks v0.5's protocol, so its relay and its site stay as they are. A session that a passkey
+began comes into the hub as a connection like any other (`Place::Cloud`). It may use every panel, but not change the group or the account.
+
+- **The computers decide by themselves.** What Cloud says is `Untrusted` until `codec.rs` read it, and proves nothing until `door.rs`,
+  the only file that signs or checks a signature, gives back a `Verified`. Only `trust.rs` keeps what's trusted, in `local/cloud.json` and the
+  shared list. A 401, a missing row or an unlink that Cloud talks about changes none of it. `testkit/tests/door.rs` holds the code to that.
+- **Linking** is for the whole group, with one touch of a passkey on Cloud's page. The computer checks that touch against a secret that Cloud
+  never sees. An unlink holds at once and reaches every computer, whether Cloud answers or not.
+- **An AI app** that someone allowed there gets `daemon/src/mcp.rs`, and each call is held against the grant that the passkey signed.
+- **The account** is Settings' to draw (`panels/settings/src/account.rs`, the place `account`), and the daemon's to ask for: only
+  `account.rs` there has the session, which is a secret. What needs a passkey is done on Cloud's site, in the browser.
+- **The page in a browser** (`web/src/shell.tsx`) takes any `Line`, so Cloud's site shows the same one over its relay with `show(way, root)`.
+- **Which Cloud** is built in with `PAPERBOARD_CLOUD_URL` and `PAPERBOARD_CLOUD_APP_URL`. Without them there's nothing of it to see.
+
+The tests run it against `daemon/tests/cloud.ts`, which has v0.5's own code for the browser's side, and lies when told to.
 
 ## Several computers
 

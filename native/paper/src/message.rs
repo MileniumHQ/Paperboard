@@ -60,6 +60,9 @@ pub enum Control {
         version: String,
         views: u64,
         key: String,
+        /// Whether someone can sign in to Paperboard Cloud there.
+        #[serde(default)]
+        cloud: bool,
     },
     /// Answered with a `Pong`, so that a connection that died without a word is noticed.
     Ping,
@@ -301,9 +304,15 @@ pub enum Control {
     },
     /// From Settings and the command line, about Paperboard Cloud.
     Cloud {
+        /// Comes back with every answer.
+        #[serde(default)]
+        ask: u32,
         want: CloudWant,
     },
+    /// To Settings also when there's news without that, which are numbered 0.
     CloudSays {
+        #[serde(default)]
+        ask: u32,
         news: CloudNews,
     },
     /// From Settings: whether Paperboard's folder can be another one, with its files moved `along` or with what's there. It

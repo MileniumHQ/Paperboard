@@ -19,9 +19,10 @@ use anyhow::Result;
 use fetch::Method;
 use paper::{
     Control, Frame, FrameKind,
-    cloud::{CloudApp, CloudHere, CloudNews, CloudWant},
+    cloud::{CloudApp, CloudHere, CloudNews, CloudWant, DENIED, LATE},
     link::Sender,
 };
+use serde_json::Value;
 use tokio::{
     sync::{mpsc::UnboundedSender, watch},
     task::{AbortHandle, spawn_local},
@@ -46,7 +47,12 @@ pub struct Cloud {
     /// Whether the relay is there.
     up: watch::Sender<bool>,
     /// The link that waits for someone. A newer one takes its place.
-    linking: RefCell<Option<AbortHandle>>,
+    linking: RefCell<Option<Linking>>,
+}
+
+struct Linking {
+    doing: AbortHandle,
+    say: Box<dyn Fn(CloudNews)>,
 }
 
 impl Cloud {
@@ -126,67 +132,47 @@ impl Cloud {
         }
     }
 
-    pub fn want(self: &Rc<Self>, want: CloudWant, from: Sender) {
-        let say = move |news| from.send(Frame::json(FrameKind::Control, 0, &Control::CloudSays { news }));
+    pub fn want(self: &Rc<Self>, ask: u32, want: CloudWant, from: Sender) {
+        let say = move |news| from.send(Frame::json(FrameKind::Control, 0, &Control::CloudSays { ask, news }));
         if let CloudWant::StopLink = want {
             self.stop_link();
             return;
         }
-        let is_link = matches!(want, CloudWant::Link { .. });
         let own = self.clone();
-        let doing = spawn_local(async move {
-            match want {
-                CloudWant::Ask { ask, method, path, body } => say(match own.account.ask(&method, &path, body.as_ref()).await {
-                    Ok(body) => CloudNews::Answer { ask, body },
-                    Err(error) => {
-                        let code = match error.downcast_ref() {
-                            Some(api::No::Said { code, .. }) => code.clone(),
-                            _ => String::new(),
-                        };
-                        CloudNews::NoAnswer { ask, code, why: why(&error) }
-                    }
-                }),
-                CloudWant::Link { cloud, app, stay } => {
-                    let linked = async {
-                        let told = if cloud.is_empty() { None } else { Some(Site::read(&cloud, &app)?) };
-                        let site = told.as_ref().or(own.site.as_ref()).ok_or(Not::Nowhere)?;
-                        own.account.link(site, stay, &say).await
-                    };
-                    say(match linked.await {
-                        Ok(trouble) => CloudNews::Linked { trouble: trouble.as_ref().map(Into::into) },
-                        Err(error) => CloudNews::NotLinked { late: matches!(error.downcast_ref(), Some(Not::Late)), why: why(&error) },
-                    });
-                }
-                want => {
-                    let is_unlink = want == CloudWant::Unlink;
-                    match own.change(want).await {
-                        Ok(()) if is_unlink => say(CloudNews::Unlinked),
-                        Ok(()) => {}
-                        Err(error) => {
-                            eprintln!("papercrane: {error:#}");
-                            say(CloudNews::Failed { why: why(&error) });
-                        }
-                    }
-                }
-            }
-        });
-        if is_link {
+        if let CloudWant::Link { cloud, app, stay } = want {
             self.stop_link();
-            self.linking.replace(Some(doing.abort_handle()));
+            let told = say.clone();
+            let doing = spawn_local(async move {
+                let linked = async {
+                    let told = if cloud.is_empty() { None } else { Some(Site::read(&cloud, &app)?) };
+                    let site = told.as_ref().or(own.site.as_ref()).ok_or(Not::Nowhere)?;
+                    own.account.link(site, stay, &say).await
+                };
+                say(linked.await.map_or_else(failed, |trouble| CloudNews::Linked { trouble: trouble.as_ref().map(Into::into) }));
+            });
+            self.linking.replace(Some(Linking { doing: doing.abort_handle(), say: Box::new(told) }));
+            return;
         }
+        spawn_local(async move { say(own.change(want).await.map_or_else(failed, |body| CloudNews::Done { body })) });
     }
 
+    /// Whoever waits for one hears that it's over.
     fn stop_link(&self) {
-        if let Some(linking) = self.linking.take() {
-            linking.abort();
+        if let Some(Linking { doing, say }) = self.linking.take()
+            && !doing.is_finished()
+        {
+            doing.abort();
+            say(failed(Not::Late.into()));
         }
     }
 
-    async fn change(&self, want: CloudWant) -> Result<()> {
+    /// What Cloud answered, if it was asked something.
+    async fn change(&self, want: CloudWant) -> Result<Value> {
         match want {
-            CloudWant::SignOut => self.account.sign_out().await,
-            CloudWant::Unlink => self.trust.unlink(),
-            CloudWant::RemovePasskey { id } => self.trust.remove_passkey(&Base64::read(&id)?),
+            CloudWant::Ask { method, path, body } => return self.account.ask(&method, &path, body.as_ref()).await,
+            CloudWant::SignOut => self.account.sign_out().await?,
+            CloudWant::Unlink => self.trust.unlink()?,
+            CloudWant::RemovePasskey { id } => self.trust.remove_passkey(&Base64::read(&id)?)?,
             CloudWant::RemoveApp { id } => {
                 let id = Key::read(&id)?;
                 // Here first: what Cloud says of it doesn't count
@@ -194,9 +180,29 @@ impl Cloud {
                 if self.account.is_signed_in() {
                     self.account.ask(Method::DELETE.as_str(), &format!("/v1/mcp/grants/{id}"), None).await?;
                 }
-                Ok(())
             }
-            CloudWant::Link { .. } | CloudWant::StopLink | CloudWant::Ask { .. } => unreachable!("those are answered above"),
+            CloudWant::Link { .. } | CloudWant::StopLink => unreachable!("those are answered above"),
         }
+        Ok(Value::Null)
     }
+}
+
+/// For whoever wanted something, and in the log.
+fn failed(error: anyhow::Error) -> CloudNews {
+    let code = match (error.downcast_ref(), error.downcast_ref()) {
+        (Some(api::No::Said { code, .. }), _) => code.as_str(),
+        (_, Some(Not::Late)) => LATE,
+        (_, Some(Not::Denied)) => DENIED,
+        _ => "",
+    };
+    if code.is_empty() {
+        eprintln!("papercrane: {error:#}");
+    }
+    CloudNews::Failed { code: code.into(), why: why(&error) }
+}
+
+/// Whether this Paperboard goes to a Cloud at all.
+pub fn is_there() -> bool {
+    // quiet: starting it says why
+    Site::usual().is_ok_and(|site| site.is_some())
 }

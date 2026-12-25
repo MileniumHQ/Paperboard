@@ -53,7 +53,7 @@ impl Cloud {
     /// Links this daemon, with whatever `meanwhile` does to the answer before it's fetched.
     async fn link(&mut self, daemon: &Daemon, lie: Option<Value>) -> CloudNews {
         let (mut app, _) = daemon.app().await;
-        app.say(&Control::Cloud { want: CloudWant::Link { cloud: self.origin.clone(), app: String::new(), stay: false } });
+        app.say(&Control::Cloud { ask: 3, want: CloudWant::Link { cloud: self.origin.clone(), app: String::new(), stay: false } });
         let CloudNews::Page { address, code, .. } = about_cloud(&mut app).await else { panic!("no page") };
         assert_eq!(self.does("approve", json!({ "address": address })).await, code);
         if let Some(lie) = lie {
@@ -89,7 +89,7 @@ impl Cloud {
 }
 
 async fn about_cloud(app: &mut Peer) -> CloudNews {
-    app.news(|news| if let Control::CloudSays { news } = news { Some(news) } else { None }).await
+    app.news(|news| if let Control::CloudSays { news, .. } = news { Some(news) } else { None }).await
 }
 
 /// Everything that a computer trusts, as it's kept.
@@ -124,8 +124,8 @@ async fn a_browser_comes_in_with_a_passkey_and_then_with_its_pass() {
         // All of it ends with the link, whatever Cloud says to that
         cloud.does("lie", json!({ "route": "DELETE", "status": 500, "body": {} })).await;
         let (mut app, _) = daemon.app().await;
-        app.say(&Control::Cloud { want: CloudWant::Unlink });
-        assert_eq!(about_cloud(&mut app).await, CloudNews::Unlinked);
+        app.say(&Control::Cloud { ask: 3, want: CloudWant::Unlink });
+        assert_eq!(about_cloud(&mut app).await, CloudNews::Done { body: Value::Null });
         cloud.computers(|all| all[0]["online"] == false).await;
         cloud.does("honest", json!({})).await;
         cloud.computers(<[Value]>::is_empty).await;
@@ -243,7 +243,7 @@ async fn every_computer_of_the_group_is_linked_and_hears_the_others() {
     assert_eq!((trust(&b)[1].clone(), heard(&a)), before);
 
     // Unlinking one unlinks both, wherever the other hears of it
-    at_b.say(&Control::Cloud { want: CloudWant::Unlink });
+    at_b.say(&Control::Cloud { ask: 3, want: CloudWant::Unlink });
     cloud.computers(<[Value]>::is_empty).await;
 }
 
@@ -263,7 +263,7 @@ async fn a_link_is_only_what_the_page_answered() {
     ];
     for lie in lies {
         let said = cloud.link(&daemon, Some(lie.clone())).await;
-        assert!(matches!(said, CloudNews::NotLinked { late: false, .. }), "{lie}: {said:?}");
+        assert!(matches!(&said, CloudNews::Failed { code, .. } if code.is_empty()), "{lie}: {said:?}");
     }
     assert_eq!(trust(&daemon), before);
 }
@@ -298,9 +298,59 @@ async fn an_ai_app_may_only_do_what_the_passkey_allowed() {
     // Taken back
     let id = grant["grant"]["grantId"].as_str().unwrap().to_string();
     let (app, _) = daemon.app().await;
-    app.say(&Control::Cloud { want: CloudWant::RemoveApp { id: id.clone() } });
+    app.say(&Control::Cloud { ask: 3, want: CloudWant::RemoveApp { id: id.clone() } });
     until(|| trust(&daemon)[1].contains(&format!("cloud/revoked/{id}"))).await;
     assert_eq!(ask(&mut cloud, &grant, call("ping", json!({}))).await["error"]["code"], -32001);
+}
+
+#[tokio::test]
+async fn whoever_links_here_can_stay_signed_in() {
+    let (daemon, mut cloud) = (Daemon::start(&[]), Cloud::start("ES256").await);
+    let (mut app, _) = daemon.app().await;
+    let link = |cloud: &Cloud| CloudWant::Link { cloud: cloud.origin.clone(), app: String::new(), stay: true };
+    let ask = |method: &str, path: &str, body: Option<Value>| CloudWant::Ask { method: method.into(), path: path.into(), body };
+    let mut last = 0;
+    let mut want = async |app: &mut Peer, want: CloudWant| {
+        last += 1;
+        app.say(&Control::Cloud { ask: last, want });
+        app.news(|news| if let Control::CloudSays { ask, news } = news { Some((ask, news)) } else { None }).await
+    };
+    let failed = |(_, news): (u32, CloudNews)| if let CloudNews::Failed { code, .. } = news { code } else { panic!("{news:?}") };
+    let account = || ask("GET", "/v1/account", None);
+    assert_eq!(failed(want(&mut app, account()).await), "unauthenticated");
+
+    // A newer one takes its place, and someone may say no to it
+    assert!(matches!(want(&mut app, link(&cloud)).await, (2, CloudNews::Page { .. })));
+    let (asked, news) = want(&mut app, link(&cloud)).await;
+    assert_eq!((asked, failed((asked, news))), (2, "late".into()));
+    let CloudNews::Page { address, .. } = about_cloud(&mut app).await else { panic!("no page") };
+    cloud.does("approve", json!({ "address": address, "deny": true })).await;
+    assert_eq!(failed((3, about_cloud(&mut app).await)), "denied");
+
+    let (_, CloudNews::Page { address, .. }) = want(&mut app, link(&cloud)).await else { panic!("no page") };
+    cloud.does("approve", json!({ "address": address })).await;
+    assert_eq!(about_cloud(&mut app).await, CloudNews::Linked { trouble: None });
+    let (_, CloudNews::Done { body }) = want(&mut app, account()).await else { panic!("no account") };
+    assert_eq!(body["account"]["email"], "someone@example.com");
+    // Only what's of the account can be asked
+    assert_eq!(failed(want(&mut app, ask("GET", "/v1/../x", None)).await), "");
+    let old = json!({ "planId": "plus", "revision": 7 });
+    assert_eq!(failed(want(&mut app, ask("POST", "/v1/billing/subscribe", Some(old))).await), "stale_revision");
+
+    // The session is only where secrets are, and not for longer than that
+    let session = cloud.does("session", json!({})).await["token"].as_str().unwrap().to_string();
+    let holding = || {
+        let files = fs::read_dir(daemon.dir.path().join("local")).unwrap().flatten().filter(|own| own.path().is_file());
+        let holds = files.filter(|own| String::from_utf8_lossy(&fs::read(own.path()).unwrap()).contains(&session));
+        holds.map(|own| own.file_name().into_string().unwrap()).collect::<Vec<_>>()
+    };
+    assert_eq!(holding(), ["secrets.json"]);
+    let (_, went) = want(&mut app, CloudWant::SignOut).await;
+    assert_eq!(went, CloudNews::Done { body: Value::Null });
+    assert!(holding().is_empty());
+    assert_eq!(failed(want(&mut app, account()).await), "unauthenticated");
+    // It's still linked
+    cloud.computer().await;
 }
 
 #[tokio::test]

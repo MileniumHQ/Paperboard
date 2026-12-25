@@ -393,6 +393,7 @@ impl Panel {
                 | Control::HomeStays { .. }
                 | Control::Icon { .. }
                 | Control::Computer { .. }
+                | Control::CloudSays { .. }
                 | Control::PortsNotKept { .. }) => Event::Own(own),
                 _ => return Ok(None),
             },

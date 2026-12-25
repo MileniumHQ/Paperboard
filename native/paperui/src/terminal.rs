@@ -985,7 +985,7 @@ pub fn theme_color(index: usize, theme: &Theme) -> Hsla {
 }
 
 /// Opened in a browser: anything secure, and what this computer serves itself.
-fn opens(url: &str) -> bool {
+pub fn opens(url: &str) -> bool {
     let host = url.strip_prefix("http://").map(|rest| rest.split(['/', '?', '#']).next().unwrap_or_default());
     let host = host.map(|host| host.rsplit_once(':').filter(|(_, port)| port.bytes().all(|byte| byte.is_ascii_digit())).map_or(host, |(name, _)| name));
     url.starts_with("https://") || matches!(host, Some("localhost" | "127.0.0.1" | "[::1]"))

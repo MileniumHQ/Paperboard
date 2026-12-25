@@ -1,4 +1,5 @@
 //! Paperboard's settings, for all of the computers that act as one.
+mod account;
 mod computer;
 mod computers;
 mod help;
@@ -13,7 +14,7 @@ mod updates;
 use std::{collections::HashMap, fmt::Display, process::ExitCode, sync::LazyLock};
 
 use paper::{
-    Direction, ListVariant, ModalSize, Node, PaperFlex, PaperIcon, PaperList, PaperListItem, PaperModal, PaperPage, PaperPanel, Toast, ToastVariant,
+    Control, Direction, ListVariant, ModalSize, Node, PaperFlex, PaperIcon, PaperList, PaperListItem, PaperModal, PaperPage, PaperPanel, Toast, ToastVariant,
     ViewMessage,
     lang::Strings,
     nodes,
@@ -23,7 +24,7 @@ use paper::{
 use serde::{Deserialize, Serialize};
 use tokio::{select, sync::mpsc};
 
-use crate::{computers::Computers, help::Help, library::Library, own::Own, paperboard::Paperboard, places::Places, updates::Updates};
+use crate::{account::Account, computers::Computers, help::Help, library::Library, own::Own, paperboard::Paperboard, places::Places, updates::Updates};
 
 static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
 
@@ -41,6 +42,7 @@ enum Act {
     Library(library::Act),
     Panel(panels::Act),
     Updates(updates::Act),
+    Account(account::Act),
 }
 
 /// What came of something that was asked.
@@ -83,6 +85,7 @@ enum Over {
     #[default]
     Settings,
     Library,
+    Account,
     Panel(panels::Dialog),
 }
 
@@ -91,6 +94,7 @@ struct Window {
     lang: String,
     over: Over,
     library: library::Place,
+    account: account::Place,
     page: Page,
     /// The ID of the one whose own page is open, in `Computers`.
     computer: String,
@@ -195,6 +199,7 @@ pub async fn main() -> ExitCode {
     let (mut own, help) = (Own::new(&mut panel), Help { news });
     let (news, mut asked) = mpsc::unbounded_channel();
     let (mut library, mut updates, mut paperboard) = (Library::new(&mut panel, news.clone()), Updates::default(), Paperboard::new(news));
+    let mut account = Account::new(&mut panel);
     let mut windows: HashMap<u64, Window> = HashMap::new();
     loop {
         let event = select! {
@@ -233,6 +238,8 @@ pub async fn main() -> ExitCode {
                     window.over = Over::Library;
                     window.library = library::Place::new(computer);
                     library.open();
+                } else if page == "account" {
+                    account.open(&panel, view, window);
                 } else if let Ok(page) = serde_json::from_value(page.into()) {
                     (window.page, window.computer) = (page, computer.into());
                 }
@@ -261,6 +268,7 @@ pub async fn main() -> ExitCode {
                         Ok(Act::Own(act)) => own.act(&panel, view, window, act, &value),
                         Ok(Act::Help(act)) => help.act(&panel, &own, view, window, act, &value),
                         Ok(Act::Library(act)) => library.act(&mut panel, &mut paperboard, view, window, act, &value),
+                        Ok(Act::Account(act)) => account.act(&panel, view, window, act, &value),
                         Ok(Act::Panel(act)) => {
                             if let Over::Panel(dialog) = &mut window.over {
                                 dialog.act(&mut panel, &mut paperboard, view, &window.lang, act, &value);
@@ -271,6 +279,7 @@ pub async fn main() -> ExitCode {
                     }
                 }
             }
+            Event::Own(Control::CloudSays { ask, news }) => account.on_news(&panel, &mut windows, ask, news),
             Event::Own(news) => {
                 own.on_news(&mut panel, &mut windows, &news);
                 computers.on_news(&panel, &mut windows, news);
@@ -280,10 +289,12 @@ pub async fn main() -> ExitCode {
         computers.settle(&panel, &windows);
         places.settle(&panel, &windows);
         library.settle(&mut panel, &own, &mut windows);
+        account.settle(&panel, &windows);
         for (view, window) in &windows {
             let children = match &window.over {
                 Over::Settings => draw(&panel, window, &computers, &places, &own, &updates),
                 Over::Library => library.draw(window, &own),
+                Over::Account => account.draw(window),
                 Over::Panel(dialog) => vec![dialog.draw(&panel, window, &own)],
             };
             panel.show(*view, PaperFlex { children, ..Default::default() }.into());

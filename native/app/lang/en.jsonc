@@ -3,6 +3,7 @@
     "beta": "Beta {version}",
     "home": "Home",
     "settings": "Settings",
+    "account": "Account",
     "library": "Panel Library",
     "disabledOn": "Disabled on {computer}",
     "disabled": "Disabled",

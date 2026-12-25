@@ -1,11 +1,11 @@
 # Status of the Rust rewrite
 
-v0.6-exp, unreleased. Last checked 2026-12-24, mostly on Linux. How it's built is in
+v0.6-exp, unreleased. Last checked 2026-12-25, mostly on Linux. How it's built is in
 [docs/design.md](docs/design.md).
 
 **In short:** Home, the Terminal and pairing computers work from end to end, in a native window and in
 a browser. Game Server sets up and runs servers of all nine games with most of v0.5's pages, Drive has the files of every computer, and
-Bot Creator has all of its pages. The Blocks panel and Cloud aren't started, but every panel does what v0.5's blocks did with it.
+Bot Creator has all of its pages. The Blocks panel isn't started, but every panel does what v0.5's blocks did with it.
 
 ## Try it
 
@@ -176,6 +176,11 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - **The library**: panels are found, added, updated, disabled and removed, on every computer, from the launcher, Settings and
   blocks. Tried with a stand-in registry (`tools/registry.ts`). Only tests had several computers.
 
+- **Paperboard Cloud**: signing in from the launcher, and v0.5's Account menu with plans, billing, computers, devices, passkeys and
+  connected apps. Once linked, a browser anywhere reaches every computer of the group with a passkey, and AI apps what they're allowed.
+  `papercrane cloud link` does it without a window. Tried against a stand-in that runs v0.5's own code for the browser's side, never against
+  the real Cloud. Its site has to show the new page before anyone can use it from there.
+
 ## Partly
 
 - **Terminal**: box-drawing lines come from the font, so they can have gaps.
@@ -196,22 +201,19 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - **Bot Creator**: missing is what it says about Blocks when that isn't there or a bot is deleted: this
   waits for the Blocks panel.
 - **Agents** (`papercrane mcp`): works with all panels that have blocks, also on other computers. Against v0.5, missing are
-  its web address (over SSH, `ssh <host> papercrane mcp` does the same) and what Cloud lets in. Only tests and scripts have used it so far, no AI app.
+  its web address (over SSH, `ssh <host> papercrane mcp` does the same). Only tests and scripts have used it so far, no AI app.
 - **The window**: no menu bar on macOS, and no shadow of its own on Linux.
-- **Phones**: the pages fit, but split terminals stay side by side. In the native window, a page that covers
+- **Phones**: the pages fit. In the native window, a page that covers
   a list appears at once instead of sliding in.
 - **PaperUI in Rust**: only the components in `paper/src/component.rs`.
 
 ## Missing
 
 - The Blocks panel: its canvas, and what runs flows
-- Sharing settings between computers; Cloud and its relay
 - Telling v0.5 computers which panels are here
 - Going on with shells that v0.5 left running. Without it, they'd end up without a window
 - Updating the app itself. A server without a window does it, which only tests on Linux have tried
-- Backups of Blocks and Bot Creator
-- From the CLI: `cloud link`. The screen it
-  opened in a terminal, `--start-pairing`, `--no-auth` and `status --json` are left out on purpose
+- From the CLI: the screen it opened in a terminal, `--start-pairing`, `--no-auth` and `status --json` are left out on purpose
 - Building what people download, and CI. Panels aren't in the real registry
 
 ## Not tested

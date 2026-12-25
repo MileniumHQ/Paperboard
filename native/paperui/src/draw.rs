@@ -321,9 +321,9 @@ const NEAR: f32 = 24.;
 const WIZARD: f32 = 448.;
 const MENU_ROW: &str = "menu-row";
 
-/// Opens a page in the browser.
-fn browse(address: &str, cx: &mut App) {
-    if address.starts_with("https:") {
+/// Opens a page in the browser, if it's one that `terminal::opens`.
+pub fn browse(address: &str, cx: &mut App) {
+    if crate::terminal::opens(address) {
         cx.open_url(address);
     }
 }

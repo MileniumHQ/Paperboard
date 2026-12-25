@@ -8,6 +8,7 @@ import {
     type Member, type Session, Verified, type VerifiedComputer,
 } from "../../../packages/paperapi/src/cloud/trust";
 import { base64UrlEncode, sha256 } from "../../../packages/paperapi/src/cloud";
+import { accountState } from "../../../apps/paperboard/src/shared/cloudAnswer";
 import { installPasskeys, VirtualPasskey } from "../../../packages/testkit/src/lyingCloud";
 
 type Json = Record<string, any>;
@@ -32,6 +33,73 @@ const browsers = new Map<string, (message: Json) => void>();
 const apps = new Map<string, (payload: unknown) => void>();
 const session = { id: "session-1", token: randomId() };
 
+/** the account, as it's read and changed */
+const DAY = 86_400_000;
+const started = Date.now();
+const account: Json = {
+    account: { id: "account-1", email: "someone@example.com", emailVerified: true, createdAt: started - 90 * DAY },
+    sessions: [
+        { id: session.id, kind: "desktop", name: "This one", current: true },
+        { id: "session-2", kind: "browser", name: "Chrome on a laptop", current: false },
+        { id: "session-3", kind: "mobile", name: "Phone", current: false },
+    ].map((own) => ({ ...own, passkeyId: null, createdAt: started - 9 * DAY, lastSeenAt: started - 3 * 3_600_000, expiresAt: started + 30 * DAY })),
+    canManagePasskeys: false, canChangeEmail: false,
+    subscription: {
+        planId: null, status: "none", revision: 1, currentPeriodEnd: null, cancelAtPeriodEnd: false, pendingPlanId: null, billingIssue: null,
+        hasPaymentMethod: false, paymentSummary: null,
+    },
+    billingHistory: [], endorsements: [], unlocks: [], mcpGrants: [],
+    plans: [
+        { id: "starter", priceCents: 300, domainLimit: 1, storageGb: 0, features: ["remote_access", "mesh_sync", "mcp_access"] },
+        { id: "plus", priceCents: 800, domainLimit: 3, storageGb: 100, features: ["remote_access", "mesh_sync", "mcp_access", "http_tunnels_3", "backup_storage_100gb"] },
+        { id: "pro", priceCents: 2000, domainLimit: 10, storageGb: 500, features: ["remote_access", "mesh_sync", "mcp_access", "http_tunnels_10", "full_tunnels", "backup_storage_500gb", "higher_bandwidth"] },
+    ].map((plan) => ({ ...plan, currency: "USD", interval: "month" })),
+};
+
+/** All of it, once it's what v0.5 takes from Cloud. */
+function state(): Json {
+    const own = [passkey, stranger].map(({ credentialId, publicKeyCose }, place) => ({
+        id: credentialId, name: place ? "Security key" : "Phone", algorithm: !place && process.argv[2] === "Ed25519" ? -8 : -7, publicKeyCose, createdAt: started - 80 * DAY,
+        lastUsedAt: place ? null : started - 2 * DAY, transports: place ? ["usb"] : ["internal"], backedUp: !place,
+    }));
+    const listed = [...computers.values()].map(({ listing, socket }) => ({
+        id: listing.computerId, computerId: listing.computerId, name: listing.name, os: listing.os, arch: listing.arch, daemonVersion: listing.daemonVersion,
+        online: !!socket, lastSeenAt: started - DAY, linkedAt: started - DAY, identityPublicKey: listing.identityPublicKey, controllerCount: 1,
+        linkId: listing.linkId, meshId: listing.meshId, certs: [],
+    }));
+    const all = { ...account, session: account.sessions[0], passkeys: own, computers: listed };
+    accountState(untrusted(clone(all)) as never);
+    return all;
+}
+
+/** What someone changes in it, as Cloud's own site would show it then. */
+function change(route: string, body: Json | null): Response {
+    const plan = account.subscription;
+    const paid = (kind: string, more: Json = {}) => account.billingHistory.push({ id: `event-${account.billingHistory.length}`, kind, createdAt: Date.now(), ...more });
+    if (route.startsWith("POST /v1/billing/") && body?.revision !== undefined && body.revision !== plan.revision) return refused(409, "stale_revision");
+    const device = /^(PATCH|DELETE) \/v1\/account\/sessions\/(.+)$/.exec(route);
+    if (route === "GET /v1/account") return json(state());
+    if (route === "POST /v1/billing/payment-portal") return json({ url: `${origin}/billing/payment-method` });
+    if (route === "POST /v1/billing/subscribe") {
+        paid(plan.planId ? "plan_changed" : "subscribed", { planId: body!.planId, ...(plan.planId && { previousPlanId: plan.planId }) });
+        const amountCents = account.plans.find((own: Json) => own.id === body!.planId).priceCents;
+        paid("payment_succeeded", { amountCents, currency: "USD", receiptUrl: `${origin}/billing/receipts/r_${plan.revision}` });
+        const paymentSummary = { brand: "Visa", last4: "4242" };
+        Object.assign(plan, { planId: body!.planId, status: "active", currentPeriodEnd: started + 30 * DAY, cancelAtPeriodEnd: false, hasPaymentMethod: true, paymentSummary });
+    } else if (route === "POST /v1/billing/cancel" || route === "POST /v1/billing/resume") {
+        plan.cancelAtPeriodEnd = route.endsWith("cancel");
+        paid(plan.cancelAtPeriodEnd ? "renewal_cancelled" : "renewal_resumed");
+    } else if (device) {
+        const own = account.sessions.find((one: Json) => one.id === device[2]);
+        if (!own) return refused(404, "not_found");
+        if (device[1] === "PATCH") own.name = body!.name;
+        else account.sessions.splice(account.sessions.indexOf(own), 1);
+        return json({ state: state() });
+    } else return refused(404, "not_found");
+    plan.revision++;
+    return json({ state: state() });
+}
+
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 const refused = (status: number, error: string) => json({ error, message: "no" }, status);
 
@@ -43,7 +111,7 @@ async function computerOf(request: Request): Promise<Computer | undefined> {
 
 async function answer(request: Request, path: string): Promise<Response> {
     const route = `${request.method} ${path}`;
-    const body = request.method === "POST" || request.method === "PUT" ? ((await request.json().catch(() => null)) as Json) : null;
+    const body = ["POST", "PUT", "PATCH"].includes(request.method) ? ((await request.json().catch(() => null)) as Json) : null;
     if (route === "POST /v1/auth/device/start") {
         const approvalId = randomId();
         approvals.set(approvalId, { ...body, approvalId, pollToken: randomId(), nonce: randomId(), status: "pending" });
@@ -55,10 +123,10 @@ async function answer(request: Request, path: string): Promise<Response> {
         if (approval.status !== "approved") return json({ status: approval.status });
         return json({ status: "approved", sessionToken: session.token, sessionId: session.id, expiresAt: Date.now() + 86_400_000, linkAnswer: approval.answer });
     }
-    if (path.startsWith("/v1/account") || path === "/v1/auth/logout" || path === "/v1/computers/link") {
+    if (path.startsWith("/v1/account") || path.startsWith("/v1/billing/") || path === "/v1/auth/logout" || path === "/v1/computers/link") {
         if (request.headers.get("authorization") !== `Bearer ${session.token}`) return refused(401, "unauthenticated");
         if (path === "/v1/auth/logout") return json({ ok: true });
-        if (path !== "/v1/computers/link") return json({ account: { id: "account-1", email: "someone@example.com" }, session: { id: session.id } });
+        if (path !== "/v1/computers/link") return change(route, body);
         const { endorsement, ...listing } = body!;
         await verifyEndorsement({ endorsement: untrusted(endorsement), publicKeyCose: passkey.publicKeyCose, rp });
         endorsements.push(endorsement);
@@ -203,6 +271,7 @@ async function open({ computer, how, late, twice, wrong }: Json): Promise<Json> 
 
 const does: Record<string, (told: Json) => unknown> = {
     origin: () => origin,
+    session: () => session,
     /** the page that asks for the touch */
     approve: async ({ address, deny }) => {
         const page = new URL(address);

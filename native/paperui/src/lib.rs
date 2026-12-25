@@ -21,7 +21,7 @@ use gpui::{App, Global, Hsla, KeyBinding, Rgba, TextRenderingMode, WindowAppeara
 use paper::{PaperRole, Preferences, ThemeChoice, lang::Strings, strings};
 
 pub use canvas::Rise;
-pub use draw::{BAND, Face, Ring, badge, hint, icon, layered, loader};
+pub use draw::{BAND, Face, Ring, badge, browse, hint, icon, layered, loader};
 pub use files::Handed;
 pub use picture::Picture;
 pub use tokens::*;

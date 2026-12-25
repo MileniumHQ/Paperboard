@@ -252,13 +252,11 @@ impl Shell {
             .on_click(cx.listener(|shell, _, _, cx| shell.open(SETTINGS.into(), "library".into(), cx)));
         tiles.push(library);
         let version = self.version_label(env!("CARGO_PKG_VERSION"));
-        let settings = self.panels.iter().any(|panel| panel.id == SETTINGS).then(|| {
+        let link = |id: &'static str, symbol: &'static str, at: &'static str| {
             div()
-                .id("settings")
+                .id(id)
                 .role(Role::Button)
-                .aria_label(self.say("settings"))
-                .absolute()
-                .right(px(ui::UIGAP_HALF))
+                .aria_label(self.say(id))
                 .flex()
                 .items_center()
                 .gap(px(ui::UIGAP_ONEFOURTH))
@@ -271,9 +269,13 @@ impl Shell {
                 .tab_index(0)
                 .focus_visible(move |style| style.bg(tint(theme.primary, 0.14)))
                 .hover(move |style| style.bg(tint(theme.contrast, 0.08)))
-                .child(icon("settings", ui::ICON_SIZE_SMALL))
-                .child(self.say("settings"))
-                .on_click(cx.listener(|shell, _, _, cx| shell.open(SETTINGS.into(), String::new(), cx)))
+                .child(icon(symbol, ui::ICON_SIZE_SMALL))
+                .child(self.say(id))
+                .on_click(cx.listener(move |shell, _, _, cx| shell.open(SETTINGS.into(), at.into(), cx)))
+        };
+        let links = self.panels.iter().any(|panel| panel.id == SETTINGS).then(|| {
+            let account = self.has_cloud.then(|| link("account", "account_circle", "account"));
+            div().absolute().right(px(ui::UIGAP_HALF)).h_full().flex().items_center().children(account).child(link("settings", "settings", ""))
         });
         let foot = div().absolute().bottom(px(ui::UIGAP_HALF + peek)).left_0().right_0().h(px(ui::CONTROL_SIZE_SMALL)).flex().items_center();
         let foot = if narrow { foot.pl(px(ui::UIGAP)) } else { foot.justify_center() };
@@ -304,7 +306,7 @@ impl Shell {
                 foot.text_size(px(ui::TEXT_SIZE_2))
                     .text_color(theme.text_subtle)
                     .child(WORDS.get(&self.lang, "version", &[("version", &version)]))
-                    .children(settings),
+                    .children(links),
             )
             .children(self.draw_problem_list(window, cx))
     }
