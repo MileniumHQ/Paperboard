@@ -31,7 +31,7 @@ Seen in the browser at 1200px and 390px, light and dark, and in the window in bo
 | --- | --- | --- |
 | Servers | Yes | A card names its computer when there are several. |
 | New server | Mostly | Only Minecraft can be chosen. No Configure button and no upload of a `.mrpack`. |
-| Overview | Yes | |
+| Overview | Yes | "Port Conflict Detected" never comes up, as a server whose port is taken starts on a free one. |
 | Players | Mostly | At most 200 rows, with a line that says how many more. |
 | Worlds | Mostly | Deleted worlds are listed with Put Back. A copy shows how far it is and can be stopped. |
 | Game Rules | Yes | |

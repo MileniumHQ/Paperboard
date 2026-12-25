@@ -6,6 +6,7 @@ mod configs;
 mod crossplay;
 mod daily;
 mod files;
+mod leftover;
 mod logs;
 mod map;
 mod options;
@@ -46,7 +47,7 @@ use crate::{
     games::{self, Game, Job, Lacks, Pending, Runs, Said, Told},
     list::Saved,
     restore::{Journal, Restoring},
-    words::{self, Choice, Facts, Land, Live, Look, Moved, Naming, NewPack, Order, Player, Setup, Status, Step, Who},
+    words::{self, Choice, Facts, Land, Live, Lock, Look, Moved, Naming, NewPack, Order, Player, Setup, Status, Step, Who},
     world_files::Upload,
 };
 use addons::{Shelf, Shelved};
@@ -119,6 +120,8 @@ enum What {
     },
     /// Of the backup with this number.
     Backup(u32, Backed),
+    /// Whatever else ran its world is gone.
+    Freed(u64, Result<()>),
     /// How an order went.
     Did {
         ticket: u64,
@@ -165,6 +168,8 @@ pub struct Server {
     pub setup: Option<Setup>,
     /// The software it's getting.
     wanted: Option<Choice>,
+    /// Something else runs its world.
+    pub lock: Lock,
     /// Whoever waits for its new pack.
     packs: Option<u64>,
     /// What gets it ready. It ends when this goes.
@@ -260,6 +265,7 @@ impl Server {
             charts: Charts::default(),
             savers: Vec::new(),
             happened: Vec::new(),
+            lock: Lock::Free,
             packs: None,
             answers: Vec::new(),
             news,
@@ -288,6 +294,8 @@ impl Server {
             automation: self.saved.automation(),
             backing: self.backing(),
             arriving: self.arriving,
+            // The start that failed is over first
+            lock: if self.is_offline() { self.lock } else { Lock::Free },
         }
     }
 
@@ -574,7 +582,7 @@ impl Server {
             self.say(ConsoleLineType::Warn, "console.portMoved", &[("from", &moved.from), ("to", &moved.to)]);
         }
         self.live = Live { status: Status::Starting, moved, also, ..Default::default() };
-        self.crashed = false;
+        (self.crashed, self.lock) = (false, Lock::Free);
         self.known.news = true;
         Ok(())
     }
@@ -688,7 +696,7 @@ impl Server {
                 self.found(panel, ticket, order, who);
                 return Next::Nothing;
             }
-            What::Backup(..) => {}
+            What::Backup(..) | What::Freed(..) => {}
             _ if news.run != self.run => return Next::Nothing,
             _ => {}
         }
@@ -737,6 +745,7 @@ impl Server {
                     }
                 }
             }
+            What::Freed(ticket, went) => self.freed(ticket, went),
             What::Did { ticket, went } => {
                 self.did(ticket, went);
                 Next::Nothing
@@ -824,13 +833,14 @@ impl Server {
             }
             Said::Paused => self.heard_paused(false),
             Said::Crashed => self.crashed = true,
+            Said::Locked if !past && self.live.status == Status::Starting => self.lock = Lock::Held,
             Said::Lists => self.unread = true,
             // Only this panel asks for it with these numbers
             Said::Vital { whose, what, value } => return self.vital(&whose, what, value),
             // Nobody can tell anymore who asked for it
             Said::Place { .. } if past => return,
             Said::Place { whose, at } if self.is_at(&whose, at.clone()) => return,
-            Said::Ready | Said::Stopping | Said::Place { .. } | Said::Server(_) | Said::Nothing => {}
+            Said::Ready | Said::Stopping | Said::Locked | Said::Place { .. } | Said::Server(_) | Said::Nothing => {}
         }
         self.console.add(runs.kind(line), &own.to_string());
         if greets {
@@ -987,11 +997,18 @@ impl Server {
     }
 
     fn later(&self, wait: Duration, what: What) {
+        self.hear_of(async move {
+            sleep(wait).await;
+            what
+        });
+    }
+
+    /// Hears what comes of this, unless it runs anew by then.
+    fn hear_of(&self, work: impl Future<Output = What> + Send + 'static) {
         let (news, server, run) = (self.news.clone(), self.saved.id.clone(), self.run);
         tokio::spawn(async move {
-            sleep(wait).await;
             // quiet: fails only when this program is ending
-            let _ = news.send(News { server, run, what }).await;
+            let _ = news.send(News { server, run, what: work.await }).await;
         });
     }
 

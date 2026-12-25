@@ -95,11 +95,7 @@ impl Server {
     }
 
     fn files_do(&self, ticket: u64, work: impl Future<Output = Result<Value, Why>> + Send + 'static) {
-        let (news, server, run) = (self.news.clone(), self.saved.id.clone(), self.run);
-        tokio::spawn(async move {
-            // quiet: fails only when this program is ending
-            let _ = news.send(News { server, run, what: What::Files(ticket, work.await) }).await;
-        });
+        self.hear_of(async move { What::Files(ticket, work.await) });
     }
 }
 

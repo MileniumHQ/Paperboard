@@ -286,11 +286,7 @@ impl Server {
     }
 
     fn shelves(&self, work: impl Future<Output = Shelved> + Send + 'static) {
-        let (news, server, run) = (self.news.clone(), self.saved.id.clone(), self.run);
-        tokio::spawn(async move {
-            // quiet: fails only when this program is ending
-            let _ = news.send(News { server, run, what: What::Addons(work.await) }).await;
-        });
+        self.hear_of(async move { What::Addons(work.await) });
     }
 
     /// Does something about its add-ons. Returns whether that's done by now. If it isn't, `answers` has this ticket

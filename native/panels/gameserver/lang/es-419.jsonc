@@ -309,7 +309,8 @@
             "pack": "No se pudo descargar el mundo"
         },
         "noIcon": "No se pudo quitar el ícono del servidor",
-        "message": "No se pudo guardar el mensaje"
+        "message": "No se pudo guardar el mensaje",
+        "free": "No se pudo reparar el servidor"
     },
     "launch": {
         "notSetUp": "{name} aún no está configurado. Termina su configuración en el Servidor de juego, o instala su juego con sus propios bloques, y luego inícialo.",
@@ -342,6 +343,12 @@
         "portMoved": "[Servidor] El puerto {from} estaba ocupado, así que esta ejecución usa {to}.",
         "saveUnconfirmed": "[Servidor] El servidor no confirmó que guardó el mundo.",
         "logNotRead": "[Servidor] No se pudo leer el historial guardado de la consola: {error}"
+    },
+    "locked": {
+        "title": "Mundo ya bloqueado",
+        "body": "Otra instancia de servidor de Minecraft ya está ejecutando este mundo. Finalízala para liberar el mundo.",
+        "free": "Finalizar instancia anterior e iniciar",
+        "leave": "Descartar"
     },
     "shut": {
         "title": "La lista blanca está activada",

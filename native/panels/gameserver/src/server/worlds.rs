@@ -183,11 +183,7 @@ impl Server {
     }
 
     fn charts(&self, work: impl Future<Output = Charted> + Send + 'static) {
-        let (news, server, run) = (self.news.clone(), self.saved.id.clone(), self.run);
-        tokio::spawn(async move {
-            // quiet: fails only when this program is ending
-            let _ = news.send(News { server, run, what: What::Worlds(work.await) }).await;
-        });
+        self.hear_of(async move { What::Worlds(work.await) });
     }
 
     pub(super) fn charted(&mut self, charted: Charted) {

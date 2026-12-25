@@ -44,7 +44,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - **Game Server, for Minecraft**: one list with the servers of all computers, new ones on any of them
   with Paper, Vanilla, Fabric, NeoForge or Forge, and for each its address, start, stop, restart,
   save, console, players and uptime. It asks before players are disconnected, takes the next free port
-  when its own is taken, starts again after a crash, and goes on when the panel or the daemon ends.
+  when its own is taken, starts again after a crash, offers to end an old copy that keeps its world locked, and goes on when the panel or the daemon ends.
   Tried with real servers: all five kinds were downloaded, installed with their Java, and ran at once
   (Paper and NeoForge 26.3, the others 26.4.1).
 - **Its players**: who's on, who was, and what they did, with their faces. Whitelist, operators, kick,
@@ -128,8 +128,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 
 - **Terminal**: missing against v0.5 are saved commands and their blocks,
   the widget, jumping between prompts and Copy Last Output. Box-drawing lines come from the font, so they can have gaps.
-- **Game Server**: missing are every game but Minecraft (they're listed, and say so), with their updates by themselves,
-  and what v0.5 offers when a server can't have its port or its world. A change of software
+- **Game Server**: missing are every game but Minecraft (they're listed, and say so), with their updates by themselves. A change of software
   warns that plugins and mods may not survive, but only the Add-ons page says which, afterwards. A plugin that needs a newer
   Java isn't noticed before the server says so. After a restart
   of the panel, the console and the chat have what the server printed, but not the panel's own lines. The chat keeps the last 300 lines, where v0.5 keeps 1000. Players from

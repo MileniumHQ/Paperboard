@@ -41,6 +41,9 @@ pub fn read(line: &str) -> Said {
     if message.starts_with("This crash report has been saved to") || message.starts_with("Considering it crashed, server will forcibly shutdown") {
         return Said::Crashed;
     }
+    if message.contains("DirectoryLock$LockException") || message.contains("session.lock") && message.contains("already locked") {
+        return Said::Locked;
+    }
     if message.starts_with("Saved the game") || message.starts_with("Saved the world") {
         return Said::Saved;
     }

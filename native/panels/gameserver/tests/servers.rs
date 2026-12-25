@@ -10,7 +10,7 @@ use std::{
     process::Command,
 };
 
-use common::{Host, ID, PROGRAM, accounts, host, island, level, packed, paper, plugin, put_java, soon, zipped};
+use common::{Host, ID, JAVA, PROGRAM, accounts, host, island, level, packed, paper, plugin, put_java, soon, zipped};
 use paper::{Action, ViewMessage, store};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -107,6 +107,46 @@ fn printed(window: &Window, stream: u32) -> String {
 
 async fn prints(window: &mut Window, stream: u32, words: &str) {
     window.until(|own| printed(own, stream).contains(words)).await;
+}
+
+#[tokio::test]
+async fn a_server_starts_once_nothing_else_runs_its_world() {
+    let a = host("a");
+    let home = a.computer.dir.path().to_path_buf();
+    fs::write(a.server.join("eula.txt"), "eula=true").unwrap();
+    // It says what Minecraft does while another one is there
+    let refuses = "if kill -0 $(cat old); then echo 'net.minecraft.util.DirectoryLock$LockException: ./world/session.lock: already locked'; exit 1; fi";
+    fs::write(home.join("packages/java-21/bin/java"), JAVA.replacen('\n', &format!("\n{refuses}\n"), 1)).unwrap();
+    fs::create_dir(home.join("old")).unwrap();
+    fs::copy(home.join("packages/java-21/bin/java"), home.join("old/java")).unwrap();
+    fs::write(home.join("old/java"), "#!/bin/bash\ntrap 'echo saved > world.dat; exit' TERM\nwhile :; do sleep 0.05; done").unwrap();
+    let run = |at: &Path| {
+        let mut own = Command::new(home.join("old/java")).current_dir(at).spawn().unwrap();
+        let id = own.id();
+        (id, std::thread::spawn(move || own.wait().unwrap()))
+    };
+    let ((old, ends), (other, _)) = (run(&a.server), run(&home));
+    fs::write(a.server.join("old"), old.to_string()).unwrap();
+
+    let mut window = a.computer.window().await;
+    window.open();
+    show_soon(&mut window, "Server a").await;
+    window.until(|own| has(own, "\"Start\"")).await;
+    for answer in ["Dismiss", "Kill Old Instance & Start"] {
+        press(&window, "Start");
+        window.until(|own| has(own, "World Already Locked")).await;
+        press(&window, answer);
+        window.until(|own| own.all("PaperModal").is_empty()).await;
+    }
+    window.until(|own| has(own, "\"Stop\"")).await;
+    ends.join().unwrap();
+    assert_eq!(fs::read_to_string(a.server.join("world.dat")).unwrap(), "saved\n");
+    let runs = |id: u32| Command::new("kill").args(["-0", &id.to_string()]).status().unwrap().success();
+    assert!(runs(other), "one that runs elsewhere isn't ended");
+    Command::new("kill").arg(other.to_string()).status().unwrap();
+    assert!(window.toasts.is_empty(), "{:?}", window.toasts);
+    press(&window, "Stop");
+    window.until(|own| has(own, "\"Start\"")).await;
 }
 
 #[tokio::test]

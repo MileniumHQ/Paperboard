@@ -60,6 +60,18 @@ pub struct Server {
     pub backing: Option<Backing>,
     /// It's made from a backup, and isn't in the list until that's done.
     pub arriving: bool,
+    pub lock: Lock,
+}
+
+/// Whether it couldn't start because something else runs its world.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Lock {
+    #[default]
+    Free,
+    Held,
+    /// That's being ended.
+    Ending,
 }
 
 /// What it does by itself.
@@ -870,6 +882,10 @@ pub enum To {
     Change(Choice),
     /// Once it's there.
     Pack(NewPack),
+    /// Ends whatever else runs its world, and starts it.
+    Free,
+    /// Its world stays as it is.
+    LeaveLocked,
     /// `agree` accepts the agreement first.
     Start {
         agree: bool,

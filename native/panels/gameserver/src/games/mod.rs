@@ -179,6 +179,8 @@ pub enum Said {
     /// It writes nothing to the disk by itself anymore.
     Paused,
     Crashed,
+    /// Another program has its world open.
+    Locked,
     /// The answer to one of `Players::ask`.
     Vital {
         /// What the game calls them, which can have more in it than their name.
@@ -441,6 +443,8 @@ pub trait Runs: Sync {
     fn launch(&self, saved: &Saved, facts: &Facts, folder: &Path, moved: Option<u16>, lang: &str) -> Result<Launch>;
     /// The run is over. It may have written down the port it moved to.
     fn over(&self, folder: &Path, moved: Moved) -> Result<()>;
+    /// What the program that it runs in is called.
+    fn program(&self) -> &'static str;
     fn read(&self, line: &str) -> Said;
     fn kind(&self, line: &str) -> ConsoleLineType;
     /// The commands that stop it, save its world, and ask who's on.

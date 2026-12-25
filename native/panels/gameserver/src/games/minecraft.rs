@@ -161,6 +161,10 @@ impl Runs for Minecraft {
         Ok(())
     }
 
+    fn program(&self) -> &'static str {
+        "java"
+    }
+
     fn read(&self, line: &str) -> Said {
         output::read(line)
     }

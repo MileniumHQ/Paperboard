@@ -509,6 +509,7 @@ impl GameServer {
             Act::Do(server, to) => {
                 let title = match to {
                     To::Save => "errors.save",
+                    To::Free | To::LeaveLocked => "errors.free",
                     To::Survey => "map.unreadable",
                     To::Command(_) => "errors.command",
                     To::Rename(_) => "errors.rename",

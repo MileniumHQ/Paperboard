@@ -27,7 +27,7 @@ use crate::{
     list::{Last, List, NAME_MAX, PACK, Saved, Schedule, settings_of},
     restore::{self, Journal, Restoring},
     server::{self, Ended, LOG, MAP, News, Next, Routine, Server},
-    words::{Change, Look, Seen, State, To},
+    words::{Change, Lock, Look, Seen, State, To},
     world_files, worlds,
 };
 
@@ -549,6 +549,11 @@ impl Own {
                 server.repack(panel, new, ticket)?;
                 return Ok(false);
             }
+            To::Free => {
+                server.free(ticket)?;
+                return Ok(false);
+            }
+            To::LeaveLocked => server.lock = Lock::Free,
             To::Stop => server.stop(false),
             To::Restart => server.stop(true),
             To::Survey => server.survey(),

@@ -120,11 +120,7 @@ impl Server {
     }
 
     fn learn(&self, learning: impl Future<Output = Learned> + Send + 'static) {
-        let (news, server, run) = (self.news.clone(), self.saved.id.clone(), self.run);
-        tokio::spawn(async move {
-            // quiet: fails only when this program is ending
-            let _ = news.send(News { server, run, what: What::Rules(learning.await) }).await;
-        });
+        self.hear_of(async move { What::Rules(learning.await) });
     }
 
     /// Someone looks at them. Returns when to do so again.

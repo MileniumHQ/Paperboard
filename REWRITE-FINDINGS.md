@@ -345,6 +345,15 @@ Fixed limits decide which modpack is allowed: 256 MB for its zip, 5000 files and
 - **Rewrite:** the free space on the disk is the limit. Mods say what they need, so a library that's missing is fetched with the pack. A new server takes what the pack says about its world and how it's played, never who gets in.
 - **Fix on `main`:** worth it. The limits are one line each.
 
+### 39. "Kill Process & Retry" can kill the server it's meant to help
+`panels/dev.paperboard.gameserver/src/games/minecraft/observe.ts:112`, `src/core/diagnostics.ts:20`, `src/service/diagnostics.ts:39`
+
+Every line a running server prints is searched for words like "Address already in use", also what plugins and players say. The dialog that comes then offers to end whatever listens on the server's port. When the server has been running all along, that's the server itself, and it's killed without saving. "World Already Locked" ends the same thing: whoever has the port, not whoever has the world.
+
+- **Causes:** a plugin whose own port is taken, or a player who writes the words in the chat, puts a button on the page that can cost the world's last minutes. An old copy of the server on another port keeps the world locked, whatever is pressed.
+- **Rewrite:** a server whose port is taken starts on a free one, so there is no such dialog. A locked world is only looked for while the server starts, and the button ends the Java that runs in that server's folder. It has 30 seconds to save first.
+- **Fix on `main`:** worth it. Looking only while the server starts is one condition.
+
 ## PaperUI
 
 The whole review, big and small, is in `native/docs/paperui-review.md`; its bigger points were read again in the code and hold. The three most worth fixing on `main`:

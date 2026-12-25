@@ -313,7 +313,8 @@
             "pack": "Couldn't download the world"
         },
         "noIcon": "Couldn't remove the server icon",
-        "message": "Couldn't save the message"
+        "message": "Couldn't save the message",
+        "free": "Couldn't repair the server"
     },
     "launch": {
         "notSetUp": "{name} isn't set up yet. Finish its setup in Game Server, or install its game with its own blocks, then start it.",
@@ -346,6 +347,12 @@
         "portMoved": "[Server] Port {from} was taken, so this run uses {to}.",
         "saveUnconfirmed": "[Server] The server didn't say that it saved the world.",
         "logNotRead": "[Server] The saved console history could not be read: {error}"
+    },
+    "locked": {
+        "title": "World Already Locked",
+        "body": "Another Minecraft server instance is already running this world. Kill it to free the world.",
+        "free": "Kill Old Instance & Start",
+        "leave": "Dismiss"
     },
     "shut": {
         "title": "Whitelist is on",

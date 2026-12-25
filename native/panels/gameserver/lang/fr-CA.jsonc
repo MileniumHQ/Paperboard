@@ -309,7 +309,8 @@
             "pack": "Impossible de télécharger le monde"
         },
         "noIcon": "Impossible de retirer l’icône du serveur",
-        "message": "Impossible d’enregistrer le message"
+        "message": "Impossible d’enregistrer le message",
+        "free": "Impossible de réparer le serveur"
     },
     "launch": {
         "notSetUp": "{name} n’est pas encore configuré. Terminez sa configuration dans le Serveur de jeu, ou installez son jeu avec ses propres blocs, puis démarrez-le.",
@@ -342,6 +343,12 @@
         "portMoved": "[Serveur] Le port {from} était occupé; cette exécution utilise donc {to}.",
         "saveUnconfirmed": "[Serveur] Le serveur n’a pas confirmé l’enregistrement du monde.",
         "logNotRead": "[Serveur] Impossible de lire l’historique enregistré de la console : {error}"
+    },
+    "locked": {
+        "title": "Monde déjà verrouillé",
+        "body": "Une autre instance de serveur Minecraft exécute déjà ce monde. Mettez-y fin pour libérer le monde.",
+        "free": "Arrêter l’ancienne et démarrer",
+        "leave": "Ignorer"
     },
     "shut": {
         "title": "La liste blanche est activée",

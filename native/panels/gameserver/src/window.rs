@@ -24,7 +24,7 @@ use crate::{
     modpacks::{self, Packed, Packing},
     roster::{Filter, Roster},
     setup::{At, Draft},
-    words::{Choice, Deed, Filing, Look, Naming, NewIcon, Order, Seen, Server, Setup, Shut, State, Status, To, Updated, WantedLog, Who},
+    words::{Choice, Deed, Filing, Lock, Look, Naming, NewIcon, Order, Seen, Server, Setup, Shut, State, Status, To, Updated, WantedLog, Who},
     worlds,
 };
 
@@ -662,6 +662,7 @@ impl Window {
         let mut children = vec![page];
         children.extend(self.menu(computers));
         children.extend(self.dialogs(computers, art, catalog));
+        children.extend(self.locked(computers).filter(|_| self.dialog.is_none()));
         let places = self.shown(computers).map(|(_, server)| Place { title: server.name.clone(), on_back: Action::new(Act::Back) });
         PaperPlaces { key: "view".into(), places: places.into_iter().chain(step).collect(), children }.into()
     }
@@ -933,6 +934,26 @@ impl Window {
             PaperCard { key: "console".into(), flex: true, min_height: Some(PaperSize::FieldWide), children: nodes![console], ..Default::default() },
         ];
         PaperPage { key: "overview".into(), fill: PageFill::Wide, children, ..Default::default() }.into()
+    }
+
+    /// It couldn't start, as something else runs its world.
+    fn locked(&self, computers: &[Computer]) -> Option<Node> {
+        let (computer, server) = self.shown(computers).filter(|(_, own)| self.tab == Tab::Overview && own.lock != Lock::Free)?;
+        let does = |to: To| Action::new(Act::Do(key(&computer.info.id, &server.id), to));
+        let body = PaperText { preset: PaperTextPreset::Body, children: self.say("locked.body"), ..Default::default() };
+        let footer = nodes![
+            PaperButton { on_click: does(To::LeaveLocked), children: nodes![self.say("locked.leave")], ..Default::default() },
+            PaperButton {
+                key: "sure".into(),
+                variant: PaperButtonVariant::Danger,
+                disabled: server.lock == Lock::Ending,
+                on_click: does(To::Free),
+                children: nodes![icon("skull"), self.say("locked.free")],
+                ..Default::default()
+            }
+        ];
+        let (title, on_close) = (self.say("locked.title"), does(To::LeaveLocked));
+        Some(PaperModal { key: "locked".into(), title, size: ModalSize::Small, on_close, children: nodes![body], footer, ..Default::default() }.into())
     }
 
     /// Nobody can join, as nobody is on its whitelist.
