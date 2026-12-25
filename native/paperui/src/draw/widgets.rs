@@ -217,7 +217,7 @@ impl Pen<'_, '_> {
     }
 
     pub(super) fn widget_stats(&mut self, own: &PaperWidgetStats, at: Place) -> AnyElement {
-        let stats: Vec<_> = own.children.iter().enumerate().map(|(place, stat)| self.widget_stat(stat, own.children.len(), at.child(place))).collect();
+        let stats: Vec<_> = own.stats.iter().enumerate().map(|(place, stat)| self.widget_stat(stat, own.stats.len(), at.child(place))).collect();
         div().id(at.id()).role(Role::Group).aria_label(own.label.clone()).flex().flex_none().gap(self.z(PAD)).min_w_0().children(stats).into_any_element()
     }
 

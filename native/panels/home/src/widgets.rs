@@ -269,7 +269,7 @@ fn network(shown: Shown, item: &Item, title: String, source: &Source, usage: &Us
     let stat = |value: &str, key: &str| PaperWidgetStat { value: value.into(), caption: shown.say(key), ..Default::default() };
     let stats = PaperWidgetStats {
         label: shown.say_with("widgets.networkLabel", &[("computer", &computer), ("down", &down), ("up", &up)]),
-        children: vec![stat(&down, "widgets.down"), stat(&up, "widgets.up")],
+        stats: vec![stat(&down, "widgets.down"), stat(&up, "widgets.up")],
     };
     let mut children = nodes![stats];
     if item.size.h > 1 {

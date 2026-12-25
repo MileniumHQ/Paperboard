@@ -1118,7 +1118,7 @@ props! {
     /// Those next to each other.
     PaperWidgetStats {
         label: String,
-        children: Vec<PaperWidgetStat>,
+        stats: Vec<PaperWidgetStat>,
     }
     /// Those that don't fit are left out, and counted.
     PaperWidgetRows {

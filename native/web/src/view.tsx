@@ -78,6 +78,9 @@ import { Dynamic } from "solid-js/web";
 import { Files, isFile, whole } from "./files";
 import { FileBrowser } from "./browser";
 import { dropTarget, FileBar, FileView, shortcut } from "./fileview";
+import { WidgetGallery, WidgetGrid, WidgetPreview } from "./home/grid";
+import { sizeOf } from "./home/layout";
+import { WIDGETS } from "./home/widgets";
 import { Lines } from "./lines";
 import { AreaMap } from "./map";
 import { Screen, type Wire } from "./screen";
@@ -219,7 +222,7 @@ export class View {
 }
 
 const Current = createContext<View>();
-const useView = () => useContext(Current)!;
+export const useView = () => useContext(Current)!;
 
 export function ViewRoot(props: { view: View; root: Node }) {
     return (
@@ -287,11 +290,17 @@ function ChosenStep(props: { value: string }) {
 
 type Part = (props: { node: Node }) => JSX.Element;
 
-function Paint(props: { node: Node }) {
-    return <Dynamic component={PARTS[props.node.is] ?? Unknown} node={props.node} />;
+export function Paint(props: { node: Node }) {
+    return <Dynamic component={PARTS[props.node.is] ?? WIDGETS[props.node.is] ?? Unknown} node={props.node} />;
 }
 
-const Children = (props: { of?: Node[] }) => <For each={props.of}>{(child) => <Paint node={child} />}</For>;
+export const Children = (props: { of?: Node[] }) => <For each={props.of}>{(child) => <Paint node={child} />}</For>;
+
+/** How large a widget is, as a small drawing of that. */
+const Shape = (props: { of: string }) => {
+    const side = (cells: number) => `calc(${getVarCss("uigap-half")} * ${cells})`;
+    return <span class="shape" style={{ width: side(sizeOf(props.of).w), height: side(sizeOf(props.of).h) }} aria-hidden="true" />;
+};
 
 /** The symbol, when that's all there is: PaperUI has a look of its own for one that's only named. */
 const plainSymbol = ([own, more]: Node[]) => (own?.is === "PaperIcon" && !more && !own.src && !own.color && !own.size && own.symbol) || undefined;
@@ -428,6 +437,9 @@ function Styled(props: { text: string; colors?: Node["colors"] }) {
 }
 
 const PARTS: Record<string, Part> = {
+    PaperWidgetGrid: WidgetGrid,
+    PaperWidgetGallery: WidgetGallery,
+    PaperWidgetPreview: WidgetPreview,
     Text: (props) => <>{props.node.text}</>,
     PaperFlex: (props) => (
         <PaperFlex
@@ -728,7 +740,7 @@ const PARTS: Record<string, Part> = {
         const view = useView();
         return (
             <PaperChip
-                icon={some(props.node.icon)}
+                icon={props.node.shape ? <Shape of={props.node.shape} /> : some(props.node.icon)}
                 selected={props.node.selected}
                 count={props.node.count ?? undefined}
                 onMouseDown={(event) => event.preventDefault()}

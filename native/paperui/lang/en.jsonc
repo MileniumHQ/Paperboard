@@ -211,6 +211,10 @@
     "home": {
         "edit": "Edit",
         "done": "Done",
+        "add": "Add widgets",
+        // a phone has Home in pages
+        "pages": "Pages",
+        "page": "Page {page} of {pages}",
         "gallery": "Widget gallery",
         "back": "Back to all widgets",
         // {size} is the widget's size, like "2×1"

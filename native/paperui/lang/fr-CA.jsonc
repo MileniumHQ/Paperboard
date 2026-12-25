@@ -197,6 +197,9 @@
     "home": {
         "edit": "Modifier",
         "done": "Terminé",
+        "add": "Ajouter des widgets",
+        "pages": "Pages",
+        "page": "Page {page} sur {pages}",
         "gallery": "Galerie de widgets",
         "back": "Retour à tous les widgets",
         "movable": "{name}, {size}. Glissez ou utilisez les flèches pour le déplacer, Suppr pour le retirer.",

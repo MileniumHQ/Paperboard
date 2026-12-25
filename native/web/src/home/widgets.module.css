@@ -1,0 +1,241 @@
+/* How v0.5's own widgets look. The rest of a widget is PaperUI's */
+
+/* a face takes all of its tile, and is as large as that */
+.face {
+    position: absolute;
+    inset: 0;
+    container-type: size;
+    color: var(--paper-text);
+    font-family: var(--paper-font-family);
+    line-height: var(--paper-leading-snug);
+}
+
+/* ── Clock ────────────────────────────────────────────────────────────── */
+
+.clockDigital {
+    height: 100%;
+    box-sizing: border-box;
+    /* the time is big; a wider margin keeps it off the tile's sides */
+    padding: var(--paper-uigap) var(--paper-uigap-double);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--paper-uigap-onefourth);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.clockTime {
+    font-family: var(--paper-font-family-rounded);
+    font-size: min(40cqh, 20cqw);
+    font-weight: var(--paper-weight-bold);
+    line-height: var(--paper-leading-none);
+}
+
+.clockDate {
+    font-size: clamp(var(--paper-text-size-1), 14cqh, var(--paper-text-size-2));
+    color: var(--paper-text-subtle);
+}
+
+.clockWide {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--paper-uigap);
+}
+
+.clockWide .clockTime {
+    font-size: 48cqh;
+}
+
+.clockDay {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: var(--paper-uigap-onefourth);
+    min-width: 0;
+}
+
+.clockWeekday {
+    font-size: clamp(var(--paper-text-size-2), 19cqh, var(--paper-text-size-5));
+    font-weight: var(--paper-weight-bold);
+}
+
+.clockWide .clockDate {
+    font-size: clamp(var(--paper-text-size-1), 15cqh, var(--paper-text-size-3));
+}
+
+.clockFace {
+    height: 100%;
+    box-sizing: border-box;
+    padding: var(--paper-uigap);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.clockFace svg {
+    height: 100%;
+    aspect-ratio: 1;
+}
+
+.faceDisc {
+    fill: var(--paper-surface);
+    stroke: var(--paper-border-subtle);
+    stroke-width: 0.6;
+}
+
+.faceTick {
+    stroke: var(--paper-text-faint);
+    stroke-width: 0.5;
+}
+
+.faceHourTick {
+    stroke: var(--paper-text);
+    stroke-width: 1.6;
+    stroke-linecap: round;
+}
+
+.faceDay {
+    fill: var(--paper-text-subtle);
+    /* paper-literal-ok: in the face's own units, its viewBox is 100 across */
+    font-size: 7px;
+    font-weight: var(--paper-weight-bold);
+    letter-spacing: var(--paper-text-tracking);
+}
+
+.handHour,
+.handMinute {
+    stroke: var(--paper-text);
+    stroke-linecap: round;
+}
+
+.handHour {
+    stroke-width: 3.6;
+}
+
+.handMinute {
+    stroke-width: 2.4;
+}
+
+.handSecond {
+    stroke: var(--paper-attention);
+    stroke-width: 0.9;
+    stroke-linecap: round;
+}
+
+.handPin {
+    fill: var(--paper-attention);
+}
+
+/* ── CPU and Memory ───────────────────────────────────────────────────── */
+
+/* the ring with its legend beside it (wide) or the ring and its trend over
+   the legend (square); the header, padding and messages are PaperWidget's */
+.usageBody {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    gap: var(--paper-uigap);
+}
+
+.usageTall {
+    flex-direction: column;
+    align-items: stretch;
+    gap: clamp(var(--paper-uigap-half), 4.5cqmin, var(--paper-uigap));
+}
+
+.usageCharts {
+    display: contents;
+}
+
+.usageTall .usageCharts {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    gap: var(--paper-uigap);
+}
+
+/* sized by the height the tile leaves it, never by its width */
+.donut {
+    flex-shrink: 0;
+    width: auto;
+    height: 100%;
+}
+
+.trend {
+    flex: 1;
+    min-width: 0;
+    width: auto;
+    height: 100%;
+}
+
+.donutValue {
+    font-size: 22cqh;
+    font-weight: var(--paper-weight-bold);
+    font-variant-numeric: tabular-nums;
+}
+
+.usageTall .donutValue {
+    font-size: 9cqh;
+}
+
+/* as many rows as fit, hanging from the ring's top edge */
+.legendBox {
+    flex: 1;
+    align-self: stretch;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    overflow: hidden;
+}
+
+/* the legend takes the rows it has, and the ring and trend grow into
+   the rest, so a short legend never leaves the bottom of the tile empty */
+.usageTall .legendBox {
+    flex: 0 1 auto;
+    justify-content: flex-start;
+}
+
+.legend {
+    gap: 0;
+}
+
+/* a line by itself takes all the room it's given */
+.trendAlone {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    height: auto;
+}
+
+/* ── Flag ─────────────────────────────────────────────────────────────── */
+
+.flag {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+}
+
+.flag > * {
+    flex: 1;
+}
+
+/* ── Words with a dot ─────────────────────────────────────────────────── */
+
+.dotted {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--paper-uigap-onefourth);
+}
+
+.picture {
+    flex-shrink: 0;
+    width: var(--paper-icon-size-tiny);
+    height: var(--paper-icon-size-tiny);
+}

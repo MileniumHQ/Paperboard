@@ -5,6 +5,8 @@ import { bytesOf, CONTROL, jsonOf, pack, Unpacker, type Frame } from "./wire";
 const PROTOCOL = 1;
 /** The panel that's Paperboard's own settings. It opens from Home's corner. */
 export const SETTINGS = "settings";
+/** The one that has the widgets, which the launcher is over. */
+export const HOME = "home";
 const PING = 15_000;
 /** How long the answer to a ping may take. */
 const PONG = 8_000;

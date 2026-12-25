@@ -144,14 +144,89 @@
 
 /* As the app's launcher (`Launcher.module.css`) */
 .home {
+    /* As tall as a window's title bar, which this has the controls of Home under */
+    --paperboard-titlebar-height: 38px;
+    /* What's above Home's first row: that, and its Edit button */
+    --home-top: calc(var(--paperboard-titlebar-height) + var(--paper-control-size-tiny) + var(--paper-uigap));
+    /* Where Home rests, and how far it rises */
+    --home-rest: calc(100% - var(--home-peek) - var(--home-top));
+    --home-rises: calc(var(--paper-long-transition) + var(--paper-short-transition));
     position: relative;
     height: 100%;
+    overflow: hidden;
+    isolation: isolate;
+    /* A swipe raises Home, and doesn't load the page again */
+    overscroll-behavior: none;
+}
+
+.front,
+.sheet {
+    position: absolute;
+    inset: 0;
+    transition:
+        transform var(--home-rises) var(--paper-ease-symmetric),
+        opacity var(--home-rises) var(--paper-ease-standard);
+}
+
+.front {
+    z-index: var(--paper-z-raised);
+}
+
+.raised .front {
+    transform: translateY(calc(var(--home-rest) * -1));
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* The launcher is drawn over it, so only the row that peeks can be pressed */
+.sheet {
+    display: flex;
+    transform: translateY(var(--home-rest));
+    pointer-events: none;
+}
+
+.raised .sheet {
+    z-index: calc(var(--paper-z-raised) + 1);
+    transform: none;
+    pointer-events: auto;
+}
+
+.peek-fade {
+    position: absolute;
+    inset: auto 0 0;
+    z-index: calc(var(--paper-z-raised) + 2);
+    height: var(--home-peek);
+    background: linear-gradient(to bottom, transparent, var(--paper-surface-app));
+    pointer-events: none;
+    transition: opacity var(--home-rises) var(--paper-ease-standard);
+}
+
+.raised .peek-fade {
+    opacity: 0;
+}
+
+.peek {
+    position: absolute;
+    inset: auto 0 0;
+    height: var(--home-peek);
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+}
+
+/* How large a widget is */
+.shape {
+    display: inline-block;
+    border-radius: var(--paper-thick-border-width);
+    background: currentColor;
+    opacity: var(--paper-opacity-disabled);
 }
 
 .start {
     position: absolute;
     /* A long grid ends above the version, not under it */
-    inset: 0 0 calc(var(--paper-uigap) * 4 + env(safe-area-inset-bottom));
+    inset: 0 0 calc(var(--paper-uigap) * 4 + var(--home-peek));
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
@@ -232,7 +307,7 @@
 .version,
 .settings {
     position: absolute;
-    bottom: calc(var(--paper-uigap-half) + env(safe-area-inset-bottom));
+    bottom: calc(var(--paper-uigap-half) + var(--home-peek));
     display: flex;
     align-items: center;
     height: var(--paper-control-size-small);
@@ -257,7 +332,7 @@
 @media (pointer: coarse) {
     .version,
     .settings {
-        bottom: env(safe-area-inset-bottom);
+        bottom: var(--home-peek);
         height: var(--paper-control-size-large);
     }
 }
@@ -306,11 +381,11 @@
 }
 
 /* A panel's dialog covers the panel, and the bar over it stays in reach */
-:root:has(.view):not(:has(.over)) body > [data-paperui-theme] > :has(> [role="dialog"][tabindex="-1"]) {
+:root:has(.view):not(:has(.home:not([hidden]))) body > [data-paperui-theme] > :has(> [role="dialog"][tabindex="-1"]) {
     top: var(--paper-control-size-large);
 }
 
-:root:has(.bar):not(:has(.over)) body > [data-paperui-theme] > :has(> [role="dialog"][tabindex="-1"]) {
+:root:has(.bar):not(:has(.home:not([hidden]))) body > [data-paperui-theme] > :has(> [role="dialog"][tabindex="-1"]) {
     top: 38px;
 }
 

@@ -23,9 +23,9 @@ A feature that the rewrite doesn't have is left out of the page, not shown as a 
 | --- | --- | --- |
 | Launcher | Mostly | No + tile or account: there are no such features. |
 | Widgets, in the window | Mostly | Paperboard's own only. Cards in the gallery don't grow under the pointer, and the outline of where one lands doesn't glide. |
-| Widgets, in a browser | No | They aren't there yet. |
+| Widgets, in a browser | Yes | A panel's own widget is drawn while it's dragged, where v0.5 only had its name. |
 
-The launcher was seen in the browser at 1200px and 390px, light and dark, and in the window in both themes. Widgets were seen in the window at 1100px, in dark and once in light.
+The launcher was seen in the browser at 1200px and 390px, light and dark, and in the window in both themes. Widgets were seen in the window at 1100px, in dark and once in light, and in the browser at 1100px and 390px in dark.
 
 ## Game Server (Minecraft)
 
@@ -156,7 +156,7 @@ What isn't here is as with Garry's Mod.
 | Mods | Yes | When the plugins can't be read there's no Try again: they're read again by themselves every 3 seconds. |
 
 - **Browser:** all of these at 1200px in light, and setup, Maps and Mods at 390px too.
-- **Window:** not looked at.
+- **Window:** Overview, Maps, Mods, Options and Updates, of a server that's off.
 
 ### Counter-Strike 2
 
@@ -208,7 +208,7 @@ What isn't here is as with Garry's Mod.
 - **Window:** in dark all pages, in light Computers, a computer and Add a Computer. At phone width: Computers, in dark.
 - **General, Appearance, Endpoints, Help and their dialogs:** beside v0.5 at 1200px in light, and in the window in light and dark. Their menus are wider than v0.5's.
 - **A computer and Add a Computer over SSH:** each step beside v0.5 in the browser at 1200px in light, with a stand-in for what's set up.
-- **Not looked at:** in the window, picking an icon and setting up over SSH. Everywhere, the error after a wrong code, Reconnect, removing a location, and signing in to a service.
+- **Not looked at:** signing in with a password over SSH in the window. Everywhere, the error after a wrong code, Reconnect, removing a location, and signing in to a service.
 - **Only the rewrite's seen, not v0.5's:** a computer that's away, removing one, and the choice when an address has several.
 
 ## Terminal
