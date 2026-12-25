@@ -3955,9 +3955,7 @@
         "passwordsFile": "Ce fichier contient les mots de passe de {game} pendant son démarrage",
         "managed": "Les fichiers installés de {game} sont gérés par Mises à jour. Placez vos propres paramètres dans server.cfg, dans le dossier du serveur.",
         "links": {
-            "inBoth": "{entry} se trouve à la fois dans {link}, dans le dossier du jeu, et dans {target}; déplacez l’un des deux dans Fichiers",
             "inBothFolders": "{link} se trouve à la fois dans le dossier du jeu et dans le dossier du serveur; déplacez l’un des deux dans Fichiers",
-            "isFile": "{link} dans le dossier du jeu est un fichier; supprimez-le dans Fichiers",
             "isFolder": "{link} dans le dossier du jeu est un dossier; supprimez-le dans Fichiers"
         },
         "teamFortress2": "Serveur dédié de Team Fortress 2",

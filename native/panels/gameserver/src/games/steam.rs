@@ -164,13 +164,21 @@ pub fn install(app: &'static App, job: Job) -> Pending<Map<String, Value>> {
     })
 }
 
+/// The way from the folder that a link is in.
+pub fn way(link: &Path, to: &Path) -> PathBuf {
+    let from: Vec<_> = link.parent().into_iter().flat_map(Path::components).collect();
+    let to: Vec<_> = to.components().collect();
+    let same = from.iter().zip(&to).take_while(|(one, other)| one == other).count();
+    (same..from.len()).map(|_| Path::new("..").as_os_str()).chain(to[same..].iter().map(|own| own.as_os_str())).collect()
+}
+
 /// Has the game find `target` where it looks for `link`, which is in its own folder. Whatever is there already moves.
 pub fn lead(link: &Path, target: &Path, lang: &str) -> Result<()> {
     let name = |own: &Path| own.file_name().map(|own| own.to_string_lossy().into_owned()).unwrap_or_default();
     fs::create_dir_all(target)?;
     let within = link.parent().context("it's nowhere")?;
     fs::create_dir_all(within)?;
-    let back: PathBuf = within.strip_prefix(target.parent().context("it's nowhere")?)?.iter().map(|_| "..").collect::<PathBuf>().join(name(target));
+    let back = way(link, target);
     match fs::symlink_metadata(link) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
         Err(error) => return Err(error).with_context(|| link.display().to_string()),

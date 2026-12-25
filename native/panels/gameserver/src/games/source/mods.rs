@@ -11,7 +11,7 @@ use std::{
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
 
-use super::{Source, files, people::Game};
+use super::{Source, files, people::Game, steam};
 use crate::{
     WORDS,
     games::{Its, Mods},
@@ -169,7 +169,7 @@ impl Mods for Source {
             return links.iter().filter(|(link, _)| link.is_symlink()).try_for_each(|(link, _)| Ok(files::remove_link(link)?));
         }
         ensure!(self.is_here(folder), say(its.lang, "missing", ""));
-        links.iter().try_for_each(|(link, to)| files::link_folder(link, to, its.lang))
+        links.iter().try_for_each(|(link, to)| steam::lead(link, to, its.lang))
     }
 
     fn plugins(&self, folder: &Path) -> Result<Vec<Plugin>> {

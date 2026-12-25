@@ -3950,9 +3950,7 @@
         "passwordsFile": "That file holds {game}'s passwords while it starts",
         "managed": "Installed {game} files are managed by Updates. Put your own settings in server.cfg in the server folder.",
         "links": {
-            "inBoth": "{entry} is in both {link} in the game's folder and {target}; move one aside in Files",
             "inBothFolders": "{link} is in both the game's folder and the server folder; move one aside in Files",
-            "isFile": "{link} in the game's folder is a file; remove it in Files",
             "isFolder": "{link} in the game's folder is a folder; remove it in Files"
         },
         "teamFortress2": "Team Fortress 2 dedicated server",

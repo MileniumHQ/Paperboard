@@ -3955,9 +3955,7 @@
         "passwordsFile": "Ese archivo contiene las contraseñas de {game} mientras inicia",
         "managed": "Los archivos instalados de {game} los administra Actualizaciones. Pon tu propia configuración en server.cfg, en la carpeta del servidor.",
         "links": {
-            "inBoth": "{entry} está tanto en {link}, dentro de la carpeta del juego, como en {target}; mueve uno a otro lado en Archivos",
             "inBothFolders": "{link} está tanto en la carpeta del juego como en la carpeta del servidor; mueve uno a otro lado en Archivos",
-            "isFile": "{link} en la carpeta del juego es un archivo; elimínalo en Archivos",
             "isFolder": "{link} en la carpeta del juego es una carpeta; elimínala en Archivos"
         },
         "teamFortress2": "Servidor dedicado de Team Fortress 2",

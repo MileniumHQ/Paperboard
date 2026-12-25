@@ -8,7 +8,7 @@ use std::{
 use anyhow::{Context, Result, bail};
 use serde_json::{Map, Value};
 
-use super::{Source, cycle, options, players, second};
+use super::{Source, cycle, options, players, second, steam};
 use crate::{
     WORDS,
     games::{Its, keep_private},
@@ -91,7 +91,7 @@ pub fn write_bans(source: &Source, folder: &Path) -> Result<()> {
 pub fn link(source: &Source, folder: &Path, lang: &str) -> Result<()> {
     let game = source.game(folder);
     for name in source.folders.iter().chain([&LOGS]) {
-        link_folder(&game.join(name), &folder.join(name), lang)?;
+        steam::lead(&game.join(name), &folder.join(name), lang)?;
     }
     source.database.map_or(Ok(()), |name| link_file(&game.join(name), &folder.join(name), lang))
 }
@@ -100,40 +100,8 @@ pub fn is_there(path: &Path) -> bool {
     path.symlink_metadata().is_ok()
 }
 
-/// The way from the folder that a link is in.
-fn way(link: &Path, to: &Path) -> PathBuf {
-    let from: Vec<_> = link.parent().into_iter().flat_map(Path::components).collect();
-    let to: Vec<_> = to.components().collect();
-    let same = from.iter().zip(&to).take_while(|(one, other)| one == other).count();
-    (same..from.len()).map(|_| Path::new("..").as_os_str()).chain(to[same..].iter().map(|own| own.as_os_str())).collect()
-}
-
 fn name(path: &Path) -> String {
     path.file_name().unwrap_or_default().to_string_lossy().into()
-}
-
-/// What the game came with there goes along.
-pub fn link_folder(link: &Path, to: &Path, lang: &str) -> Result<()> {
-    fs::create_dir_all(to)?;
-    if link.is_symlink() {
-        if link.canonicalize().ok() == to.canonicalize().ok() {
-            return Ok(());
-        }
-        remove_link(link)?;
-    } else if link.is_dir() {
-        for own in fs::read_dir(link)? {
-            let own = own?;
-            let there = to.join(own.file_name());
-            if is_there(&there) {
-                bail!(WORDS.get(lang, "source.links.inBoth", &[("entry", &name(&there)), ("link", &name(link)), ("target", &name(to))]));
-            }
-            fs::rename(own.path(), there)?;
-        }
-        fs::remove_dir(link)?;
-    } else if is_there(link) {
-        bail!(WORDS.get(lang, "source.links.isFile", &[("link", &name(link))]));
-    }
-    make_link(link, to)
 }
 
 #[cfg(not(windows))]
@@ -144,19 +112,6 @@ pub fn remove_link(link: &Path) -> io::Result<()> {
 #[cfg(windows)]
 pub fn remove_link(link: &Path) -> io::Result<()> {
     fs::remove_dir(link)
-}
-
-#[cfg(not(windows))]
-fn make_link(link: &Path, to: &Path) -> Result<()> {
-    Ok(std::os::unix::fs::symlink(way(link, to), link)?)
-}
-
-/// Anyone may make a junction there, while only some may make a link.
-#[cfg(windows)]
-fn make_link(link: &Path, to: &Path) -> Result<()> {
-    let made = std::process::Command::new("cmd").args(["/d", "/c", "mklink", "/J"]).arg(link).arg(to).output()?;
-    anyhow::ensure!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr).trim());
-    Ok(())
 }
 
 fn link_file(link: &Path, to: &Path, lang: &str) -> Result<()> {
@@ -182,7 +137,7 @@ fn link_file(link: &Path, to: &Path, lang: &str) -> Result<()> {
         }
         fs::rename(link, to)?;
     }
-    make_link(link, to)
+    Ok(folders::link(link, &steam::way(link, to))?)
 }
 
 /// The folders in this one, which may not be there.
@@ -277,14 +232,14 @@ mod tests {
             fs::write(path, text).unwrap();
         }
         for _ in 0..2 {
-            link_folder(&link, &own, "en").unwrap();
+            steam::lead(&link, &own, "en").unwrap();
             assert_eq!(fs::read_link(&link).unwrap(), Path::new("../../data"));
             assert_eq!((fs::read_to_string(own.join("new")).unwrap(), fs::read_to_string(own.join("a")).unwrap()), ("new".into(), "mine".into()));
         }
         fs::remove_file(&link).unwrap();
         fs::create_dir(&link).unwrap();
         fs::write(link.join("a"), "theirs").unwrap();
-        assert!(link_folder(&link, &own, "en").is_err());
+        assert!(steam::lead(&link, &own, "en").is_err());
         assert_eq!((fs::read_to_string(link.join("a")).unwrap(), fs::read_to_string(own.join("a")).unwrap()), ("theirs".into(), "mine".into()));
         let (link, own) = (game.join("sv.db"), folder.path().join("sv.db"));
         link_file(&link, &own, "en").unwrap();
