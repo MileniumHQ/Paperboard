@@ -30,7 +30,7 @@ tokio = { version = "1", features = ["io-std", "io-util", "net", "process", "rt"
 windows-sys = "0.61"
 
 [profile.release]
-lto = "thin"
+lto = true
 codegen-units = 1
 strip = true
 

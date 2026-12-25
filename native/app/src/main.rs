@@ -20,11 +20,13 @@ use shell::Shell;
 use tray::Tray;
 
 fn main() {
-    // An update is asked for it before it takes the place of this
-    if env::args().nth(1).is_some_and(|said| said == "--version") {
+    // An update is asked for it before it takes the place of this. An AppImage may say something of its own before that
+    if env::args().any(|said| said == "--version") {
         println!("{}", env!("CARGO_PKG_VERSION"));
         return;
     }
+    #[cfg(target_os = "linux")]
+    leave_image();
     paper::end_on_mistakes();
     match daemon::has_window() {
         Ok(true) => return,
@@ -57,6 +59,22 @@ fn main() {
         }
         cx.set_global(Own(shell));
     });
+}
+
+/// An AppImage puts folders of its own in front of these, which are for no program that's started from here, such as a
+/// shell, and are gone once this ends.
+#[cfg(target_os = "linux")]
+fn leave_image() {
+    let Some(image) = env::var_os("APPDIR") else { return };
+    for name in ["PATH", "LD_LIBRARY_PATH", "XDG_DATA_DIRS", "GSETTINGS_SCHEMA_DIR"] {
+        let Some(all) = env::var_os(name) else { continue };
+        let others = env::join_paths(env::split_paths(&all).filter(|own| !own.as_os_str().is_empty() && !own.starts_with(&image)));
+        // SAFETY: no other thread runs yet
+        match others {
+            Ok(others) if !others.is_empty() => unsafe { env::set_var(name, others) },
+            _ => unsafe { env::remove_var(name) },
+        }
+    }
 }
 
 struct Own(Entity<Shell>);
