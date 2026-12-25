@@ -88,7 +88,14 @@ async fn run(cli: Option<Cli>) -> Result<ExitCode> {
         return Ok(ExitCode::SUCCESS);
     }
     let home = place::home;
-    match cli.command.unwrap_or(Command::Serve(cli.serve)) {
+    let command = cli.command.unwrap_or(Command::Serve(cli.serve));
+    #[cfg(unix)]
+    if !matches!(command, Command::Serve(_) | Command::Mcp) {
+        // Whoever reads what it says, such as `head`, may have had enough
+        // SAFETY: only what the signal does is changed
+        unsafe { libc::signal(libc::SIGPIPE, libc::SIG_DFL) };
+    }
+    match command {
         Command::Serve(how) => {
             // It would be in a folder that's about to be empty
             ensure!(cli.data_dir.is_some() || !moving::is_going()?, "Paperboard's folder is being moved");
