@@ -306,6 +306,9 @@ impl Server {
 
     /// Whoever wanted this doesn't anymore. A backup that nobody else wants isn't made then.
     pub fn call_off(&mut self, ticket: u64) {
+        if self.packs == Some(ticket) {
+            return self.stop(false);
+        }
         let Some(under) = &mut self.under else { return };
         let wanted = under.tickets.len();
         under.tickets.retain(|own| *own != ticket);

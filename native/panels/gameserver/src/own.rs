@@ -545,6 +545,10 @@ impl Own {
                 server.set_up(panel)?;
             }
             To::Change(choice) => server.change(panel, choice)?,
+            To::Pack(new) => {
+                server.repack(panel, new, ticket)?;
+                return Ok(false);
+            }
             To::Stop => server.stop(false),
             To::Restart => server.stop(true),
             To::Survey => server.survey(),
@@ -667,6 +671,8 @@ impl Own {
 
     /// Lets go of those that were taken off the list and have stopped.
     fn forget(&mut self) {
+        // Nobody hears from them later
+        self.done.extend(self.servers.iter_mut().flat_map(|server| std::mem::take(&mut server.answers)));
         let listed: HashSet<&str> = self.list.servers.iter().map(|own| own.id.as_str()).collect();
         self.servers.retain(|server| listed.contains(server.saved.id.as_str()) || !server.is_offline() || server.arriving);
     }
@@ -680,10 +686,12 @@ impl Own {
             Next::BackedUp(ended) => self.backed_up(panel, &id, ended),
             Next::Restored(own) => self.restored(panel, &id, *own),
             Next::Made(settings) => {
-                if let Err(error) = self.take_in(panel, &id, settings)
-                    && let Some(server) = self.find(&id)
-                {
-                    server.fail(true, format!("{error:#}"));
+                let went = self.take_in(panel, &id, settings);
+                if let Some(server) = self.find(&id) {
+                    match went {
+                        Ok(()) => server.packed(Ok(Value::Null)),
+                        Err(error) => server.fail(true, format!("{error:#}")),
+                    }
                 }
             }
             Next::Start => {

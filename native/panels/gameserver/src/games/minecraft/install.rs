@@ -76,8 +76,8 @@ pub async fn install(job: Job) -> Result<Map<String, Value>> {
     if pack.is_some() && !job.was.is_set_up() {
         settings.insert("ramGB".into(), fitting_memory(PACK_MEMORY).into());
     }
-    let project = job.choice.pack.as_ref().map(|own| own.project.clone());
-    let olds = packs::olds(&job.was, &job.folder, project.as_deref(), record(&job.was.settings)?.1)?;
+    let project = pack.as_ref().map(|own| own.record["projectId"].as_str().unwrap_or_default());
+    let olds = packs::olds(&job.was, &job.folder, project, record(&job.was.settings)?.1)?;
     settings.extend(packs::record(&job.was, pack.as_ref().map(|own| own.record.clone())));
     let install = json!({"software": id, "version": version, "build": build.id, "launch": launch, "files": &names, "staging": null});
     settings.insert("install".into(), install);

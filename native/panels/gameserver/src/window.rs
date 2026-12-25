@@ -21,7 +21,7 @@ use crate::{
     files::{After, FilesAct, Named},
     games::{self, Game, Icon},
     map::Looking,
-    modpacks::{self, Packing},
+    modpacks::{self, Packed, Packing},
     roster::{Filter, Roster},
     setup::{At, Draft},
     words::{Choice, Deed, Filing, Look, Naming, NewIcon, Order, Seen, Server, Setup, Shut, State, Status, To, Updated, WantedLog, Who},
@@ -118,6 +118,8 @@ pub enum Act {
     /// One of those that nothing fits, or all of them.
     RemoveStranded(Option<String>),
     ChangePack,
+    /// What was picked is the value.
+    UploadPack(String),
     /// In the files of the server that's shown.
     Files(FilesAct),
     /// The log that's the value.
@@ -239,6 +241,11 @@ pub enum Dialog {
         name: String,
     },
     NewWorld(worlds::Draft),
+    /// A pack that was picked, until someone is sure.
+    AddPack {
+        server: String,
+        offered: FilesOffered,
+    },
     /// One that was picked, until its name is chosen.
     AddWorld {
         server: String,
@@ -356,6 +363,7 @@ pub enum Notice {
         switched: bool,
         /// What it had before is in its trash.
         trashed: bool,
+        kept: Vec<String>,
     },
 }
 
@@ -392,6 +400,8 @@ pub enum Then {
         kind: String,
     },
     Linked,
+    /// It has another pack, or none. What was offered with this isn't needed anymore.
+    Packed(Packed),
     /// This was said in the game's chat.
     Spoken(String),
     /// These files of what the dialog has are gone.
@@ -474,6 +484,8 @@ pub struct Window {
     /// The dialog waits for what it wants, and closes once that's done.
     pub waits: bool,
     pub browsing: addons::Browsing,
+    /// The server that gets a pack from a file.
+    pub unpacks: Option<String>,
     pub writing: Writing,
     pub map: Looking,
     /// No name is the last there is.
@@ -603,7 +615,6 @@ impl Window {
             self.dialog = None;
         }
         self.follow(computers);
-        self.follow_pack(computers);
         self.adopted(computers);
         self.dialog.take_if(|dialog| {
             let is = |server: &str, status: Status| find(computers, server).is_some_and(|(_, server)| server.live.status == status);
@@ -625,6 +636,7 @@ impl Window {
                 | Dialog::KeepAt { server, .. }
                 | Dialog::NewWorld(worlds::Draft { server, .. })
                 | Dialog::AddWorld { server, .. }
+                | Dialog::AddPack { server, .. }
                 | Dialog::RemoveWorld { server, .. }
                 | Dialog::Addon(Shown { server, .. })
                 | Dialog::InstallAddon(Chosen { shown: Shown { server, .. }, .. })
@@ -1173,6 +1185,7 @@ impl Window {
             Dialog::World { server, name } => return self.world_dialog(computers, server, name),
             Dialog::NewWorld(draft) => return self.new_world_dialog(computers, draft),
             Dialog::AddWorld { server, name, .. } => return self.upload_dialog(computers, server, name),
+            Dialog::AddPack { offered, .. } => return Some(self.add_pack_dialog(offered)),
             Dialog::DeleteWorld { server, name } => {
                 let body = self.delete_world_words(find(computers, server)?.1, Self::world_of(computers, server, name)?)?;
                 let act = Act::Do(server.clone(), To::World(Deed::Delete(name.clone())));

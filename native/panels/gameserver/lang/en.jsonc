@@ -480,7 +480,22 @@
         "replacesBody": "Every jar in mods/ moves to the server folder's trash, and configs the pack ships replace yours (the old ones go to the trash too). Worlds and server.properties are kept.",
         "replacedInTrash": "The replaced mods and configs are in the server folder's trash.",
         "keepsYours": "Mods you added yourself stay. Settings of the pack's mods are replaced.",
-        "updatesTitle": "This replaces the pack's mods"
+        "updatesTitle": "This replaces the pack's mods",
+        "upload": {
+            "button": "Upload .mrpack",
+            "title": "Install this modpack",
+            "text": "{name}: Every jar in mods/ moves to the server folder's trash, and configs the pack ships replace yours (the old ones go to the trash too). The server switches to the pack's Minecraft version and loader build if they differ; a world opened by a newer version cannot go back. Worlds and server.properties are kept."
+        },
+        "uploading": "Installing the uploaded modpack",
+        "uploadFailed": "Couldn't install the modpack",
+        "uploaded": {
+            "badge": "Uploaded",
+            "title": "Uploaded modpack",
+            "version": "uploaded"
+        },
+        "keptSome": "Kept your own {names} instead of the pack's copy.",
+        "keptMore": "Kept your own {names} and {more} more instead of the pack's copy.",
+        "otherLoader": "This modpack cannot be installed: it is built for {loader}, not this server's loader"
     },
     "versions": {
         "title": "Versions",
@@ -2037,6 +2052,14 @@
                 "remove-modpack": {
                     "name": "Remove Modpack",
                     "description": "Moves the modpack's files to the trash, keeping the server software, while the server is stopped"
+                },
+                "upload-modpack": {
+                    "name": "Upload Modpack",
+                    "text": "Upload modpack {file}",
+                    "description": "Installs a modpack from its .mrpack file in place of the server's mods, as the Modpack tab's Upload does, while the server is stopped",
+                    "with": {
+                        "file": ".mrpack File"
+                    }
                 }
             },
             "value": {

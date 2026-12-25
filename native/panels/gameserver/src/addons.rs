@@ -205,7 +205,7 @@ impl Window {
         self.waits || self.browsing.doing.is_some()
     }
 
-    fn busy_icon(&self, busy: bool, symbol: &str) -> PaperIcon {
+    pub fn busy_icon(&self, busy: bool, symbol: &str) -> PaperIcon {
         icon(if busy { "hourglass_top" } else { symbol })
     }
 

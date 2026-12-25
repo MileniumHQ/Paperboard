@@ -127,6 +127,19 @@ pub struct Pack {
     pub release: String,
     pub name: String,
     pub version: String,
+    /// What it has too that the server kept its own of, such as its world.
+    pub kept: Vec<String>,
+}
+
+/// The pack that a server gets.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum NewPack {
+    /// Out of the library.
+    Of(Choice),
+    File(Given),
+    /// Whatever it has goes.
+    Remove,
 }
 
 impl Choice {
@@ -855,6 +868,8 @@ pub enum To {
     SetUp(Choice),
     /// Gives a stopped one other software, or the same anew.
     Change(Choice),
+    /// Once it's there.
+    Pack(NewPack),
     /// `agree` accepts the agreement first.
     Start {
         agree: bool,

@@ -1,7 +1,7 @@
 //! Modpacks: a zip (`.mrpack`) that names the mods in it and the software they're for, and has the settings of those.
 //! What each looks like: https://support.modrinth.com/en/articles/8802351-modrinth-modpack-format-mrpack
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashSet},
     fs::{self, File},
     io::{BufReader, ErrorKind},
     path::{Path, PathBuf},
@@ -11,10 +11,10 @@ use std::{
     },
 };
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use fetch::Check;
 use serde::Deserialize;
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 use tokio::task::{JoinSet, spawn_blocking};
 use zip::ZipArchive;
 
@@ -87,6 +87,11 @@ pub struct Minecraft;
 struct Index {
     format_version: u32,
     game: String,
+    /// What it's called, and this version of it.
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    version_id: String,
     dependencies: BTreeMap<String, String>,
     files: Vec<Named>,
 }
@@ -131,23 +136,25 @@ pub struct Pack {
     proper: Option<usize>,
 }
 
-/// Where a file of a pack goes, or that a server that `has` a world already does without it.
-fn place(path: &str, has: Option<&str>, unsafe_: &str) -> Result<Option<String>> {
+/// Where a file of a pack goes. `kept` gets what a server that `has` a world already has its own of.
+fn place(path: &str, has: Option<&str>, kept: &mut BTreeSet<String>, unsafe_: &str) -> Result<Option<String>> {
     ensure!(is_plain(path), "{unsafe_} ({path})");
-    let top = path.split('/').next().unwrap_or_default().to_lowercase();
-    let is_kept = has
-        .map(str::to_lowercase)
-        .is_some_and(|world| top == "server-icon.png" || top.strip_prefix(&world).is_some_and(|rest| ["", "_nether", "_the_end"].contains(&rest)));
-    let is_ours = top.starts_with('.') || NOT_ITS.contains(&&*top) || FOR_PLAYERS.contains(&&*top) || top == PROPERTIES;
-    Ok((!is_kept && !is_ours).then(|| path.into()))
+    let own = path.split('/').next().unwrap_or_default();
+    let top = own.to_lowercase();
+    let is_world = |world: &str| top.strip_prefix(&world.to_lowercase()).is_some_and(|rest| ["", "_nether", "_the_end"].contains(&rest));
+    let is_ours = top.starts_with('.') || NOT_ITS.contains(&&*top) || top == PROPERTIES || has.is_some_and(is_world);
+    if is_ours && has.is_some() {
+        kept.insert(own.into());
+    }
+    Ok((!is_ours && !FOR_PLAYERS.contains(&&*top)).then(|| path.into()))
 }
 
-fn read(zip: PathBuf, record: Value, has: Option<&str>, files: &str, lang: &str) -> Result<Pack> {
+fn read(zip: PathBuf, mut record: Value, has: Option<&str>, files: &str, lang: &str) -> Result<Pack> {
     let say = |words: &str, name: &str| WORDS.get(lang, words, &[("name", &name)]);
     let damaged = || say("packs.damaged", "");
-    let mut all = ZipArchive::new(BufReader::new(File::open(&zip)?)).with_context(damaged)?;
+    let mut all = ZipArchive::new(BufReader::new(File::open(&zip)?)).ok().with_context(damaged)?;
     let at = all.index_for_name(INDEX).with_context(damaged)?;
-    let index: Index = serde_json::from_reader(std::io::Read::take(all.by_index(at)?, LARGEST_INDEX)).with_context(damaged)?;
+    let index: Index = serde_json::from_reader(std::io::Read::take(all.by_index(at)?, LARGEST_INDEX)).ok().with_context(damaged)?;
     ensure!(index.format_version == 1 && index.game == "minecraft", "a modpack of format {} for {}", index.format_version, index.game);
     let (loader, build) = LOADERS.iter().find_map(|(name, own)| Some((*own, index.dependencies.get(*name)?))).with_context(damaged)?;
     let software = software::ALL.iter().find(|own| own.id == loader).with_context(|| say("packs.otherSoftware", loader))?;
@@ -155,7 +162,7 @@ fn read(zip: PathBuf, record: Value, has: Option<&str>, files: &str, lang: &str)
 
     // By a name that's the same where big and small letters are
     let mut inside: BTreeMap<String, (usize, String)> = BTreeMap::new();
-    let (mut size, mut proper) = (0_u64, None);
+    let (mut size, mut proper, mut kept) = (0_u64, None, BTreeSet::new());
     let not_safe = say("worlds.unsafe", "");
     for layer in LAYERS {
         for own in 0..all.len() {
@@ -164,9 +171,9 @@ fn read(zip: PathBuf, record: Value, has: Option<&str>, files: &str, lang: &str)
             let name = file.name()?.replace('\\', "/");
             let Some(path) = name.strip_prefix(layer).filter(|_| file.is_file()) else { continue };
             if path == PROPERTIES {
-                // Those of a server that was set up stay as they are
-                proper = has.is_none().then_some(own);
-            } else if let Some(path) = place(path, has, &not_safe)? {
+                proper = Some(own);
+            }
+            if let Some(path) = place(path, has, &mut kept, &not_safe)? {
                 size = size.saturating_add(file.size());
                 inside.insert(path.to_lowercase(), (own, path));
             }
@@ -178,7 +185,7 @@ fn read(zip: PathBuf, record: Value, has: Option<&str>, files: &str, lang: &str)
         if is_for_players && !own.path.starts_with("mods/") {
             continue;
         }
-        let Some(path) = place(&own.path, has, &not_safe)?.filter(|path| !inside.contains_key(&path.to_lowercase())) else { continue };
+        let Some(path) = place(&own.path, has, &mut kept, &not_safe)?.filter(|path| !inside.contains_key(&path.to_lowercase())) else { continue };
         let may = |url: &&String| url.strip_prefix(files).is_some_and(|rest| rest.starts_with('/')) || ELSEWHERE.iter().any(|from| url.starts_with(from));
         let url = own.downloads.iter().find(may).cloned();
         if is_for_players {
@@ -190,25 +197,53 @@ fn read(zip: PathBuf, record: Value, has: Option<&str>, files: &str, lang: &str)
         size = size.saturating_add(own.file_size);
         away.insert(path.to_lowercase(), (own, url));
     }
+    if record.is_null() {
+        let or = |own: String, words: &str| if own.is_empty() { say(words, "") } else { own };
+        let (title, version) = (or(index.name, "packs.uploaded.title"), or(index.version_id, "packs.uploaded.version"));
+        record = json!({"uploaded": true, "title": title, "versionNumber": version, "files": []});
+    }
+    record["mcVersion"] = version.clone().into();
+    record["loaderVersion"] = build.clone().into();
+    record["kept"] = kept.into_iter().collect();
     let (away, inside) = (away.into_values().collect(), inside.into_values().collect());
-    Ok(Pack { software, version, build: build.clone(), record, zip, away, for_players, inside, size, proper: proper.filter(|_| has.is_none()) })
+    Ok(Pack {
+        software,
+        version,
+        build: build.clone(),
+        record,
+        zip,
+        away,
+        for_players,
+        inside,
+        size, // Those of a server that was set up stay as they are
+        proper: proper.filter(|_| has.is_none()),
+    })
 }
 
 impl Pack {
     /// Gets the one that's wanted. `making` is where the server's software is made.
     pub async fn get(job: &Job, making: &Making) -> Result<Option<Self>> {
-        let Some(wanted) = &job.choice.pack else { return Ok(None) };
-        let own = modrinth::pack(wanted, &job.endpoints, &job.lang).await?;
         let zip = making.beside().join("pack.mrpack");
-        let going = |now: fetch::Progress| (job.news)(Setup::Going { step: Step::Pack, share: share(now.bytes, now.of), of: now.of });
-        fetch::file(&own.url, &zip, &own.check, going).await?;
+        let mut record = Value::Null;
+        if let Some((given, fetcher)) = &job.given {
+            world_files::has_room(making.beside(), given.given.files().iter().map(|own| own.size).sum(), &job.lang)?;
+            world_files::fetch(fetcher, given, vec![(0, zip.clone())], &(Arc::new(|_, _| {}) as world_files::Going)).await?;
+        } else if let Some(wanted) = &job.choice.pack {
+            let own = modrinth::pack(wanted, &job.endpoints, &job.lang).await?;
+            let going = |now: fetch::Progress| (job.news)(Setup::Going { step: Step::Pack, share: share(now.bytes, now.of), of: now.of });
+            fetch::file(&own.url, &zip, &own.check, going).await?;
+            record = own.record;
+        } else {
+            return Ok(None);
+        }
         // A server that was set up has its own world, and is as someone wants it
         let has = job.was.is_set_up().then(|| Properties::load(&job.folder.join(PROPERTIES))).transpose()?;
         let has = has.map(|own| own.get("level-name").filter(|name| !name.trim().is_empty()).unwrap_or_else(|| "world".into()));
         let (files, lang) = (modrinth::files(&job.endpoints)?.to_string(), job.lang.clone());
-        let mut pack = spawn_blocking(move || read(zip, own.record, has.as_deref().map(str::trim), &files, &lang)).await??;
-        pack.record["mcVersion"] = pack.version.clone().into();
-        pack.record["loaderVersion"] = pack.build.clone().into();
+        let pack = spawn_blocking(move || read(zip, record, has.as_deref().map(str::trim), &files, &lang)).await??;
+        if job.given.is_some() && pack.software.id != job.choice.software {
+            bail!(WORDS.get(&job.lang, "packs.otherLoader", &[("loader", &pack.software.name)]));
+        }
         Ok(Some(pack))
     }
 
@@ -313,7 +348,8 @@ fn old(was: &Saved, folder: &Path) -> Result<(Option<String>, Vec<String>)> {
 /// trash, and mods that aren't from a pack only go when another one comes.
 pub fn olds(was: &Saved, folder: &Path, new: Option<&str>, software: Vec<String>) -> Result<Olds> {
     let (had, files) = old(was, folder)?;
-    let updates = new.is_some() && had.as_deref() == new;
+    // Nobody knows which one a file has
+    let updates = new.is_some_and(|new| !new.is_empty()) && had.as_deref() == new;
     let (mods, mut gone): (Vec<_>, Vec<_>) = files.into_iter().partition(|path| updates && path.starts_with("mods/"));
     if new.is_some() && !updates {
         let own = match fs::read_dir(folder.join("mods")) {

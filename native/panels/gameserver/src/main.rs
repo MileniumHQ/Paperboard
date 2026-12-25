@@ -54,7 +54,7 @@ use crate::{
     server::CALLED_OFF,
     setup::{At, Draft},
     window::{Act, Art, Dialog, Notice, Page, Tab, Then, Window},
-    words::{Change, Deed, Errand, Given, NewIcon, Order, Setup, State, To, Updated, Who},
+    words::{Change, Deed, Errand, Given, NewIcon, Order, State, To, Updated, Who},
 };
 
 static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
@@ -203,11 +203,10 @@ impl GameServer {
                 (Then::Set(id, number), Some(window)) => window.choosing.over(&id, number),
                 (Then::CloseDialog | Then::Player(_) | Then::Show(_) | Then::Adopted | Then::StrandedGone(_), Some(window)) => window.waits = false,
                 (Then::SetUp, Some(window)) => window.draft.at = At::Version,
-                (Then::Switching, Some(window)) => {
-                    drop(window.dialog.take_if(|own| matches!(own, Dialog::Switching { .. })));
-                    if let Some(Dialog::Pack(own)) = &mut window.dialog {
-                        (own.asked, window.waits) = (None, false);
-                    }
+                (Then::Switching, Some(window)) => drop(window.dialog.take_if(|own| matches!(own, Dialog::Switching { .. }))),
+                (Then::Packed(own), window) => {
+                    window.into_iter().for_each(|window| window.not_packed(&why));
+                    self.let_go(view, own.offer, Some(String::new()));
                 }
                 (Then::AddonsUpdated { .. } | Then::Linked | Then::Say(Notice::Reloading(_)), Some(window)) => window.browsing.doing = None,
                 (Then::AddonsAdded { offer, .. }, window) => {
@@ -419,12 +418,13 @@ impl GameServer {
                 self.change(view, &server, "errors.addon.remove", To::Addon(errand), Then::StrandedGone(files));
             }
             Act::ChangePack => {
-                if window.waits {
-                    return;
+                let Some((title, new, then)) = window.change_pack(self.all.computers(), &self.catalog, view) else { return };
+                self.change(view, &then.server.clone(), title, To::Pack(new), Then::Packed(then));
+            }
+            Act::UploadPack(server) => {
+                if let Ok(offered) = serde_json::from_value(value) {
+                    (window.dialog, window.notice) = (Some(Dialog::AddPack { server, offered }), None);
                 }
-                let Some((server, to)) = window.change_pack(self.all.computers(), &self.catalog) else { return };
-                window.notice = None;
-                self.change(view, &server, "errors.change", to, Then::Switching);
             }
             Act::Files(act) => self.on_files(view, act, value),
             Act::Allow => {
@@ -463,20 +463,11 @@ impl GameServer {
             Act::CloseMenu => {}
             Act::CloseDialog => {
                 let offer = match window.close_dialog() {
-                    Some(Dialog::Pack(own)) if own.begun => {
-                        // Why it failed was read
-                        let failed =
-                            window::find(self.all.computers(), &own.server).is_some_and(|(_, server)| matches!(server.setup, Some(Setup::Failed { .. })));
-                        if failed {
-                            self.change(view, &own.server, "errors.change", To::Stop, Then::Nothing);
-                        }
-                        None
-                    }
                     Some(Dialog::NewServer) => {
                         window.dialog = Some(Dialog::NewGame);
                         None
                     }
-                    Some(Dialog::AddWorld { offered, .. }) => Some(offered.offer),
+                    Some(Dialog::AddWorld { offered, .. } | Dialog::AddPack { offered, .. }) => Some(offered.offer),
                     Some(Dialog::TakenFiles { offer, .. }) => Some(offer),
                     _ => None,
                 };
@@ -525,7 +516,7 @@ impl GameServer {
                     To::Remove => "errors.remove",
                     To::Create { .. } => "errors.create",
                     To::SetUp(_) => "errors.setUp",
-                    To::Change(_) => "errors.change",
+                    To::Change(_) | To::Pack(_) => "errors.change",
                     To::Order(ref order) => order_failed(order),
                     To::Set { .. } => "errors.option",
                     To::World(ref deed) => worlds::failed(deed),
@@ -699,6 +690,14 @@ impl GameServer {
         let called_off = *said == CALLED_OFF;
         match (then, self.windows.get_mut(&view)) {
             (Then::Added(offer), _) => self.let_go(view, Some(offer), called_off.then(String::new)),
+            (Then::Packed(own), window) => {
+                match window {
+                    Some(window) if called_off => window.not_packed(""),
+                    Some(window) => window.packed(self.all.computers(), &own),
+                    None => {}
+                }
+                self.let_go(view, own.offer, called_off.then(String::new));
+            }
             (Then::Files(after), _) => self.filed(view, after, said),
             (Then::Save(_) | Then::Say(_), _) if called_off => {}
             (Then::Save(file), _) => self.panel.say(view, &ViewMessage::Save { file }),

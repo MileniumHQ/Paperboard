@@ -11,8 +11,8 @@ use crate::{
     games::{PackRelease, Packs},
     server::explain,
     setup::software_of,
-    window::{Act, Art, Computer, Dialog, Notice, Window, find, icon},
-    words::{Choice, Offer, Server, Setup, Status, Step, To},
+    window::{Act, Art, Computer, Dialog, Notice, Window, find, icon, row},
+    words::{Given, NewPack, Offer, Server, Setup, Status, Step},
 };
 
 pub const SYMBOL: &str = "package_2";
@@ -27,11 +27,20 @@ pub struct Packing {
     /// Which version of it. The one that fits best is taken when it's empty.
     pub release: String,
     pub removes: bool,
-    /// What the server is getting, and whether that was seen.
-    pub asked: Option<Choice>,
-    pub begun: bool,
-    /// The version of the game that it had before that, and the project of its pack.
-    pub before: Option<(String, String)>,
+    /// Why it wasn't done.
+    pub why: String,
+}
+
+/// What a server had before it gets another pack.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Packed {
+    pub server: String,
+    /// Of the game.
+    version: String,
+    /// The project of its pack.
+    project: String,
+    /// What the window offered for it.
+    pub offer: Option<String>,
 }
 
 impl Window {
@@ -79,22 +88,37 @@ impl Window {
 
     pub fn packs_page(&self, id: &str, computer: &Computer, server: &Server, art: &Art, catalog: &Catalog) -> Node {
         let Some(packs) = Self::packs_of(server) else { return Node::Text(String::new()) };
-        let mut children = nodes![PaperPageHeader { icon: SYMBOL.into(), title: self.say("packs.title"), ..Default::default() }];
+        let unpacks = self.unpacks.as_deref() == Some(id);
+        let upload = PaperButton {
+            key: "upload".into(),
+            disabled: !self.may_repack(computer, server),
+            picks: Some(FileKind::File),
+            on_click: Action::new(Act::UploadPack(id.into())),
+            children: nodes![self.busy_icon(unpacks, "upload_file"), self.say("packs.upload.button")],
+            ..Default::default()
+        };
+        let mut children = nodes![PaperPageHeader { icon: SYMBOL.into(), title: self.say("packs.title"), children: nodes![upload], ..Default::default() }];
         children.extend(self.away(computer));
+        if unpacks {
+            let title = self.say("packs.uploading");
+            children.extend(nodes![PaperQuote { variant: None, icon: "info".into(), title, children: nodes![self.pack_step(server)], ..Default::default() }]);
+        }
         if server.live.status != Status::Offline {
             let (title, words) = (self.say("packs.runningTitle"), self.say("packs.runningBody"));
             children.extend(nodes![PaperQuote { variant: None, icon: "info".into(), title, children: nodes![words], ..Default::default() }]);
         }
-        if let Some(Notice::Pack { name, version, switched, trashed }) = &self.notice {
+        if let Some(Notice::Pack { name, version, switched, trashed, kept }) = &self.notice {
             let title = WORDS.get(&self.lang, "packs.installedTitle", &[("title", name), ("version", &versioned(version))]);
             let switched = switched.then(|| self.of_pack(server, "switchedServer", &[]));
             let words: Vec<String> = switched.into_iter().chain(trashed.then(|| self.say("packs.replacedInTrash"))).collect();
-            let words = words.join(" ");
+            let words = Some(words.join(" ")).filter(|own| !own.is_empty()).into_iter().chain(self.kept_words(kept));
+            // Each on its own line
+            let words = words.map(|own| PaperFlex { children: nodes![own], ..Default::default() }.into()).collect();
             children.extend(nodes![PaperQuote {
                 variant: Some(PaperRole::Success),
                 icon: "check_circle".into(),
                 title,
-                children: nodes![words],
+                children: nodes![PaperFlex { gap: PaperSpacing::Half, children: words, ..Default::default() }],
                 ..Default::default()
             }]);
         }
@@ -126,40 +150,55 @@ impl Window {
         PaperError { title, error: explain(error, &self.lang), action, on_action: Action::new(Act::Again), ..Default::default() }
     }
 
+    /// What a pack didn't change, as the server has its own.
+    fn kept_words(&self, kept: &[String]) -> Option<String> {
+        let (first, more) = kept.split_at(kept.len().min(3));
+        let names = first.join(", ");
+        let key = if more.is_empty() { "packs.keptSome" } else { "packs.keptMore" };
+        (!first.is_empty()).then(|| WORDS.get(&self.lang, key, &[("names", &names), ("more", &more.len())]))
+    }
+
+    /// Nothing else is being done to it.
+    fn may_repack(&self, computer: &Computer, server: &Server) -> bool {
+        let busy = server.backing.is_some() || matches!(server.setup, Some(Setup::Going { .. })) || self.waits || self.unpacks.is_some();
+        computer.away.is_none() && server.live.status == Status::Offline && !busy
+    }
+
     /// The one that the server has.
     fn installed_pack(&self, id: &str, computer: &Computer, server: &Server, art: &Art, catalog: &Catalog) -> Option<Node> {
         let pack = server.choice.pack.as_ref()?;
         let count = self.shelf_of(computer, server).map_or(0, |shelf| shelf.packed);
         let icon_of = Self::fitting(server, catalog, &pack.project).and_then(Result::ok).map(|(own, _)| art.web_icon(&own.icon)).unwrap_or_default();
-        let ready = computer.away.is_none() && server.live.status == Status::Offline && server.backing.is_none() && !self.waits;
+        let ready = self.may_repack(computer, server);
         let asks = |removes| Packing { server: id.into(), project: pack.project.clone(), name: pack.name.clone(), removes, ..Default::default() };
         let button = |symbol: &str, words: &str, variant, removes: bool| {
             Node::from(PaperButton {
                 key: words.into(),
                 size: ControlSize::Tiny,
                 variant,
-                // One that isn't from the library has no other versions there
-                disabled: !ready || !removes && pack.project.is_empty(),
+                disabled: !ready,
                 on_click: Action::new(Act::Ask(Dialog::Pack(asks(removes)))),
                 children: nodes![icon(symbol), self.say(words)],
                 ..Default::default()
             })
         };
-        let buttons = vec![
-            button("update", "packs.changeVersion", PaperButtonVariant::Primary, false),
-            button("delete", "common.remove", PaperButtonVariant::Danger, true),
-        ];
+        let update = || button("update", "packs.changeVersion", PaperButtonVariant::Primary, false);
+        // One that isn't from the library has no other versions there
+        let mut buttons: Vec<Node> = (!pack.project.is_empty()).then(update).into_iter().collect();
+        buttons.push(button("delete", "common.remove", PaperButtonVariant::Danger, true));
         let version = versioned(&pack.version);
+        let badge = match pack.project.is_empty() {
+            true => PaperBadge { children: self.say("packs.uploaded.badge"), ..Default::default() },
+            false => PaperBadge { variant: PaperBadgeVariant::Success, children: version.clone(), ..Default::default() },
+        };
         let footer = self.of_pack(server, "footer", &[("version", &version), ("count", &count)]);
-        let footer = PaperText { size: Some(2), color: Some(PaperColor::TextSubtle), children: footer, ..Default::default() };
         let card = PaperMediaCard {
             key: "pack".into(),
             icon: vec![avatar(&icon_of, SYMBOL, AvatarSize::Large)],
             title: pack.name.clone(),
-            subtitle: self.of_pack(server, "subtitle", &[]),
-            badge: nodes![PaperBadge { variant: PaperBadgeVariant::Success, children: version, ..Default::default() }],
-            footer_left: nodes![footer],
-            footer_right: buttons,
+            subtitle: format!("{} · {footer}", self.of_pack(server, "subtitle", &[])),
+            badge: nodes![badge],
+            footer_right: nodes![row(PaperSpacing::Half, buttons)],
             ..Default::default()
         };
         Some(Self::installed_list(self.say("packs.installed"), nodes![card]))
@@ -225,10 +264,10 @@ impl Window {
                     children: nodes![words],
                     ..Default::default()
                 }]);
-                children.extend(self.pack_step(server, own, "packs.installFailed"));
+                children.extend(self.pack_went(server, own, "packs.installFailed"));
             }
         }
-        let ready = release.is_some() && computer.away.is_none() && server.live.status == Status::Offline && server.backing.is_none();
+        let ready = release.is_some() && self.may_repack(computer, server);
         Some(self.packing(own, children, ready))
     }
 
@@ -241,18 +280,31 @@ impl Window {
     fn pack_leaves(&self, computer: &Computer, server: &Server, own: &Packing) -> Node {
         let count = self.shelf_of(computer, server).map_or(0, |shelf| shelf.packed);
         let body = self.of_pack(server, "removeBody", &[("count", &count), ("title", &own.name)]);
-        let far = self.pack_step(server, own, "packs.removeFailed");
+        let far = self.pack_went(server, own, "packs.removeFailed");
         self.sure_dialog(self.say("packs.removeTitle"), body, far, false, Act::ChangePack)
     }
 
-    /// What the server is getting right now, or why it didn't.
-    fn pack_step(&self, server: &Server, own: &Packing, failed: &str) -> Option<Node> {
+    /// Whether to put this in place of what the server has.
+    pub fn add_pack_dialog(&self, offered: &FilesOffered) -> Node {
+        let name = offered.files.first().map_or("", |own| own.path.as_str());
+        let body = WORDS.get(&self.lang, "packs.upload.text", &[("name", &name)]);
+        let body = PaperText { preset: PaperTextPreset::Body, children: body, ..Default::default() };
+        let children = nodes![PaperFlex { gap: PaperSpacing::Half, children: nodes![body], ..Default::default() }];
+        Self::modal(self.say("packs.upload.title"), ModalSize::Small, children, self.install_footer(true, "download", false, Act::ChangePack))
+    }
+
+    /// How it goes, or why it didn't.
+    fn pack_went(&self, server: &Server, own: &Packing, failed: &str) -> Option<Node> {
+        if !own.why.is_empty() {
+            let title = WORDS.get(&self.lang, failed, &[("title", &own.name)]);
+            return Some(PaperError { title, error: own.why.clone(), ..Default::default() }.into());
+        }
+        (self.waits && !own.removes).then(|| self.pack_step(server))
+    }
+
+    /// What the server is getting right now.
+    fn pack_step(&self, server: &Server) -> Node {
         let (step, share, of) = match &server.setup {
-            Some(Setup::Failed { why, .. }) if own.begun => {
-                let title = WORDS.get(&self.lang, failed, &[("title", &own.name)]);
-                return Some(PaperError { title, error: why.clone(), ..Default::default() }.into());
-            }
-            _ if own.asked.is_none() || own.removes => return None,
             Some(Setup::Going { step, share, of }) => (*step, *share, *of),
             _ => (Step::Looking, None, None),
         };
@@ -268,48 +320,56 @@ impl Window {
             words = format!("{words} {}", WORDS.get(&self.lang, "packs.progress", &[("done", &done), ("total", &total)]));
         }
         let bar = PaperProgress { value: share.map(f32::from), variant: None };
-        Some(PaperFlex { gap: PaperSpacing::Half, children: nodes![self.quiet_text(words), bar], ..Default::default() }.into())
+        PaperFlex { gap: PaperSpacing::Half, children: nodes![self.quiet_text(words), bar], ..Default::default() }.into()
     }
 
-    /// What the dialog that's open wants.
-    pub fn change_pack(&mut self, computers: &[Computer], catalog: &Catalog) -> Option<(String, To)> {
-        let Some(Dialog::Pack(own)) = &mut self.dialog else { return None };
-        let (_, server) = find(computers, &own.server)?;
-        let choice = match own.removes {
-            true => Choice { pack: None, version: server.facts.version.clone(), ..server.choice.clone() },
-            false => Self::chosen_release(server, own, &Self::fitting(server, catalog, &own.project)?.ok()?.1)?.choice.clone(),
+    /// What the dialog that's open wants, and how that's called when it can't be.
+    pub fn change_pack(&mut self, computers: &[Computer], catalog: &Catalog, view: u64) -> Option<(&'static str, NewPack, Packed)> {
+        let (id, asks) = match self.dialog.as_ref().filter(|_| !self.waits)? {
+            Dialog::Pack(own) => (own.server.clone(), Some(own.clone())),
+            Dialog::AddPack { server, .. } => (server.clone(), None),
+            _ => return None,
         };
-        own.before = Some((server.facts.version.clone(), server.choice.pack.as_ref().map(|own| own.project.clone()).unwrap_or_default()));
-        (own.asked, own.begun, self.waits) = (Some(choice.clone()), false, true);
-        Some((own.server.clone(), To::Change(choice)))
+        let (_, server) = find(computers, &id)?;
+        let project = server.choice.pack.as_ref().map(|own| own.project.clone()).unwrap_or_default();
+        let had = Packed { server: id.clone(), version: server.facts.version.clone(), project, offer: None };
+        let Some(asks) = asks else {
+            let Some(Dialog::AddPack { offered: what, .. }) = self.dialog.take() else { return None };
+            (self.unpacks, self.notice) = (Some(id), None);
+            let offer = Some(what.offer.clone());
+            let given = Given::Window { computer: computers.first()?.info.id.clone(), view, what };
+            return Some(("packs.uploadFailed", NewPack::File(given), Packed { offer, ..had }));
+        };
+        let new = match asks.removes {
+            true => NewPack::Remove,
+            false => NewPack::Of(Self::chosen_release(server, &asks, &Self::fitting(server, catalog, &asks.project)?.ok()?.1)?.choice.clone()),
+        };
+        (self.dialog, self.waits, self.notice) = (Some(Dialog::Pack(Packing { why: String::new(), ..asks })), true, None);
+        // The dialog says why not
+        Some(("", new, had))
     }
 
-    /// Goes on from that once it's over.
-    pub fn follow_pack(&mut self, computers: &[Computer]) {
-        let Some(Dialog::Pack(own)) = &mut self.dialog else { return };
-        let Some((_, server)) = find(computers, &own.server) else { return };
-        let Some(asked) = &own.asked else { return };
-        match &server.setup {
-            Some(Setup::Going { .. }) => own.begun = true,
-            Some(Setup::Failed { .. }) if own.begun => (own.asked, self.waits) = (None, false),
-            Some(Setup::Failed { .. }) => {}
-            None if server.choice.is(asked) => {
-                if let Some(pack) = asked.pack.clone() {
-                    let before = own.before.as_ref();
-                    self.notice = Some(Notice::Pack {
-                        name: pack.name,
-                        version: pack.version,
-                        switched: before.is_some_and(|(was, _)| *was != server.facts.version),
-                        trashed: before.is_some_and(|(_, was)| *was != pack.project),
-                    });
-                } else {
-                    self.notice = None;
-                }
-                (self.dialog, self.waits) = (None, false);
-            }
-            // Someone called it off
-            None if own.begun => (own.asked, own.begun, self.waits) = (None, false, false),
-            None => {}
+    /// It has what it was to have.
+    pub fn packed(&mut self, computers: &[Computer], had: &Packed) {
+        self.unpacks = None;
+        if self.dialog.take_if(|own| matches!(own, Dialog::Pack(own) if own.server == had.server)).is_some() {
+            self.waits = false;
+        }
+        let Some((_, server)) = find(computers, &had.server) else { return };
+        self.notice = server.choice.pack.clone().map(|pack| Notice::Pack {
+            name: pack.name,
+            version: pack.version,
+            switched: had.version != server.facts.version,
+            // Those of another version of the same one were replaced
+            trashed: pack.project.is_empty() || had.project != pack.project,
+            kept: pack.kept,
+        });
+    }
+
+    pub fn not_packed(&mut self, why: &str) {
+        self.unpacks = None;
+        if let Some(Dialog::Pack(own)) = &mut self.dialog {
+            (own.why, self.waits) = (why.into(), false);
         }
     }
 }

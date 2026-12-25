@@ -76,7 +76,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - **Modpacks**: one from Modrinth is chosen like any other server software, for a new server or one that's there. It brings the
   software it needs, is updated with one button, and goes away again when something else is chosen. Mods someone added stay when
   it's updated. Tried for real: Vanilla Perfected and Prominence II (460 MB, 370 mods) on Fabric, and Cobblemon on NeoForge, updated
-  from 1.8.3 to 1.8.4. All three started.
+  from 1.8.3 to 1.8.4. All three started. One can also come from a `.mrpack` file, which was tried with a made-up one on Fabric 1.21.4.
 - **Its files and logs**: files are browsed, edited, moved, uploaded and downloaded as in Drive. Saving says when someone else, or
   the server, changed the file meanwhile. Every session's log is read and searched, and the current one goes on as it's written.
   Tried on Paper 1.21.10, in both windows.
@@ -128,8 +128,8 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 
 - **Terminal**: missing against v0.5 are saved commands and their blocks,
   the widget, jumping between prompts and Copy Last Output. Box-drawing lines come from the font, so they can have gaps.
-- **Game Server**: missing are every game but Minecraft (they're listed, and say so), modpacks from
-  a file or CurseForge, resource packs from a file, choosing a loader's build, and updates by themselves. Blocks for these are missing too. A change of software
+- **Game Server**: missing are every game but Minecraft (they're listed, and say so), with their updates by themselves,
+  and what v0.5 offers when a server can't have its port or its world. A change of software
   warns that plugins and mods may not survive, but only the Add-ons page says which, afterwards. A plugin that needs a newer
   Java isn't noticed before the server says so. After a restart
   of the panel, the console and the chat have what the server printed, but not the panel's own lines. The chat keeps the last 300 lines, where v0.5 keeps 1000. Players from

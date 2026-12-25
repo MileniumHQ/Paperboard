@@ -479,7 +479,22 @@
         "replacesBody": "Cada jar de mods/ pasa a la papelera de la carpeta del servidor, y las configuraciones que trae el paquete reemplazan las tuyas (las anteriores también van a la papelera). Los mundos y server.properties se conservan.",
         "replacedInTrash": "Los mods y configuraciones reemplazados están en la papelera de la carpeta del servidor.",
         "keepsYours": "Los mods que agregaste tú se conservan. La configuración de los mods del modpack se reemplaza.",
-        "updatesTitle": "Esto reemplaza los mods del modpack"
+        "updatesTitle": "Esto reemplaza los mods del modpack",
+        "upload": {
+            "button": "Subir .mrpack",
+            "title": "Instalar este modpack",
+            "text": "{name}: Cada jar de mods/ pasa a la papelera de la carpeta del servidor, y las configuraciones que trae el paquete reemplazan las tuyas (las anteriores también van a la papelera). El servidor cambia a la versión de Minecraft y a la compilación del cargador del paquete si son distintas; un mundo abierto con una versión más nueva no puede volver atrás. Los mundos y server.properties se conservan."
+        },
+        "uploading": "Instalando el modpack subido",
+        "uploadFailed": "No se pudo instalar el modpack",
+        "uploaded": {
+            "badge": "Subido",
+            "title": "Modpack subido",
+            "version": "subido"
+        },
+        "keptSome": "Se conservó tu propio {names} en lugar de la copia del paquete.",
+        "keptMore": "Se conservó tu propio {names} y {more} más en lugar de la copia del paquete.",
+        "otherLoader": "Este modpack no se puede instalar: está hecho para {loader}, no para el cargador de este servidor"
     },
     "versions": {
         "title": "Versiones",
@@ -2036,6 +2051,14 @@
                 "remove-modpack": {
                     "name": "Quitar modpack",
                     "description": "Mueve los archivos del modpack a la papelera y conserva el software del servidor, con el servidor detenido"
+                },
+                "upload-modpack": {
+                    "name": "Subir modpack",
+                    "text": "Subir el modpack {file}",
+                    "description": "Instala un modpack desde su archivo .mrpack en lugar de los mods del servidor, como hace Subir en la pestaña Modpack, con el servidor detenido",
+                    "with": {
+                        "file": "Archivo .mrpack"
+                    }
                 }
             },
             "value": {

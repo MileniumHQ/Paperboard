@@ -11,7 +11,7 @@ use crate::{
         options::Kind,
     },
     listing::icon_in,
-    words::{Addon, ConfigFile, Deed, Errand, Given, Naming, NewIcon, Order, Pack, Player, Project, Release, Rule, Wanted, Who, World},
+    words::{Addon, ConfigFile, Deed, Errand, Given, Naming, NewIcon, NewPack, Order, Pack, Player, Project, Release, Rule, Wanted, Who, World},
     world_files,
 };
 
@@ -190,7 +190,7 @@ impl OnServer {
                 let (name, all) = self.packs(wanted).await?;
                 let found = all.into_iter().find(|own| version.is_empty() || own.version == version);
                 let pack = found.ok_or_else(|| self.no_version(&name, version))?;
-                self.install(pack.choice).await
+                if self.server()?.is_set_up { self.have(To::Pack(NewPack::Of(pack.choice))).await } else { self.install(pack.choice).await }
             }
             "set-loader-setting" | "set-crossplay-setting" => {
                 let (setting, _) = self.config(id, own.text("setting")).await?;
@@ -201,12 +201,13 @@ impl OnServer {
             }
             "set-crossplay" => self.have(To::Addon(Errand::Crossplay(own.flag("on")))).await,
             "remove-modpack" => {
-                let own = self.server()?;
-                match own.choice.pack {
-                    Some(_) => self.install(Software { software: own.choice.software, version: own.choice.version, pack: None }).await,
-                    None => Ok(Value::Null),
+                if self.server()?.choice.pack.is_some() {
+                    self.have(To::Pack(NewPack::Remove)).await
+                } else {
+                    Ok(Value::Null)
                 }
             }
+            "upload-modpack" => self.have(To::Pack(NewPack::File(self.given(own)?))).await,
             _ => unreachable!("{id} isn't one of a server's"),
         }
     }

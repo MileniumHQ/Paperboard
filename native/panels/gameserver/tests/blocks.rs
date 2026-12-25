@@ -264,6 +264,16 @@ async fn servers_and_what_they_run_are_made_by_blocks() {
     assert_eq!(app.read(&to("value.modpack"), none()).await, Ok(pack));
     app.run(&to("command.remove-modpack"), none()).await.unwrap();
     assert_eq!(app.read(&to("value.modpack"), none()).await, Ok(NONE));
+    let second = fetch::bytes(&format!("{island}/files/2.mrpack")).await.unwrap();
+    let here = app.hear(|news| if let Control::Computers { own, .. } = news { Some(own.id.clone()) } else { None }).await;
+    let file = |own: &[u8]| {
+        let path = computer.dir.path().join("a.mrpack");
+        fs::write(&path, own).unwrap();
+        json!({ "file": { "name": "a.mrpack", "type": "application/zip", "size": own.len(), "path": path, "computer": here } })
+    };
+    assert!(app.run(&to("command.upload-modpack"), file(b"no zip")).await.unwrap_err().contains("damaged"));
+    app.run(&to("command.upload-modpack"), file(&second)).await.unwrap();
+    assert_eq!(app.read(&to("value.modpack"), none()).await.unwrap()["version"], "2");
 
     app.run("command.rename-server", json!({ "server": id, "name": "Ours" })).await.unwrap();
     assert_eq!(app.field("type.server", "name", &json!(id)).await, Ok(json!("Ours")));

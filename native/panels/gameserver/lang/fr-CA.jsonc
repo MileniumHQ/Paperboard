@@ -479,7 +479,22 @@
         "replacesBody": "Chaque jar de mods/ passe dans la corbeille du dossier du serveur, et les configurations fournies par le pack remplacent les vôtres (les anciennes vont aussi dans la corbeille). Les mondes et server.properties sont conservés.",
         "replacedInTrash": "Les mods et configurations remplacés sont dans la corbeille du dossier du serveur.",
         "keepsYours": "Les mods que vous avez ajoutés restent. Les réglages des mods du modpack sont remplacés.",
-        "updatesTitle": "Ceci remplace les mods du modpack"
+        "updatesTitle": "Ceci remplace les mods du modpack",
+        "upload": {
+            "button": "Téléverser un .mrpack",
+            "title": "Installer ce modpack",
+            "text": "{name} : Chaque jar de mods/ passe dans la corbeille du dossier du serveur, et les configurations fournies par le pack remplacent les vôtres (les anciennes vont aussi dans la corbeille). Le serveur passe à la version de Minecraft et à la version du chargeur du pack si elles diffèrent; un monde ouvert par une version plus récente ne peut pas revenir en arrière. Les mondes et server.properties sont conservés."
+        },
+        "uploading": "Installation du modpack téléversé",
+        "uploadFailed": "Impossible d’installer le modpack",
+        "uploaded": {
+            "badge": "Téléversé",
+            "title": "Modpack téléversé",
+            "version": "téléversé"
+        },
+        "keptSome": "Votre propre {names} a été conservé au lieu de la copie du pack.",
+        "keptMore": "Votre propre {names} et {more} autres ont été conservés au lieu de la copie du pack.",
+        "otherLoader": "Ce modpack ne peut pas être installé : il est conçu pour {loader}, pas pour le chargeur de ce serveur"
     },
     "versions": {
         "title": "Versions",
@@ -2036,6 +2051,14 @@
                 "remove-modpack": {
                     "name": "Retirer le modpack",
                     "description": "Déplace les fichiers du modpack dans la corbeille en gardant le logiciel du serveur, pendant que le serveur est arrêté"
+                },
+                "upload-modpack": {
+                    "name": "Téléverser un modpack",
+                    "text": "Téléverser le modpack {file}",
+                    "description": "Installe un modpack à partir de son fichier .mrpack à la place des mods du serveur, comme le fait Téléverser dans l’onglet Modpack, pendant que le serveur est arrêté",
+                    "with": {
+                        "file": "Fichier .mrpack"
+                    }
                 }
             },
             "value": {

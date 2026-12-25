@@ -314,6 +314,7 @@ fn minecraft(all: &mut Offer) {
         [
             command("install-modpack").icon("package_2").with([text("modpack"), text("version").maybe().follows(&["modpack"])]),
             command("remove-modpack").icon("delete"),
+            command("upload-modpack").icon("upload_file").with([own("file")]),
             value("modpack", "modpack").icon("package_2").maybe(),
         ],
     );

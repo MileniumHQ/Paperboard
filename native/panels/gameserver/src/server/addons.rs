@@ -501,7 +501,7 @@ impl Server {
                         spawn_blocking(move || {
                             for own in &files {
                                 let say = |words: &str| WORDS.get(&lang, words, &[("file", &own.file)]);
-                                let label = addons.label(own.kind, &software, &own.at).with_context(|| say("addons.damagedFile"))?;
+                                let label = addons.label(own.kind, &software, &own.at).ok().with_context(|| say("addons.damagedFile"))?;
                                 let is = |kind: &&&AddonKind| kind.linked && addons.label(kind, &software, &own.at).is_ok_and(|label| !label.stranger);
                                 if let Some(kind) = kinds.iter().find(is).filter(|_| label.stranger) {
                                     bail!(say(&format!("addons.needsLink.{}", kind.id)));

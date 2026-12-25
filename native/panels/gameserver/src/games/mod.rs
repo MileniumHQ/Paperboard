@@ -14,7 +14,7 @@ use std::{
 
 use anyhow::{Result, anyhow};
 use fetch::Check;
-use paper::{ConsoleLineType, PackageState, StyledColor, panel::Packages, styled::Styled};
+use paper::{ConsoleLineType, PackageState, StyledColor, files::Fetcher, panel::Packages, styled::Styled};
 use serde_json::{Map, Value};
 
 #[cfg(test)]
@@ -24,6 +24,7 @@ use crate::{
     WORDS,
     list::Saved,
     words::{Choice, Facts, Known, Land, Moved, Naming, Offer, Order, Plan, Player, Project, Rule, Setup, Step, Wanted, Who, World},
+    world_files::Upload,
 };
 
 pub type Pending<T> = Pin<Box<dyn Future<Output = Result<T>> + Send>>;
@@ -100,6 +101,8 @@ fn is_device(name: &str) -> bool {
 /// Getting software for a server.
 pub struct Job {
     pub choice: Choice,
+    /// The pack it's to come from, when that's a file.
+    pub given: Option<(Upload, Fetcher)>,
     /// What the server is until then.
     pub was: Saved,
     /// The server's own.

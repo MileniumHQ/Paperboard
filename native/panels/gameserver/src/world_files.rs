@@ -322,7 +322,7 @@ pub async fn bring(
         }
         let own = own.clone();
         spawn_blocking(move || {
-            worlds.about(&new, &own.name).with_context(|| WORDS.get(&own.lang, "worlds.damaged", &[]))?;
+            worlds.about(&new, &own.name).ok().with_context(|| WORDS.get(&own.lang, "worlds.damaged", &[]))?;
             ensure!(is_free(worlds, &folder, &own.name)?, WORDS.get(&own.lang, "worlds.taken", &[]));
             move_world(worlds, &own.name, &new, &folder)
         })
@@ -380,7 +380,7 @@ pub async fn fetch(fetcher: &Fetcher, own: &Upload, files: Vec<(usize, PathBuf)>
 }
 
 fn unpack(worlds: &dyn Worlds, zip: &Path, new: &Path, own: &Upload) -> Result<()> {
-    let mut zip = ZipArchive::new(BufReader::new(File::open(zip)?)).with_context(|| WORDS.get(&own.lang, "worlds.damagedZip", &[]))?;
+    let mut zip = ZipArchive::new(BufReader::new(File::open(zip)?)).ok().with_context(|| WORDS.get(&own.lang, "worlds.damagedZip", &[]))?;
     let mut names = Vec::new();
     let mut sizes = Vec::new();
     for place in 0..zip.len() {

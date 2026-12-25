@@ -464,7 +464,13 @@ pub async fn releases(project: String, endpoints: Endpoints, lang: String) -> Re
         mrpack(release)?;
         let software = PACKED.iter().find(|name| release.loaders.iter().any(|own| own == *name))?;
         let version = release.game_versions.iter().max_by_key(|own| numbers(own))?;
-        let pack = Pack { project: own.id.clone(), release: release.id.clone(), name: own.title.clone(), version: release.version_number.clone() };
+        let pack = Pack {
+            project: own.id.clone(),
+            release: release.id.clone(),
+            name: own.title.clone(),
+            version: release.version_number.clone(),
+            ..Default::default()
+        };
         Some(PackRelease {
             games: release.game_versions.clone(),
             choice: Choice { software: software.to_string(), version: version.clone(), pack: Some(pack) },

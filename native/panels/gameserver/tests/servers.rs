@@ -1431,13 +1431,38 @@ async fn a_modpack_is_a_server_s_software_and_goes_without_what_someone_added() 
     press_ready(&mut at_a, "cancel").await;
     at_a.until(|own| own.all("PaperModal").is_empty()).await;
 
+    // One from a file replaces all of it, unless it's for other software. The server keeps what's its own
+    let index = json!({"formatVersion": 1, "game": "minecraft", "files": [], "dependencies": {"minecraft": "1.21.4", "neoforge": "21.4.1"}});
+    let here = a.dir.path().join("a.mrpack");
+    let upload = async |window: &mut Window, pack: Vec<u8>, answer: &str| {
+        fs::write(&here, pack).unwrap();
+        window.until(|own| is_ready(own, "upload")).await;
+        let offered = serde_json::to_value(window.offer(&[("Mine.mrpack", &here)], &[])).unwrap();
+        window.act("PaperButton", |own| own["key"] == "upload", "onClick", offered);
+        window.until(|own| has(own, "Mine.mrpack: Every jar in mods/")).await;
+        press_ready(window, answer).await;
+        window.until(|own| own.all("PaperModal").is_empty() && !own.has_offers()).await;
+    };
+    let first = fetch::bytes(&format!("{library}/files/1.mrpack")).await.unwrap();
+    upload(&mut at_a, first.clone(), "cancel").await;
+    upload(&mut at_a, zipped(&[("modrinth.index.json", &index.to_string())]), "sure").await;
+    at_a.until(|own| own.toasts.iter().any(|toast| toast.contains("built for NeoForge"))).await;
+    at_a.toasts.clear();
+    second();
+    upload(&mut at_a, first, "sure").await;
+    at_a.until(|own| has(own, "Island Pack v1 installed") && has(own, "\"Uploaded\"")).await;
+    assert!(has(&at_a, "Kept your own ops.json, server.properties instead of the pack's copy."));
+    assert_eq!((mods(), settings()["settings"]["modpack"]["uploaded"].clone()), (vec!["first.jar".into(), "lib-x-2.jar".into()], json!(true)));
+    assert!(trashed("mods/mine.jar") && !is_there("config/only 2.txt") && read("server.properties").contains("difficulty=easy"));
+
     // It goes without what someone added, and what it ran on stays
+    fs::write(folder.join("mods/mine.jar"), packed("fabric.mod.json", "{}")).unwrap();
     press_ready(&mut at_a, "common.remove").await;
     at_a.until(|own| has(own, "Remove modpack")).await;
     press_ready(&mut at_a, "sure").await;
     at_a.until(|own| !has(own, "Installed Modpack")).await;
     assert_eq!((mods(), read("server.jar")), (vec!["mine.jar".into()], "0.16.9".into()));
-    assert!(settings()["settings"]["modpack"].is_null() && !is_there("config/only 2.txt") && !is_there(".modpack"));
+    assert!(settings()["settings"]["modpack"].is_null() && !is_there("config/only 1.txt") && !is_there(".modpack"));
     assert!(at_a.toasts.is_empty(), "{:?}", at_a.toasts);
 }
 

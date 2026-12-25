@@ -24,7 +24,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use anyhow::{Context, Error, Result, bail};
+use anyhow::{Context, Error, Result, bail, ensure};
 use paper::{
     BackupInfo, ConsoleLineType,
     backups::Backups,
@@ -46,7 +46,8 @@ use crate::{
     games::{self, Game, Job, Lacks, Pending, Runs, Said, Told},
     list::Saved,
     restore::{Journal, Restoring},
-    words::{self, Choice, Facts, Land, Live, Look, Moved, Naming, Order, Player, Setup, Status, Step, Who},
+    words::{self, Choice, Facts, Land, Live, Look, Moved, Naming, NewPack, Order, Player, Setup, Status, Step, Who},
+    world_files::Upload,
 };
 use addons::{Shelf, Shelved};
 pub use addons::{icon, picture};
@@ -164,6 +165,8 @@ pub struct Server {
     pub setup: Option<Setup>,
     /// The software it's getting.
     wanted: Option<Choice>,
+    /// Whoever waits for its new pack.
+    packs: Option<u64>,
     /// What gets it ready. It ends when this goes.
     job: JoinSet<()>,
     live: Live,
@@ -257,6 +260,7 @@ impl Server {
             charts: Charts::default(),
             savers: Vec::new(),
             happened: Vec::new(),
+            packs: None,
             answers: Vec::new(),
             news,
             lang: lang.into(),
@@ -360,21 +364,41 @@ impl Server {
 
     /// Gets it the software that its settings name.
     pub fn set_up(&mut self, panel: &Panel) -> Result<()> {
-        if self.saved.is_set_up() { Ok(()) } else { self.install(panel, self.saved.choice()) }
+        if self.saved.is_set_up() { Ok(()) } else { self.install(panel, self.saved.choice(), None) }
     }
 
     /// Gets it other software, or the same anew.
     pub fn change(&mut self, panel: &Panel, choice: Choice) -> Result<()> {
+        self.may_change()?;
+        self.install(panel, choice, None)
+    }
+
+    fn may_change(&self) -> Result<()> {
         if !self.saved.is_set_up() {
             bail!(self.word("launch.notSetUp", &[("name", &self.saved.name)]));
         }
         if !self.is_offline() {
             bail!(self.word("versions.stopFirst", &[]));
         }
-        self.install(panel, choice)
+        Ok(())
     }
 
-    fn install(&mut self, panel: &Panel, choice: Choice) -> Result<()> {
+    /// Gets it another pack. `answers` has this ticket once it's there.
+    pub fn repack(&mut self, panel: &Panel, new: NewPack, ticket: u64) -> Result<()> {
+        ensure!(!self.is_busy(), self.word("backups.busy", &[]));
+        let none = Choice { software: self.saved.text("software").into(), version: self.facts.version.clone(), pack: None };
+        let (choice, given) = match new {
+            NewPack::Of(choice) => (choice, None),
+            NewPack::Remove => (none, None),
+            NewPack::File(given) => (none, Some(Upload { name: String::new(), given, here: panel.own().id.clone(), lang: self.lang.clone() })),
+        };
+        self.may_change()?;
+        self.install(panel, choice, given)?;
+        self.packs = Some(ticket);
+        Ok(())
+    }
+
+    fn install(&mut self, panel: &Panel, choice: Choice, given: Option<Upload>) -> Result<()> {
         if self.is_busy() {
             return Ok(());
         }
@@ -385,8 +409,8 @@ impl Server {
         let runs = self.runs().context("no such game")?;
         self.wanted = Some(choice.clone());
         let (was, folder, lang) = (self.saved.clone(), self.folder.clone(), self.lang.clone());
-        let (endpoints, packages) = (panel.endpoints().clone(), panel.packages());
-        self.begin(Step::Looking, |news| runs.install(Job { choice, was, folder, endpoints, packages, lang, news }));
+        let (endpoints, packages, given) = (panel.endpoints().clone(), panel.packages(), given.map(|own| (own, panel.fetcher())));
+        self.begin(Step::Looking, |news| runs.install(Job { choice, given, was, folder, endpoints, packages, lang, news }));
         Ok(())
     }
 
@@ -433,8 +457,17 @@ impl Server {
     }
 
     pub fn fail(&mut self, installing: bool, why: String) {
+        if self.packs.is_some() {
+            self.setup = None;
+            return self.packed(Err(why));
+        }
         let step = if let Some(Setup::Going { step, .. }) = self.setup { step } else { Step::Looking };
         self.setup = Some(Setup::Failed { installing, step, why });
+    }
+
+    /// Whoever waits for its new pack hears how that went.
+    pub fn packed(&mut self, went: Result<Value, String>) {
+        self.answers.extend(self.packs.take().map(|ticket| (ticket, went)));
     }
 
     /// Accepts what its maker requires.
@@ -835,6 +868,7 @@ impl Server {
 
     /// Stops it, and starts it again when `again`. Or it doesn't get ready anymore.
     pub fn stop(&mut self, again: bool) {
+        self.packed(Ok(CALLED_OFF));
         (self.setup, self.wanted, self.starts, self.job) = (None, None, None, JoinSet::new());
         match self.live.status {
             Status::Offline => self.run += 1,

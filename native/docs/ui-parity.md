@@ -39,7 +39,7 @@ Seen in the browser at 1200px and 390px, light and dark, and in the window in bo
 | Resource Pack | Mostly | The empty card on top is left out on a phone. |
 | Versions | Yes | |
 | Plugins, Mods | Yes | |
-| Modpacks | Not compared | The test copy of v0.5 had no server with one. It's made like Plugins and I only looked at the rewrite's. |
+| Modpacks | Yes | Updating one says that mods someone added stay, as they do here. |
 | Options | Yes | The notice also names Whitelist, which applies at once here. |
 | Files | Mostly | Upload, New Folder, Rename and Delete are only in the menu of a right click. Files can't be dragged. The window colors fewer kinds of text. |
 | Logs | Yes | |
@@ -52,7 +52,7 @@ Seen in the browser at 1200px and 390px, light and dark, and in the window in bo
 | Map | Yes | Names are written as players write them, not in lower case. The coordinates stay right while the map is dragged. When a face can't be had, Players says why instead of a notice here. In the window, what's behind the coordinates isn't blurred. |
 
 - **Browser:** every page at 1200px in light and dark, and at 390px in light. Dialogs mostly at 1200px in light.
-- **Window:** every page in both themes, but Modpacks only in light. At phone width: Home, Servers and Files, in dark.
+- **Window:** every page in both themes. At phone width: Home, Servers and Files, in dark.
 - **Not looked at:** the dialog for uploading a world, a phone in dark, and what pages show while they load.
 
 ## Drive

@@ -79,7 +79,13 @@ impl Saved {
     pub fn choice(&self) -> Choice {
         let pack = self.settings.get(PACK).filter(|own| own.is_object()).map(|own| {
             let text = |name: &str| own[name].as_str().unwrap_or_default().to_string();
-            Pack { project: text("projectId"), release: text("versionId"), name: text("title"), version: text("versionNumber") }
+            Pack {
+                project: text("projectId"),
+                release: text("versionId"),
+                name: text("title"),
+                version: text("versionNumber"),
+                kept: serde_json::from_value(own["kept"].clone()).unwrap_or_default(),
+            }
         });
         Choice { software: self.text("software").into(), version: self.text("version").into(), pack }
     }
