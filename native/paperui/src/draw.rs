@@ -318,8 +318,6 @@ const NEAR: f32 = 24.;
 const WIZARD: f32 = 448.;
 const MENU_ROW: &str = "menu-row";
 
-/// A symbol someone may have picked: a glyph of the icon font by its name, in the color of the text
-/// around it, or `emoji:` or `monogram:` with what to show.
 /// Opens a page in the browser.
 fn browse(address: &str, cx: &mut App) {
     if address.starts_with("https:") {
@@ -327,6 +325,8 @@ fn browse(address: &str, cx: &mut App) {
     }
 }
 
+/// A symbol someone may have picked: a glyph of the icon font by its name, in the color of the text
+/// around it, or `emoji:` or `monogram:` with what to show.
 pub fn icon(symbol: impl Into<SharedString>, size: f32) -> Div {
     let symbol: SharedString = symbol.into();
     let own = div().flex_none().line_height(px(size));
