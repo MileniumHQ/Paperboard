@@ -969,6 +969,19 @@ impl BlockFile {
         Ok(all)
     }
 
+    /// The first bytes of it, at most so many.
+    pub async fn start(&self, own: &str, fetcher: &Fetcher, most: usize, lang: &str) -> Result<Vec<u8>, String> {
+        if self.computer != own {
+            return self.fetch(fetcher, lang).await?.start(most).await;
+        }
+        let read = async {
+            let mut start = Vec::new();
+            tokio::io::AsyncReadExt::read_to_end(&mut tokio::io::AsyncReadExt::take(tokio::fs::File::open(&self.path).await?, most as u64), &mut start).await?;
+            Ok(start)
+        };
+        read.await.map_err(|error: std::io::Error| Problem::from(error).of(&self.name).say(lang))
+    }
+
     async fn fetch(&self, fetcher: &Fetcher, lang: &str) -> Result<Incoming, String> {
         fetcher.get(format!("{}/{GIVEN}{}", self.computer, self.path), lang).await
     }

@@ -258,6 +258,18 @@ impl Incoming {
         }
     }
 
+    /// The first bytes of it, at most so many.
+    pub async fn start(mut self, most: usize) -> Result<Vec<u8>, Why> {
+        let mut start = Vec::new();
+        while start.len() < most
+            && let Some(bytes) = self.next().await?
+        {
+            start.extend(bytes);
+        }
+        start.truncate(most);
+        Ok(start)
+    }
+
     /// Writes it here, and puts it in place once it's whole. `got` hears how much there is, and
     /// letting go of its other end stops this.
     pub async fn save(mut self, path: PathBuf, got: watch::Sender<u64>) -> Result<(), Why> {
