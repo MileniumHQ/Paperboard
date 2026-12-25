@@ -68,6 +68,10 @@
         "close": "Fermer"
     },
     // the icon beside the clock
+    "menu": {
+        "about": "À propos de Paperboard",
+        "edit": "Modifier"
+    },
     "tray": {
         "open": "Ouvrir Paperboard",
         "openInBrowser": "Ouvrir dans le navigateur",

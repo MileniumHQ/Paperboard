@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::{
-    FONT_CODE, Out, PaperView, WORDS, keys,
+    FONT_CODE, Out, PaperView, WORDS, input, keys,
     tokens::{self as t, Theme},
     view::Send,
 };
@@ -1097,6 +1097,8 @@ impl Render for Terminal {
             .bg(theme.surface_raised)
             .cursor(if self.link.is_some() { CursorStyle::PointingHand } else { CursorStyle::IBeam })
             .on_key_down(cx.listener(Self::on_key))
+            .on_action(cx.listener(|own, _: &input::Copy, _, cx| own.copy(cx)))
+            .on_action(cx.listener(|own, _: &input::Paste, _, cx| own.paste(cx.read_from_clipboard().and_then(|item| item.text()), cx)))
             .on_any_mouse_down(cx.listener(Self::on_mouse_down))
             .on_scroll(cx.listener(Self::on_wheel))
             .child(Screen(cx.entity()));

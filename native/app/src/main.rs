@@ -7,6 +7,8 @@ mod daemon;
 mod files;
 mod frame;
 mod home;
+#[cfg(target_os = "macos")]
+mod menu;
 mod problems;
 mod shell;
 mod startup;
@@ -47,6 +49,8 @@ fn main() {
             Ok(tray) => shell.update(cx, |shell, _| shell.has_tray(tray)),
             Err(error) => eprintln!("paperboard: no icon beside the clock: {error:#}"),
         }
+        #[cfg(target_os = "macos")]
+        menu::init(&shell, cx);
         cx.set_global(Own(shell));
     });
 }

@@ -208,7 +208,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   waits for the Blocks panel.
 - **Agents** (`papercrane mcp`): works with all panels that have blocks, also on other computers. Against v0.5, missing are
   its web address (over SSH, `ssh <host> papercrane mcp` does the same). Only tests and scripts have used it so far, no AI app.
-- **The window**: no menu bar on macOS, and no shadow of its own on Linux.
+- **The window**: no shadow of its own on Linux. The Mac's menu bar (About, Quit, Copy and Paste, as in v0.5) was tried on an Intel Mac.
 - **Phones**: the pages fit. In the native window, a page that covers
   a list appears at once instead of sliding in.
 - **PaperUI in Rust**: only the components in `paper/src/component.rs`.

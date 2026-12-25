@@ -17,7 +17,7 @@ mod view;
 
 use std::{borrow::Cow, sync::LazyLock};
 
-use gpui::{App, Global, Hsla, KeyBinding, Rgba, TextRenderingMode, WindowAppearance, actions, rgba};
+use gpui::{App, Global, Hsla, KeyBinding, MenuItem, OsAction, Rgba, TextRenderingMode, WindowAppearance, actions, rgba};
 use paper::{PaperRole, Preferences, ThemeChoice, lang::Strings, strings};
 
 pub use canvas::Rise;
@@ -54,6 +54,12 @@ impl Global for Look {}
 pub fn look(preferences: &Preferences, appearance: WindowAppearance, cx: &mut App) {
     cx.set_global(Look { theme: preferences.theme, still: preferences.disable_animations.unwrap_or_default() });
     Theme::follow(appearance, cx);
+}
+
+/// For the bar at the top of a Mac's screen: they act on what has the keyboard.
+pub fn copy_and_paste(lang: &str) -> [MenuItem; 2] {
+    let say = |key| WORDS.get(lang, key, &[]);
+    [MenuItem::os_action(say("terminal.copy"), input::Copy, OsAction::Copy), MenuItem::os_action(say("terminal.paste"), input::Paste, OsAction::Paste)]
 }
 
 pub(crate) fn is_still(cx: &App) -> bool {

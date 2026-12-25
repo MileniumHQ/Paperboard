@@ -632,6 +632,8 @@ impl Shell {
             self.lang = lang;
             let open = self.open.iter().chain(&self.home).chain(&self.leaving).map(|open| &open.paper).chain([&self.notice]);
             open.for_each(|paper| paper.update(cx, |paper, cx| paper.speak(self.lang.clone(), cx)));
+            #[cfg(target_os = "macos")]
+            crate::menu::say(self, cx);
         }
         self.preferences = now;
         self.tell_tray();

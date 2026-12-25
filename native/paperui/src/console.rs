@@ -11,7 +11,7 @@ use crate::{
     FONT, FONT_CODE, Out, PaperView, WORDS,
     draw::icon,
     files::Fetches,
-    input::{Input, Typed},
+    input::{Copy, Input, Typed},
     styled, tint,
     tokens::{self as t, Theme},
     view::{Act, Send},
@@ -436,6 +436,7 @@ impl Render for Console {
             .on_mouse_move(cx.listener(Self::on_mouse_move))
             .on_mouse_up(MouseButton::Left, cx.listener(|own, _, window, cx| own.on_mouse_up(window, cx)))
             .on_mouse_up_out(MouseButton::Left, cx.listener(|own, _, _, _| own.selecting = false))
+            .on_action(cx.listener(|own, _: &Copy, _, cx| own.copy(cx)))
             .on_key_down(cx.listener(|own, event: &KeyDownEvent, _, cx| {
                 match event.keystroke.key.as_str() {
                     "c" if event.keystroke.modifiers.secondary(cx) => own.copy(cx),
