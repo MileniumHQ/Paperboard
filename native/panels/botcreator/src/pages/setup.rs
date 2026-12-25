@@ -369,7 +369,7 @@ impl Window {
             }
         }
         if let Some((light, dark)) = step.shot.as_ref().and_then(|own| art.shots.get(own.name)) {
-            let shot = PaperImage { src: light.clone(), dark: dark.clone(), scale: Some(2), alt: self.say(&step.alt()) };
+            let shot = PaperImage { src: light.clone(), dark: dark.clone(), scale: Some(2), alt: self.say(&step.alt()), ..Default::default() };
             below.extend(nodes![PaperFlex { align: Align::Center, children: nodes![shot], ..Default::default() }]);
         }
         let mut children = nodes![column(PaperSpacing::Half, words)];

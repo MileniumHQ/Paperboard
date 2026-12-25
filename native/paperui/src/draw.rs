@@ -1131,7 +1131,24 @@ impl Pen<'_, '_> {
 
     fn image(&mut self, own: &PaperImage, at: Place) -> AnyElement {
         let name = if self.theme.dark && !own.dark.is_empty() { &own.dark } else { &own.src };
-        let Some(picture) = self.view.picture_of(name, self.cx) else { return div().into_any_element() };
+        let picture = self.view.picture_of(name, self.cx);
+        if own.square {
+            let mut shown = div().id(at.id()).relative().flex_none().w_full().rounded(px(t::BORDER_RADIUS)).bg(self.theme.surface_inset);
+            shown.style().aspect_ratio = Some(1.);
+            let inside = match picture {
+                Some(picture) => {
+                    shown = shown.role(Role::Image).aria_label(own.alt.clone());
+                    vec![div().absolute().inset_0().child(picture.cover(Corners::all(px(t::BORDER_RADIUS)))).into_any_element()]
+                }
+                None => {
+                    let children = self.nodes(&own.children, at);
+                    let middle = div().absolute().inset_0().flex().flex_col().items_center().justify_center().gap(px(t::UIGAP_HALF));
+                    vec![middle.children(children).into_any_element()]
+                }
+            };
+            return shown.children(inside).into_any_element();
+        }
+        let Some(picture) = picture else { return div().into_any_element() };
         let (whole, line) = (picture.size() / f32::from(own.scale.unwrap_or(1).max(1)), px(t::BORDER_WIDTH));
         let frame = div()
             .absolute()
