@@ -260,7 +260,7 @@ impl OnServer {
                 Ok(Value::Null)
             }
             "update-mods" => {
-                let went = self.have(To::Addon(Errand::Update(self.modded()?.into()))).await?;
+                let went = self.have(To::Addon(Errand::Update { kind: self.modded()?.into(), file: None })).await?;
                 let Updated { done, failed, unknown, .. } = serde_json::from_value(went).unwrap_or_default();
                 let mut problems: Vec<String> = failed.into_iter().map(|(name, why)| format!("{name}: {why}")).collect();
                 if !unknown.is_empty() {

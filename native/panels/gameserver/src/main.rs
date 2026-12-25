@@ -491,7 +491,7 @@ impl GameServer {
                 (window.browsing.doing, window.notice) = (Some(Doing::Uploading), None);
                 self.change(view, &server, "", To::Addon(Errand::Add { kind, given: Given::Window { computer, view, what } }), then);
             }
-            Act::UpdateAddons(server, kind) => {
+            Act::UpdateAddons(server, kind, file) => {
                 window.dialog = None;
                 if window.tab != Tab::Addons(kind.clone()) {
                     self.go_to(view, Tab::Addons(kind.clone()));
@@ -499,7 +499,7 @@ impl GameServer {
                 let Some(window) = self.windows.get_mut(&view) else { return };
                 (window.browsing.doing, window.notice) = (Some(Doing::Updating), None);
                 let then = Then::AddonsUpdated { server: server.clone(), kind: kind.clone() };
-                self.change(view, &server, "", To::Addon(Errand::Update(kind)), then);
+                self.change(view, &server, "", To::Addon(Errand::Update { kind, file }), then);
             }
             Act::ReloadAddons(server, kind) => {
                 let Some(command) = window.reload_of(self.all.computers(), &server, &kind) else { return };

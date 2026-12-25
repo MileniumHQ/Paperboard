@@ -1045,8 +1045,11 @@ pub enum Errand {
     },
     /// Every plugin and mod, whichever software they're for.
     RemoveAll,
-    /// Gets the best ones there are of all of this kind. Answers with `Updated`.
-    Update(String),
+    /// Gets the best ones there are of all of this kind, or of this file. Answers with `Updated`.
+    Update {
+        kind: String,
+        file: Option<String>,
+    },
     /// Lets players of another edition in, or not anymore.
     Crossplay(bool),
     /// Something that players get from there.

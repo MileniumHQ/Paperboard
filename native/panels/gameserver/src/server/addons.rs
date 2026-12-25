@@ -530,7 +530,7 @@ impl Server {
                 });
                 Ok(false)
             }
-            Errand::Update(kind) => {
+            Errand::Update { kind, file } => {
                 let kind = self.kind(addons, &kind)?;
                 let packs = self.runs().and_then(|runs| runs.packs());
                 let (saved, folder, world, before) = (self.saved.clone(), self.folder.clone(), self.facts.world.clone(), self.shelf.here.clone());
@@ -542,9 +542,10 @@ impl Server {
                         here.sort_by_cached_key(|own| own.file.to_lowercase());
                         let known = getting.known(&here).await?;
                         let mut has: HashSet<String> = known.values().map(|own| own.offer.project.clone()).collect();
-                        let (mut said, mut files) = (Updated { all: here.len(), ..Default::default() }, Vec::new());
+                        let wanted: Vec<_> = here.iter().filter(|own| file.as_ref().is_none_or(|file| own.file == *file)).collect();
+                        let (mut said, mut files) = (Updated { all: wanted.len(), ..Default::default() }, Vec::new());
                         let mut newer = Vec::new();
-                        for own in &here {
+                        for own in wanted {
                             let known = own.mark().and_then(|mark| known.get(&mark));
                             let name = name_of(own, known);
                             let Some(known) = known else {
@@ -918,7 +919,9 @@ impl Server {
                 return None;
             }
             let addon = |own: &Here| {
-                let known = self.known_of(own).map(|known| Entry { offer: drawn(&known.offer), ..known });
+                // A modpack says which version its own have
+                let update = |known: &Entry| known.update.clone().filter(|_| !own.packed);
+                let known = self.known_of(own).map(|known| Entry { offer: drawn(&known.offer), update: update(&known), ..known });
                 let labelled = own.label.as_ref().map(|label| label.version.clone()).unwrap_or_default();
                 Addon {
                     kind: own.kind.id.into(),

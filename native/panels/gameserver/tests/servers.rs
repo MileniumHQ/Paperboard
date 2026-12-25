@@ -1423,12 +1423,22 @@ async fn add_ons_of_another_computer_come_with_what_they_need_and_only_as_they_w
 
     // The newer one is there instead of the old one, with what it needs by now
     at_a.until(|own| card(own, "Travel").is_some_and(|own| own["subtitle"].as_str().unwrap().contains("my travel.jar · v1"))).await;
-    press_soon(&mut at_a, "Update plugins").await;
+    press_ready(&mut at_a, "update my travel.jar").await;
     at_a.until(|own| card(own, "Base").is_some() && card(own, "Travel").is_some_and(|own| own["subtitle"].as_str().unwrap().contains("travel-2.jar · v2")))
         .await;
     assert_eq!(files(), ["Travel", "base-5.jar", "travel-2.jar"]);
     assert_eq!(fs::read(plugins.join("travel-2.jar")).unwrap(), plugin("Travel", "2.0"));
     assert!(at_a.toasts.is_empty(), "{:?}", at_a.toasts);
+
+    // So it is when all of them are to be updated
+    at_a.until(|own| is_ready(own, "upload")).await;
+    fs::write(mine.join("old.jar"), plugin("Travel", "1.0")).unwrap();
+    let offered = serde_json::to_value(at_a.offer(&[("travel-1.jar", &mine.join("old.jar"))], &[])).unwrap();
+    at_a.act("PaperButton", |own| own["key"] == "upload", "onClick", offered);
+    at_a.until(|own| card(own, "Travel").is_some_and(|own| own["subtitle"].as_str().unwrap().contains("travel-1.jar · v1"))).await;
+    press_soon(&mut at_a, "Update plugins").await;
+    at_a.until(|own| card(own, "Travel").is_some_and(|own| own["subtitle"].as_str().unwrap().contains("travel-2.jar · v2"))).await;
+    assert_eq!(files(), ["Travel", "base-5.jar", "travel-2.jar"]);
 
     // One that isn't what it should be is nowhere
     show_soon(&mut at_a, "Broken").await;

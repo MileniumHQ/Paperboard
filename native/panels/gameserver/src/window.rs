@@ -124,7 +124,8 @@ pub enum Act {
     // These are about a server's add-ons of a kind
     /// What was picked is the value.
     UploadAddons(String, String),
-    UpdateAddons(String, String),
+    /// All of this kind, or this file.
+    UpdateAddons(String, String, Option<String>),
     ReloadAddons(String, String),
     /// What to look for in the library is the value.
     Seek,

@@ -767,6 +767,8 @@
         "openPage": "Open at Modrinth.com",
         "install": "Install",
         "uninstall": "Uninstall",
+        "update": "Update",
+        "more": "Show more",
         "close": "Close",
         "unknown": "Unknown",
         "installed": "Installed",

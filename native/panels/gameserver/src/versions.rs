@@ -143,7 +143,7 @@ impl Window {
         if let Some(kind) = kind {
             footer.extend(nodes![PaperButton {
                 key: "update".into(),
-                on_click: Action::new(Act::UpdateAddons(id.into(), kind.id.into())),
+                on_click: Action::new(Act::UpdateAddons(id.into(), kind.id.into(), None)),
                 children: nodes![self.say(&format!("versions.updates.{}", kind.id))],
                 ..Default::default()
             }]);

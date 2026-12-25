@@ -210,7 +210,7 @@ impl Window {
                     None => (kind, "removeSome", String::new()),
                 }
             }
-            Errand::Update(kind) => (kind, "update", String::new()),
+            Errand::Update { kind, .. } => (kind, "update", String::new()),
             Errand::Link { kind, .. } => (kind, "link", String::new()),
             Errand::Add { kind, .. } => (kind, "add", String::new()),
         };
@@ -322,7 +322,7 @@ impl Window {
             all.push(upload("drive_folder_upload", "uploadFolder", FileKind::Folder));
         }
         if !kind.of_world {
-            all.push(tool("sync", "updates.button", Doing::Updating, Act::UpdateAddons(id.into(), kind.id.into())));
+            all.push(tool("sync", "updates.button", Doing::Updating, Act::UpdateAddons(id.into(), kind.id.into(), None)));
         }
         if kind.reload.is_some() && server.live.status == Status::Online {
             all.push(tool("refresh", "reload", Doing::Reloading, Act::ReloadAddons(id.into(), kind.id.into())));
@@ -426,13 +426,14 @@ impl Window {
             children: nodes![icon("delete"), self.say("common.remove")],
             ..Default::default()
         };
+        let buttons = if kind.linked { nodes![button] } else { self.update_button(page, own, ControlSize::Tiny).into_iter().collect() };
         PaperMediaCard {
             key: own.file.clone(),
             icon: vec![avatar(own.known.as_ref().map_or("", |known| &known.offer.icon), kind.symbol, AvatarSize::Large)],
             title: self.addon_name(own),
             subtitle: format!("{} · {footer}", own.file),
             badge: nodes![PaperBadge { variant, children: self.say(badge), ..Default::default() }],
-            footer_right: if kind.linked { nodes![button] } else { Vec::new() },
+            footer_right: buttons,
             on_click: match kind {
                 _ if kind.linked => Action::default(),
                 _ if kind.of_world => remove(false),
@@ -441,6 +442,21 @@ impl Window {
             ..Default::default()
         }
         .into()
+    }
+
+    /// Gets what the library has that's newer than this.
+    fn update_button(&self, page: Page, own: &Addon, size: ControlSize) -> Option<Node> {
+        let Page { id, computer, server, kind, .. } = page;
+        own.known.as_ref()?.update.as_ref().filter(|_| !kind.of_world)?;
+        let button = PaperButton {
+            key: format!("update {}", own.file),
+            size,
+            disabled: computer.away.is_some() || server.backing.is_some() || self.is_doing(),
+            on_click: Action::new(Act::UpdateAddons(id.into(), kind.id.into(), Some(own.file.clone()))),
+            children: nodes![icon("update"), self.say("addons.update")],
+            ..Default::default()
+        };
+        Some(button.into())
     }
 
     /// A link doesn't say what it leads to.
@@ -594,6 +610,9 @@ impl Window {
             },
         };
         let button = PaperButton { effect: true, disabled: busy, ..button };
+        let page = Page { id: &shown.server, computer, server, kind };
+        let buttons = has.and_then(|own| self.update_button(page, own, ControlSize::default())).into_iter().chain(nodes![button]).collect();
+        let buttons = PaperFlex { wrap: true, ..row(PaperSpacing::Half, buttons) };
         let name = has.map(|own| self.addon_name(own)).or(offer.map(|own| own.name.clone())).unwrap_or_default();
         let about = match has {
             Some(own) if shown.project.is_empty() => own.file.clone(),
@@ -610,7 +629,7 @@ impl Window {
         ]);
         let words = PaperFlex { gap: PaperSpacing::Onefourth, grow: true, min_width: Some(PaperSize::Field), children: words, ..Default::default() };
         let face = avatar(offer.map_or("", |own| &own.icon), kind.symbol, AvatarSize::Large);
-        let mut children = nodes![PaperFlex { wrap: true, ..row(PaperSpacing::Full, nodes![face, words, button]) }];
+        let mut children = nodes![PaperFlex { wrap: true, ..row(PaperSpacing::Full, nodes![face, words, buttons]) }];
         let part = |title: &str, body: Node| {
             let title = PaperText { size: Some(3), weight: Some(700), children: self.say(title), ..Default::default() };
             Node::from(PaperFlex { gap: PaperSpacing::Onefourth, children: nodes![title, body], ..Default::default() })
