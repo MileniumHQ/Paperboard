@@ -7,6 +7,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
     process::{Child, Command},
+    sync::OnceLock,
     time::Duration,
 };
 
@@ -34,7 +35,8 @@ pub struct Computer {
     /// The panel's ID.
     panel: String,
     papercrane: PathBuf,
-    daemon: Child,
+    /// Runs from the first window on: a panel that starts before a test has put its files there would read half of them.
+    daemon: OnceLock<Child>,
 }
 
 impl Drop for Computer {
@@ -68,7 +70,7 @@ impl Computer {
         fs::create_dir(dir.path().join(name)).unwrap();
         // Everything that's built is in one folder
         let papercrane = Path::new(program).with_file_name("papercrane").with_extension(EXE_EXTENSION);
-        Self { daemon: run(&papercrane, dir.path(), name), dir, name: name.into(), panel: panel.into(), papercrane }
+        Self { daemon: OnceLock::new(), dir, name: name.into(), panel: panel.into(), papercrane }
     }
 
     pub fn home(&self) -> PathBuf {
@@ -77,13 +79,14 @@ impl Computer {
 
     /// Papercrane starts again, after `stop`.
     pub fn again(&mut self) {
-        self.daemon = run(&self.papercrane, self.dir.path(), &self.name);
+        self.daemon = run(&self.papercrane, self.dir.path(), &self.name).into();
     }
 
     pub fn stop(&mut self) {
+        let Some(daemon) = self.daemon.get_mut() else { return };
         // quiet: a test may have ended it already
-        let _ = self.daemon.kill();
-        let _ = self.daemon.wait();
+        let _ = daemon.kill();
+        let _ = daemon.wait();
     }
 
     /// Where the others reach it, once it shows a code.
@@ -93,6 +96,7 @@ impl Computer {
     }
 
     pub async fn window(&self) -> Window {
+        self.daemon.get_or_init(|| run(&self.papercrane, self.dir.path(), &self.name));
         let socket = place::socket(self.dir.path());
         let (sender, reader) = loop {
             match link::connect(&socket).await {
