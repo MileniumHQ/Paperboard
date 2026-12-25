@@ -451,13 +451,43 @@
     scrollbar-width: none;
 }
 
-.panes > * + * {
+/* Both keep some room, wherever the line is dragged */
+.panes {
+    --line: clamp(var(--paper-size-field), var(--first) * 100%, 100% - var(--paper-size-field));
+}
+
+.panes > :first-child {
+    flex: 0 0 var(--line) !important;
+}
+
+.panes > :first-child:last-child {
+    flex: 1 !important;
+}
+
+.panes > :nth-child(2) {
     border-top: var(--paper-border-width) solid var(--paper-border);
 }
 
-.panes.across > * + * {
+.panes.across > :nth-child(2) {
     border-top: 0;
     border-left: var(--paper-border-width) solid var(--paper-border);
+}
+
+.pane-line {
+    position: absolute;
+    inset-inline: 0;
+    top: calc(var(--line) - var(--paper-uigap-onefourth));
+    height: var(--paper-uigap-half);
+    cursor: row-resize;
+    touch-action: none;
+    z-index: 10;
+}
+
+.across > .pane-line {
+    inset: 0 auto 0 calc(var(--line) - var(--paper-uigap-onefourth));
+    width: var(--paper-uigap-half);
+    height: auto;
+    cursor: col-resize;
 }
 
 /* A phone, as `PaperPanel` has it */
@@ -466,9 +496,16 @@
         flex-direction: column !important;
     }
 
-    .panes.across > * + * {
+    .panes.across > :nth-child(2) {
         border-top: var(--paper-border-width) solid var(--paper-border);
         border-left: 0;
+    }
+
+    .across > .pane-line {
+        inset: calc(var(--line) - var(--paper-uigap-onefourth)) 0 auto 0;
+        width: auto;
+        height: var(--paper-uigap-half);
+        cursor: row-resize;
     }
 
     .wider {

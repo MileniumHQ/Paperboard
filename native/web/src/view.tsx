@@ -65,7 +65,6 @@ import {
     createPlace,
     getVarCss,
     paperFileViewPicked,
-    pasteText,
     readAnsi,
     showError,
     showToast,
@@ -83,9 +82,10 @@ import { dropTarget, FileBar, FileView, shortcut } from "./fileview";
 import { WidgetGallery, WidgetGrid, WidgetPreview } from "./home/grid";
 import { sizeOf } from "./home/layout";
 import { WIDGETS } from "./home/widgets";
+import { Keys } from "./keys";
 import { Lines } from "./lines";
 import { AreaMap } from "./map";
-import { Screen, type Wire } from "./screen";
+import { pressed, Screen, type Wire } from "./screen";
 import type { Ref } from "./listing";
 import type { Node } from "./tree";
 import { lang, say } from "./words";
@@ -111,12 +111,16 @@ export class View {
     private readonly pictures = createStore<Record<string, string>>({});
     /** The terminal in use. */
     front?: Screen;
+    /** What's typed in one, with the keys that are held in the row over a phone's keyboard. */
+    turn = (text: string) => text;
     /** Where a menu with no target opens. */
     pointer = { x: 0, y: 0 };
     readonly files: Files;
     private readonly smalls = new Map<string, Blob | null>();
     /** What's chosen in each file view, by its key. */
     readonly chosen = new Map<string, () => Ref[]>();
+    /** How much of its room the first of two panes has, by the key of what they're in. */
+    readonly shares = new Map<string, number>();
     /** What of a file view is being dragged. */
     dragged: Ref[] = [];
 
@@ -153,7 +157,10 @@ export class View {
 
     screen(stream: number): Screen {
         let screen = this.screens.get(stream);
-        if (!screen) this.screens.set(stream, (screen = new Screen(stream, this.wire)));
+        if (screen) return screen;
+        screen = new Screen(stream, this.wire);
+        screen.turn = (text) => this.turn(text);
+        this.screens.set(stream, screen);
         return screen;
     }
 
@@ -239,6 +246,7 @@ export function ViewRoot(props: { view: View; root: Node }) {
                 on:pointerdown={{ handleEvent: (event) => (props.view.pointer = { x: event.clientX, y: event.clientY }), capture: true }}
             >
                 <Paint node={props.root} />
+                <Keys view={props.view} />
             </div>
         </Current.Provider>
     );
@@ -366,6 +374,32 @@ export function pick(view: View, kind: "file" | "folder", on: unknown, value = (
     field.click();
 }
 
+/** The line between two panes, which can be dragged. */
+function PaneLine(props: { of: string }) {
+    const view = useView();
+    let line!: HTMLDivElement;
+    const share = (first: number) => line.parentElement!.style.setProperty("--first", `${first}`);
+    onMount(() => share(view.shares.get(props.of) ?? 0.5));
+    const move = (event: PointerEvent) => {
+        if (!line.hasPointerCapture(event.pointerId)) return;
+        const all = line.parentElement!.getBoundingClientRect();
+        const first = getComputedStyle(line.parentElement!).flexDirection === "row" ? (event.clientX - all.left) / all.width : (event.clientY - all.top) / all.height;
+        view.shares.set(props.of, Math.min(1, Math.max(0, first)));
+        share(view.shares.get(props.of)!);
+    };
+    return (
+        <div
+            ref={line}
+            class="pane-line"
+            onPointerDown={(event) => {
+                event.preventDefault();
+                line.setPointerCapture(event.pointerId);
+            }}
+            onPointerMove={move}
+        />
+    );
+}
+
 /** How near to its end something still counts as being there, in pixels. */
 const NEAR = 24;
 
@@ -483,6 +517,9 @@ const PARTS: Record<string, Part> = {
             ref={(element: HTMLElement) => props.node.atEnd !== null && keepAtEnd(element, () => props.node.atEnd)}
         >
             <Children of={props.node.children} />
+            <Show when={props.node.panes && props.node.children.length === 2}>
+                <PaneLine of={props.node.key} />
+            </Show>
         </PaperFlex>
     ),
     PaperCard: (props) => {
@@ -1506,8 +1543,6 @@ function Terminal(props: { node: Node }) {
     const [words, setWords] = createSignal("");
     const [missed, setMissed] = createSignal(false);
     const screen = () => view.screen(props.node.stream);
-    const mac = /Mac|iPhone|iPad/.test(navigator.platform);
-    const shortcut = (key: string) => (mac ? `⌘${key}` : say("paperui", "shortcut", { key }));
     const phone = createPaperCompact();
     const mobile = createPaperMobile();
 
@@ -1545,12 +1580,6 @@ function Terminal(props: { node: Node }) {
         setFinding(false);
         setMissed(false);
         screen().endFind();
-    };
-    const paste = async () => {
-        screen().term.focus();
-        const text = await pasteText();
-        if (text === null) showError(say("paperui", "terminal.pasteFailed"), say("paperui", "terminal.clipboardUnreadable", { shortcut: shortcut("V") }));
-        else screen().paste(text);
     };
     // A phone shows no pointer or selection handles, so a copy says it happened
     const copied = (what: string) => mobile() && showToast({ title: say("paperui", what), variant: "success", duration: 1500 });
@@ -1607,22 +1636,22 @@ function Terminal(props: { node: Node }) {
                 />
             </PaperFlex>
             <PaperContextMenu open={!!menu()} target={menu() ?? null} onClose={() => setMenu()}>
-                <PaperContextMenuItem icon="content_copy" keybind={phone() ? undefined : shortcut("C")} onClick={copy}>
+                <PaperContextMenuItem icon="content_copy" keybind={phone() ? undefined : pressed("C")} onClick={copy}>
                     {say("paperui", "terminal.copy")}
                 </PaperContextMenuItem>
-                <PaperContextMenuItem icon="content_paste" keybind={phone() ? undefined : shortcut("V")} onClick={paste}>
+                <PaperContextMenuItem icon="content_paste" keybind={phone() ? undefined : pressed("V")} onClick={() => screen().pasteCopied()}>
                     {say("paperui", "terminal.paste")}
                 </PaperContextMenuItem>
                 <PaperContextMenuItem icon="output" onClick={copyOutput}>
                     {say("paperui", "terminal.copyOutput")}
                 </PaperContextMenuItem>
-                <PaperContextMenuItem icon="search" keybind={phone() ? undefined : shortcut("F")} onClick={() => setFinding(true)}>
+                <PaperContextMenuItem icon="search" keybind={phone() ? undefined : pressed("F")} onClick={() => setFinding(true)}>
                     {say("paperui", "terminal.find")}
                 </PaperContextMenuItem>
-                <PaperContextMenuItem icon="keyboard_arrow_up" keybind={phone() ? undefined : shortcut("↑")} onClick={() => screen().jump(true)}>
+                <PaperContextMenuItem icon="keyboard_arrow_up" keybind={phone() ? undefined : pressed("↑")} onClick={() => screen().jump(true)}>
                     {say("paperui", "terminal.previousPrompt")}
                 </PaperContextMenuItem>
-                <PaperContextMenuItem icon="keyboard_arrow_down" keybind={phone() ? undefined : shortcut("↓")} onClick={() => screen().jump()}>
+                <PaperContextMenuItem icon="keyboard_arrow_down" keybind={phone() ? undefined : pressed("↓")} onClick={() => screen().jump()}>
                     {say("paperui", "terminal.nextPrompt")}
                 </PaperContextMenuItem>
                 <Children of={props.node.menu} />

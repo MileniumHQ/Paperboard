@@ -4,7 +4,7 @@ import { SearchAddon } from "@xterm/addon-search";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Terminal, type IMarker } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
-import { copyText, getVar, getVarHex, showError } from "@mileniumhq/paperui";
+import { copyText, getVar, getVarHex, pasteText, showError } from "@mileniumhq/paperui";
 import { say } from "./words";
 import { bytesOf } from "./wire";
 
@@ -56,6 +56,9 @@ function open(address: string) {
     if (opens(address)) window.open(address, "_blank", "noopener,noreferrer");
 }
 
+/** How a key that a terminal's own menu shows is pressed. */
+export const pressed = (key: string) => (/Mac|iPhone|iPad/.test(navigator.platform) ? `⌘${key}` : say("paperui", "shortcut", { key }));
+
 /** What may be pasted: no control characters, as one could end a bracketed paste early. */
 export const safe = (text: string) => text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g, "");
 
@@ -66,6 +69,8 @@ export class Screen {
     /** A paste that would run each of its lines as it lands. */
     onAsk?: (text: string) => void;
     asks = false;
+    /** What typed text is with the keys that are held on a phone. */
+    turn = (text: string) => text;
     private readonly fit = new FitAddon();
     private readonly search = new SearchAddon();
     private found = colors().found;
@@ -108,7 +113,7 @@ export class Screen {
             const own = !typed && data !== "\x1b[I" && data !== "\x1b[O";
             typed = false;
             if (own && !this.past) wire.message({ is: "answer", stream, text: data });
-            else if (!own) wire.stream(stream, bytesOf(data));
+            else if (!own) wire.stream(stream, bytesOf(this.turn(data)));
         });
         this.term.onBinary((data) => wire.stream(stream, Uint8Array.from(data, (c) => c.charCodeAt(0))));
 
@@ -238,6 +243,14 @@ export class Screen {
         const clean = safe(text);
         if (this.asks && !this.term.modes.bracketedPasteMode && /[\r\n]/.test(clean)) this.onAsk?.(clean);
         else this.term.paste(clean);
+    }
+
+    /** Pastes what's on the clipboard. */
+    async pasteCopied() {
+        this.term.focus();
+        const text = await pasteText();
+        if (text !== null) this.paste(text);
+        else showError(say("paperui", "terminal.pasteFailed"), say("paperui", "terminal.clipboardUnreadable", { shortcut: pressed("V") }));
     }
 
     /** False when nothing matches. */

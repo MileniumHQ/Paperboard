@@ -197,6 +197,32 @@
         "hidden": "Obfuscated",
         "clear": "Clear formatting"
     },
+    // the row of keys over a phone's keyboard: what is on each, and its name for a screen reader
+    "phoneKeys": {
+        "label": "Keys",
+        "hide": "Hide keyboard",
+        "esc": "Esc",
+        "escName": "Escape",
+        "tab": "Tab",
+        "ctrl": "Ctrl",
+        "ctrlName": "Control",
+        "left": "Left",
+        "down": "Down",
+        "up": "Up",
+        "right": "Right",
+        "copyName": "Copy the selection, or the last command's output",
+        "alt": "Alt",
+        "pipe": "Pipe",
+        "tilde": "Tilde",
+        "slash": "Slash",
+        "dash": "Dash",
+        "home": "Home",
+        "end": "End",
+        "pageUp": "PgUp",
+        "pageUpName": "Page up",
+        "pageDown": "PgDn",
+        "pageDownName": "Page down"
+    },
     "find": {
         "placeholder": "Find",
         "label": "Find in this terminal",

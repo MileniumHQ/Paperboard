@@ -75,6 +75,8 @@ pub struct PaperView {
     pub(crate) scrolls: HashMap<ElementId, ScrollHandle>,
     /// What was at the end of those that stay there, and the number they last went back there for.
     pub(crate) ends: HashMap<ElementId, (u32, String)>,
+    /// How much of its room the first of two panes has, where someone dragged the line between them.
+    pub(crate) shares: HashMap<ElementId, f32>,
     pub(crate) inputs: HashMap<ElementId, Entity<Input>>,
     pub(crate) terminals: HashMap<u32, Entity<Terminal>>,
     /// By their key.
@@ -144,6 +146,7 @@ impl PaperView {
             says,
             focus: cx.focus_handle(),
             scrolls: HashMap::new(),
+            shares: HashMap::new(),
             ends: HashMap::new(),
             inputs: HashMap::new(),
             terminals: HashMap::new(),

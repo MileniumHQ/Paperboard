@@ -59,6 +59,9 @@ fn pick_folder(input: Entity<Input>, act: view::Act, lang: SharedString, cx: &mu
     .detach();
 }
 
+/// The line between two panes, while it's dragged.
+struct PaneLine(ElementId);
+
 /// Everything drawing one frame needs.
 pub(crate) struct Pen<'a, 'b> {
     view: &'a mut PaperView,
@@ -736,18 +739,13 @@ impl Pen<'_, '_> {
             PaperBackgroundSurface::SurfaceInset => self.theme.surface_inset,
             PaperBackgroundSurface::SurfaceElement => self.theme.surface_element,
         });
-        let across = flex.direction == FlexDirection::Row && !(flex.panes && self.on_phone());
         if flex.panes {
-            let pane = |(place, child)| {
-                let own = div().flex().flex_1().min_w_0().min_h_0().border_color(self.theme.border).child(child);
-                own.when(place > 0, |own| if across { own.border_l_1() } else { own.border_t_1() }).into_any_element()
-            };
-            children = children.into_iter().enumerate().map(pane).collect();
+            return self.panes(flex.direction == FlexDirection::Row && !self.on_phone(), children, at);
         }
         div()
             .id(at.id())
             .flex()
-            .map(|own| if across { own.flex_row() } else { own.flex_col() })
+            .map(|own| if flex.direction == FlexDirection::Row { own.flex_row() } else { own.flex_col() })
             .map(|own| match flex.align {
                 Align::Stretch => own.items_stretch(),
                 Align::Start => own.items_start(),
@@ -783,6 +781,39 @@ impl Pen<'_, '_> {
             // What covers it has every press
             .when(flex.inert, |own| own.relative().opacity(t::OPACITY_DISABLED).child(div().absolute().inset_0().occlude()))
             .into_any_element()
+    }
+
+    /// The line between two of them can be dragged.
+    fn panes(&mut self, across: bool, children: Vec<AnyElement>, at: Place) -> AnyElement {
+        let (id, border) = (at.id(), self.theme.border);
+        let two = children.len() == 2;
+        let first = self.view.shares.get(&id).copied().unwrap_or(0.5);
+        let (cursor, least) = (if across { CursorStyle::ResizeLeftRight } else { CursorStyle::ResizeUpDown }, px(t::SIZE_FIELD));
+        let panes = children.into_iter().enumerate().map(|(place, child)| {
+            let own = div().relative().flex().flex_grow(if place == 0 { first } else { 1. - first }).flex_shrink(1.).flex_basis(px(0.)).min_w_0().min_h_0();
+            let own = own.when(two, |own| if across { own.min_w(least) } else { own.min_h(least) }).border_color(border).child(child);
+            let own = own.when(place > 0, |own| if across { own.border_l_1() } else { own.border_t_1() });
+            own.when(two && place > 0, |own| {
+                let line = div().id(at.child("line").id()).absolute().occlude().cursor(cursor);
+                let line = if across { line.h_full().w(px(t::UIGAP_HALF)) } else { line.w_full().h(px(t::UIGAP_HALF)) };
+                let line = if across { line.left(px(-t::UIGAP_ONEFOURTH)) } else { line.top(px(-t::UIGAP_ONEFOURTH)) };
+                own.child(line.on_drag(PaneLine(id.clone()), |_, _, _, cx| cx.new(|_| Empty)))
+            })
+        });
+        let own = div().id(id.clone()).flex().flex_1().min_w_0().min_h_0();
+        let own = if across { own.flex_row() } else { own.flex_col() }.children(panes);
+        own.on_drag_move(self.cx.listener(move |view, event: &DragMoveEvent<PaneLine>, window, cx| {
+            if event.drag(cx).0 != id {
+                return;
+            }
+            cx.set_active_drag_cursor_style(cursor, window);
+            let inside = event.event.position - event.bounds.origin;
+            let (at, all) = if across { (inside.x, event.bounds.size.width) } else { (inside.y, event.bounds.size.height) };
+            let least = (least / all).min(0.5);
+            view.shares.insert(id.clone(), (at / all).clamp(least, 1. - least));
+            cx.notify();
+        }))
+        .into_any_element()
     }
 
     fn page(&mut self, page: &PaperPage, at: Place) -> AnyElement {

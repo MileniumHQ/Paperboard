@@ -16,6 +16,7 @@ import {
     HOST_BARS_ATTRIBUTE,
     copyText,
     createPaperCompact,
+    setPaperMobile,
     showError,
     showToast,
 } from "@mileniumhq/paperui";
@@ -465,6 +466,11 @@ if (!root) throw new Error("the page has no #app");
 document.documentElement.lang = lang;
 // The bar over a panel names its pages too, so they have none of their own
 document.documentElement.setAttribute(HOST_BARS_ATTRIBUTE, "");
+// What a finger does instead of a mouse
+const touch = matchMedia("(hover: none) and (pointer: coarse)");
+setPaperMobile(touch.matches);
+touch.addEventListener("change", () => setPaperMobile(touch.matches));
+
 render(
     () => (
         <PaperProvider fullWidth fullHeight>

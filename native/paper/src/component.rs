@@ -180,7 +180,8 @@ props! {
         /// It's shown from its end, and stays there when something comes after that, unless someone scrolled away. It goes
         /// back there once this is another number.
         at_end: Option<u32>,
-        /// A line is between its children, which share the room. On a phone they're over each other.
+        /// A line is between its children, which share the room. With two it can be dragged. On a phone they're over
+        /// each other.
         panes: bool,
         /// Nothing in it can be used, and it's faint.
         inert: bool,

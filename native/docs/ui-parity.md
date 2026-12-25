@@ -220,13 +220,13 @@ What isn't here is as with Garry's Mod.
 | Part | Same? | What differs, and why |
 | --- | --- | --- |
 | Tabs, along the top and down the side | Yes | |
-| Splits | Mostly | The line between two shells can't be dragged. |
+| Splits | Yes | |
 | Menus | Yes | |
 | Find | Mostly | In a split it's as wide as its shell instead of the panel. |
 | Questions before closing and pasting | Mostly | The window doesn't color the command. |
 | No tabs, and a shell that ended | Yes | |
 | Saved commands | Mostly | How a command went stands in its row, without a tooltip. With no tab open their button isn't in the bar. |
-| Keys on a phone's screen | Missing | |
+| Keys on a phone's screen | In browsers | The window on a touch screen has none. |
 
 - **Browser:** all of it at 1200px in light, and nearly all in dark and at 390px in light. At 390px in dark only the start.
 - **Window:** most of it at 1200px in dark. In light the start, a tab's menu, renaming and closing. At phone width: the start and a menu in dark, a split in light.
