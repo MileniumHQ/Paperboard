@@ -11,7 +11,7 @@ use std::{
 };
 
 use paper::{
-    Action, Adding, Control, FileInfo, FileOffered, FileRow, FileRows, FilesOffered, Frame, FrameKind, Loss, PROTOCOL, ViewMessage,
+    Action, Adding, Control, FileInfo, FileOffered, FileRow, FileRows, FilesOffered, Frame, FrameKind, Loss, Opening, PROTOCOL, ViewMessage,
     blocks::PAPERBOARD,
     files::{self, OPENED, OPENER, Offered},
     keep::Ask,
@@ -287,13 +287,7 @@ impl Window {
     /// Asks something of the panel's blocks, and returns its number. The first time opens a line to them.
     pub fn want(&mut self, want: Value) -> u32 {
         if !std::mem::replace(&mut self.has_line, true) {
-            self.control(&Control::OpenView {
-                view: self.view + 1,
-                panel: self.panel.clone(),
-                computer: String::new(),
-                by: "tests".into(),
-                lang: String::new(),
-            });
+            self.control(&Control::OpenView(Opening { view: self.view + 1, panel: self.panel.clone(), by: "tests".into(), ..Default::default() }));
         }
         self.asks += 1;
         self.sender.send(Frame::json(FrameKind::View, self.view + 1, &json!({ "ask": self.asks, "lang": "en", "want": want })));
@@ -327,7 +321,7 @@ impl Window {
     /// What went wrong in this computer's panels, as Paperboard's own blocks say it.
     pub async fn problems(&mut self) -> Value {
         let view = self.view + 2;
-        let line = Control::OpenView { view, panel: PAPERBOARD.into(), computer: String::new(), by: "tests".into(), lang: String::new() };
+        let line = Control::OpenView(Opening { view, panel: PAPERBOARD.into(), by: "tests".into(), ..Default::default() });
         self.control(&line);
         self.asks += 1;
         self.sender.send(Frame::json(FrameKind::View, view, &json!({ "ask": self.asks, "want": { "is": "read", "block": "value.problems" } })));
@@ -341,7 +335,7 @@ impl Window {
     }
 
     pub fn open(&self) {
-        self.control(&Control::OpenView { view: self.view, panel: self.panel.clone(), computer: String::new(), by: String::new(), lang: "en".into() });
+        self.control(&Control::OpenView(Opening { view: self.view, panel: self.panel.clone(), lang: "en".into(), ..Default::default() }));
     }
 
     /// The components with this name, wherever they are.

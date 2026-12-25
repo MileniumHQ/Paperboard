@@ -17,7 +17,7 @@ use std::{
 
 use anyhow::{Context, Result, anyhow, bail};
 use paper::{
-    ComputerInfo, Control, Frame, FrameKind, PROTOCOL, PanelInfo,
+    ComputerInfo, Control, Frame, FrameKind, Opening, PROTOCOL, PanelInfo,
     blocks::{Block, BlockAnswer, BlockAsk, BlockNews, BlockWant, Choice, Field, Kind, Offer, PAPERBOARD, Project, item},
     link::{self, Sender},
     place,
@@ -363,7 +363,7 @@ impl Paperboard {
     /// Opens a line to a panel, and returns its place.
     fn open(&mut self, panel: PanelInfo) -> usize {
         let computer = if self.computer == 0 { String::new() } else { self.computers[self.computer].id.clone() };
-        let open = Control::OpenView { view: self.views, panel: panel.id.clone(), computer, by: "mcp".into(), lang: String::new() };
+        let open = Control::OpenView(Opening { view: self.views, panel: panel.id.clone(), computer, by: "mcp".into(), ..Default::default() });
         self.sender.send(Frame::json(FrameKind::Control, 0, &open));
         self.lines.push(Line { view: self.views, panel, waiting: Some(Vec::new()) });
         self.views += 1;
@@ -373,7 +373,7 @@ impl Paperboard {
     /// What Papercrane itself says. Returns the view of a line that broke, and why.
     fn hear(&mut self, frame: &Frame) -> Option<(u64, String)> {
         match frame.read_json().ok()? {
-            Control::OpenView { view, .. } => {
+            Control::OpenView(Opening { view, .. }) => {
                 let line = self.lines.iter_mut().find(|line| line.view == view)?;
                 line.waiting.take().into_iter().flatten().for_each(|frame| self.sender.send(frame));
                 None

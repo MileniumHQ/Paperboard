@@ -10,8 +10,8 @@ use std::{
 use anyhow::{Context, Result};
 use base64::{Engine, prelude::BASE64_STANDARD as BASE64};
 use paper::{
-    BackupPlace, Control, Frame, FrameKind, Installed, Loss, PAPERBOARD_ITSELF, PROTOCOL, PackageState, PanelInfo, Preferences, Refusal, SETTINGS, Trouble,
-    Words,
+    BackupPlace, Control, Frame, FrameKind, Installed, Loss, Opening, PAPERBOARD_ITSELF, PROTOCOL, PackageState, PanelInfo, Preferences, Refusal, SETTINGS,
+    Trouble, Words,
     blocks::{PAPERBOARD, Reply, Said},
     link::{self, Reader, Sender},
     local::Listener,
@@ -482,9 +482,9 @@ impl Hub {
                 }
             }
             (Who::Unknown, Control::HelloApp { .. } | Control::HelloPanel { .. }) => self.refuse(id, Refusal::Version, OTHER_VERSION),
-            (Who::App(app), Control::OpenView { view, panel, by, lang, .. }) if by.is_empty() => self.open_view(id, app, view, panel, lang),
-            (Who::App(app), Control::OpenView { view, panel, computer, by, .. }) => self.open_line(id, Opener::App(app), view, &computer, panel, by),
-            (Who::Panel(own), Control::OpenView { view, panel, computer, .. }) => {
+            (Who::App(app), Control::OpenView(Opening { view, panel, by, lang, .. })) if by.is_empty() => self.open_view(id, app, view, panel, lang),
+            (Who::App(app), Control::OpenView(Opening { view, panel, computer, by, .. })) => self.open_line(id, Opener::App(app), view, &computer, panel, by),
+            (Who::Panel(own), Control::OpenView(Opening { view, panel, computer, .. })) => {
                 let id_of_own = self.panels[own].panel.info.id.clone();
                 let (panel, by) = if panel.is_empty() { (id_of_own, String::new()) } else { (panel, id_of_own) };
                 self.open_line(id, Opener::Panel(own), view, &computer, panel, by);
@@ -676,7 +676,7 @@ impl Hub {
         };
         let computer = from.map(|print| self.peers.id_of(&print)).unwrap_or_default();
         let lang = self.preferences.0.language.as_ref().unwrap_or(&view.lang).clone();
-        Control::OpenView { view: id, panel: String::new(), computer, by: view.by.clone(), lang }
+        Control::OpenView(Opening { view: id, computer, by: view.by.clone(), lang, ..Default::default() })
     }
 
     fn open_view(&mut self, conn: ConnId, app: AppId, view: u64, id: String, lang: String) {
@@ -1140,7 +1140,7 @@ impl Hub {
         }
         let computer = self.peers.id_of(&far.print);
         for (near, view, panel, by) in open {
-            self.say(conn, &Control::OpenView { view, panel, computer: String::new(), by, lang: String::new() });
+            self.say(conn, &Control::OpenView(Opening { view, panel, by, ..Default::default() }));
             self.begin_line(near, computer.clone());
         }
     }
@@ -1151,7 +1151,7 @@ impl Hub {
         view.lost = None;
         let (opener, panel) = (view.opener, if view.by.is_empty() { String::new() } else { view.panel.clone() });
         if let Some(conn) = self.opener_conn(opener) {
-            self.say(conn, &Control::OpenView { view: id, panel, computer, by: String::new(), lang: String::new() });
+            self.say(conn, &Control::OpenView(Opening { view: id, panel, computer, ..Default::default() }));
         }
     }
 

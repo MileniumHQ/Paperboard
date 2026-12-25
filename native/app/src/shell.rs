@@ -10,8 +10,8 @@ use base64::{Engine, prelude::BASE64_STANDARD as BASE64};
 use futures_channel::oneshot;
 use gpui::{prelude::FluentBuilder, *};
 use paper::{
-    Action, Control, Frame, FrameKind, LoaderStatus, Loss, Moving, Node, PROTOCOL, PanelInfo, PaperButton, PaperButtonVariant, PaperEmptyState, PaperFlex,
-    PaperProgress, PaperSpacing, PaperText, PaperTextPreset, Preferences, SETTINGS, ToastVariant, ViewMessage, files,
+    Action, Control, Frame, FrameKind, LoaderStatus, Loss, Moving, Node, Opening, PROTOCOL, PanelInfo, PaperButton, PaperButtonVariant, PaperEmptyState,
+    PaperFlex, PaperProgress, PaperSpacing, PaperText, PaperTextPreset, Preferences, SETTINGS, ToastVariant, ViewMessage, files,
     lang::{Strings, in_words},
     link::Sender,
     nodes, place, strings,
@@ -547,7 +547,7 @@ impl Shell {
                 }
             }
             Control::Computers { own, others } => self.follow_problems([own].into_iter().chain(others).collect()),
-            Control::OpenView { view, .. } => drop(self.problems_line(view, true)),
+            Control::OpenView(Opening { view, .. }) => drop(self.problems_line(view, true)),
             Control::ViewLost { view, .. } if self.problems_line(view, false) => {}
             Control::ViewLost { view, why } => {
                 self.leaving.retain(|open| open.view != view);
@@ -665,7 +665,7 @@ impl Shell {
             };
             PaperView::new(self.lang.clone(), say, cx)
         });
-        self.control(&Control::OpenView { view, panel: panel.clone(), computer: String::new(), by: String::new(), lang: self.lang.clone() });
+        self.control(&Control::OpenView(Opening { view, panel: panel.clone(), lang: self.lang.clone(), ..Default::default() }));
         self.open = Some(Open { panel, view, files, changing: HashMap::new(), saving: 0, paper, since: Instant::now(), lost: false });
         self.wake(cx);
         cx.notify();

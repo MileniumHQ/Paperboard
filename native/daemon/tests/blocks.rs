@@ -4,11 +4,11 @@ mod common;
 use std::fs;
 
 use common::{Daemon, ID, Peer, until};
-use paper::{Control, Frame, FrameKind, Loss, Report, Words, blocks::PAPERBOARD};
+use paper::{Control, Frame, FrameKind, Loss, Opening, Report, Words, blocks::PAPERBOARD};
 use serde_json::{Value, json};
 
 fn line(view: u64, panel: &str, computer: &str) -> Control {
-    Control::OpenView { view, panel: panel.into(), computer: computer.into(), by: "tests".into(), lang: String::new() }
+    Control::OpenView(Opening { view, panel: panel.into(), computer: computer.into(), by: "tests".into(), ..Default::default() })
 }
 
 /// The next thing that's said on this line.
@@ -28,7 +28,7 @@ async fn ask(peer: &mut Peer, view: u64, want: Value) -> Value {
 
 async fn begins(peer: &mut Peer, line: u64) -> String {
     peer.news(|news| match news {
-        Control::OpenView { view, computer, .. } if view == line => Some(computer),
+        Control::OpenView(Opening { view, computer, .. }) if view == line => Some(computer),
         _ => None,
     })
     .await
@@ -61,7 +61,7 @@ async fn paperboard_says_what_it_is_on_every_computer() {
     // Its panel starts for it
     at_a.say(&line(views + 2, ID, &other));
     begins(&mut at_a, views + 2).await;
-    let Control::OpenView { by, computer, .. } = b.panel().await.hear().await else { panic!("it wasn't opened") };
+    let Control::OpenView(Opening { by, computer, .. }) = b.panel().await.hear().await else { panic!("it wasn't opened") };
     assert_eq!((by.as_str(), json!(computer)), ("tests", own));
 }
 
@@ -77,7 +77,7 @@ async fn a_panel_starts_for_whoever_uses_its_blocks() {
     begins(&mut app, views).await;
     app.sender.send(Frame::json(FrameKind::View, views, &json!({ "any": "thing" })));
     let mut panel = daemon.panel().await;
-    assert!(matches!(panel.hear().await, Control::OpenView { view, by, .. } if view == views && by == "tests"));
+    assert!(matches!(panel.hear().await, Control::OpenView(Opening { view, by, .. }) if view == views && by == "tests"));
     assert_eq!(heard(&mut panel, views).await, json!({ "any": "thing" }));
     panel.sender.send(Frame::json(FrameKind::View, views, &json!({ "an": "answer" })));
     assert_eq!(heard(&mut app, views).await, json!({ "an": "answer" }));
@@ -90,7 +90,7 @@ async fn a_panel_starts_for_whoever_uses_its_blocks() {
     until(|| token.exists()).await;
     begins(&mut app, views).await;
     let mut panel = daemon.panel().await;
-    assert!(matches!(panel.hear().await, Control::OpenView { view, .. } if view == views));
+    assert!(matches!(panel.hear().await, Control::OpenView(Opening { view, .. }) if view == views));
     app.say(&Control::CloseView { view: views });
     assert_eq!(panel.hear().await, Control::CloseView { view: views });
 }

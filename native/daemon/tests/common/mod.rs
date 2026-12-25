@@ -8,7 +8,7 @@ use std::{
 };
 
 use paper::{
-    Control, Frame, FrameKind, PROTOCOL,
+    Control, Frame, FrameKind, Opening, PROTOCOL,
     link::{self, Reader, Sender},
     place,
 };
@@ -177,7 +177,7 @@ pub fn hello(again: &str) -> Control {
 }
 
 pub fn open(view: u64, panel: &str) -> Control {
-    Control::OpenView { view, panel: panel.into(), computer: String::new(), by: String::new(), lang: "es-419".into() }
+    Control::OpenView(Opening { view, panel: panel.into(), lang: "es-419".into(), ..Default::default() })
 }
 
 pub async fn until(mut done: impl FnMut() -> bool) {

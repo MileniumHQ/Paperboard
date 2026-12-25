@@ -13,6 +13,15 @@ pub const PROTOCOL: u32 = 1;
 /// The panel that's Paperboard's own settings: it may change the group, and opens from Home's corner.
 pub const SETTINGS: &str = "settings";
 
+/// The one that has Home: every panel's widgets, where someone put them. It's under the panels, and keeps what the
+/// computers share of it.
+pub const HOME: &str = "home";
+
+/// Whether it's a part of Paperboard rather than one that someone has.
+pub fn is_own(panel: &str) -> bool {
+    [SETTINGS, HOME].contains(&panel)
+}
+
 /// Between a program and the daemon.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "is", rename_all = "camelCase", rename_all_fields = "camelCase")]
@@ -82,21 +91,9 @@ pub enum Control {
     /// until the panel here closes it. Nothing said before counts for the new one.
     ///
     /// With `by`: opens a line to the blocks of any panel, on this computer or another, which goes on
-    /// in the same way (see `blocks`).
-    OpenView {
-        view: u64,
-        #[serde(default, skip_serializing_if = "String::is_empty")]
-        panel: String,
-        /// The other computer. To the panel there: the one it's from.
-        #[serde(default, skip_serializing_if = "String::is_empty")]
-        computer: String,
-        /// Who uses the panel's blocks: a panel's ID, or a name for an app.
-        #[serde(default, skip_serializing_if = "String::is_empty")]
-        by: String,
-        /// The language the window is in, as a BCP 47 tag.
-        #[serde(default)]
-        lang: String,
-    },
+    /// in the same way (see `blocks`). A panel's is always its own ID. With a `widget`, the panel there shows that
+    /// on it: what's said is a `ViewMessage`.
+    OpenView(Opening),
     CloseView {
         view: u64,
     },
@@ -304,6 +301,76 @@ pub enum Control {
         reason: Refusal,
         why: String,
     },
+}
+
+/// A view that's opened, or a line.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Opening {
+    pub view: u64,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub panel: String,
+    /// The other computer. To the panel there: the one it's from.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub computer: String,
+    /// Who uses the panel's blocks: a panel's ID, or a name for an app.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub by: String,
+    /// The language the window is in, as a BCP 47 tag.
+    pub lang: String,
+    /// Where in the panel, in words of its own (`ViewMessage::Open`).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub at: String,
+    /// The panel shows this on it, as it does in a window.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub widget: Option<WidgetAsk>,
+}
+
+/// One of a panel's widgets, as someone put it on Home.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct WidgetAsk {
+    pub id: String,
+    /// In cells of Home.
+    pub size: WidgetSize,
+    /// What was chosen for it, by option.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub options: BTreeMap<String, String>,
+}
+
+/// How wide and tall it is. `2x1` in JSON.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct WidgetSize {
+    pub w: u32,
+    pub h: u32,
+}
+
+impl WidgetSize {
+    /// No widget is wider or taller than this.
+    pub const MOST: u32 = 4;
+}
+
+impl Default for WidgetSize {
+    fn default() -> Self {
+        Self { w: 1, h: 1 }
+    }
+}
+
+impl TryFrom<String> for WidgetSize {
+    type Error = String;
+
+    fn try_from(text: String) -> Result<Self, String> {
+        let side = |text: &str| text.parse().ok().filter(|side| text.len() == 1 && (1..=Self::MOST).contains(side));
+        let size = text.split_once('x').and_then(|(w, h)| Some(Self { w: side(w)?, h: side(h)? }));
+        size.ok_or_else(|| format!("{text} isn't the size of a widget"))
+    }
+}
+
+impl From<WidgetSize> for String {
+    fn from(WidgetSize { w, h }: WidgetSize) -> Self {
+        format!("{w}x{h}")
+    }
 }
 
 /// How Paperboard looks and starts on this computer, as v0.5 keeps it.
@@ -841,6 +908,13 @@ pub enum ViewMessage {
     Toast(Toast),
     /// Panel to window: opens a page in the person's browser, right after they asked for that.
     Browse { address: String },
+    /// Panel to window: opens this panel instead, `at` a place that it knows. From a widget, it's without the panel.
+    Open {
+        #[serde(default)]
+        panel: String,
+        #[serde(default)]
+        at: String,
+    },
     /// Panel to window: closes it, as someone chose something that ends with that.
     Close,
     /// Panel to window: the person is done with Paperboard. A window quits, and a browser signs out.

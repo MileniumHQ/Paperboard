@@ -4,7 +4,7 @@ mod common;
 use std::fs;
 
 use common::{Daemon, ID, Peer, run, until};
-use paper::{Adding, ComputerInfo, Control, Frame, FrameKind, Loss, Trouble};
+use paper::{Adding, ComputerInfo, Control, Frame, FrameKind, Loss, Opening, Trouble};
 use serde_json::Value;
 
 /// Where a daemon on this computer answers others.
@@ -100,14 +100,14 @@ async fn a_panel_talks_with_itself_on_another_computer() {
     at_b.say(&common::open(views, ID));
     let mut near = b.panel().await;
     let link = near.views;
-    near.say(&Control::OpenView { view: link, panel: String::new(), computer: a_id.clone(), by: String::new(), lang: String::new() });
+    near.say(&Control::OpenView(Opening { view: link, computer: a_id.clone(), ..Default::default() }));
     assert_eq!(lines(&mut near).await, (link, Ok(a_id.clone())));
     // What's said while the panel there still starts gets to it
     let news = Frame { kind: FrameKind::View, view: link, body: b"{\"any\":\"thing\"}".into() };
     near.sender.send(news.clone());
     near.sender.send(Frame::stream(link, 1, &[7; 300_000]));
     let mut far = a.panel().await;
-    let Control::OpenView { view: there, computer, .. } = far.hear().await else { panic!("it wasn't opened") };
+    let Control::OpenView(Opening { view: there, computer, .. }) = far.hear().await else { panic!("it wasn't opened") };
     assert_eq!(computer, b_id);
     assert_eq!(far.frame().await.unwrap(), Frame { view: there, ..news.clone() });
     assert_eq!(far.frame().await.unwrap(), Frame::stream(there, 1, &[7; 300_000]));
@@ -123,7 +123,7 @@ async fn a_panel_talks_with_itself_on_another_computer() {
     a.process = run(a.dir.path(), &[]);
     let mut far = a.panel().await;
     while lines(&mut near).await != (link, Ok(a_id.clone())) {}
-    let Control::OpenView { view: there, .. } = far.hear().await else { panic!("it wasn't opened again") };
+    let Control::OpenView(Opening { view: there, .. }) = far.hear().await else { panic!("it wasn't opened again") };
     far.sender.send(Frame { view: there, ..news.clone() });
     until_frame(&mut near, &news).await;
 
@@ -131,12 +131,12 @@ async fn a_panel_talks_with_itself_on_another_computer() {
     assert_eq!(far.hear().await, Control::CloseView { view: there });
 
     // Its panel ends there, and the one here hears so
-    near.say(&Control::OpenView { view: link + 1, panel: String::new(), computer: a_id, by: String::new(), lang: String::new() });
-    assert!(matches!(far.hear().await, Control::OpenView { .. }) && lines(&mut near).await.1.is_ok());
+    near.say(&Control::OpenView(Opening { view: link + 1, computer: a_id, ..Default::default() }));
+    assert!(matches!(far.hear().await, Control::OpenView(Opening { .. })) && lines(&mut near).await.1.is_ok());
     fs::write(a.data().join("end"), "").unwrap();
     assert_eq!(lines(&mut near).await, (link + 1, Err(Loss::Stopped)));
 
-    near.say(&Control::OpenView { view: link + 2, panel: String::new(), computer: "c-0123456789abcdef".into(), by: String::new(), lang: String::new() });
+    near.say(&Control::OpenView(Opening { view: link + 2, computer: "c-0123456789abcdef".into(), ..Default::default() }));
     assert_eq!(lines(&mut near).await, (link + 2, Err(Loss::Away { why: Trouble::Interrupted })));
 }
 
@@ -147,7 +147,7 @@ async fn until_frame(peer: &mut Peer, wanted: &Frame) {
 /// The next news of a line: it's there with this computer, or it isn't.
 async fn lines(peer: &mut Peer) -> (u64, Result<String, Loss>) {
     peer.news(|news| match news {
-        Control::OpenView { view, computer, .. } if !computer.is_empty() => Some((view, Ok(computer))),
+        Control::OpenView(Opening { view, computer, .. }) if !computer.is_empty() => Some((view, Ok(computer))),
         Control::ViewLost { view, why } => Some((view, Err(why))),
         _ => None,
     })

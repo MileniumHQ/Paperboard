@@ -5,7 +5,7 @@ use std::{path::Path, process::Stdio, time::Duration};
 
 use common::{Daemon, ID, Peer};
 use paper::{
-    Control, FrameKind,
+    Control, FrameKind, Opening,
     blocks::{self, Blocks, Choice, Does, Offer, Project, Said, field, text},
 };
 use serde_json::{Value, json};
@@ -104,7 +104,7 @@ async fn serve(mut panel: Peer, stopped: tokio::sync::mpsc::UnboundedSender<()>)
         let said = match frame.kind {
             FrameKind::View => Said::Asked(frame.view, panel.sender.clone(), frame.read_json().unwrap()),
             _ => match frame.read_json().unwrap() {
-                Control::OpenView { view, .. } => Said::Opened(view),
+                Control::OpenView(Opening { view, .. }) => Said::Opened(view),
                 Control::CloseView { view } => Said::Ended(view),
                 _ => continue,
             },

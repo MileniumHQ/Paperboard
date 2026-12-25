@@ -11,7 +11,7 @@ use std::{
 };
 
 use paper::{
-    Action, ComputerInfo, Control, Frame, FrameKind, Node, ViewMessage,
+    Action, ComputerInfo, Control, Frame, FrameKind, Node, Opening, ViewMessage,
     keep::Ask,
     link::{self, Reader, Sender},
     place,
@@ -98,11 +98,7 @@ impl Terminal {
     }
 
     async fn open(&mut self, view: u64) {
-        self.sender.send(Frame::json(
-            FrameKind::Control,
-            0,
-            &Control::OpenView { view, panel: String::new(), computer: String::new(), by: String::new(), lang: "en".into() },
-        ));
+        self.sender.send(Frame::json(FrameKind::Control, 0, &Control::OpenView(Opening { view, lang: "en".into(), ..Default::default() })));
         self.until(|own| own.shown.contains_key(&view)).await;
     }
 

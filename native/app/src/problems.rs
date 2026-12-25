@@ -4,7 +4,7 @@ use std::{cell::Cell, rc::Rc};
 
 use gpui::{prelude::FluentBuilder, *};
 use paper::{
-    ComputerInfo, Control, Frame, PaperBadge, PaperBadgeVariant, ToastVariant,
+    ComputerInfo, Control, Frame, Opening, PaperBadge, PaperBadgeVariant, ToastVariant,
     blocks::{BlockAnswer, BlockAsk, BlockNews, BlockWant, PAPERBOARD},
 };
 use paperui::{self as ui, Theme, dates, icon, tint};
@@ -80,7 +80,7 @@ impl Shell {
                     let line = Line { view: next, computer: id, name, problems: Vec::new(), read: 0 };
                     next += 1;
                     let (panel, computer) = (PAPERBOARD.into(), line.computer.clone());
-                    self.control(&Control::OpenView { view: line.view, panel, computer, by: "home".into(), lang: String::new() });
+                    self.control(&Control::OpenView(Opening { view: line.view, panel, computer, by: "home".into(), ..Default::default() }));
                     line
                 }
             };

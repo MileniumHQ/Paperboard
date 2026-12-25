@@ -16,7 +16,7 @@ use serde_json::Value;
 use tokio::sync::{mpsc, watch};
 
 use crate::{
-    BackupPlace, ComputerInfo, Control, Frame, FrameKind, Loss, Node, PROTOCOL, PackageState, Report, ViewMessage, Words,
+    BackupPlace, ComputerInfo, Control, Frame, FrameKind, Loss, Node, Opening, PROTOCOL, PackageState, Report, ViewMessage, Words,
     backups::Backups,
     blocks::Said,
     end_on_mistakes,
@@ -288,15 +288,15 @@ impl Panel {
                 message => Event::Said { view, message: Box::new(message) },
             },
             FrameKind::Control => match frame.read_json()? {
-                Control::OpenView { view, by, .. } if !by.is_empty() => {
+                Control::OpenView(Opening { view, by, .. }) if !by.is_empty() => {
                     self.users.insert(view);
                     Event::Blocks(Said::Opened(view))
                 }
-                Control::OpenView { view, computer, .. } if !computer.is_empty() => {
+                Control::OpenView(Opening { view, computer, .. }) if !computer.is_empty() => {
                     self.lines.insert(view);
                     Event::Line { line: view, computer }
                 }
-                Control::OpenView { view, lang, .. } => {
+                Control::OpenView(Opening { view, lang, .. }) => {
                     self.shown.remove(&view);
                     Event::Opened { view, lang }
                 }
@@ -438,7 +438,7 @@ impl Panel {
         let line = self.next_line;
         self.next_line += 1;
         self.lines.insert(line);
-        self.control(&Control::OpenView { view: line, panel: String::new(), computer: computer.into(), by: String::new(), lang: String::new() });
+        self.control(&Control::OpenView(Opening { view: line, computer: computer.into(), ..Default::default() }));
         line
     }
 
