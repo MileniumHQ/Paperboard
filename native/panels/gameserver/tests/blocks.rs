@@ -75,7 +75,7 @@ async fn a_server_starts_talks_and_ends_by_blocks() {
     assert_eq!(app.told(left).await, Ok(json!({ "player": "Ash" })));
 
     run(app, "say", json!({ "message": "Good night" })).await.unwrap();
-    becomes(app, "console-output", json!({ "lines": 3 }), |own| own.as_str().unwrap().ends_with("say Good night")).await;
+    becomes(app, "console-output", json!({ "lines": 3 }), |own| own.as_str().unwrap().ends_with("[Server] Good night")).await;
     assert_eq!(read(app, "console-output", json!({ "lines": 1 })).await.unwrap().as_str().unwrap().lines().count(), 1);
     assert!(read(app, "console-output", json!({ "lines": 0 })).await.is_err());
     // Its world is on the disk when that's done
