@@ -57,7 +57,7 @@ impl Window {
     /// Why a server's computer doesn't run its game.
     pub fn refuses(&self, computer: &Computer, server: &Server) -> Option<Node> {
         let (game, state) = (Self::game(server)?, &computer.state);
-        let why = game.runs?.hosts()?.refuse(&state.system, &state.processor, &self.lang)?;
+        let why = game.runs?.refuses(&state.system, &state.processor, &self.lang)?;
         let title = WORDS.get(&self.lang, "hosts.unsupported", &[("computer", &computer.info.name), ("game", &game.name)]);
         Some(self.warning(title, why))
     }
@@ -181,9 +181,10 @@ impl Window {
 
     /// What it says when that didn't work.
     pub fn change_failed(&self, server: &Server, choice: &Choice) -> String {
-        match Self::releases_of(server) {
-            Some(_) => self.of_change(server, &choice.version, "failed"),
-            None => self.say("versions.switchFailedTitle"),
+        match (Self::releases_of(server), Self::steam_of(server)) {
+            (Some(_), _) => self.of_change(server, &choice.version, "failed"),
+            (_, Some(app)) => WORDS.get(&self.lang, "steam.updateFailed", &[("name", &app.name)]),
+            _ => self.say("versions.switchFailedTitle"),
         }
     }
 
@@ -200,7 +201,8 @@ impl Window {
     /// What a server gets as soon as someone sets it up, where there's nothing to choose.
     pub fn sets_up(&self, computers: &[Computer]) -> Option<(String, To)> {
         let (computer, server) = self.shown(computers)?;
-        let ready = !server.is_set_up && server.setup.is_none() && !server.arriving && computer.away.is_none();
+        // Those are large, so someone says when
+        let ready = Self::steam_of(server).is_none() && !server.is_set_up && server.setup.is_none() && !server.arriving && computer.away.is_none();
         let first = Self::game(server)?.runs?.only()?;
         (ready && self.refuses(computer, server).is_none()).then(|| (everywhere::key(&computer.info.id, &server.id), To::SetUp(first)))
     }

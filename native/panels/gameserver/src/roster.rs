@@ -154,6 +154,7 @@ impl Window {
             Some(Seen::Players { all, trouble, naming }) => {
                 let wrong = [("players.unreadable", trouble.as_ref()), ("players.unreadableNames", naming.as_ref().err())];
                 children.extend(wrong.into_iter().filter_map(|(words, why)| Some(self.trouble_with(words, why?).into())));
+                children.extend(self.pictures_lost(id, server, all));
                 children.push(self.beside(id, computer, server, all));
             }
             _ if computer.away.is_some() => {}
@@ -224,7 +225,10 @@ impl Window {
             let mut own = filters.iter().filter(|(filter, _)| is(player, *filter)).peekable();
             own.peek().is_none() || own.any(|(filter, _)| !self.roster.hidden.contains(filter))
         };
-        let mut found: Vec<&Player> = all.iter().filter(|player| passes(player) && player.who.name.to_lowercase().contains(&wanted)).collect();
+        let mut found: Vec<&Player> = all
+            .iter()
+            .filter(|player| passes(player) && (player.who.name.to_lowercase().contains(&wanted) || is_plain && player.who.id.to_lowercase().contains(&wanted)))
+            .collect();
         if found.is_empty() {
             let words = self.say(if all.is_empty() { "players.none" } else { "players.noMatches" });
             let words = PaperText { size: Some(3), children: words, ..Default::default() };

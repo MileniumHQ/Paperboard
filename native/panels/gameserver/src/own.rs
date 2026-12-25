@@ -403,6 +403,7 @@ impl Own {
                 None
             };
             let places = if own.iter().any(|look| matches!(look, Look::Places { .. })) { server.watch_places() } else { None };
+            server.watch_steam(panel, own.iter().find_map(|look| if let Look::Steam { lang, .. } = look { Some(lang.as_str()) } else { None }));
             let addons = server.watch_addons(panel, &shelf);
             let players: Vec<&Look> = own.iter().copied().filter(|look| matches!(look, Look::Players { .. } | Look::Player { .. })).collect();
             next = next
@@ -561,6 +562,8 @@ impl Own {
             To::Stop => server.stop(false),
             To::Restart => server.stop(true),
             To::Survey => server.survey(),
+            To::AskFaces => self.images.again(),
+            To::AskSteam => server.stale(&Look::Steam { server: id, lang: String::new() }),
             To::Save => {
                 server.save(ticket)?;
                 return Ok(false);
@@ -650,13 +653,16 @@ impl Own {
     /// Puts the software that was made for one in its place.
     fn take_in(&mut self, panel: &mut Panel, id: &str, new: Map<String, Value>) -> Result<()> {
         let missing = || format!("no server {id}");
-        let taken = self.servers.iter().filter_map(Server::port).collect();
+        let taken = self.servers.iter().flat_map(Server::usual_ports).collect();
         let server = self.find(id).with_context(missing)?;
         let (runs, saved, folder) = (server.runs().context("no such game")?, server.saved.clone(), server.folder.clone());
         let mut settings = if saved.is_set_up() { Map::new() } else { runs.first(&folder, &taken)? };
         settings.extend(saved.settings.clone());
         settings.extend(new.clone());
-        swap::swap(&folder, swap::staging(&new))?;
+        // What Steam gets is made where it stays
+        if runs.steam().is_none() {
+            swap::swap(&folder, swap::staging(&new))?;
+        }
         let kept = self.list.edit(&Panel::settings(), id, |own| own.settings.clone_from(&settings));
         let server = self.find(id).with_context(missing)?;
         if kept.is_ok() {

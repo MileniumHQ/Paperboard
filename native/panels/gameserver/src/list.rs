@@ -213,7 +213,8 @@ impl List {
 pub fn settings_of(Choice { software, version, pack }: Choice) -> Map<String, Value> {
     let pack = pack.map(|own| json!({"projectId": own.project, "versionId": own.release, "title": own.name, "versionNumber": own.version}));
     let pack = pack.map(|own| (PACK.to_string(), own));
-    [("software".into(), software.into()), ("version".into(), version.into())].into_iter().chain(pack).collect()
+    let own = [("software", software), ("version", version)].into_iter().filter(|(_, own)| !own.is_empty());
+    own.map(|(name, own)| (name.into(), own.into())).chain(pack).collect()
 }
 
 /// Six random bytes, for the name of something new.

@@ -264,7 +264,7 @@ impl GameServer {
                 let _ = asks.send(Err(removed(&own.lang)));
                 continue;
             };
-            let seen = if !server.saved.is_set_up() {
+            let seen = if !server.saved.is_set_up() && !matches!(look, Look::Steam { .. }) {
                 Err(WORDS.get(&server.lang, "launch.notSetUp", &[("name", &server.saved.name)]))
             } else if let Some(seen) = server.is_fresh(&look).then(|| own.seen(&look, false)).flatten() {
                 sure(seen)

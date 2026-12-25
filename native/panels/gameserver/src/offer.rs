@@ -25,6 +25,7 @@ fn sets(server: &Server) -> Vec<String> {
     let crossplay = set_up.is_some_and(|own| own.crossplay(software).is_some());
     let updates = runs.is_some_and(|own| own.updates());
     let roster = runs.is_some_and(|own| own.players().plain().is_some());
+    let kicks = roster && runs.is_some_and(|own| own.players().kicks());
     let saves = runs.and_then(|own| own.worlds()).is_some_and(|own| own.ending().is_some());
     let map = set_up.is_some_and(|own| own.map(&server.facts.version).is_some());
     let more = [
@@ -34,6 +35,7 @@ fn sets(server: &Server) -> Vec<String> {
         (crossplay, "crossplay"),
         (map, "map"),
         (updates, "updates"),
+        (kicks, "kicks"),
         (roster, "roster"),
         (saves, "saves"),
     ]
@@ -364,12 +366,12 @@ fn minecraft(all: &mut Offer) {
 
 /// What several games have in the same way.
 fn alike(all: &mut Offer) {
+    all.add("players", "group", "kicks", [command("kick-player").icon("person_remove").with([own("player")])]);
     all.add(
         "players",
         "group",
         "roster",
         [
-            command("kick-player").icon("person_remove").with([own("player")]),
             command("ban-player").icon("gavel").with([own("player")]),
             command("unban-player").icon("undo").with([own("player")]),
             value("banned-players", "list<player>").icon("block"),

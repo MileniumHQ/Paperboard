@@ -48,6 +48,9 @@ impl Server {
         let field = runs.fields(self.saved.text("version")).into_iter().find(|field| field.id == id).with_context(|| format!("no option {id}"))?;
         let value = field.kind.fit(value).with_context(|| format!("{id} can't be {value}"))?;
         self.options.read = None;
+        let mut all = self.options(runs)?;
+        all.insert(id.into(), value.clone());
+        runs.check(&self.its(), &all)?;
         if let Some(order) = runs.order(id, &value) {
             return self.order(panel, order, ticket);
         }
