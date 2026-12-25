@@ -875,10 +875,14 @@ impl Pen<'_, '_> {
         let corner = px(t::BORDER_RADIUS - t::BORDER_WIDTH);
         let banner = match self.view.picture_of(&card.banner, self.cx) {
             Some(own) => Some(own.cover(Corners { top_left: corner, top_right: corner, ..Default::default() }).into_any_element()),
-            None => (!card.tiles.is_empty()).then(|| self.tiles(&card.tiles, corner)),
+            None if !card.tiles.is_empty() => Some(self.tiles(&card.tiles, corner)),
+            None => (!card.instead.is_empty()).then(|| {
+                let instead = self.nodes(&card.instead, at.child("instead"));
+                div().size_full().flex().flex_col().items_center().justify_center().children(instead).into_any_element()
+            }),
         };
         // Its icon lies over the edge of that, or comes first without one
-        let has_banner = !card.banner.is_empty() || !card.tiles.is_empty();
+        let has_banner = !card.banner.is_empty() || !card.tiles.is_empty() || !card.instead.is_empty();
         let icon_in = ICON - t::THICK_BORDER_WIDTH * 2.;
         let icon_of: Vec<AnyElement> = card
             .icon
@@ -904,7 +908,9 @@ impl Pen<'_, '_> {
         });
         let size = if card.tiles.is_empty() { t::TEXT_SIZE_4 } else { t::TEXT_SIZE_3 };
         let title = div().text_size(px(size)).font_weight(FontWeight::BOLD).line_height(relative(1.25)).child(SharedString::from(&card.title));
+        let title = title.when(card.truncate, |own| own.truncate());
         let subtitle = div().text_size(px(t::TEXT_SIZE_1)).text_color(theme.text_subtle).child(SharedString::from(&card.subtitle));
+        let subtitle = subtitle.when(card.truncate, |own| own.truncate());
         let words = div().flex_1().min_w_0().flex().flex_col().gap(px(t::UIGAP_ONEFOURTH)).children(overline).child(title);
         let words = words.when(!card.subtitle.is_empty(), |own| own.child(subtitle));
         let description = div().text_size(px(t::TEXT_SIZE_2)).line_height(relative(1.45)).line_clamp(3).text_color(theme.text_subtle);
@@ -937,6 +943,7 @@ impl Pen<'_, '_> {
             .bg(theme.surface_raised)
             .shadow(vec![shadow(0., 0., t::BORDER_WIDTH, theme.border)]);
         let (act, on, stop) = (self.act.clone(), card.on_click.clone(), self.stop(at));
+        let chosen = card.selected == Some(true);
         div()
             .id(at.id())
             .role(Role::Button)
@@ -947,8 +954,9 @@ impl Pen<'_, '_> {
             .flex_grow(1.)
             .rounded(px(t::BORDER_RADIUS))
             .border_1()
-            .border_color(theme.border)
+            .border_color(if chosen { theme.primary } else { theme.border })
             .bg(theme.surface_raised)
+            .when_some(card.selected, |own, on| own.aria_toggled(if on { Toggled::True } else { Toggled::False }))
             .when(has_banner, |own| own.child(picture))
             .child(body)
             .when(!over.is_empty(), |own| own.child(badge_of.children(over)))
@@ -1403,6 +1411,7 @@ impl Pen<'_, '_> {
             ControlSize::Medium => t::ICON_SIZE_MEDIUM,
             ControlSize::Large => t::ICON_SIZE_LARGE,
         });
+        let size = own.text_size.map_or(size, |step| TEXT_SIZES[usize::from(step).min(TEXT_SIZES.len() - 1)]);
         if !own.src.is_empty() {
             let picture = self.shape(own, at);
             return div().flex_none().size(px(size)).children(picture.map(|own| own.cover(Corners::default()))).into_any_element();

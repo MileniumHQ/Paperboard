@@ -388,6 +388,11 @@ function asksMenu(view: View, on: unknown, event: MouseEvent) {
     view.act(on);
 }
 
+/** Words whose end is cut off where there's no room, and are all there under the pointer. */
+function OneLine(props: { size: 1 | 4; weight?: 700; color?: "text-subtle"; children: string }) {
+    return <PaperText as="div" size={props.size} weight={props.weight} color={props.color} truncate title={props.children}>{props.children}</PaperText>;
+}
+
 /** Small pictures of files that fill their box together: one, or up to four in two columns. */
 function Tiles(props: { names: string[] }) {
     // The same ones stay while others come and go
@@ -505,7 +510,11 @@ const PARTS: Record<string, Part> = {
                 tint={some(props.node.color)}
                 label={some(props.node.label)}
                 style={{
-                    "font-size": props.node.size ? getVarCss(`icon-size-${props.node.size as "medium"}`) : undefined,
+                    "font-size": props.node.textSize
+                        ? getVarCss(`text-size-${props.node.textSize as 1}`)
+                        : props.node.size
+                          ? getVarCss(`icon-size-${props.node.size as "medium"}`)
+                          : undefined,
                     color: props.node.color ? getVarCss(props.node.color) : undefined,
                 }}
             />
@@ -761,20 +770,25 @@ const PARTS: Record<string, Part> = {
         const view = useView();
         // An empty list would still be something to show
         const held = (name: string) => (props.node[name].length ? <Children of={props.node[name]} /> : undefined);
+        const title = () => {
+            if (props.node.truncate) return <OneLine size={4} weight={700}>{props.node.title}</OneLine>;
+            return props.node.tiles.length ? <PaperText size={3} weight={700}>{props.node.title}</PaperText> : props.node.title;
+        };
         return (
             <PaperMediaCard
-                banner={props.node.tiles.length ? <Tiles names={props.node.tiles} /> : view.picture(props.node.banner)}
+                banner={props.node.tiles.length ? <Tiles names={props.node.tiles} /> : (view.picture(props.node.banner) ?? held("instead"))}
                 bannerAlt={props.node.bannerAlt}
                 icon={held("icon") ?? view.picture(props.node.picture) ?? some(props.node.symbol)}
                 overline={some(props.node.overline)}
                 overlineIcon={some(props.node.overlineIcon)}
-                title={props.node.tiles.length ? <PaperText size={3} weight={700}>{props.node.title}</PaperText> : props.node.title}
-                subtitle={some(props.node.subtitle)}
+                title={title()}
+                subtitle={props.node.truncate && props.node.subtitle ? <OneLine size={1} color="text-subtle">{props.node.subtitle}</OneLine> : some(props.node.subtitle)}
                 description={some(props.node.description)}
                 badge={held("badge")}
                 footerLeft={held("footerLeft")}
                 footerRight={held("footerRight")}
                 disabled={props.node.disabled}
+                selected={props.node.selected ?? undefined}
                 effect={props.node.effect ?? undefined}
                 onClick={props.node.onClick === null ? undefined : () => view.act(props.node.onClick)}
                 onContextMenu={(event) => asksMenu(view, props.node.onContextMenu, event)}

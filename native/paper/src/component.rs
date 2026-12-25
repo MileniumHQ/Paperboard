@@ -293,6 +293,8 @@ props! {
         tiles: Vec<String>,
         /// What the banner shows.
         banner_alt: String,
+        /// In the banner's place, until there's a picture.
+        instead: Vec<Node>,
         icon: Vec<Node>,
         /// Instead of that, a picture by its name, or a symbol until there's one.
         picture: String,
@@ -302,11 +304,15 @@ props! {
         overline_icon: String,
         title: String,
         subtitle: String,
+        /// Each of those is on one line, ending in an ellipsis.
+        truncate: bool,
         description: String,
         badge: Vec<Node>,
         footer_left: Vec<Node>,
         footer_right: Vec<Node>,
         disabled: bool,
+        /// Of cards to choose from, whether it's the chosen one.
+        selected: Option<bool>,
         /// It stands out from the page unless this says otherwise.
         effect: Option<bool>,
         on_click: Action,
@@ -377,6 +383,8 @@ props! {
         color: Option<PaperColor>,
         /// Instead of the one that what it's in gives it.
         size: Option<ControlSize>,
+        /// Or as large as a step of `text-size-*`.
+        text_size: Option<u8>,
         /// What it means, when nothing beside it says so.
         label: String,
     }
