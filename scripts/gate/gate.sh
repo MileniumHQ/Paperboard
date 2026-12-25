@@ -40,6 +40,10 @@
 #     issues         issues.ariapis.com worker and its dashboard: typecheck,
 #                    tests, build
 #     scripts        root dev/publish scripts: typecheck, tests
+#     native         the Rust app, daemon and panels (native/) and their page:
+#                    format, clippy, tests; page typecheck, tests, build; and
+#                    what a release publishes, read by the daemon. CI runs it
+#                    on every release target.
 #     blocks botcreator drive gameserver terminal   first-party panels
 #     global         repo-wide checks (changelog-existence, todo-expiry,
 #                    trust-door)
@@ -99,7 +103,7 @@ supervisor_vet() {
 # Every selectable target. The *-build names are prerequisites, not
 # user-facing: they exist so a filtered run can pull in the shared library
 # artifact a consumer needs without running that library's whole suite.
-KNOWN_TARGETS="global platform packages paperapi paperui create-panel release testkit npx paperapi-build paperui-build create-panel-build daemon paperboard paperdocs origami library arilink panelapis issues scripts blocks botcreator drive gameserver terminal"
+KNOWN_TARGETS="global platform packages paperapi paperui create-panel release testkit npx paperapi-build paperui-build create-panel-build daemon paperboard paperdocs origami library arilink panelapis issues scripts native blocks botcreator drive gameserver terminal"
 
 # Prerequisites per target, expanded transitively. A panel (and any app that
 # bundles the SDK/design system) needs paperapi/paperui dist present; the
@@ -110,7 +114,7 @@ target_deps() {
         paperui) echo "paperui-build" ;;
         create-panel) echo "paperapi-build paperui-build create-panel-build" ;;
         packages) echo "paperapi-build paperui-build create-panel-build" ;;
-        daemon | testkit | paperboard | paperdocs | library | issues | platform) echo "paperapi-build paperui-build" ;;
+        daemon | testkit | paperboard | paperdocs | library | issues | native | platform) echo "paperapi-build paperui-build" ;;
         blocks | botcreator | drive | gameserver | terminal) echo "paperapi-build paperui-build" ;;
         *) echo "" ;;
     esac
@@ -230,6 +234,15 @@ gstep paperboard "paperboard styling" bash "$ROOT/scripts/gate/check-app-styling
 gstep scripts "root scripts typecheck" run_in "$ROOT" bun packages/paperui/node_modules/typescript/bin/tsc -p scripts/tsconfig.json
 gstep scripts "root scripts tests" run_in "$ROOT" bun test --parallel scripts
 gstep scripts "root scripts code check" run_in "$ROOT" bun scripts/gate/check-solid.ts scripts
+
+# ── native: the Rust app, daemon and panels. The daemon carries the page, so
+# that's built first ─────────────────────────────────────────────────────────
+gstep native "native page build (with typecheck)" run_in "$ROOT/native/web" bun run build
+gstep native "native page tests" run_in "$ROOT/native/web" bun run test
+gstep native "native format" run_in "$ROOT/native" cargo fmt --all --check
+gstep native "native clippy" run_in "$ROOT/native" cargo clippy --locked --workspace --all-targets --features daemon/page -- -D warnings
+gstep native "native tests" run_in "$ROOT/native" cargo test --locked --workspace --features daemon/page
+gstep native "native tools tests" run_in "$ROOT/native" bun test tools
 
 ## ── paperdocs: static site build (typecheck, site + docs prerender, alias files, shared 404) ──
 gstep paperdocs "paperdocs build" run_in "$ROOT/apps/paperdocs" bun run build
