@@ -229,7 +229,9 @@ fn package(system: &str) -> Option<&'static str> {
 
 #[cfg(test)]
 mod tests {
-    use super::{super::Steam, *};
+    #[cfg(unix)]
+    use super::super::Steam;
+    use super::*;
 
     #[test]
     fn every_system_calls_its_libraries_something_else() {
