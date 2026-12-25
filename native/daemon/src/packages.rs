@@ -8,7 +8,10 @@ use std::{
 };
 
 use anyhow::{Context, Result, bail, ensure};
-use aws_lc_rs::signature::{ED25519, UnparsedPublicKey};
+use aws_lc_rs::{
+    digest::{SHA256, digest},
+    signature::{ED25519, UnparsedPublicKey},
+};
 use base64::{Engine, prelude::BASE64_STANDARD as BASE64};
 use fetch::Check;
 use flate2::read::GzDecoder;
@@ -37,8 +40,57 @@ struct Build {
     signature: String,
     #[serde(default)]
     layout: Layout,
-    /// How to put together one that isn't just an archive.
-    recipe: Option<Value>,
+    /// How to put together one from what its maker has, instead of a layout.
+    recipe: Option<Recipe>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Recipe {
+    /// What kind of archive it is.
+    unpack: String,
+    /// Where each path in the package is in the archive.
+    take: BTreeMap<String, String>,
+}
+
+/// What kinds are known here. The registry has more.
+const UNPACKS: [&str; 2] = ["tar", "zip"];
+const TAKES: usize = 16;
+
+impl Recipe {
+    /// Fails for one that can't be followed exactly.
+    fn check(&self) -> Result<()> {
+        let is_plain = |path: &str| {
+            let letters = |own: &str| own.bytes().all(|byte| byte.is_ascii_alphanumeric() || b" _+.,@()-".contains(&byte));
+            path.len() <= 200 && path.split('/').all(|own| !["", ".", ".."].contains(&own) && letters(own))
+        };
+        let ends: Vec<&String> = self.take.keys().collect();
+        let one_in_another = ends.iter().any(|own| ends.iter().any(|other| other.starts_with(&format!("{own}/"))));
+        let plain = self.take.iter().all(|(to, from)| is_plain(to) && is_plain(from));
+        ensure!(plain && !one_in_another && (1..=TAKES).contains(&ends.len()), "a damaged recipe");
+        Ok(())
+    }
+
+    /// What its signature has for it.
+    fn sum(&self) -> Result<String> {
+        let all = serde_json::to_vec(&(&self.unpack, self.take.iter().collect::<Vec<_>>()))?;
+        Ok(digest(&SHA256, &all).as_ref().iter().map(|byte| format!("{byte:02x}")).collect())
+    }
+
+    /// Takes what it says out of an unpacked archive.
+    fn follow(&self, from: &Path, to: &Path) -> Result<()> {
+        let root = from.canonicalize()?;
+        for (end, start) in &self.take {
+            let start = from.join(start);
+            let real = start.canonicalize().with_context(|| format!("it has no {}", start.display()))?;
+            ensure!(real.starts_with(&root), "{} leads outside", start.display());
+            let end = to.join(end);
+            fs::create_dir_all(end.parent().context("no folder")?)?;
+            fs::rename(start, end)?;
+        }
+        let root = to.canonicalize()?;
+        check_links(&root, &root)
+    }
 }
 
 /// Where its `bin` is in the archive.
@@ -111,7 +163,8 @@ pub async fn get(packages: &Path, registry: &str, key: &str, name: &str, mut new
     let release: Release = fetch::json(&format!("{registry}/package/{name}.json")).await?;
     ensure!(release.name == name, "the registry answered with {} instead", release.name);
     let build = release.platforms.get(system()).with_context(|| format!("there's no {name} for this computer's system ({})", system()))?;
-    ensure!(build.recipe.is_none(), "this version of Paperboard can't unpack {name}");
+    let known = build.recipe.as_ref().is_none_or(|own| UNPACKS.contains(&own.unpack.as_str()));
+    ensure!(known, "this version of Paperboard can't unpack {name}");
     verify(&release, build, key)?;
 
     fs::create_dir_all(packages)?;
@@ -125,7 +178,19 @@ pub async fn get(packages: &Path, registry: &str, key: &str, name: &str, mut new
         fetch::file(&build.url, &archive, &Check::Sha256(build.sha256.clone()), |now| news(PackageState::Getting { bytes: now.bytes, of: now.of })).await?;
         news(PackageState::Unpacking);
         let (to, layout) = (own.join("files"), build.layout);
-        let ready = spawn_blocking(move || unpack(&archive, &to, layout)).await??;
+        let ready = match &build.recipe {
+            None => spawn_blocking(move || unpack(&archive, &to, layout)).await??,
+            Some(recipe) => {
+                let from = own.join("all");
+                spawn_blocking({
+                    let from = from.clone();
+                    move || open(&archive, &from)
+                })
+                .await??;
+                recipe.follow(&from, &to)?;
+                to
+            }
+        };
         put(packages, &ready, &release, build)?;
         place::package(packages, name).context("it has no programs")
     }
@@ -136,7 +201,10 @@ pub async fn get(packages: &Path, registry: &str, key: &str, name: &str, mut new
 
 /// Only what Paperboard signed for this system is ever run.
 fn verify(release: &Release, build: &Build, key: &str) -> Result<()> {
-    let parts = ["paperboard-release-v1", "package", &release.name, &release.version, system(), &build.sha256.to_lowercase()];
+    let sum = build.sha256.to_lowercase();
+    let mut parts = vec!["paperboard-release-v1", "package", &release.name, &release.version, system(), &sum];
+    let recipe = build.recipe.as_ref().map(|own| own.check().and_then(|()| own.sum())).transpose()?;
+    parts.extend(recipe.as_deref());
     ensure!(parts.iter().all(|part| !part.contains(['\n', '\r'])), "it isn't signed by Paperboard");
     let key = BASE64.decode(key).context("a damaged key")?;
     let signature = BASE64.decode(&build.signature).context("it isn't signed")?;
@@ -145,15 +213,7 @@ fn verify(release: &Release, build: &Build, key: &str) -> Result<()> {
 
 /// Unpacks it, and returns the folder in it that's the package.
 fn unpack(archive: &Path, to: &Path, layout: Layout) -> Result<PathBuf> {
-    let into = if matches!(layout, Layout::Bin) { to.join("bin") } else { to.into() };
-    fs::create_dir_all(&into)?;
-    let mut start = [0; 4];
-    io::Read::read_exact(&mut File::open(archive)?, &mut start)?;
-    match start {
-        [b'P', b'K', ..] => unzip(archive, &into)?,
-        [0x1f, 0x8b, ..] => untar(archive, &into)?,
-        _ => bail!("this version of Paperboard doesn't know this kind of archive"),
-    }
+    open(archive, &if matches!(layout, Layout::Bin) { to.join("bin") } else { to.into() })?;
     let root = to.canonicalize()?;
     check_links(&root, &root)?;
     if to.join("bin").is_dir() || !matches!(layout, Layout::Wrapped) {
@@ -163,6 +223,18 @@ fn unpack(archive: &Path, to: &Path, layout: Layout) -> Result<PathBuf> {
     match (inside.next().transpose()?, inside.next()) {
         (Some(only), None) if only.file_type()?.is_dir() => Ok(only.path()),
         _ => bail!("it has no programs"),
+    }
+}
+
+/// Puts all that's in an archive there.
+fn open(archive: &Path, to: &Path) -> Result<()> {
+    fs::create_dir_all(to)?;
+    let mut start = [0; 4];
+    io::Read::read_exact(&mut File::open(archive)?, &mut start)?;
+    match start {
+        [b'P', b'K', ..] => unzip(archive, to),
+        [0x1f, 0x8b, ..] => untar(archive, to),
+        _ => bail!("this version of Paperboard doesn't know this kind of archive"),
     }
 }
 
@@ -288,12 +360,18 @@ mod tests {
 
     /// A registry with one package, signed with a key of its own.
     async fn registry(archive: Vec<u8>, change: impl FnOnce(&mut Value)) -> (String, String) {
+        registry_with(archive, None, change).await
+    }
+
+    /// `more` is what its signature is also for.
+    async fn registry_with(archive: Vec<u8>, more: Option<&str>, change: impl FnOnce(&mut Value)) -> (String, String) {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = format!("http://{}", listener.local_addr().unwrap());
         let keys = Ed25519KeyPair::generate().unwrap();
-        let sum = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, &archive);
+        let sum = digest(&SHA256, &archive);
         let sum: String = sum.as_ref().iter().map(|byte| format!("{byte:02x}")).collect();
-        let signature = BASE64.encode(keys.sign(format!("paperboard-release-v1\npackage\ntool-1\n1.2\n{}\n{sum}", system()).as_bytes()));
+        let more = more.map(|own| format!("\n{own}")).unwrap_or_default();
+        let signature = BASE64.encode(keys.sign(format!("paperboard-release-v1\npackage\ntool-1\n1.2\n{}\n{sum}{more}", system()).as_bytes()));
         let mut record = json!({"name": "tool-1", "version": "1.2", "platforms": {system(): {"url": format!("{address}/file"), "sha256": sum, "size": archive.len(), "signature": signature}}});
         change(&mut record);
         tokio::spawn(async move {
@@ -337,6 +415,29 @@ mod tests {
         let (registry, key) = self::registry(zipped(&[("tool-1.2/bin/tool", "run"), ("tool-1.2/lib/a", "a")]), |_| {}).await;
         let got = get(&packages, &registry, &key, "tool-1", |_| {}).await.unwrap();
         assert_eq!((fs::read_to_string(got.join("bin/tool")).unwrap().as_str(), fs::read_to_string(got.join("lib/a")).unwrap().as_str()), ("run", "a"));
+    }
+
+    #[tokio::test]
+    async fn one_from_its_maker_is_put_together_as_its_signature_says() {
+        let recipe = |take: Value| json!({ "unpack": "tar", "take": take });
+        let take = json!({"bin/tool.sh": "tool.sh", "bin/linux32": "linux32"});
+        // As the registry has it for this one
+        let sum = "6f8e0b6634e743032a8737df4c23e0ceee69bb70b3f8ace76272ba71d26eceed";
+        assert_eq!(serde_json::from_value::<Recipe>(recipe(take.clone())).unwrap().sum().unwrap(), sum);
+        let file = || archive(&[("tool.sh", FILE, "run"), ("linux32/tool", FILE, "own"), ("readme", FILE, "")]);
+        let has = |own: Value| move |record: &mut Value| record["platforms"][system()]["recipe"] = own;
+        let folder = tempfile::tempdir().unwrap();
+        let packages = folder.path().join("packages");
+        let (registry, key) = registry_with(file(), Some(sum), has(recipe(take))).await;
+        let got = get(&packages, &registry, &key, "tool-1", |_| {}).await.unwrap();
+        assert_eq!(fs::read_to_string(got.join("bin/linux32/tool")).unwrap(), "own");
+        assert_eq!(fs::read_dir(&got).unwrap().count(), 1);
+
+        let others = folder.path().join("others");
+        for own in [json!({"bin/tool.sh": "linux32/tool"}), json!({"bin/tool.sh": "../tool.sh"}), json!({"../tool.sh": "tool.sh"}), json!({})] {
+            let (registry, key) = registry_with(file(), Some(sum), has(recipe(own))).await;
+            assert!(get(&others, &registry, &key, "tool-1", |_| {}).await.is_err());
+        }
     }
 
     #[tokio::test]
