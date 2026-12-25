@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Version (must match apps/paperboard/package.json)
+        description: Version (must match native/Cargo.toml)
         required: true
         type: string
       commit:
@@ -28,7 +28,7 @@ concurrency:
 jobs:
   # A release builds only a commit on main that a full Gate run passed (a
   # push to main or a manual run; a pull request's run may be scoped, so it
-  # never counts), and whose package.json names this version.
+  # never counts), and whose native/Cargo.toml names this version.
   # Checked here as well as by Publish binaries, since a run can be started
   # by hand.
   verify:
@@ -53,29 +53,28 @@ jobs:
         run: |
           [ "$(git rev-parse HEAD)" = "$COMMIT" ] || { echo "Refusing to release: name the commit by its full SHA, got $COMMIT" >&2; exit 1; }
           git merge-base --is-ancestor "$COMMIT" origin/main || { echo "Refusing to release: $COMMIT is not on main" >&2; exit 1; }
-          actual=$(node -p "require('./apps/paperboard/package.json').version")
-          [ "$actual" = "$VERSION" ] || { echo "Refusing to release: package.json is v$actual, not v$VERSION" >&2; exit 1; }
+          actual=$(sed -n 's/^version = "\(.*\)"$/\1/p' native/Cargo.toml)
+          [ "$actual" = "$VERSION" ] || { echo "Refusing to release: native/Cargo.toml is v$actual, not v$VERSION" >&2; exit 1; }
       - name: A full Gate run passed the commit
         env:
           GH_TOKEN: ${{ github.token }}
           COMMIT: ${{ inputs.commit }}
         run: bun scripts/publish/releaseGate.ts "$COMMIT"
 
-  # Each target built on a runner of its own OS, so macOS builds are signed
-  # by a Mac and Windows binaries carry their version info. linux-arm64 is
-  # built on x64: electron-builder's deb and rpm tooling is x64 only, and
-  # nothing on Linux needs signing.
+  # Each target built on a runner of its own (scripts/publish/native.ts).
+  # Nothing is cached but Bun's packages and electron-builder's tools: the
+  # programs people get are compiled from their sources each time.
   build:
     name: build (${{ matrix.target.name }})
     needs: verify
     runs-on: ${{ matrix.target.runner }}
-    timeout-minutes: 45
+    timeout-minutes: 90
     strategy:
       fail-fast: true
       matrix:
         target:
           - { name: linux-x64, runner: ubuntu-24.04, os: linux }
-          - { name: linux-arm64, runner: ubuntu-24.04, os: linux }
+          - { name: linux-arm64, runner: ubuntu-24.04-arm, os: linux }
           - { name: macos-x64, runner: macos-15-intel, os: macos }
           # every Xcode 26 actool crashes in dyld on the macos-15 arm64 image
           # (macOS 15.8), so the icon can't compile there; its smoke test
@@ -92,24 +91,12 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-      # the workload supervisor (apps/daemon/supervisor) is Go
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: apps/daemon/supervisor/go.mod
-          cache-dependency-path: apps/daemon/supervisor/go.sum
-      - name: Cache Bun packages and electron-builder's downloads
+      - name: Cache Bun packages and electron-builder's tools
         uses: actions/cache@v4
         with:
           path: |
             ~/.bun/install/cache
-            ~/.cache/electron
             ~/.cache/electron-builder
-            ~/Library/Caches/electron
-            ~/Library/Caches/electron-builder
-            ~/AppData/Local/electron/Cache
             ~/AppData/Local/electron-builder/Cache
           key: release-${{ matrix.target.name }}-${{ hashFiles('bun.lock') }}
           restore-keys: release-${{ matrix.target.name }}-
@@ -121,6 +108,7 @@ jobs:
       - run: bun install --frozen-lockfile
       # The macOS icon is an Icon Composer .icon, which only Xcode 26's
       # actool compiles. Runners keep an older Xcode selected by default.
+      # Its compiler for the app's shaders is a download of its own.
       - name: Use Xcode 26 or later
         if: matrix.target.os == 'macos'
         run: |
@@ -129,8 +117,11 @@ jobs:
             [ "${v%%.*}" -ge 26 ] 2>/dev/null && echo "$v $x"
           done | sort -V | tail -1 | cut -d' ' -f2-)
           [ -n "$xcode" ] || { echo "No Xcode 26 or later on this runner:" >&2; ls -d /Applications/Xcode*.app >&2; exit 1; }
-          echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
-          DEVELOPER_DIR="$xcode/Contents/Developer" actool --version
+          export DEVELOPER_DIR="$xcode/Contents/Developer"
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          actool --version
+          xcrun metal --version 2>/dev/null || xcodebuild -downloadComponent MetalToolchain
+          xcrun metal --version
       - name: Build
         run: bun scripts/publish/publish.ts ci-build --target ${{ matrix.target.name }}
         # the app keys apps/paperboard/.env.local holds on a computer
@@ -139,15 +130,17 @@ jobs:
           MAIN_VITE_GOOGLE_CLIENT_ID: ${{ secrets.MAIN_VITE_GOOGLE_CLIENT_ID }}
           MAIN_VITE_GOOGLE_CLIENT_SECRET: ${{ secrets.MAIN_VITE_GOOGLE_CLIENT_SECRET }}
           MAIN_VITE_DROPBOX_CLIENT_ID: ${{ secrets.MAIN_VITE_DROPBOX_CLIENT_ID }}
+          # aws-lc's assembly for Windows comes built, so the runner needs no NASM
+          AWS_LC_SYS_PREBUILT_NASM: 1
       - uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.target.name }}
-          path: apps/paperboard/dist/release/
+          path: native/target/release-files/
           if-no-files-found: error
           retention-days: 7
 
   # What each target ships, run on that target the way a download is
-  # (scripts/publish/releaseSmoke.ts): signatures, the server, and the app's shell
+  # (scripts/publish/nativeSmoke.ts): signatures, the server, and the app
   smoke:
     name: smoke (${{ matrix.target.name }})
     needs: build
@@ -182,19 +175,18 @@ jobs:
         with:
           name: release-${{ matrix.target.name }}
           path: release
-      - name: Display and session bus for Electron (Linux)
+      # Vulkan in software, as the runner has no graphics card
+      - name: Display, session bus and Vulkan for the app (Linux)
         if: matrix.target.os == 'linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb dbus
-          # Ubuntu 24.04 keeps Electron's sandbox from making user namespaces
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo apt-get install -y xvfb dbus mesa-vulkan-drivers libvulkan1 libxkbcommon-x11-0 libwayland-client0 libfontconfig1
       - name: Smoke
         run: |
           if [ "${{ matrix.target.os }}" = linux ]; then
-            dbus-run-session -- xvfb-run -a bun scripts/publish/releaseSmoke.ts --target ${{ matrix.target.name }} --dir release
+            dbus-run-session -- xvfb-run -a bun scripts/publish/nativeSmoke.ts --target ${{ matrix.target.name }} --dir release
           else
-            bun scripts/publish/releaseSmoke.ts --target ${{ matrix.target.name }} --dir release
+            bun scripts/publish/nativeSmoke.ts --target ${{ matrix.target.name }} --dir release
           fi
 
   # Every target's files on one draft release, tagged at the built commit
