@@ -70,6 +70,11 @@ pub enum Act {
     /// Shows this part of its world from above, or goes to this player there.
     Land,
     GoToPlayer,
+    /// Has this server draw its map.
+    Draw(String),
+    /// Whether what players learned goes too, and doing it.
+    WipeLearned,
+    Wipe,
     /// What the page says was read.
     Dismiss,
     /// These are about the players of the server that's shown.
@@ -263,6 +268,11 @@ pub enum Dialog {
         server: String,
         name: String,
     },
+    /// Starts it over on another map.
+    Wipe {
+        server: String,
+        learned: bool,
+    },
     /// For good, out of this folder.
     RemoveWorld {
         server: String,
@@ -365,6 +375,10 @@ pub enum Notice {
     Reloading(String),
     /// A running server keeps the message that was taken away.
     MessageStays,
+    /// Its next start makes another map. Whether it had one, which is in its trash.
+    Wiped {
+        trashed: bool,
+    },
     Pack {
         name: String,
         version: String,
@@ -382,6 +396,7 @@ pub enum Then {
     CloseDialog,
     /// The message was taken away from a running server.
     MessageGone,
+    Wiped,
     /// The new server.
     Show(String),
     /// It's being made from a backup, and shown once it's there.
@@ -422,7 +437,7 @@ pub enum Then {
 impl Then {
     /// The dialog stays until it's done.
     pub fn closes(&self) -> bool {
-        matches!(self, Self::CloseDialog | Self::Player(_) | Self::Show(_) | Self::Adopted | Self::StrandedGone(_) | Self::MessageGone)
+        matches!(self, Self::CloseDialog | Self::Player(_) | Self::Show(_) | Self::Adopted | Self::StrandedGone(_) | Self::MessageGone | Self::Wiped)
     }
 }
 
@@ -522,6 +537,17 @@ pub fn find<'a>(computers: &'a [Computer], server: &str) -> Option<(&'a Computer
     Some((computer, computer.state.servers.iter().find(|own| own.id == id)?))
 }
 
+/// So many seconds, as `2h 05m`.
+pub fn lasted(lang: &str, seconds: u64) -> String {
+    let (minutes, hours) = (seconds / 60, seconds / 3600);
+    match seconds {
+        0..60 => WORDS.get(lang, "uptime.seconds", &[("count", &seconds)]),
+        60..3600 => WORDS.get(lang, "uptime.minutes", &[("count", &minutes)]),
+        3600..86400 => WORDS.get(lang, "uptime.hours", &[("hours", &hours), ("minutes", &format!("{:02}", minutes % 60))]),
+        _ => WORDS.get(lang, "uptime.days", &[("days", &(hours / 24)), ("hours", &(hours % 24))]),
+    }
+}
+
 /// How long it has been online.
 fn uptime(server: &Server) -> Option<Duration> {
     let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?;
@@ -582,6 +608,7 @@ impl Window {
             Tab::Versions => vec![self.look_at_addons(server)],
             Tab::Logs => vec![Self::looks_at_logs(server)],
             Tab::Chat => Self::looks_at_chat(server),
+            Tab::Map if Self::terrain_of(server).is_some() => vec![Self::looks_at_ground(server)],
             Tab::Map => Self::looks_at_map(server),
             Tab::Players => {
                 let own = self.looks_at(server, computer.seen(&Look::Players { server: server.id.clone() }));
@@ -627,7 +654,7 @@ impl Window {
             Tab::Modpacks => Self::packs_of(server).is_some(),
             Tab::Loader => Self::loader_of(server).is_some(),
             Tab::Crossplay => Self::crossplay_of(server).is_some(),
-            Tab::Map => Self::map_of(server).is_some(),
+            Tab::Map => Self::map_of(server).is_some() || Self::terrain_of(server).is_some(),
             Tab::GameRules => Self::game(server).and_then(|game| game.runs?.rules()).is_some(),
             Tab::Worlds => Self::game(server).and_then(|game| game.runs?.worlds()).is_some(),
             Tab::Chat => Self::has_commands(server),
@@ -646,7 +673,7 @@ impl Window {
             let is = |server: &str, status: Status| find(computers, server).is_some_and(|(_, server)| server.live.status == status);
             match dialog {
                 Dialog::NewGame | Dialog::NewServer | Dialog::FromBackup => false,
-                Dialog::Agree(server) | Dialog::Change { server, .. } => !is(server, Status::Offline),
+                Dialog::Agree(server) | Dialog::Change { server, .. } | Dialog::Wipe { server, .. } => !is(server, Status::Offline),
                 Dialog::World { server, name } => Self::world_of(computers, server, name).is_none(),
                 Dialog::DeleteWorld { server, name } => Self::world_of(computers, server, name).is_none() || !is(server, Status::Offline),
                 Dialog::Stop(server) => !is(server, Status::Online),
@@ -862,7 +889,7 @@ impl Window {
         let kinds = Self::addons_of(server).map(|(_, kinds)| kinds).unwrap_or_default();
         let kinds = |of_world: bool| kinds.iter().filter(move |kind| kind.of_world == of_world).map(|kind| (Tab::Addons(kind.id.into()), kind.symbol));
         let loader = Self::loader_of(server).map(|_| (Tab::Loader, "settings_applications"));
-        let map = Self::map_of(server).map(|_| (Tab::Map, "map"));
+        let map = (Self::map_of(server).is_some() || Self::terrain_of(server).is_some()).then_some((Tab::Map, "map"));
         let crossplay = Self::crossplay_of(server).map(|_| (Tab::Crossplay, "devices"));
         let packs = Self::packs_of(server).map(|_| (Tab::Modpacks, modpacks::SYMBOL));
         let runs = Self::game(server).and_then(|game| game.runs);
@@ -910,6 +937,7 @@ impl Window {
             Tab::Overview => self.overview(&id, computer, server, art),
             Tab::Chat => self.chat_page(&id, computer, server),
             Tab::Players => self.players_page(&id, computer, server),
+            Tab::Map if Self::terrain_of(server).is_some() => self.ground_page(&id, computer, server),
             Tab::Map => self.map_page(&id, computer, server),
             Tab::Worlds => self.worlds_page(&id, computer, server),
             Tab::GameRules => self.rules_page(&id, computer, server),
@@ -1069,8 +1097,13 @@ impl Window {
         );
         let mut words = nodes![place];
         words.extend(self.message(id, server, computer.away.is_some()).map(Node::from));
+        let quiet = |size, children| PaperText { size, color: Some(PaperColor::TextSubtle), children, ..Default::default() };
+        if server.facts.message.is_empty()
+            && let Some(none) = Self::game(server).and_then(|game| game.runs?.no_message())
+        {
+            words.extend(nodes![quiet(Some(4), self.say(none))]);
+        }
         if words.len() < 2 && !server.facts.message.is_empty() {
-            let quiet = |size, children| PaperText { size, color: Some(PaperColor::TextSubtle), children, ..Default::default() };
             let code = Self::game(server).and_then(|game| game.runs?.code(&server.live)).filter(|_| server.live.status == Status::Online);
             words.push(match code {
                 None => quiet(Some(4), server.facts.message.clone()).into(),
@@ -1197,13 +1230,6 @@ impl Window {
             None => live.players.len().to_string(),
         };
         let up = uptime(server).unwrap_or_default().as_secs();
-        let (minutes, hours) = (up / 60, up / 3600);
-        let up = match up {
-            0..60 => WORDS.get(&self.lang, "uptime.seconds", &[("count", &up)]),
-            60..3600 => WORDS.get(&self.lang, "uptime.minutes", &[("count", &minutes)]),
-            3600..86400 => WORDS.get(&self.lang, "uptime.hours", &[("hours", &hours), ("minutes", &format!("{:02}", minutes % 60))]),
-            _ => WORDS.get(&self.lang, "uptime.days", &[("days", &(hours / 24)), ("hours", &(hours % 24))]),
-        };
         let tile =
             |symbol: &str, words: &str, value: String| Node::from(PaperStatTile { icon: symbol.into(), label: self.say(words), value, ..Default::default() });
         // Two pairs: side by side when all four fit, or else one over the other, never three and one
@@ -1220,7 +1246,8 @@ impl Window {
             }
         };
         let own = own.map(|(Tile { icon, label, value }, tone)| Node::from(PaperStatTile { icon: icon.into(), label, value, tone, ..Default::default() }));
-        let mut all: Vec<Node> = iter::once(tile("group", "server.players", players)).chain(own).chain([tile("schedule", "server.uptime", up)]).collect();
+        let mut all: Vec<Node> =
+            iter::once(tile("group", "server.players", players)).chain(own).chain([tile("schedule", "server.uptime", lasted(&self.lang, up))]).collect();
         let second = pair(all.split_off(all.len() / 2));
         let first = pair(all);
         nodes![PaperGrid { min: Some(PaperSize::CardMin), fit: true, children: nodes![first, second], ..Default::default() }]
@@ -1327,6 +1354,7 @@ impl Window {
                 let act = Act::Do(id.clone(), To::Files(Filing::Delete(paths.clone())));
                 (title, body.into_iter().map(text).collect(), "common.delete", PaperButtonVariant::Danger, act)
             }
+            Dialog::Wipe { server, learned } => return self.wipe_dialog(computers, server, *learned),
             Dialog::RemoveWorld { server, trash, name } => {
                 let act = Act::Do(server.clone(), To::World(Deed::Remove { trash: trash.clone(), name: name.clone() }));
                 let title = WORDS.get(&self.lang, "worlds.removeTitle", &[("name", name)]);

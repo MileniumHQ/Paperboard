@@ -153,7 +153,8 @@
             "factorio": "Usa tu imaginación para diseñar tu fábrica.",
             "terraria": "¡Cava, lucha, explora, construye!",
             "valheim": "¡Lucha, construye y conquista tu camino hacia una saga digna del patrocinio de Odín!",
-            "palworld": "No te preocupes; los Pals no tienen leyes laborales."
+            "palworld": "No te preocupes; los Pals no tienen leyes laborales.",
+            "rust": "Haz lo que sea para aguantar una noche más."
         },
         "softwareTitle": "Software del servidor",
         "softwareBody": "Elige un software de servidor según lo que necesites. Puedes cambiarlo después.",
@@ -353,6 +354,10 @@
             "managed": "Los archivos instalados de Palworld los administra Actualizaciones",
             "secretFile": "Detén Palworld para abrir PalWorldSettings.ini; mientras se ejecuta, el archivo contiene la contraseña de administrador",
             "stopFirst": "Detén Palworld antes de editar sus archivos"
+        },
+        "rust": {
+            "managed": "Los archivos instalados de Rust los administra Actualizaciones",
+            "stopFirst": "Detén Rust antes de editar sus archivos"
         }
     },
     "launch": {
@@ -572,6 +577,16 @@
             "ping": "Ping",
             "id": "Id de usuario",
             "badName": "A un jugador se le elige por su nombre o su ID de usuario"
+        },
+        "rust": {
+            "playingFor": "Jugando · conectado desde hace {time}",
+            "choose": "Los jugadores aparecen aquí cuando entran. Elige uno para ver su id de Steam y para expulsarlo o vetarlo.",
+            "banNote": "Rust veta la cuenta de Steam del jugador, entre desde donde entre.",
+            "needsServer": "Inicia el servidor para vetar o quitar el veto. Rust guarda su propia lista de vetados.",
+            "ping": "Ping",
+            "banReason": "Motivo del veto",
+            "id": "Id de Steam",
+            "badName": "Elige un jugador por su id de Steam"
         }
     },
     "packs": {
@@ -1710,6 +1725,57 @@
                     "about": "Multiplicadores de las tasas normales de Palworld. 1 es el valor predeterminado del juego."
                 }
             }
+        },
+        "rust": {
+            "hostname": {
+                "name": "Nombre del servidor"
+            },
+            "description": {
+                "name": "Descripción",
+                "about": "Se muestra en la página del servidor en el buscador de servidores de Rust."
+            },
+            "maxplayers": {
+                "name": "Máximo de jugadores"
+            },
+            "port": {
+                "name": "Puerto",
+                "about": "El puerto UDP por el que entran los jugadores."
+            },
+            "gamemode": {
+                "name": "Modo de juego",
+                "vanilla": "Vanilla",
+                "softcore": "Softcore",
+                "hardcore": "Hardcore"
+            },
+            "pve": {
+                "name": "PvE",
+                "about": "Los jugadores no pueden hacerse daño entre sí."
+            },
+            "worldsize": {
+                "name": "Tamaño del mapa",
+                "about": "Los mapas más grandes usan más memoria y tardan más en crearse en el primer inicio.",
+                "format": "{value} m"
+            },
+            "seed": {
+                "name": "Semilla del mapa",
+                "about": "El número a partir del cual se crea el mapa. El mismo tamaño y la misma semilla crean el mismo mapa."
+            },
+            "saveinterval": {
+                "name": "Segundos de autoguardado",
+                "about": "Cada cuánto se guarda el mundo solo."
+            },
+            "rconPassword": {
+                "name": "Contraseña de RCON",
+                "about": "Permite que las herramientas RCON administren el servidor: de 8 a 64 letras, dígitos, - y _. Paperboard también lo administra mediante RCON, así que crea una contraseña aleatoria si no hay ninguna.",
+                "set": "Con contraseña",
+                "placeholder": "Sin contraseña"
+            },
+            "sections": {
+                "map": {
+                    "title": "Mapa",
+                    "about": "Un tamaño o una semilla nuevos crean un mapa nuevo y vacío. El mapa anterior y lo que los jugadores construyeron en él se quedan en la carpeta del servidor."
+                }
+            }
         }
     },
     "loader": {
@@ -2130,7 +2196,8 @@
             "dimension": "Dimensión",
             "x": "X",
             "z": "Z",
-            "update": "Actualizar automáticamente"
+            "update": "Actualizar automáticamente",
+            "blueprints": "Planos"
         },
         "choices": {
             "restart": {
@@ -2184,6 +2251,10 @@
             "update": {
                 "true": "actualizar",
                 "false": "no actualizar"
+            },
+            "blueprints": {
+                "true": "los planos",
+                "false": "conservar los planos"
             }
         },
         "type": {
@@ -3069,6 +3140,41 @@
                     "description": "Cuántos días han pasado en el mundo del servidor en ejecución"
                 }
             }
+        },
+        "rust": {
+            "command": {
+                "draw-map": {
+                    "name": "Dibujar el mapa",
+                    "description": "Hace que el servidor en ejecución dibuje su mapa desde arriba, como hace la pestaña Mapa, y entrega la imagen"
+                },
+                "wipe-map": {
+                    "name": "Borrar el mapa",
+                    "text": "Borrar el mapa y {blueprints}",
+                    "description": "Mueve el mapa, y los planos si se eligen, a la papelera y elige una semilla nueva, como hace Borrar, para que el próximo inicio cree un mapa limpio; el servidor debe estar detenido"
+                }
+            },
+            "value": {
+                "server-fps": {
+                    "name": "FPS del servidor",
+                    "description": "Los fotogramas por segundo que simula el servidor en ejecución, como los muestra Resumen"
+                },
+                "entities": {
+                    "name": "Cantidad de entidades",
+                    "description": "Cuántas entidades contiene el mundo del servidor en ejecución, como las cuenta Resumen"
+                },
+                "map-size": {
+                    "name": "Tamaño del mapa (metros)",
+                    "description": "El tamaño del mapa que juega el servidor, en metros; lo define la opción Tamaño del mapa"
+                },
+                "map-seed": {
+                    "name": "Semilla del mapa",
+                    "description": "El número a partir del cual el servidor crea su mapa; lo define la opción Semilla del mapa"
+                },
+                "map-picture": {
+                    "name": "Imagen del mapa",
+                    "description": "El mapa visto desde arriba, como lo muestra la pestaña Mapa; ninguna hasta que el servidor lo haya dibujado"
+                }
+            }
         }
     },
     "chat": {
@@ -3292,5 +3398,71 @@
             "noValue": "PalWorldSettings.ini tiene una entrada de OptionSettings sin valor: {entry}",
             "noQuotes": "{key} no puede contener comillas, barras invertidas ni saltos de línea"
         }
+    },
+    "rust": {
+        "server": "Servidor dedicado de Rust",
+        "starting": "Iniciando Rust…",
+        "startingVersion": "Iniciando Rust {version}…",
+        "installFirst": "Instala primero Rust en Actualizaciones",
+        "reservedCommand": "Paperboard administra la contraseña de RCON y detiene el servidor; usa Opciones, Detener y Reiniciar",
+        "unknownCommand": "{error}. Rust no responde nada a un comando que no conoce.",
+        "noQuotes": "{label} no puede contener comillas",
+        "noSign": "{label} no puede empezar con + ni con -",
+        "noBackslash": "{label} no puede terminar con una barra invertida",
+        "passwordRule": "La contraseña de RCON debe tener de 8 a 64 letras, dígitos, - y _. Rust desactiva su consola remota si es más corta.",
+        "noDescription": "Sin descripción",
+        "serverFps": "FPS del servidor",
+        "entities": "Entidades",
+        "ports": {
+            "query": "Buscador de servidores de Rust",
+            "rcon": "Consola remota de Rust",
+            "app": "App Rust+"
+        },
+        "map": {
+            "wipeFailed": "No se pudo borrar el servidor",
+            "runningTitle": "Servidor en ejecución",
+            "stopToWipe": "Detén el servidor para borrarlo.",
+            "wipedTitle": "Borrado",
+            "wipedBody": "El servidor crea su mapa nuevo en el próximo inicio.",
+            "loadFailed": "No se pudo cargar el mapa",
+            "drawFailed": "No se pudo dibujar el mapa",
+            "drawsWhenRunning": "Rust dibuja el mapa cuando el servidor está en ejecución.",
+            "drawing": "Dibujando el mapa...",
+            "pictureAlt": "El mapa visto desde arriba, {size} m, semilla {seed}",
+            "procedural": "Mapa procedural",
+            "proceduralBody": "Rust crea el mapa a partir de su tamaño y su semilla. Cámbialos en Opciones, o borra para obtener una semilla nueva.",
+            "size": "Tamaño",
+            "sizeMetres": "{size} m",
+            "notRead": "Sin leer",
+            "seed": "Semilla",
+            "status": "Estado",
+            "made": "Creado",
+            "madeNextStart": "Se crea en el próximo inicio del servidor",
+            "wipe": "Borrar",
+            "wipeTitle": "Borrar el servidor",
+            "wiping": "Borrando...",
+            "wipeBody": "El servidor empieza de cero con un mapa nuevo: todo lo que los jugadores construyeron, llevaban y guardaron desaparece. El mapa anterior se mueve a una carpeta .trash dentro de la carpeta del servidor.",
+            "blueprintsTitle": "Borrar también los planos",
+            "blueprintsDescription": "Los jugadores también pierden lo que aprendieron a fabricar.",
+            "wipedBodyTrashed": "El servidor crea su mapa nuevo en el próximo inicio. El anterior está en una carpeta .trash en Archivos.",
+            "startToDraw": "Inicia Rust para dibujar su mapa",
+            "notDrawn": "Rust no pudo dibujar su mapa: {reply}",
+            "elsewhere": "Rust guardó su mapa en un lugar inesperado: {path}",
+            "notPng": "La imagen del mapa de Rust no es un PNG legible: {error}",
+            "badSize": "La imagen del mapa de Rust mide {width}×{height}, no es un mapa dentro de su borde oceánico"
+        },
+        "rcon": {
+            "closed": "Rust cerró su consola remota",
+            "unreachable": "La consola remota de Rust en el puerto {port} no aceptó la conexión: aún no está escuchando, o rechazó la contraseña de RCON de Paperboard",
+            "silent": "Rust no respondió a “{command}”",
+            "infoNotJson": "La respuesta de serverinfo de Rust no es JSON",
+            "playersNotJson": "La lista de jugadores de Rust no es JSON",
+            "unreadable": "La consola remota de Rust dijo algo que no es JSON",
+            "notFound": "Rust no encontró a ese jugador: {reply}",
+            "notBanned": "Rust no vetó a ese jugador: {reason}",
+            "notUnbanned": "Rust no quitó el veto a ese jugador: {reason}",
+            "noReason": "no dio ningún motivo"
+        },
+        "teamSays": "(Equipo) {text}"
     }
 }

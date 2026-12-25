@@ -6,6 +6,7 @@ mod configs;
 mod crossplay;
 mod daily;
 mod files;
+mod ground;
 mod leftover;
 mod logs;
 mod map;
@@ -60,6 +61,7 @@ pub use backups::{CALLED_OFF, Ended, ROUTINE, Routine};
 use configs::Configs;
 use daily::Daily;
 pub use files::text_in;
+use ground::Drawn;
 use logs::Logs;
 pub use logs::{FILE as LOG, text_of};
 use map::Charts;
@@ -230,6 +232,7 @@ pub struct Server {
     shelf: Shelf,
     logs: Logs,
     charts: Charts,
+    ground: Drawn,
     /// Whoever waits until it has saved.
     savers: Vec<u64>,
     /// What flows may wait for, since the last time.
@@ -286,6 +289,7 @@ impl Server {
             shelf: Shelf::default(),
             logs: Logs::default(),
             charts: Charts::default(),
+            ground: Drawn::default(),
             savers: Vec::new(),
             happened: Vec::new(),
             lock: Lock::Free,
@@ -338,6 +342,7 @@ impl Server {
         self.book.stale();
         self.atlas.stale();
         self.shelf.stale();
+        self.ground.stale();
     }
 
     pub fn is_offline(&self) -> bool {
@@ -570,6 +575,7 @@ impl Server {
             Look::Logs { .. } => self.logs.stale(),
             Look::Addons { .. } => self.shelf.stale(),
             Look::Steam { .. } => self.steam.stale(),
+            Look::Ground { .. } => self.ground.stale(),
             _ => {}
         }
     }

@@ -414,6 +414,7 @@ impl Server {
             Look::Logs { .. } => self.seen_logs(),
             Look::Map { .. } => self.seen_map(),
             Look::Places { .. } => Some(self.seen_places()),
+            Look::Ground { .. } => self.seen_ground(images),
             Look::Rules { .. } => self.seen_rules(),
             Look::Addons { .. } | Look::Library { .. } | Look::Project { .. } | Look::Plan { .. } => self.seen_addons(look, |id| images.of(id)),
             Look::Steam { .. } => Some(self.steam.seen()),
@@ -431,7 +432,8 @@ impl Server {
         let is_done = |order: &Order| players.is_some_and(|own| own.is_so(&self.folder, order).unwrap_or(false));
         let (done, lost): (Vec<_>, Vec<_>) = self.known.waiting.drain(..).partition(|own| is_done(&own.order));
         self.answers.extend(done.into_iter().map(|own| (own.ticket, Ok(Value::Null))));
-        let tickets = lost.into_iter().map(|own| own.ticket).chain(self.book.over()).chain(self.savers.drain(..));
+        let undrawn = self.undrawn();
+        let tickets = lost.into_iter().map(|own| own.ticket).chain(self.book.over()).chain(self.savers.drain(..)).chain(undrawn);
         self.answers.extend(tickets.map(|ticket| (ticket, Err(why.clone()))));
         self.known.stale = true;
     }

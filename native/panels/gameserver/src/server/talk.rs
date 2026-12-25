@@ -1,6 +1,4 @@
 //! Speaking with a server that takes its commands over the network. Whatever it's told goes that way then.
-use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD};
-
 use super::*;
 use crate::games::{
     Beside,
@@ -46,7 +44,7 @@ impl Server {
             if panel.secrets().map_err(|why| Error::msg(why.to_string()))?.get(&name).is_none_or(|own| own.is_empty()) {
                 let mut chance = [0; CHANCE];
                 getrandom::fill(&mut chance).map_err(|error| Error::msg(error.to_string()))?;
-                panel.keep_secret(&name, Some(&BASE64_URL_SAFE_NO_PAD.encode(chance)));
+                panel.keep_secret(&name, Some(&chance.iter().map(|own| format!("{own:02x}")).collect::<String>()));
             }
         }
         Ok(())
@@ -129,7 +127,7 @@ impl Server {
             }
             Word::Did(command, went) => {
                 let went = went.map_err(|why| self.redacted(&why));
-                if self.did_as_told(&command, went.clone()) {
+                if self.drew(&command, &went) || self.did_as_told(&command, went.clone()) {
                     return;
                 }
                 let Err(why) = went else { return };

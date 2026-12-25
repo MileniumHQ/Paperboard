@@ -63,6 +63,7 @@ pub fn offer(projects: &[Project], lang: &str) -> Offer {
     terraria(&mut all, lang);
     valheim(&mut all);
     palworld(&mut all);
+    rust(&mut all);
     all.say(lang, &WORDS)
 }
 
@@ -474,6 +475,23 @@ fn valheim(all: &mut Offer) {
 fn palworld(all: &mut Offer) {
     all.add("server", "dns", "palworld", [value("server-fps", "number").icon("speed")]);
     all.add("worlds", "public", "palworld", [value("in-game-days", "number").icon("wb_sunny")]);
+}
+
+fn rust(all: &mut Offer) {
+    all.add("server", "dns", "rust", [value("server-fps", "number").icon("speed"), value("entities", "number").icon("deployed_code")]);
+    let learned = flag("blueprints").one_of([true, false]);
+    all.add(
+        "worlds",
+        "public",
+        "rust",
+        [
+            command("draw-map").icon("image").gives("image"),
+            command("wipe-map").icon("layers_clear").with([learned]),
+            value("map-size", "number").icon("straighten"),
+            value("map-seed", "number").icon("tag"),
+            value("map-picture", "image").icon("image").maybe(),
+        ],
+    );
 }
 
 #[cfg(test)]

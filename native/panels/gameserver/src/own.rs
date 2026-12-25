@@ -14,7 +14,7 @@ use paper::{
     problem::Problem,
     styled::Styled,
 };
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 use tokio::{
     io::AsyncWriteExt,
     sync::{Semaphore, mpsc, watch},
@@ -403,6 +403,9 @@ impl Own {
                 None
             };
             let places = if own.iter().any(|look| matches!(look, Look::Places { .. })) { server.watch_places() } else { None };
+            let ground =
+                own.iter().filter_map(|look| if let Look::Ground { draws, .. } = look { Some(*draws) } else { None }).reduce(|one, other| one || other);
+            let ground = ground.and_then(|draws| server.watch_ground(draws));
             server.watch_steam(panel, own.iter().find_map(|look| if let Look::Steam { lang, .. } = look { Some(lang.as_str()) } else { None }));
             let addons = server.watch_addons(panel, &shelf);
             let players: Vec<&Look> = own.iter().copied().filter(|look| matches!(look, Look::Players { .. } | Look::Player { .. })).collect();
@@ -416,6 +419,7 @@ impl Own {
                 .chain(logs)
                 .chain(map)
                 .chain(places)
+                .chain(ground)
                 .chain(addons)
                 .chain(server.watch(&players, panel.endpoints()))
                 .min();
@@ -425,6 +429,9 @@ impl Own {
                 server.first(FACES).for_each(|id| self.images.want(id, || runs.players().face(id, endpoints).map(say)));
                 server.icons().for_each(|own| self.images.want(own, || Some(say(server::icon(own.into())))));
                 server.pictures().for_each(|own| self.images.want(own, || Some(say(server::picture(own.into())))));
+                if let Some((name, file)) = server.drawing() {
+                    self.images.want(name, || Some(say(Box::pin(async move { Ok(Some(tokio::fs::read(file).await?)) }))));
+                }
             }
         }
         let of_backups = looks.iter().filter_map(Look::of_backups).collect();
@@ -452,7 +459,7 @@ impl Own {
         let used = self
             .servers
             .iter()
-            .flat_map(|own| own.first(FACES).chain(own.icons()).chain(own.pictures()))
+            .flat_map(|own| own.first(FACES).chain(own.icons()).chain(own.pictures()).chain(own.drawing().map(|own| own.0)))
             .map(String::from)
             .chain(used.map(String::from))
             .collect();
@@ -562,6 +569,17 @@ impl Own {
             To::Stop => server.stop(false),
             To::Restart => server.stop(true),
             To::Survey => server.survey(),
+            To::Wipe { learned } => {
+                let had = server.wipe(panel, learned)?;
+                let settings = server.saved.settings.clone();
+                self.list.edit(&Panel::settings(), &id, |own| own.settings.clone_from(&settings))?;
+                self.done.push((ticket, Ok(json!({ "trashed": had }))));
+                return Ok(false);
+            }
+            To::Draw => {
+                server.draw(ticket)?;
+                return Ok(false);
+            }
             To::Measure => server.measure(),
             To::AskFaces => self.images.again(),
             To::AskSteam => server.stale(&Look::Steam { server: id, lang: String::new() }),

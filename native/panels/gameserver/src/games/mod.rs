@@ -7,6 +7,7 @@ mod minecraft;
 pub mod options;
 mod palworld;
 pub mod release;
+mod rust;
 mod seen;
 pub mod steam;
 pub mod swap;
@@ -38,7 +39,7 @@ use self::{
 use crate::{
     WORDS,
     list::Saved,
-    words::{Choice, Facts, Known, Land, Live, Moved, Naming, Offer, Order, Plan, Player, Project, Rule, Runtime, Setup, Step, Wanted, Who, World},
+    words::{Choice, Facts, Ground, Known, Land, Live, Moved, Naming, Offer, Order, Plan, Player, Project, Rule, Runtime, Setup, Step, Wanted, Who, World},
     world_files::Upload,
 };
 
@@ -512,6 +513,18 @@ pub trait Maps: Sync {
     fn ask(&self, name: &str) -> Vec<String>;
 }
 
+/// The map of a server that has only one, and makes it from a few numbers.
+pub trait Terrain: Sync {
+    /// The key that all its words are under.
+    fn words(&self) -> &'static str;
+    fn read(&self, saved: &Saved, folder: &Path) -> Result<Ground>;
+    /// What has a running server draw it from above.
+    fn draw(&self, saved: &Saved) -> String;
+    /// Has the next start make another one. What was built on the last goes to the server's trash, with what players
+    /// `learned` or without. Returns whether there was one.
+    fn wipe(&self, saved: &mut Saved, folder: &Path, learned: bool) -> Result<bool>;
+}
+
 /// A kind of add-on, such as a plugin.
 #[derive(Debug, PartialEq)]
 pub struct AddonKind {
@@ -723,6 +736,10 @@ pub trait Runs: Sync {
     fn listing(&self) -> Option<Listing> {
         None
     }
+    /// The key of what's shown where its message would be, for one that shows that and has none.
+    fn no_message(&self) -> Option<&'static str> {
+        None
+    }
     /// The message as the game's files have it, and with the looks it stands for.
     fn read_message(&self, own: &str) -> Styled {
         Styled::read(own)
@@ -869,6 +886,9 @@ pub trait Runs: Sync {
     fn map(&self, _version: &str) -> Option<&'static dyn Maps> {
         None
     }
+    fn terrain(&self) -> Option<&'static dyn Terrain> {
+        None
+    }
     /// What can be set about one of this version.
     fn fields(&self, version: &str) -> Vec<Field>;
     /// Whether something can be set while it runs. That's held until it has stopped.
@@ -920,7 +940,7 @@ static GAMES: [Game; 9] = [
     game!("valheim", "Valheim", "forest", Some(&valheim::Valheim)),
     game!("factorio", "Factorio", "factory", Some(&factorio::Factorio)),
     game!("palworld", "Palworld", "pets", Some(&palworld::Palworld)),
-    game!("rust", "Rust", "forest", None),
+    game!("rust", "Rust", "forest", Some(&rust::Rust)),
     game!("counter-strike-2", "Counter-Strike 2", "sports_esports", None),
     game!("team-fortress-2", "Team Fortress 2", "sports_esports", None),
     game!("garrys-mod", "Garry's Mod", "construction", None),

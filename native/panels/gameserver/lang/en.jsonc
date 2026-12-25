@@ -153,7 +153,8 @@
             "factorio": "Use your imagination to design your factory.",
             "terraria": "Dig, fight, explore, build!",
             "valheim": "Battle, build, and conquer your way to a saga worthy of Odin's patronage!",
-            "palworld": "Don't worry; there are no labor laws for Pals."
+            "palworld": "Don't worry; there are no labor laws for Pals.",
+            "rust": "Do whatever it takes to last another night."
         },
         "softwareTitle": "Server Software",
         "softwareBody": "Pick a server software depending on your needs. You can change this later.",
@@ -356,6 +357,10 @@
             "managed": "Installed Palworld files are managed by Updates",
             "secretFile": "Stop Palworld to open PalWorldSettings.ini; while it runs the file holds the admin password",
             "stopFirst": "Stop Palworld before editing its files"
+        },
+        "rust": {
+            "managed": "Installed Rust files are managed by Updates",
+            "stopFirst": "Stop Rust before editing its files"
         }
     },
     "launch": {
@@ -573,6 +578,16 @@
             "ping": "Ping",
             "id": "User id",
             "badName": "A player is chosen by their name or user id"
+        },
+        "rust": {
+            "playingFor": "Playing · on for {time}",
+            "choose": "Players appear here once they join. Pick one to see their Steam id and to kick or ban them.",
+            "banNote": "Rust bans the player's Steam account, wherever they join from.",
+            "needsServer": "Start the server to ban or unban. Rust keeps its own ban list.",
+            "ping": "Ping",
+            "banReason": "Ban reason",
+            "id": "Steam id",
+            "badName": "Choose a player by their Steam id"
         }
     },
     "packs": {
@@ -1708,6 +1723,57 @@
                     "about": "Multipliers on Palworld's normal rates. 1 is the game's default."
                 }
             }
+        },
+        "rust": {
+            "hostname": {
+                "name": "Server name"
+            },
+            "description": {
+                "name": "Description",
+                "about": "Shown on the server's page in Rust's server browser."
+            },
+            "maxplayers": {
+                "name": "Maximum players"
+            },
+            "port": {
+                "name": "Port",
+                "about": "The UDP port players join on."
+            },
+            "gamemode": {
+                "name": "Game mode",
+                "vanilla": "Vanilla",
+                "softcore": "Softcore",
+                "hardcore": "Hardcore"
+            },
+            "pve": {
+                "name": "PvE",
+                "about": "Players can't hurt each other."
+            },
+            "worldsize": {
+                "name": "Map size",
+                "about": "Bigger maps take more memory and longer to make on the first start.",
+                "format": "{value} m"
+            },
+            "seed": {
+                "name": "Map seed",
+                "about": "The number the map is made from. The same size and seed make the same map."
+            },
+            "saveinterval": {
+                "name": "Autosave seconds",
+                "about": "How often the world saves itself."
+            },
+            "rconPassword": {
+                "name": "RCON password",
+                "about": "Lets RCON tools manage the server: 8 to 64 letters, digits, - and _. Paperboard manages it through RCON too, so it makes a random one when none is set.",
+                "set": "Password set",
+                "placeholder": "No password"
+            },
+            "sections": {
+                "map": {
+                    "title": "Map",
+                    "about": "A new size or seed makes a new, empty map. The old map and what players built on it stay in the server folder."
+                }
+            }
         }
     },
     "loader": {
@@ -2129,7 +2195,8 @@
             "dimension": "Dimension",
             "x": "X",
             "z": "Z",
-            "update": "Update Automatically"
+            "update": "Update Automatically",
+            "blueprints": "Blueprints"
         },
         "choices": {
             "restart": {
@@ -2183,6 +2250,10 @@
             "update": {
                 "true": "update",
                 "false": "don't update"
+            },
+            "blueprints": {
+                "true": "the blueprints",
+                "false": "keep the blueprints"
             }
         },
         "type": {
@@ -3068,6 +3139,41 @@
                     "description": "How many days have passed in the running server's world"
                 }
             }
+        },
+        "rust": {
+            "command": {
+                "draw-map": {
+                    "name": "Draw the Map",
+                    "description": "Has the running server draw its map from above, as the Map tab does, and gives the picture"
+                },
+                "wipe-map": {
+                    "name": "Wipe the Map",
+                    "text": "Wipe the map and {blueprints}",
+                    "description": "Moves the map, and the blueprints if chosen, to the trash and picks a new seed, as Wipe does, so the next start makes a fresh map; the server must be stopped"
+                }
+            },
+            "value": {
+                "server-fps": {
+                    "name": "Server FPS",
+                    "description": "The frames a second the running server simulates, as the Overview shows them"
+                },
+                "entities": {
+                    "name": "Entity Count",
+                    "description": "How many entities the running server's world holds, as the Overview counts them"
+                },
+                "map-size": {
+                    "name": "Map Size (metres)",
+                    "description": "The size of the map the server plays, in metres; the Map size option sets it"
+                },
+                "map-seed": {
+                    "name": "Map Seed",
+                    "description": "The number the server makes its map from; the Map seed option sets it"
+                },
+                "map-picture": {
+                    "name": "Map Picture",
+                    "description": "The map from above, as the Map tab shows it; none until the server has drawn it"
+                }
+            }
         }
     },
     "chat": {
@@ -3291,5 +3397,71 @@
             "noValue": "PalWorldSettings.ini has an OptionSettings entry without a value: {entry}",
             "noQuotes": "{key} can't hold quotes, backslashes or line breaks"
         }
+    },
+    "rust": {
+        "server": "Rust dedicated server",
+        "starting": "Starting Rust…",
+        "startingVersion": "Starting Rust {version}…",
+        "installFirst": "Install Rust in Updates first",
+        "reservedCommand": "Paperboard manages the RCON password and stops the server; use Options, Stop and Restart",
+        "unknownCommand": "{error}. Rust answers nothing to a command it doesn't know.",
+        "noQuotes": "{label} can't hold quotes",
+        "noSign": "{label} can't begin with + or -",
+        "noBackslash": "{label} can't end with a backslash",
+        "passwordRule": "RCON password must be 8 to 64 letters, digits, - and _. Rust turns its remote console off for a shorter one.",
+        "noDescription": "No description",
+        "serverFps": "Server FPS",
+        "entities": "Entities",
+        "ports": {
+            "query": "Rust server browser",
+            "rcon": "Rust remote console",
+            "app": "Rust+ app"
+        },
+        "map": {
+            "wipeFailed": "Couldn't wipe the server",
+            "runningTitle": "Server running",
+            "stopToWipe": "Stop the server to wipe it.",
+            "wipedTitle": "Wiped",
+            "wipedBody": "The server makes its new map when it next starts.",
+            "loadFailed": "Couldn't load the map",
+            "drawFailed": "Couldn't draw the map",
+            "drawsWhenRunning": "Rust draws the map when the server runs.",
+            "drawing": "Drawing the map...",
+            "pictureAlt": "The map from above, {size} m, seed {seed}",
+            "procedural": "Procedural map",
+            "proceduralBody": "Rust makes the map from its size and seed. Change them in Options, or wipe for a new seed.",
+            "size": "Size",
+            "sizeMetres": "{size} m",
+            "notRead": "Not read",
+            "seed": "Seed",
+            "status": "Status",
+            "made": "Made",
+            "madeNextStart": "Made when the server next starts",
+            "wipe": "Wipe",
+            "wipeTitle": "Wipe the server",
+            "wiping": "Wiping...",
+            "wipeBody": "The server starts over on a new map: everything players built, carried and stored is gone. The old map moves to a .trash folder in the server folder.",
+            "blueprintsTitle": "Wipe blueprints too",
+            "blueprintsDescription": "Players also lose what they have learned to craft.",
+            "wipedBodyTrashed": "The server makes its new map when it next starts. The old one is in a .trash folder in Files.",
+            "startToDraw": "Start Rust to draw its map",
+            "notDrawn": "Rust couldn't draw its map: {reply}",
+            "elsewhere": "Rust saved its map somewhere unexpected: {path}",
+            "notPng": "Rust's map render isn't a readable PNG: {error}",
+            "badSize": "Rust's map render is {width}×{height}, not a map inside its ocean border"
+        },
+        "rcon": {
+            "closed": "Rust closed its remote console",
+            "unreachable": "Rust's remote console on port {port} took no connection: it is not listening yet, or it refused Paperboard's RCON password",
+            "silent": "Rust gave no answer to \"{command}\"",
+            "infoNotJson": "Rust's serverinfo answer is not JSON",
+            "playersNotJson": "Rust's player list is not JSON",
+            "unreadable": "Rust's remote console said something that isn't JSON",
+            "notFound": "Rust did not find that player: {reply}",
+            "notBanned": "Rust did not ban that player: {reason}",
+            "notUnbanned": "Rust did not unban that player: {reason}",
+            "noReason": "it gave no reason"
+        },
+        "teamSays": "(Team) {text}"
     }
 }

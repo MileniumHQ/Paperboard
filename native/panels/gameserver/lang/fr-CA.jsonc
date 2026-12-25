@@ -153,7 +153,8 @@
             "factorio": "Utilisez votre imagination pour concevoir votre usine.",
             "terraria": "Creusez, combattez, explorez, bâtissez!",
             "valheim": "Combattez, bâtissez et conquérez votre chemin vers une saga digne de la protection d’Odin!",
-            "palworld": "Pas d’inquiétude; les Pals n’ont pas de lois du travail."
+            "palworld": "Pas d’inquiétude; les Pals n’ont pas de lois du travail.",
+            "rust": "Faites tout pour tenir une nuit de plus."
         },
         "softwareTitle": "Logiciel du serveur",
         "softwareBody": "Choisissez un logiciel de serveur selon vos besoins. Vous pourrez le changer plus tard.",
@@ -353,6 +354,10 @@
             "managed": "Les fichiers installés de Palworld sont gérés par Mises à jour",
             "secretFile": "Arrêtez Palworld pour ouvrir PalWorldSettings.ini; pendant son exécution, le fichier contient le mot de passe administrateur",
             "stopFirst": "Arrêtez Palworld avant de modifier ses fichiers"
+        },
+        "rust": {
+            "managed": "Les fichiers installés de Rust sont gérés par Mises à jour",
+            "stopFirst": "Arrêtez Rust avant de modifier ses fichiers"
         }
     },
     "launch": {
@@ -572,6 +577,16 @@
             "ping": "Ping",
             "id": "Identifiant d’utilisateur",
             "badName": "Un joueur se choisit par son nom ou son identifiant"
+        },
+        "rust": {
+            "playingFor": "En jeu · connecté depuis {time}",
+            "choose": "Les joueurs apparaissent ici dès qu’ils se connectent. Choisissez-en un pour voir son identifiant Steam et pour l’expulser ou le bannir.",
+            "banNote": "Rust bannit le compte Steam du joueur, peu importe d’où il se connecte.",
+            "needsServer": "Démarrez le serveur pour bannir ou débannir. Rust garde sa propre liste de bannis.",
+            "ping": "Ping",
+            "banReason": "Raison du bannissement",
+            "id": "Identifiant Steam",
+            "badName": "Choisissez un joueur par son identifiant Steam"
         }
     },
     "packs": {
@@ -1710,6 +1725,57 @@
                     "about": "Multiplicateurs des taux normaux de Palworld. 1 est la valeur par défaut du jeu."
                 }
             }
+        },
+        "rust": {
+            "hostname": {
+                "name": "Nom du serveur"
+            },
+            "description": {
+                "name": "Description",
+                "about": "Affichée sur la page du serveur dans le navigateur de serveurs de Rust."
+            },
+            "maxplayers": {
+                "name": "Nombre maximal de joueurs"
+            },
+            "port": {
+                "name": "Port",
+                "about": "Le port UDP par lequel les joueurs se connectent."
+            },
+            "gamemode": {
+                "name": "Mode de jeu",
+                "vanilla": "Vanilla",
+                "softcore": "Softcore",
+                "hardcore": "Hardcore"
+            },
+            "pve": {
+                "name": "PvE",
+                "about": "Les joueurs ne peuvent pas se blesser entre eux."
+            },
+            "worldsize": {
+                "name": "Taille de la carte",
+                "about": "Les grandes cartes utilisent plus de mémoire et prennent plus de temps à créer au premier démarrage.",
+                "format": "{value} m"
+            },
+            "seed": {
+                "name": "Graine de la carte",
+                "about": "Le nombre à partir duquel la carte est créée. La même taille et la même graine créent la même carte."
+            },
+            "saveinterval": {
+                "name": "Secondes entre les sauvegardes automatiques",
+                "about": "À quelle fréquence le monde s’enregistre tout seul."
+            },
+            "rconPassword": {
+                "name": "Mot de passe RCON",
+                "about": "Permet aux outils RCON de gérer le serveur : de 8 à 64 lettres, chiffres, - et _. Paperboard le gère aussi par RCON, il en crée donc un aléatoire s’il n’y en a pas.",
+                "set": "Mot de passe défini",
+                "placeholder": "Aucun mot de passe"
+            },
+            "sections": {
+                "map": {
+                    "title": "Carte",
+                    "about": "Une nouvelle taille ou une nouvelle graine crée une nouvelle carte vide. L’ancienne carte et ce que les joueurs y ont construit restent dans le dossier du serveur."
+                }
+            }
         }
     },
     "loader": {
@@ -2130,7 +2196,8 @@
             "dimension": "Dimension",
             "x": "X",
             "z": "Z",
-            "update": "Mettre à jour automatiquement"
+            "update": "Mettre à jour automatiquement",
+            "blueprints": "Plans"
         },
         "choices": {
             "restart": {
@@ -2184,6 +2251,10 @@
             "update": {
                 "true": "mettre à jour",
                 "false": "ne pas mettre à jour"
+            },
+            "blueprints": {
+                "true": "les plans",
+                "false": "garder les plans"
             }
         },
         "type": {
@@ -3069,6 +3140,41 @@
                     "description": "Combien de jours se sont écoulés dans le monde du serveur en cours d’exécution"
                 }
             }
+        },
+        "rust": {
+            "command": {
+                "draw-map": {
+                    "name": "Dessiner la carte",
+                    "description": "Fait dessiner sa carte vue du dessus au serveur en cours d’exécution, comme le fait l’onglet Carte, et fournit l’image"
+                },
+                "wipe-map": {
+                    "name": "Effacer la carte",
+                    "text": "Effacer la carte et {blueprints}",
+                    "description": "Déplace la carte, et les plans si choisis, dans la corbeille et choisit une nouvelle graine, comme le fait Effacer, pour que le prochain démarrage crée une carte neuve; le serveur doit être arrêté"
+                }
+            },
+            "value": {
+                "server-fps": {
+                    "name": "FPS du serveur",
+                    "description": "Les images par seconde que simule le serveur en cours d’exécution, telles que les affiche Aperçu"
+                },
+                "entities": {
+                    "name": "Nombre d’entités",
+                    "description": "Combien d’entités contient le monde du serveur en cours d’exécution, telles que les compte Aperçu"
+                },
+                "map-size": {
+                    "name": "Taille de la carte (mètres)",
+                    "description": "La taille de la carte que joue le serveur, en mètres; l’option Taille de la carte la définit"
+                },
+                "map-seed": {
+                    "name": "Graine de la carte",
+                    "description": "Le nombre à partir duquel le serveur crée sa carte; l’option Graine de la carte le définit"
+                },
+                "map-picture": {
+                    "name": "Image de la carte",
+                    "description": "La carte vue du dessus, telle que l’affiche l’onglet Carte; aucune tant que le serveur ne l’a pas dessinée"
+                }
+            }
         }
     },
     "chat": {
@@ -3292,5 +3398,71 @@
             "noValue": "PalWorldSettings.ini contient une entrée OptionSettings sans valeur : {entry}",
             "noQuotes": "{key} ne peut contenir ni guillemets, ni barres obliques inverses, ni sauts de ligne"
         }
+    },
+    "rust": {
+        "server": "Serveur dédié Rust",
+        "starting": "Démarrage de Rust…",
+        "startingVersion": "Démarrage de Rust {version}…",
+        "installFirst": "Installez d’abord Rust dans Mises à jour",
+        "reservedCommand": "Paperboard gère le mot de passe RCON et arrête le serveur; utilisez Options, Arrêter et Redémarrer",
+        "unknownCommand": "{error}. Rust ne répond rien à une commande qu’il ne connaît pas.",
+        "noQuotes": "{label} ne peut pas contenir de guillemets",
+        "noSign": "{label} ne peut pas commencer par + ou -",
+        "noBackslash": "{label} ne peut pas se terminer par une barre oblique inverse",
+        "passwordRule": "Le mot de passe RCON doit comporter de 8 à 64 lettres, chiffres, - et _. Rust désactive sa console distante s’il est plus court.",
+        "noDescription": "Aucune description",
+        "serverFps": "FPS du serveur",
+        "entities": "Entités",
+        "ports": {
+            "query": "Navigateur de serveurs de Rust",
+            "rcon": "Console distante de Rust",
+            "app": "Appli Rust+"
+        },
+        "map": {
+            "wipeFailed": "Impossible d’effacer le serveur",
+            "runningTitle": "Serveur en cours d’exécution",
+            "stopToWipe": "Arrêtez le serveur pour l’effacer.",
+            "wipedTitle": "Effacé",
+            "wipedBody": "Le serveur crée sa nouvelle carte à son prochain démarrage.",
+            "loadFailed": "Impossible de charger la carte",
+            "drawFailed": "Impossible de dessiner la carte",
+            "drawsWhenRunning": "Rust dessine la carte lorsque le serveur fonctionne.",
+            "drawing": "Dessin de la carte...",
+            "pictureAlt": "La carte vue du dessus, {size} m, graine {seed}",
+            "procedural": "Carte procédurale",
+            "proceduralBody": "Rust crée la carte à partir de sa taille et de sa graine. Modifiez-les dans Options, ou effacez pour obtenir une nouvelle graine.",
+            "size": "Taille",
+            "sizeMetres": "{size} m",
+            "notRead": "Non lue",
+            "seed": "Graine",
+            "status": "État",
+            "made": "Créée",
+            "madeNextStart": "Créée au prochain démarrage du serveur",
+            "wipe": "Effacer",
+            "wipeTitle": "Effacer le serveur",
+            "wiping": "Effacement...",
+            "wipeBody": "Le serveur repart à zéro sur une nouvelle carte : tout ce que les joueurs ont construit, porté et rangé disparaît. L’ancienne carte est déplacée dans un dossier .trash du dossier du serveur.",
+            "blueprintsTitle": "Effacer aussi les plans",
+            "blueprintsDescription": "Les joueurs perdent aussi ce qu’ils ont appris à fabriquer.",
+            "wipedBodyTrashed": "Le serveur crée sa nouvelle carte à son prochain démarrage. L’ancienne se trouve dans un dossier .trash dans Fichiers.",
+            "startToDraw": "Démarrez Rust pour dessiner sa carte",
+            "notDrawn": "Rust n’a pas pu dessiner sa carte : {reply}",
+            "elsewhere": "Rust a enregistré sa carte à un endroit inattendu : {path}",
+            "notPng": "Le rendu de la carte de Rust n’est pas un PNG lisible : {error}",
+            "badSize": "Le rendu de la carte de Rust mesure {width}×{height}, ce n’est pas une carte à l’intérieur de sa bordure océanique"
+        },
+        "rcon": {
+            "closed": "Rust a fermé sa console distante",
+            "unreachable": "La console distante de Rust sur le port {port} n’a accepté aucune connexion : elle n’écoute pas encore, ou elle a refusé le mot de passe RCON de Paperboard",
+            "silent": "Rust n’a pas répondu à « {command} »",
+            "infoNotJson": "La réponse serverinfo de Rust n’est pas du JSON",
+            "playersNotJson": "La liste des joueurs de Rust n’est pas du JSON",
+            "unreadable": "La console à distance de Rust a dit quelque chose qui n'est pas du JSON",
+            "notFound": "Rust n’a pas trouvé ce joueur : {reply}",
+            "notBanned": "Rust n’a pas banni ce joueur : {reason}",
+            "notUnbanned": "Rust n’a pas débanni ce joueur : {reason}",
+            "noReason": "il n’a donné aucune raison"
+        },
+        "teamSays": "(Équipe) {text}"
     }
 }

@@ -10,6 +10,7 @@ mod console;
 mod crossplay;
 mod files;
 mod games;
+mod ground;
 mod keeping;
 mod list;
 mod listing;
@@ -127,6 +128,8 @@ async fn run() -> Result<()> {
         flows: Flows::new(wishes),
         due: None,
     };
+    // Whoever asks first finds the servers too
+    own.settle();
     loop {
         let tick = own.next_tick();
         tokio::select! {
@@ -225,9 +228,10 @@ impl GameServer {
                 // Unless something else is being written by now
                 (Then::Spoken(words), Some(window)) if window.writing.words.is_empty() => window.writing.words = words,
                 (Then::Set(id, number), Some(window)) => window.choosing.over(&id, number),
-                (Then::CloseDialog | Then::Player(_) | Then::Show(_) | Then::Adopted | Then::StrandedGone(_) | Then::MessageGone, Some(window)) => {
-                    window.waits = false
-                }
+                (
+                    Then::CloseDialog | Then::Player(_) | Then::Show(_) | Then::Adopted | Then::StrandedGone(_) | Then::MessageGone | Then::Wiped,
+                    Some(window),
+                ) => window.waits = false,
                 (Then::SetUp, Some(window)) if !window.has_one_choice(self.all.computers()) => window.draft.at = At::Version,
                 (Then::Switching, Some(window)) => drop(window.dialog.take_if(|own| matches!(own, Dialog::Switching { .. }))),
                 (Then::Packed(own), window) => {
@@ -330,6 +334,19 @@ impl GameServer {
             Act::UninstallAll(server) => self.change(view, &server, "errors.addon.remove", To::Addon(Errand::RemoveAll), Then::CloseDialog),
             Act::Tab => self.go_to(view, Tab::named(&text())),
             Act::GoTo(tab) => self.go_to(view, tab),
+            // The page says itself why it didn't
+            Act::Draw(server) => self.change(view, &server, "", To::Draw, Then::Nothing),
+            Act::WipeLearned => {
+                if let Some(Dialog::Wipe { learned, .. }) = &mut window.dialog {
+                    *learned = value == true;
+                }
+            }
+            Act::Wipe => {
+                let Some((server, to)) = window.wipes() else { return };
+                let title = window.say(&ground::wipe_failed(window::find(self.all.computers(), &server)));
+                window.notice = None;
+                self.change_or_say(view, &server, title, to, Then::Wiped);
+            }
             Act::Land => window.show_land(text()),
             Act::GoToPlayer => window.go_to_player(self.all.computers(), text()),
             Act::Dismiss => (window.notice, window.map.explained) = (None, true),
@@ -550,6 +567,8 @@ impl GameServer {
                     To::Save => "errors.save",
                     To::Free | To::LeaveLocked => "errors.free",
                     To::Survey => "map.unreadable",
+                    // These have acts of their own
+                    To::Draw | To::Wipe { .. } => "",
                     To::AskFaces => "players.facesLost",
                     To::AskSteam => "errors.askSteam",
                     To::Measure => "server.healthFailed",
@@ -793,6 +812,12 @@ impl GameServer {
                     window.close_dialog();
                 }
                 window.notice = Some(Notice::MessageStays);
+            }
+            (Then::Wiped, Some(window)) => {
+                if window.waits {
+                    window.close_dialog();
+                }
+                window.notice = Some(Notice::Wiped { trashed: said["trashed"] == true });
             }
             (Then::Linked, Some(window)) => window.browsing = Browsing { typed: std::mem::take(&mut window.browsing.typed), ..Default::default() },
             (Then::AddonsAdded { offer, kind }, window) => {

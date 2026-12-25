@@ -217,9 +217,9 @@ pub fn steam_host(game: &str, app: u32, files: &[(&str, &str)], settings: Value)
     host
 }
 
-/// Two ports that are free now.
-pub fn free_ports() -> [u16; 2] {
-    let own = [(); 2].map(|()| TcpListener::bind("0.0.0.0:0").unwrap());
+/// As many ports that are free now.
+pub fn free_ports<const MANY: usize>() -> [u16; MANY] {
+    let own = [(); MANY].map(|()| TcpListener::bind("0.0.0.0:0").unwrap());
     own.map(|own| own.local_addr().unwrap().port())
 }
 

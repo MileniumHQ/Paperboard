@@ -329,6 +329,19 @@ pub struct Land {
     pub whole: [i32; 4],
 }
 
+/// The map of a server that makes it from a few numbers.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Ground {
+    /// How wide it is, in meters.
+    pub size: u32,
+    pub seed: String,
+    /// Or else the server makes it at its next start.
+    pub made: bool,
+    /// The file in its folder with the map from above, once it drew that.
+    pub picture: Option<String>,
+}
+
 /// Where someone is on a map.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Spot {
@@ -487,6 +500,11 @@ pub enum Look {
     Rules {
         server: String,
     },
+    /// Its map, which it draws if there's no picture of it yet and this `draws`.
+    Ground {
+        server: String,
+        draws: bool,
+    },
     Worlds {
         server: String,
     },
@@ -567,6 +585,7 @@ impl Look {
             | Self::Logs { server }
             | Self::Measures { server }
             | Self::Rules { server }
+            | Self::Ground { server, .. }
             | Self::Addons { server, .. }
             | Self::Library { server, .. }
             | Self::Project { server, .. }
@@ -626,6 +645,17 @@ pub enum Seen {
         trouble: Option<String>,
     },
     Places(Vec<Spot>),
+    Ground {
+        own: Option<Ground>,
+        /// Why it couldn't be read.
+        trouble: Option<String>,
+        /// By its name.
+        picture: String,
+        /// The server draws it now.
+        draws: bool,
+        /// Why there's no picture.
+        failed: Option<String>,
+    },
     Addons(Shelf),
     Library {
         all: Vec<Offer>,
@@ -992,6 +1022,12 @@ pub enum To {
     Save,
     /// Sees at once which parts of its world there are.
     Survey,
+    /// Has it draw its map from above.
+    Draw,
+    /// Its next start makes another map, and forgets what players `learned` too. Answers with whether it had one.
+    Wipe {
+        learned: bool,
+    },
     /// Asks Steam again what it has for it.
     AskSteam,
     /// Measures at once how it's running.
