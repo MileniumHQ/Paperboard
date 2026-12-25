@@ -363,6 +363,33 @@ A backup stops the server, copies its files and starts it again, so everyone is 
 - **Rewrite:** Factorio writes a new save beside the old one and then swaps them, so the server saves and the copy is made while it runs. Commands are typed into the program itself, which answers all of them. There is no second port and no password.
 - **Fix on `main`:** worth it for the backups. The server has `/server-save` already.
 
+### 41. A game's newest release waits for a release of the panel
+`panels/dev.paperboard.gameserver/src/games/factorio/catalog.ts`, `src/games/terraria/catalog.ts`
+
+The panel has a list of Factorio's and Terraria's releases with their checksums, and offers the newest of those. Someone has to add each new one and publish the panel.
+
+- **Causes:** on 2026-12-24 it offered Factorio 2.1.25 (2.1.28 is out), Terraria 1.4.5.8 (1.4.6.2) and tModLoader 2026.08.3.0 (2026.10.3.1). Players keep their game up to date, and can't join an older server.
+- **Rewrite:** it asks the maker which one is the newest, and checks the download with the maker's own checksum. terraria.org gives none, so Terraria's own server comes without a check but the encrypted connection.
+- **Fix on `main`:** worth it.
+
+### 42. A new Terraria world is Classic, whatever was chosen
+`panels/dev.paperboard.gameserver/src/games/terraria/config.ts:18`
+
+The settings go into the file in this order: `difficulty` first, `world` last. Up to 1.4.4.9, and in every tModLoader, reading `world` puts the difficulty of a new world back to Classic. Tried with the real 1.4.4.9, 1.4.6.2 and tModLoader 2026.10.3.1.
+
+- **Causes:** someone who asks for an Expert, Master or Journey world gets a Classic one, and nothing says so. The Journey permissions then do nothing.
+- **Rewrite:** `world` is written first.
+- **Fix on `main`:** yes, it only has to move up.
+
+### 43. A Terraria server is stopped for every backup, and can hang while it starts
+`panels/dev.paperboard.gameserver/src/games/terraria/index.ts`, `src/games/terraria/service.ts`
+
+As with Factorio (finding 40), a backup throws everyone out. A server counts as online at `Listening on port`, which it also prints when the port is taken. When it can't open its world, because a newer Terraria saved it, it asks in a menu which world to play and waits.
+
+- **Causes:** players lose their connection for a copy. A server that nobody can join shows as online, or as starting for good.
+- **Rewrite:** `save` and then `port` are typed, and the answer to the second only comes once the world is on the disk, so the copy is made while it runs. Online is `Server started`. The menu ends the start and says why.
+- **Fix on `main`:** worth it.
+
 ## PaperUI
 
 The whole review, big and small, is in `native/docs/paperui-review.md`; its bigger points were read again in the code and hold. The three most worth fixing on `main`:
