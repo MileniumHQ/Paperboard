@@ -367,6 +367,21 @@ a panel or a user of blocks can be in any language.
 
 Against v0.5: its registry, its stores for files and for secrets on the way, their leases and their HTTP route are gone.
 
+## Home and its widgets
+
+Home has two halves. The launcher, with the tiles of the panels, is drawn by each client itself, so that it's there even when
+nothing else runs. The widgets behind it are the pages of a panel like any other, `panels/home`, which every computer has under an ID of
+its own. It knows how they're arranged, which the computers share, and fills a `PaperWidgetGrid` with `PaperWidget`s; the client
+only knows how a grid is drawn and dragged in.
+
+A widget is a tree of components that a panel shows for a while, like a page:
+
+- A panel says which ones it has among its blocks (`Offer::widgets`): sizes, options and what those can be.
+- Home opens a line to it, on whichever computer the widget is for, and the panel hears `Event::Widget`. It answers with
+  `show`, as for a window, and gets what's pressed there back as its own actions.
+- The line ends when nobody sees Home. What a widget shows is kept meanwhile, so that Home is never empty.
+- `PaperWidget` has a few looks (a figure, rows, a ring, a trend, a message) and none that fits only one panel.
+
 ## Backups
 
 The daemon makes them for every panel, so a panel only says which folder, and later which backup

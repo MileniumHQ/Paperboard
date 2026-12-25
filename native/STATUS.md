@@ -35,7 +35,11 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   with, ends everything, and installs itself as a service of systemd, launchd or Windows' Task Scheduler. It takes the
   flags that v0.5's services start it with. Tried for real with systemd and launchd for one's own account, also after a
   crash. `--system` and Windows' tasks were only checked as text.
-- **Home**: the panels, with their icons, and how many things went wrong in each while nobody looked, on any computer.
+- **Home**: the panels, with their icons, and how many things went wrong in each while nobody looked, on any computer. In the
+  window, Paperboard's own widgets rise over that, as in v0.5: a clock, usage, storage, computers, panels and problems, of every
+  computer. They're picked from a gallery, dragged, moved with keys and removed, and arranged the same on all computers.
+- **The window**: its own title bar, an icon beside the clock that opens it, only one of it at a time, and closing hides it while
+  things go on. Quitting asks when text would be lost. Tried in a virtual KDE desktop on Linux, looked at once on macOS.
 - **Terminal**: tabs on top or at the side, reordering, renaming, splits, find, menus, copy and
   paste with a question before several lines, links, mouse reporting, a question before closing a
   shell that's busy, and v0.5's tabs and settings read from where they are.
@@ -188,7 +192,8 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - **Agents** (`papercrane mcp`): works with all panels that have blocks, also on other computers. Against v0.5, missing are
   its web address (over SSH, `ssh <host> papercrane mcp` does the same) and what Cloud lets in. Only tests and scripts have used it so far, no AI app.
 - **Paperboard's own blocks**: missing are the library, updates, and adding, removing, or turning panels on and off.
-- **The window**: the system draws its title bar, and it has no icon.
+- **Home**: a browser has no widgets yet, and no panel but Paperboard's own has any.
+- **The window**: no menu bar on macOS, and no shadow of its own on Linux.
 - **Phones**: the pages fit, but split terminals stay side by side. In the native window, a page that covers
   a list appears at once instead of sliding in.
 - **PaperUI in Rust**: only the components in `paper/src/component.rs`.
@@ -196,10 +201,10 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 ## Missing
 
 - The Blocks panel: its canvas, and what runs flows
-- Sharing Home and settings between computers; Cloud and its relay
+- Sharing settings between computers; Cloud and its relay
 - Telling v0.5 computers which panels are here
 - Going on with shells that v0.5 left running. Without it, they'd end up without a window
-- The library, installing and updating panels and Paperboard, widgets on Home
+- The library, installing and updating panels and Paperboard
 - Backups of Blocks and Bot Creator
 - From the CLI: `cloud link`. The screen it
   opened in a terminal, `--start-pairing`, `--no-auth` and `status --json` are left out on purpose
@@ -213,6 +218,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   those that start v0.5, which isn't on it. Apple silicon wasn't tried
 - Setting up a Windows computer or a Mac over SSH, or from one of them. The PowerShell that Windows gets was only read
 - Picking an icon in the native window was only tried in tests, without looking at it
+- The window and its tray icon on GNOME, X11 and Windows, and closing to and coming back from the Dock on macOS
 - Windows itself. It's built on Linux, and the tests of the daemon, Drive, Settings and Bot Creator pass
   under Wine. The Terminal's shells, Game Server and the native window weren't tried
 - Browsers other than Chrome, and real phones. Saving a file in Safari depends on its service workers

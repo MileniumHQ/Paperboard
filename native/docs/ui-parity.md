@@ -13,7 +13,7 @@ A feature that the rewrite doesn't have is left out of the page, not shown as a 
 | --- | --- | --- |
 | Colors, type, buttons, cards, lists, fields, menus, notices | Yes | |
 | Dialogs | Mostly | The window doesn't blur what's behind one, as GPUI can't. Some lines there break one word earlier. |
-| The bar on top | Mostly | No folder button: there's no such feature. |
+| The bar on top | Mostly | The folder button opens only this computer's folder. |
 | Notices of what failed | Mostly | "Details" for a long reason is only in the browser. |
 | Rows of settings | Mostly | 84px high in the window, 83px in the browser. |
 
@@ -21,9 +21,11 @@ A feature that the rewrite doesn't have is left out of the page, not shown as a 
 
 | Page | Same? | What differs, and why |
 | --- | --- | --- |
-| Home | Mostly | No + tile, widgets or account: there are no such features. |
+| Launcher | Mostly | No + tile or account: there are no such features. |
+| Widgets, in the window | Mostly | Paperboard's own only. Cards in the gallery don't grow under the pointer, and the outline of where one lands doesn't glide. |
+| Widgets, in a browser | No | They aren't there yet. |
 
-Seen in the browser at 1200px and 390px, light and dark, and in the window in both themes.
+The launcher was seen in the browser at 1200px and 390px, light and dark, and in the window in both themes. Widgets were seen in the window at 1100px, in dark and once in light.
 
 ## Game Server (Minecraft)
 
