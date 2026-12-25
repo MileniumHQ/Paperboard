@@ -10,8 +10,6 @@ use paper::{Action, Control, Preferences, ThemeChoice, ViewMessage};
 use serde_json::{Value, json};
 use testkit::{Computer, Window};
 
-const PROGRAM: &str = env!("CARGO_BIN_EXE_settings");
-
 fn shows(window: &Window, text: &str) -> bool {
     window.shown.to_string().contains(text)
 }
@@ -36,7 +34,7 @@ fn told(window: &Window) -> Option<&Preferences> {
 
 #[tokio::test]
 async fn what_is_chosen_is_kept_and_reaches_every_window() {
-    let mut a = Computer::start("a", PROGRAM);
+    let mut a = Computer::own("a", paper::SETTINGS);
     let file = a.dir.path().join("local/app-settings.json");
     let (mut window, mut other) = (a.window().await, a.window().await);
     window.open();
@@ -93,7 +91,7 @@ fn issues() -> (String, thread::JoinHandle<(String, Value)>) {
 #[tokio::test]
 async fn an_issue_goes_where_the_endpoint_says_with_what_was_shown() {
     let (address, takes) = issues();
-    let a = Computer::start("a", PROGRAM);
+    let a = Computer::own("a", paper::SETTINGS);
     fs::create_dir_all(a.dir.path().join("logs")).unwrap();
     fs::write(a.dir.path().join("logs/papercrane.log"), "signed in as alex@example.com\n").unwrap();
     let mut window = a.window().await;

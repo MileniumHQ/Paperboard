@@ -5,8 +5,6 @@ use paper::Control;
 use serde_json::{Value, json};
 use testkit::{Computer, Window, pair};
 
-const PROGRAM: &str = env!("CARGO_BIN_EXE_settings");
-
 /// Presses the button with these words, or this title.
 fn press(window: &Window, words: &str) {
     let is = |button: &Value| button["title"] == words || button["children"].as_array().unwrap().contains(&json!({ "Text": words }));
@@ -67,7 +65,7 @@ async fn open_with(window: &mut Window, words: &str) {
 
 #[tokio::test]
 async fn computers_are_added_named_and_removed() {
-    let (a, mut b) = (Computer::start("a", PROGRAM), Computer::start("b", PROGRAM));
+    let (a, mut b) = (Computer::own("a", paper::SETTINGS), Computer::own("b", paper::SETTINGS));
     let (mut at_a, mut at_b) = (a.window().await, b.window().await);
     for window in [&mut at_a, &mut at_b] {
         open(window).await;
@@ -146,7 +144,7 @@ async fn computers_are_added_named_and_removed() {
 /// The page of another, which says what it is and changes what's its own.
 #[tokio::test]
 async fn another_computer_has_a_page() {
-    let (a, mut b) = (Computer::start("a", PROGRAM), Computer::start("b", PROGRAM));
+    let (a, mut b) = (Computer::own("a", paper::SETTINGS), Computer::own("b", paper::SETTINGS));
     let (mut at_a, mut at_b) = (a.window().await, b.window().await);
     pair(&mut at_a, &mut at_b, &b).await;
     open(&mut at_a).await;
@@ -184,7 +182,7 @@ async fn another_computer_has_a_page() {
 /// It's for whoever sees it, so it ends when nobody does.
 #[tokio::test]
 async fn a_code_ends_with_its_window() {
-    let a = Computer::start("a", PROGRAM);
+    let a = Computer::own("a", paper::SETTINGS);
     let mut window = a.window().await;
     let shows = |window: &Window| window.news.iter().rev().find_map(|news| if let Control::Pairing { code, .. } = news { Some(code.is_some()) } else { None });
     open(&mut window).await;
@@ -218,7 +216,7 @@ exec env -i PATH="$own/there:/usr/bin:/bin" HOME="$own/there" PAPERBOARD_DIR="$(
 async fn a_computer_is_set_up_over_ssh() {
     use std::{fs, os::unix::fs::PermissionsExt};
 
-    let (a, b, c) = (Computer::start("a", PROGRAM), Computer::start("b", PROGRAM), Computer::start("c", PROGRAM));
+    let (a, b, c) = (Computer::own("a", paper::SETTINGS), Computer::own("b", paper::SETTINGS), Computer::own("c", paper::SETTINGS));
     let (mut at_a, mut at_b, mut at_c) = (a.window().await, b.window().await, c.window().await);
     pair(&mut at_b, &mut at_c, &c).await;
     let answers = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -237,8 +235,7 @@ async fn a_computer_is_set_up_over_ssh() {
     fs::write(ssh.join("port"), port.to_string()).unwrap();
     fs::write(ssh.join("home"), b.dir.path().to_str().unwrap()).unwrap();
     program("ssh", SSH);
-    let real = std::path::Path::new(PROGRAM).with_file_name("papercrane");
-    let paired = format!("#!/bin/sh\n[ \"$1\" = --version ] && exec echo 9.0.0\nexec {} \"$@\"\n", real.display());
+    let paired = format!("#!/bin/sh\n[ \"$1\" = --version ] && exec echo 9.0.0\nexec {} \"$@\"\n", a.papercrane.display());
     program("there/papercrane", &paired.replace("exec /", "[ \"$1\" != pair ] || { echo 'it broke' >&2; exit 1; }\nexec /"));
 
     open(&mut at_a).await;

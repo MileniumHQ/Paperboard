@@ -5,8 +5,6 @@ use paper::{Action, ViewMessage, WidgetAdded, WidgetMoved, WidgetRoom};
 use serde_json::{Value, json};
 use testkit::{Computer, Window, pair};
 
-const PROGRAM: &str = env!("CARGO_BIN_EXE_home");
-
 fn shows(window: &Window, text: &str) -> bool {
     window.shown.to_string().contains(text)
 }
@@ -36,7 +34,7 @@ fn tiles(window: &Window) -> Vec<(String, u64, u64)> {
 
 #[tokio::test]
 async fn it_is_the_same_on_every_computer_once_someone_arranges_it() {
-    let (a, b) = (Computer::start("a", PROGRAM), Computer::start("b", PROGRAM));
+    let (a, b) = (Computer::own("a", paper::HOME), Computer::own("b", paper::HOME));
     let (mut at_a, mut at_b) = (a.window().await, b.window().await);
     pair(&mut at_a, &mut at_b, &b).await;
     look(&mut at_a, 8).await;
@@ -90,7 +88,7 @@ async fn it_is_the_same_on_every_computer_once_someone_arranges_it() {
 
 #[tokio::test]
 async fn one_that_cannot_be_read_is_never_saved_over() {
-    let mut a = Computer::start("a", PROGRAM);
+    let mut a = Computer::own("a", paper::HOME);
     let mut window = a.window().await;
     look(&mut window, 4).await;
     let key = window.all("PaperWidgetTile")[1]["key"].clone();

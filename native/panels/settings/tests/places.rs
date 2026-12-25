@@ -7,8 +7,6 @@ use testkit::{
     pair,
 };
 
-const PROGRAM: &str = env!("CARGO_BIN_EXE_settings");
-
 fn press(window: &Window, words: &str) {
     let is = |button: &Value| button["title"] == words || button["children"].as_array().unwrap().contains(&json!({ "Text": words }));
     window.act("PaperButton", is, "onClick", Value::Null);
@@ -43,7 +41,7 @@ async fn add_bucket(window: &mut Window, fields: &[(&str, &str)]) {
 async fn a_bucket_is_added_for_all_computers() {
     let online = Online::start().await;
     online.kept().bucket.insert("home/a.panel/things/20261224-010203-abcdef.json".into(), vec![b' '; 2048]);
-    let (a, b) = (Computer::start("a", PROGRAM), Computer::start("b", PROGRAM));
+    let (a, b) = (Computer::own("a", paper::SETTINGS), Computer::own("b", paper::SETTINGS));
     let (mut at_a, mut at_b) = (a.window().await, b.window().await);
     pair(&mut at_a, &mut at_b, &b).await;
     for window in [&mut at_a, &mut at_b] {

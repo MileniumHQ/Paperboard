@@ -448,8 +448,9 @@ fn new_id() -> String {
     format!("{:016x}", u64::from_le_bytes(bytes))
 }
 
+/// Runs it, as `papercrane panel` does.
 #[tokio::main(flavor = "current_thread")]
-async fn main() -> ExitCode {
+pub async fn main() -> ExitCode {
     let mut panel = match Panel::connect().await {
         Ok(panel) => panel,
         Err(error) => {

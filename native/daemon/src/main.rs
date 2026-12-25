@@ -53,6 +53,9 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         });
     }
+    if env::args_os().nth(1).as_deref() == Some(panels::RUN.as_ref()) {
+        return panels::run_own(env::args_os().nth(2).as_deref());
+    }
     // It's started for every program that's kept, and what comes after is that program's
     let cli = (env::args_os().nth(1).as_deref() != Some("keep".as_ref())).then(Cli::parse);
     if let Some(folder) = cli.as_ref().and_then(|cli| cli.data_dir.as_ref()) {
@@ -123,7 +126,7 @@ async fn serve(home: PathBuf, how: &cli::Serve, is_usual: bool) -> Result<()> {
     let stop = async move {
         tokio::select! { () = asked => {}, () = parent => {} }
     };
-    let ended = hub::serve(home, panels::find(&folder)?, how.with_app, is_usual, network, &mut listener, stop).await;
+    let ended = hub::serve(home, panels::own().chain(panels::find(&folder)?).collect(), how.with_app, is_usual, network, &mut listener, stop).await;
     listener.close()?;
     ended
 }

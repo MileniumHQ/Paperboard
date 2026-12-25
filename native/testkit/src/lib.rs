@@ -3,7 +3,7 @@ pub mod online;
 
 use std::{
     collections::HashMap,
-    env::consts::EXE_EXTENSION,
+    env::{self, consts::EXE_EXTENSION},
     fs,
     path::{Path, PathBuf},
     process::{Child, Command},
@@ -34,7 +34,7 @@ pub struct Computer {
     name: String,
     /// The panel's ID.
     panel: String,
-    papercrane: PathBuf,
+    pub papercrane: PathBuf,
     /// Runs from the first window on: a panel that starts before a test has put its files there would read half of them.
     daemon: OnceLock<Child>,
 }
@@ -51,10 +51,17 @@ impl Drop for Computer {
 }
 
 impl Computer {
+    /// With one of Paperboard's own panels, which is part of papercrane.
+    pub fn own(name: &str, panel: &str) -> Self {
+        build();
+        let test = env::current_exe().unwrap();
+        let papercrane = test.ancestors().map(|folder| folder.join("papercrane").with_extension(EXE_EXTENSION)).find(|own| own.is_file());
+        Self::with(tempfile::tempdir().unwrap(), name, panel, papercrane.unwrap())
+    }
+
     /// `program` is that of the panel that's tested: `env!("CARGO_BIN_EXE_<name>")`.
     pub fn start(name: &str, program: &str) -> Self {
-        // It's another package's, so testing a panel alone wouldn't build it
-        assert!(Command::new(env!("CARGO")).args(["build", "-q", "-p", "daemon"]).status().unwrap().success());
+        build();
         let dir = tempfile::tempdir().unwrap();
         // Tests run in the panel's own folder
         let manifest: Value = serde_json::from_slice(&fs::read("manifest.json").unwrap()).unwrap();
@@ -65,11 +72,15 @@ impl Computer {
             fs::copy(file, folder.join(file)).unwrap();
         }
         fs::copy(program, folder.join(manifest["program"].as_str().unwrap()).with_extension(EXE_EXTENSION)).unwrap();
+        // Everything that's built is in one folder
+        Self::with(dir, name, panel, Path::new(program).with_file_name("papercrane").with_extension(EXE_EXTENSION))
+    }
+
+    fn with(dir: TempDir, name: &str, panel: &str, papercrane: PathBuf) -> Self {
+        fs::create_dir_all(dir.path().join("panels")).unwrap();
         fs::create_dir_all(dir.path().join("local")).unwrap();
         fs::write(dir.path().join("local/network.json"), r#"{"port":0,"nearby":false}"#).unwrap();
         fs::create_dir(dir.path().join(name)).unwrap();
-        // Everything that's built is in one folder
-        let papercrane = Path::new(program).with_file_name("papercrane").with_extension(EXE_EXTENSION);
         Self { daemon: OnceLock::new(), dir, name: name.into(), panel: panel.into(), papercrane }
     }
 
@@ -377,6 +388,11 @@ pub async fn pair(at_a: &mut Window, at_b: &mut Window, b: &Computer) {
     let code = at_b.hear(|news| if let Control::Pairing { code: Some(code), .. } = news { Some(code.digits.clone()) } else { None }).await;
     at_a.control(&Control::AddComputer { address: b.address(), code });
     at_a.hear(|news| matches!(news, Control::Pairing { adding: Some(Adding::Added { .. }), .. }).then_some(())).await;
+}
+
+/// Builds papercrane. It's another package's, so testing a panel alone wouldn't.
+fn build() {
+    assert!(Command::new(env!("CARGO")).args(["build", "-q", "-p", "daemon"]).status().unwrap().success());
 }
 
 /// Ends the programs with keepers in this folder, which would go on after the test.

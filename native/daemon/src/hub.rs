@@ -379,7 +379,7 @@ impl Hub {
             Event::Nearby => self.tell_nearby(),
             Event::Ports => (0..self.panels.len()).for_each(|panel| self.tell_ports(panel)),
             Event::Shared(id) => {
-                if let Some(panel) = self.panels.iter().position(|p| p.panel.info.id == id) {
+                if let Some(panel) = self.place_of(&id) {
                     self.tell_shared(panel, None);
                 }
             }
@@ -711,7 +711,7 @@ impl Hub {
 
     /// The panel with this ID, which runs or is being started.
     fn started(&mut self, id: &str) -> Result<usize, Loss> {
-        let panel = self.panels.iter().position(|p| p.panel.info.id == id).ok_or(Loss::NoPanel)?;
+        let panel = self.place_of(id).ok_or(Loss::NoPanel)?;
         if matches!(self.panels[panel].state, State::Stopped) {
             self.start(panel).map_err(|error| {
                 eprintln!("papercrane: {id} can't start: {error:#}");
@@ -902,7 +902,7 @@ impl Hub {
     // What Settings sets
 
     fn settings(&self) -> Option<ConnId> {
-        self.panels.iter().position(|own| own.panel.info.id == SETTINGS).and_then(|own| self.conn_of(own))
+        self.place_of(SETTINGS).and_then(|own| self.conn_of(own))
     }
 
     fn liked(&self) -> Control {
@@ -1004,7 +1004,7 @@ impl Hub {
     }
 
     fn choose_endpoint(&self, part: &str, endpoint: &str, url: Option<&str>) -> Result<(), Problem> {
-        let panel = self.panels.iter().position(|own| own.panel.info.id == part);
+        let panel = self.place_of(part);
         let all = panel.map_or_else(endpoints::paperboard, |own| self.panels[own].panel.endpoints.clone());
         let own = all.iter().find(|own| own.id == endpoint).ok_or_else(Problem::gone)?;
         endpoints::choose(&self.home, part, own, url)?;
@@ -1058,7 +1058,7 @@ impl Hub {
                 self.say(*id, &pairing);
             }
         }
-        if let Some(own) = self.panels.iter().position(|own| own.panel.info.id == HOME) {
+        if let Some(own) = self.place_of(HOME) {
             self.tell_shared(own, None);
         }
         self.tell_nearby();
@@ -1083,7 +1083,7 @@ impl Hub {
                 self.views.insert(view, line(At::Own, None));
                 return self.begin_line(view, String::new());
             }
-            let Some(at) = self.panels.iter().position(|own| own.panel.info.id == panel) else {
+            let Some(at) = self.place_of(&panel) else {
                 return self.say(conn, &Control::ViewLost { view, why: Loss::NoPanel });
             };
             self.views.insert(view, line(At::Panel(at), None));
@@ -1123,13 +1123,14 @@ impl Hub {
     /// What's said to Paperboard's own blocks.
     fn use_own(&mut self, from: ConnId, frame: &Frame) {
         let (Some(conn), Ok(ask)) = (self.conns.get(&from), frame.read_json()) else { return };
-        let panels: Vec<_> = self.panels.iter().map(|own| (own.panel.info.clone(), !matches!(own.state, State::Stopped))).collect();
+        let real = self.panels.iter().filter(|own| !is_own(&own.panel.info.id));
+        let panels: Vec<_> = real.map(|own| (own.panel.info.clone(), !matches!(own.state, State::Stopped))).collect();
         let computers: Vec<_> = [self.peers.own()].into_iter().chain(self.peers.others()).collect();
         let said = Said::Asked(frame.view, conn.sender.clone(), ask);
-        let programs = || self.panels.iter().map(|own| (own.panel.program.clone(), own.panel.info.id.clone())).collect();
+        let programs = || self.panels.iter().filter_map(|own| Some((own.panel.program.clone()?, own.panel.info.id.clone()))).collect();
         let restart = self.own_blocks.hear(said, &computers, &panels, &self.home, programs);
         if let Some((id, reply)) = restart
-            && let Some(panel) = panels.iter().position(|(own, _)| own.id == id)
+            && let Some(panel) = self.place_of(&id)
         {
             self.restart(panel, reply);
         }
@@ -1376,6 +1377,10 @@ impl Hub {
             // quiet: fails only when the daemon itself is ending
             let _ = events.send(event);
         });
+    }
+
+    fn place_of(&self, id: &str) -> Option<usize> {
+        self.panels.iter().position(|own| own.panel.info.id == id)
     }
 
     fn conn_of(&self, panel: usize) -> Option<ConnId> {

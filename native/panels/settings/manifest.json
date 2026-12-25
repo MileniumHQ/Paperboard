@@ -1,7 +1,0 @@
-{
-    "id": "settings",
-    "name": "Settings",
-    "description": "How Paperboard works, on all of your computers",
-    "version": "0.6.0",
-    "program": "settings"
-}

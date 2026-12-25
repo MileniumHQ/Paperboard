@@ -1581,6 +1581,7 @@ dependencies = [
  "same-file",
  "serde",
  "serde_json",
+ "settings",
  "sha2 0.10.9",
  "sha2 0.11.3",
  "socket2",
@@ -1593,6 +1594,7 @@ dependencies = [
  "tokio-tungstenite",
  "tower-http",
  "url",
+ "widgets",
  "windows-sys 0.61.2",
  "zip",
 ]

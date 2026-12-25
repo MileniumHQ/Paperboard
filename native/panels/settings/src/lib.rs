@@ -137,8 +137,9 @@ fn draw(panel: &Panel, window: &Window, computers: &Computers, places: &Places, 
     PaperFlex { children: [modal.into()].into_iter().chain(dialog).collect(), ..Default::default() }.into()
 }
 
+/// Runs it, as `papercrane panel` does.
 #[tokio::main(flavor = "current_thread")]
-async fn main() -> ExitCode {
+pub async fn main() -> ExitCode {
     let mut panel = match Panel::connect().await {
         Ok(panel) => panel,
         Err(error) => {

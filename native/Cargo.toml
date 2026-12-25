@@ -16,7 +16,9 @@ online = { path = "online" }
 paper = { path = "paper" }
 paperui = { path = "paperui" }
 pictures = { path = "pictures" }
+settings = { path = "panels/settings" }
 testkit = { path = "testkit" }
+widgets = { path = "panels/home" }
 anyhow = "1"
 base64 = "0.22"
 getrandom = "0.4"

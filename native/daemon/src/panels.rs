@@ -1,16 +1,18 @@
 //! The panels on this computer: finding and starting them.
 use std::{
     collections::BTreeMap,
+    env,
+    ffi::OsStr,
     fs::{self, File},
     hash::{DefaultHasher, Hash, Hasher},
     io,
     path::{Path, PathBuf},
-    process::Stdio,
+    process::{ExitCode, Stdio},
     time::Duration,
 };
 
 use anyhow::{Context, Result, ensure};
-use paper::{Endpoint, PanelInfo, place};
+use paper::{Endpoint, HOME, PanelInfo, SETTINGS, place};
 use serde::Deserialize;
 use tokio::{net::TcpStream, process::Command, sync::oneshot, time::timeout};
 
@@ -19,6 +21,28 @@ use crate::older;
 /// How long a panel that was told to stop has to do it.
 const STOP: Duration = Duration::from_secs(3);
 
+/// Paperboard's own, which are part of this program: they come and go with it.
+const OWN: [Own; 2] = [Own { id: HOME, name: "Home", run: widgets::main }, Own { id: SETTINGS, name: "Settings", run: settings::main }];
+
+struct Own {
+    id: &'static str,
+    name: &'static str,
+    run: fn() -> ExitCode,
+}
+
+/// What starts one of those, before its ID.
+pub const RUN: &str = "panel";
+
+pub fn run_own(id: Option<&OsStr>) -> ExitCode {
+    match OWN.iter().find(|own| id == Some(own.id.as_ref())) {
+        Some(own) => (own.run)(),
+        None => {
+            eprintln!("papercrane: there's no such panel in this program");
+            ExitCode::FAILURE
+        }
+    }
+}
+
 pub struct Panel {
     pub info: PanelInfo,
     /// A PNG picture.
@@ -26,7 +50,8 @@ pub struct Panel {
     /// The online services it uses.
     pub endpoints: Vec<Endpoint>,
     folder: PathBuf,
-    pub program: PathBuf,
+    /// None for one of Paperboard's own.
+    pub program: Option<PathBuf>,
 }
 
 /// What `manifest.json` says that the daemon needs.
@@ -51,6 +76,16 @@ struct Manifest {
 struct Service {
     name: String,
     url: String,
+}
+
+pub fn own() -> impl Iterator<Item = Panel> {
+    OWN.iter().map(|own| Panel {
+        info: PanelInfo { id: own.id.into(), name: own.name.into(), version: env!("CARGO_PKG_VERSION").into(), ..Default::default() },
+        icon: Vec::new(),
+        endpoints: Vec::new(),
+        folder: PathBuf::new(),
+        program: None,
+    })
 }
 
 /// Reads the panels in `folder`. One that can't be read is said aloud and left out.
@@ -84,7 +119,7 @@ fn read(folder: &Path) -> Result<Panel> {
         },
         icon,
         endpoints: manifest.endpoints.into_iter().map(|(id, Service { name, url })| Endpoint { id, name, url: url.clone(), default: url }).collect(),
-        program: folder.join(manifest.program),
+        program: Some(folder.join(manifest.program)),
         folder: folder.into(),
     })
 }
@@ -108,12 +143,16 @@ pub fn start(panel: &Panel, home: &Path, keeper: &Path, with_app: bool, token: &
     fs::create_dir_all(&logs)?;
     older::restores::undo(&home.join("backups/.work"), &panel.info.id, &data)?;
     let log = File::options().create(true).append(true).open(logs.join(format!("{}.log", panel.info.id)))?;
-    let mut command = Command::new(&panel.program);
+    let program = panel.program.as_deref().unwrap_or(keeper);
+    let mut command = Command::new(program);
+    if panel.program.is_none() {
+        command.args([RUN, &panel.info.id]);
+    }
     if with_app {
         command.env(place::WITH_APP_VAR, "1");
     }
     let mut child = command
-        .current_dir(&panel.folder)
+        .current_dir(if panel.program.is_some() { &panel.folder } else { home })
         .env("PAPERBOARD_DIR", home)
         .env(place::SOCKET_VAR, place::socket(home))
         .env(place::TOKEN_VAR, token)
@@ -127,7 +166,7 @@ pub fn start(panel: &Panel, home: &Path, keeper: &Path, with_app: bool, token: &
         .stderr(log)
         .kill_on_drop(true)
         .spawn()
-        .with_context(|| format!("can't run {}", panel.program.display()))?;
+        .with_context(|| format!("can't run {}", program.display()))?;
     let (stop, stopped) = oneshot::channel::<()>();
     let name = panel.info.name.clone();
     let ended = async move {
