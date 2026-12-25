@@ -267,6 +267,25 @@
             "notHere": "Ce dossier de Paperboard ne peut pas être changé ici.",
             "stopFirst": "Arrêtez d’abord ce qui s’exécute dans {owners}."
         },
+        "cloud": {
+            "nowhere": "Cette application ne peut pas se connecter à Paperboard Cloud.",
+            "offline": "Impossible de joindre Paperboard Cloud. Vérifiez votre connexion.",
+            "signedOut": "Vous avez été déconnecté. Reconnectez-vous.",
+            "reauth": "Confirmez de nouveau avec votre clé d’accès.",
+            "stale": "Votre compte a changé ailleurs. Vérifiez-le et réessayez.",
+            "lastPasskey": "C’est votre seule clé d’accès. Ajoutez-en une autre avant de la retirer.",
+            "badCode": "Ce code est erroné ou expiré.",
+            "rateLimited": "Trop d’essais. Attendez une minute et réessayez.",
+            "recovery": "Connectez-vous avec une clé d’accès pour faire ceci.",
+            "noPasskeys": "Ajoutez d’abord une clé d’accès à votre compte.",
+            "off": "Paperboard Cloud est désactivé sur cet ordinateur jusqu’à ce que ce soit corrigé et que Paperboard redémarre : {reason}",
+            "unsigned": "La connexion a été approuvée sans votre clé d’accès : cet ordinateur n’est donc pas lié.",
+            "said": "Paperboard Cloud a répondu {code} ({status}).",
+            "nonsense": "Paperboard Cloud a répondu quelque chose qui n’a pas de sens.",
+            "refused": "L’approbation n’a pas pu être vérifiée : rien n’a changé ({code}).",
+            "denied": "La connexion a été refusée dans le navigateur.",
+            "late": "Le code a expiré."
+        },
         "address": {
             "none": "Entrez une URL.",
             "long": "Une URL peut avoir au plus {count} caractères.",

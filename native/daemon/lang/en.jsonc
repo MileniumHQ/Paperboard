@@ -268,6 +268,25 @@
             "notHere": "This Paperboard folder can't be changed here.",
             "stopFirst": "Stop what's running in {owners} first."
         },
+        "cloud": {
+            "nowhere": "This app can't sign in to Paperboard Cloud.",
+            "offline": "Paperboard Cloud can't be reached. Check your connection.",
+            "signedOut": "You were signed out. Sign in again.",
+            "reauth": "Confirm with your passkey again.",
+            "stale": "Your account changed somewhere else. Look it over and try again.",
+            "lastPasskey": "This is your only passkey. Add another before removing it.",
+            "badCode": "That code is wrong or expired.",
+            "rateLimited": "Too many tries. Wait a minute and try again.",
+            "recovery": "Sign in with a passkey to do this.",
+            "noPasskeys": "Add a passkey to your account first.",
+            "off": "Paperboard Cloud is off on this computer until this is fixed and Paperboard restarts: {reason}",
+            "unsigned": "The sign-in was approved without your passkey, so this computer isn't linked.",
+            "said": "Paperboard Cloud answered {code} ({status}).",
+            "nonsense": "Paperboard Cloud answered something that makes no sense.",
+            "refused": "The approval didn't check out, so nothing changed ({code}).",
+            "denied": "Sign-in was denied in the browser.",
+            "late": "The code expired."
+        },
         "address": {
             "none": "Enter a URL.",
             "long": "A URL can be at most {count} characters.",

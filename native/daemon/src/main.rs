@@ -1,6 +1,7 @@
 //! Papercrane's command line.
 mod backups;
 mod cli;
+mod cloud;
 mod endpoints;
 mod group;
 mod hub;
@@ -30,7 +31,7 @@ use std::{
 
 use anyhow::{Context, Result, bail, ensure};
 use clap::Parser;
-use cli::{Cli, Command};
+use cli::{Cli, CloudCommand, Command};
 use group::Chosen;
 use newer::Own;
 use paper::{local::Listener, place};
@@ -99,6 +100,8 @@ async fn run(cli: Option<Cli>) -> Result<ExitCode> {
         Command::Web => running::page(&home()?).await,
         Command::Closeall => running::close_all(&home()?).await,
         Command::Move => moving::run().await,
+        Command::Cloud(CloudCommand::Link { cloud, app }) => running::link_cloud(&home()?, cloud, app).await,
+        Command::Cloud(CloudCommand::Unlink) => running::unlink_cloud(&home()?).await,
         Command::Mcp => mcp::run().await.map(|()| ExitCode::SUCCESS),
         Command::InstallService(how) => service::install(how, cli.data_dir).await,
         Command::UninstallService(which) => service::uninstall(&which).await,

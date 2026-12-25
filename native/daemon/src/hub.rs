@@ -4,6 +4,7 @@ use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     env,
     path::{Path, PathBuf},
+    rc::Rc,
     time::Duration,
 };
 
@@ -13,6 +14,7 @@ use paper::{
     BackupPlace, Control, Frame, FrameKind, HOME, Installed, Loss, Opening, PAPERBOARD_ITSELF, PROTOCOL, PackageState, PanelInfo, Preferences, Refusal, Report,
     SETTINGS, Trouble, Words, as_is,
     blocks::{PAPERBOARD, Reply, Said},
+    cloud::{CloudHere, CloudNews},
     is_own,
     link::{self, Reader, Sender},
     local::Listener,
@@ -29,6 +31,7 @@ use tokio::{
 
 use crate::{
     backups::{Asker, Service},
+    cloud::{self, Cloud},
     endpoints,
     group::{Answer, Chosen, Peers, look_at, random, same, trouble},
     keep,
@@ -123,6 +126,8 @@ pub enum Event {
     Gone(String, bool, oneshot::Sender<problem::Result<()>>),
     /// What's wrong with having it here, or nothing anymore.
     PanelTrouble(String, Option<Report>),
+    /// Something that Settings shows of Paperboard Cloud.
+    CloudChanged,
     /// It's time to start this panel, unless it runs or has nothing to do anymore.
     Start(usize),
 }
@@ -133,6 +138,8 @@ pub enum Place {
     Here,
     /// Anywhere else: it needs a pass.
     Afar,
+    /// Anywhere too, but whoever it is touched a passkey that this computer trusts.
+    Cloud,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -283,6 +290,8 @@ pub struct Hub {
     backups: Service,
     getting: HashMap<String, Getting>,
     own_blocks: OwnBlocks,
+    /// Or why it stays off.
+    cloud: std::result::Result<Rc<Cloud>, Words>,
     library: mpsc::UnboundedSender<library::Ask>,
     /// The IDs of the panels that run without a window too.
     stay: BTreeSet<String>,
@@ -332,6 +341,10 @@ pub async fn serve(
     });
     let disabled = store::load(&home.join(DISABLED)).with_context(|| format!("{DISABLED} is damaged"))?.map(|Disabled { panels }| panels).unwrap_or_default();
     let preferences = preferences_in(&home);
+    let cloud = Cloud::start(&home, peers.clone(), events.clone()).map_err(|error| {
+        eprintln!("papercrane: Paperboard Cloud stays off: {error:#}");
+        cloud::why_off(&error)
+    });
     let library = library::keep(&home, &here, peers.clone(), events.clone());
     let mut hub = Hub {
         home,
@@ -346,6 +359,7 @@ pub async fn serve(
         backups,
         getting: HashMap::new(),
         own_blocks: OwnBlocks::default(),
+        cloud,
         library,
         stay: stay.clone().unwrap_or_default(),
         disabled,
@@ -470,6 +484,10 @@ impl Hub {
             Event::End | Event::Renewed => return true,
             Event::HomeChecked(id, ask, why) => return self.move_home(id, ask, why),
             Event::Disks => self.backups.look(),
+            Event::CloudChanged => {
+                let told = self.cloud_here();
+                self.settings().into_iter().for_each(|conn| self.say(conn, &told));
+            }
             Event::Places(look, places) => {
                 if self.backups.found(look, places) {
                     (0..self.panels.len()).for_each(|panel| self.tell_places(panel));
@@ -510,7 +528,7 @@ impl Hub {
             loop {
                 let next = match from {
                     Place::Here => reader.next().await,
-                    Place::Afar => timeout(SILENCE, reader.next()).await.unwrap_or(Ok(None)),
+                    Place::Afar | Place::Cloud => timeout(SILENCE, reader.next()).await.unwrap_or(Ok(None)),
                 };
                 let event = match next {
                     Ok(Some(frame)) => Event::Frame(id, frame),
@@ -567,6 +585,7 @@ impl Hub {
                     self.say(id, &self.peers.pairing());
                     self.say(id, &self.liked());
                     self.say(id, &self.installed());
+                    self.say(id, &self.cloud_here());
                 }
                 for (view, waiting) in self.views.iter().filter(|(_, view)| view.at == At::Panel(panel)) {
                     self.say(id, &self.opening(*view, waiting));
@@ -1124,6 +1143,10 @@ impl Hub {
                     sender.send(control(&Control::Address { address, found }));
                 });
             }
+            Control::Cloud { want } => match &self.cloud {
+                Ok(cloud) => cloud.want(want, self.conns[&id].sender.clone()),
+                Err(why) => self.say(id, &Control::CloudSays { news: CloudNews::Failed { why: why.clone() } }),
+            },
             Control::RemoveComputer { id } => changed = self.peers.remove(&id),
             Control::RenameComputer { id, name } => changed = self.peers.rename(&id, &name),
             Control::ChooseIcon { id, icon } => changed = self.peers.choose_icon(&id, icon.as_deref()),
@@ -1133,6 +1156,14 @@ impl Hub {
             eprintln!("papercrane: {error:#}");
             self.say(id, &Control::GroupTrouble { why: trouble(&error) });
         }
+    }
+
+    fn cloud_here(&self) -> Control {
+        let here = match &self.cloud {
+            Ok(cloud) => cloud.here(),
+            Err(why) => CloudHere { trouble: Some(why.clone()), ..CloudHere::default() },
+        };
+        Control::CloudSays { news: CloudNews::State { cloud: Box::new(here) } }
     }
 
     // What Settings sets

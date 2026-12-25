@@ -9,6 +9,8 @@ use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 
 use serde_json::Value;
 
+use crate::cloud::lines;
+
 use super::{
     door::{Cert, vouches},
     list::{Line, Lines},
@@ -160,7 +162,7 @@ fn makes_sense(line: &Line) -> bool {
             && value["hosts"].as_array().is_some_and(|hosts| hosts.len() <= 8 && hosts.iter().all(|host| text(host, 256)))
             && maybe("icon", &|icon| text(icon, 250))
             && maybe("customIcon", &|icon| icon.is_null() || text(icon, 250))
-            && maybe("cloud", &Value::is_object)
+            && (value.get("cloud").is_none() || lines::facts(line).is_some())
             && maybe("stopped", &|stopped| *stopped == true)
             && cert_of(line).is_some_and(|cert| cert.print == print);
     }
@@ -180,7 +182,7 @@ fn makes_sense(line: &Line) -> bool {
     if line.key.starts_with(VOUCH) {
         return Vouch::read(line).is_some();
     }
-    !line.key.starts_with(CLOUD) || value.is_object()
+    !line.key.starts_with(CLOUD) || lines::makes_sense(line)
 }
 
 /// A panel's ID names its folder, so what isn't one is never used as one.

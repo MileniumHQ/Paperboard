@@ -3,6 +3,7 @@
 pub mod backups;
 pub mod blocks;
 mod change;
+pub mod cloud;
 mod component;
 pub mod everywhere;
 pub mod files;

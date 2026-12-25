@@ -9,10 +9,11 @@ use std::{
 };
 
 use paper::{
-    Control, Frame, FrameKind, Opening, PROTOCOL,
+    Adding, Control, Frame, FrameKind, Opening, PROTOCOL,
     link::{self, Reader, Sender},
     place,
 };
+use serde_json::Value;
 use tempfile::TempDir;
 use tokio::time::{sleep, timeout};
 
@@ -205,4 +206,31 @@ pub async fn until(mut done: impl FnMut() -> bool) {
         assert!(start.elapsed() < Duration::from_secs(20), "waited too long");
         sleep(Duration::from_millis(10)).await;
     }
+}
+
+/// Where a daemon on this computer answers others.
+pub fn address(daemon: &Daemon) -> String {
+    let network: Value = serde_json::from_slice(&fs::read(daemon.dir.path().join("local/network.json")).unwrap()).unwrap();
+    format!("127.0.0.1:{}", network["port"])
+}
+
+pub async fn show_code(app: &mut Peer) -> String {
+    app.say(&Control::ShowCode);
+    app.news(|news| if let Control::Pairing { code: Some(code), .. } = news { Some(code.digits) } else { None }).await
+}
+
+/// How adding a computer goes on from what it was doing.
+pub async fn adding(app: &mut Peer) -> Adding {
+    app.news(|news| match news {
+        Control::Pairing { adding: Some(adding), .. } if !matches!(adding, Adding::Asking { .. }) => Some(adding),
+        _ => None,
+    })
+    .await
+}
+
+pub async fn pair(from: &mut Peer, to: &Daemon, shows: &mut Peer) {
+    let code = show_code(shows).await;
+    from.say(&Control::AddComputer { address: address(to), code });
+    let added = adding(from).await;
+    assert!(matches!(added, Adding::Added { one_way: false, .. }), "{added:?}");
 }

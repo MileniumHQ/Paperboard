@@ -267,6 +267,25 @@
             "notHere": "Esta carpeta de Paperboard no se puede cambiar aquí.",
             "stopFirst": "Primero detén lo que se ejecuta en {owners}."
         },
+        "cloud": {
+            "nowhere": "Esta app no puede iniciar sesión en Paperboard Cloud.",
+            "offline": "No se puede conectar con Paperboard Cloud. Revisa tu conexión.",
+            "signedOut": "Se cerró tu sesión. Vuelve a iniciar sesión.",
+            "reauth": "Vuelve a confirmar con tu llave de acceso.",
+            "stale": "Tu cuenta cambió en otro lugar. Revísala e inténtalo de nuevo.",
+            "lastPasskey": "Es tu única llave de acceso. Agrega otra antes de quitarla.",
+            "badCode": "Ese código es incorrecto o ya venció.",
+            "rateLimited": "Demasiados intentos. Espera un minuto e inténtalo de nuevo.",
+            "recovery": "Inicia sesión con una llave de acceso para hacer esto.",
+            "noPasskeys": "Primero agrega una llave de acceso a tu cuenta.",
+            "off": "Paperboard Cloud está desactivado en esta computadora hasta que se corrija esto y Paperboard se reinicie: {reason}",
+            "unsigned": "El inicio de sesión se aprobó sin tu llave de acceso, así que esta computadora no quedó vinculada.",
+            "said": "Paperboard Cloud respondió {code} ({status}).",
+            "nonsense": "Paperboard Cloud respondió algo que no tiene sentido.",
+            "refused": "No se pudo comprobar la aprobación, así que nada cambió ({code}).",
+            "denied": "Se rechazó el inicio de sesión en el navegador.",
+            "late": "El código venció."
+        },
         "address": {
             "none": "Ingresa una URL.",
             "long": "Una URL puede tener como máximo {count} caracteres.",

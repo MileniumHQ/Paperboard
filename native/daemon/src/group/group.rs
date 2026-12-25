@@ -10,6 +10,8 @@ use paper::{Trouble, store};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::cloud::lines::Change;
+
 use super::{
     admission::{CLOUD, COMPUTER, HOME, Handed, LOCATION, PANEL, RUNS, VOUCH, Vouch, cert_of, is_panel_id, print_of},
     door::{Cert, Identity, Tokens, same},
@@ -95,6 +97,8 @@ pub struct Group {
     list: List,
     file: PathBuf,
     kept: Kept,
+    /// What this computer's line says for Cloud, once that's known.
+    cloud: Option<Value>,
     /// By print. Working one out takes a moment, and signing in asks for all of them.
     tokens: BTreeMap<String, Tokens>,
 }
@@ -106,7 +110,7 @@ impl Group {
         let list = List::load(folder.join("shared.json"), identity.cert.print.clone())?;
         let file = folder.join("peers.json");
         let kept = store::load(&file).with_context(|| format!("can't read {}", file.display()))?.unwrap_or_default();
-        let mut own = Self { identity, here, port: 0, list, file, kept, tokens: BTreeMap::new() };
+        let mut own = Self { identity, here, port: 0, list, file, kept, cloud: None, tokens: BTreeMap::new() };
         if own.is_removed() {
             // It was saved, and this program ended before it left
             own.leave()?;
@@ -201,11 +205,40 @@ impl Group {
 
     /// Says where this computer is, once it's on the list. Only pairing puts it there.
     pub fn announce(&mut self, here: Here, port: u16) -> Result<bool> {
-        (self.here, self.port) = (here.clone(), port);
-        let (kept, own) = (self.kept.clone(), self.identity.cert.clone());
+        (self.here, self.port) = (here, port);
+        let own = self.own_line();
         self.edit(|list| {
-            if list.present(&key_of(&own.print)).is_some() {
-                announce(list, &own, (&here, port), &kept, 0);
+            if list.present(&own.key).is_some() {
+                own.put(list, 0);
+            }
+            Ok(())
+        })
+    }
+
+    /// The same with what Cloud needs of it.
+    pub fn say_for_cloud(&mut self, facts: Value) -> Result<bool> {
+        self.cloud = Some(facts);
+        let own = self.own_key();
+        let Some(mut value) = self.list.present(&own).map(|line| line.value.clone()) else { return Ok(false) };
+        value["cloud"] = self.cloud.clone().into();
+        self.edit(|list| {
+            list.set(&own, value);
+            Ok(())
+        })
+    }
+
+    /// Changes what the group says of Cloud. Each line that's started outlives whatever was said of it
+    /// meanwhile where nobody has heard of this yet.
+    pub fn change_cloud(&mut self, changes: Vec<Change>) -> Result<bool> {
+        self.edit(|list| {
+            for change in changes {
+                match change {
+                    Change::Start(key, value) => {
+                        let past = list.get(&key).map_or(0, |line| line.life);
+                        list.start(&key, value, past);
+                    }
+                    Change::End(key) => list.end(&key, None),
+                }
             }
             Ok(())
         })
@@ -257,9 +290,8 @@ impl Group {
     pub fn join(&mut self, from: &Cert, handed: Handed, seen: Option<String>, paired: &Paired) -> Result<Answer> {
         ensure!(from.print != self.identity.cert.print, Trouble::Itself);
         self.come_back()?;
-        let (here, kept, own) = (self.here.clone(), self.kept.clone(), self.identity.cert.clone());
-        let port = self.port;
-        let (own_key, key) = (key_of(&own.print), key_of(&from.print));
+        let own = self.own_line();
+        let (own_key, key) = (own.key.clone(), key_of(&from.print));
         let mut fresh = false;
         self.list.edit(|list| {
             let itself = handed.find(&key).filter(|line| !line.gone).cloned().context("That computer didn't say who it is.")?;
@@ -268,7 +300,7 @@ impl Group {
                 && list.get(&own_key).is_some_and(|line| removed.life >= line.life)
             {
                 forget(list, &own_key);
-                announce(list, &own, (&here, port), &kept, removed.life);
+                own.put(list, removed.life);
             }
             let known = list.get(&key).cloned();
             let together = known.as_ref().is_some_and(|line| !line.gone);
@@ -482,10 +514,9 @@ impl Group {
     }
 
     fn come_back(&mut self) -> Result<()> {
-        let (here, kept, own) = (self.here.clone(), self.kept.clone(), self.identity.cert.clone());
-        let port = self.port;
+        let own = self.own_line();
         self.edit(|list| {
-            announce(list, &own, (&here, port), &kept, 0);
+            own.put(list, 0);
             Ok(())
         })?;
         Ok(())
@@ -510,6 +541,18 @@ impl Group {
 
     fn own_key(&self) -> String {
         key_of(&self.identity.cert.print)
+    }
+
+    fn own_line(&self) -> OwnLine {
+        OwnLine {
+            key: self.own_key(),
+            cert: self.identity.cert.pem.clone(),
+            here: self.here.clone(),
+            port: self.port,
+            name: self.kept.name.clone(),
+            icon: self.kept.custom_icon.clone().unwrap_or_default(),
+            cloud: self.cloud.clone(),
+        }
     }
 
     fn edit(&mut self, change: impl FnOnce(&mut Draft) -> Result<()>) -> Result<bool> {
@@ -559,29 +602,45 @@ fn joins(line: &Line) -> bool {
     [COMPUTER, PANEL, LOCATION].iter().any(|kind| line.key.starts_with(kind))
 }
 
-fn announce(list: &mut Draft, own: &Cert, (here, port): (&Here, u16), kept: &Kept, past: u64) {
-    let key = key_of(&own.print);
-    let line = list.get(&key).cloned();
-    let mut value = line.as_ref().map_or_else(|| json!({}), |line| line.value.clone());
-    if let Some(value) = value.as_object_mut() {
-        value.remove("stopped");
-        // What was chosen while it was on its own
-        if line.as_ref().is_some_and(|line| line.gone) {
-            value.insert("customIcon".into(), kept.custom_icon.clone().unwrap_or_default());
-            if let Some(name) = &kept.name {
-                value.insert("name".into(), name.clone().into());
+/// What this computer says of itself.
+struct OwnLine {
+    key: String,
+    cert: String,
+    here: Here,
+    port: u16,
+    /// What was chosen while it was on its own.
+    name: Option<String>,
+    icon: Value,
+    cloud: Option<Value>,
+}
+
+impl OwnLine {
+    /// `past` is a life that it must outlive.
+    fn put(&self, list: &mut Draft, past: u64) {
+        let line = list.get(&self.key).cloned();
+        let mut value = line.as_ref().map_or_else(|| json!({}), |line| line.value.clone());
+        if let Some(value) = value.as_object_mut() {
+            value.remove("stopped");
+            if line.as_ref().is_some_and(|line| line.gone) {
+                value.insert("customIcon".into(), self.icon.clone());
+                if let Some(name) = &self.name {
+                    value.insert("name".into(), name.clone().into());
+                }
+            }
+            value.entry("name").or_insert_with(|| self.name.clone().unwrap_or_else(|| self.here.name.clone()).into());
+            value.entry("customIcon").or_insert_with(|| self.icon.clone());
+            value.insert("cert".into(), self.cert.clone().into());
+            value.insert("port".into(), self.port.into());
+            value.insert("icon".into(), self.here.icon.clone().into());
+            if let Some(cloud) = &self.cloud {
+                value.insert("cloud".into(), cloud.clone());
             }
         }
-        value.entry("name").or_insert_with(|| kept.name.clone().unwrap_or_else(|| here.name.clone()).into());
-        value.entry("customIcon").or_insert_with(|| kept.custom_icon.clone().unwrap_or_default());
-        value.insert("cert".into(), own.pem.clone().into());
-        value.insert("port".into(), port.into());
-        value.insert("icon".into(), here.icon.clone().into());
-    }
-    value["hosts"] = with_hosts(&value["hosts"], here.hosts.iter().cloned());
-    match line {
-        Some(line) if !line.gone => list.set(&key, value),
-        _ => list.start(&key, value, past),
+        value["hosts"] = with_hosts(&value["hosts"], self.here.hosts.iter().cloned());
+        match line {
+            Some(line) if !line.gone => list.set(&self.key, value),
+            _ => list.start(&self.key, value, past),
+        }
     }
 }
 

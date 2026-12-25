@@ -96,11 +96,11 @@ fn say(message: &Value) -> io::Result<()> {
     out.flush()
 }
 
-fn failure(id: &Value, code: i32, why: &str) -> Value {
+pub fn failure(id: &Value, code: i32, why: &str) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": why } })
 }
 
-async fn answer(method: &str, params: &Value) -> Option<Value> {
+pub async fn answer(method: &str, params: &Value) -> Option<Value> {
     Some(match method {
         "initialize" => {
             let version = VERSIONS.into_iter().find(|version| params["protocolVersion"] == *version).unwrap_or(VERSIONS[0]);
@@ -122,7 +122,7 @@ async fn answer(method: &str, params: &Value) -> Option<Value> {
     })
 }
 
-fn tools() -> Value {
+pub fn tools() -> Value {
     let block = json!({ "type": "string", "description": "A block's ID as search_blocks shows it: panel:entry." });
     let inputs = json!({ "type": "object", "description": "Values by input." });
     let computer = json!({ "type": "string", "description": "A computer's name or ID. This one when left out." });

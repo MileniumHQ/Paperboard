@@ -13,6 +13,8 @@ use std::{
 use anyhow::{Context, Result, bail};
 use paper::{
     ComputerInfo, Control, Frame, FrameKind, PROTOCOL,
+    cloud::{CloudNews, CloudWant},
+    lang::in_words,
     link::{self, Reader, Sender},
     place,
 };
@@ -125,6 +127,43 @@ pub async fn page(home: &Path) -> Result<ExitCode> {
         if let Control::Page { address } = running.hear().await? {
             println!("{address}");
             return Ok(ExitCode::SUCCESS);
+        }
+    }
+}
+
+/// Ends when the person does: whatever waits for the approval goes with the connection.
+pub async fn link_cloud(home: &Path, cloud: Option<String>, app: Option<String>) -> Result<ExitCode> {
+    let mut running = Running::need(home).await?;
+    running.say(&Control::Cloud { want: CloudWant::Link { cloud: cloud.unwrap_or_default(), app: app.unwrap_or_default(), stay: false } });
+    loop {
+        match running.hear().await? {
+            Control::CloudSays { news: CloudNews::Page { address, code, .. } } => {
+                println!("Open this page and approve with your passkey:\n\n  {address}\n\nThe page shows the code {code}. Waiting… (Ctrl+C cancels)");
+            }
+            Control::CloudSays { news: CloudNews::Linked { .. } } => {
+                println!("Linked. Every computer paired with this one is linked too.");
+                return Ok(ExitCode::SUCCESS);
+            }
+            Control::CloudSays { news: CloudNews::NotLinked { late, why } } => {
+                bail!("{}{}", in_words(&why, "en"), if late { " Run papercrane cloud link again." } else { "" })
+            }
+            Control::CloudSays { news: CloudNews::Failed { why } } => bail!("{}", in_words(&why, "en")),
+            _ => {}
+        }
+    }
+}
+
+pub async fn unlink_cloud(home: &Path) -> Result<ExitCode> {
+    let mut running = Running::need(home).await?;
+    running.say(&Control::Cloud { want: CloudWant::Unlink });
+    loop {
+        match running.hear().await? {
+            Control::CloudSays { news: CloudNews::Unlinked } => {
+                println!("Unlinked. No computer of yours can be reached through Paperboard Cloud anymore.");
+                return Ok(ExitCode::SUCCESS);
+            }
+            Control::CloudSays { news: CloudNews::Failed { why } } => bail!("{}", in_words(&why, "en")),
+            _ => {}
         }
     }
 }

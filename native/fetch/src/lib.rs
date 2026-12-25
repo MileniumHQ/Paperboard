@@ -10,7 +10,7 @@ use std::{
 use aws_lc_rs::digest::{Algorithm, Context, SHA1_FOR_LEGACY_USE_ONLY, SHA256, SHA512};
 use paper::{lang::Strings, problem::Problem, strings};
 use percent_encoding::percent_decode_str;
-pub use reqwest::{Client, Error, Url};
+pub use reqwest::{Client, Error, Method, Url};
 use reqwest::{ClientBuilder, Response, header::CONTENT_TYPE, redirect::Policy};
 use serde::{Serialize, de::DeserializeOwned};
 use tokio::{
@@ -48,6 +48,11 @@ pub fn client() -> ClientBuilder {
         .user_agent(concat!("MileniumHQ/Paperboard/", env!("CARGO_PKG_VERSION"), " (+https://paperboard.dev)"))
         .connect_timeout(CONNECT)
         .redirect(redirects)
+}
+
+/// The same, for what may only be told to the host that's asked: it isn't sent on to another.
+pub fn straight() -> ClientBuilder {
+    client().redirect(Policy::none())
 }
 
 /// Why something didn't come.
@@ -180,7 +185,7 @@ fn host_of(url: &Url) -> String {
     url.host_str().unwrap_or_default().into()
 }
 
-fn trouble(host: &str, error: &reqwest::Error) -> Trouble {
+pub fn trouble(host: &str, error: &reqwest::Error) -> Trouble {
     let host = host.into();
     if error.is_timeout() && !error.is_connect() {
         return Trouble::Stalled { host };

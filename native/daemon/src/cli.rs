@@ -92,10 +92,28 @@ pub enum Command {
     Move,
     /// Gives an AI app the blocks of this computer and those it's paired with, over MCP
     Mcp,
+    /// Reaches this computer from anywhere, through a Paperboard Cloud account
+    #[command(subcommand)]
+    Cloud(CloudCommand),
     /// Runs Paperboard in the background from now on, starting with the computer
     InstallService(Install),
     /// Stops and removes that service. Your files stay, and game servers go on running
     UninstallService(Service),
+}
+
+#[derive(Subcommand)]
+pub enum CloudCommand {
+    /// Links this computer, and those paired with it, once you approve that in a browser
+    Link {
+        /// Where Paperboard Cloud is
+        #[arg(long, env = "PAPERBOARD_CLOUD_URL", value_name = "ADDRESS")]
+        cloud: Option<String>,
+        /// Where its pages are [default: the same]
+        #[arg(long, env = "PAPERBOARD_CLOUD_APP_URL", value_name = "ADDRESS", requires = "cloud")]
+        app: Option<String>,
+    },
+    /// Unlinks this computer and those paired with it
+    Unlink,
 }
 
 #[derive(Args, Clone)]

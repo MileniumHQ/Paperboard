@@ -3,29 +3,8 @@ mod common;
 
 use std::fs;
 
-use common::{Daemon, ID, Peer, run, until};
+use common::{Daemon, ID, Peer, adding, address, pair, run, show_code, until};
 use paper::{Adding, ComputerInfo, Control, Frame, FrameKind, Loss, Opening, Trouble};
-use serde_json::Value;
-
-/// Where a daemon on this computer answers others.
-fn address(daemon: &Daemon) -> String {
-    let network: Value = serde_json::from_slice(&fs::read(daemon.dir.path().join("local/network.json")).unwrap()).unwrap();
-    format!("127.0.0.1:{}", network["port"])
-}
-
-async fn show_code(app: &mut Peer) -> String {
-    app.say(&Control::ShowCode);
-    app.news(|news| if let Control::Pairing { code: Some(code), .. } = news { Some(code.digits) } else { None }).await
-}
-
-/// How adding a computer goes on from what it was doing.
-async fn adding(app: &mut Peer) -> Adding {
-    app.news(|news| match news {
-        Control::Pairing { adding: Some(adding), .. } if !matches!(adding, Adding::Asking { .. }) => Some(adding),
-        _ => None,
-    })
-    .await
-}
 
 /// The others, once `wanted` is true of them.
 async fn others(app: &mut Peer, wanted: impl Fn(&[ComputerInfo]) -> bool) -> Vec<ComputerInfo> {
@@ -34,13 +13,6 @@ async fn others(app: &mut Peer, wanted: impl Fn(&[ComputerInfo]) -> bool) -> Vec
         Some(others) => others,
         None => app.news(fits).await,
     }
-}
-
-async fn pair(from: &mut Peer, to: &Daemon, shows: &mut Peer) {
-    let code = show_code(shows).await;
-    from.say(&Control::AddComputer { address: address(to), code });
-    let added = adding(from).await;
-    assert!(matches!(added, Adding::Added { one_way: false, .. }), "{added:?}");
 }
 
 #[tokio::test]

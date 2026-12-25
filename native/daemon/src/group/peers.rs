@@ -24,6 +24,7 @@ use tokio::{
     sync::{
         Notify,
         mpsc::{UnboundedSender, unbounded_channel},
+        watch,
     },
     task::{AbortHandle, spawn_local},
     time::{interval, sleep, timeout},
@@ -36,6 +37,7 @@ use super::{
     files::{Way, wants_file},
     group::{Computer, Group, Place, id_of, version_in},
     here::{address, here, name},
+    list::Lines,
     look::Version,
     nearby::{Announced, Looking},
     pairing::{Code, Guess, Paired, SHOWN, Typed},
@@ -45,6 +47,7 @@ use super::{
     v05::{Asked, Asking, Refused, UNAUTHORIZED, trouble},
 };
 use crate::{
+    cloud::lines::Change,
     hub::Event,
     identity::{OWN, arch},
     panels::keep_from_panels,
@@ -99,6 +102,8 @@ struct Inner {
     /// By print.
     calls: RefCell<HashMap<String, Standing>>,
     changed: Notify,
+    /// Told of whenever the list changes.
+    news: watch::Sender<()>,
     /// They're about to be called.
     soon: Cell<bool>,
     /// The first round is over.
@@ -177,6 +182,7 @@ impl Peers {
             strangers: Cell::default(),
             calls: RefCell::default(),
             changed: Notify::new(),
+            news: watch::Sender::default(),
             soon: Cell::default(),
             ready: Cell::default(),
             group: RefCell::new(group),
@@ -658,6 +664,36 @@ impl Peers {
         Ok(())
     }
 
+    // Paperboard Cloud, whose lines `cloud` reads and writes
+
+    pub fn lines<T>(&self, read: impl FnOnce(&Lines) -> T) -> T {
+        read(self.0.group.borrow().lines())
+    }
+
+    /// Whenever the list changed, whoever changed it.
+    pub fn news(&self) -> watch::Receiver<()> {
+        self.0.news.subscribe()
+    }
+
+    pub fn say_for_cloud(&self, facts: Value) -> Result<()> {
+        self.edit(|group| group.say_for_cloud(facts))
+    }
+
+    pub fn change_cloud(&self, changes: Vec<Change>) -> Result<()> {
+        self.edit(|group| group.change_cloud(changes))
+    }
+
+    /// Everything this computer would tell the others.
+    pub fn all_lines(&self) -> Result<Value> {
+        self.0.group.borrow_mut().vouch()?;
+        Ok(self.lines(|lines| serde_json::to_value(lines.values().collect::<Vec<_>>()))?)
+    }
+
+    /// Takes what a listed computer said through someone else. It's proven by then that it did.
+    pub fn hear(&self, print: &str, lines: Value) -> Result<()> {
+        self.edit(|group| group.hear(print, Handed::read(lines)))
+    }
+
     // What panels share
 
     pub fn values(&self, panel: &str) -> Result<BTreeMap<String, Value>> {
@@ -718,6 +754,7 @@ impl Peers {
 
     /// The group changed, so the port, the hub and the others follow.
     fn settle(&self) {
+        self.0.news.send_replace(());
         self.close_unused();
         self.tell_hub();
         self.call_soon();
@@ -787,17 +824,13 @@ impl Peers {
             }
             return Ok(());
         }
-        self.0.group.borrow_mut().vouch()?;
-        let lines = serde_json::to_value(self.0.group.borrow().lines().values().collect::<Vec<_>>())?;
+        let lines = self.all_lines()?;
         let mut asking = self.reach(&self.listed(print)?).await?;
         let mut answer = asking.ask("peer:sync", json!({ "lines": lines })).await?;
         if !self.has(print) {
             return Ok(());
         }
-        let changed = self.0.group.borrow_mut().hear(print, Handed::read(answer["lines"].take()))?;
-        if changed {
-            self.settle();
-        }
+        self.hear(print, answer["lines"].take())?;
         let prints = self.0.shared.borrow_mut().fingerprints()?;
         let answer = asking.ask("peer:panels", json!({ "fingerprints": prints })).await?;
         for panel in answer["differ"].as_array().into_iter().flatten().filter_map(Value::as_str) {

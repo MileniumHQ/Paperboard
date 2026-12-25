@@ -6,6 +6,7 @@ use serde_json::Value;
 
 use crate::{
     Action, FilesOffered, Node,
+    cloud::{CloudNews, CloudWant},
     lang::{Strings, closest},
     strings,
 };
@@ -297,6 +298,13 @@ pub enum Control {
     /// The answer when that didn't work.
     EndpointNotChosen {
         why: Words,
+    },
+    /// From Settings and the command line, about Paperboard Cloud.
+    Cloud {
+        want: CloudWant,
+    },
+    CloudSays {
+        news: CloudNews,
     },
     /// From Settings: whether Paperboard's folder can be another one, with its files moved `along` or with what's there. It
     /// is at once when `now`: the daemon ends, and the next window has `papercrane move` do it. `HomeStays` says why it can't,
