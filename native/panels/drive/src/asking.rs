@@ -70,6 +70,13 @@ impl Window {
                 words: self.say("albums.deleteNote"),
                 go: ("common.delete", Act::Delete),
             },
+            Dialog::Who { which, name } => return self.who_dialog(which, name),
+            Dialog::Hidden => return self.hidden_dialog(),
+            Dialog::TurnOff => Question {
+                title: self.say("recognize.turnOffTitle"),
+                words: WORDS.get(&self.lang, "recognize.turnOffNote", &[("size", &lang::size(&self.lang, crate::recognize::SIZE))]),
+                go: ("recognize.turnOffShort", Act::Recognize(false)),
+            },
             Dialog::Remove { at } => {
                 let (name, location) = self.version_name(computers, at)?;
                 let words = WORDS.get(&self.lang, "versions.removeBody", &[("name", &name), ("location", &location)]);

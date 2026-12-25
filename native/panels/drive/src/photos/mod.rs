@@ -8,6 +8,8 @@ mod collected;
 mod dates;
 mod made;
 mod names;
+mod people;
+mod recognized;
 mod shown;
 mod sum;
 mod which;
@@ -27,16 +29,17 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-use folders::{Folder, join, milliseconds, modified, split};
+use folders::{Folder, join, milliseconds, split};
 use jiff::{Timestamp, tz::TimeZone};
 use paper::{FileFact, FileKind, FileRow, lang::clock, store};
 use pictures::{About, Special, Spot};
 use serde::{Deserialize, Deserializer, Serialize};
 use tokio::{sync::watch, task::spawn_blocking, time::sleep};
 
-use crate::{WORDS, found::Here};
+use crate::{WORDS, found::Here, recognize::Key};
 use cities::City;
 pub use made::Section;
+pub use recognized::setting;
 pub use shown::Page;
 pub use sum::{AlbumInfo, Sum};
 use which::One;
@@ -94,10 +97,25 @@ fn whole<'de, D: Deserializer<'de>, T: TryFrom<i64>>(from: D) -> Result<T, D::Er
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct Known {
     size: u64,
-    #[serde(deserialize_with = "whole")]
-    modified: u64,
+    /// In milliseconds since 1970, with parts of them: v0.5 knows what it recognized by those too.
+    modified: f64,
     /// `None` when it isn't one.
     photo: Option<Photo>,
+}
+
+/// When a file was modified, as JavaScript says it.
+fn modified(about: &fs::Metadata) -> f64 {
+    let since = about.modified().ok().and_then(|own| own.duration_since(SystemTime::UNIX_EPOCH).ok()).unwrap_or_default();
+    since.as_secs() as f64 * 1000. + f64::from(since.subsec_nanos()) / 1e6
+}
+
+/// A photo as it is now, for whoever keeps something of that.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Shot {
+    pub place: String,
+    pub path: String,
+    pub key: Key,
+    pub taken: i64,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -223,32 +241,64 @@ impl Photos {
 
     /// Every place that's here was looked through before.
     pub fn is_known(&self) -> bool {
-        let here = self.here();
+        self.now(was_looked_through)
+    }
+
+    /// What's known now of the places that are here, by their ID.
+    fn now<R>(&self, use_it: impl FnOnce(&[String], &HashMap<String, Place>) -> R) -> R {
+        if self.0.places.read().unwrap_or_else(PoisonError::into_inner).is_none() {
+            self.with(|_| ());
+        }
+        let here: Vec<_> = self.here().into_iter().map(|own| own.0).collect();
         let places = self.0.places.read().unwrap_or_else(PoisonError::into_inner);
-        here.iter().all(|(id, _)| places.as_ref().and_then(|own| own.get(id)).is_some_and(|own| own.seen > 0))
+        use_it(&here, places.as_ref().expect("they were just read"))
+    }
+
+    /// Something else is known of them.
+    pub fn say(&self) {
+        self.0.news.send_replace(());
+    }
+
+    pub fn shots(&self) -> Vec<Shot> {
+        self.shots_and_places().0
+    }
+
+    /// The places come with them once every one that's here was looked through: until then a photo that's missing
+    /// may still be found.
+    pub fn shots_and_places(&self) -> (Vec<Shot>, Option<Places>) {
+        let shot = |own: One| Shot { place: own.place.into(), path: own.path.into(), key: own.key(), taken: own.photo.taken };
+        self.now(|here, places| {
+            let is_all = was_looked_through(here, places);
+            (photos_in(here, places).map(shot).collect(), is_all.then(|| Places { here: here.into(), known: places.keys().cloned().collect() }))
+        })
+    }
+
+    /// Where one is.
+    pub fn file(&self, shot: &Shot) -> Option<PathBuf> {
+        self.here().into_iter().find(|own| own.0 == shot.place)?.1.at(&shot.path).ok()
     }
 
     /// The photos of the places that are here.
     fn all<R>(&self, use_it: impl FnOnce(&[One]) -> R) -> R {
-        if self.0.places.read().unwrap_or_else(PoisonError::into_inner).is_none() {
-            self.with(|_| ());
-        }
-        let here = self.here();
-        let places = self.0.places.read().unwrap_or_else(PoisonError::into_inner);
-        let of = |id: &str| places.as_ref().and_then(|own| own.get_key_value(id));
-        let files = here.iter().filter_map(|(id, _)| of(id)).flat_map(|(id, own)| own.files.iter().map(move |(path, known)| (id, path, known)));
-        use_it(&files.filter_map(|(place, path, known)| Some(One { place, path, known, photo: known.photo.as_ref()? })).collect::<Vec<_>>())
+        self.now(|here, places| use_it(&photos_in(here, places).collect::<Vec<_>>()))
     }
 
     /// What's known of one, for whoever looks at it.
-    pub fn facts(&self, place: &str, path: &str, lang: &str) -> Vec<FileFact> {
+    pub fn facts(&self, place: &str, path: &str, names: &[String], lang: &str) -> Vec<FileFact> {
         let own = self.with(|places| places.get(place).and_then(|own| own.files.get(path)).and_then(|own| own.photo.clone()));
         let Some(own) = own else { return Vec::new() };
         let city = cities::named(own.at.and_then(|at| at.city).into_iter().collect(), lang).pop();
         let city = city.map(|(_, own)| if own.region.is_empty() || own.region == own.name { own.name } else { format!("{}, {}", own.name, own.region) });
         let size = WORDS.get(lang, "photos.pixels", &[("width", &own.width), ("height", &own.height)]);
-        let facts = [("taken", Some(clock(own.taken))), ("place", city), ("camera", own.camera), ("dimensions", Some(size))];
-        let fact = |(label, value): (&str, Option<String>)| Some(FileFact { label: WORDS.get(lang, &format!("photos.{label}"), &[]), value: value? });
+        let names = (!names.is_empty()).then(|| names.join(", "));
+        let facts = [
+            ("photos.taken", Some(clock(own.taken))),
+            ("photos.place", city),
+            ("people.label", names),
+            ("photos.camera", own.camera),
+            ("photos.dimensions", Some(size)),
+        ];
+        let fact = |(label, value): (&str, Option<String>)| Some(FileFact { label: WORDS.get(lang, label, &[]), value: value? });
         facts.into_iter().filter_map(fact).collect()
     }
 
@@ -305,14 +355,14 @@ impl Photos {
             let files = files.into_iter().filter_map(|path| {
                 // What a link leads to is shown where it is
                 let about = place.root().join(&path).symlink_metadata().ok().filter(fs::Metadata::is_file)?;
-                Some((path, about.len(), modified(&about), about.created().map_or(modified(&about), milliseconds)))
+                Some((path, about.len(), modified(&about), about.created().map_or(modified(&about) as u64, milliseconds)))
             });
             let files: Vec<_> = files.collect();
             self.with(|places| {
                 let known = places.get(id);
                 for file in files {
                     there.insert(file.0.clone());
-                    if !known.and_then(|own| own.files.get(&file.0)).is_some_and(|own| (own.size, own.modified) == (file.1, file.2)) {
+                    if !known.and_then(|own| own.files.get(&file.0)).is_some_and(|own| (own.size, own.modified as u64) == (file.1, file.2 as u64)) {
                         other.push(file);
                     }
                 }
@@ -330,7 +380,7 @@ impl Photos {
                 scope.spawn(move || {
                     while let Some((path, size, modified, added)) = other.get(next.fetch_add(1, Relaxed)) {
                         let own = File::open(place.root().join(path)).ok().and_then(|file| pictures::about(&mut BufReader::new(file)));
-                        let photo = own.filter(|own| own.width.min(own.height) >= SMALLEST).map(|own| photo_of(path, own, *modified, *added));
+                        let photo = own.filter(|own| own.width.min(own.height) >= SMALLEST).map(|own| photo_of(path, own, *modified as u64, *added));
                         // quiet: the other end is there until all of these are done
                         let _ = send.send((path.clone(), Known { size: *size, modified: *modified, photo }));
                     }
@@ -380,28 +430,49 @@ impl Photos {
                 path: join(own.place, own.path),
                 kind: FileKind::File,
                 size: Some(own.known.size),
-                modified: Some(own.known.modified),
+                modified: Some(own.known.modified as u64),
                 when: Some(if *which == Which::Added { own.photo.added } else { own.photo.taken }),
                 tags: if extra.contains(&(own.place, own.path)) { vec![EXTRA.into()] } else { Vec::new() },
                 ..Default::default()
             };
-            all.iter().zip(which.of(all, marked)).filter(|(_, is)| *is).map(|(own, _)| row(own)).collect()
+            all.iter().zip(which.of(all, marked)).filter_map(|(own, rank)| Some(FileRow { rank: rank?, ..row(own) })).collect()
         })
     }
 
     /// The place and path of one of these. The last one taken is the first.
     pub fn nth(&self, which: &Which, marked: &Marked, nth: usize) -> Option<(String, String)> {
         self.all(|all| {
-            let mut some: Vec<_> = all.iter().zip(which.of(all, marked)).filter(|(_, is)| *is).map(|(own, _)| own).collect();
+            let mut some: Vec<_> = all.iter().zip(which.of(all, marked)).filter(|own| own.1.is_some()).map(|own| own.0).collect();
             some.sort_by_key(|own| (Reverse(own.photo.taken), own.place, own.path));
             some.get(nth).map(|own| (own.place.into(), own.path.into()))
         })
+    }
+
+    /// How well the photo shows the words that does so best, among those that aren't found otherwise.
+    pub fn best(&self, which: &Which, marked: &Marked) -> Option<f32> {
+        self.all(|all| which.of(all, marked).into_iter().flatten().filter(|own| *own > 0).min().and_then(which::score_of))
     }
 
     pub fn sum(&self, marked: &Marked, albums: Vec<AlbumInfo>, lang: &str) -> Sum {
         let known = self.is_known();
         Sum { known, ..self.all(|all| sum::of(all, marked, albums, lang)) }
     }
+}
+
+/// Those that are here, and all that something is known of.
+pub struct Places {
+    pub here: Vec<String>,
+    pub known: Vec<String>,
+}
+
+/// Drive has only just started when no place is here.
+fn was_looked_through(here: &[String], places: &HashMap<String, Place>) -> bool {
+    !here.is_empty() && here.iter().all(|id| places.get(id).is_some_and(|own| own.seen > 0))
+}
+
+fn photos_in<'a>(here: &[String], places: &'a HashMap<String, Place>) -> impl Iterator<Item = One<'a>> {
+    let files = here.iter().filter_map(|id| places.get_key_value(id)).flat_map(|(id, own)| own.files.iter().map(move |(path, known)| (id, path, known)));
+    files.filter_map(|(place, path, known)| Some(One { place, path, known, photo: known.photo.as_ref()? }))
 }
 
 fn photo_of(path: &str, about: About, modified: u64, added: u64) -> Photo {

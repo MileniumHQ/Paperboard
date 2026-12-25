@@ -21,7 +21,7 @@ use unicode_normalization::UnicodeNormalization;
 use crate::{
     WORDS,
     kept::{Entry, Kept},
-    problem::Result,
+    problem::{Result, problem},
     words::{MORE, OWN},
 };
 
@@ -90,6 +90,12 @@ impl Found {
         // Only files are opened, and a folder that came in isn't one of the last
         let rows = all.filter_map(|own| Some((own.at.is_some(), row(own)?))).filter(|(opened, row)| !opened || row.kind == FileKind::File);
         Ok(rows.map(|(_, row)| row).collect())
+    }
+
+    /// Where something in a place is on the computer.
+    pub fn at(&self, place: &str, path: &str) -> Result<PathBuf> {
+        let folder = self.here.read().unwrap_or_else(PoisonError::into_inner).get(place).map(|own| own.1.clone());
+        folder.ok_or(problem("placeGone"))?.at(path)
     }
 
     /// Says where these are, whose path has their place.

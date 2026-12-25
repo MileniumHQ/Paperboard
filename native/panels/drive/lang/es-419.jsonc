@@ -2,7 +2,9 @@
     "common": {
         "cancel": "Cancelar",
         "delete": "Eliminar",
-        "undo": "Deshacer"
+        "undo": "Deshacer",
+        "tryAgain": "Intentar de nuevo",
+        "computerFailed": "{computer}: {error}"
     },
     "places": {
         "own": "Mi unidad",
@@ -154,9 +156,11 @@
         "looking": "Buscando fotos",
         "search": "Buscar fotos",
         "searchHint": "Fechas, lugares, álbumes…",
+        "searchHintAll": "Personas, lugares, fechas, cosas…",
         "lastSummer": "el verano pasado",
         "none": "No hay fotos así",
         "noneNote": "Prueba con otras palabras.",
+        "noneYet": "Todavía se están revisando tus fotos.",
         "empty": "Aún no hay fotos",
         "emptyNote": "Aquí aparecen las fotos de Drive, de tus discos y de las carpetas que enlaces.",
         "taken": "Tomada",
@@ -187,6 +191,52 @@
         "portraits": "Retratos",
         "panoramas": "Panorámicas",
         "screenshots": "Capturas de pantalla"
+    },
+    "recognize": {
+        "offer": "Encuentra personas, mascotas y lo que sea",
+        "offerNote": "Drive puede agrupar los rostros de tus fotos para que les pongas nombre, y encontrar una foto por lo que muestra, como “perro en la playa”. Cada computadora con fotos descarga {size} y luego las revisa, lo que puede tardar horas. Todo se queda en tus computadoras.",
+        "turnOn": "Activar",
+        "options": "Opciones de personas, mascotas y búsqueda",
+        "turnOff": "Desactivar reconocimiento…",
+        "turnOffTitle": "¿Desactivar el reconocimiento?",
+        "turnOffNote": "Se eliminan los rostros que Drive encontró y los nombres que pusiste, la búsqueda deja de encontrar lo que hay en una foto, y cada computadora recupera {size}. Tus fotos se quedan.",
+        "turnOffShort": "Desactivar",
+        "onFailed": "No se pudo activar en todas partes",
+        "offFailed": "No se pudo desactivar en todas partes",
+        "failed": "Algunas fotos no se pueden revisar",
+        "downloading": "Descargando: {percent} %",
+        "looking": {
+            "one": "{done} de {count} foto revisada",
+            "other": "{done} de {count} fotos revisadas",
+            "many": "{done} de {count} de fotos revisadas"
+        }
+    },
+    "topics": {
+        "receipts": "Recibos",
+        "documents": "Documentos",
+        "handwriting": "Escritura a mano",
+        "illustrations": "Ilustraciones",
+        "qrCodes": "Códigos QR",
+        "maps": "Mapas"
+    },
+    "people": {
+        "label": "Personas y mascotas",
+        "someone": "Alguien",
+        "aPet": "Una mascota",
+        "addName": "Agregar nombre",
+        "nameTitle": "¿Quién es?",
+        "namePetTitle": "¿Qué mascota es?",
+        "renameTitle": "Renombrar",
+        "name": "Nombre",
+        "save": "Guardar",
+        "notThem": "No es {name}",
+        "unname": "Quitar nombre",
+        "hide": "Ocultar",
+        "hiddenItem": "Personas y mascotas ocultas…",
+        "hiddenTitle": "Personas y mascotas ocultas",
+        "show": "Mostrar",
+        "saveFailed": "No se pudo guardar un nombre en todas partes",
+        "notFailed": "No se pudieron quitar fotos de “{name}”"
     },
     "albums": {
         "title": "Álbumes",
@@ -380,6 +430,8 @@
         "deleteAlbum": "No se pudo eliminar “{name}”"
     },
     "errors": {
+        "noFace": "Ahí no se encontró a nadie en “{name}”.",
+        "recognitionLeftover": "Drive no puede eliminar lo que creó para encontrar personas y cosas en las fotos",
         "pickOnDisk": "Elige una carpeta de uno de sus discos.",
         "cantSweep": "Drive no puede vaciar de la papelera lo que es antiguo",
         "cantLook": "Drive no puede ver qué discos están conectados",

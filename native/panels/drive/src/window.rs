@@ -97,6 +97,24 @@ pub enum Act {
     PutIn(AlbumInfo),
     /// Takes the photos that are the value out of this one.
     TakeOut(String),
+    /// Turns recognizing what's in photos on or off, on every computer.
+    Recognize(bool),
+    AskTurnOff,
+    /// Has the computers go on that failed at it.
+    LookAgain,
+    /// Asks who this is. What's typed is the value of the second, and the third is that name.
+    AskWho(Which),
+    WhoName,
+    SaveWho,
+    /// Whoever that's asked about is this one.
+    SameAs(Which),
+    /// Takes their name away.
+    Unname(Which),
+    /// Whether they're not shown.
+    Hide(Which, bool),
+    AskHidden,
+    /// The photos that are the value aren't of this person.
+    NotThem(String),
     AskRenameAlbum(AlbumInfo),
     RenameAlbum,
     AskDeleteAlbum(AlbumInfo),
@@ -179,6 +197,10 @@ pub enum Menu {
     Version(String),
     /// Of an album. It's opened by the button above its photos, or else with the album itself.
     Album(AlbumInfo, bool),
+    /// The same of someone who's in photos.
+    Person(Which, bool),
+    /// Of recognizing what's in photos.
+    Recognition,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -241,6 +263,15 @@ pub enum Dialog {
         name: String,
     },
     DeleteAlbum(AlbumInfo),
+    /// Whether everything that was recognized is deleted.
+    TurnOff,
+    /// Who someone is.
+    Who {
+        which: Which,
+        name: String,
+    },
+    /// The people and pets that aren't shown.
+    Hidden,
 }
 
 /// What to do in a window once something is done.
@@ -497,7 +528,8 @@ impl Window {
     pub fn looks(&self, computers: &[Computer]) -> Vec<(String, Look)> {
         let mut looks: Vec<_> = self.looks_back().into_iter().chain(self.looks_at_folders()).collect();
         if self.shows() == PHOTOS {
-            looks.extend(computers.iter().map(|own| (own.info.id.clone(), self.photos_look())));
+            let all = [self.photos_look()].into_iter().chain(self.best_look());
+            looks.extend(all.flat_map(|look| computers.iter().map(move |own| (own.info.id.clone(), look.clone()))));
         }
         looks
     }
@@ -591,6 +623,7 @@ impl Window {
             }
         };
         let inside = nodes![PaperPlaces { key: "inside".into(), places: steps, children: inside }];
+        self.drop_empty_dialogs();
         let mut children = nodes![PaperPanel { key: "drive".into(), menu: nodes![self.places(computers)], children: inside }];
         children.extend(self.dialog(computers).or_else(|| self.past(computers)));
         children.extend(self.menu(computers));
@@ -639,6 +672,12 @@ impl Window {
                 let children = [header(album.name.clone())].into_iter().chain(self.album_menu(album)).collect();
                 (format!("menu of {}", album.id), if *above { "album menu".into() } else { String::new() }, children)
             }
+            Menu::Person(which, above) => {
+                let who = self.photos.someone(which)?;
+                let children = [header(who.called(&self.lang))].into_iter().chain(self.person_menu(who)).collect();
+                ("menu of someone".into(), if *above { "person menu".into() } else { String::new() }, children)
+            }
+            Menu::Recognition => ("menu of recognition".into(), "recognition menu".into(), self.recognition_menu()),
             Menu::Place(id) => {
                 let (computer, place) = find(computers, id)?;
                 let children = [header(self.title(computers, computer, &place))].into_iter().chain(self.place_items(computers, id)).collect();

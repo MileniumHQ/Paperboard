@@ -18,7 +18,10 @@ use pictures::{
 };
 use tokio::{sync::Semaphore, task::spawn_blocking};
 
-use crate::problem::{Problem, Result};
+use crate::{
+    problem::{Problem, Result},
+    recognize::Part,
+};
 
 /// Its longer side. It's sharp at the largest size that a file's picture is shown at, on a sharp screen.
 const EDGE: u32 = 256;
@@ -26,6 +29,10 @@ const EDGE: u32 = 256;
 const SQUARE: u32 = 400;
 /// The longer side of one that's shown in place of the file.
 const LARGE: u32 = 2560;
+/// A side of the square around a face. As the photo is made smaller, it isn't larger than this.
+const FACE: u32 = 200;
+/// How much wider it is than the face.
+const AROUND: f32 = 1.7;
 /// How many are made at once. A photo keeps one core busy for a moment.
 const AT_ONCE: usize = 4;
 /// One of a larger file isn't worth reading all of that.
@@ -44,13 +51,15 @@ pub fn is_rare(name: &str) -> bool {
     Kind::of(name) == Some(Kind::Photo) && !["jpg", "jpeg", "jfif", "png", "apng", "gif", "webp", "avif", "bmp", "ico"].contains(&ending.as_str())
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Shape {
     Whole,
     /// All of it, as large as it's any use on a screen.
     Large,
     /// Its middle.
     Square,
+    /// A face in it, by its number, with some of what's around that. A photo that's changed has other faces.
+    Face(u8, Part),
 }
 
 /// The small pictures that were made, in a folder of Drive's data.
@@ -75,7 +84,13 @@ impl Small {
     pub async fn of(&self, file: PathBuf, shape: Shape) -> Result<PathBuf> {
         let about = fs::metadata(&file)?;
         let mut hash = DefaultHasher::new();
-        (&file, shape, about.len(), about.modified().unwrap_or(SystemTime::UNIX_EPOCH)).hash(&mut hash);
+        let which = match shape {
+            Shape::Whole => 0,
+            Shape::Large => 1,
+            Shape::Square => 2,
+            Shape::Face(face, _) => 3 + u16::from(face),
+        };
+        (&file, which, about.len(), about.modified().unwrap_or(SystemTime::UNIX_EPOCH)).hash(&mut hash);
         let kept = self.folder.join(format!("{:016x}", hash.finish()));
         if kept.exists() {
             return Ok(kept);
@@ -140,6 +155,7 @@ fn picture(file: &Path, shape: Shape) -> Result<Vec<u8>> {
             drawing.draw(scale(drawing.size())).map_err(wrong)?.into()
         }
         _ if shape == Shape::Square => square(&photo(&read).map_err(wrong)?),
+        _ if let Shape::Face(_, part) = shape => around(&photo(&read).map_err(wrong)?, part),
         _ => {
             let (whole, edge) = (photo(&read).map_err(wrong)?, if shape == Shape::Large { LARGE } else { EDGE });
             if whole.width().max(whole.height()) > edge { whole.thumbnail(edge, edge) } else { whole }
@@ -163,6 +179,16 @@ fn square(whole: &DynamicImage) -> DynamicImage {
     if side > SQUARE { middle.thumbnail_exact(SQUARE, SQUARE) } else { middle }
 }
 
+/// The square around a part of it, moved to be inside.
+fn around(whole: &DynamicImage, part: Part) -> DynamicImage {
+    let (width, height) = whole.dimensions();
+    let long = (part.width * width as f32).max(part.height * height as f32) * AROUND;
+    let side = (long.round() as u32).clamp(1, width.min(height));
+    let from = |begin: f32, length: f32, all: u32| ((((begin + length / 2.) * all as f32) - side as f32 / 2.).max(0.) as u32).min(all - side);
+    let own = whole.crop_imm(from(part.left, part.width, width), from(part.top, part.height, height), side, side);
+    if side > FACE { own.thumbnail_exact(FACE, FACE) } else { own }
+}
+
 #[cfg(test)]
 mod tests {
     use pictures::image;
@@ -180,6 +206,12 @@ mod tests {
         assert_eq!(read("wide.png", Shape::Square).dimensions(), (400, 400));
         let large = read("wide.png", Shape::Large);
         assert_eq!((large.dimensions(), ["a.HEIC", "a.jpg", "a.txt"].map(is_rare)), ((1000, 500), [true, false, false]));
+        // A face near the corner
+        let mut whole = image::RgbImage::new(1000, 800);
+        (0..200_u32 * 200).for_each(|at| whole.put_pixel(780 + at % 200, 580 + at / 200, image::Rgb([0, 250, 0])));
+        whole.save(home.path().join("who.png")).unwrap();
+        let face = read("who.png", Shape::Face(0, Part { left: 0.78, top: 0.725, width: 0.2, height: 0.25 }));
+        assert_eq!((face.dimensions(), face.get_pixel(20, 20).0[1] < 20, face.get_pixel(130, 130).0[1] > 230), ((200, 200), true, true));
         let drawing = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 20"><rect width="10" height="10" fill="#00f"/></svg>"##;
         fs::write(home.path().join("a.svg"), drawing).unwrap();
         let drawn = read("a.svg", Shape::Whole);

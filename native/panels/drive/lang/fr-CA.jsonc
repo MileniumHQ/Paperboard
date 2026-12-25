@@ -2,7 +2,9 @@
     "common": {
         "cancel": "Annuler",
         "delete": "Supprimer",
-        "undo": "Annuler"
+        "undo": "Annuler",
+        "tryAgain": "Réessayer",
+        "computerFailed": "{computer} : {error}"
     },
     "places": {
         "own": "Mon lecteur",
@@ -154,9 +156,11 @@
         "looking": "Recherche de photos",
         "search": "Rechercher des photos",
         "searchHint": "Dates, lieux, albums…",
+        "searchHintAll": "Personnes, lieux, dates, objets…",
         "lastSummer": "l’été dernier",
         "none": "Aucune photo de ce genre",
         "noneNote": "Essayez d’autres mots.",
+        "noneYet": "Vos photos sont encore en train d’être parcourues.",
         "empty": "Aucune photo pour l’instant",
         "emptyNote": "Les photos de Drive, de vos disques et des dossiers que vous liez s’affichent ici.",
         "taken": "Prise",
@@ -187,6 +191,52 @@
         "portraits": "Portraits",
         "panoramas": "Panoramas",
         "screenshots": "Captures d’écran"
+    },
+    "recognize": {
+        "offer": "Trouvez des personnes, des animaux et plus encore",
+        "offerNote": "Drive peut regrouper les visages de vos photos pour que vous puissiez les nommer, et trouver une photo d’après son contenu, comme « chien sur la plage ». Chaque ordinateur qui a des photos télécharge {size}, puis les parcourt, ce qui peut prendre des heures. Tout reste sur vos ordinateurs.",
+        "turnOn": "Activer",
+        "options": "Options des personnes, des animaux et de la recherche",
+        "turnOff": "Désactiver la reconnaissance…",
+        "turnOffTitle": "Désactiver la reconnaissance?",
+        "turnOffNote": "Les visages que Drive a trouvés et les noms que vous avez donnés sont supprimés, la recherche ne trouve plus ce qu’il y a dans une photo, et chaque ordinateur récupère {size}. Vos photos restent.",
+        "turnOffShort": "Désactiver",
+        "onFailed": "Impossible d’activer la fonction partout",
+        "offFailed": "Impossible de désactiver la fonction partout",
+        "failed": "Certaines photos ne peuvent pas être parcourues",
+        "downloading": "Téléchargement : {percent} %",
+        "looking": {
+            "one": "{done} photo parcourue sur {count}",
+            "other": "{done} photos parcourues sur {count}",
+            "many": "{done} photos parcourues sur {count}"
+        }
+    },
+    "topics": {
+        "receipts": "Reçus",
+        "documents": "Documents",
+        "handwriting": "Écriture manuscrite",
+        "illustrations": "Illustrations",
+        "qrCodes": "Codes QR",
+        "maps": "Cartes"
+    },
+    "people": {
+        "label": "Personnes et animaux",
+        "someone": "Quelqu’un",
+        "aPet": "Un animal",
+        "addName": "Ajouter un nom",
+        "nameTitle": "Qui est-ce?",
+        "namePetTitle": "Quel animal est-ce?",
+        "renameTitle": "Renommer",
+        "name": "Nom",
+        "save": "Enregistrer",
+        "notThem": "Ce n’est pas {name}",
+        "unname": "Retirer le nom",
+        "hide": "Masquer",
+        "hiddenItem": "Personnes et animaux masqués…",
+        "hiddenTitle": "Personnes et animaux masqués",
+        "show": "Afficher",
+        "saveFailed": "Impossible d’enregistrer un nom partout",
+        "notFailed": "Impossible de retirer des photos de « {name} »"
     },
     "albums": {
         "title": "Albums",
@@ -380,6 +430,8 @@
         "deleteAlbum": "Impossible de supprimer « {name} »"
     },
     "errors": {
+        "noFace": "Personne n’a été trouvé à cet endroit dans « {name} ».",
+        "recognitionLeftover": "Drive ne peut pas supprimer ce qu’il a créé pour trouver des personnes et des choses dans les photos",
         "pickOnDisk": "Choisissez un dossier sur l’un de ses disques.",
         "cantSweep": "Drive ne peut pas retirer de la corbeille ce qui est ancien",
         "cantLook": "Drive ne peut pas voir quels disques sont branchés",
