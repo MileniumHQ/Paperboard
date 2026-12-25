@@ -11,7 +11,7 @@ use anyhow::{Context, Result};
 use base64::{Engine, prelude::BASE64_STANDARD as BASE64};
 use paper::{
     BackupPlace, Control, Frame, FrameKind, HOME, Installed, Loss, Opening, PAPERBOARD_ITSELF, PROTOCOL, PackageState, PanelInfo, Preferences, Refusal, Report,
-    SETTINGS, Trouble, Words,
+    SETTINGS, Trouble, Words, as_is,
     blocks::{PAPERBOARD, Reply, Said},
     is_own,
     link::{self, Reader, Sender},
@@ -1143,7 +1143,7 @@ impl Hub {
     }
 
     fn installed(&self) -> Control {
-        let paperboard = PanelInfo { id: PAPERBOARD_ITSELF.into(), name: "Paperboard".into(), version: env!("CARGO_PKG_VERSION").into(), ..Default::default() };
+        let paperboard = PanelInfo { id: PAPERBOARD_ITSELF.into(), name: as_is("Paperboard"), version: env!("CARGO_PKG_VERSION").into(), ..Default::default() };
         let mut why = None;
         let mut part = |info: PanelInfo, own: Vec<_>| {
             let endpoints = endpoints::of(&self.home, &info.id, &own).unwrap_or_else(|error| {
@@ -1187,7 +1187,7 @@ impl Hub {
             }
             Control::MoveHome { to, along, .. } => {
                 let (home, to, along, events) = (self.home.clone(), PathBuf::from(to), *along, self.events.clone());
-                let names = self.here().map(|own| (own.panel.info.id.clone(), own.panel.info.name.clone())).collect();
+                let names = self.here().map(|own| (own.panel.info.id.clone(), own.panel.info.name_in("en").into())).collect();
                 let (ask, movable) = (change.clone(), self.is_movable);
                 tokio::spawn(async move {
                     let why = if movable { moving::refusal(home, to, along, names).await } else { Some(moving::not_here()) };

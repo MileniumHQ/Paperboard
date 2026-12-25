@@ -172,6 +172,11 @@ impl PaperView {
         Self { over: true, ..Self::new(lang, send, cx) }
     }
 
+    /// A menu that isn't at anything opens here.
+    pub fn point_at(&mut self, place: Point<Pixels>) {
+        self.pointer = place;
+    }
+
     pub fn show(&mut self, root: Node, cx: &mut Context<Self>) {
         let mut stay = HashSet::new();
         root.each(&mut |node| {

@@ -4,6 +4,7 @@
     "generalPage": "Général",
     "appearancePage": "Apparence",
     "endpointsPage": "Points de terminaison",
+    "updatesPage": "Mises à jour",
     "helpPage": "Aide",
     "computers": "Ordinateurs",
     "backups": "Sauvegardes",
@@ -257,5 +258,117 @@
         "sendFailed": "Impossible d’envoyer le signalement",
         "sent": "Signalement envoyé",
         "thanks": "Merci de nous en avoir informés."
+    },
+    "library": {
+        "open": "Ouvrir",
+        "add": "Ajouter",
+        "adding": "Ajout de {name}",
+        "noPublisher": "Éditeur non indiqué",
+        "addFailed": "Impossible d’ajouter {name}",
+        "title": "Bibliothèque de panneaux",
+        "loading": "Chargement de la bibliothèque de panneaux…",
+        "loadFailed": "Impossible de charger la bibliothèque de panneaux",
+        "bannerAlt": "Bibliothèque de panneaux - Trouvez et lancez de puissants outils en un clic",
+        "refreshFailed": "Impossible d’actualiser la bibliothèque de panneaux",
+        "empty": "Aucun panneau publié pour l’instant",
+        "emptyHint": "Les panneaux publiés dans ce registre apparaissent ici.",
+        "added": "Ajouté",
+        "addingBadge": "Ajout",
+        "version": "v{version}",
+        "noDescription": "Aucune description fournie pour ce panneau.",
+        "screenshots": "Captures d’écran",
+        "previousScreenshot": "Capture d’écran précédente",
+        "nextScreenshot": "Capture d’écran suivante",
+        "screenshot": "Capture d’écran {number} de {name}",
+        "about": "À propos",
+        "requirements": "Système recommandé",
+        "services": "Services utilisés",
+        "credits": "Remerciements spéciaux",
+        "information": "Information",
+        "publisher": "Éditeur",
+        "size": "Taille",
+        "installed": "Installé",
+        "versionRow": "Version",
+        "unknown": "Inconnue",
+        "latest": "Dernière",
+        "updated": "Mis à jour"
+    },
+    "panels": {
+        "restart": "Redémarrer le panneau",
+        "enablePanel": "Activer le panneau",
+        "disablePanel": "Désactiver le panneau",
+        "restartFailed": "Impossible de redémarrer {name}",
+        "disableOn": "Désactiver sur",
+        "remove": "Retirer le panneau",
+        "enableFailed": "Impossible d’activer {name}",
+        "enableFailedOn": "Impossible d’activer {name} sur {computer}",
+        "disableFailed": "Impossible de désactiver {name}",
+        "disableFailedOn": "Impossible de désactiver {name} sur {computer}",
+        "disableTitle": "Désactiver {name}?",
+        "disableTitleOn": "Désactiver {name} sur {computer}?",
+        "running": {
+            "one": "Il exécute quelque chose, qui s’arrêtera. Ses paramètres et ses fichiers sont conservés.",
+            "other": "Il exécute {count} choses, qui s’arrêteront. Ses paramètres et ses fichiers sont conservés.",
+            "many": "Il exécute {count} de choses, qui s’arrêteront. Ses paramètres et ses fichiers sont conservés."
+        },
+        "runningThere": {
+            "one": "Il exécute quelque chose là-bas, qui s’arrêtera. Ses paramètres et ses fichiers sont conservés.",
+            "other": "Il exécute {count} choses là-bas, qui s’arrêteront. Ses paramètres et ses fichiers sont conservés.",
+            "many": "Il exécute {count} de choses là-bas, qui s’arrêteront. Ses paramètres et ses fichiers sont conservés."
+        },
+        "disable": "Désactiver",
+        "disabling": "Désactivation...",
+        "disabledTitle": "{name} est désactivé",
+        "disabledTitleOn": "{name} est désactivé sur {computer}",
+        "disabledBody": "Rien ne s’exécute tant que vous ne l’activez pas. Ses paramètres et ses fichiers restent comme vous les avez laissés.",
+        "disabledBodyThere": "Rien ne s’exécute là-bas tant que vous ne l’activez pas. Ses paramètres et ses fichiers restent comme vous les avez laissés.",
+        "enable": "Activer",
+        "enabling": "Activation...",
+        "removeTitle": "Retirer {name}?",
+        "removeEverywhere": "Il est retiré de tous les ordinateurs, et ce qu’il exécute là-bas s’arrête. Ses paramètres et ses fichiers sont conservés, sauf si vous les supprimez : en le rajoutant, vous reprendrez où vous en étiez.",
+        "removeHere": "Ce qu’il exécute s’arrête. Ses paramètres et ses fichiers sont conservés, sauf si vous les supprimez : en le rajoutant, vous reprendrez où vous en étiez.",
+        "deleteDataEverywhere": "Supprimer aussi ses données de tous les ordinateurs",
+        "deleteData": "Supprimer aussi ses paramètres et ses fichiers",
+        "deleteDataOn": "Ses paramètres, ses fichiers et ses clés enregistrées sont supprimés sur {computers}. Ses sauvegardes restent où elles sont.",
+        "deleteDataHint": "Les clés enregistrées sont supprimées avec eux. Ses sauvegardes restent où elles sont.",
+        "offDataStays": "{computers} est injoignable pour l’instant; ses données là-bas sont donc conservées. Le panneau y sera retiré au retour de l’ordinateur.",
+        "offLater": "{computers} est injoignable pour l’instant. Il y sera retiré au retour de l’ordinateur.",
+        "removeButton": "Retirer",
+        "removing": "Retrait...",
+        "removeFailed": "Impossible de retirer {name}",
+        "onComputer": "{computer} : {text}"
+    },
+    "updates": {
+        "note": "Cherche maintenant des mises à jour de Paperboard, de chaque panneau, de chaque paquet et de chaque ordinateur.",
+        "checking": "Recherche de mises à jour de Paperboard, de chaque panneau, de chaque paquet et de chaque ordinateur...",
+        "updateNow": "Tout mettre à jour maintenant",
+        "installed": {
+            "one": "{count} mise à jour installée.",
+            "other": "{count} mises à jour installées.",
+            "many": "{count} de mises à jour installées."
+        },
+        "held": {
+            "one": "{count} mise à jour attend que ce qui l’utilise s’arrête.",
+            "other": "{count} mises à jour attendent que ce qui les utilise s’arrête.",
+            "many": "{count} de mises à jour attendent que ce qui les utilise s’arrête."
+        },
+        "failed": {
+            "one": "{count} mise à jour a échoué",
+            "other": "{count} mises à jour ont échoué",
+            "many": "{count} de mises à jour ont échoué"
+        },
+        "upToDate": "Tout est à jour.",
+        "linked": {
+            "one": "{count} panneau lié n’a pas été mis à jour : il s’exécute depuis son dossier source.",
+            "other": "{count} panneaux liés n’ont pas été mis à jour : ils s’exécutent depuis leur dossier source.",
+            "many": "{count} de panneaux liés n’ont pas été mis à jour : ils s’exécutent depuis leur dossier source."
+        },
+        "notAll": "Tout n’a pas été mis à jour",
+        "checkFailed": "Impossible de vérifier les mises à jour"
+    },
+    "names": {
+        "two": "{first} et {last}",
+        "last": "{first} et {last}",
+        "more": "{first}, {last}"
     }
 }

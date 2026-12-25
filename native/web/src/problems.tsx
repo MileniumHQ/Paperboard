@@ -93,6 +93,8 @@ export function followProblems(link: { say(message: object): void; send(bytes: U
         of: (panel: string): Placed[] =>
             lines.flatMap(({ view, name, problems }) => problems.filter((own) => own.panel === panel).map((own) => ({ ...own, view, name }))),
         several: () => lines.length > 1,
+        /** This computer's name. */
+        here: () => lines[0]?.name ?? "",
         dismiss({ view, name: _, ...problem }: Placed) {
             ask(view, { is: "run", block: "command.dismiss-problem", inputs: { problem } });
         },

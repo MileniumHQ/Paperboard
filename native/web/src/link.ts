@@ -14,10 +14,13 @@ const WAITS = [250, 500, 1000, 2000, 5000, 10_000];
 
 export interface PanelInfo {
     id: string;
-    name: string;
-    description: string;
+    /** By language, as is what it is. */
+    name: Record<string, string>;
+    description: Record<string, string>;
     version: string;
     icon: string;
+    /** Someone has it not run on this computer. */
+    disabled: boolean;
 }
 
 export interface ComputerInfo {

@@ -57,6 +57,11 @@ impl Problems {
 }
 
 impl Shell {
+    /// This computer's name, when there are others.
+    pub fn computer(&self) -> Option<String> {
+        self.problems.lines.first().filter(|_| self.problems.lines.len() > 1).map(|own| own.name.clone())
+    }
+
     fn ask_line(&mut self, view: u64, want: BlockWant) -> u32 {
         self.problems.asked += 1;
         let ask = self.problems.asked;

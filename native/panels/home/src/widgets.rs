@@ -110,7 +110,7 @@ impl<'a> Shown<'a> {
     }
 
     pub fn panel_name(self, computer: &str, id: &str) -> String {
-        self.panels(computer).and_then(|mut all| all.find(|own| own.id == id)).map_or_else(|| id.into(), |own| own.name.clone())
+        self.panels(computer).and_then(|mut all| all.find(|own| own.id == id)).map_or_else(|| id.into(), |own| own.name_in(self.lang).into())
     }
 
     /// With the computer's name, unless it's this one or there's no room for that.
@@ -320,7 +320,7 @@ fn panels(shown: Shown, item: &Item, title: String) -> Node {
         Some((detail.clone(), detail.to_lowercase(), is_on))
     };
     let open = |id: &str| Action::new(Act::Open { panel: id.into(), at: String::new() });
-    let rows: Vec<_> = all.map(|own| row(shown, &own.id, &own.name, state(&own.id), open(&own.id))).collect();
+    let rows: Vec<_> = all.map(|own| row(shown, &own.id, own.name_in(shown.lang), state(&own.id), open(&own.id))).collect();
     let detail = nodes![rows.len().to_string()];
     let body: Node = if rows.is_empty() {
         let description = shown.say_with("widgets.noPanelsHint", &[("name", &shown.computer(&item.computer_id))]);

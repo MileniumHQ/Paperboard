@@ -30,7 +30,7 @@ import { followProblems, PanelProblems } from "./problems";
 import { changed, tidy, type Node, type Sent } from "./tree";
 import { View, ViewRoot } from "./view";
 import { bytesOf, CONTROL, pack, packStream, STREAM, streamOf, textOf, VIEW, type Frame } from "./wire";
-import { lang, readPanel, say } from "./words";
+import { inWords, lang, readPanel, say } from "./words";
 
 const PASS = "pass";
 
@@ -81,7 +81,7 @@ interface Open {
 }
 
 function Shell() {
-    const [panels, setPanels] = createSignal<PanelInfo[]>([]);
+    const [panels, setPanels] = createStore<{ all: PanelInfo[] }>({ all: [] });
     const [icons, setIcons] = createStore<Record<string, string>>({});
     const [open, setOpen] = createSignal<Open>();
     /** Home's widgets, which are there whatever is open over them. */
@@ -125,14 +125,14 @@ function Shell() {
             chosen = language;
         } else if (message.is === "panels") {
             for (const { id, icon } of message.panels) if (icon && !icons[icon]) link.say({ is: "askIcon", panel: id });
-            setPanels(message.panels);
+            setPanels("all", reconcile(message.panels, { key: "id" }));
             const own = message.panels.find((panel) => panel.id === HOME);
             if (own && !home()) setHome(make(own));
             const again = message.panels.find((panel) => panel.id === sessionStorage.getItem(AGAIN));
             sessionStorage.removeItem(AGAIN);
             if (again && !open()) show(again);
         } else if (message.is === "icon") {
-            const icon = panels().find((panel) => panel.id === message.panel)?.icon;
+            const icon = panels.all.find((panel) => panel.id === message.panel)?.icon;
             if (icon) setIcons(icon, `data:image/png;base64,${message.data}`);
         } else if (message.is === "viewLost") {
             end(message.view);
@@ -179,7 +179,7 @@ function Shell() {
         else if (message.is === "copy") copyText(message.text);
         else if (message.is === "close") void close();
         else if (message.is === "open") {
-            const panel = panels().find((panel) => panel.id === message.panel);
+            const panel = panels.all.find((panel) => panel.id === message.panel);
             const [on, offered] = message.with ?? [];
             const files = offered && view.files.takeBack(offered);
             if (!panel) return;
@@ -259,7 +259,7 @@ function Shell() {
         removeEventListener("beforeunload", ask);
     });
 
-    const nameOf = (panel: PanelInfo) => (panel.id === SETTINGS ? say("app", "settings") : panel.id === HOME ? say("app", "home") : panel.name);
+    const nameOf = (panel: PanelInfo) => (panel.id === SETTINGS ? say("app", "settings") : panel.id === HOME ? say("app", "home") : inWords(panel.name));
     const detail = (why: Loss) => (why.is === "failed" ? why.detail : undefined);
     // Settings is a dialog of its own, over Home
     const over = createMemo(() => open()?.panel.id === SETTINGS && !open()!.lost());
@@ -320,6 +320,12 @@ function Shell() {
         </>
     );
 
+    /** Opens this place in Settings, once they're there. */
+    function settings(at: string) {
+        const own = panels.all.find((panel) => panel.id === SETTINGS);
+        return own && show(own, at);
+    }
+
     /** Names the panel, and where someone is in it. */
     function Bar(props: { open: Open }) {
         const all = () => (props.open.lost() ? [] : props.open.view.places[0]());
@@ -358,9 +364,10 @@ function Shell() {
         let scroller: HTMLElement | undefined;
         const [arranged, setArranged] = createSignal(false);
         const [row, setRow] = createSignal(0);
-        const rests = () => !open() && !arranged();
-        const gesture = createHomeGesture({ raised, setRaised, enabled: rests, launcher: () => start, home: () => scroller });
-        onEscape(() => raised() && rests(), () => setRaised(false));
+        const isFree = () => !open() && !arranged();
+        const rests = () => (problems.several() ? say("app", "disabledOn", { computer: problems.here() }) : say("app", "disabled"));
+        const gesture = createHomeGesture({ raised, setRaised, enabled: isFree, launcher: () => start, home: () => scroller });
+        onEscape(() => raised() && isFree(), () => setRaised(false));
         const rising = { phone, raised, seen: () => !isCovered(), setArranged, setScroller: (own: HTMLElement) => (scroller = own), setRow };
         // What the keyboard reaches is what's up
         const follow = (event: FocusEvent) => {
@@ -386,22 +393,41 @@ function Shell() {
                     <div ref={start} class="start">
                         <div class="logo" innerHTML={logo} />
                         <div class="panels">
-                            <For each={panels().filter((panel) => panel.id !== SETTINGS && panel.id !== HOME)}>
+                            <For each={panels.all.filter((panel) => panel.id !== SETTINGS && panel.id !== HOME)}>
                                 {(panel) => (
                                     <div class="place">
-                                        <button type="button" class="panel" onClick={() => show(panel)}>
+                                        <button
+                                            type="button"
+                                            class="panel"
+                                            classList={{ resting: panel.disabled }}
+                                            title={panel.disabled ? rests() : undefined}
+                                            onClick={() => (panel.disabled ? settings(`enable/${panel.id}`) : show(panel))}
+                                            onContextMenu={(event) => {
+                                                event.preventDefault();
+                                                const opened = settings(`menu/${panel.id}`);
+                                                if (opened) opened.view.pointer = { x: event.clientX, y: event.clientY };
+                                            }}
+                                        >
                                             {/* Its picture is on its way, or it has none */}
                                             <PaperLayeredIcon src={icons[panel.icon]} class={panel.icon && !icons[panel.icon] ? "coming" : undefined}>
                                                 dashboard
                                             </PaperLayeredIcon>
-                                            <PaperText weight={700} breakWord class="name">{panel.name}</PaperText>
+                                            <span class="name">
+                                                <Show when={panel.disabled}>
+                                                    <PaperIcon class="mark" label={say("app", "disabled")}>power_off</PaperIcon>
+                                                </Show>
+                                                <PaperText weight={700} breakWord>{nameOf(panel)}</PaperText>
+                                            </span>
                                         </button>
                                         <span class="corner">
-                                            <PanelProblems name={panel.name} problems={problems.of(panel.id)} several={problems.several()} onDismiss={problems.dismiss} />
+                                            <PanelProblems name={nameOf(panel)} problems={problems.of(panel.id)} several={problems.several()} onDismiss={problems.dismiss} />
                                         </span>
                                     </div>
                                 )}
                             </For>
+                            <button type="button" class="panel" title={say("app", "library")} aria-label={say("app", "library")} onClick={() => settings("library")}>
+                                <PaperLayeredIcon dotted>add</PaperLayeredIcon>
+                            </button>
                         </div>
                     </div>
                     <div class="version">
@@ -409,7 +435,7 @@ function Shell() {
                             <PaperBadge variant="warning">{say("app", "reconnecting")}</PaperBadge>
                         </Show>
                     </div>
-                    <Show when={panels().find((panel) => panel.id === SETTINGS)}>
+                    <Show when={panels.all.find((panel) => panel.id === SETTINGS)}>
                         {(settings) => (
                             <div class="settings">
                                 <PaperButton size="tiny" variant="text" onClick={() => show(settings())}>

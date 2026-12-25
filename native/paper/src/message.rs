@@ -4,7 +4,11 @@ use std::{collections::BTreeMap, fmt, sync::LazyLock};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::{Action, FilesOffered, Node, lang::Strings, strings};
+use crate::{
+    Action, FilesOffered, Node,
+    lang::{Strings, closest},
+    strings,
+};
 
 pub(crate) static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
 
@@ -1144,8 +1148,9 @@ impl Loss {
 #[serde(default, rename_all = "camelCase")]
 pub struct PanelInfo {
     pub id: String,
-    pub name: String,
-    pub description: String,
+    pub name: Words,
+    pub description: Words,
+    pub publisher: String,
     pub version: String,
     /// Names the picture an `AskIcon` gets, so that one already here isn't sent again.
     pub icon: String,
@@ -1153,6 +1158,16 @@ pub struct PanelInfo {
     pub blocks: bool,
     /// Someone has it not run on this computer.
     pub disabled: bool,
+}
+
+impl PanelInfo {
+    pub fn name_in(&self, lang: &str) -> &str {
+        closest(&self.name, lang).map_or(&self.id, |name| name)
+    }
+
+    pub fn description_in(&self, lang: &str) -> &str {
+        closest(&self.description, lang).map_or("", |text| text)
+    }
 }
 
 /// Between a panel and the window showing its view.

@@ -12,7 +12,7 @@ use std::{
 };
 
 use anyhow::{Context, Result, ensure};
-use paper::{Endpoint, HOME, PanelInfo, SETTINGS, place};
+use paper::{Endpoint, HOME, PanelInfo, SETTINGS, Words, as_is, place};
 use serde::Deserialize;
 use tokio::{net::TcpStream, process::Command, sync::oneshot, time::timeout};
 
@@ -78,6 +78,11 @@ struct Manifest {
     #[serde(default)]
     description: String,
     #[serde(default)]
+    publisher: String,
+    /// The name and what it is in others than English, by the language's tag.
+    #[serde(default)]
+    languages: BTreeMap<String, Named>,
+    #[serde(default)]
     icon: String,
     /// v0.5's have none.
     program: Option<String>,
@@ -91,6 +96,12 @@ struct Manifest {
 }
 
 #[derive(Deserialize)]
+struct Named {
+    name: Option<String>,
+    description: Option<String>,
+}
+
+#[derive(Deserialize)]
 struct Service {
     name: String,
     url: String,
@@ -98,7 +109,7 @@ struct Service {
 
 pub fn own() -> impl Iterator<Item = Panel> {
     OWN.iter().map(|own| Panel {
-        info: PanelInfo { id: own.id.into(), name: own.name.into(), version: env!("CARGO_PKG_VERSION").into(), ..Default::default() },
+        info: PanelInfo { id: own.id.into(), name: as_is(own.name), version: env!("CARGO_PKG_VERSION").into(), ..Default::default() },
         needs: None,
         icon: Vec::new(),
         endpoints: Vec::new(),
@@ -130,11 +141,16 @@ pub fn read(folder: &Path, id: Option<&str>) -> Result<Found> {
     let icon = if manifest.icon.is_empty() { Vec::new() } else { fs::read(folder.join(&manifest.icon)).with_context(|| format!("no {}", manifest.icon))? };
     let mut name = DefaultHasher::new();
     icon.hash(&mut name);
+    let words = |english: String, of: fn(&Named) -> &Option<String>| -> Words {
+        let others = manifest.languages.iter().filter_map(|(lang, own)| Some((lang.clone(), of(own).clone()?)));
+        others.chain([("en".into(), english)]).collect()
+    };
     Ok(Found::Panel(Box::new(Panel {
         info: PanelInfo {
             id: manifest.id,
-            name: manifest.name,
-            description: manifest.description,
+            name: words(manifest.name, |own| &own.name),
+            description: words(manifest.description, |own| &own.description),
+            publisher: manifest.publisher,
             version: manifest.version,
             icon: if icon.is_empty() { String::new() } else { format!("{:016x}", name.finish()) },
             blocks: manifest.blocks,
@@ -192,7 +208,7 @@ pub fn start(panel: &Panel, home: &Path, keeper: &Path, with_app: bool, token: &
         .spawn()
         .with_context(|| format!("can't run {}", program.display()))?;
     let (stop, stopped) = oneshot::channel::<()>();
-    let name = panel.info.name.clone();
+    let name = panel.info.id.clone();
     let ended = async move {
         tokio::select! {
             _ = child.wait() => return,

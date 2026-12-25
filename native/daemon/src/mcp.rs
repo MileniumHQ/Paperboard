@@ -17,7 +17,7 @@ use std::{
 
 use anyhow::{Context, Result, anyhow, bail};
 use paper::{
-    ComputerInfo, Control, Frame, FrameKind, Opening, PROTOCOL, PanelInfo,
+    ComputerInfo, Control, Frame, FrameKind, Opening, PROTOCOL, PanelInfo, as_is,
     blocks::{Block, BlockAnswer, BlockAsk, BlockNews, BlockWant, Choice, Field, Kind, Offer, PAPERBOARD, Project, item},
     link::{self, Sender},
     place,
@@ -182,7 +182,7 @@ async fn call(tool: &str, args: &Value) -> Result<String> {
         _ => bail!("There's no tool {tool}."),
     };
     let mut at = Paperboard::connect(&args.computer).await?;
-    let own = at.offers(&[PanelInfo { id: PAPERBOARD.into(), name: "Paperboard".into(), ..Default::default() }]).await.pop().context("no answer")?;
+    let own = at.offers(&[PanelInfo { id: PAPERBOARD.into(), name: as_is("Paperboard"), ..Default::default() }]).await.pop().context("no answer")?;
     let mut panels: Vec<_> = own.offer.as_ref().map_err(|why| anyhow!("{why}"))?.panels.iter().filter(|panel| panel.blocks).cloned().collect();
     panels.push(own.info.clone());
     let Some(kind) = kind else {
@@ -383,7 +383,7 @@ impl Paperboard {
                 let line = self.lines.remove(place);
                 // It isn't tried again: whether to is for the agent to say
                 self.sender.send(Frame::json(FrameKind::Control, 0, &Control::CloseView { view }));
-                let (title, hint) = why.say("en", &line.panel.name, &self.computers[self.computer].name);
+                let (title, hint) = why.say("en", line.panel.name_in("en"), &self.computers[self.computer].name);
                 let done = if line.waiting.is_some() { "Nothing was done there." } else { "What was under way there may have been done." };
                 let words = [title.trim_end_matches('.'), ". ", &hint, if hint.is_empty() { "" } else { " " }, done];
                 Some((view, words.concat()))
@@ -397,7 +397,9 @@ impl Paperboard {
 
 /// The panel with this ID, the last part of one, or this name.
 fn named<'a>(panels: &'a [PanelInfo], name: &str) -> Result<&'a PanelInfo> {
-    let is = |panel: &&PanelInfo| panel.id == name || panel.id.rsplit('.').next() == Some(name) || panel.name.to_lowercase() == name.to_lowercase();
+    let is = |panel: &&PanelInfo| {
+        panel.id == name || panel.id.rsplit('.').next() == Some(name) || panel.name.values().any(|own| own.to_lowercase() == name.to_lowercase())
+    };
     let all = || panels.iter().map(|panel| panel.id.as_str()).collect::<Vec<_>>().join(", ");
     panels.iter().find(is).with_context(|| format!("There's no panel {name} with blocks. There are: {}.", all()))
 }
@@ -415,7 +417,7 @@ impl Offered {
         let (project, bare) = entry.split_once('/').map_or((String::new(), entry), |(project, bare)| (format!("{project}/"), bare));
         let found = [entry.to_string(), format!("{project}type.{bare}")].into_iter().find_map(|name| Some((offer.find(&name)?.0, name)));
         let hint = if project.is_empty() { " One of a project is named panel:project/entry." } else { "" };
-        found.with_context(|| format!("{} has no block {entry}.{hint} Find it with search_blocks.", self.info.name))
+        found.with_context(|| format!("{} has no block {entry}.{hint} Find it with search_blocks.", self.info.name_in("en")))
     }
 
     /// The projects that have a block.
@@ -438,7 +440,7 @@ impl Offered {
             (block.name.clone(), 4),
             (block.id.clone(), 3),
             (category.into(), 2),
-            (format!("{} {}", self.info.id, self.info.name), 2),
+            (format!("{} {}", self.info.id, self.info.name_in("en")), 2),
             (projects, 2),
             (block.description.clone(), 1),
         ];
@@ -464,7 +466,8 @@ fn overview(at: &Paperboard, all: &[Offered]) -> String {
     }
     out += "Panels:\n";
     for own in all {
-        let Offered { info: PanelInfo { id, name, description, .. }, offer } = own;
+        let Offered { info, offer } = own;
+        let (id, name, description) = (&info.id, info.name_in("en"), info.description_in("en"));
         let about = if description.is_empty() { String::new() } else { format!(": {description}") };
         _ = match offer {
             Ok(offer) => writeln!(out, "  {id} — {name}{about} ({} blocks){}", own.blocks().count(), projects(&offer.projects.iter().collect::<Vec<_>>())),
@@ -499,7 +502,7 @@ fn list(at: &Paperboard, all: &[Offered], query: &str) -> String {
         if !told.insert(&own.info.id) {
             continue;
         }
-        _ = writeln!(out, "{} — {}", own.info.id, own.info.name);
+        _ = writeln!(out, "{} — {}", own.info.id, own.info.name_in("en"));
         let of = || shown.iter().filter(|(_, by, _)| by.info.id == own.info.id).map(|(_, _, block)| *block);
         of().filter(|block| block.kind != Kind::Type).for_each(|block| _ = writeln!(out, "  {}", line(own, block)));
         let types: Vec<_> = of().filter(|block| block.kind == Kind::Type).map(|block| block.id.as_str()).collect();
@@ -509,7 +512,7 @@ fn list(at: &Paperboard, all: &[Offered], query: &str) -> String {
     }
     for own in all {
         if let Err(why) = &own.offer {
-            _ = writeln!(out, "{}: {why}", own.info.name);
+            _ = writeln!(out, "{}: {why}", own.info.name_in("en"));
         }
     }
     if shown.is_empty() {

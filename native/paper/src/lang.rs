@@ -1,5 +1,5 @@
 //! The words people see, kept out of the code in `lang/en.jsonc` and its translations.
-use std::fmt::Display;
+use std::{collections::BTreeMap, fmt::Display};
 
 use serde_json::Value;
 
@@ -10,10 +10,14 @@ fn base(tag: &str) -> String {
     tag.split(['-', '_']).next().unwrap_or_default().to_lowercase()
 }
 
+/// Of something in several languages, the one closest to `lang`, or else the English one.
+pub fn closest<'a, T>(all: &'a BTreeMap<String, T>, lang: &str) -> Option<&'a T> {
+    all.iter().find(|(tag, _)| base(tag) == base(lang)).map(|(_, own)| own).or_else(|| all.get("en"))
+}
+
 /// The text in the language closest to `lang`.
 pub fn in_words(words: &Words, lang: &str) -> String {
-    let own = words.iter().find(|(tag, _)| base(tag) == base(lang)).map(|(_, text)| text);
-    own.or_else(|| words.get("en")).cloned().unwrap_or_default()
+    closest(words, lang).cloned().unwrap_or_default()
 }
 
 /// One program's words, in every language it has. English comes first and has every key.

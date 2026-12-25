@@ -123,18 +123,6 @@ enum Layout {
     Bin,
 }
 
-pub fn system() -> &'static str {
-    match (env::consts::OS, env::consts::ARCH) {
-        ("linux", "x86_64") => "linux-x64",
-        ("linux", "aarch64") => "linux-arm64",
-        ("macos", "x86_64") => "macos-x64",
-        ("macos", "aarch64") => "macos-arm64",
-        ("windows", "x86_64") => "windows-x64",
-        ("windows", "aarch64") => "windows-arm64",
-        _ => "other",
-    }
-}
-
 fn is_name(name: &str) -> bool {
     let plain = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"-._".contains(&byte);
     (1..=64).contains(&name.len()) && !name.starts_with('.') && name.bytes().all(plain)
@@ -239,7 +227,7 @@ impl Offer {
     pub async fn find(registry: &str, key: &str, name: &str) -> Result<Self> {
         let Release { name: own, version, mut platforms } = fetch::json(&format!("{registry}/package/{name}.json")).await?;
         ensure!(own == name, "the registry answered with {own} instead");
-        let build = platforms.remove(system()).ok_or_else(|| Problem::new(&WORDS, "noBuild").with("name", name).with("system", system()))?;
+        let build = platforms.remove(place::system()).ok_or_else(|| Problem::new(&WORDS, "noBuild").with("name", name).with("system", place::system()))?;
         let known = build.recipe.as_ref().is_none_or(|own| UNPACKS.contains(&own.unpack.as_str()));
         ensure!(known, "this version of Paperboard can't unpack {name}");
         let offer = Self { name: own, version, build };
@@ -250,7 +238,7 @@ impl Offer {
     /// Only what Paperboard signed for this system is ever run.
     fn verify(&self, key: &str) -> Result<()> {
         let sum = self.build.sha256.to_lowercase();
-        let mut parts = vec!["paperboard-release-v1", "package", &self.name, &self.version, system(), &sum];
+        let mut parts = vec!["paperboard-release-v1", "package", &self.name, &self.version, place::system(), &sum];
         let recipe = self.build.recipe.as_ref().map(|own| own.check().and_then(|()| own.sum())).transpose()?;
         parts.extend(recipe.as_deref());
         ensure!(is_signed(&parts, &self.build.signature, key), Problem::new(&WORDS, "unsigned").with("name", &self.name));
@@ -472,8 +460,8 @@ mod tests {
         let sum = digest(&SHA256, &archive);
         let sum: String = sum.as_ref().iter().map(|byte| format!("{byte:02x}")).collect();
         let more = more.map(|own| format!("\n{own}")).unwrap_or_default();
-        let signature = BASE64.encode(keys.sign(format!("paperboard-release-v1\npackage\ntool-1\n1.2\n{}\n{sum}{more}", system()).as_bytes()));
-        let mut record = json!({"name": "tool-1", "version": "1.2", "platforms": {system(): {"url": format!("{address}/file"), "sha256": sum, "size": archive.len(), "signature": signature}}});
+        let signature = BASE64.encode(keys.sign(format!("paperboard-release-v1\npackage\ntool-1\n1.2\n{}\n{sum}{more}", place::system()).as_bytes()));
+        let mut record = json!({"name": "tool-1", "version": "1.2", "platforms": {place::system(): {"url": format!("{address}/file"), "sha256": sum, "size": archive.len(), "signature": signature}}});
         change(&mut record);
         tokio::spawn(async move {
             loop {
@@ -526,7 +514,7 @@ mod tests {
         let sum = "6f8e0b6634e743032a8737df4c23e0ceee69bb70b3f8ace76272ba71d26eceed";
         assert_eq!(serde_json::from_value::<Recipe>(recipe(take.clone())).unwrap().sum().unwrap(), sum);
         let file = || archive(&[("tool.sh", FILE, "run"), ("linux32/tool", FILE, "own"), ("readme", FILE, "")]);
-        let has = |own: Value| move |record: &mut Value| record["platforms"][system()]["recipe"] = own;
+        let has = |own: Value| move |record: &mut Value| record["platforms"][place::system()]["recipe"] = own;
         let folder = tempfile::tempdir().unwrap();
         let packages = folder.path().join("packages");
         let (registry, key) = registry_with(file(), Some(sum), has(recipe(take))).await;
@@ -564,7 +552,7 @@ mod tests {
         let sum = serde_json::from_value::<Recipe>(recipe.clone()).unwrap().sum().unwrap();
         let folder = tempfile::tempdir().unwrap();
         let packages = folder.path().join("packages");
-        let has = |record: &mut Value| record["platforms"][system()]["recipe"] = recipe.clone();
+        let has = |record: &mut Value| record["platforms"][place::system()]["recipe"] = recipe.clone();
         let (registry, key) = registry_with(installer(&[("tool_dll_GAC", "own"), ("other", "")]), Some(&sum), has).await;
         let got = get(&packages, &registry, &key, "tool-1", |_| {}).await.unwrap();
         assert_eq!(fs::read_to_string(got.join("bin/tool.dll")).unwrap(), "own");
@@ -579,7 +567,7 @@ mod tests {
     #[tokio::test]
     async fn one_that_is_not_as_signed_or_leads_outside_leaves_nothing() {
         let good = || archive(&[("bin/tool", FILE, "run")]);
-        let build = |record: &mut Value, key: &str, value: &str| record["platforms"][system()][key] = value.into();
+        let build = |record: &mut Value, key: &str, value: &str| record["platforms"][place::system()][key] = value.into();
         let outside = "/tmp".to_string();
         let mut bad = vec![
             registry(good(), |record| record["version"] = "1.3".into()).await,

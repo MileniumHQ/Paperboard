@@ -14,6 +14,7 @@ import {
     PaperContextMenu,
     PaperContextMenuHeader,
     PaperContextMenuItem,
+    PaperContextMenuSub,
     PaperCopyButton,
     PaperEffect,
     PaperEmptyState,
@@ -508,7 +509,8 @@ const PARTS: Record<string, Part> = {
             preset={props.node.preset}
             size={some(props.node.size)}
             weight={some(props.node.weight)}
-            family={props.node.family}
+            family={props.node.family === "rounded" ? undefined : props.node.family}
+            rounded={props.node.family === "rounded"}
             color={some(props.node.color)}
             truncate={props.node.truncate}
             breakWord={props.node.breakWord}
@@ -878,7 +880,7 @@ const PARTS: Record<string, Part> = {
             >
                 {(address) => (
                     <img
-                        class={props.node.square ? "square" : props.node.plain ? "plain" : "shot"}
+                        class={props.node.square ? "square" : props.node.plain ? (props.node.round ? "plain round" : "plain") : "shot"}
                         src={address()}
                         alt={props.node.alt}
                         style={{ width: props.node.square || width() === undefined ? undefined : `${width()}px` }}
@@ -1399,6 +1401,11 @@ const PARTS: Record<string, Part> = {
             </Show>
         );
     },
+    PaperContextMenuSub: (props) => (
+        <PaperContextMenuSub icon={some(props.node.icon)} label={props.node.label}>
+            <Children of={props.node.children} />
+        </PaperContextMenuSub>
+    ),
     PaperContextMenuHeader: (props) => <PaperContextMenuHeader>{props.node.children}</PaperContextMenuHeader>,
     PaperTerminal: Terminal,
 };

@@ -416,6 +416,11 @@ pub fn all(panel: &Panel) -> impl Iterator<Item = &ComputerInfo> {
     [panel.own()].into_iter().chain(panel.others())
 }
 
+/// Those that can be asked something now, this one first.
+pub fn reached(panel: &Panel) -> Vec<ComputerInfo> {
+    all(panel).filter(|own| own.id == panel.own().id || own.online).cloned().collect()
+}
+
 fn name_of(panel: &Panel, id: &str) -> Option<String> {
     all(panel).find(|computer| computer.id == id).map(|computer| computer.name.clone())
 }

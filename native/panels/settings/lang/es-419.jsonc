@@ -4,6 +4,7 @@
     "generalPage": "General",
     "appearancePage": "Apariencia",
     "endpointsPage": "Puntos de conexión",
+    "updatesPage": "Actualizaciones",
     "helpPage": "Ayuda",
     "computers": "Computadoras",
     "backups": "Copias de seguridad",
@@ -257,5 +258,117 @@
         "sendFailed": "No se pudo enviar el informe",
         "sent": "Informe enviado",
         "thanks": "Gracias por avisarnos."
+    },
+    "library": {
+        "open": "Abrir",
+        "add": "Agregar",
+        "adding": "Agregando {name}",
+        "noPublisher": "Sin editor indicado",
+        "addFailed": "No se pudo agregar {name}",
+        "title": "Biblioteca de paneles",
+        "loading": "Cargando la biblioteca de paneles…",
+        "loadFailed": "No se pudo cargar la biblioteca de paneles",
+        "bannerAlt": "Biblioteca de paneles - Encuentra y abre herramientas potentes con un solo clic",
+        "refreshFailed": "No se pudo actualizar la biblioteca de paneles",
+        "empty": "Aún no hay paneles publicados",
+        "emptyHint": "Los paneles publicados en este registro aparecen aquí.",
+        "added": "Agregado",
+        "addingBadge": "Agregando",
+        "version": "v{version}",
+        "noDescription": "Este panel no tiene descripción.",
+        "screenshots": "Capturas de pantalla",
+        "previousScreenshot": "Captura anterior",
+        "nextScreenshot": "Captura siguiente",
+        "screenshot": "Captura {number} de {name}",
+        "about": "Acerca de",
+        "requirements": "Sistema recomendado",
+        "services": "Servicios utilizados",
+        "credits": "Agradecimientos especiales",
+        "information": "Información",
+        "publisher": "Editor",
+        "size": "Tamaño",
+        "installed": "Instalado",
+        "versionRow": "Versión",
+        "unknown": "Desconocido",
+        "latest": "Última",
+        "updated": "Actualizado"
+    },
+    "panels": {
+        "restart": "Reiniciar panel",
+        "enablePanel": "Activar panel",
+        "disablePanel": "Desactivar panel",
+        "restartFailed": "No se pudo reiniciar {name}",
+        "disableOn": "Desactivar en",
+        "remove": "Quitar panel",
+        "enableFailed": "No se pudo activar {name}",
+        "enableFailedOn": "No se pudo activar {name} en {computer}",
+        "disableFailed": "No se pudo desactivar {name}",
+        "disableFailedOn": "No se pudo desactivar {name} en {computer}",
+        "disableTitle": "¿Desactivar {name}?",
+        "disableTitleOn": "¿Desactivar {name} en {computer}?",
+        "running": {
+            "one": "Está ejecutando algo, y se detendrá. Su configuración y sus archivos se conservan.",
+            "other": "Está ejecutando {count} cosas, y se detendrán. Su configuración y sus archivos se conservan.",
+            "many": "Está ejecutando {count} de cosas, y se detendrán. Su configuración y sus archivos se conservan."
+        },
+        "runningThere": {
+            "one": "Está ejecutando algo allí, y se detendrá. Su configuración y sus archivos se conservan.",
+            "other": "Está ejecutando {count} cosas allí, y se detendrán. Su configuración y sus archivos se conservan.",
+            "many": "Está ejecutando {count} de cosas allí, y se detendrán. Su configuración y sus archivos se conservan."
+        },
+        "disable": "Desactivar",
+        "disabling": "Desactivando...",
+        "disabledTitle": "{name} está desactivado",
+        "disabledTitleOn": "{name} está desactivado en {computer}",
+        "disabledBody": "No se ejecutará nada hasta que lo actives. Su configuración y sus archivos quedan como los dejaste.",
+        "disabledBodyThere": "No se ejecutará nada allí hasta que lo actives. Su configuración y sus archivos quedan como los dejaste.",
+        "enable": "Activar",
+        "enabling": "Activando...",
+        "removeTitle": "¿Quitar {name}?",
+        "removeEverywhere": "Se quita de todas las computadoras y lo que ejecuta allí se detiene. Su configuración y sus archivos se conservan a menos que los elimines, así que al agregarlo de nuevo seguirás donde lo dejaste.",
+        "removeHere": "Lo que ejecuta se detiene. Su configuración y sus archivos se conservan a menos que los elimines, así que al agregarlo de nuevo seguirás donde lo dejaste.",
+        "deleteDataEverywhere": "Eliminar también sus datos de todas las computadoras",
+        "deleteData": "Eliminar también su configuración y sus archivos",
+        "deleteDataOn": "Su configuración, sus archivos y sus claves guardadas se eliminan en {computers}. Sus copias de seguridad se quedan donde están.",
+        "deleteDataHint": "Las claves guardadas se eliminan con ellos. Sus copias de seguridad se quedan donde están.",
+        "offDataStays": "No se puede acceder a {computers} ahora mismo, así que sus datos allí se conservan. El panel se quita allí cuando vuelva a estar disponible.",
+        "offLater": "No se puede acceder a {computers} ahora mismo. Se quita allí cuando vuelva a estar disponible.",
+        "removeButton": "Quitar",
+        "removing": "Quitando...",
+        "removeFailed": "No se pudo quitar {name}",
+        "onComputer": "{computer}: {text}"
+    },
+    "updates": {
+        "note": "Busca ahora actualizaciones de Paperboard, de cada panel, de cada paquete y de cada computadora.",
+        "checking": "Buscando actualizaciones de Paperboard, de cada panel, de cada paquete y de cada computadora...",
+        "updateNow": "Actualizar todo ahora",
+        "installed": {
+            "one": "Se instaló {count} actualización.",
+            "other": "Se instalaron {count} actualizaciones.",
+            "many": "Se instalaron {count} de actualizaciones."
+        },
+        "held": {
+            "one": "{count} actualización espera a que se detenga lo que la usa.",
+            "other": "{count} actualizaciones esperan a que se detenga lo que las usa.",
+            "many": "{count} de actualizaciones esperan a que se detenga lo que las usa."
+        },
+        "failed": {
+            "one": "Falló {count} actualización",
+            "other": "Fallaron {count} actualizaciones",
+            "many": "Fallaron {count} de actualizaciones"
+        },
+        "upToDate": "Todo está actualizado.",
+        "linked": {
+            "one": "{count} panel enlazado no se actualizó: se ejecuta desde su carpeta de origen.",
+            "other": "{count} paneles enlazados no se actualizaron: se ejecutan desde su carpeta de origen.",
+            "many": "{count} de paneles enlazados no se actualizaron: se ejecutan desde su carpeta de origen."
+        },
+        "notAll": "No todo se actualizó",
+        "checkFailed": "No se pudo buscar actualizaciones"
+    },
+    "names": {
+        "two": "{first} y {last}",
+        "last": "{first} y {last}",
+        "more": "{first}, {last}"
     }
 }

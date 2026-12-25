@@ -48,7 +48,7 @@ macro_rules! components {
 components! {
     PaperFlex, PaperCard, PaperSeparator, PaperText, PaperIcon, PaperBadge, PaperLoader,
     PaperEmptyState, PaperButton, PaperToggle, PaperInput, PaperStyledInput, PaperList, PaperListItem,
-    PaperListAction, PaperListLabel, PaperModal, PaperContextMenu, PaperContextMenuItem, PaperContextMenuHeader,
+    PaperListAction, PaperListLabel, PaperModal, PaperContextMenu, PaperContextMenuItem, PaperContextMenuSub, PaperContextMenuHeader,
     PaperTerminal, PaperQuote, PaperPage, PaperSectionHeader, PaperPageHeader, PaperGrid,
     PaperMediaCard, PaperAvatar, PaperStatTile, PaperCopyButton, PaperConsole, PaperLink, PaperSelector,
     PaperSelectorItem, PaperSelectMenu, PaperSelectMenuItem, PaperProgress, PaperPanel, PaperSplit,
@@ -135,7 +135,7 @@ choices! {
     ShownIn { Window, Browser }
     ModalSize { Medium, Small, Large, Full }
     CardSurface { Front, Frontest, Back, Element, Transparent }
-    TextFamily { Body, Code }
+    TextFamily { Body, Code, Rounded }
     InputType { Text, Password, Search, Number, Url, Symbol }
     ListVariant { Separated, Menu }
     PageWidth { Normal, Wide, Full, Photos }
@@ -445,6 +445,8 @@ props! {
         alt: String,
         /// Nothing is around it.
         plain: bool,
+        /// Then its corners are round, as for a banner.
+        round: bool,
         /// It's as wide as the room there is, and as high as that.
         square: bool,
         /// What's in the middle of a square one that has no picture yet.
@@ -1009,6 +1011,13 @@ props! {
         /// In a `PaperFileView`'s menus, sent with the `FileRef`s that it's about.
         on_click: Action,
         children: String,
+    }
+    /// Its items are in a menu of their own, beside this one.
+    PaperContextMenuSub {
+        icon: String,
+        label: String,
+        /// Only `PaperContextMenuItem`s.
+        children: Vec<Node>,
     }
     PaperContextMenuHeader {
         children: String,

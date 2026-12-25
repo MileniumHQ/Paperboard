@@ -4,6 +4,7 @@
     "generalPage": "General",
     "appearancePage": "Appearance",
     "endpointsPage": "Endpoints",
+    "updatesPage": "Updates",
     "helpPage": "Help",
     "computers": "Computers",
     "backups": "Backups",
@@ -258,5 +259,111 @@
         "sendFailed": "Couldn't send the issue",
         "sent": "Issue sent",
         "thanks": "Thanks for telling us."
+    },
+    "library": {
+        "open": "Open",
+        "add": "Add",
+        "adding": "Adding {name}",
+        "noPublisher": "Publisher not provided",
+        "addFailed": "Couldn't add {name}",
+        "title": "Panel Library",
+        "loading": "Loading Panel Library…",
+        "loadFailed": "Couldn't load the Panel Library",
+        "bannerAlt": "Panel Library - Find and launch powerful tools in just a click",
+        "refreshFailed": "Couldn't refresh the Panel Library",
+        "empty": "No panels published yet",
+        "emptyHint": "Panels published to this registry appear here.",
+        "added": "Added",
+        "addingBadge": "Adding",
+        "version": "v{version}",
+        "noDescription": "No description provided for this panel.",
+        "screenshots": "Screenshots",
+        "previousScreenshot": "Previous screenshot",
+        "nextScreenshot": "Next screenshot",
+        "screenshot": "{name} screenshot {number}",
+        "about": "About",
+        "requirements": "Recommended system",
+        "services": "Services used",
+        "credits": "Special thanks",
+        "information": "Information",
+        "publisher": "Publisher",
+        "size": "Size",
+        "installed": "Installed",
+        "versionRow": "Version",
+        "unknown": "Unknown",
+        "latest": "Latest",
+        "updated": "Updated"
+    },
+    "panels": {
+        "restart": "Restart Panel",
+        "enablePanel": "Enable Panel",
+        "disablePanel": "Disable Panel",
+        "restartFailed": "Couldn't restart {name}",
+        "disableOn": "Disable On",
+        "remove": "Remove Panel",
+        "enableFailed": "Couldn't enable {name}",
+        "enableFailedOn": "Couldn't enable {name} on {computer}",
+        "disableFailed": "Couldn't disable {name}",
+        "disableFailedOn": "Couldn't disable {name} on {computer}",
+        "disableTitle": "Disable {name}?",
+        "disableTitleOn": "Disable {name} on {computer}?",
+        "running": {
+            "one": "It's running something, which stops. Its settings and files stay.",
+            "other": "It's running {count} things, which stop. Its settings and files stay."
+        },
+        "runningThere": {
+            "one": "It's running something there, which stops. Its settings and files stay.",
+            "other": "It's running {count} things there, which stop. Its settings and files stay."
+        },
+        "disable": "Disable",
+        "disabling": "Disabling...",
+        "disabledTitle": "{name} is disabled",
+        "disabledTitleOn": "{name} is disabled on {computer}",
+        "disabledBody": "Nothing of it runs until you enable it. Its settings and files are as you left them.",
+        "disabledBodyThere": "Nothing of it runs there until you enable it. Its settings and files are as you left them.",
+        "enable": "Enable",
+        "enabling": "Enabling...",
+        "removeTitle": "Remove {name}?",
+        "removeEverywhere": "It's removed from every computer, and what it runs there stops. Its settings and files stay unless you delete them, so adding it again picks up where you left off.",
+        "removeHere": "What it runs stops. Its settings and files stay unless you delete them, so adding it again picks up where you left off.",
+        "deleteDataEverywhere": "Delete its data from every computer too",
+        "deleteData": "Delete its settings and files too",
+        "deleteDataOn": "Its settings, files and saved keys are deleted on {computers}. Its backups stay where they are.",
+        "deleteDataHint": "Saved keys go with them. Its backups stay where they are.",
+        "offDataStays": "{computers} can't be reached right now, so its data there stays. The panel is removed there once it's back.",
+        "offLater": "{computers} can't be reached right now. It's removed there once it's back.",
+        "removeButton": "Remove",
+        "removing": "Removing...",
+        "removeFailed": "Couldn't remove {name}",
+        "onComputer": "{computer}: {text}"
+    },
+    "updates": {
+        "note": "Looks for updates to Paperboard, every panel, package, and computer now.",
+        "checking": "Looking for updates to Paperboard, every panel, package, and computer...",
+        "updateNow": "Update everything now",
+        "installed": {
+            "one": "Installed {count} update.",
+            "other": "Installed {count} updates."
+        },
+        "held": {
+            "one": "{count} update waits until what uses it stops.",
+            "other": "{count} updates wait until what uses it stops."
+        },
+        "failed": {
+            "one": "{count} update failed",
+            "other": "{count} updates failed"
+        },
+        "upToDate": "Everything is up to date.",
+        "linked": {
+            "one": "{count} linked panel wasn't updated: it runs from its source folder.",
+            "other": "{count} linked panels weren't updated: they run from their source folder."
+        },
+        "notAll": "Not everything updated",
+        "checkFailed": "Couldn't check for updates"
+    },
+    "names": {
+        "two": "{first} and {last}",
+        "last": "{first}, and {last}",
+        "more": "{first}, {last}"
     }
 }

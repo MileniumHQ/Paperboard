@@ -168,6 +168,8 @@ impl Shell {
         let theme = Theme::now(cx);
         let ink = format!("#{:06x}", u32::from(theme.text) >> 8);
         let narrow = window.viewport_size().width < px(NARROW);
+        // A hint would show over what's open, while the pointer still is where it was opened
+        let is_under = self.open.is_some();
         let width = ui::UIGAP * 20.;
         let height = width * 875. / 3739.;
         // Drawn from much larger than it's shown, it would lose its edges
@@ -175,12 +177,23 @@ impl Shell {
         let logo = Arc::new(Image::from_bytes(ImageFormat::Svg, logo.into_bytes()));
         let (tile, picture) = if narrow { (8.5, 5.5) } else { (10., 7.) };
         let tiles = self.panels.iter().filter(|panel| !is_own(&panel.id)).map(|panel| {
-            let id = panel.id.clone();
+            let (id, name) = (panel.id.clone(), self.name_of(&panel.id));
+            let face = match panel.icon.as_str() {
+                "" => ui::Face::Symbol("dashboard"),
+                icon => ui::Face::Picture { own: self.icons.get(icon).cloned(), rests: panel.disabled },
+            };
+            let rests = panel.disabled.then(|| match self.computer() {
+                Some(computer) => self.say_of("disabledOn", &[("computer", &computer)]),
+                None => self.say("disabled"),
+            });
+            // Opening one that's disabled is about having it run again
+            let (own, at) = if panel.disabled { (SETTINGS.to_string(), format!("enable/{id}")) } else { (id.clone(), String::new()) };
+            let menu = format!("menu/{id}");
             let problems = self.draw_problems(&id, window, cx).map(|own| own.absolute().top_0().right(px(ui::UIGAP * (tile - picture - 1.) / 2.)));
             let tile = div()
                 .id(SharedString::from(&panel.id))
                 .role(Role::Button)
-                .aria_label(panel.name.clone())
+                .aria_label(name.clone())
                 .flex()
                 .flex_col()
                 .items_center()
@@ -192,19 +205,52 @@ impl Shell {
                 .tab_index(0)
                 .focus_visible(move |style| style.bg(tint(theme.primary, 0.14)))
                 .group(TILE)
-                .child(ui::layered(self.icons.get(&panel.icon).cloned(), px(ui::UIGAP * picture), TILE))
+                .child(ui::layered(face, px(ui::UIGAP * picture), TILE, theme))
                 .child(
                     div()
                         .mx(px(-ui::UIGAP_THREEFOURTHS))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .gap(px(ui::UIGAP_ONEFOURTH))
                         .text_center()
                         .text_size(px(ui::TEXT_SIZE_4))
                         .font_weight(FontWeight::BOLD)
-                        .child(SharedString::from(&panel.name)),
+                        .when(panel.disabled, |own| own.text_color(theme.text_subtle).child(icon("power_off", ui::TEXT_SIZE_4)))
+                        .child(div().min_w_0().child(name)),
                 )
-                .on_click(cx.listener(move |shell, _, _, cx| shell.open(id.clone(), String::new(), cx)));
+                .when_some(rests.filter(|_| !is_under), |own, why| own.tooltip(ui::hint(&why)))
+                .on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(move |shell, press: &MouseDownEvent, _, cx| {
+                        shell.open(SETTINGS.into(), menu.clone(), cx);
+                        if let Some(open) = &shell.open {
+                            open.paper.update(cx, |paper, _| paper.point_at(press.position));
+                        }
+                    }),
+                )
+                .on_click(cx.listener(move |shell, _, _, cx| shell.open(own.clone(), at.clone(), cx)));
             div().id(SharedString::from(format!("place of {}", panel.id))).relative().child(tile).children(problems)
         });
-        let tiles: Vec<_> = tiles.collect();
+        let mut tiles: Vec<_> = tiles.collect();
+        let library = div()
+            .id("library")
+            .role(Role::Button)
+            .aria_label(self.say("library"))
+            .when(!is_under, |own| own.tooltip(ui::hint(&self.say("library"))))
+            .flex()
+            .flex_col()
+            .items_center()
+            .w(px(ui::UIGAP * tile))
+            .p(px(ui::UIGAP_HALF))
+            .rounded(px(ui::BORDER_RADIUS))
+            .cursor_pointer()
+            .tab_index(0)
+            .focus_visible(move |style| style.bg(tint(theme.primary, 0.14)))
+            .group(TILE)
+            .child(ui::layered(ui::Face::Dotted("add"), px(ui::UIGAP * picture), TILE, theme))
+            .on_click(cx.listener(|shell, _, _, cx| shell.open(SETTINGS.into(), "library".into(), cx)));
+        tiles.push(library);
         let version = self.version_label(env!("CARGO_PKG_VERSION"));
         let settings = self.panels.iter().any(|panel| panel.id == SETTINGS).then(|| {
             div()

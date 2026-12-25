@@ -95,7 +95,7 @@ impl OwnBlocks {
             }
         }
         for own in before.iter().filter(|own| panels.iter().all(|new| new.id != own.id)) {
-            self.blocks.happened("", "panel-removed", &json!({ "id": own.id, "name": own.name }));
+            self.blocks.happened("", "panel-removed", &json!({ "id": own.id, "name": own.name_in("en") }));
         }
         self.blocks.changed_offer(|lang| Offer { panels: panels.to_vec(), ..offer().say(lang, &WORDS) });
     }
@@ -133,7 +133,7 @@ impl OwnBlocks {
             (Does::Run, "add-panel") => {
                 let panel = call.inputs.text("panel");
                 match panels.iter().find(|(own, _)| own.id == panel) {
-                    Some((own, _)) => Err(gone(&call.lang, "alreadyInstalled", &own.name)),
+                    Some((own, _)) => Err(gone(&call.lang, "alreadyInstalled", own.name_in(&call.lang))),
                     None => return Some((Wish::Add, panel.into(), call.reply)),
                 }
             }
@@ -306,8 +306,7 @@ fn gone(lang: &str, key: &str, panel: &str) -> String {
 
 fn answer(call: &Call, computers: &[ComputerInfo], panels: &[(PanelInfo, bool)]) -> Result<Value, String> {
     let gone = |key: &str, id: &str| gone(&call.lang, key, id);
-    let choices =
-        |all: Vec<(&String, &String)>| json!(all.into_iter().map(|(label, id)| Choice { label: label.clone(), value: json!(id) }).collect::<Vec<_>>());
+    let choices = |all: Vec<(&str, &str)>| json!(all.into_iter().map(|(label, id)| Choice { label: label.into(), value: json!(id) }).collect::<Vec<_>>());
     Ok(match (&call.does, call.id.as_str()) {
         (Does::Read, "this-computer") => json!(computers[0].id),
         (Does::Read, "computers") => computers.iter().map(|own| own.id.clone()).collect(),
@@ -317,8 +316,8 @@ fn answer(call: &Call, computers: &[ComputerInfo], panels: &[(PanelInfo, bool)])
         }
         (Does::Read, "paperboard-version") => json!(env!("CARGO_PKG_VERSION")),
         (Does::Read, "installed-panels") => panels.iter().map(|(own, _)| own.id.clone()).collect(),
-        (Does::Values, "computer") => choices(computers.iter().map(|own| (&own.name, &own.id)).collect()),
-        (Does::Values, "panel") => choices(panels.iter().map(|(own, _)| (&own.name, &own.id)).collect()),
+        (Does::Values, "computer") => choices(computers.iter().map(|own| (own.name.as_str(), own.id.as_str())).collect()),
+        (Does::Values, "panel") => choices(panels.iter().map(|(own, _)| (own.name_in(&call.lang), own.id.as_str())).collect()),
         (Does::Field(field, id), "computer") => {
             let place = computers.iter().position(|own| *id == *own.id).ok_or_else(|| gone("computer", ""))?;
             match field.as_str() {
@@ -330,7 +329,7 @@ fn answer(call: &Call, computers: &[ComputerInfo], panels: &[(PanelInfo, bool)])
         (Does::Field(field, id), "panel") => {
             let (own, runs) = panels.iter().find(|(own, _)| *id == *own.id).ok_or_else(|| gone("panel", id.as_str().unwrap_or_default()))?;
             match field.as_str() {
-                "name" => json!(own.name),
+                "name" => json!(own.name_in(&call.lang)),
                 "version" => json!(own.version),
                 "enabled" => json!(!own.disabled),
                 _ => json!(runs),

@@ -2,8 +2,17 @@
     "id": "dev.paperboard.terminal",
     "name": "Terminal",
     "description": "The command line of every computer, in tabs",
+    "publisher": "Paperboard",
     "version": "0.6.0",
     "icon": "icon.png",
     "program": "terminal",
-    "blocks": true
+    "blocks": true,
+    "languages": {
+        "es-419": {
+            "description": "La línea de comandos de cada computadora, en pestañas"
+        },
+        "fr-CA": {
+            "description": "La ligne de commande de chaque ordinateur, dans des onglets"
+        }
+    }
 }

@@ -435,45 +435,88 @@ impl RenderOnce for Badge {
     }
 }
 
+/// What's on a `layered` icon.
+pub enum Face {
+    /// None while it's on its way. One that rests has no colors.
+    Picture {
+        own: Option<Picture>,
+        rests: bool,
+    },
+    Symbol(&'static str),
+    /// An empty place, with a dashed line around it.
+    Dotted(&'static str),
+}
+
 /// A panel's icon at the size of an app's: `PaperLayeredIcon`. Its picture is a tile on another, 75
 /// of its 875 further along, and the one in front moves with what's of `group`: under the pointer
 /// it lifts a third of that, and a press takes it all the way down.
-pub fn layered(picture: Option<Picture>, side: Pixels, group: &'static str) -> Div {
+pub fn layered(face: Face, side: Pixels, group: &'static str, theme: Theme) -> Div {
     let own = div().relative().flex_none().size(side);
-    let Some(picture) = picture else { return own };
     let (depth, round) = (side * (75. / 875.), side * (150. / 875.));
-    // The rim of the one behind goes on under the one in front, for when that lifts
-    let behind = picture.clone();
-    let behind = canvas(
-        |_, _, _| {},
-        move |bounds, (), window, _| {
-            let tile = Bounds::from_corners(bounds.origin + point(depth, depth), bounds.bottom_right());
-            let corners = Corners { bottom_right: side * (225. / 875.), ..Corners::all(round) };
-            behind.paint(tile, bounds, corners, window);
-            behind.paint(tile, bounds - point(depth / 2., depth / 2.), corners, window);
-        },
-    );
-    let front = canvas(
-        |_, _, _| {},
-        move |bounds, (), window, _| {
-            let tile = Bounds::from_corners(bounds.origin, bounds.bottom_right() - point(depth, depth));
-            picture.paint(tile, bounds, Corners::all(round), window);
-        },
-    );
-    let front = div()
-        .id("front")
-        .absolute()
-        .top_0()
-        .left_0()
-        .size(side)
-        .group_hover(group, move |style| style.top(depth / -3.).left(depth / -3.))
-        .group_active(group, move |style| style.top(depth).left(depth))
-        .child(front.size_full());
-    own.child(behind.absolute().size_full()).child(front)
+    let front = |face: AnyElement| {
+        let front = div().id("front").absolute().top_0().left_0().size(side);
+        let front =
+            front.group_hover(group, move |style| style.top(depth / -3.).left(depth / -3.)).group_active(group, move |style| style.top(depth).left(depth));
+        front.child(face)
+    };
+    let (symbol, behind, surface, ink, is_dotted) = match face {
+        Face::Picture { own: None, .. } => return own,
+        Face::Picture { own: Some(picture), rests } => {
+            // The rim of the one behind goes on under the one in front, for when that lifts
+            let behind = picture.clone();
+            let behind = canvas(
+                |_, _, _| {},
+                move |bounds, (), window, _| {
+                    let tile = Bounds::from_corners(bounds.origin + point(depth, depth), bounds.bottom_right());
+                    let corners = Corners { bottom_right: side * (225. / 875.), ..Corners::all(round) };
+                    behind.paint_that(tile, bounds, corners, rests, window);
+                    behind.paint_that(tile, bounds - point(depth / 2., depth / 2.), corners, rests, window);
+                },
+            );
+            let face = canvas(
+                |_, _, _| {},
+                move |bounds, (), window, _| {
+                    let tile = Bounds::from_corners(bounds.origin, bounds.bottom_right() - point(depth, depth));
+                    picture.paint_that(tile, bounds, Corners::all(round), rests, window);
+                },
+            );
+            // Fainter as a whole: with an opacity of their own, the one behind would show through the one in front
+            let veil = div().absolute().inset(-depth).bg(theme.surface_app.opacity(1. - t::OPACITY_DISABLED));
+            let own = own.child(behind.absolute().size_full()).child(front(face.size_full().into_any_element()));
+            return own.when(rests, |own| own.child(veil));
+        }
+        Face::Symbol(symbol) => (symbol, theme.border_strong, theme.surface_raised, theme.text_muted, false),
+        Face::Dotted(symbol) => (symbol, theme.border_subtle, theme.surface, theme.text_subtle, true),
+    };
+    let tile = |color: Rgba| div().absolute().size(side - depth).rounded(round).bg(color);
+    let behind = tile(behind).right_0().bottom_0().rounded_br(side * (225. / 875.));
+    let outline = move |bounds: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
+        let part = side / 875.;
+        let mut line = PathBuilder::stroke(part * 28.).dash_array(&[part * 78., part * 41.]);
+        let at = |x: f32, y: f32| bounds.origin + point(bounds.size.width * x, bounds.size.height * y);
+        let bend = 150. / 800.;
+        line.move_to(at(bend, 0.));
+        for (corner, to) in [((1., 0.), (1., bend)), ((1., 1.), (1. - bend, 1.)), ((0., 1.), (0., 1. - bend)), ((0., 0.), (bend, 0.))] {
+            let before = match corner {
+                (1., 0.) => (1. - bend, 0.),
+                (1., _) => (1., 1. - bend),
+                (_, 1.) => (bend, 1.),
+                _ => (0., bend),
+            };
+            line.line_to(at(before.0, before.1));
+            line.curve_to(at(to.0, to.1), at(corner.0, corner.1));
+        }
+        if let Ok(line) = line.build() {
+            window.paint_path(line, theme.text_faint);
+        }
+    };
+    let face = tile(surface).flex().items_center().justify_center().text_color(ink).child(icon(symbol, f32::from(side) * 0.5));
+    let face = face.when(is_dotted, |own| own.child(canvas(|_, _, _| {}, outline).absolute().inset_0()));
+    own.child(behind).child(front(face.into_any_element()))
 }
 
 /// The words shown while the pointer rests on something.
-pub(crate) struct Hint(SharedString);
+pub struct Hint(SharedString);
 
 impl Render for Hint {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -493,7 +536,7 @@ impl Render for Hint {
     }
 }
 
-pub(crate) fn hint(text: &str) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+pub fn hint(text: &str) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
     let text = SharedString::from(text.to_string());
     move |_, cx| cx.new(|_| Hint(text.clone())).into()
 }
@@ -588,7 +631,9 @@ impl Pen<'_, '_> {
             Node::PaperListLabel(label) => self.list_label(label).into_any_element(),
             Node::PaperModal(modal) => self.modal(modal, at),
             Node::PaperContextMenu(menu) => self.menu(menu, at),
-            Node::PaperContextMenuItem(item) => self.grayed(item.disabled, |own| own.menu_item(item, false, at)),
+            Node::PaperContextMenuItem(item) => self.grayed(item.disabled, |own| own.menu_item(item, false, false, at)),
+            // It's only in one of those
+            Node::PaperContextMenuSub(_) => Empty.into_any_element(),
             Node::PaperContextMenuHeader(header) => self.menu_header(header),
             Node::PaperTerminal(terminal) => self.terminal(terminal),
             Node::PaperPageHeader(header) => self.page_header(header, at),
@@ -1348,9 +1393,11 @@ impl Pen<'_, '_> {
         let Some(picture) = picture else { return div().into_any_element() };
         let (whole, line) = (picture.size() / f32::from(own.scale.unwrap_or(1).max(1)), px(t::BORDER_WIDTH));
         if own.plain {
-            let mut shown = div().id(at.id()).role(Role::Image).aria_label(own.alt.clone()).flex_none().w(whole.width).max_w_full();
+            // Not its own width and at most all there is: what's around it would then be as high as if it had its own width
+            let mut shown = div().id(at.id()).role(Role::Image).aria_label(own.alt.clone()).flex_none().w_full().max_w(whole.width);
             shown.style().aspect_ratio = Some(whole.width / whole.height);
-            return shown.child(picture.cover(Corners::default())).into_any_element();
+            let corners = if own.round { Corners::all(px(t::BORDER_RADIUS)) } else { Corners::default() };
+            return shown.child(picture.cover(corners)).into_any_element();
         }
         let frame = div()
             .absolute()
@@ -1589,6 +1636,7 @@ impl Pen<'_, '_> {
             .text_size(px(TEXT_SIZES[usize::from(text.size.unwrap_or(size)).min(TEXT_SIZES.len() - 1)] * self.tiled.zoom))
             .font_weight(FontWeight(text.weight.map_or(weight, f32::from)))
             .when(text.family == TextFamily::Code, |own| own.font_family(FONT_CODE))
+            .when(text.family == TextFamily::Rounded, |own| own.font_family(FONT_ROUNDED))
             .when(text.preset == PaperTextPreset::Body, |own| own.line_height(relative(1.75)))
             .text_color(text.color.map_or(default, |color| self.theme.color(color)))
             .when(text.truncate, |own| own.min_w_0().truncate())
@@ -2482,7 +2530,6 @@ impl Pen<'_, '_> {
     }
 
     fn menu(&mut self, menu: &PaperContextMenu, at: Place) -> AnyElement {
-        let theme = self.theme;
         let slim = self.on_phone();
         let shown = menu.children.iter().filter(|node| !matches!(node, Node::PaperContextMenuItem(own) if own.wide && slim));
         let menu = &PaperContextMenu { children: shown.cloned().collect(), ..menu.clone() };
@@ -2497,22 +2544,45 @@ impl Pen<'_, '_> {
         let handle = self.window.use_keyed_state(at.child("focus").id(), self.cx, |window, cx| {
             let handle = cx.focus_handle();
             window.focus(&handle, cx);
-            (handle, None::<usize>)
+            MenuAt { focus: handle, picked: None, sub: None, within: None }
         });
-        let (focus, picked) = handle.read(self.cx).clone();
-        let places: Vec<usize> =
-            (0..menu.children.len()).filter(|place| matches!(&menu.children[*place], Node::PaperContextMenuItem(item) if !item.disabled)).collect();
+        let MenuAt { focus, picked, sub, within } = handle.read(self.cx).clone();
+        let usable = |all: &[Node]| -> Vec<usize> {
+            let can = |node: &Node| matches!(node, Node::PaperContextMenuSub(_)) || matches!(node, Node::PaperContextMenuItem(item) if !item.disabled);
+            all.iter().enumerate().filter(|(_, node)| can(node)).map(|(place, _)| place).collect()
+        };
+        let has_subs = menu.children.iter().any(|node| matches!(node, Node::PaperContextMenuSub(_)));
         let children: Vec<_> = menu
             .children
             .iter()
             .enumerate()
-            .map(|(place, node)| match node {
-                Node::PaperContextMenuItem(item) => self.grayed(item.disabled, |own| own.menu_item(item, picked == Some(place), at.child(place))),
-                node => self.node(node, at.child(place)),
+            .map(|(place, node)| {
+                let (handle, opens) = (handle.clone(), matches!(node, Node::PaperContextMenuSub(_)).then_some(place));
+                let own = match node {
+                    Node::PaperContextMenuItem(item) => self.grayed(item.disabled, |own| own.menu_item(item, picked == Some(place), false, at.child(place))),
+                    Node::PaperContextMenuSub(own) => self.menu_sub(own, picked == Some(place), sub == Some(place), within, at.child(place)),
+                    node => self.node(node, at.child(place)),
+                };
+                if !has_subs {
+                    return own;
+                }
+                let turn = move |is_over: bool, cx: &mut App| {
+                    if is_over && handle.read(cx).sub != opens {
+                        handle.update(cx, |state, cx| {
+                            (state.sub, state.within) = (opens, None);
+                            cx.notify();
+                        });
+                    }
+                };
+                let press = turn.clone();
+                let own = div().id(at.child(place).child("turns").id()).child(own).on_hover(move |is_over, _, cx| turn(*is_over, cx));
+                own.when(opens.is_some(), |own| own.on_click(move |_, _, cx| press(true, cx))).into_any_element()
             })
             .collect();
-        let click = |node: &Node| if let Node::PaperContextMenuItem(item) = node { (item.on_click.clone(), item.picks) } else { Default::default() };
-        let clicks: Vec<_> = menu.children.iter().map(click).collect();
+        // With the sub's own ones when the arrow keys are in that
+        let inside = within.and(sub).and_then(|sub| if let Node::PaperContextMenuSub(own) = &menu.children[sub] { Some(own.children.clone()) } else { None });
+        let all = inside.unwrap_or_else(|| menu.children.clone());
+        let (places, picked) = (usable(&all), within.or(picked));
         let (act, on_close) = (self.act.clone(), menu.on_close.clone());
         let scroll = self.scroll(at);
         let list = div()
@@ -2526,9 +2596,24 @@ impl Pen<'_, '_> {
                     "up" => now.map_or(places.len() - 1, |now| (now + places.len() - 1) % places.len()),
                     "home" => 0,
                     "end" => places.len().saturating_sub(1),
+                    "enter" | "space" | "right" if picked.is_some_and(|place| matches!(&all[place], Node::PaperContextMenuSub(_))) => {
+                        handle.update(cx, |state, cx| {
+                            (state.sub, state.within) = (picked, Some(0));
+                            cx.notify();
+                        });
+                        return cx.stop_propagation();
+                    }
                     "enter" | "space" if now.is_some() => {
-                        let (on, picks) = &clicks[places[now.unwrap_or_default()]];
-                        act.press(on, *picks, cx);
+                        if let Some(Node::PaperContextMenuItem(item)) = picked.map(|place| &all[place]) {
+                            act.press(&item.on_click, item.picks, cx);
+                        }
+                        return cx.stop_propagation();
+                    }
+                    "left" | "escape" if within.is_some() => {
+                        handle.update(cx, |state, cx| {
+                            (state.sub, state.within) = (None, None);
+                            cx.notify();
+                        });
                         return cx.stop_propagation();
                     }
                     "escape" => {
@@ -2540,27 +2625,13 @@ impl Pen<'_, '_> {
                 cx.stop_propagation();
                 if let Some(place) = places.get(next) {
                     handle.update(cx, |state, cx| {
-                        state.1 = Some(*place);
+                        *(if state.within.is_some() { &mut state.within } else { &mut state.picked }) = Some(*place);
                         cx.notify();
                     });
                 }
             })
-            .occlude()
-            .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
-            .flex()
-            .flex_col()
-            .gap(px(t::UIGAP_ONEFOURTH))
-            .p(px(t::UIGAP_HALF))
-            .min_w(px(t::SIZE_SIDEBAR * 0.7))
-            .max_w(px(t::SIZE_MENU_MAX))
-            .max_h(self.window.viewport_size().height - px(t::UIGAP_DOUBLE))
             .track_scroll(&scroll)
-            .overflow_y_scroll()
-            .rounded(px(t::BORDER_RADIUS))
-            .border_1()
-            .border_color(theme.border)
-            .bg(theme.surface_raised)
-            .shadow(vec![element_shadow()])
+            .map(|own| self.menu_box(own))
             .children(children);
         let cover = self.over(at, "cover", px(0.), menu.on_close.clone());
         div()
@@ -2569,7 +2640,42 @@ impl Pen<'_, '_> {
             .into_any_element()
     }
 
-    fn menu_item(&mut self, item: &PaperContextMenuItem, picked: bool, at: Place) -> AnyElement {
+    fn menu_box(&self, own: Stateful<Div>) -> Stateful<Div> {
+        own.occlude()
+            .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
+            .flex()
+            .flex_col()
+            .gap(px(t::UIGAP_ONEFOURTH))
+            .p(px(t::UIGAP_HALF))
+            .min_w(px(t::SIZE_SIDEBAR * 0.7))
+            .max_w(px(t::SIZE_MENU_MAX))
+            .max_h(self.window.viewport_size().height - px(t::UIGAP_DOUBLE))
+            .overflow_y_scroll()
+            .rounded(px(t::BORDER_RADIUS))
+            .border_1()
+            .border_color(self.theme.border)
+            .bg(self.theme.surface_raised)
+            .shadow(vec![element_shadow()])
+    }
+
+    fn menu_sub(&mut self, sub: &PaperContextMenuSub, picked: bool, is_open: bool, within: Option<usize>, at: Place) -> AnyElement {
+        let item = PaperContextMenuItem { icon: sub.icon.clone(), children: sub.label.clone(), ..Default::default() };
+        let row = self.menu_item(&item, picked || is_open, true, at.child("row"));
+        let list = is_open.then(|| {
+            let children = sub.children.iter().enumerate().map(|(place, node)| match node {
+                Node::PaperContextMenuItem(item) => self.grayed(item.disabled, |own| own.menu_item(item, within == Some(place), false, at.child(place))),
+                node => self.node(node, at.child(place)),
+            });
+            let children: Vec<_> = children.collect();
+            let list = self.menu_box(div().id(at.child("list").id()).role(Role::Menu)).children(children);
+            let place = div().absolute().top(px(-t::UIGAP_HALF)).right(px(-t::UIGAP_HALF));
+            place.child(deferred(anchored().snap_to_window_with_margin(px(t::UIGAP)).child(list)).with_priority(4))
+        });
+        div().relative().child(row).children(list).into_any_element()
+    }
+
+    /// `opens` is for one that has more beside it.
+    fn menu_item(&mut self, item: &PaperContextMenuItem, picked: bool, opens: bool, at: Place) -> AnyElement {
         let theme = self.theme;
         let (ink, over) = match item.danger {
             true => (theme.danger_ink, tint(theme.danger, 0.12)),
@@ -2613,7 +2719,9 @@ impl Pen<'_, '_> {
                 )
             })
             .when(item.checked, |own| own.child(icon("check", t::ICON_SIZE_SMALL).text_color(theme.primary)))
+            .when(opens, |own| own.child(icon("chevron_right", t::ICON_SIZE_SMALL).text_color(theme.text_subtle)))
             .map(|own| match item.disabled {
+                _ if opens => own.cursor_pointer().hover(move |style| style.bg(over)),
                 true => own.opacity(0.45),
                 false => own.cursor_pointer().hover(move |style| style.bg(over)).on_click(move |_, _, cx| act.press(&on, picks, cx)),
             })
@@ -2668,6 +2776,17 @@ fn fades(scroll: ScrollHandle, into: Hsla) -> impl IntoElement {
         }
     };
     div().absolute().inset_0().child(canvas(|_, _, _| {}, paint).size_full())
+}
+
+/// Where someone is in a menu.
+#[derive(Clone)]
+struct MenuAt {
+    focus: FocusHandle,
+    /// Which one the arrow keys are on.
+    picked: Option<usize>,
+    /// The one whose own menu is open, and what the arrow keys are on in that.
+    sub: Option<usize>,
+    within: Option<usize>,
 }
 
 /// A list's item on its way to another place.

@@ -136,6 +136,8 @@ pub struct Shell {
     since: Instant,
     /// The ID of the next view. None until the daemon has said hello.
     pub views: Option<u64>,
+    /// This connection is new, so what is open is of an earlier one.
+    is_back: bool,
     pub panels: Vec<PanelInfo>,
     /// By the name the daemon has for each.
     pub icons: HashMap<String, Picture>,
@@ -192,6 +194,7 @@ impl Shell {
             runtime: None,
             since: Instant::now(),
             views: None,
+            is_back: false,
             panels: Vec::new(),
             icons: HashMap::new(),
             open: None,
@@ -530,7 +533,7 @@ impl Shell {
 
     fn on_control(&mut self, message: Control, cx: &mut Context<Self>) {
         match message {
-            Control::Welcome { views, .. } => self.views = Some(views),
+            Control::Welcome { views, .. } => (self.views, self.is_back) = (Some(views), true),
             Control::Preferences { preferences, .. } => self.prefer(preferences, cx),
             Control::Panels { panels } => {
                 for panel in panels.iter().filter(|panel| !panel.icon.is_empty() && !self.icons.contains_key(&panel.icon)) {
@@ -538,7 +541,9 @@ impl Shell {
                 }
                 self.panels = panels;
                 // A panel that was open when the daemon went comes back with it
-                if let Some(open) = self.open.take() {
+                if std::mem::take(&mut self.is_back)
+                    && let Some(open) = self.open.take()
+                {
                     self.open(open.panel, open.at, cx);
                 }
                 self.open_home(cx);
@@ -848,7 +853,7 @@ impl Shell {
             // It's a part of Paperboard, so it's called what the button that opens it is
             _ if panel == SETTINGS => self.say("settings").into(),
             _ if panel == HOME => self.say("home").into(),
-            Some(own) => own.name.clone().into(),
+            Some(own) => own.name_in(&self.lang).to_string().into(),
             None => panel.to_string().into(),
         }
     }

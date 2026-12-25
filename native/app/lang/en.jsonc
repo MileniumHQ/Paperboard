@@ -3,6 +3,9 @@
     "beta": "Beta {version}",
     "home": "Home",
     "settings": "Settings",
+    "library": "Panel Library",
+    "disabledOn": "Disabled on {computer}",
+    "disabled": "Disabled",
     "back": "Back",
     "failed": {
         "title": "Paperboard couldn't start",

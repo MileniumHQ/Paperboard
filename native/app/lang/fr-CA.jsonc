@@ -3,6 +3,9 @@
     "beta": "Bêta {version}",
     "home": "Accueil",
     "settings": "Paramètres",
+    "library": "Bibliothèque de panneaux",
+    "disabledOn": "Désactivé sur {computer}",
+    "disabled": "Désactivé",
     "back": "Retour",
     "failed": {
         "title": "Impossible de démarrer Paperboard",

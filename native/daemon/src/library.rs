@@ -15,6 +15,7 @@ use anyhow::{Context, Result};
 use paper::{
     PackageState, PanelInfo, Report, Words, is_own,
     lang::Strings,
+    place,
     problem::{self, Problem},
     strings,
 };
@@ -235,7 +236,7 @@ pub fn keep(home: &Path, here: &Here, peers: Peers, events: mpsc::UnboundedSende
 }
 
 fn known(panel: &Panel) -> (Version, String) {
-    (Version::read(&panel.info.version).unwrap_or_default(), panel.info.name.clone())
+    (Version::read(&panel.info.version).unwrap_or_default(), panel.info.name_in("en").into())
 }
 
 enum Due {
@@ -584,7 +585,7 @@ pub async fn store(home: &Path) -> Result<Vec<Listed>> {
     let mut all: Vec<Listed> = panels
         .into_iter()
         .filter_map(|(id, own)| {
-            let package = packages.get(&id).filter(|package| package["platforms"][packages::system()].is_object())?;
+            let package = packages.get(&id).filter(|package| package["platforms"][place::system()].is_object())?;
             Some(Listed { name: text(&own, "name"), description: text(&own, "description"), version: text(package, "version"), id })
         })
         .collect();

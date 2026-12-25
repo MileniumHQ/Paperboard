@@ -26,6 +26,19 @@ pub const WITH_APP_VAR: &str = "PAPERBOARD_WITH_APP";
 /// What the daemon exits with when one from before v0.6 has its folder open.
 pub const OLDER_RUNS: u8 = 3;
 
+/// What the registry calls this kind of computer.
+pub fn system() -> &'static str {
+    match (env::consts::OS, env::consts::ARCH) {
+        ("linux", "x86_64") => "linux-x64",
+        ("linux", "aarch64") => "linux-arm64",
+        ("macos", "x86_64") => "macos-x64",
+        ("macos", "aarch64") => "macos-arm64",
+        ("windows", "x86_64") => "windows-x64",
+        ("windows", "aarch64") => "windows-arm64",
+        _ => "other",
+    }
+}
+
 /// Paperboard's own folder: `PAPERBOARD_DIR`, or this account's.
 pub fn home() -> io::Result<PathBuf> {
     match env::var_os("PAPERBOARD_DIR") {

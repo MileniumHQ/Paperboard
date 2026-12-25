@@ -2,30 +2,101 @@
     "id": "dev.paperboard.gameserver",
     "name": "Game Server",
     "description": "Run servers for your favorite games",
+    "publisher": "Paperboard",
     "version": "0.6.0",
     "icon": "icon.png",
     "program": "gameserver",
     "blocks": true,
     "endpoints": {
-        "papermc": { "name": "PaperMC", "url": "https://fill.papermc.io/v3" },
-        "fabric": { "name": "Fabric", "url": "https://meta.fabricmc.net/v2" },
-        "forge-files": { "name": "Minecraft Forge files", "url": "https://files.minecraftforge.net" },
-        "forge-maven": { "name": "Minecraft Forge Maven", "url": "https://maven.minecraftforge.net" },
-        "neoforge": { "name": "NeoForged Maven", "url": "https://maven.neoforged.net" },
-        "minecraft-versions": { "name": "Minecraft versions", "url": "https://piston-meta.mojang.com" },
-        "modrinth": { "name": "Modrinth", "url": "https://api.modrinth.com/v2" },
-        "modrinth-files": { "name": "Modrinth files", "url": "https://cdn.modrinth.com" },
-        "geysermc-downloads": { "name": "GeyserMC downloads", "url": "https://download.geysermc.org/v2" },
-        "geysermc-api": { "name": "GeyserMC accounts", "url": "https://api.geysermc.org/v2" },
-        "mojang-accounts": { "name": "Mojang accounts", "url": "https://api.mojang.com" },
-        "mojang-sessions": { "name": "Mojang sessions", "url": "https://sessionserver.mojang.com" },
-        "minecraft-textures": { "name": "Minecraft skins", "url": "https://textures.minecraft.net" },
-        "factorio": { "name": "Factorio", "url": "https://factorio.com" },
-        "terraria": { "name": "Terraria", "url": "https://terraria.org" },
-        "github": { "name": "GitHub", "url": "https://github.com" },
-        "github-api": { "name": "GitHub releases", "url": "https://api.github.com" },
-        "modscan": { "name": "Paperboard modscan", "url": "https://panels.ariapis.com/modscan/v1" },
-        "steam-community": { "name": "Steam Community", "url": "https://steamcommunity.com" },
-        "tf2-wiki": { "name": "Team Fortress Wiki", "url": "https://wiki.teamfortress.com" }
+        "papermc": {
+            "name": "PaperMC",
+            "url": "https://fill.papermc.io/v3"
+        },
+        "fabric": {
+            "name": "Fabric",
+            "url": "https://meta.fabricmc.net/v2"
+        },
+        "forge-files": {
+            "name": "Minecraft Forge files",
+            "url": "https://files.minecraftforge.net"
+        },
+        "forge-maven": {
+            "name": "Minecraft Forge Maven",
+            "url": "https://maven.minecraftforge.net"
+        },
+        "neoforge": {
+            "name": "NeoForged Maven",
+            "url": "https://maven.neoforged.net"
+        },
+        "minecraft-versions": {
+            "name": "Minecraft versions",
+            "url": "https://piston-meta.mojang.com"
+        },
+        "modrinth": {
+            "name": "Modrinth",
+            "url": "https://api.modrinth.com/v2"
+        },
+        "modrinth-files": {
+            "name": "Modrinth files",
+            "url": "https://cdn.modrinth.com"
+        },
+        "geysermc-downloads": {
+            "name": "GeyserMC downloads",
+            "url": "https://download.geysermc.org/v2"
+        },
+        "geysermc-api": {
+            "name": "GeyserMC accounts",
+            "url": "https://api.geysermc.org/v2"
+        },
+        "mojang-accounts": {
+            "name": "Mojang accounts",
+            "url": "https://api.mojang.com"
+        },
+        "mojang-sessions": {
+            "name": "Mojang sessions",
+            "url": "https://sessionserver.mojang.com"
+        },
+        "minecraft-textures": {
+            "name": "Minecraft skins",
+            "url": "https://textures.minecraft.net"
+        },
+        "factorio": {
+            "name": "Factorio",
+            "url": "https://factorio.com"
+        },
+        "terraria": {
+            "name": "Terraria",
+            "url": "https://terraria.org"
+        },
+        "github": {
+            "name": "GitHub",
+            "url": "https://github.com"
+        },
+        "github-api": {
+            "name": "GitHub releases",
+            "url": "https://api.github.com"
+        },
+        "modscan": {
+            "name": "Paperboard modscan",
+            "url": "https://panels.ariapis.com/modscan/v1"
+        },
+        "steam-community": {
+            "name": "Steam Community",
+            "url": "https://steamcommunity.com"
+        },
+        "tf2-wiki": {
+            "name": "Team Fortress Wiki",
+            "url": "https://wiki.teamfortress.com"
+        }
+    },
+    "languages": {
+        "es-419": {
+            "name": "Servidor de juego",
+            "description": "Ejecuta servidores de tus juegos favoritos"
+        },
+        "fr-CA": {
+            "name": "Serveur de jeu",
+            "description": "Faites tourner des serveurs pour vos jeux préférés"
+        }
     }
 }

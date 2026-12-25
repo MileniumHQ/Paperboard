@@ -106,6 +106,11 @@ impl Own {
         }
     }
 
+    /// The picture of a panel that's here.
+    pub fn icon(&self, id: &str) -> Option<&str> {
+        self.icons.get(id).map(String::as_str)
+    }
+
     pub fn parts(&self) -> &[Installed] {
         &self.parts
     }
@@ -399,7 +404,7 @@ impl Own {
             // One whose name matches shows all that it has
             let rows: Vec<Node> = endpoints
                 .iter()
-                .filter(|own| has(&info.name) || has(&own.name) || has(&own.url))
+                .filter(|own| has(info.name_in(&window.lang)) || has(&own.name) || has(&own.url))
                 .map(|own| {
                     let change = PaperButton {
                         key: format!("{} {}", info.id, own.id),
@@ -421,7 +426,7 @@ impl Own {
             let picture = self.icons.get(&info.id).cloned().unwrap_or_default();
             let front = nodes![PaperIcon { symbol: "dashboard".into(), src: picture, ..Default::default() }];
             children.extend(nodes![
-                PaperSectionHeader { front, title: info.name.clone(), ..Default::default() },
+                PaperSectionHeader { front, title: info.name_in(&window.lang).into(), ..Default::default() },
                 PaperSettingList { key: info.id.clone(), children: rows }
             ]);
         }
@@ -456,7 +461,7 @@ impl Own {
             [button("cancel", PaperButtonVariant::Text, false, Act::Close), button("endpoints.save", PaperButtonVariant::Primary, change.busy, Act::Save)];
         let modal = PaperModal {
             key: "endpoint dialog".into(),
-            title: window.say_with("endpoints.modalTitle", &[("owner", &info.name), ("endpoint", &own.name)]),
+            title: window.say_with("endpoints.modalTitle", &[("owner", &info.name_in(&window.lang)), ("endpoint", &own.name)]),
             size: ModalSize::Small,
             on_close: act(Act::Close),
             children: nodes![url],

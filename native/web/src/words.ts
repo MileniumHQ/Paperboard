@@ -17,6 +17,13 @@ const tag = languageFor([lang]);
 setLanguage(tag);
 const trees = { app: read("app", tag)!, paperui: read("paperui", tag)! };
 
+/** The text in the language closest to the page's, as `paper::lang::in_words` finds it. */
+export function inWords(words: Record<string, string>): string {
+    const base = (tag: string) => tag.split("-")[0]!.toLowerCase();
+    const own = Object.keys(words).find((tag) => base(tag) === base(lang));
+    return words[own ?? "en"] ?? "";
+}
+
 /** The string at `key`, with its {gaps} filled. A `count` picks between its plural forms. */
 export function say(crate: keyof typeof trees, key: string, values: Record<string, string | number> = {}): string {
     let found: string | Tree | undefined = trees[crate];

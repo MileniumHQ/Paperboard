@@ -83,12 +83,17 @@ impl Picture {
     /// Fills `whole`, as far as that's in `bounds`, whose corners are round by so much. It only begins and ends at whole
     /// pixels of its own, so what moves is better cut off by the box around it.
     pub fn paint(&self, bounds: Bounds<Pixels>, whole: Bounds<Pixels>, round: Corners<Pixels>, window: &mut Window) {
+        self.paint_that(bounds, whole, round, false, window);
+    }
+
+    /// The same, without its colors if `gray`.
+    pub fn paint_that(&self, bounds: Bounds<Pixels>, whole: Bounds<Pixels>, round: Corners<Pixels>, gray: bool, window: &mut Window) {
         let wanted = whole.size.width * window.scale_factor();
         let level = self.0.iter().rfind(|own| own.size().width >= wanted).unwrap_or(&self.0[0]);
         let (own, edge) = (level.size(), level.edge as f32);
         let edge = point(whole.size.width * edge / f32::from(own.width).max(1.), whole.size.height * edge / f32::from(own.height).max(1.));
         let whole = Bounds::from_corners(whole.origin - edge, whole.bottom_right() + edge);
-        if let Err(error) = window.paint_image(bounds, whole, round, level.own.clone(), 0, false) {
+        if let Err(error) = window.paint_image(bounds, whole, round, level.own.clone(), 0, gray) {
             eprintln!("paperboard: a picture can't be drawn: {error:#}");
         }
     }

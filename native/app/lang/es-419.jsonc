@@ -3,6 +3,9 @@
     "beta": "Beta {version}",
     "home": "Inicio",
     "settings": "Configuración",
+    "library": "Biblioteca de paneles",
+    "disabledOn": "Desactivado en {computer}",
+    "disabled": "Desactivado",
     "back": "Atrás",
     "failed": {
         "title": "No se pudo iniciar Paperboard",
