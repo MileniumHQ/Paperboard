@@ -196,7 +196,7 @@ impl Render for Photo {
                 let seen = whole.intersect(&bounds);
                 let round = Corners::all(if look.scale > 1. { px(0.) } else { px(t::BORDER_RADIUS) });
                 window.paint_quad(fill(seen, theme.surface_inset).corner_radii(round));
-                picture.paint(seen, whole, round, window);
+                picture.paint(whole, whole, round, window);
             },
         );
         let say = |key: &str| WORDS.get(&self.lang, &format!("files.preview.{key}"), &[]);
