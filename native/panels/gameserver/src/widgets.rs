@@ -171,7 +171,7 @@ impl Tile {
         match id {
             PLAYERS => self.players(widget, computer, server),
             CONSOLE => self.console(widget, server, lines),
-            MESSAGE => match shown_message(server, &self.shown.lang) {
+            MESSAGE => match shown_message(server, &self.shown.lang, Some(1)) {
                 Some(message) => {
                     let is_online = server.live.status == Status::Online;
                     let detail = if is_online { Node::from(self.count(server)) } else { self.dot(server) };

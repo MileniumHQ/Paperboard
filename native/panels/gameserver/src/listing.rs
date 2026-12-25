@@ -83,18 +83,18 @@ pub fn without_codes(runs: &dyn Runs, typed: String) -> String {
 }
 
 /// The message as the game's list has it. `None` for a game without one.
-pub fn shown_message(server: &Server, lang: &str) -> Option<Node> {
+pub fn shown_message(server: &Server, lang: &str, size: Option<u8>) -> Option<Node> {
     let listing = Window::game(server)?.runs?.listing()?;
     let own = styled::Styled::read(&server.facts.message);
     let none = WORDS.find(lang, &format!("{}.none", listing.words), &[]).filter(|_| own.text.is_empty());
     if let Some(children) = none.or_else(|| listing.is_plain().then(|| own.text.clone())) {
-        return Some(PaperText { color: Some(PaperColor::TextSubtle), size: Some(4), children, ..Default::default() }.into());
+        return Some(PaperText { color: Some(PaperColor::TextSubtle), size: size.or(Some(4)), children, ..Default::default() }.into());
     }
     let mut shown = styled::Styled::default();
     for (range, look) in own.runs() {
         shown.push(&own.text[range], styled::Look { ink: look.ink.or(styled::Ink::from_hex(&listing.default_color)), ..look });
     }
-    let line = |children| PaperText { family: TextFamily::Code, truncate: true, children, colors: listing.colors.clone(), ..Default::default() };
+    let line = |children| PaperText { size, family: TextFamily::Code, truncate: true, children, colors: listing.colors.clone(), ..Default::default() };
     Some(PaperFlex { children: shown.lines().into_iter().map(|own| line(own).into()).collect(), ..Default::default() }.into())
 }
 
@@ -112,7 +112,7 @@ impl Window {
             children: nodes![icon("edit")],
             ..Default::default()
         };
-        Some(row(PaperSpacing::Half, vec![shown_message(server, &self.lang)?, edit.into()]))
+        Some(row(PaperSpacing::Half, vec![shown_message(server, &self.lang, None)?, edit.into()]))
     }
 
     /// How a game says that what was taken away stays for now, when that's so.
