@@ -208,6 +208,8 @@ fn stays(why: Stays) -> Problem {
 struct Marks {
     stars: Arc<Kept>,
     guarded: Arc<Saved<Guarded>>,
+    /// What the badge of one with a star is called. Nothing where all of them have one.
+    star: Option<String>,
     /// What the badge of a folder that's backed up is called, and of one whose last backup failed.
     badges: [String; 2],
     /// What Paperboard's own folder is called.
@@ -249,6 +251,7 @@ fn dress(rows: &mut [FileRow], place: &str, marks: &Marks) {
         }
         if starred.contains(&path) {
             row.tags.push(STARRED.into());
+            row.badge = marks.star.clone().map(|label| FileBadge { icon: "star".into(), label, tone: Some(PaperRole::Warning) });
         }
         // The only one that's there but can't be opened
         if row.disabled {
@@ -256,6 +259,7 @@ fn dress(rows: &mut [FileRow], place: &str, marks: &Marks) {
         }
         let Some(own) = guarded.iter().find(|own| !own.stopped && own.place == at && own.path == inside) else { continue };
         row.tags.push(BACKED.into());
+        // There's room for one, and this one says whether the folder is safe
         if !place.is_empty() {
             let [label, bad] = &marks.badges;
             row.badge = Some(match own.failed() {
@@ -662,7 +666,8 @@ impl Own {
         let (id, place) = (place.clone(), self.place(&place));
         let say = |words: &str| WORDS.get(&lang, words, &[]);
         let badges = [say("guard.badge"), say("guard.lastFailedTitle")];
-        let marks = Marks { stars: self.noted.stars.clone(), guarded: self.guard.saved(), badges, data: say("files.data") };
+        let star = (what != STARRED).then(|| say("starred.badge"));
+        let marks = Marks { stars: self.noted.stars.clone(), guarded: self.guard.saved(), star, badges, data: say("files.data") };
         let (changed, small, here) = (self.changed.subscribe(), self.small.clone(), Found { here: self.here.clone(), titles });
         let (past, all_photos, noted, recognition) = (self.past.clone(), self.photos.clone(), self.noted.clone(), self.recognition.clone());
         let was = [OLD, WAS].iter().find_map(|what| past::named(file.strip_prefix(what)?.strip_prefix('/')?));
