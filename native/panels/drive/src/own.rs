@@ -34,11 +34,12 @@ use crate::{
     past::{self, Past},
     photos::{AlbumInfo, Marked, Photos, Sum, Which},
     problem::{Problem, Result, problem},
+    recognize::{self, Needs, Packaged, Recognition},
     saved::Saved,
     small::{self, Shape, Small},
     watch::{Became, Told, Watch},
     words::{
-        self, BACKED, COMPUTERS, COVER, Change, DRAWN, Effect, FACTS, FILE, FOLDERS, Few, GUARDED, Guarded, HOST, Job, Kind, LIST, Left, Look, OLD, OWN,
+        self, BACKED, COMPUTERS, COVER, Change, DRAWN, Effect, FACE, FACTS, FILE, FOLDERS, Few, GUARDED, Guarded, HOST, Job, Kind, LIST, Left, Look, OLD, OWN,
         OnDisk, PHOTOS, Place, Pulled, RECENT, SEARCH, SMALL, SQUARE, STARRED, Seen, State, TREE, To, WAS, What, ZIP,
     },
 };
@@ -47,6 +48,8 @@ use crate::{
 const NEWS: Duration = Duration::from_millis(250);
 /// How often the linked folders are looked for, and how full the disks are. Disks say when they come and go.
 const LOOK: Duration = Duration::from_secs(10);
+/// What photos show is looked for once nobody typed for this long.
+const TYPED: Duration = Duration::from_millis(300);
 /// Photos say themselves when they're different.
 const HARDLY: Duration = Duration::from_secs(60 * 60);
 /// How often what's been in the trash for too long is let go.
@@ -66,6 +69,8 @@ pub enum News {
     /// This place was ejected, or why it stays.
     Ejected(Ticket, String, Result<(), Why>),
     Looked(HashMap<String, Looked>, Vec<Disk>),
+    /// Recognizing what's in photos is further.
+    Recognizing,
     /// How something is now that's followed.
     Seen(Look, Seen),
     /// Why this folder can't be linked, or nothing, for `Look::Linkable`.
@@ -153,6 +158,7 @@ pub struct Own {
     reports: Reports,
     small: Small,
     photos: Photos,
+    recognition: Recognition,
     /// What someone looks at that's found out again whenever it's different: photos, and what widgets show.
     followed: HashMap<Look, (Following, Option<Seen>)>,
     /// Whether the folders can be linked that someone looks at for that, once it's known.
@@ -217,8 +223,8 @@ impl Drop for Following {
     }
 }
 
-fn marked(noted: &Noted) -> Result<Marked> {
-    Ok(Marked { starred: noted.stars.all()?, albums: noted.albums.all()? })
+fn marked(noted: &Noted, recognition: &Recognition, needs: &Needs) -> Result<Marked> {
+    Ok(Marked { starred: noted.stars.all()?, albums: noted.albums.all()?, recognized: recognition.recognized(needs)? })
 }
 
 /// Adds what only Drive knows of these. They're from one place, or have theirs in their path.
@@ -306,6 +312,16 @@ impl Own {
             Err(error) => (Vec::new(), Some(format!("{error:#}"))),
         };
         let (guard_news, here, changed) = (news.clone(), Here::default(), watch::channel(()).0);
+        let photos = Photos::new(data.join("photos.json"), here.clone(), changed.subscribe());
+        let recognizing = news.clone();
+        let reports = panel.reports();
+        let heard = move |own| match own {
+            // quiet: the panel is ending
+            recognize::News::Further => drop(recognizing.send(News::Recognizing)),
+            recognize::News::Wrong(key, Some((title, why))) => reports.wrong(key, &title, &why),
+            recognize::News::Wrong(key, None) => reports.fixed(key),
+        };
+        let recognition = Recognition::new(&data, Packaged(panel.packages()), photos.clone(), heard);
         let own = Self {
             home,
             root,
@@ -316,10 +332,15 @@ impl Own {
             leaving: HashSet::new(),
             pulled: Pulled::default(),
             found: HashMap::new(),
-            photos: Photos::new(data.join("photos.json"), here.clone(), changed.subscribe()),
+            photos,
             here,
             recent: Arc::new(Kept::or_none(data.join("recents.json"))),
-            noted: Noted { stars: Arc::new(Kept::new(data.join("starred.json"))), albums: Arc::new(Kept::new(data.join("album-photos.json"))) },
+            noted: Noted {
+                stars: Arc::new(Kept::new(data.join("starred.json"))),
+                albums: Arc::new(Kept::new(data.join("album-photos.json"))),
+                nots: recognition.nots(),
+            },
+            recognition,
             albums: Arc::new(Saved::new(data.join("albums.json"))),
             followed: HashMap::new(),
             linkable: HashMap::new(),
@@ -463,9 +484,14 @@ impl Own {
                     });
                 }
                 Look::Versions { target, lang } => drop(of_backups.insert((target, lang))),
-                Look::Photos { .. } | Look::Few { .. } if self.followed.contains_key(&look) => {}
+                Look::Photos { .. } | Look::Best { .. } | Look::Few { .. } if self.followed.contains_key(&look) => {}
                 Look::Photos { ref lang } => {
                     let following = self.sum(lang.clone());
+                    self.followed.insert(look, (following, None));
+                }
+                Look::Best { ref which, ref lang } => {
+                    let Ok(which) = serde_json::from_str(which) else { continue };
+                    let following = self.best(look.clone(), which, lang.clone());
                     self.followed.insert(look, (following, None));
                 }
                 Look::Few { ref of, ref lang } => {
@@ -481,16 +507,16 @@ impl Own {
     /// Adds the photos up, and again whenever they're different.
     fn sum(&self, lang: String) -> Following {
         let (photos, noted, albums, news) = (self.photos.clone(), self.noted.clone(), self.albums.clone(), self.news.clone());
-        let (mut own, mut changed) = (self.photos.news(), self.changed.subscribe());
+        let (mut own, mut changed, recognition) = (self.photos.news(), self.changed.subscribe(), self.recognition.clone());
         Following(tokio::spawn(async move {
             let _wanted = photos.wanted();
             loop {
                 own.mark_unchanged();
                 changed.mark_unchanged();
                 let sum = spawn_blocking({
-                    let (photos, noted, albums, lang) = (photos.clone(), noted.clone(), albums.clone(), lang.clone());
+                    let (photos, noted, albums, recognition, lang) = (photos.clone(), noted.clone(), albums.clone(), recognition.clone(), lang.clone());
                     move || {
-                        let marked = marked(&noted);
+                        let marked = marked(&noted, &recognition, &Needs { topics: true, people: true, words: None });
                         let (marked, infos, trouble) = match (marked, albums.all()) {
                             (Ok(marked), Ok(infos)) => (marked, infos, None),
                             (Err(why), _) | (_, Err(why)) => (Marked::default(), Vec::new(), Some(why.say(&lang))),
@@ -505,6 +531,27 @@ impl Own {
                 }
                 tokio::select! { _ = own.changed() => {}, _ = changed.changed() => {} }
                 // Changes come in crowds
+                sleep(NEWS).await;
+            }
+        }))
+    }
+
+    /// How well the photo shows what's searched for that does so best, and again whenever photos are different.
+    fn best(&self, look: Look, which: Which, lang: String) -> Following {
+        let (photos, noted, recognition, news) = (self.photos.clone(), self.noted.clone(), self.recognition.clone(), self.news.clone());
+        let mut changed = self.photos.news();
+        Following(tokio::spawn(async move {
+            sleep(TYPED).await;
+            loop {
+                changed.mark_unchanged();
+                let (photos, noted, recognition, which) = (photos.clone(), noted.clone(), recognition.clone(), which.clone());
+                let find = spawn_blocking(move || marked(&noted, &recognition, &which.needs()).map(|marked| photos.best(&which, &marked)));
+                let best = find.await.map_err(|error| error.to_string()).and_then(|own| own.map_err(|why| why.say(&lang)));
+                // quiet: the panel is ending
+                let _ = news.send(News::Seen(look.clone(), Seen::Best(best)));
+                if changed.changed().await.is_err() {
+                    break;
+                }
                 sleep(NEWS).await;
             }
         }))
@@ -575,7 +622,13 @@ impl Own {
             backing: self.guard.backing(),
             keeps: self.keeps.clone(),
             kept_at: self.kept_at.clone(),
+            recognition: self.recognition.state(),
         }
+    }
+
+    /// Something goes on that has to end, though nobody looks.
+    pub fn has_work(&self) -> bool {
+        self.guard.has_work() || self.recognition.has_work()
     }
 
     pub fn place(&self, id: &str) -> Result<Arc<Folder>> {
@@ -603,14 +656,14 @@ impl Own {
         let titles = Titles { computer, own: WORDS.get(&lang, "places.own", &[]) };
         let title = titles.of(&place, &self.spots().into_iter().find(|own| own.id == place).map(|own| own.name).unwrap_or_default());
         let after = |what: &str| file.strip_prefix(what).map(|rest| rest.trim_matches('/').to_string());
-        let (computers, anywhere, search, photos, cover) = (after(COMPUTERS), after(HOST), after(SEARCH), after(PHOTOS), after(COVER));
+        let (computers, anywhere, search, photos, cover, face) = (after(COMPUTERS), after(HOST), after(SEARCH), after(PHOTOS), after(COVER), after(FACE));
         let kept = if what == RECENT { Some(self.recent.clone()) } else { (what == STARRED).then(|| self.noted.stars.clone()) };
         let (id, place) = (place.clone(), self.place(&place));
         let say = |words: &str| WORDS.get(&lang, words, &[]);
         let badges = [say("guard.badge"), say("guard.lastFailedTitle")];
         let marks = Marks { stars: self.noted.stars.clone(), guarded: self.guard.saved(), badges, data: say("files.data") };
         let (changed, small, here) = (self.changed.subscribe(), self.small.clone(), Found { here: self.here.clone(), titles });
-        let (past, all_photos, noted) = (self.past.clone(), self.photos.clone(), self.noted.clone());
+        let (past, all_photos, noted, recognition) = (self.past.clone(), self.photos.clone(), self.noted.clone(), self.recognition.clone());
         let was = [OLD, WAS].iter().find_map(|what| past::named(file.strip_prefix(what)?.strip_prefix('/')?));
         // Where what's in the backup came from, for telling what's different now
         let now = was.as_ref().and_then(|(at, inside)| {
@@ -660,7 +713,7 @@ impl Own {
                     move || if photos.is_known() { String::new() } else { WORDS.get(&lang, "photos.looking", &[]) }
                 };
                 let list = move || {
-                    let mut rows = all_photos.list(&which, &marked(&noted)?);
+                    let mut rows = all_photos.list(&which, &marked(&noted, &recognition, &which.needs())?);
                     here.say_where(&mut rows);
                     dress(&mut rows, "", &marks);
                     Ok(rows)
@@ -676,11 +729,16 @@ impl Own {
                 let nth = parts.next().and_then(|own| own.parse().ok());
                 let which = parts.next().and_then(|own| serde_json::from_str::<Which>(own).ok());
                 let (Some(nth), Some(which)) = (nth, which) else { return Err(say(Problem::gone())) };
-                let find = spawn_blocking(move || Ok(all_photos.nth(&which, &marked(&noted)?, nth)));
+                let find = spawn_blocking(move || Ok(all_photos.nth(&which, &marked(&noted, &recognition, &which.needs())?, nth)));
                 let (place, path) = find.await.map_err(|error| error.to_string())?.map_err(say)?.ok_or_else(|| say(Problem::gone()))?;
-                let folder = here.here.read().unwrap_or_else(PoisonError::into_inner).get(&place).map(|own| own.1.clone());
-                let file = folder.ok_or(problem("placeGone")).and_then(|folder| folder.at(&path)).map_err(say)?;
-                let own = small.of(file, Shape::Square).await.map_err(say)?;
+                let own = small.of(here.at(&place, &path).map_err(say)?, Shape::Square).await.map_err(say)?;
+                return Source::open(&own, from, upto).await.map_err(|error| say(error.into()));
+            }
+            if let Some(face) = face {
+                let find = spawn_blocking(move || Ok(recognition.everyone()?.face(&face).map(|(shot, part, face)| (shot.clone(), part, face))));
+                let (shot, part, face) = find.await.map_err(|error| error.to_string())?.map_err(say)?.ok_or_else(|| say(Problem::gone()))?;
+                let shape = Shape::Face(face, part);
+                let own = small.of(here.at(&shot.place, &shot.path).map_err(say)?, shape).await.map_err(say)?;
                 return Source::open(&own, from, upto).await.map_err(|error| say(error.into()));
             }
             if let Some(kept) = kept {
@@ -720,7 +778,16 @@ impl Own {
                     Source::open(&full, from, upto).await.map_err(|error| say(Problem::from(error).of(split(&path).1)))
                 }
                 FACTS => {
-                    let facts = serde_json::to_vec(&all_photos.facts(&id, &path, &lang)).map_err(|error| error.to_string())?;
+                    let lang = lang.clone();
+                    let find = spawn_blocking(move || {
+                        // It says the rest of itself either way
+                        let who = recognition.everyone().map(|own| own.names(&id, &path)).unwrap_or_else(|why| {
+                            eprintln!("who's in a photo can't be said: {}", why.say("en"));
+                            Vec::new()
+                        });
+                        serde_json::to_vec(&all_photos.facts(&id, &path, &who, &lang))
+                    });
+                    let facts = find.await.map_err(|error| error.to_string())?.map_err(|error| error.to_string())?;
                     Ok(Source::made(FileInfo::default(), move |mut out| async move { out.write_all(&facts).await.map_err(|error| error.to_string()) }))
                 }
                 SMALL | SQUARE | DRAWN => {
@@ -922,6 +989,31 @@ impl Own {
             To::SetAlbum(album) => {
                 self.set_album(&album)?;
                 self.did(ticket, Ok(Value::Null));
+                Ok(())
+            }
+            To::Recognize { on, changed } => {
+                self.recognition.set(on, changed, asked)?;
+                self.did(ticket, Ok(Value::Null));
+                Ok(())
+            }
+            To::LookAgain => {
+                self.recognition.try_again();
+                self.did(ticket, Ok(Value::Null));
+                Ok(())
+            }
+            To::SetPerson(person) => {
+                self.recognition.set_person(&person)?;
+                self.did(ticket, Ok(Value::Null));
+                Ok(())
+            }
+            // It's known by where their faces are
+            To::NotThem { place, paths, person } => {
+                let (recognition, news) = (self.recognition.clone(), self.news.clone());
+                spawn_blocking(move || {
+                    let went = recognition.not(&place, &paths, &person).map(|()| Value::Null).map_err(|why| why.say(&asked));
+                    // quiet: the panel is ending
+                    let _ = news.send(News::Did(ticket, went));
+                });
                 Ok(())
             }
             To::End { job } => {
@@ -1133,7 +1225,7 @@ impl Own {
                 };
                 return Some((ticket, Ok(json!(brought))));
             }
-            News::Job(_, JobNews::Going) => {}
+            News::Job(_, JobNews::Going) | News::Recognizing => {}
             News::Link(ticket, lang, went) => return Some((ticket, went.and_then(|path| self.link(path).map_err(|why| why.say(&lang))))),
             News::Ejected(ticket, id, went) => {
                 if went.is_err() {
@@ -1167,6 +1259,8 @@ impl Own {
                 drop(known);
                 if !same {
                     self.changed.send_replace(());
+                    // Other photos are here, also while nobody looks for any
+                    self.photos.say();
                 }
                 if self.looking.take() == Some(true) {
                     self.look();

@@ -6,7 +6,10 @@ use paper::{BackupAt, BackupPlace, FilesOffered, backups::Versions, everywhere};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::photos::{AlbumInfo, Sum};
+use crate::{
+    photos::{AlbumInfo, Sum},
+    recognize::{self, Person},
+};
 
 /// Drive's own folder, among a computer's places.
 pub const OWN: &str = "drive";
@@ -38,6 +41,8 @@ pub const PHOTOS: &str = "photos";
 pub const COVER: &str = "cover";
 /// A small square of a photo.
 pub const SQUARE: &str = "square";
+/// The square around a face that was found in a photo, by what the face goes by.
+pub const FACE: &str = "face";
 /// What a photo says of itself: JSON of `FileFact`s.
 pub const FACTS: &str = "facts";
 /// A photo as a JPEG, for windows that can't draw it as it is.
@@ -83,6 +88,8 @@ pub struct State {
     /// one for whatever isn't here has no name.
     pub keeps: Vec<BackupPlace>,
     pub kept_at: BTreeMap<String, String>,
+    /// How far recognizing what's in photos is.
+    pub recognition: recognize::State,
 }
 
 /// A folder that's backed up, the way v0.5 keeps it.
@@ -157,6 +164,8 @@ pub enum Look {
     Versions { target: String, lang: String },
     /// What the photos add up to.
     Photos { lang: String },
+    /// How well the photo shows the words of a `Which` that does so best: JSON of that.
+    Best { which: String, lang: String },
     /// What a widget shows of `RECENT` or `STARRED`.
     Few { of: String, lang: String },
     /// Whether this folder of the computer can be linked.
@@ -168,6 +177,8 @@ pub enum Look {
 pub enum Seen {
     Versions(Versions),
     Photos(Sum),
+    /// `None` when there's none, or nothing was recognized.
+    Best(Result<Option<f32>, String>),
     /// Or why they can't be read.
     Few(Result<Vec<Few>, String>),
     /// Why it can't be, or nothing.
@@ -324,6 +335,21 @@ pub enum To {
     },
     /// What an album is called now, or that it's gone.
     SetAlbum(AlbumInfo),
+    /// Turns recognizing what's in photos on or off, unless that was changed later.
+    Recognize {
+        on: bool,
+        changed: u64,
+    },
+    /// Goes on with that after it failed.
+    LookAgain,
+    /// What a person is now.
+    SetPerson(Person),
+    /// These photos aren't of this person.
+    NotThem {
+        place: String,
+        paths: Vec<String>,
+        person: String,
+    },
     /// These were copied to another computer, where they're to be alone. They go if they're still as they were
     /// then, by `was`. Answers with `Left`.
     Leave {

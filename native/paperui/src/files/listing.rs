@@ -255,7 +255,7 @@ impl Listing {
         rows.sort_by(|a, b| (a.0, &a.1.path).cmp(&(b.0, &b.1.path)));
         match by {
             By::Sort(sort) => rows.sort_by_cached_key(|(_, row)| Order::of(row, sort, &self.lang)),
-            By::When => rows.sort_by_key(|(_, row)| (Reverse(row.when), row.size, row.tags.len())),
+            By::When => rows.sort_by_key(|(_, row)| (row.rank, Reverse(row.when), row.size, row.tags.len())),
         }
         for (list, row) in rows {
             let key = (list, row.path.clone());

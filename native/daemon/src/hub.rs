@@ -619,6 +619,7 @@ impl Hub {
                 }
             }
             (Who::Panel(panel), Control::NeedPackage { name, lang }) => self.need_package(id, panel, name, lang),
+            (Who::Panel(panel), Control::DropPackage { name }) => self.drop_package(id, panel, name),
             (Who::Panel(panel), Control::AskBackup { ask, want, lang }) => {
                 let (sender, info) = (self.conns[&id].sender.clone(), &self.panels[panel].panel.info);
                 self.backups.ask(Asker { conn: id, sender, panel: info.id.clone(), version: info.version.clone() }, ask, *want, lang);
@@ -938,6 +939,17 @@ impl Hub {
         self.say(id, &Control::Package { name, state });
     }
 
+    fn drop_package(&mut self, id: ConnId, panel: usize, name: String) {
+        if let Some(getting) = self.getting.get_mut(&name) {
+            getting.by.remove(&panel);
+        }
+        let state = match packages::let_go(&self.home.join("packages"), &self.panels[panel].panel.info.id, Some(&name)) {
+            Ok(()) => PackageState::Gone,
+            Err(error) => PackageState::Failed { why: format!("{error:#}") },
+        };
+        self.say(id, &Control::Package { name, state });
+    }
+
     fn get_package(&self, folder: PathBuf, name: String, lang: String) {
         let (events, registry) = (self.events.clone(), endpoints::registry(&self.home));
         spawn_local(async move {
@@ -962,6 +974,10 @@ impl Hub {
         if matches!(state, PackageState::Getting { .. } | PackageState::Unpacking) {
             getting.state = state;
             self.getting.insert(name.into(), getting);
+        } else if getting.by.is_empty()
+            && let Err(error) = packages::remove(&self.home.join("packages"), name)
+        {
+            eprintln!("papercrane: {name} stays, though nobody uses it: {error:#}");
         }
     }
 

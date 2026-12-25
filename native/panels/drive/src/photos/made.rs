@@ -16,10 +16,11 @@ use pictures::Special;
 use super::{
     asked::Known,
     cities::{City, Named},
+    people::Someone,
     sum::{AlbumInfo, Group, Sum, TILES},
     which::{Area, DAY, Trip, Which, day_of},
 };
-use crate::{WORDS, words::COVER};
+use crate::{WORDS, recognize::Topic, words::COVER};
 
 /// So many days are shown.
 const DAYS: usize = 60;
@@ -33,6 +34,7 @@ const NEAR: i32 = 6;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Section {
     Days,
+    People,
     Albums,
     Trips,
     Places,
@@ -45,6 +47,7 @@ pub enum Section {
 pub struct Collection {
     pub which: Which,
     pub section: Section,
+    /// Empty for someone who has none.
     pub name: String,
     /// When it was, or where it is.
     pub note: String,
@@ -61,7 +64,7 @@ pub type Sums = Vec<(String, Sum)>;
 /// A group with the place of its computer.
 type Here<'a> = (usize, &'a Group);
 
-pub fn made(sums: &Sums, lang: &str) -> Vec<Collection> {
+pub fn made(sums: &Sums, people: &[Someone], lang: &str) -> Vec<Collection> {
     let say = |key: &str| WORDS.get(lang, key, &[]);
     let groups: Vec<Here> = sums.iter().enumerate().flat_map(|(place, (_, sum))| sum.groups.iter().map(move |own| (place, own))).collect();
     let cities: HashMap<City, &Named> = sums.iter().flat_map(|(_, sum)| &sum.cities).map(|(city, named)| (*city, named)).collect();
@@ -83,6 +86,17 @@ pub fn made(sums: &Sums, lang: &str) -> Vec<Collection> {
         let own = of_groups(Which::Day(*number), Section::Days, "calendar_today", some);
         all.push(Collection { name: day(i64::from(*number) * DAY), ..own });
     }
+
+    all.extend(people.iter().filter(|own| !own.is_hidden()).map(|own| Collection {
+        which: own.which(),
+        section: Section::People,
+        name: own.name().into(),
+        note: String::new(),
+        icon: own.icon(),
+        count: own.count,
+        covers: vec![own.cover.clone()],
+        album: None,
+    }));
 
     let mut albums = Vec::new();
     for info in albums_of(sums) {
@@ -135,6 +149,12 @@ pub fn made(sums: &Sums, lang: &str) -> Vec<Collection> {
             of_some(Which::Starred, Section::More, "starred.title", "star"),
             of_some(Which::Added, Section::More, "collections.added", "download_done"),
             of_some(Which::Copies, Section::More, "collections.copies", "content_copy"),
+            of_some(Which::Topic(Topic::Receipts), Section::More, "topics.receipts", "receipt_long"),
+            of_some(Which::Topic(Topic::Documents), Section::More, "topics.documents", "description"),
+            of_some(Which::Topic(Topic::Handwriting), Section::More, "topics.handwriting", "draw"),
+            of_some(Which::Topic(Topic::Illustrations), Section::More, "topics.illustrations", "palette"),
+            of_some(Which::Topic(Topic::QrCodes), Section::More, "topics.qrCodes", "qr_code"),
+            of_some(Which::Topic(Topic::Maps), Section::More, "topics.maps", "map"),
         ]
         .into_iter()
         .flatten(),
@@ -144,9 +164,12 @@ pub fn made(sums: &Sums, lang: &str) -> Vec<Collection> {
 
 /// All that photos can be searched by, besides when they were taken.
 pub fn known(all: &[Collection], sums: &Sums) -> Vec<Known> {
-    let named = [Section::Albums, Section::Kinds, Section::More];
-    let named =
-        all.iter().filter(|own| named.contains(&own.section)).map(|own| Known { icon: own.icon, which: own.which.clone(), names: vec![own.name.clone()] });
+    let named = [Section::People, Section::Albums, Section::Kinds, Section::More];
+    let named = all.iter().filter(|own| named.contains(&own.section) && !own.name.is_empty()).map(|own| Known {
+        icon: own.icon,
+        which: own.which.clone(),
+        names: vec![own.name.clone()],
+    });
     let in_cities = |some: Vec<City>, names: Vec<String>| Known { icon: "location_on", which: Which::Cities(some), names };
     let (mut cities, mut wider) = (BTreeMap::new(), BTreeMap::new());
     for (city, own) in sums.iter().flat_map(|(_, sum)| &sum.cities) {
@@ -335,7 +358,7 @@ mod tests {
         };
         let one = sum("2024-05-11", 3, album("Old", 1, &[7, 3]));
         let sums = vec![("one".into(), one.clone()), ("two".into(), sum("2024-05-12", 2, album("New", 2, &[9, 5])))];
-        let all = made(&sums, "en");
+        let all = made(&sums, &[], "en");
         let of = |section| all.iter().filter(|own| own.section == section).collect::<Vec<_>>();
         assert_eq!(of(Section::Days).iter().map(|own| own.count).collect::<Vec<_>>(), [2, 3]);
         let [place] = of(Section::Places)[..] else { panic!("one city") };

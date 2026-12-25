@@ -6,6 +6,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+base64.workspace = true
 disks.workspace = true
 folders.workspace = true
 paper.workspace = true
@@ -14,10 +15,17 @@ pictures.workspace = true
 fs4 = "0.13"
 jiff = "0.2"
 notify = "8"
+# It only has what the models use: `random` is for a layer that one of them has from when it was taught
+rten = { version = "0.28", default-features = false, features = ["contrib", "random"] }
+rten-tensor = "0.28"
 serde.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+sha2.workspace = true
 tokio.workspace = true
 unicode-normalization = "0.1"
+
+[target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dependencies]
+libc = "0.2"
 
 [dev-dependencies]
 testkit.workspace = true

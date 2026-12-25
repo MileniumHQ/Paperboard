@@ -10,7 +10,7 @@ use crate::{problem::Result, saved::Saved};
 /// How many of the last ones are kept.
 const LAST: usize = 100;
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Entry {
     pub place: String,
     pub path: String,
@@ -20,12 +20,17 @@ pub struct Entry {
     /// The album it's in, among those that are for albums.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub album: Option<String>,
+    /// Which face of a photo isn't this person's, among those that are for that.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
     /// It's in the trash.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trash: Option<InTrash>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct InTrash {
     /// What went there: this one, or a folder it's in.
     id: String,
@@ -35,7 +40,7 @@ pub struct InTrash {
 
 impl Entry {
     fn new(place: &str, path: &str) -> Self {
-        Self { place: place.into(), path: path.into(), at: None, album: None, trash: None }
+        Self { place: place.into(), path: path.into(), at: None, album: None, face: None, person: None, trash: None }
     }
 }
 
@@ -70,7 +75,7 @@ impl Kept {
         self.0.change(|all| {
             how(all);
             let mut seen = HashSet::new();
-            all.retain(|own| seen.insert((own.place.clone(), own.path.clone(), own.album.clone(), own.trash.as_ref().map(|trash| trash.id.clone()))));
+            all.retain(|own| seen.insert(Entry { at: None, trash: own.trash.clone().map(|trash| InTrash { from: String::new(), ..trash }), ..own.clone() }));
         })
     }
 
@@ -92,6 +97,16 @@ impl Kept {
                 all.splice(0..0, paths.iter().map(|path| Entry { album: album.map(String::from), ..Entry::new(place, path) }));
             }
         })
+    }
+
+    /// These faces, each in the photo at its path, aren't this person's.
+    pub fn not(&self, place: &str, faces: Vec<(String, u8)>, person: &str) -> Result<()> {
+        let entry = |(path, face): (String, u8)| Entry { face: Some(face.into()), person: Some(person.into()), ..Entry::new(place, &path) };
+        self.change(|all| drop(all.splice(0..0, faces.into_iter().map(entry))))
+    }
+
+    pub fn clear(&self) -> Result<()> {
+        self.change(Vec::clear)
     }
 
     /// This album is gone, and what was in it is in the trash or not.
@@ -154,11 +169,13 @@ impl Kept {
 pub struct Noted {
     pub stars: Arc<Kept>,
     pub albums: Arc<Kept>,
+    /// Faces that aren't who they look like.
+    pub nots: Arc<Kept>,
 }
 
 impl Noted {
     pub fn follow(&self, how: impl Fn(&Kept) -> Result<()>) {
-        [&self.stars, &self.albums].into_iter().for_each(|own| follows(how(own)));
+        [&self.stars, &self.albums, &self.nots].into_iter().for_each(|own| follows(how(own)));
     }
 
     /// Some of the trash of this place may be gone for good.

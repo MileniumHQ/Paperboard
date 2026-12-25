@@ -2,7 +2,9 @@
     "common": {
         "cancel": "Cancel",
         "delete": "Delete",
-        "undo": "Undo"
+        "undo": "Undo",
+        "tryAgain": "Try again",
+        "computerFailed": "{computer}: {error}"
     },
     "places": {
         "own": "My Drive",
@@ -155,10 +157,12 @@
         "looking": "Looking for photos",
         "search": "Search photos",
         "searchHint": "Dates, places, albums…",
+        "searchHintAll": "People, places, dates, things…",
         // a search to try, in words that are read as a date
         "lastSummer": "last summer",
         "none": "No photos like that",
         "noneNote": "Try other words.",
+        "noneYet": "Your photos are still being looked through.",
         "empty": "No photos yet",
         "emptyNote": "Photos in Drive, on your disks and in the folders you link show here.",
         // what a photo says of itself
@@ -193,6 +197,54 @@
         "portraits": "Portraits",
         "panoramas": "Panoramas",
         "screenshots": "Screenshots"
+    },
+    "recognize": {
+        "offer": "Find people, pets and anything else",
+        // {size} is already written out, such as "681 MB"
+        "offerNote": "Drive can put the faces in your photos together, so you can name them, and find a photo by what’s in it, like “dog on a beach”. Each computer with photos downloads {size}, then looks through them, which can take hours. Everything stays on your computers.",
+        "turnOn": "Turn On",
+        "options": "People, pets and search options",
+        "turnOff": "Turn Off Recognition…",
+        "turnOffTitle": "Turn off recognition?",
+        "turnOffNote": "The faces Drive found and the names you gave are deleted, search stops finding what’s in a photo, and each computer gets {size} back. Your photos stay.",
+        "turnOffShort": "Turn Off",
+        "onFailed": "Couldn't turn this on everywhere",
+        "offFailed": "Couldn't turn this off everywhere",
+        "failed": "Some photos can't be looked through",
+        "downloading": "Downloading: {percent}%",
+        // {done} is how many of the photos have been looked at so far
+        "looking": {
+            "one": "{done} of {count} photo looked through",
+            "other": "{done} of {count} photos looked through"
+        }
+    },
+    "topics": {
+        "receipts": "Receipts",
+        "documents": "Documents",
+        "handwriting": "Handwriting",
+        "illustrations": "Illustrations",
+        "qrCodes": "QR Codes",
+        "maps": "Maps"
+    },
+    "people": {
+        "label": "People & Pets",
+        // read aloud for one without a name
+        "someone": "Someone",
+        "aPet": "A pet",
+        "addName": "Add Name",
+        "nameTitle": "Who is this?",
+        "namePetTitle": "Which pet is this?",
+        "renameTitle": "Rename",
+        "name": "Name",
+        "save": "Save",
+        "notThem": "This Isn’t {name}",
+        "unname": "Remove Name",
+        "hide": "Hide",
+        "hiddenItem": "Hidden People and Pets…",
+        "hiddenTitle": "Hidden people and pets",
+        "show": "Show",
+        "saveFailed": "Couldn't save a name everywhere",
+        "notFailed": "Couldn't take photos away from “{name}”"
     },
     "albums": {
         "title": "Albums",
@@ -384,6 +436,8 @@
         "deleteAlbum": "Couldn't delete “{name}”"
     },
     "errors": {
+        "noFace": "No face was found there in “{name}”.",
+        "recognitionLeftover": "Drive can't delete what it made to find people and things in photos",
         "pickOnDisk": "Pick a folder on one of its disks.",
         "cantSweep": "Drive can't clear what is old from the trash",
         "cantLook": "Drive can't see which disks are plugged in",

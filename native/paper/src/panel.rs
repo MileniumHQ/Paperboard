@@ -572,10 +572,7 @@ impl Packages {
     /// The folder that its `bin` is in, once it's here. Fails in the words of the daemon, in this
     /// language where it can. `news` hears how it goes. The panel has to read its events meanwhile.
     pub async fn get(&self, name: &str, lang: &str, mut news: impl FnMut(PackageState)) -> Result<PathBuf, String> {
-        let mut state = self.states().entry(name.into()).or_insert_with(|| watch::channel(None).0).subscribe();
-        // What was said before was about another time
-        state.mark_unchanged();
-        self.sender.send(Frame::json(FrameKind::Control, 0, &Control::NeedPackage { name: name.into(), lang: lang.into() }));
+        let mut state = self.ask(name, &Control::NeedPackage { name: name.into(), lang: lang.into() });
         loop {
             state.changed().await.map_err(|error| error.to_string())?;
             let now = state.borrow_and_update().clone();
@@ -586,6 +583,27 @@ impl Packages {
                 None => {}
             }
         }
+    }
+
+    /// The panel doesn't use it anymore, so it's deleted unless another one does.
+    pub async fn let_go(&self, name: &str) -> Result<(), String> {
+        let mut state = self.ask(name, &Control::DropPackage { name: name.into() });
+        loop {
+            state.changed().await.map_err(|error| error.to_string())?;
+            match state.borrow_and_update().clone() {
+                Some(PackageState::Gone) => return Ok(()),
+                Some(PackageState::Failed { why }) => return Err(why),
+                _ => {}
+            }
+        }
+    }
+
+    fn ask(&self, name: &str, ask: &Control) -> watch::Receiver<Option<PackageState>> {
+        let mut state = self.states().entry(name.into()).or_insert_with(|| watch::channel(None).0).subscribe();
+        // What was said before was about another time
+        state.mark_unchanged();
+        self.sender.send(Frame::json(FrameKind::Control, 0, ask));
+        state
     }
 }
 

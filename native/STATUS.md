@@ -153,6 +153,11 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   places, cameras, screenshots and copies as collections. An album can hold photos of several computers, and a photo stays
   in it when it's moved or renamed. A search reads dates, places, kinds and names in all three languages ("Paris last
   year"). v0.5's albums are used as they are. Tried with drawn photos on two computers, not with a library of thousands.
+- **People, pets and things in photos**: when it's turned on, each computer gets the models from Paperboard's registry and looks
+  through its photos. People and pets can be named, put together and hidden, and a search finds what a photo shows ("dog on a
+  beach"). What v0.5 recognized and every name go on being used. A photo takes about 0.65 seconds, where v0.5 took 1.85 on the
+  same computer. Tried with 21 drawn pictures and the real models on one computer, and with stand-ins on two. Not tried: photos of
+  real people or pets, a library of thousands, and macOS, Windows and ARM computers.
 - **Packages**: Java comes from Paperboard's registry when a server needs it, and only when it's signed.
 - **Secrets for panels**: kept by the daemon, in v0.5's file.
 - **Blocks, underneath**: a panel says what flows and agents can do with it, in any language that can read and write JSON, and
@@ -193,7 +198,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   The map is there from 1.18 on, and follows players whose server answers `data get`, which no real server was tried with.
 - **Looking at files in the app**: text that's being edited is lost when the window closes, and has no search. No colors in code, no selecting text in PDFs and Markdown, and video, audio,
   fonts, 3D models and archives open with the computer's own programs instead. What's behind isn't blurred.
-- **Drive**: missing are finding people, pets and things in photos, and disks on macOS and Windows. Emptying the trash is offered when it's empty too. Closing the app during a transfer
+- **Drive**: missing are disks on macOS and Windows. New photos are only looked for, and so recognized, while someone looks at photos. Emptying the trash is offered when it's empty too. Closing the app during a transfer
   ends it without a question, which a browser asks.
 - **Packages**: v0.5 made some of them on the computer, from a recipe. Of those, only what's put together from `.tar.gz` and `.zip` files
   can be got, such as SteamCMD, or a single file. They update when nothing of the panels that use them runs. Zip files, which Windows gets, were only tried in tests.

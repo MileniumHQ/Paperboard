@@ -981,7 +981,7 @@ impl Pen<'_, '_> {
             .flex_none()
             .mx(-edge)
             .px(edge)
-            .gap(px(t::UIGAP))
+            .gap(grid.gap.map_or(px(t::UIGAP), space))
             .track_scroll(&scroll)
             .overflow_x_scroll()
             // The page goes on scrolling under it
@@ -992,28 +992,50 @@ impl Pen<'_, '_> {
 
     /// Small pictures of files that fill their box together.
     fn tiles(&mut self, names: &[String], corner: Pixels) -> AnyElement {
-        let tile = |(name, round): (&String, Corners<Pixels>)| {
-            let (view, name) = (self.cx.entity(), name.clone());
-            let picture = canvas(
-                move |bounds, window, cx| {
-                    let is_seen = bounds.intersects(&window.content_mask().bounds);
-                    let width = bounds.size.width * window.scale_factor();
-                    if is_seen { view.update(cx, |own, cx| own.tile(&name, width, cx)) } else { None }
-                },
-                move |bounds, picture, window, _| {
-                    if let Some(picture) = picture {
-                        picture.paint_cover(bounds, round, window);
-                    }
-                },
-            );
-            picture.size_full().into_any_element()
-        };
         let names = &names[..names.len().min(4)];
-        mosaic(names.iter().zip(rounds(names.len(), corner)).map(tile).collect())
+        mosaic(names.iter().zip(rounds(names.len(), corner)).map(|(name, round)| self.tile(name, round)).collect())
+    }
+
+    fn tile(&self, name: &str, round: Corners<Pixels>) -> AnyElement {
+        let (view, name) = (self.cx.entity(), name.to_string());
+        let picture = canvas(
+            move |bounds, window, cx| {
+                let is_seen = bounds.intersects(&window.content_mask().bounds);
+                let width = bounds.size.width * window.scale_factor();
+                if is_seen { view.update(cx, |own, cx| own.tile(&name, width, cx)) } else { None }
+            },
+            move |bounds, picture, window, _| {
+                if let Some(picture) = picture {
+                    picture.paint_cover(bounds, round, window);
+                }
+            },
+        );
+        picture.size_full().into_any_element()
+    }
+
+    /// A card with a round picture, and nothing around it.
+    fn round_card(&mut self, card: &PaperMediaCard, at: Place) -> AnyElement {
+        let theme = self.theme;
+        let size = px(t::SIZE_FIELD_SMALL);
+        let tile = card.tiles.first().map(|name| div().absolute().inset_0().child(self.tile(name, Corners::all(size / 2.))));
+        let group = SharedString::from(format!("{:?}", at.id()));
+        let ring = div().absolute().inset_0().rounded(size / 2.).group_hover(group.clone(), move |own| own.border_2().border_color(theme.primary));
+        let face = div().relative().flex_none().size(size).rounded(size / 2.).flex().items_center().justify_center().bg(theme.surface_inset);
+        let face = face.text_color(theme.text_faint).child(icon(card.symbol.clone(), t::ICON_SIZE_LARGE)).children(tile).child(ring);
+        let title = div().max_w_full().truncate().text_size(px(t::TEXT_SIZE_2)).font_weight(FontWeight::SEMIBOLD).child(SharedString::from(&card.title));
+        let name = if card.banner_alt.is_empty() { &card.title } else { &card.banner_alt };
+        let label = [name.as_str(), &card.subtitle].into_iter().filter(|own| !own.is_empty()).collect::<Vec<_>>().join(", ");
+        let (act, on, stop) = (self.act.clone(), card.on_click.clone(), self.stop(at));
+        let own = div().id(at.id()).group(group).role(Role::Button).aria_label(label).w(size).mx_auto().flex().flex_col().items_center();
+        let own = own.gap(px(t::UIGAP_HALF)).child(face).when(!card.title.is_empty(), |own| own.child(title)).cursor_pointer();
+        self.asks_menu(stop.on(own).on_click(move |_, _, cx| act.send(&on, Value::Null, cx)), &card.on_context_menu).into_any_element()
     }
 
     fn media_card(&mut self, card: &PaperMediaCard, at: Place) -> AnyElement {
         const BANNER: f32 = t::UIGAP * 8.;
+        if card.round {
+            return self.round_card(card, at);
+        }
         let plain = card.plain_icon;
         let icon_size = if plain { t::CONTROL_SIZE_XLARGE } else { t::CONTROL_SIZE_LARGE };
         let theme = self.theme;
@@ -1150,6 +1172,10 @@ impl Pen<'_, '_> {
         let own = self.asks_menu(own, &avatar.on_context_menu);
         let own = match self.view.picture_of(&avatar.src, self.cx) {
             Some(picture) => own.child(picture.cover(Corners::all(px(round)))),
+            None if !avatar.tile.is_empty() => {
+                let own = own.bg(theme.surface_element).text_color(theme.text_faint).child(icon(avatar.fallback_icon.clone(), glyph));
+                own.child(div().absolute().inset_0().child(self.tile(&avatar.tile, Corners::all(px(round)))))
+            }
             None => {
                 let accent = avatar.accent.map(|accent| theme.role(accent));
                 let (front, back): (Hsla, Hsla) = accent.map_or((theme.text_faint.into(), theme.surface_element.into()), |own| (own.into(), tint(own, 0.16)));

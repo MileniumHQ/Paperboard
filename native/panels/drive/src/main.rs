@@ -12,6 +12,7 @@ mod pages;
 mod past;
 mod photos;
 mod problem;
+mod recognize;
 mod saved;
 mod side;
 mod small;
@@ -23,7 +24,7 @@ mod words;
 
 use std::{
     cell::Cell,
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, HashSet},
     path::PathBuf,
     process::ExitCode,
     rc::Rc,
@@ -49,8 +50,9 @@ use crate::{
     adding::Adding,
     blocks::For,
     own::{Own, Ticket},
-    photos::AlbumInfo,
-    window::{Act, Back, Clip, Dialog, Finding, Liking, Past, Then, Window, home_of, place_in, settled},
+    photos::{AlbumInfo, Which, setting},
+    recognize::{Person, Step},
+    window::{Act, Back, Clip, Computer, Dialog, Finding, Liking, Past, Then, Window, home_of, place_in, settled},
     words::{Change, FILE, Guarding, Left, State, TRASH, To, What, ZIP},
 };
 
@@ -69,6 +71,9 @@ struct Drive {
     last_ticket: Ticket,
     /// How many disks were pulled out of each computer, as far as the windows have heard.
     pulled: HashMap<String, u32>,
+    /// Who was told what's last known of someone, or whether photos are recognized, when it had missed that: the
+    /// computer, the person's ID if it's one, and when it was said.
+    told: HashSet<(String, String, u64)>,
     /// How the last window looks that someone changed.
     liking: Liking,
 }
@@ -103,6 +108,7 @@ async fn run() -> std::io::Result<()> {
         blocks: Blocks::default(),
         last_ticket: 0,
         pulled: HashMap::new(),
+        told: HashSet::new(),
         liking: liking.unwrap_or_default(),
     };
     loop {
@@ -221,15 +227,7 @@ impl Drive {
         for (view, then, _) in self.all.undone() {
             self.undone(view, then);
         }
-        for (view, window) in &self.windows {
-            let looks = window.looks(self.all.computers());
-            self.all.look(&self.panel, *view, looks);
-        }
-        for (view, shown) in &self.tiles {
-            let looks = widgets::looks(shown, self.all.computers());
-            self.all.look(&self.panel, *view, looks);
-        }
-        self.own.hears(&self.panel, self.all.looks());
+        self.look();
         self.own.watch(|place| {
             ["event.file-added", "event.file-changed", "event.file-removed"].iter().any(|event| self.blocks.heard("", event, &json!({ "place": place })))
         });
@@ -237,7 +235,7 @@ impl Drive {
         for (look, seen) in self.own.seen() {
             self.all.seen_is(&self.panel, look, seen);
         }
-        self.panel.keep_running(self.own.guard.has_work());
+        self.panel.keep_running(self.own.has_work());
         let computers = self.all.computers();
         for computer in computers.iter().filter(|own| own.away.is_none()) {
             let pulled = &computer.state.pulled;
@@ -259,6 +257,47 @@ impl Drive {
         }
         for (view, shown) in &self.tiles {
             self.panel.show(*view, widgets::draw(shown, self.all.computers()));
+        }
+        // What's searched for is read as it's drawn, and what was said of people is known then
+        self.look();
+        self.catch_up();
+    }
+
+    /// Finds out what's shown in windows and widgets.
+    fn look(&mut self) {
+        for (view, window) in &self.windows {
+            let looks = window.looks(self.all.computers());
+            self.all.look(&self.panel, *view, looks);
+        }
+        for (view, shown) in &self.tiles {
+            let looks = widgets::looks(shown, self.all.computers());
+            self.all.look(&self.panel, *view, looks);
+        }
+        self.own.hears(&self.panel, self.all.looks());
+    }
+
+    /// Tells the computers that are here what they missed: whether photos are recognized, and who is in them.
+    fn catch_up(&mut self) {
+        let computers = self.all.computers();
+        let here = |id: &str| computers.iter().any(|own| own.info.id == id && own.away.is_none());
+        self.told.retain(|own| here(&own.0));
+        let Some((view, window)) = self.windows.iter().next() else { return };
+        let last = setting(computers);
+        let is_behind = |own: &&Computer| own.away.is_none() && own.state.recognition.changed < last.changed;
+        let setting = To::Recognize { on: last.on, changed: last.changed };
+        let title = window.say(if last.on { "recognize.onFailed" } else { "recognize.offFailed" });
+        let to = computers.iter().filter(is_behind).map(|own| (*view, (own.info.id.clone(), String::new(), last.changed), title.clone(), setting.clone()));
+        let of_people = |(view, window): (&u64, &Window)| {
+            let is_on = |id: &str| computers.iter().any(|own| own.info.id == id && own.away.is_none() && own.state.recognition.on);
+            let (view, title) = (*view, window.say("people.saveFailed"));
+            let some = window.photos.behind().iter().filter(|own| is_on(&own.0));
+            some.map(|(id, own)| (view, (id.clone(), own.id.clone(), own.changed), title.clone(), To::SetPerson(own.clone()))).collect::<Vec<_>>()
+        };
+        let all: Vec<_> = to.chain(self.windows.iter().flat_map(of_people)).collect();
+        for (view, what, title, to) in all {
+            if self.told.insert(what.clone()) {
+                self.change(view, &what.0, title, to, Then::Nothing);
+            }
         }
     }
 
@@ -500,6 +539,63 @@ impl Drive {
                 }
             }
             Act::Menu(menu) => window.menu = Some(menu),
+            Act::AskTurnOff => window.dialogs.push_back(Dialog::TurnOff),
+            Act::AskHidden => window.dialogs.push_back(Dialog::Hidden),
+            Act::Recognize(on) => {
+                window.dialogs.retain(|own| *own != Dialog::TurnOff);
+                let changed = now().max(setting(self.all.computers()).changed + 1);
+                let title = window.say(if on { "recognize.onFailed" } else { "recognize.offFailed" });
+                // The others are told once this one knows
+                let own = self.all.computers()[0].info.id.clone();
+                self.change(view, &own, title, To::Recognize { on, changed }, Then::Nothing);
+            }
+            Act::LookAgain => {
+                let title = window.say("recognize.failed");
+                let failed = self.all.computers().iter().filter(|own| own.away.is_none() && own.state.recognition.step == Step::Failed);
+                for computer in failed.map(|own| own.info.id.clone()).collect::<Vec<_>>() {
+                    self.change(view, &computer, title.clone(), To::LookAgain, Then::Nothing);
+                }
+            }
+            Act::AskWho(which) => {
+                let Some(name) = window.photos.someone(&which).map(|own| own.name().into()) else { return };
+                window.dialogs.push_back(Dialog::Who { which, name });
+            }
+            Act::WhoName => {
+                if let Some(Dialog::Who { name, .. }) = window.dialogs.front_mut() {
+                    *name = read(value);
+                }
+            }
+            Act::SaveWho | Act::SameAs(_) => {
+                let Some(Dialog::Who { which, name }) = window.dialogs.front() else { return };
+                let (which, name) = (which.clone(), name.trim().to_string());
+                let into = if let Act::SameAs(into) = act { Some(into) } else { window.photos.with_name(&which, &name) };
+                if into.is_none() && name.is_empty() {
+                    return;
+                }
+                window.dialogs.pop_front();
+                let went = match into {
+                    Some(into) => window.photos.merge(&which, &into),
+                    None if window.photos.someone(&which).is_none_or(|own| own.name() == name) => return,
+                    None => window.photos.say_of(&which, |own| Person { name, ..own }),
+                };
+                self.said(view, went);
+            }
+            Act::Unname(which) => {
+                let went = window.photos.say_of(&which, |own| Person { deleted: true, ..own });
+                self.said(view, went);
+            }
+            Act::Hide(which, hidden) => {
+                let went = window.photos.say_of(&which, |own| Person { hidden, ..own });
+                self.said(view, went);
+            }
+            Act::NotThem(person) => {
+                let title = window.photos.someone(&Which::Person(person.clone())).map(|own| window.say_of("people.notFailed", &short(own.name())));
+                for (place, paths) in by_place(files(value)) {
+                    let (computer, id) = place_of(&place);
+                    let to = To::NotThem { place: id.into(), paths, person: person.clone() };
+                    self.change(view, computer, title.clone().unwrap_or_default(), to, Then::Nothing);
+                }
+            }
             Act::End(computer, job) => {
                 let all = self.all.computers().iter().find(|own| own.info.id == computer).map(|own| own.state.jobs.as_slice()).unwrap_or_default();
                 let what = all.iter().find(|own| own.id == job).map(|own| match own.count {
@@ -774,6 +870,13 @@ impl Drive {
         let album = AlbumInfo { changed: now().max(album.changed + 1), ..album };
         for computer in self.all.computers().iter().filter(|own| own.away.is_none()).map(|own| own.info.id.clone()).collect::<Vec<_>>() {
             self.change(view, &computer, title.clone(), To::SetAlbum(album.clone()), Then::Nothing);
+        }
+    }
+
+    /// What's said of people is told to every computer that doesn't know it. This is when there's nothing to tell.
+    fn said(&self, view: u64, went: problem::Result<()>) {
+        if let (Err(why), Some(window)) = (went, self.windows.get(&view)) {
+            Everywhere::<State, Change, Then>::say_failed(&self.panel, view, window.say("people.saveFailed"), why.say(&window.lang));
         }
     }
 

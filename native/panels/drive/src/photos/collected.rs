@@ -33,18 +33,27 @@ impl Window {
             });
         }
         if let Some(section) = page.section {
-            let children = page.all(section).map(|own| self.card(own)).collect();
-            let grid = PaperGrid { key: "all".into(), min: Some(PaperSize::FieldWide), even: true, children, ..Default::default() };
+            let grid = if section == Section::People {
+                let children = page.all(section).map(|own| self.person_card(own)).collect();
+                PaperGrid { key: "all".into(), min: Some(PaperSize::FieldSmall), gap: Some(PaperSpacing::Double), children, ..Default::default() }
+            } else {
+                let children = page.all(section).map(|own| self.card(own)).collect();
+                PaperGrid { key: "all".into(), min: Some(PaperSize::FieldWide), even: true, children, ..Default::default() }
+            };
             return PaperPage { key: format!("{section:?}"), width: PageWidth::Photos, children: nodes![grid], ..Default::default() }.into();
         }
         let mut children = Vec::new();
-        for section in [Section::Days, Section::Albums, Section::Trips, Section::Places] {
-            let cards: Vec<_> = page.all(section).take(ROW).map(|own| self.card(own)).collect();
-            let inside: Node = match (cards.is_empty(), section) {
-                (false, _) => PaperGrid { min: Some(PaperSize::FieldWide), across: true, children: cards, ..Default::default() }.into(),
-                (true, Section::Albums) => PaperText { preset: PaperTextPreset::Hint, children: self.say("albums.none"), ..Default::default() }.into(),
-                (true, _) => continue,
+        for section in [Section::Days, Section::People, Section::Albums, Section::Trips, Section::Places] {
+            let cards = || page.all(section).take(ROW).map(|own| self.card(own)).collect::<Vec<_>>();
+            let inside = match (section, page.all(section).next().is_none()) {
+                (Section::People, _) => self.people(ROW),
+                (_, false) => nodes![PaperGrid { min: Some(PaperSize::FieldWide), across: true, children: cards(), ..Default::default() }],
+                (Section::Albums, true) => nodes![PaperText { preset: PaperTextPreset::Hint, children: self.say("albums.none"), ..Default::default() }],
+                _ => Vec::new(),
             };
+            if inside.is_empty() {
+                continue;
+            }
             let more = (page.all(section).count() > FEW).then(|| PaperButton {
                 key: "all".into(),
                 size: ControlSize::Small,
@@ -61,9 +70,10 @@ impl Window {
         PaperPage { key: "collections".into(), width: PageWidth::Photos, children, ..Default::default() }.into()
     }
 
-    fn section(&self, section: Section, tools: Vec<Node>, inside: Node) -> Node {
+    fn section(&self, section: Section, tools: Vec<Node>, inside: Vec<Node>) -> Node {
         let header = PaperSectionHeader { title: self.say(name_of(section)), quiet: true, children: tools, ..Default::default() };
-        PaperFlex { key: format!("{section:?}"), gap: PaperSpacing::Threefourths, children: nodes![header, inside], ..Default::default() }.into()
+        let children = [header.into()].into_iter().chain(inside).collect();
+        PaperFlex { key: format!("{section:?}"), gap: PaperSpacing::Threefourths, children, ..Default::default() }.into()
     }
 
     fn list_of(&self, section: Section) -> Option<Node> {
@@ -86,7 +96,7 @@ impl Window {
                 .push(PaperListItem { value: TRASH.into(), icon: "delete".into(), on_click, children: self.say("trash.title"), ..Default::default() }.into());
         }
         let list = PaperList { standalone: true, full_width: true, children, ..Default::default() };
-        (!list.children.is_empty()).then(|| self.section(section, Vec::new(), list.into()))
+        (!list.children.is_empty()).then(|| self.section(section, Vec::new(), nodes![list]))
     }
 
     fn card(&self, own: &Collection) -> Node {

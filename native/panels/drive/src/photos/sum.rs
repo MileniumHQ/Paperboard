@@ -8,6 +8,7 @@ use super::{
     cities::{self, City, Named},
     which::{Area, Marked, One, Which, copies, day_of},
 };
+use crate::recognize::{Found, Person, TOPICS};
 
 /// An album is shown by so many of its photos.
 pub const TILES: usize = 4;
@@ -18,10 +19,13 @@ pub struct Sum {
     pub known: bool,
     pub groups: Vec<Group>,
     pub cities: Vec<(City, Named)>,
-    /// Kinds, cameras, and those that are starred, copies or new. Only those there are.
+    /// Kinds, cameras, topics, and those that are starred, copies or new. Only those there are.
     pub some: Vec<(Which, usize)>,
     /// Every album this computer knows of, and those that were deleted.
     pub albums: Vec<Album>,
+    /// Who's in them, and everyone who has or had a name.
+    pub found: Vec<Found>,
+    pub persons: Vec<Person>,
     /// Why that isn't all.
     pub trouble: Option<String>,
 }
@@ -85,9 +89,10 @@ pub fn of(all: &[One], marked: &Marked, infos: Vec<AlbumInfo>, lang: &str) -> Su
             *cameras.entry(camera).or_default() += 1;
         }
     }
-    let of = |which: &Which| all.iter().zip(which.of(all, marked)).filter(|(_, is)| *is).map(|(own, _)| own.photo.taken).collect::<Vec<_>>();
+    let of = |which: &Which| all.iter().zip(which.of(all, marked)).filter(|own| own.1.is_some()).map(|own| own.0.photo.taken).collect::<Vec<_>>();
     let kinds = [Special::Selfie, Special::Portrait, Special::Panorama, Special::Screenshot].map(Which::Kind);
-    let mut some: Vec<_> = kinds.into_iter().chain([Which::Starred, Which::Added]).map(|which| (of(&which).len(), which)).collect();
+    let mut some: Vec<_> =
+        kinds.into_iter().chain([Which::Starred, Which::Added]).chain(TOPICS.map(Which::Topic)).map(|which| (of(&which).len(), which)).collect();
     some.push((copies(all).iter().map(Vec::len).sum(), Which::Copies));
     some.extend(cameras.into_iter().map(|(name, count)| (count, Which::Camera(name.into()))));
     let albums = infos.into_iter().map(|info| {
@@ -103,6 +108,8 @@ pub fn of(all: &[One], marked: &Marked, infos: Vec<AlbumInfo>, lang: &str) -> Su
         some: some.into_iter().filter(|own| own.0 > 0).map(|(count, which)| (which, count)).collect(),
         albums: albums.collect(),
         groups: groups.into_iter().map(|((day, area, city, is_screenshots), (count, last))| Group { day, area, city, is_screenshots, count, last }).collect(),
+        found: marked.recognized.everyone.found(),
+        persons: marked.recognized.everyone.persons(),
         trouble: None,
     }
 }

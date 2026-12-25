@@ -16,13 +16,15 @@ interface Row {
     drawn?: string;
     /** When a photo was taken, as the clock showed it there: as if that were UTC. */
     when?: number;
+    /** Photos with less of this are first. */
+    rank?: number;
     badge?: { icon: string; label: string; tone?: "success" | "warning" | "danger" };
     tags?: string[];
     disabled?: boolean;
 }
 
 /** One of a view. A photo has when it was taken. */
-export type Entry = PaperFileViewEntry & { when?: number; tagged: number };
+export type Entry = PaperFileViewEntry & { when?: number; rank: number; tagged: number };
 
 /** Names a file to the panel. */
 export interface Ref {
@@ -124,7 +126,7 @@ export class Listing {
         let own = this.entries.get(row);
         if (!own) {
             const { path, name, place, tags: _, drawn: _drawn, ...rest } = row;
-            own = { ...rest, path: this.names.length > 1 ? `${at}/${path}` : path, name: name ?? path.slice(path.lastIndexOf("/") + 1), where: place || undefined, tagged: row.tags?.length ?? 0 } as Entry;
+            own = { rank: 0, ...rest, path: this.names.length > 1 ? `${at}/${path}` : path, name: name ?? path.slice(path.lastIndexOf("/") + 1), where: place || undefined, tagged: row.tags?.length ?? 0 } as Entry;
             this.entries.set(row, own);
         }
         return own;

@@ -12,9 +12,9 @@ const NARROW = 560;
 const TILE = { narrow: 124, wide: 168 };
 const [LEAST, MOST] = [3, 16];
 
-/** The last one first. Those of one moment and size are together, and the tagged ones last of them. */
+/** Those with the lowest rank first, and of them the last one. Those of one moment and size are together, and the tagged ones last of them. */
 export function inOrder(photos: Entry[]): Entry[] {
-    return photos.toSorted((a, b) => (b.when ?? 0) - (a.when ?? 0) || (a.size ?? 0) - (b.size ?? 0) || a.tagged - b.tagged || (a.path < b.path ? -1 : 1));
+    return photos.toSorted((a, b) => a.rank - b.rank || (b.when ?? 0) - (a.when ?? 0) || (a.size ?? 0) - (b.size ?? 0) || a.tagged - b.tagged || (a.path < b.path ? -1 : 1));
 }
 
 interface Part {

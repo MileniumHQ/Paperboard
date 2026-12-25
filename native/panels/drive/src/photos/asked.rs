@@ -128,21 +128,23 @@ fn parts<'a>(text: &str, lang: &str, now: i64, known: &'a [Known]) -> (Vec<Found
     (found, rest)
 }
 
-/// Which photos are meant, among those of these years.
-pub fn which(text: &str, lang: &str, now: i64, known: &[Known], years: &RangeInclusive<i32>) -> Which {
-    let read = |text: &str| {
+/// Which photos are meant, among those of these years. The words that are left are what a photo `shows` too, once
+/// that's known.
+pub fn which(text: &str, lang: &str, now: i64, known: &[Known], years: &RangeInclusive<i32>, shows: bool) -> Which {
+    let read = |text: &str, shows: bool| {
         let (parts, words) = parts(text, lang, now, known);
         let some = parts.into_iter().map(|(_, part)| match part {
             Part::Date(term, _) => term.which(years.clone()),
             Part::Named(all) => only(all.into_iter().map(|own| own.which.clone()).collect(), Which::Any),
         });
         let has_words = !words.is_empty();
-        (only(some.chain(has_words.then_some(Which::Words(words))).collect(), Which::Every), has_words)
+        let words = if shows { Which::Shows { words, least: None } } else { Which::Words(words) };
+        (only(some.chain(has_words.then_some(words)).collect(), Which::Every), has_words)
     };
-    let (own, has_words) = read(text);
+    let (own, has_words) = read(text, shows);
     // What's typed may be the beginning of a name or a date
     let ideas = if has_words { ideas(text, lang, now, known) } else { Vec::new() };
-    only([own].into_iter().chain(ideas.into_iter().map(|own| read(&own.text).0)).collect(), Which::Any)
+    only([own].into_iter().chain(ideas.into_iter().map(|own| read(&own.text, false).0)).collect(), Which::Any)
 }
 
 fn only(mut all: Vec<Which>, join: fn(Vec<Which>) -> Which) -> Which {
@@ -344,18 +346,23 @@ mod tests {
 
     #[test]
     fn what_has_only_begun_is_found() {
-        let which = |text: &str| which(text, "en", TODAY, &known(), &(1970..=2026));
+        let which = |text: &str| super::which(text, "en", TODAY, &known(), &(1970..=2026), false);
         assert_eq!(which("paris"), Which::Album("paris".into()));
         assert_eq!(which("par"), Which::Any(vec![Which::Words("par".into()), which("paris")]));
         let Which::Any(all) = which("paris last su") else { panic!("it may be the summer") };
         assert_eq!(all[1..], [which("paris last summer")]);
         assert_eq!(which("zebra"), Which::Words("zebra".into()));
+        // The words that are left are what a photo shows too, but not in what's only an idea
+        let shown = |text: &str| super::which(text, "en", TODAY, &known(), &(1970..=2026), true);
+        let boat = Which::Shows { words: "boat".into(), least: None };
+        assert_eq!(shown("boat in paris"), Which::Every(vec![which("paris"), boat]));
+        assert_eq!(shown("par"), Which::Any(vec![Which::Shows { words: "par".into(), least: None }, which("paris")]));
     }
 
     #[test]
     fn strange_dates_are_no_trouble() {
         for text in ["9999-12-31", "9999-12", "0000-1-1", "999 years ago", "31/2/2024", "29 Feb 2023", "1.2.3.4.5", "2024-", "'", "é", "٣"] {
-            which(text, "es-419", TODAY, &[], &(1970..=2026));
+            which(text, "es-419", TODAY, &[], &(1970..=2026), false);
         }
     }
 }

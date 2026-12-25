@@ -179,7 +179,9 @@ What isn't here is as with Garry's Mod.
 | Side menu | Mostly | One My Drive for all computers, as Pxl decided. No backups of single panels. |
 | Folders | Mostly | No star on a file's picture. An upload that failed stays in the list instead of a notice. |
 | Recents, Starred | Mostly | No search in them. |
-| Photos, Collections | Mostly | No People & Pets. On a phone the space between two lists is 24px instead of 30px. |
+| Photos, Collections | Mostly | On a phone the space between two lists is 24px instead of 30px. |
+| People & Pets | Yes | Compared with v0.5's code. |
+| Search in photos | Yes | Compared with v0.5's code. |
 | Trash | Yes | |
 | Backed Up Folders | Mostly | Folders that are no longer backed up stay listed, with Remove All Backups. |
 | Earlier Versions | Mostly | No download out of one. A right click removes a single backup. |
@@ -188,7 +190,7 @@ What isn't here is as with Garry's Mod.
 
 - **Browser:** every page at 1200px and 390px, in light and dark, and the dialogs but those below.
 - **Window:** all of it in dark. In light: Photos, Recents, Trash, Backed Up Folders, Earlier Versions, a preview and the backup dialog. At phone width: the menu and Recents, in dark.
-- **Not looked at:** Go to a Year, a folder's own menu on a phone, and in the window a text file's preview and dialogs at phone width.
+- **Not looked at:** People & Pets and the search by words on a phone, in dark and in the window, See All of people, Go to a Year, a folder's own menu on a phone, and in the window a text file's preview and dialogs at phone width.
 
 ## Settings
 
