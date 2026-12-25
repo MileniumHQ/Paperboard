@@ -82,7 +82,7 @@ impl Terminal {
         assert!(matches!(hello, Control::HelloPanel { token, .. } if token == "token"));
         let own = ComputerInfo { id: "c-here".into(), name: "Here".into(), online: true, ..Default::default() };
         let news = [
-            Control::Welcome { computer: "Here".into(), version: String::new(), views: 1 << 32, key: String::new() },
+            Control::Welcome { computer: "Here".into(), version: String::new(), views: 1 << 32, key: String::new(), with_app: false },
             Control::Computers { own, others: Vec::new() },
             Control::Shared { values: Default::default() },
         ];
