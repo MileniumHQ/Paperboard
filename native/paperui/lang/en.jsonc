@@ -207,5 +207,42 @@
             "one": "It runs as a command as soon as it lands.",
             "other": "Each line runs as a command as soon as it lands."
         }
+    },
+    "symbolInput": {
+        // the field's name when it has no label, and the picker's
+        "label": "Icon",
+        "tabs": {
+            "icon": "Icon",
+            "emoji": "Emoji",
+            "monogram": "Monogram"
+        },
+        "search": "Search",
+        "noResults": "Nothing matches “{query}”",
+        // the emoji groups, as headings in the grid and on the buttons that jump to them
+        "sections": {
+            "smileys": "Smileys & emotion",
+            "people": "People & body",
+            "animals": "Animals & nature",
+            "food": "Food & drink",
+            "travel": "Travel & places",
+            "activities": "Activities",
+            "objects": "Objects",
+            "symbols": "Symbols",
+            "flags": "Flags"
+        },
+        "tone": "Skin tone",
+        "tones": {
+            "default": "Default",
+            "light": "Light",
+            "mediumLight": "Medium-light",
+            "medium": "Medium",
+            "mediumDark": "Medium-dark",
+            "dark": "Dark"
+        },
+        // a monogram: a few letters drawn as an icon
+        "letters": "Letters",
+        // {count} is the most letters a monogram holds (3)
+        "lettersHint": "Use up to {count} letters or numbers",
+        "use": "Use"
     }
 }

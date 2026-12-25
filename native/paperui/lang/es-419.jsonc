@@ -193,5 +193,38 @@
             "other": "Cada línea se ejecuta como comando en cuanto se pega.",
             "many": "Cada línea se ejecuta como comando en cuanto se pega."
         }
+    },
+    "symbolInput": {
+        "label": "Ícono",
+        "tabs": {
+            "icon": "Ícono",
+            "emoji": "Emoji",
+            "monogram": "Monograma"
+        },
+        "search": "Buscar",
+        "noResults": "Nada coincide con “{query}”",
+        "sections": {
+            "smileys": "Caras y emociones",
+            "people": "Personas y cuerpo",
+            "animals": "Animales y naturaleza",
+            "food": "Comida y bebida",
+            "travel": "Viajes y lugares",
+            "activities": "Actividades",
+            "objects": "Objetos",
+            "symbols": "Símbolos",
+            "flags": "Banderas"
+        },
+        "tone": "Tono de piel",
+        "tones": {
+            "default": "Predeterminado",
+            "light": "Claro",
+            "mediumLight": "Claro medio",
+            "medium": "Medio",
+            "mediumDark": "Oscuro medio",
+            "dark": "Oscuro"
+        },
+        "letters": "Letras",
+        "lettersHint": "Usa hasta {count} letras o números",
+        "use": "Usar"
     }
 }

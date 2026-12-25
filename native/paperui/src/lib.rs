@@ -9,6 +9,7 @@ mod lines;
 mod map;
 mod picture;
 mod styled;
+mod symbols;
 mod terminal;
 mod tokens;
 mod view;

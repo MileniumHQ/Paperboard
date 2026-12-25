@@ -8,6 +8,7 @@ pub(crate) mod name;
 mod settings;
 mod stops;
 pub(crate) mod styled;
+mod symbols;
 
 pub use stops::Ring;
 
@@ -1820,6 +1821,46 @@ impl Pen<'_, '_> {
     }
 
     fn input(&mut self, own: &PaperInput, at: Place) -> AnyElement {
+        let theme = self.theme;
+        let alone = self.setting.as_ref().is_some_and(|own| own.alone);
+        // As PaperUI has them. A folder's is a field of its own there
+        let gap = if own.action.is_empty() { t::UIGAP } else { t::UIGAP_HALF };
+        let mut beside = self.nodes(&own.action, at.child("action"));
+        let field = match own.r#type {
+            InputType::Symbol => self.symbol_field(own, at),
+            _ => {
+                let (field, choose) = self.typed_field(own, at);
+                beside.splice(0..0, choose);
+                field
+            }
+        };
+        let error = (!own.error.is_empty())
+            .then(|| div().px(px(t::UIGAP)).text_size(px(t::TEXT_SIZE_2)).text_color(theme.danger_ink).child(SharedString::from(&own.error)));
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(t::UIGAP_ONEFOURTH))
+            .map(|field| if own.full_width || alone { field.w_full() } else { field.w(px(t::SIZE_FIELD_WIDE)) })
+            .when(!own.label.is_empty(), |field| field.pt(px(name::HEIGHT / 2.)))
+            .when(!own.on_escape.is_none(), |field| {
+                let (act, on) = (self.act.clone(), own.on_escape.clone());
+                field.on_key_down(move |event, _, cx| {
+                    if event.keystroke.key == "escape" {
+                        cx.stop_propagation();
+                        act.send(&on, Value::Null, cx);
+                    }
+                })
+            })
+            .child(match beside.is_empty() {
+                true => field,
+                false => div().flex().gap(px(gap)).child(div().flex_1().min_w_0().child(field)).children(beside).into_any_element(),
+            })
+            .children(error)
+            .into_any_element()
+    }
+
+    /// One that's typed in, and the button that has a folder picked for it.
+    fn typed_field(&mut self, own: &PaperInput, at: Place) -> (AnyElement, Option<AnyElement>) {
         self.seen.insert(at.id());
         let entity = match self.view.inputs.get(&at.id()) {
             Some(entity) => entity.clone(),
@@ -1856,7 +1897,7 @@ impl Pen<'_, '_> {
                 entity
             }
         };
-        let (name, alone) = self.setting.as_ref().map(|own| (own.name.clone(), own.alone)).unwrap_or_default();
+        let name = self.setting.as_ref().map(|own| own.name.clone()).unwrap_or_default();
         entity.update(self.cx, |input, _| {
             input.describe(own);
             input.name = name;
@@ -1872,33 +1913,9 @@ impl Pen<'_, '_> {
             let (input, act, lang) = (entity.clone(), self.act.clone(), self.view.lang().clone());
             self.button_that(&button, at.child("choose"), move |_, cx| pick_folder(input.clone(), act.clone(), lang.clone(), cx))
         });
-        let theme = self.theme;
         let focus = entity.focus_handle(self.cx);
         let follow = self.follow(&focus);
-        let error = (!own.error.is_empty())
-            .then(|| div().px(px(t::UIGAP)).text_size(px(t::TEXT_SIZE_2)).text_color(theme.danger_ink).child(SharedString::from(&own.error)));
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(t::UIGAP_ONEFOURTH))
-            .map(|field| if own.full_width || alone { field.w_full() } else { field.w(px(t::SIZE_FIELD_WIDE)) })
-            .when(!own.label.is_empty(), |field| field.pt(px(name::HEIGHT / 2.)))
-            .when(!own.on_escape.is_none(), |field| {
-                let (act, on) = (self.act.clone(), own.on_escape.clone());
-                field.on_key_down(move |event, _, cx| {
-                    if event.keystroke.key == "escape" {
-                        cx.stop_propagation();
-                        act.send(&on, Value::Null, cx);
-                    }
-                })
-            })
-            .child(match choose {
-                Some(choose) => div().flex().gap(px(t::UIGAP)).child(div().flex_1().min_w_0().child(entity)).child(choose).into_any_element(),
-                None => entity.into_any_element(),
-            })
-            .children(error)
-            .children(follow)
-            .into_any_element()
+        (div().child(entity).children(follow).into_any_element(), choose)
     }
 
     fn list(&mut self, list: &PaperList, at: Place) -> AnyElement {
