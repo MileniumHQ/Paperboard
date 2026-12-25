@@ -60,6 +60,7 @@ pub fn offer(projects: &[Project], lang: &str) -> Offer {
     minecraft(&mut all);
     alike(&mut all);
     factorio(&mut all, lang);
+    valheim(&mut all);
     all.say(lang, &WORDS)
 }
 
@@ -440,6 +441,23 @@ fn factorio(all: &mut Offer, lang: &str) {
         ],
     );
     all.add("worlds", "public", "factorio", [command("create-world").icon("add_location_alt").with(new_world("factorio", lang))]);
+}
+
+fn valheim(all: &mut Offer) {
+    all.add(
+        "players",
+        "group",
+        "valheim",
+        [
+            command("make-admin").icon("shield_person").with([own("player")]),
+            command("remove-admin").icon("remove_moderator").with([own("player")]),
+            command("permit-player").icon("how_to_reg").with([own("player")]),
+            command("unpermit-player").icon("person_off").with([own("player")]),
+            value("admins", "list<player>").icon("shield_person"),
+            value("permitted-players", "list<player>").icon("how_to_reg"),
+        ],
+    );
+    all.add("server", "dns", "valheim", [value("join-code", "text").icon("key").maybe()]);
 }
 
 #[cfg(test)]

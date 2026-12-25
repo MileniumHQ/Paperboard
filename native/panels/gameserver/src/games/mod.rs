@@ -7,6 +7,7 @@ pub mod release;
 mod seen;
 pub mod steam;
 pub mod swap;
+mod valheim;
 
 use std::{
     collections::{BTreeMap, HashSet},
@@ -789,7 +790,7 @@ macro_rules! game {
 static GAMES: [Game; 9] = [
     game!("minecraft", "Minecraft", "grass", Some(&minecraft::Minecraft)),
     game!("terraria", "Terraria", "landscape", None),
-    game!("valheim", "Valheim", "forest", None),
+    game!("valheim", "Valheim", "forest", Some(&valheim::Valheim)),
     game!("factorio", "Factorio", "factory", Some(&factorio::Factorio)),
     game!("palworld", "Palworld", "pets", None),
     game!("rust", "Rust", "forest", None),
