@@ -13,7 +13,7 @@ paper.workspace = true
 regex = "1"
 serde.workspace = true
 serde_json.workspace = true
-sysinfo = { version = "0.31", default-features = false, features = ["system"] }
+sysinfo = { version = "0.37", default-features = false, features = ["system"] }
 tokio.workspace = true
 
 [dev-dependencies]

@@ -542,11 +542,9 @@ impl Shell {
 
 #[cfg(test)]
 mod tests {
-    use std::{fs, path::Path};
+    use std::path::Path;
 
-    use paper::problem::Problem;
-
-    use super::{New, installer, put_image};
+    use super::installer;
 
     #[test]
     fn packages_are_installed_as_v05_does() {
@@ -562,6 +560,10 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn an_image_is_replaced_by_one_that_starts() {
+        use std::fs;
+
+        use super::{New, Problem, put_image};
+
         let dir = tempfile::tempdir().unwrap();
         let (own, file) = (dir.path().join("Paperboard.AppImage"), dir.path().join("new"));
         let new = |program: &str| {

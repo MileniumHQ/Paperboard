@@ -79,7 +79,7 @@ pub fn memory(saved: &Saved) -> f64 {
 
 /// The computer's.
 fn total_memory() -> f64 {
-    let own = System::new_with_specifics(RefreshKind::new().with_memory(MemoryRefreshKind::new().with_ram()));
+    let own = System::new_with_specifics(RefreshKind::nothing().with_memory(MemoryRefreshKind::nothing().with_ram()));
     own.total_memory() as f64 / GB
 }
 

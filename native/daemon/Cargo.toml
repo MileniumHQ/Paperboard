@@ -61,7 +61,7 @@ url = "2"
 webpki = { package = "rustls-webpki", version = "0.103", default-features = false, features = ["std"] }
 if-addrs = "0.16.0"
 socket2 = { version = "0.6.7", features = ["all"] }
-sysinfo = { version = "0.31", default-features = false, features = ["disk", "network", "system"] }
+sysinfo = { version = "0.37", default-features = false, features = ["disk", "network", "system"] }
 mdns-sd = { version = "0.23.1", default-features = false, features = ["async"] }
 hmac = "0.13"
 cab = "0.6"

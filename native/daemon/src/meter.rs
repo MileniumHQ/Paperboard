@@ -76,7 +76,7 @@ impl Meter {
             let system = &mut look.system;
             system.refresh_cpu_usage();
             system.refresh_memory();
-            look.networks.refresh();
+            look.networks.refresh(true);
             // What only goes through this computer would count as traffic once more
             let real = || look.networks.iter().filter(|(name, _)| !is_inner(name)).map(|(_, network)| network);
             let each_second = |bytes: u64| (bytes as f64 / time.as_secs_f64()) as u64;
@@ -101,9 +101,10 @@ impl Meter {
     /// the panels' own, by their IDs.
     pub async fn panels(&self, home: &Path, programs: HashMap<PathBuf, String>) -> Result<Value, String> {
         let kept = home.join("keep");
-        let what = ProcessRefreshKind::new().with_cpu().with_memory().with_cmd(UpdateKind::OnlyIfNotSet).with_exe(UpdateKind::OnlyIfNotSet);
+        // Without their threads, whose work each has too, and which are ten times as many
+        let what = ProcessRefreshKind::nothing().without_tasks().with_cpu().with_memory().with_cmd(UpdateKind::OnlyIfNotSet).with_exe(UpdateKind::OnlyIfNotSet);
         let refresh = move |look: &mut Look| {
-            look.system.refresh_processes_specifics(ProcessesToUpdate::All, what);
+            look.system.refresh_processes_specifics(ProcessesToUpdate::All, true, what);
         };
         let begin = move |look: &mut Look| {
             look.system.refresh_cpu_usage();
@@ -114,8 +115,7 @@ impl Meter {
             let cores = look.system.cpus().len().max(1) as f32;
             let mut used: HashMap<String, (f32, u64)> = HashMap::new();
             let mut owners: HashMap<Pid, Option<String>> = HashMap::new();
-            // A thread is one of its process's, which has all of theirs already
-            for (pid, process) in look.system.processes().iter().filter(|(_, process)| process.thread_kind().is_none()) {
+            for (pid, process) in look.system.processes() {
                 if let Some(owner) = owner(&look.system, *pid, &kept, &programs, &mut owners) {
                     let own = used.entry(owner).or_default();
                     own.0 += process.cpu_usage() / cores;

@@ -250,32 +250,34 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 
 ## Measured
 
-Before other computers were added; not measured again since.
-
-Release build, Linux, a virtual 1440×900 desktop. Memory is PSS, which counts shared pages once.
+On 2026-12-25, release builds on Linux x64 in a virtual 1440×900 desktop, with a new data folder, the default Home and the real Game Server,
+Drive, Bot Creator and Terminal. Memory is PSS, which counts shared pages once. [The baseline](docs/baseline.md) says how v0.5 was measured.
 
 | | v0.6-exp | v0.5.0 |
 |---|---|---|
-| Launch to the first frame / window | 94 ms (90–106, 8 runs) | 451 ms (429–572, 12 runs) |
-| Launch to Home with 5 panels | 168 ms (159–185, 8 runs) | 570 ms (539–688, 12 runs) |
-| Memory at Home, everything | 91 MB | 475 MB |
-| Memory with a terminal open, everything | 94 MB | 514 MB |
-| Printing 50 MB with `cat` | 0.76 s (0.73–0.95, 5 runs) | 1.77 s (1.60–1.95), and 13 of 20 runs lost the end |
-| CPU while idle, Home / terminal | 0% / 0.2% | 3.3% / 0.15% |
+| Launch to the first frame / window | 107 ms (104–117, 10 runs) | 451 ms (429–572, 12 runs) |
+| Launch to Home with its panels | about 170 ms, by when it's last drawn | 570 ms (539–688, 12 runs) |
+| Starting the server | under 2 ms (15 runs) | 105 ms (93–108, 15 runs) |
+| Memory at Home, everything | 86 MB | 475 MB |
+| Memory with a terminal open, everything | 95 MB | 514 MB |
+| Memory with every panel opened once, after printing 250 MB | 170 MB | |
+| Memory of the server, no panel used | 12 MB | 212 MB, with its panels |
+| CPU while idle, Home / terminal / server | 0.7% / 0.2% / 0.1% | 3.3% / 0.15% / 0.2% |
+| Printing 50 MB with `cat` | 0.66 s (0.61–0.99, 5 runs) | 1.77 s (1.60–1.95), and 13 of 20 runs lost the end |
 | App and daemon on disk | 86 MB | 338 MB |
 | Download: AppImage, deb, rpm | 33, 27, 21 MB | 138, 112, 97 MB |
 | Download: server alone | 15 MB | 52 MB |
+| Download: Game Server, Drive, Bot Creator, Terminal | **12.5**, **13.8**, **6.5**, 2.6 MB | 6.4, 11.7, 6.4, 4.3 MB |
 
-Sizes are those of release packages for Linux x64, on 2026-12-25. Launch to the first frame was timed again then, with the daemon started too and an empty
-Home: 115 ms (104–152, 10 runs) for the installed app, and 176 ms (172–197, 8 runs) for the AppImage.
-
-Printing 50 MB of numbered lines five times showed the last line every time.
+Bold is where v0.6 is worse: Game Server's download is twice as large, since each panel is a program of its own with everything in it.
+The AppImage takes 176 ms to its first frame (172–197, 8 runs), as it unpacks itself.
 
 Read these with care:
 
-- **v0.6 does far less than v0.5 today.** Four of the five panels on its Home were copies of Terminal,
-  and only the opened one ran, while v0.5 ran all five. Its numbers will grow.
-- The two were timed by different scripts ([the baseline](docs/baseline.md) says how v0.5 was).
-  v0.6 is timed to its first frame, v0.5 to its window being there. `cat` is timed in the shell for
-  v0.6, which is at most 1 MB ahead of the screen, and on the screen for v0.5.
-- v0.6's memory and CPU are from one run each, seconds after opening instead of a minute.
+- v0.6 only runs a panel once it's used, while v0.5 always runs all five. So the memory with every panel opened is the fairer one,
+  and Blocks isn't in it.
+- A terminal keeps what it printed: the window grew from 71 to 115 MB with 250 MB of it. v0.5 wasn't measured that way.
+- The two were timed by different scripts. v0.6 is timed to its first frame, v0.5 to its window being there. `cat` is timed in
+  the shell for v0.6, which is at most 1 MB ahead of the screen, and on the screen for v0.5.
+- v0.6's memory and CPU are from one run each, 10 seconds after opening instead of a minute.
+- Not compared: long lists, and files going to and from Drive.

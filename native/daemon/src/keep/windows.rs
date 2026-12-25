@@ -107,7 +107,7 @@ impl Holds for Held {
 pub fn parent() -> Result<impl Future<Output = ()>> {
     let own = sysinfo::get_current_pid().map_err(anyhow::Error::msg)?;
     let mut all = sysinfo::System::new();
-    all.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[own]));
+    all.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[own]), true);
     let parent = all.process(own).and_then(sysinfo::Process::parent).context("nothing started this")?;
     // SAFETY: what it returns is this process's own, once it's checked
     let parent = unsafe {

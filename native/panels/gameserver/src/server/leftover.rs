@@ -20,11 +20,11 @@ const SAVING: Duration = Duration::from_secs(30);
 fn end(folder: &Path, program: &str) -> Result<()> {
     let folder = folders::real(folder)?;
     let mut all = System::new();
-    all.refresh_processes_specifics(ProcessesToUpdate::All, ProcessRefreshKind::new().with_cwd(UpdateKind::Always));
+    all.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().without_tasks().with_cwd(UpdateKind::Always));
     let is_one = |own: &&sysinfo::Process| {
         let name = own.name().to_string_lossy();
         let name = name.strip_suffix(".exe").unwrap_or(&name);
-        name == program && own.thread_kind().is_none() && own.cwd().is_some_and(|at| folders::real(at).is_ok_and(|at| at == folder))
+        name == program && own.cwd().is_some_and(|at| folders::real(at).is_ok_and(|at| at == folder))
     };
     let found: Vec<Pid> = all.processes().values().filter(is_one).map(sysinfo::Process::pid).collect();
     for own in found.iter().filter_map(|pid| all.process(*pid)) {
@@ -36,7 +36,7 @@ fn end(folder: &Path, program: &str) -> Result<()> {
     let begun = Instant::now();
     loop {
         let mut now = System::new();
-        now.refresh_processes_specifics(ProcessesToUpdate::Some(&found), ProcessRefreshKind::new());
+        now.refresh_processes_specifics(ProcessesToUpdate::Some(&found), true, ProcessRefreshKind::nothing().without_tasks());
         // Whatever started it may not have seen that it ended
         if now.processes().values().all(|own| own.status() == ProcessStatus::Zombie) {
             return Ok(());
