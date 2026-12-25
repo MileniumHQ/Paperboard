@@ -55,7 +55,7 @@ impl Drop for Terminal {
 /// Papercrane, which keeps the shells. It's another package's, so a test of this one builds it.
 static KEEPER: LazyLock<PathBuf> = LazyLock::new(|| {
     assert!(Command::new(env!("CARGO")).args(["build", "-q", "-p", "daemon"]).status().unwrap().success());
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/debug/papercrane")
+    Path::new(env!("CARGO_BIN_EXE_terminal")).with_file_name("papercrane")
 });
 
 impl Terminal {
