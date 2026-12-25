@@ -435,6 +435,15 @@ As with Factorio (finding 40). It's stopped because of `sv.db`, a database that 
 - **Rewrite:** it copies while the server runs. When `sv.db`, its journal or something in `data` changed meanwhile, it copies again.
 - **Fix on `main`:** worth it.
 
+### 71. Maps from the Workshop are only found in English
+`panels/dev.paperboard.gameserver/src/games/source/workshop.ts:70`, `src/games/source/mapPictures.ts`
+
+Whether something in Team Fortress 2's Workshop is a map is decided by comparing its tags, such as "Control Point", with the names of the game modes in the panel's language. In Spanish and French those differ, so a map is refused as not one. Names of maps from the wiki keep their "(Payload)" for the same reason.
+
+- **Causes:** no map can be found in or added from the Workshop in those languages.
+- **Rewrite:** what another service says is compared with the English words, whatever the panel's language is.
+- **Fix on `main`:** yes, it's small.
+
 ## PaperUI
 
 The whole review, big and small, is in `native/docs/paperui-review.md`; its bigger points were read again in the code and hold. The three most worth fixing on `main`:

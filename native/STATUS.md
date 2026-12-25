@@ -4,7 +4,7 @@ v0.6-exp, unreleased. Last checked 2026-12-24, mostly on Linux. How it's built i
 [docs/design.md](docs/design.md).
 
 **In short:** Home, the Terminal and pairing computers work from end to end, in a native window and in
-a browser. Game Server sets up and runs Minecraft, Factorio, Valheim, Terraria and Garry's Mod servers with most of v0.5's pages, Drive has the files of every computer, and
+a browser. Game Server sets up and runs Minecraft, Factorio, Valheim, Terraria, Garry's Mod and Team Fortress 2 servers with most of v0.5's pages, Drive has the files of every computer, and
 Bot Creator has all of its pages. The Blocks panel and Cloud aren't started, but every panel does what v0.5's blocks did with it.
 
 ## Try it
@@ -62,6 +62,10 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   add-ons, a backup and its restore, an update, and going on after the daemon was restarted. No player joined it and it wasn't
   listed publicly: people were only tried with a stand-in that prints what the real one does. Content of other games, which
   some add-ons want, has to be added by hand, as in v0.5.
+- **Team Fortress 2**: all that Garry's Mod has except for collections, and its map rotation, the Steam Workshop's maps, and
+  SourceMod with its plugins and admins. Tried with the real Steam and server 11365273: setup, starts, a map change, maps from the
+  Workshop, bots and a kick, a backup while it ran, an update, and SourceMod with the plugins it comes with, two uploaded ones and
+  one that can't load. No player joined it and it wasn't listed publicly.
 - **Minecraft's players**: who's on, who was, and what they did, with their faces. Whitelist, operators, kick,
   ban, pardon, kill, and deleting someone's data, on a server that runs or is stopped, on any computer.
   A new Minecraft 26.3 server lets nobody in until someone is on its whitelist, and its page says so.
@@ -143,7 +147,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 
 - **Terminal**: missing against v0.5 are saved commands and their blocks,
   the widget, jumping between prompts and Copy Last Output. Box-drawing lines come from the font, so they can have gaps.
-- **Game Server**: missing are Palworld, Rust, Team Fortress 2 and Counter-Strike 2 (they're listed, and say so). Factorio's server only exists for Linux with an x86 processor, and Valheim's for x86 too. Of Steam, signing in with an account is missing. A change of software
+- **Game Server**: missing are Palworld, Rust and Counter-Strike 2 (they're listed, and say so). Factorio's server only exists for Linux with an x86 processor, and Valheim's for x86 too. Of Steam, signing in with an account is missing. A change of software
   warns that plugins and mods may not survive, but only the Add-ons page says which, afterwards. A plugin that needs a newer
   Java isn't noticed before the server says so. After a restart
   of the panel, the console and the chat have what the server printed, but not the panel's own lines. The chat keeps the last 300 lines, where v0.5 keeps 1000. Players from

@@ -113,6 +113,20 @@ Seen in the browser at 1200px and 390px, light and dark, and in the window in bo
 - **Browser:** Overview, Players, Options, Advanced, Updates and Change map at 1200px in light, a player, a ban and Change map at 390px in dark, and all but Updates in Spanish and French.
 - **Window:** not looked at.
 
+### Team Fortress 2
+
+What isn't here is as with Garry's Mod.
+
+| Page | Same? | What differs, and why |
+| --- | --- | --- |
+| Setup | Yes | |
+| Maps | Yes | |
+| Add maps | Yes | A map of the Workshop that waits can still be clicked, which does nothing. PaperUI's card loses its text when it's disabled later. |
+| Mods | Yes | When the plugins can't be read there's no Try again: they're read again by themselves every 3 seconds. |
+
+- **Browser:** all of these at 1200px in light, and setup, Maps and Mods at 390px too.
+- **Window:** not looked at.
+
 ## Drive
 
 | Page | Same? | What differs, and why |

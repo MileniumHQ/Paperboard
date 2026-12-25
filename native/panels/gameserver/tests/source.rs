@@ -13,10 +13,10 @@ use paper::store;
 use serde_json::{Value, json};
 use testkit::Window;
 
-/// Answers as Garry's Mod does, and prints whatever is put in `say` beside it.
+/// Answers as a Source server does, and prints whatever is put in `say` beside it. It's in the folder `install`.
 const SRCDS: &str = r##"#!/bin/bash
-cd "$(dirname "$0")/../.."
-game=garrysmod
+cd "${0%/install/*}/install"
+game=$2
 printf '%s\n' "$@" > args
 echo "$LD_LIBRARY_PATH $HOME" > env
 while [ $# -gt 0 ]; do case "$1" in +map) map=$2 ;; esac; shift; done
@@ -25,7 +25,7 @@ count=0
 begin() {
     file=logs/L-2026-12-24-$count.log; count=$((count + 1))
     echo "Server logging data to file $file"
-    log "Log file started (file \"$file\") (game \"garrysmod\")"
+    log "Log file started (file \"$file\") (game \"$game\")"
     log "Loading map \"$map\""
     log "\"sv_password\" = \"$password\""
     log "server cvars end"
@@ -38,6 +38,12 @@ run() {
         say) echo "Console: $2"; log "\"Console<0><Console><Console>\" say \"$2\"" ;;
         removeid) echo "removeid:  filter removed for $2" ;;
         changelevel) map=$2; log "Log file closed."; begin ;;
+        sm)
+            case "$2" in
+                "plugins load broken.smx") echo "[SM] Plugin broken.smx failed to load: Native \"Nope\" was not found." ;;
+                "plugins load "*) echo "[SM] Loaded plugin ${2##* } successfully." ;;
+                *) echo "$1 $2" >> ran ;;
+            esac ;;
         kickid) log "\"Bot01<${2%% *}><BOT><>\" disconnected (reason \"${2#* }\")" ;;
         quit) log "server_message: \"quit\""; exit 0 ;;
         status)
@@ -58,10 +64,8 @@ while :; do
 done
 "##;
 
-const GMOD: &str = "bin/linux64/srcds";
-
-fn install_into(folder: &Path) {
-    put_program(&folder.join(GMOD), SRCDS);
+fn put_gmod(folder: &Path) {
+    put_program(&folder.join("bin/linux64/srcds"), SRCDS);
     for own in ["maps", "gamemodes/sandbox", "cfg", "addons", "data"] {
         fs::create_dir_all(folder.join("garrysmod").join(own)).unwrap();
     }
@@ -70,27 +74,49 @@ fn install_into(folder: &Path) {
     }
 }
 
-/// A Garry's Mod server as v0.5 left it, with these settings.
-fn garrys_mod(settings: Value) -> Host {
+fn put_tf2(folder: &Path) {
+    put_program(&folder.join("srcds_linux64"), SRCDS);
+    // What it needs is asked of each of these
+    put_program(&folder.join("bin/linux64/engine_srv.so"), "");
+    for own in ["maps", "cfg", "addons"] {
+        fs::create_dir_all(folder.join("tf").join(own)).unwrap();
+    }
+    for own in ["ctf_2fort", "pl_badwater", "pl_upward"] {
+        fs::write(folder.join(format!("tf/maps/{own}.bsp")), "").unwrap();
+    }
+    fs::write(folder.join("tf/cfg/mapcycle_default.txt"), "// Valve's\nctf_2fort\npl_upward\n").unwrap();
+}
+
+/// A server as v0.5 left it, with these settings.
+fn source(game: &str, app: u32, put: fn(&Path), settings: Value) -> Host {
     let host = host("a");
     let home = host.computer.dir.path();
     fs::remove_dir_all(&host.server).unwrap();
     let install = host.server.join("install");
-    install_into(&install);
+    put(&install);
     fs::create_dir_all(install.join("steamapps")).unwrap();
-    fs::write(install.join("steamapps/appmanifest_4020.acf"), "\"AppState\"\n{\n\"StateFlags\" \"4\"\n\"buildid\" \"26\"\n}\n").unwrap();
+    fs::write(install.join(format!("steamapps/appmanifest_{app}.acf")), "\"AppState\"\n{\n\"StateFlags\" \"4\"\n\"buildid\" \"26\"\n}\n").unwrap();
     put_steam(home, "27");
-    install_into(&home.join("packages/steamcmd/bin/4020"));
+    put(&home.join(format!("packages/steamcmd/bin/{app}")));
+    let mut own = json!({"configured": true, "build": "26", "port": host.port, "automation": {"autoUpdate": false}});
+    own.as_object_mut().unwrap().extend(settings.as_object().unwrap().clone());
+    let file = home.join("configs").join(format!("{ID}.json"));
+    let mut all: Value = store::load(&file).unwrap().unwrap();
+    (all["servers"][0]["game"], all["servers"][0]["settings"]) = (game.into(), own);
+    store::save(&file, &all).unwrap();
+    host
+}
+
+fn garrys_mod(settings: Value) -> Host {
+    let host = source("garrys-mod", 4020, put_gmod, settings);
     let players = json!([{"steamId": "STEAM_0:1:7", "name": "Ash", "lastSeen": 5, "kills": 2, "deaths": 1, "assists": 0, "dominations": 0, "playtime": 60_000, "later": true}]);
     fs::write(host.server.join("players.json"), players.to_string()).unwrap();
     fs::write(host.server.join("bans.json"), json!([{"steamId": "STEAM_0:0:9", "name": "Rude", "at": 1}]).to_string()).unwrap();
-    let file = home.join("configs").join(format!("{ID}.json"));
-    let mut all: Value = store::load(&file).unwrap().unwrap();
-    let mut own = json!({"configured": true, "build": "26", "port": host.port, "automation": {"autoUpdate": false}});
-    own.as_object_mut().unwrap().extend(settings.as_object().unwrap().clone());
-    (all["servers"][0]["game"], all["servers"][0]["settings"]) = ("garrys-mod".into(), own);
-    store::save(&file, &all).unwrap();
     host
+}
+
+fn tf2(settings: Value) -> Host {
+    source("team-fortress-2", 232_250, put_tf2, settings)
 }
 
 async fn run(app: &mut Window, command: &str, inputs: Value) -> Result<Value, String> {
@@ -244,4 +270,113 @@ async fn an_update_keeps_what_is_the_owners() {
     app.run(&format!("{new}/command.update-server"), json!({})).await.unwrap();
     app.run(&format!("{new}/command.start-server"), json!({})).await.unwrap();
     app.run(&format!("{new}/command.stop-server"), json!({})).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_server_plays_the_maps_that_are_chosen_for_it() {
+    let shared = json!([{"id": "454118349", "title": "Glassworks", "tags": ["Control Point"], "subscribers": 5, "updated": 1}]);
+    let a = tf2(json!({"mapCycle": ["pl_upward", "workshop/454118349"], "workshopMaps": shared, "tf_bot_quota": 4}));
+    let (install, cfg) = (a.server.join("install"), a.server.join("install/tf/cfg"));
+    let mut app = a.computer.window().await;
+    let app = &mut app;
+    let set = |maps: &[&str]| json!({ "maps": maps });
+    assert_eq!(read(app, "map-rotation").await, json!(["pl_upward", "workshop/454118349"]));
+    run(app, "start-server", json!({})).await.unwrap();
+
+    let wanted = format!("-game tf -console -ip 0.0.0.0 -port {} -nohltv +maxplayers 24 +sv_lan 0 +exec paperboard_secrets.cfg +map ctf_2fort", a.port);
+    assert_eq!(text(install.join("args")).lines().collect::<Vec<_>>().join(" "), wanted);
+    // Without this it isn't safe from cheaters
+    assert!(a.server.join("profile/.steam/sdk64/steamclient.so").is_file());
+    let settings = text(cfg.join("server.cfg"));
+    assert!(settings.contains("mapcyclefile paperboard_mapcycle.txt\n") && settings.contains("tf_bot_quota 4\n"), "{settings}");
+    let cycle = |text: String| text.lines().skip(1).map(String::from).collect::<Vec<_>>();
+    assert_eq!(cycle(text(cfg.join("paperboard_mapcycle.txt"))), ["pl_upward", "workshop/454118349"]);
+
+    let why = run(app, "remove-workshop-map", json!({"map": "workshop/454118349"})).await.unwrap_err();
+    assert!(why.contains("rotation"), "{why}");
+    assert!(run(app, "set-map-rotation", set(&["pl_upward", "pl_nowhere"])).await.is_err());
+    assert!(run(app, "set-map-rotation", set(&[])).await.is_err());
+    run(app, "set-map-rotation", set(&["pl_badwater", "ctf_2fort"])).await.unwrap();
+    assert_eq!(cycle(text(cfg.join("paperboard_mapcycle.txt"))), ["pl_badwater", "ctf_2fort"]);
+    run(app, "remove-workshop-map", json!({"map": "workshop/454118349"})).await.unwrap();
+    assert_eq!(read(app, "workshop-maps").await, json!([]));
+
+    run(app, "reset-map-rotation", json!({})).await.unwrap();
+    assert_eq!(read(app, "map-rotation").await, json!(["ctf_2fort", "pl_upward"]));
+    assert!(!cfg.join("paperboard_mapcycle.txt").exists() && !text(cfg.join("server.cfg")).contains("mapcyclefile"));
+    run(app, "stop-server", json!({})).await.unwrap();
+    let ran = text(install.join("ran"));
+    let ran: Vec<_> = ran.lines().filter(|own| own.starts_with("mapcyclefile")).collect();
+    // It reads the same file again by itself
+    assert_eq!(ran, ["mapcyclefile mapcycle.txt"]);
+
+    // What its owner wrote has the last word, so nothing here would change it
+    fs::write(a.server.join("server.cfg"), "mapcyclefile mine.txt\n").unwrap();
+    let why = run(app, "set-map-rotation", set(&["pl_badwater"])).await.unwrap_err();
+    assert!(why.contains("mine.txt"), "{why}");
+}
+
+#[tokio::test]
+async fn sourcemod_keeps_what_someone_did_with_it() {
+    let a = tf2(json!({}));
+    let packages = a.computer.dir.path().join("packages");
+    let (first, second) = (packages.join("metamod-source/bin/addons"), packages.join("sourcemod/bin"));
+    for own in [
+        first.join("metamod_x64.vdf"),
+        first.join("metamod.vdf"),
+        second.join("addons/sourcemod/bin/sourcemod.so"),
+        second.join("addons/sourcemod/plugins/funvotes.smx"),
+        second.join("addons/sourcemod/plugins/disabled/mapchooser.smx"),
+        second.join("addons/sourcemod/configs/admins_simple.ini"),
+        second.join("cfg/sourcemod/sourcemod.cfg"),
+    ] {
+        put_program(&own, "theirs");
+    }
+    let (install, admins) = (a.server.join("install"), a.server.join("addons/sourcemod/configs/admins_simple.ini"));
+    put_program(&admins, "// Mine\n\"[U:1:9]\" \"bce\"\n");
+    put_program(&a.server.join("cfg/sourcemod/sourcemod.cfg"), "mine");
+    let mut app = a.computer.window().await;
+    let app = &mut app;
+    let turn = |plugin: &str, on: bool| json!({ "plugin": plugin, "on": on });
+
+    // Off, it has the game load nothing
+    run(app, "start-server", json!({})).await.unwrap();
+    assert!(!install.join("tf/addons").is_symlink());
+    run(app, "stop-server", json!({})).await.unwrap();
+    run(app, "set-sourcemod", json!({"on": true})).await.unwrap();
+    assert_eq!((text(admins.clone()), text(a.server.join("cfg/sourcemod/sourcemod.cfg"))), ("// Mine\n\"[U:1:9]\" \"bce\"\n".into(), "mine".into()));
+    // It would try this one too, and fail
+    assert!(!a.server.join("addons/metamod.vdf").exists());
+    assert_eq!(read(app, "plugins").await, json!(["funvotes.smx", "mapchooser.smx"]));
+    fs::write(a.server.join("addons/sourcemod/plugins/broken.smx"), "FFPS").unwrap();
+    run(app, "set-plugin", turn("broken.smx", false)).await.unwrap();
+
+    run(app, "start-server", json!({})).await.unwrap();
+    assert!(install.join("tf/addons/metamod_x64.vdf").is_file() && install.join("tf/cfg/sourcemod/sourcemod.cfg").is_file());
+    run(app, "set-plugin", turn("funvotes.smx", false)).await.unwrap();
+    run(app, "set-plugin", turn("mapchooser.smx", true)).await.unwrap();
+    let plugins = a.server.join("addons/sourcemod/plugins");
+    assert!(plugins.join("disabled/funvotes.smx").is_file() && plugins.join("mapchooser.smx").is_file());
+    let why = run(app, "set-plugin", turn("broken.smx", true)).await.unwrap_err();
+    assert!(why.contains("Native \"Nope\" was not found."), "{why}");
+    for own in ["funvotes.smx", "../../../../players.json"] {
+        assert!(run(app, "remove-plugin", json!({ "plugin": own })).await.is_err(), "{own}");
+    }
+    run(app, "remove-plugin", json!({"plugin": "broken.smx"})).await.unwrap();
+    assert_eq!(read(app, "plugins").await, json!(["funvotes.smx", "mapchooser.smx"]));
+
+    run(app, "make-admin", json!({"player": "[U:1:15]"})).await.unwrap();
+    assert_eq!(read(app, "admins").await, json!(["[U:1:15]"]));
+    assert_eq!(text(admins.clone()), "// Mine\n\"[U:1:9]\" \"bce\"\n\"[U:1:15]\" \"99:z\"\n");
+    assert!(run(app, "make-admin", json!({"player": "[U:1:1]\" \"z"})).await.is_err());
+
+    run(app, "set-sourcemod", json!({"on": false})).await.unwrap();
+    run(app, "stop-server", json!({})).await.unwrap();
+    let ran = text(install.join("ran"));
+    assert!(ran.contains("sm plugins unload funvotes.smx\n") && ran.contains("sm_reloadadmins"), "{ran}");
+    run(app, "update-server", json!({})).await.unwrap();
+    run(app, "start-server", json!({})).await.unwrap();
+    run(app, "stop-server", json!({})).await.unwrap();
+    assert!(!install.join("tf/addons").is_symlink() && !install.join("tf/cfg/sourcemod").is_symlink());
+    assert!(plugins.join("mapchooser.smx").is_file() && text(admins).contains("[U:1:15]"));
 }

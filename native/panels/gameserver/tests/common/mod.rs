@@ -191,7 +191,14 @@ pub fn put_steam(home: &Path, newest: &str) {
     let bin = home.join("packages/steamcmd/bin");
     let items = home.join("workshop");
     let items = items.to_str().unwrap();
-    for (file, text) in [("steamcmd.sh", STEAMCMD), ("896660/valheim_server.x86_64", VALHEIM), ("newest", newest), ("items", items), ("linux32/steamcmd", "")] {
+    for (file, text) in [
+        ("steamcmd.sh", STEAMCMD),
+        ("896660/valheim_server.x86_64", VALHEIM),
+        ("newest", newest),
+        ("items", items),
+        ("linux32/steamcmd", ""),
+        ("linux64/steamclient.so", ""),
+    ] {
         put_program(&bin.join(file), text);
     }
 }
