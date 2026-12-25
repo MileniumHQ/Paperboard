@@ -135,6 +135,8 @@ pub enum Runtime {
     Dotnet(u32),
     /// Microsoft's, for games on Windows.
     Xna,
+    /// A library of Debian's, for games on other Linux.
+    CurlGnutls,
 }
 
 impl Runtime {
@@ -143,6 +145,7 @@ impl Runtime {
             Self::Java(version) => format!("java-{version}"),
             Self::Dotnet(version) => format!("dotnet-{version}"),
             Self::Xna => "xna-framework".into(),
+            Self::CurlGnutls => "libcurl-gnutls".into(),
         }
     }
 }
@@ -153,6 +156,7 @@ impl std::fmt::Display for Runtime {
             Self::Java(version) => write!(f, "Java {version}"),
             Self::Dotnet(version) => write!(f, ".NET {version}"),
             Self::Xna => write!(f, "XNA Framework"),
+            Self::CurlGnutls => write!(f, "libcurl-gnutls"),
         }
     }
 }
@@ -386,14 +390,73 @@ pub struct Player {
 pub struct Level {
     /// What the server calls it.
     pub name: String,
-    /// What people do. Empty when nobody said, and so is the way it's played.
+    /// What people do. Empty when nobody said, and so is the way it's played, which is by its name among the words.
     pub title: String,
     pub mode: String,
+    /// How many have it, where that's counted.
+    pub used: Option<u64>,
+    /// Players made it, so what the server calls it says nothing.
+    pub shared: bool,
+    /// Where its picture is, for one that isn't the game's.
+    #[serde(skip)]
+    pub web: String,
     /// Its picture, by its name.
     pub picture: String,
     /// It's still being looked up, or why it couldn't be.
     pub waits: bool,
     pub lost: Option<String>,
+}
+
+/// The maps that a server goes through, one after the other.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Cycle {
+    pub maps: Vec<String>,
+    /// Someone chose these here. Otherwise a file of the game's or its owner's has them.
+    pub custom: bool,
+    /// That file, when there is one.
+    pub file: String,
+    /// Its owner's own settings have it read this file instead, whatever is chosen here.
+    pub overridden: Option<String>,
+}
+
+/// Maps that players made, as they're found.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Shop {
+    pub all: Vec<Level>,
+    /// How many were found that aren't maps.
+    pub others: usize,
+    pub terms: Terms,
+}
+
+/// Which of a server's maps someone sees the pictures of.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum Pictured {
+    #[default]
+    Nothing,
+    /// Those it goes through, and those that players made.
+    Cycle,
+    All,
+}
+
+/// What's done about the maps that a server plays.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Staging {
+    /// Goes through these, or what the game has for that again. Fails when it isn't `from` anymore, if that's known.
+    Cycle {
+        maps: Option<Vec<String>>,
+        from: Option<Vec<String>>,
+    },
+    /// Starts on this map, and goes through the others that are played this way, or what the game has for that.
+    Play {
+        mode: Option<String>,
+        map: String,
+    },
+    /// Gets one that players made, and it `joins` those that it goes through.
+    Add {
+        item: String,
+        joins: bool,
+    },
+    Remove(String),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -504,6 +567,13 @@ pub enum Look {
     /// The maps that it can play.
     Levels {
         server: String,
+        pictures: Pictured,
+    },
+    /// Those that players made, by these words. What's wrong is said in `lang`.
+    Shop {
+        server: String,
+        typed: String,
+        lang: String,
     },
     /// Its world from above.
     Map {
@@ -577,7 +647,8 @@ impl Look {
             | Self::Config { server }
             | Self::Crossplay { server }
             | Self::Worlds { server }
-            | Self::Levels { server }
+            | Self::Levels { server, .. }
+            | Self::Shop { server, .. }
             | Self::Map { server }
             | Self::Places { server }
             | Self::Logs { server }
@@ -629,7 +700,10 @@ pub enum Seen {
         all: Vec<Level>,
         /// Why they couldn't be read. Those that were read before are still there.
         trouble: Option<String>,
+        /// For a game that goes from one to the next.
+        cycle: Option<Cycle>,
     },
+    Shop(Result<Shop, String>),
     Logs {
         /// The newest first.
         all: Vec<Log>,
@@ -1067,6 +1141,7 @@ pub enum To {
         value: Value,
     },
     World(Deed),
+    Levels(Staging),
     Addon(Errand),
     Files(Filing),
     Rename(String),

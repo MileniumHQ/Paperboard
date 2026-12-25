@@ -8,8 +8,11 @@ use std::{
 use anyhow::{Context, Result, bail};
 use serde_json::{Map, Value};
 
-use super::{Source, options, players};
-use crate::{WORDS, games::keep_private};
+use super::{Source, cycle, options, players};
+use crate::{
+    WORDS,
+    games::{Its, keep_private},
+};
 
 /// Its folder of these, in the server's own and in the game's.
 pub const LOGS: &str = "logs";
@@ -36,7 +39,7 @@ pub fn pass(game: &Path, line: &str) -> Result<String> {
     Ok(format!("exec {name}"))
 }
 
-fn remove(path: &Path) -> Result<()> {
+pub fn remove(path: &Path) -> Result<()> {
     match fs::remove_file(path) {
         Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error).with_context(|| path.display().to_string()),
         _ => Ok(()),
@@ -50,7 +53,8 @@ pub fn take_away(game: &Path) -> Result<()> {
 }
 
 /// Writes what it runs whenever a map starts: how it's set, who is banned, and what its owner wrote.
-pub fn write_settings(source: &Source, folder: &Path, all: &Map<String, Value>) -> Result<()> {
+pub fn write_settings(source: &Source, its: &Its, all: &Map<String, Value>) -> Result<()> {
+    let folder = its.folder;
     let (cfg, own) = (source.game(folder).join("cfg"), folder.join("server.cfg"));
     fs::create_dir_all(&cfg)?;
     let theirs = cfg.join("paperboard_user.cfg");
@@ -59,7 +63,8 @@ pub fn write_settings(source: &Source, folder: &Path, all: &Map<String, Value>) 
     } else {
         remove(&theirs)?
     }
-    fs::write(cfg.join("server.cfg"), options::as_config(source, all, &own))?;
+    let cycles = source.workshop.is_some() && cycle::write(&cfg, its.saved)?;
+    fs::write(cfg.join("server.cfg"), options::as_config(source, all, &own, cycles))?;
     write_bans(source, folder)
 }
 

@@ -4,7 +4,7 @@ use std::path::Path;
 use anyhow::{Result, bail};
 use serde_json::{Map, Value};
 
-use super::{FAMILY, PORT, Source, launch, maps};
+use super::{FAMILY, PORT, Source, cycle, launch, maps};
 use crate::{
     WORDS,
     games::{
@@ -56,6 +56,21 @@ pub fn garrys_mod() -> Vec<Field> {
         sandbox("sbox_maxprops", number(0, 10000, 200)),
     ];
     all("Garry's Mod Server", number(2, 128, 16), "gm_construct", secrets, own)
+}
+
+pub fn team_fortress_2() -> Vec<Field> {
+    let play = |id, kind| Field { section: "gameplay", ..of(id, kind) };
+    let secrets = ["team-fortress-2-join-password", "team-fortress-2-rcon-password", "team-fortress-2-login-token"];
+    let own = [
+        play("mp_timelimit", number(0, 600, 0)),
+        play("mp_winlimit", number(0, 100, 0)),
+        play("tf_bot_quota", number(0, 31, 0)),
+        play("mp_autoteambalance", Kind::Switch { usual: true }),
+        play("tf_weapon_criticals", Kind::Switch { usual: true }),
+        play("mp_friendlyfire", Kind::Switch { usual: false }),
+        play("sv_alltalk", Kind::Switch { usual: false }),
+    ];
+    all("Team Fortress 2 Server", number(2, 32, 24), "ctf_2fort", secrets, own)
 }
 
 /// Whether this can be in a line for the console: a quote ends what it's in, and a semicolon the command.
@@ -132,13 +147,14 @@ pub fn commands(source: &Source, id: &str, all: &Map<String, Value>) -> Vec<Stri
 }
 
 /// The lines of its `server.cfg`, which it runs whenever a map starts.
-pub fn as_config(source: &Source, all: &Map<String, Value>, own: &Path) -> String {
+pub fn as_config(source: &Source, all: &Map<String, Value>, own: &Path, cycles: bool) -> String {
     let mut lines: Vec<String> = ["// Written by Paperboard at each start. Edit Options, or server.cfg in the server folder."]
         .into_iter()
         .chain(["log on", "sv_logecho 1", "sv_logfile 1", "sv_rcon_log 0"])
         .map(String::from)
         .collect();
     lines.extend(source.variables.iter().filter_map(|id| Some(format!("{id} {}", as_value(all.get(*id)?)))));
+    lines.extend(cycles.then(|| format!("mapcyclefile {}", cycle::FILE)));
     lines.push("exec banned_user.cfg".into());
     if own.is_file() {
         // It has the last word

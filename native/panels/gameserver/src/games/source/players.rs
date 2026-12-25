@@ -198,7 +198,9 @@ impl Players for Source {
         let own: Did = player.own.get("did").and_then(|own| serde_json::from_value(own.clone()).ok()).unwrap_or_default();
         let did = on.map_or(own, |on| own.plus(on.did));
         let now = people::now();
-        let mut badges: Vec<String> = on.into_iter().flat_map(|own| [own.team.clone(), options::as_words(&own.role)]).filter(|own| !own.is_empty()).collect();
+        // Some go by another name than the one that the game says
+        let role = |id: &str| WORDS.find(lang, &format!("players.source.roles.{id}"), &[]).unwrap_or_else(|| options::as_words(id));
+        let mut badges: Vec<String> = on.into_iter().flat_map(|own| [own.team.clone(), role(&own.role)]).filter(|own| !own.is_empty()).collect();
         let playing = if player.bot {
             badges.push(say("bot"));
             None

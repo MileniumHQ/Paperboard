@@ -33,7 +33,8 @@ use crate::{
     WORDS,
     list::Saved,
     words::{
-        Choice, Facts, Known, Land, Level, Live, Moved, Naming, Offer, Order, Plan, Player, Project, Rule, Runtime, Setup, Step, Terms, Wanted, Who, World,
+        Choice, Cycle, Facts, Known, Land, Level, Live, Moved, Naming, Offer, Order, Plan, Player, Project, Rule, Runtime, Setup, Shop, Staging, Step, Terms,
+        Wanted, Who, World,
     },
     world_files::Upload,
 };
@@ -455,12 +456,42 @@ pub trait Levels: Sync {
     fn playing(&self, live: &Live) -> Option<String>;
     /// Whether one can be called this, so that it leads nowhere else.
     fn is_name(&self, name: &str) -> bool;
-    /// All that it has, by their names.
-    fn read(&self, its: &Its) -> Result<Vec<Level>>;
+    /// All that it has, by their names, and those it goes through.
+    fn read(&self, its: &Its) -> Result<Stock>;
+    /// What people call them, by their names in lower case, where someone else knows that.
+    fn titles(&self, _endpoints: &Endpoints) -> Option<Pending<BTreeMap<String, String>>> {
+        None
+    }
+    /// Where that and their pictures are from, which `levels.<game>.credit` names.
+    fn credit(&self) -> Option<&'static str> {
+        None
+    }
+    fn cycles(&self) -> Option<&'static dyn Cycles> {
+        None
+    }
     /// What there is to know of the one with this name, without looking for it.
     fn about(&self, name: &str) -> Level;
     /// Its picture, as a PNG. `None` where there's nothing to look up.
     fn picture(&self, folder: &Path, name: &str, endpoints: &Endpoints) -> Option<Pending<Option<Vec<u8>>>>;
+}
+
+/// The maps that a server has.
+#[derive(Debug, Default, PartialEq)]
+pub struct Stock {
+    pub all: Vec<Level>,
+    pub cycle: Option<Cycle>,
+}
+
+/// How a game goes from one map to the next, some of which players made.
+pub trait Cycles: Sync {
+    /// The settings that are different once that's done. One to add is `found` by then.
+    fn plan(&self, its: &Its, live: &Live, staging: &Staging, found: Option<&Value>) -> Result<Map<String, Value>>;
+    /// What has a running server go through others.
+    fn tells(&self, saved: &Saved) -> String;
+    /// What's kept of one that players made, with its `title`. Fails when it isn't a map.
+    fn look_up(&self, item: String, endpoints: &Endpoints, lang: &str) -> Pending<Value>;
+    /// Those that go by these words, or are played most. A link to one is as good.
+    fn find(&self, typed: String, endpoints: &Endpoints) -> Pending<Shop>;
 }
 
 /// Which world a file is, by its start.
@@ -1014,7 +1045,7 @@ static GAMES: [Game; 9] = [
     game!("palworld", "Palworld", "pets", None),
     game!("rust", "Rust", "forest", None),
     game!("counter-strike-2", "Counter-Strike 2", "sports_esports", None),
-    game!("team-fortress-2", "Team Fortress 2", "sports_esports", None),
+    game!("team-fortress-2", "Team Fortress 2", "sports_esports", Some(&source::TEAM_FORTRESS_2)),
     game!("garrys-mod", "Garry's Mod", "construction", Some(&source::GARRYS_MOD)),
 ];
 

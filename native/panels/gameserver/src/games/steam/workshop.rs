@@ -73,6 +73,27 @@ fn problem(key: &'static str) -> Problem {
     Problem::new(&WORDS, key)
 }
 
+pub fn is_id(id: &str) -> bool {
+    (1..=20).contains(&id.len()) && id.bytes().all(|own| own.is_ascii_digit()) && !id.starts_with('0')
+}
+
+/// The one that a link or a number is.
+pub fn pasted(typed: &str) -> Option<&str> {
+    let typed = typed.trim();
+    let own = match typed.split_once("://") {
+        Some(("http" | "https", address)) => {
+            let (page, asked) = address.split_once('#').map_or(address, |(own, _)| own).split_once('?')?;
+            let page = page.strip_suffix('/').unwrap_or(page);
+            if !matches!(page, "steamcommunity.com/sharedfiles/filedetails" | "steamcommunity.com/workshop/filedetails") {
+                return None;
+            }
+            asked.split('&').find_map(|own| own.strip_prefix("id="))?
+        }
+        _ => typed,
+    };
+    is_id(own).then_some(own)
+}
+
 /// Where Steam shows it.
 pub fn page(id: &str) -> String {
     format!("https://steamcommunity.com/sharedfiles/filedetails/?id={id}")
@@ -87,17 +108,32 @@ impl Workshop {
     /// Those that go by these words, or are used most.
     pub async fn find(&self, typed: &str) -> Result<(Vec<Offer>, Terms)> {
         let typed: String = typed.chars().filter(|own| !own.is_control()).take(200).collect();
-        let order = if typed.is_empty() { "subscriptions" } else { "relevance" };
-        let Page { items, meta } = fetch::json(&fetch::with(&format!("{}/search", self.service), &[("q", &typed), ("sort", order)])?).await?;
-        let terms = Terms { name: meta.attribution, link: meta.source, said: vec![meta.disclaimer, meta.legal] };
+        let (items, terms) = self.asked(&typed).await?;
         Ok((items.iter().map(Item::offer).collect(), terms))
+    }
+
+    /// The same with all there is to know of them. A link to one is as good.
+    pub async fn search(&self, typed: &str) -> Result<(Vec<Item>, Terms)> {
+        let typed: String = typed.trim().chars().filter(|own| !own.is_control()).take(200).collect();
+        Ok(match pasted(&typed) {
+            Some(id) => self.page("items", &[("ids", id)]).await?,
+            None => self.asked(&typed).await?,
+        })
+    }
+
+    async fn asked(&self, typed: &str) -> Result<(Vec<Item>, Terms), Trouble> {
+        self.page("search", &[("q", typed), ("sort", if typed.is_empty() { "subscriptions" } else { "relevance" })]).await
+    }
+
+    async fn page(&self, what: &str, asks: &[(&str, &str)]) -> Result<(Vec<Item>, Terms), Trouble> {
+        let Page { items, meta } = fetch::json(&fetch::with(&format!("{}/{what}", self.service), asks)?).await?;
+        Ok((items, Terms { name: meta.attribution, link: meta.source, said: vec![meta.disclaimer, meta.legal] }))
     }
 
     /// Those of these that are there for everyone.
     pub async fn items(&self, ids: &[String]) -> Result<BTreeMap<String, Item>> {
         for id in ids {
-            let is_id = (1..=20).contains(&id.len()) && id.bytes().all(|own| own.is_ascii_digit()) && !id.starts_with('0');
-            ensure!(is_id, problem("workshop.notAnId").with("id", id));
+            ensure!(is_id(id), problem("workshop.notAnId").with("id", id));
         }
         let ids: Vec<&str> = ids.iter().map(String::as_str).collect::<HashSet<_>>().into_iter().collect();
         let mut found = BTreeMap::new();
@@ -133,5 +169,24 @@ impl Workshop {
         }
         ensure!(next.is_empty(), problem("workshop.needsTooMuch"));
         Ok(all)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_goes_by_a_link_or_its_number() {
+        for own in [
+            "2852434201",
+            "https://steamcommunity.com/sharedfiles/filedetails/?id=2852434201",
+            "http://steamcommunity.com/workshop/filedetails/?l=en&id=2852434201&x=1#x",
+        ] {
+            assert_eq!(pasted(own), Some("2852434201"), "{own}");
+        }
+        for own in ["", "0", "abc", "https://example.com/?id=5", "https://steamcommunity.com/id/someone", "5; quit"] {
+            assert_eq!(pasted(own), None, "{own}");
+        }
     }
 }

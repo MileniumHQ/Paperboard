@@ -17,6 +17,7 @@ use paper::panel::Packages;
 use serde_json::{Map, Value, json};
 
 use self::run::Program;
+pub use self::run::client;
 use super::{Endpoints, Job, Pending, release::FOLDER};
 use crate::{
     WORDS,

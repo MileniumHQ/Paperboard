@@ -1,15 +1,22 @@
 //! The maps that a server has.
-use std::{collections::BTreeSet, fs, io, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs, io,
+    path::Path,
+};
 
 use anyhow::{Context, Result, ensure};
 use tokio::task::spawn_blocking;
 
-use super::{Source, files, options::MAP, people::Game, vpk};
+use super::{Pictures, Source, cycle, files, options::MAP, people::Game, vpk, wiki};
 use crate::{
     WORDS,
-    games::{Endpoints, Its, Levels, Pending},
+    games::{Cycles, Endpoints, Its, Levels, Pending, Stock, steam::workshop::is_id},
     words::{Level, Live},
 };
+
+/// What one is called that players made, before the number that it has in the Workshop.
+pub const SHARED: &str = "workshop/";
 
 /// Those that nobody plays: one is behind the menu, and the other for looking at things.
 const HIDDEN: [&str; 2] = ["background01", "itemtest"];
@@ -18,12 +25,37 @@ const PICTURE_MOST: usize = 4 << 20;
 
 /// Whether a map can be called this, so that it's safe in a command and leads nowhere else.
 pub fn is_name(name: &str) -> bool {
+    name.strip_prefix(SHARED).is_some_and(is_id) || is_file(name)
+}
+
+fn is_file(name: &str) -> bool {
     (1..=64).contains(&name.len()) && name.bytes().all(|own| own.is_ascii_alphanumeric() || b"_-".contains(&own))
 }
 
+/// What it's called here: a server that plays one of the Workshop's says `workshop/<file>.ugc<item>`.
+pub fn plain(name: &str) -> String {
+    let item = name.strip_prefix(SHARED).and_then(|own| own.rsplit_once(".ugc")).filter(|(_, item)| is_id(item));
+    item.map_or_else(|| name.into(), |(_, item)| format!("{SHARED}{item}"))
+}
+
 impl Source {
-    /// By their files, those of the game and those that someone added.
+    /// How it's played, by its name among the words.
+    pub fn mode_of(&self, map: &str) -> Option<&'static str> {
+        let (start, _) = map.split_once('_')?;
+        self.modes.iter().find(|(own, _)| own.eq_ignore_ascii_case(start)).map(|(_, mode)| *mode)
+    }
+
+    /// All that it can play.
     pub fn names(&self, its: &Its) -> Result<BTreeSet<String>> {
+        let mut all = self.files(its)?;
+        if self.workshop.is_some() {
+            all.extend(cycle::shared(its.saved, its.lang)?.iter().map(|own| own.name()));
+        }
+        Ok(all)
+    }
+
+    /// Those that have a file here, of the game and that someone added.
+    fn files(&self, its: &Its) -> Result<BTreeSet<String>> {
         let game = self.game(its.folder);
         let mut folders = vec![game.clone()];
         for own in self.adds {
@@ -39,7 +71,7 @@ impl Source {
             found = true;
             for file in files {
                 let file = file?.file_name();
-                let name = file.to_str().and_then(|own| own.strip_suffix(".bsp")).filter(|own| is_name(own) && !HIDDEN.contains(own));
+                let name = file.to_str().and_then(|own| own.strip_suffix(".bsp")).filter(|own| is_file(own) && !HIDDEN.contains(own));
                 all.extend(name.map(String::from));
             }
         }
@@ -54,28 +86,72 @@ impl Levels for Source {
     }
 
     fn playing(&self, live: &Live) -> Option<String> {
-        Some(Game::of(live).map).filter(|own| !own.is_empty())
+        Some(plain(&Game::of(live).map)).filter(|own| !own.is_empty())
     }
 
     fn is_name(&self, name: &str) -> bool {
         is_name(name)
     }
 
-    fn read(&self, its: &Its) -> Result<Vec<Level>> {
-        Ok(self.names(its)?.into_iter().map(|name| self.about(&name)).collect())
+    fn read(&self, its: &Its) -> Result<Stock> {
+        let mut own = Stock { all: self.files(its)?.into_iter().map(|name| self.about(&name)).collect(), cycle: None };
+        if self.workshop.is_some() {
+            own.all.extend(cycle::shared(its.saved, its.lang)?.into_iter().map(cycle::Shared::level));
+            own.cycle = Some(cycle::read(self, its)?);
+        }
+        Ok(own)
     }
 
     fn about(&self, name: &str) -> Level {
-        Level { name: name.into(), ..Default::default() }
+        let shared = name.starts_with(SHARED);
+        let mode = if shared { cycle::SHARED_MODE } else { self.mode_of(name).unwrap_or_default() };
+        Level { name: name.into(), mode: mode.into(), shared, ..Default::default() }
     }
 
-    fn picture(&self, folder: &Path, name: &str, _endpoints: &Endpoints) -> Option<Pending<Option<Vec<u8>>>> {
-        let (own, game, name) = (self.pictures?, self.game(folder), name.to_string());
+    fn titles(&self, endpoints: &Endpoints) -> Option<Pending<BTreeMap<String, String>>> {
+        let own = self.whole();
+        let Some(Pictures::Wiki(wiki)) = &own.pictures else { return None };
+        let endpoints = endpoints.clone();
+        Some(Box::pin(async move {
+            let mut titles = wiki::listed(wiki, &endpoints).await?.titles.clone();
+            // It says how they're played where two have one name, which is said beside it here
+            for (name, title) in &mut titles {
+                let mode = own.mode_of(name).map(|own| WORDS.get("en", &format!("levels.source.modes.{own}"), &[]));
+                if let Some(short) = mode.and_then(|mode| title.strip_suffix(&format!(" ({mode})"))) {
+                    *title = short.into();
+                }
+            }
+            Ok(titles)
+        }))
+    }
+
+    fn credit(&self) -> Option<&'static str> {
+        if let Some(Pictures::Wiki(own)) = &self.pictures { Some(own.link) } else { None }
+    }
+
+    fn cycles(&self) -> Option<&'static dyn Cycles> {
+        self.workshop.map(|_| self.whole() as &dyn Cycles)
+    }
+
+    fn picture(&self, folder: &Path, name: &str, endpoints: &Endpoints) -> Option<Pending<Option<Vec<u8>>>> {
+        let (game, name) = (self.game(folder), name.to_string());
+        let (archive, path, loose) = match self.whole().pictures.as_ref()? {
+            &Pictures::Its { archive, path, loose } => (archive, path, loose),
+            Pictures::Wiki(wiki) => {
+                let endpoints = endpoints.clone();
+                return Some(Box::pin(async move {
+                    match wiki::listed(wiki, &endpoints).await?.pictures.get(&name.to_lowercase()) {
+                        Some(address) => Ok(Some(fetch::bytes(address).await?)),
+                        None => Ok(None),
+                    }
+                }));
+            }
+        };
         Some(Box::pin(async move {
             spawn_blocking(move || {
-                let loose = game.join(own.loose.replace("{map}", &name));
+                let loose = game.join(loose.replace("{map}", &name));
                 let file = match fs::read(&loose) {
-                    Err(error) if error.kind() == io::ErrorKind::NotFound => vpk::open(&game.join(own.archive))?.file(&own.path.replace("{map}", &name))?,
+                    Err(error) if error.kind() == io::ErrorKind::NotFound => vpk::open(&game.join(archive))?.file(&path.replace("{map}", &name))?,
                     file => Some(file.with_context(|| loose.display().to_string())?),
                 };
                 let is_one = |own: &Vec<u8>| own.starts_with(PNG) && own.len() <= PICTURE_MOST;
@@ -84,5 +160,22 @@ impl Levels for Source {
             })
             .await?
         }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_leads_nowhere_else() {
+        for own in ["ctf_2fort", "workshop/454118349"] {
+            assert!(is_name(own), "{own}");
+        }
+        for own in ["", "../x", "workshop/", "workshop/0", "workshop/../x", "workshop/cp_a.ugc5", "a;quit"] {
+            assert!(!is_name(own), "{own}");
+        }
+        assert_eq!(plain("workshop/cp_glassworks_rc7a.ugc454118349"), "workshop/454118349");
+        assert_eq!((plain("workshop/cp_a"), plain("koth_a.ugc5")), ("workshop/cp_a".into(), "koth_a.ugc5".into()));
     }
 }

@@ -12,7 +12,8 @@ use crate::{
     listing::icon_in,
     offer::key_of,
     words::{
-        Addon, ConfigFile, Deed, Errand, Given, Level, Naming, NewIcon, NewPack, Order, Pack, Player, Project, Release, Rule, Updated, Wanted, Who, World,
+        Addon, ConfigFile, Deed, Errand, Given, Level, Naming, NewIcon, NewPack, Order, Pack, Pictured, Player, Project, Release, Rule, Updated, Wanted, Who,
+        World,
     },
     world_files,
     worlds::{START, name_as, name_of},
@@ -478,7 +479,7 @@ impl OnServer {
 
     /// The maps that it can play.
     async fn levels(&self) -> Went<Vec<Level>> {
-        let Seen::Levels { all, .. } = self.see(Look::Levels { server: self.id.clone() }).await? else { return Ok(Vec::new()) };
+        let Seen::Levels { all, .. } = self.see(Look::Levels { server: self.id.clone(), pictures: Pictured::Nothing }).await? else { return Ok(Vec::new()) };
         Ok(all)
     }
 

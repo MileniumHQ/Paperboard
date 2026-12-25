@@ -390,7 +390,8 @@ impl Own {
             let crossplay = if own.iter().any(|look| matches!(look, Look::Crossplay { .. })) { server.watch_crossplay() } else { None };
             let rules = if own.iter().any(|look| matches!(look, Look::Rules { .. })) { server.watch_rules() } else { None };
             let worlds = if own.iter().any(|look| matches!(look, Look::Worlds { .. })) { server.watch_worlds() } else { None };
-            let levels = if own.iter().any(|look| matches!(look, Look::Levels { .. })) { server.watch_levels() } else { None };
+            let levels = own.iter().copied().filter(|look| matches!(look, Look::Levels { .. } | Look::Shop { .. })).collect::<Vec<_>>();
+            let levels = server.watch_levels(&levels, panel.endpoints());
             let shelf: Vec<&Look> = own
                 .iter()
                 .copied()
@@ -427,9 +428,7 @@ impl Own {
                 server.first(FACES).for_each(|id| self.images.want(id, || runs.players().face(id, endpoints).map(say)));
                 server.icons().for_each(|own| self.images.want(own, || Some(say(server::icon(own.into())))));
                 server.pictures().for_each(|own| self.images.want(own, || Some(say(server::picture(own.into())))));
-                if own.iter().any(|look| matches!(look, Look::Levels { .. })) {
-                    server.stills(endpoints).for_each(|(own, look)| self.images.want(&own, || look().map(say)));
-                }
+                server.stills(endpoints).for_each(|(own, look)| self.images.want(&own, || look().map(say)));
             }
         }
         let of_backups = looks.iter().filter_map(Look::of_backups).collect();
@@ -568,7 +567,10 @@ impl Own {
             To::Stop => server.stop(false),
             To::Restart => server.stop(true),
             To::Survey => server.survey(),
-            To::AskFaces => self.images.again(),
+            To::AskFaces => {
+                server.find_levels_again();
+                self.images.again();
+            }
             To::AskSteam => server.stale(&Look::Steam { server: id, lang: String::new() }),
             To::Save => {
                 server.save(ticket)?;
@@ -592,6 +594,11 @@ impl Own {
             }
             To::World(deed) => {
                 let done = server.chart(panel, deed, ticket);
+                self.keep(&id);
+                return done;
+            }
+            To::Levels(staging) => {
+                let done = server.arrange(panel, staging, ticket);
                 self.keep(&id);
                 return done;
             }

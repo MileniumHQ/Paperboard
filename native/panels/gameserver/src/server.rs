@@ -47,10 +47,10 @@ use tokio::{
 use crate::{
     WORDS,
     console::Console,
-    games::{self, Game, Its, Job, Lacks, Pending, Run, Runs, Said, Secrets, Told, options::Kind, swap},
+    games::{self, Game, Its, Job, Lacks, Pending, Run, Runs, Said, Secrets, Stock, Told, options::Kind, swap},
     list::Saved,
     restore::{Journal, Restoring},
-    words::{self, Choice, Facts, Land, Level, Live, Lock, Look, Moved, Naming, NewPack, Newest, Order, Player, Setup, Status, Step, Who},
+    words::{self, Choice, Facts, Land, Level, Live, Lock, Look, Moved, Naming, NewPack, Newest, Order, Player, Setup, Shop, Staging, Status, Step, Who},
     world_files::Upload,
 };
 use addons::{Shelf, Shelved};
@@ -113,7 +113,13 @@ enum What {
     Named(Vec<(String, Result<Option<String>>)>),
     Rules(Learned),
     Worlds(Charted),
-    Levels(Result<Vec<Level>>),
+    Levels(Result<Stock>),
+    /// What people call them.
+    Titled(BTreeMap<String, String>),
+    /// Those that someone looked for.
+    Shop(Look, Result<Shop, String>),
+    /// What's known of the one that's to be added, by the ticket of that.
+    Item(u64, Staging, Result<Value>),
     /// The parts of its world.
     Lands(Result<Vec<Land>>),
     Addons(Shelved),
@@ -757,6 +763,18 @@ impl Server {
                 self.staged(went);
                 return Next::Nothing;
             }
+            What::Titled(titles) => {
+                self.titled(titles);
+                return Next::Nothing;
+            }
+            What::Shop(look, went) => {
+                self.found_levels(&look, went);
+                return Next::Nothing;
+            }
+            What::Item(ticket, staging, went) => {
+                self.looked_up(panel, ticket, &staging, went);
+                return Next::Nothing;
+            }
             What::Lands(went) => {
                 self.surveyed(went);
                 return Next::Nothing;
@@ -845,6 +863,7 @@ impl Server {
                 Next::Nothing
             }
             What::Read(..) | What::Named(_) | What::Rules(_) | What::Worlds(_) | What::Levels(_) | What::Lands(_) => Next::Nothing,
+            What::Titled(_) | What::Shop(..) | What::Item(..) => Next::Nothing,
             What::Addons(_) | What::Steam(_) | What::Files(..) | What::Found { .. } => Next::Nothing,
             What::Again if self.is_offline() => Next::Start,
             What::Again => Next::Nothing,

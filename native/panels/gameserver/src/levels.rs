@@ -6,9 +6,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     WORDS,
-    games::Levels,
+    games::{self, Levels},
     window::{Act, Computer, Dialog, Window, find, icon, row},
-    words::{Level, Look, Seen, Server, Status, To},
+    words::{Level, Look, Pictured, Seen, Server, Status, To},
 };
 
 /// What was typed and chosen to find one among them.
@@ -19,13 +19,44 @@ pub struct Finding {
     pub mode: String,
 }
 
+impl Level {
+    /// What people call it, or else its file.
+    pub fn named(&self) -> &str {
+        if self.title.is_empty() { &self.name } else { &self.title }
+    }
+
+    /// Its file, when that says more than what it's called.
+    pub fn file(&self) -> Option<&str> {
+        (!self.title.is_empty() && !self.shared).then_some(&self.name)
+    }
+}
+
 impl Window {
     pub fn levels_of(server: &Server) -> Option<&'static dyn Levels> {
         Self::game(server)?.runs?.levels()
     }
 
-    pub fn looks_at_levels(server: &Server) -> Look {
-        Look::Levels { server: server.id.clone() }
+    pub fn looks_at_levels(server: &Server, pictures: Pictured) -> Look {
+        Look::Levels { server: server.id.clone(), pictures }
+    }
+
+    /// For the one that it plays, which only its Workshop or a page about the game may know by name.
+    pub fn looks_at_level(&self, server: &Server) -> Vec<Look> {
+        let named = Self::levels_of(server).and_then(|own| own.cycles()).map(|_| Self::looks_at_levels(server, Pictured::Nothing));
+        let chosen = matches!(self.dialog, Some(Dialog::Level { .. })).then(|| Self::looks_at_levels(server, Pictured::All));
+        named.into_iter().chain(chosen).collect()
+    }
+
+    /// How one is played.
+    pub fn mode_name(&self, server: &Server, own: &Level) -> String {
+        games::words(&self.lang, "levels", &server.game, &format!("modes.{}", own.mode), &[]).unwrap_or_default()
+    }
+
+    /// Where their names and pictures are from.
+    pub fn stills_credit(&self, server: &Server) -> Option<Node> {
+        let link = Self::levels_of(server)?.credit()?;
+        let name = games::words(&self.lang, "levels", &server.game, "credit", &[])?;
+        Some(Self::linked(1, &self.say("levels.credit"), "{source}", &name, link))
     }
 
     /// The one that it plays, or else starts on.
@@ -37,10 +68,13 @@ impl Window {
     /// Which one that is, in words, and the button to change it.
     pub fn level(&self, id: &str, computer: &Computer, server: &Server) -> Option<Node> {
         let name = Self::level_of(server)?;
-        let own = Self::levels_of(server)?.about(&name);
-        let title = if own.title.is_empty() { &own.name } else { &own.title };
-        let file = Some(&own.name).filter(|own| *own != title);
-        let words = [Some(title), file, Some(&own.mode)].into_iter().flatten().filter(|own| !own.is_empty()).cloned().collect::<Vec<_>>().join(" · ");
+        let known = match computer.seen(&Self::looks_at_levels(server, Pictured::Nothing)) {
+            Some(Seen::Levels { all, .. }) => all.iter().find(|own| own.name == name).cloned(),
+            _ => None,
+        };
+        let own = known.or_else(|| Some(Self::levels_of(server)?.about(&name)))?;
+        let how = self.mode_name(server, &own);
+        let words = [own.named(), own.file().unwrap_or_default(), &how].into_iter().filter(|own| !own.is_empty()).collect::<Vec<_>>().join(" · ");
         let edit = PaperButton {
             key: "level".into(),
             size: ControlSize::Tiny,
@@ -61,8 +95,10 @@ impl Window {
         let online = server.live.status == Status::Online;
         let body = self.say(if online { "levels.changeNow" } else { "levels.changeNext" });
         let mut children = nodes![PaperText { preset: PaperTextPreset::Body, children: body, ..Default::default() }];
-        match computer.seen(&Self::looks_at_levels(server)) {
-            Some(Seen::Levels { all, .. }) if !all.is_empty() => children.push(self.level_cards(id, all, name, finding)),
+        match computer.seen(&Self::looks_at_levels(server, Pictured::All)) {
+            Some(Seen::Levels { all, .. }) if !all.is_empty() => {
+                children.push(self.level_cards(id, server, &all.iter().collect::<Vec<_>>(), Some(name), finding, Act::PickLevel));
+            }
             Some(Seen::Levels { trouble: Some(why), .. }) => {
                 children.extend(nodes![PaperError { title: self.say("levels.unreadable"), error: why.clone(), fill: true, ..Default::default() }])
             }
@@ -81,9 +117,9 @@ impl Window {
     }
 
     /// All of them to choose from, with a field to search them and a menu of the ways to play.
-    fn level_cards(&self, id: &str, all: &[Level], chosen: &str, finding: &Finding) -> Node {
+    pub fn level_cards(&self, id: &str, server: &Server, all: &[&Level], chosen: Option<&str>, finding: &Finding, pick: impl Fn(String) -> Act) -> Node {
         let mut children = Vec::new();
-        children.extend(self.stills_lost(id, all));
+        children.extend(self.stills_lost(id, all.iter().copied()));
         let search = PaperInput {
             key: "search".into(),
             icon: "search".into(),
@@ -94,9 +130,9 @@ impl Window {
             ..Default::default()
         };
         let other = self.say("levels.otherMode");
-        let mode_of = |own: &Level| if own.mode.is_empty() { other.clone() } else { own.mode.clone() };
+        let mode_of = |own: &Level| if own.mode.is_empty() { other.clone() } else { self.mode_name(server, own) };
         let mut modes = BTreeMap::<(bool, String), usize>::new();
-        all.iter().map(&mode_of).for_each(|own| *modes.entry((own == other, own)).or_default() += 1);
+        all.iter().map(|own| mode_of(own)).for_each(|own| *modes.entry((own == other, own)).or_default() += 1);
         // One that was chosen counts only while it can be
         let mode = Some(&finding.mode).filter(|own| modes.len() > 1 && modes.keys().any(|(_, name)| name == *own));
         let mut finds = nodes![search];
@@ -118,10 +154,10 @@ impl Window {
         children.extend(nodes![row(PaperSpacing::Half, finds)]);
         let words = finding.words.to_lowercase();
         let shown = all.iter().filter(|own| {
-            let text = format!("{} {} {}", own.name, own.title, own.mode).to_lowercase();
+            let text = format!("{} {} {}", own.name, own.title, mode_of(own)).to_lowercase();
             mode.is_none_or(|mode| *mode == mode_of(own)) && words.split_whitespace().all(|word| text.contains(word))
         });
-        let cards: Vec<Node> = shown.map(|own| self.level_card(own, chosen == own.name)).collect();
+        let cards: Vec<Node> = shown.map(|own| self.level_card(server, own, chosen == Some(&own.name), None, pick(own.name.clone()))).collect();
         children.extend(match cards.is_empty() {
             true => {
                 let (title, children) = (self.say("levels.noMatch"), nodes![self.say("levels.noMatchBody")]);
@@ -129,23 +165,24 @@ impl Window {
             }
             false => nodes![PaperGrid { min: Some(PaperSize::Field), even: true, children: cards, ..Default::default() }],
         });
+        children.extend(self.stills_credit(server));
         PaperFlex { gap: PaperSpacing::Half, children, ..Default::default() }.into()
     }
 
-    fn level_card(&self, own: &Level, chosen: bool) -> Node {
-        let title = if own.title.is_empty() { &own.name } else { &own.title };
+    pub fn level_card(&self, server: &Server, own: &Level, chosen: bool, note: Option<String>, on_click: Act) -> Node {
+        let title = own.named();
         PaperMediaCard {
             key: own.name.clone(),
             banner: own.picture.clone(),
-            banner_alt: title.clone(),
+            banner_alt: title.into(),
             instead: nodes![if own.waits || !own.picture.is_empty() { self.still_coming() } else { self.no_still(own.lost.as_ref()) }],
-            title: title.clone(),
-            subtitle: if own.title.is_empty() { String::new() } else { own.name.clone() },
+            title: title.into(),
+            subtitle: own.file().unwrap_or_default().into(),
             truncate: true,
-            description: own.mode.clone(),
-            disabled: self.waits,
+            description: self.mode_name(server, own),
+            footer_left: note.into_iter().map(|own| self.quiet_text(own)).collect(),
             selected: Some(chosen),
-            on_click: Action::new(Act::PickLevel(own.name.clone())),
+            on_click: Action::new(on_click),
             ..Default::default()
         }
         .into()
@@ -168,8 +205,8 @@ impl Window {
     }
 
     /// Why some of their pictures are missing.
-    fn stills_lost(&self, id: &str, all: &[Level]) -> Option<Node> {
-        let why = all.iter().find_map(|own| own.lost.clone())?;
+    pub fn stills_lost<'a>(&self, id: &str, all: impl IntoIterator<Item = &'a Level>) -> Option<Node> {
+        let why = all.into_iter().find_map(|own| own.lost.clone())?;
         let on_click = Action::new(Act::Do(id.into(), To::AskFaces));
         let again = PaperButton { on_click, children: nodes![self.say("common.tryAgain")], ..Default::default() };
         let line = |own: String| Node::from(PaperFlex { children: nodes![own], ..Default::default() });

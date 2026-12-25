@@ -12,7 +12,8 @@
         "delete": "Supprimer",
         "download": "Télécharger",
         "close": "Fermer",
-        "tryAgain": "Réessayer"
+        "tryAgain": "Réessayer",
+        "done": "Terminé"
     },
     "servers": {
         "title": "Serveurs",
@@ -149,7 +150,8 @@
             "factorio": "Utilisez votre imagination pour concevoir votre usine.",
             "terraria": "Creusez, combattez, explorez, bâtissez!",
             "valheim": "Combattez, bâtissez et conquérez votre chemin vers une saga digne de la protection d’Odin!",
-            "garrys-mod": "On vous donne les outils et on vous laisse jouer."
+            "garrys-mod": "On vous donne les outils et on vous laisse jouer.",
+            "team-fortress-2": "Ce qu’on peut faire de plus amusant en ligne."
         },
         "softwareTitle": "Logiciel du serveur",
         "softwareBody": "Choisissez un logiciel de serveur selon vos besoins. Vous pourrez le changer plus tard.",
@@ -171,7 +173,8 @@
             "installing": "Installation de {name}",
             "installed": "{name} installé",
             "running": "{label}..."
-        }
+        },
+        "back": "Retour"
     },
     "automation": {
         "title": "Automatisation",
@@ -364,7 +367,8 @@
             "neededGone": "Steam Workshop n’a aucun élément public {ids}, que ce mod exige.",
             "needsTooMuch": "Les prérequis de ce mod vont plus loin que ce que Paperboard suit; installez-les un par un"
         },
-        "nothingToSave": "{game} ne garde aucun monde à enregistrer"
+        "nothingToSave": "{game} ne garde aucun monde à enregistrer",
+        "wikiChanged": "{page} ne répertorie aucune image de carte; sa mise en page a peut-être changé"
     },
     "launch": {
         "notSetUp": "{name} n’est pas encore configuré. Terminez sa configuration dans le Serveur de jeu, ou installez son jeu avec ses propres blocs, puis démarrez-le.",
@@ -584,7 +588,10 @@
             "badId": "Choisissez un joueur par son identifiant Steam",
             "badName": "Choisissez un joueur par son nom ou son identifiant Steam",
             "hoursMinutes": "{hours} h {minutes} min",
-            "minutes": "{minutes} min"
+            "minutes": "{minutes} min",
+            "roles": {
+                "heavyweapons": "Heavy"
+            }
         }
     },
     "packs": {
@@ -1693,6 +1700,43 @@
                     "about": "Règles du mode de jeu Sandbox. Les autres modes de jeu les ignorent."
                 }
             }
+        },
+        "team-fortress-2": {
+            "mp_timelimit": {
+                "name": "Limite de temps",
+                "about": "Minutes sur une carte avant la suivante. 0 joue jusqu’à la limite de victoires."
+            },
+            "mp_winlimit": {
+                "name": "Limite de victoires",
+                "about": "Manches qu’une équipe gagne avant le changement de carte. 0 n’impose aucune limite."
+            },
+            "tf_bot_quota": {
+                "name": "Bots",
+                "about": "Les bots remplissent le serveur jusqu’à ce nombre de joueurs et partent à mesure que des gens arrivent. Ils attendent la première personne."
+            },
+            "mp_autoteambalance": {
+                "name": "Équilibrage des équipes",
+                "about": "Déplace des joueurs pour garder les équipes équilibrées."
+            },
+            "tf_weapon_criticals": {
+                "name": "Coups critiques aléatoires"
+            },
+            "mp_friendlyfire": {
+                "name": "Tir ami",
+                "about": "Les coéquipiers se blessent entre eux."
+            },
+            "sv_alltalk": {
+                "name": "Voix ouverte à tous",
+                "about": "Les deux équipes s’entendent dans le clavardage vocal."
+            },
+            "token": {
+                "about": "Fait fonctionner le serveur avec un compte Steam persistant, créé pour l’appli 440 à steamcommunity.com/dev/managegameservers. Sans compte, Steam lui attribue un nouveau compte anonyme à chaque démarrage."
+            },
+            "sections": {
+                "gameplay": {
+                    "title": "Jouabilité"
+                }
+            }
         }
     },
     "loader": {
@@ -1969,6 +2013,7 @@
         "overview": "Aperçu",
         "chat": "Clavardage",
         "players": "Joueurs",
+        "maps": "Cartes",
         "map": "Carte",
         "crossplay": "Jeu multiplateforme",
         "worlds": "Mondes",
@@ -3339,6 +3384,27 @@
             "inBothFolders": "{link} se trouve à la fois dans le dossier du jeu et dans le dossier du serveur; déplacez l’un des deux dans Fichiers",
             "isFile": "{link} dans le dossier du jeu est un fichier; supprimez-le dans Fichiers",
             "isFolder": "{link} dans le dossier du jeu est un dossier; supprimez-le dans Fichiers"
+        },
+        "teamFortress2": "Serveur dédié de Team Fortress 2",
+        "libraries": {
+            "missing": {
+                "one": "Le serveur de {game} a besoin de {libraries}, que l’ordinateur du serveur n’a pas. Installez-le avec le gestionnaire de paquets de votre système, puis redémarrez.",
+                "other": "Le serveur de {game} a besoin de {libraries}, que l’ordinateur du serveur n’a pas. Installez-les avec le gestionnaire de paquets de votre système, puis redémarrez.",
+                "many": "Le serveur de {game} a besoin de {libraries}, que l’ordinateur du serveur n’a pas. Installez-les avec le gestionnaire de paquets de votre système, puis redémarrez."
+            },
+            "unknown": "Impossible de vérifier les bibliothèques de {game} : ldd s’est terminé avec {code}"
+        },
+        "cycle": {
+            "changedElsewhere": "La rotation a été modifiée dans une autre fenêtre. Vérifiez-la et réessayez.",
+            "chooseOne": "Choisissez au moins une carte pour la rotation",
+            "twice": "{map} figure deux fois dans la rotation",
+            "notModeMap": "{map} n’est pas une carte {mode}",
+            "noWorkshopMap": "{game} n’a pas la carte {id} du Steam Workshop d’ajoutée",
+            "notRemoved": "{title} n’a pas été retirée. {reason}",
+            "damaged": "Les cartes enregistrées du Steam Workshop sont endommagées",
+            "noItem": "Le Steam Workshop n’a aucun élément public {id}",
+            "notAMap": "{title} n’est pas une carte : le Steam Workshop n’indique aucun mode de jeu pour elle, et {game} ne peut jouer que des cartes",
+            "notAMapTagged": "{title} n’est pas une carte : le Steam Workshop n’indique aucun mode de jeu pour elle (ses étiquettes sont {tags}), et {game} ne peut jouer que des cartes"
         }
     },
     "levels": {
@@ -3362,6 +3428,106 @@
         "noPicture": "Aucune image",
         "pictureLost": "L’image ne s’est pas chargée",
         "picturesLost": "Images de cartes indisponibles",
-        "worksWithout": "Les cartes fonctionnent quand même sans elles."
+        "worksWithout": "Les cartes fonctionnent quand même sans elles.",
+        "source": {
+            "modes": {
+                "arena": "Arène",
+                "controlPoint": "Points de contrôle",
+                "controlPointPayload": "Points de contrôle et chariot",
+                "captureTheFlag": "Capture du drapeau",
+                "kingOfTheHill": "Roi de la colline",
+                "mannVsMachine": "Mann contre Machine",
+                "passTime": "PASS Time",
+                "playerDestruction": "Destruction de joueurs",
+                "payload": "Chariot",
+                "payloadRace": "Course de chariots",
+                "robotDestruction": "Destruction de robots",
+                "specialDelivery": "Livraison spéciale",
+                "territorialControl": "Contrôle territorial",
+                "tugOfWar": "Bras de fer",
+                "training": "Entraînement",
+                "versusSaxtonHale": "Versus Saxton Hale",
+                "zombieInfection": "Infection zombie",
+                "workshop": "Steam Workshop",
+                "custom": "Personnalisé"
+            }
+        },
+        "team-fortress-2": {
+            "credit": "Wiki officiel de Team Fortress"
+        },
+        "heldStart": "Le serveur démarre dessus. Choisissez d’abord une autre carte dans Aperçu.",
+        "heldCycle": "Elle fait partie de la rotation des cartes. Retirez-la d’abord de là.",
+        "heldPlaying": "Le serveur la joue actuellement. Changez d’abord de carte.",
+        "overriddenTitle": "server.cfg choisit le cycle de cartes",
+        "overriddenBody": "Le server.cfg du dossier du serveur définit mapcyclefile à {file}, et le serveur le suit plutôt que cette page. Retirez cette ligne pour définir la rotation ici.",
+        "inRotationAlready": "Elle fait déjà partie de la rotation.",
+        "addFailed": "Impossible d’ajouter {map}",
+        "removeFailed": "Impossible de retirer {map}",
+        "lastMap": "Une rotation exige au moins une carte. Utilisez plutôt le cycle de cartes du jeu pour ne plus choisir.",
+        "addToRotationFailed": "Impossible d’ajouter {map} à la rotation",
+        "joined": "{map} a été ajoutée à la fin de la rotation.",
+        "moveFailed": "Impossible de déplacer {map}",
+        "leftOutMissing": {
+            "one": "{maps} n’est pas installée, elle a donc été écartée.",
+            "other": "{maps} ne sont pas installées, elles ont donc été écartées.",
+            "many": "{maps} ne sont pas installées, elles ont donc été écartées."
+        },
+        "leftOutRepeated": {
+            "one": "Une carte figurait plus d’une fois et n’est jouée qu’une fois.",
+            "other": "{count} cartes figuraient plus d’une fois et ne sont jouées qu’une fois.",
+            "many": "{count} de cartes figuraient plus d’une fois et ne sont jouées qu’une fois."
+        },
+        "resetFailed": "Impossible de réinitialiser la rotation",
+        "useGameCycle": "Utiliser le cycle de cartes du jeu",
+        "addMaps": "Ajouter des cartes",
+        "editRotation": "Modifier la rotation",
+        "loadFailed": "Impossible de charger la rotation des cartes",
+        "fromFileTitle": "Rotation créée à partir du fichier",
+        "emptyTitle": "Aucune carte dans la rotation",
+        "listsNoMaps": "{file} ne répertorie aucune carte.",
+        "editAfterInstall": "Modifiez la rotation une fois le jeu installé.",
+        "reorderFailed": "Impossible de réorganiser la rotation",
+        "notInstalled": "Non installée",
+        "playingNow": "En cours",
+        "moveUp": "Monter {map}",
+        "moveDown": "Descendre {map}",
+        "removeMap": "Retirer {map}",
+        "workshopMaps": "Cartes du Steam Workshop",
+        "onThisServer": "Sur ce serveur",
+        "addHint": "Chaque carte que vous choisissez est ajoutée à la fin de la rotation.",
+        "allInRotation": "Toutes les cartes du serveur font partie de la rotation.",
+        "resetTitle": "Revenir au cycle de cartes du jeu",
+        "resetBody": "Cela supprime la rotation créée ici. Le serveur recommence à lire son propre fichier de cycle de cartes.",
+        "removeWorkshopBody": "{map} est retirée de ce serveur, et vous pouvez la rajouter depuis le Steam Workshop en tout temps.",
+        "changeCycleFailed": "Impossible de modifier la rotation",
+        "credit": "Images de cartes provenant de {source}.",
+        "shop": {
+            "inRotation": "Dans la rotation",
+            "placeholder": "Carte ou lien du Workshop",
+            "searching": "Recherche...",
+            "search": "Rechercher",
+            "failed": "Impossible de faire la recherche dans le Steam Workshop",
+            "pasted": "Un lien du Workshop ou un identifiant d’élément collé ci-dessus est cherché séparément, et peut quand même fonctionner.",
+            "onlyOthers": "Le Workshop ne contient que des éléments qui ne sont pas des cartes pour cette recherche.",
+            "noMatch": "Aucune carte du Workshop ne correspond.",
+            "leftOut": {
+                "one": "{count} résultat n’est pas une carte et a été écarté.",
+                "other": "{count} résultats ne sont pas des cartes et ont été écartés.",
+                "many": "{count} de résultats ne sont pas des cartes et ont été écartés."
+            }
+        },
+        "finishFailed": "Impossible de terminer la configuration",
+        "setup": {
+            "mode": "Mode de jeu",
+            "modeBody": "Choisissez un mode de jeu et le serveur jouera ses cartes à tour de rôle, ou laissez-le mixte. Vous pouvez le changer en tout temps dans l’onglet Cartes.",
+            "failed": "Impossible de charger les cartes de {game}",
+            "modeShownBy": "{mode}, représenté par {map}",
+            "mixed": "Mixte",
+            "mixedDescription": "Le cycle de cartes propre au jeu",
+            "mixedShownBy": "Mixte, représenté par {maps}",
+            "map": "Carte de départ",
+            "mapBody": "Le serveur démarre sur cette carte, puis joue à tour de rôle les autres cartes {mode}. Changez la rotation en tout temps dans l’onglet Cartes.",
+            "mapBodyMixed": "Le serveur démarre sur cette carte, puis suit le cycle de cartes propre au jeu."
+        }
     }
 }

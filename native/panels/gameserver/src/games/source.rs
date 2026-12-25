@@ -2,14 +2,17 @@
 //!
 //! In the server's folder, `install` has what Steam got. The rest is the owner's, and is linked into there: the logs, and
 //! what the game keeps of its own. `players.json` and `bans.json` are the panel's.
+mod cycle;
 mod files;
 mod launch;
+mod libraries;
 mod maps;
 mod options;
 mod output;
 mod people;
 mod players;
 mod vpk;
+mod wiki;
 
 use std::{
     collections::HashSet,
@@ -29,7 +32,7 @@ use super::{
 };
 use crate::{
     WORDS,
-    words::{Facts, Live, Moved},
+    words::{Facts, Live, Moved, Runtime},
 };
 
 /// The words that all of these have, among those of the players and of the options.
@@ -45,6 +48,8 @@ const TERMINAL: (u16, u16) = (500, 40);
 enum Ids {
     /// Such as `STEAM_0:1:7`.
     Second,
+    /// Such as `[U:1:15]`.
+    Third,
 }
 
 impl Ids {
@@ -56,17 +61,30 @@ impl Ids {
                 let parts = id.strip_prefix("STEAM_").map(|own| own.split(':').collect::<Vec<_>>());
                 matches!(parts.as_deref(), Some(["0" | "1" | "2" | "3" | "4" | "5", "0" | "1", own]) if is_number(own))
             }
+            Self::Third => id.strip_prefix("[U:1:").and_then(|own| own.strip_suffix(']')).is_some_and(is_number),
         }
     }
 }
 
 /// Where a game has pictures of its maps, with `{map}` for the name of one.
-struct Pictures {
-    /// In this archive.
-    archive: &'static str,
-    path: &'static str,
-    /// And beside it, for a map that someone added.
-    loose: &'static str,
+enum Pictures {
+    Its {
+        /// In this archive.
+        archive: &'static str,
+        path: &'static str,
+        /// And beside it, for a map that someone added.
+        loose: &'static str,
+    },
+    /// On the page of a wiki, which also says what people call them.
+    Wiki(Wiki),
+}
+
+struct Wiki {
+    /// The service in the manifest, and the page there.
+    service: &'static str,
+    page: &'static str,
+    /// The same for people.
+    link: &'static str,
 }
 
 /// What sets the servers of one game apart.
@@ -77,6 +95,10 @@ pub struct Source {
     folder: &'static str,
     /// Where its libraries are.
     libraries: &'static [&'static str],
+    /// The package with a library that not every Linux has, by the name of that.
+    lends: &'static [(&'static str, Runtime)],
+    /// It's only safe from cheaters with Steam's own library in its home.
+    client: bool,
     ids: Ids,
     fields: fn() -> Vec<Field>,
     /// The options that a running server takes at once, and has in its `server.cfg`.
@@ -86,9 +108,13 @@ pub struct Source {
     database: Option<&'static str>,
     /// Where someone's own maps can be too, beside those of the game: in each folder of these.
     adds: &'static [&'static str],
-    /// The setting that says how it's played.
-    mode: &'static str,
-    pictures: Option<&'static Pictures>,
+    /// The setting that says how it's played, or else what its maps' names begin with says so. `levels.source.modes`
+    /// has the words for these.
+    mode: Option<&'static str>,
+    modes: &'static [(&'static str, &'static str)],
+    pictures: Option<Pictures>,
+    /// It goes from one map to the next, and can play those that players made. Steam's Workshop has them for this game.
+    workshop: Option<&'static str>,
     kept: &'static [Keep],
     /// What only this game is started with. Fails with why it can't start like that.
     starts: fn(&Its, &Path) -> Result<Vec<String>>,
@@ -99,19 +125,73 @@ pub static GARRYS_MOD: Source = Source {
     hosts: Hosts { server: "source.garrysMod", systems: &[("linux", "Linux"), ("windows", "Windows")], processors: &["x86_64"], processor: "hosts.processor" },
     folder: "garrysmod",
     libraries: &["bin/linux64", "linux64", ""],
+    lends: &[],
+    client: false,
     ids: Ids::Second,
     fields: options::garrys_mod,
     variables: &["hostname", "sbox_noclip", "sbox_godmode", "sbox_playershurtplayers", "sbox_weapons", "sbox_maxprops"],
     folders: &["addons", "data"],
     database: Some("sv.db"),
     adds: &["custom", "addons"],
-    mode: "gamemode",
-    pictures: Some(&Pictures { archive: "garrysmod_dir.vpk", path: "maps/thumb/{map}.png", loose: "maps/thumb/{map}.png" }),
+    mode: Some("gamemode"),
+    modes: &[],
+    pictures: Some(Pictures::Its { archive: "garrysmod_dir.vpk", path: "maps/thumb/{map}.png", loose: "maps/thumb/{map}.png" }),
+    workshop: None,
     kept: &[("install/garrysmod/cfg/paperboard_secrets.cfg", true, "source.passwordsFile"), (FOLDER, false, "source.managed")],
     starts: launch::garrys_mod,
 };
 
+pub static TEAM_FORTRESS_2: Source = Source {
+    app: App { id: 232250, name: "Team Fortress 2", branch: "public", program: if cfg!(windows) { "srcds_win64.exe" } else { "srcds_linux64" } },
+    hosts: Hosts {
+        server: "source.teamFortress2",
+        systems: &[("linux", "Linux"), ("windows", "Windows")],
+        processors: &["x86_64"],
+        processor: "hosts.processor",
+    },
+    folder: "tf",
+    libraries: &["bin/linux64"],
+    lends: &[("libcurl-gnutls.so.4", Runtime::CurlGnutls)],
+    client: true,
+    ids: Ids::Third,
+    fields: options::team_fortress_2,
+    variables: &["hostname", "mp_timelimit", "mp_winlimit", "tf_bot_quota", "mp_autoteambalance", "tf_weapon_criticals", "mp_friendlyfire", "sv_alltalk"],
+    folders: &[],
+    database: None,
+    adds: &["custom"],
+    mode: None,
+    modes: &[
+        ("arena", "arena"),
+        ("cp", "controlPoint"),
+        ("cppl", "controlPointPayload"),
+        ("ctf", "captureTheFlag"),
+        ("koth", "kingOfTheHill"),
+        ("2koth", "kingOfTheHill"),
+        ("mvm", "mannVsMachine"),
+        ("pass", "passTime"),
+        ("pd", "playerDestruction"),
+        ("pl", "payload"),
+        ("plr", "payloadRace"),
+        ("rd", "robotDestruction"),
+        ("sd", "specialDelivery"),
+        ("tc", "territorialControl"),
+        ("tow", "tugOfWar"),
+        ("tr", "training"),
+        ("vsh", "versusSaxtonHale"),
+        ("zi", "zombieInfection"),
+    ],
+    pictures: Some(Pictures::Wiki(Wiki { service: "tf2-wiki", page: "/wiki/List_of_maps", link: "https://wiki.teamfortress.com/wiki/List_of_maps" })),
+    workshop: Some("tf2"),
+    kept: &[("install/tf/cfg/paperboard_secrets.cfg", true, "source.passwordsFile"), (FOLDER, false, "source.managed")],
+    starts: |_, _| Ok(Vec::new()),
+};
+
 impl Source {
+    /// The same, for as long as this program runs.
+    fn whole(&self) -> &'static Self {
+        ALL.into_iter().find(|own| own.app.id == self.app.id).expect("it's one of them")
+    }
+
     /// The folder with the game itself.
     fn game(&self, folder: &Path) -> PathBuf {
         folder.join(FOLDER).join(self.folder)
@@ -128,7 +208,7 @@ impl Runs for Source {
     }
 
     fn steam(&self) -> Option<&'static App> {
-        ALL.iter().find(|own| own.app.id == self.app.id).map(|own| &own.app)
+        Some(&self.whole().app)
     }
 
     fn hosts(&self) -> Option<Hosts> {
@@ -137,7 +217,7 @@ impl Runs for Source {
     }
 
     fn install(&self, job: Job) -> Pending<Map<String, Value>> {
-        steam::install(self.steam().expect("it's one of them"), job)
+        steam::install(&self.whole().app, job)
     }
 
     fn managed(&self) -> &'static [&'static str] {
@@ -160,7 +240,7 @@ impl Runs for Source {
             world: text("map"),
             agreed: true,
             most: all["maxplayers"].as_u64().and_then(|most| u32::try_from(most).ok()),
-            own: Map::from_iter([("mode".into(), text(self.mode).into())]),
+            own: self.mode.map(|id| ("mode".to_string(), text(id).into())).into_iter().collect(),
             ..Default::default()
         };
         Ok((facts, None))
@@ -172,10 +252,17 @@ impl Runs for Source {
 
     fn tiles_now(&self, facts: &Facts, live: &Live, lang: &str) -> [Tile; 2] {
         let bots = Game::of(live).here().filter(|own| own.is_bot()).count();
-        let mode = facts.own.get("mode").and_then(Value::as_str).unwrap_or_default();
+        let map = maps::plain(&Game::of(live).map);
+        let mode = match facts.own.get("mode").and_then(Value::as_str) {
+            Some(own) => options::as_words(own),
+            None => {
+                let own = self.mode_of(if map.is_empty() { &facts.world } else { &map });
+                WORDS.get(lang, &format!("levels.source.modes.{}", own.unwrap_or("custom")), &[])
+            }
+        };
         [
             Tile { icon: "smart_toy", label: WORDS.get(lang, "source.bots", &[]), value: bots.to_string() },
-            Tile { icon: "sports_esports", label: WORDS.get(lang, "source.gameMode", &[]), value: options::as_words(mode) },
+            Tile { icon: "sports_esports", label: WORDS.get(lang, "source.gameMode", &[]), value: mode },
         ]
     }
 
@@ -262,11 +349,11 @@ impl Runs for Source {
     }
 
     fn players(&self) -> &'static dyn Players {
-        ALL.into_iter().find(|own| own.app.id == self.app.id).expect("it's one of them")
+        self.whole()
     }
 
     fn levels(&self) -> Option<&'static dyn Levels> {
-        ALL.into_iter().find(|own| own.app.id == self.app.id).map(|own| own as &dyn Levels)
+        Some(self.whole())
     }
 
     fn fields(&self, _version: &str) -> Vec<Field> {
@@ -282,8 +369,8 @@ impl Runs for Source {
     }
 
     fn rewrite(&self, its: &Its, all: &Map<String, Value>) -> Result<()> {
-        files::write_settings(self, its.folder, all)
+        files::write_settings(self, its, all)
     }
 }
 
-static ALL: [&Source; 1] = [&GARRYS_MOD];
+static ALL: [&Source; 2] = [&GARRYS_MOD, &TEAM_FORTRESS_2];

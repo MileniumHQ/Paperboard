@@ -470,12 +470,16 @@ impl Window {
 
     /// Small words with a link where they say `place`.
     pub fn linking(words: &str, place: &str, name: &str, href: &str) -> Node {
+        Self::linked(2, words, place, name, href)
+    }
+
+    pub fn linked(size: u8, words: &str, place: &str, name: &str, href: &str) -> Node {
         let (before, after) = words.split_once(place).unwrap_or((words, ""));
-        let text = |words: String| PaperText { size: Some(2), color: Some(PaperColor::TextSubtle), children: words, ..Default::default() };
+        let text = |words: String| PaperText { size: Some(size), color: Some(PaperColor::TextSubtle), children: words, ..Default::default() };
         // Those that are at its edge would be lost
         let before = if before.ends_with(' ') { before.trim_end().to_string() + "\u{a0}" } else { before.into() };
         let after = if after.starts_with(' ') { format!("\u{a0}{}", after.trim_start()) } else { after.into() };
-        let link = PaperLink { href: href.into(), size: Some(2), children: name.into() };
+        let link = PaperLink { href: href.into(), size: Some(size), children: name.into() };
         PaperFlex { wrap: true, ..row(PaperSpacing::None, nodes![text(before), link, text(after)]) }.into()
     }
 

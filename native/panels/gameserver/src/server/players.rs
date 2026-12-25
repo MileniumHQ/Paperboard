@@ -408,6 +408,7 @@ impl Server {
             Look::Crossplay { .. } => self.seen_crossplay(),
             Look::Worlds { .. } => self.seen_worlds(),
             Look::Levels { .. } => self.seen_levels(images),
+            Look::Shop { .. } => self.seen_shop(look, images),
             Look::Logs { .. } => self.seen_logs(),
             Look::Map { .. } => self.seen_map(),
             Look::Places { .. } => Some(self.seen_places()),

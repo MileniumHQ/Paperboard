@@ -12,7 +12,8 @@
         "delete": "Delete",
         "download": "Download",
         "close": "Close",
-        "tryAgain": "Try again"
+        "tryAgain": "Try again",
+        "done": "Done"
     },
     "servers": {
         "title": "Servers",
@@ -149,7 +150,8 @@
             "factorio": "Use your imagination to design your factory.",
             "terraria": "Dig, fight, explore, build!",
             "valheim": "Battle, build, and conquer your way to a saga worthy of Odin's patronage!",
-            "garrys-mod": "We give you the tools and leave you to play."
+            "garrys-mod": "We give you the tools and leave you to play.",
+            "team-fortress-2": "The most fun you can have online."
         },
         "softwareTitle": "Server Software",
         "softwareBody": "Pick a server software depending on your needs. You can change this later.",
@@ -171,7 +173,8 @@
             "installing": "Installing {name}",
             "installed": "Installed {name}",
             "running": "{label}..."
-        }
+        },
+        "back": "Back"
     },
     "automation": {
         "title": "Automation",
@@ -365,7 +368,8 @@
             "neededGone": "Steam Workshop has no public item {ids}, which this mod requires.",
             "needsTooMuch": "This mod's requirements go deeper than Paperboard follows; install them one by one"
         },
-        "nothingToSave": "{game} keeps no world to save"
+        "nothingToSave": "{game} keeps no world to save",
+        "wikiChanged": "{page} lists no map pictures; its layout may have changed"
     },
     "launch": {
         "notSetUp": "{name} isn't set up yet. Finish its setup in Game Server, or install its game with its own blocks, then start it.",
@@ -583,7 +587,10 @@
             "badId": "Choose a player by their Steam id",
             "badName": "Choose a player by their name or Steam id",
             "hoursMinutes": "{hours} h {minutes} min",
-            "minutes": "{minutes} min"
+            "minutes": "{minutes} min",
+            "roles": {
+                "heavyweapons": "Heavy"
+            }
         }
     },
     "packs": {
@@ -1688,6 +1695,43 @@
                     "about": "Rules of the Sandbox game mode. Other game modes ignore them."
                 }
             }
+        },
+        "team-fortress-2": {
+            "mp_timelimit": {
+                "name": "Time limit",
+                "about": "Minutes on a map before the next one. 0 plays until the win limit."
+            },
+            "mp_winlimit": {
+                "name": "Win limit",
+                "about": "Rounds a team wins before the map changes. 0 places no limit."
+            },
+            "tf_bot_quota": {
+                "name": "Bots",
+                "about": "Bots fill the server up to this many players, leaving as people join. They wait for the first person."
+            },
+            "mp_autoteambalance": {
+                "name": "Team balance",
+                "about": "Moves players to keep the teams even."
+            },
+            "tf_weapon_criticals": {
+                "name": "Random crits"
+            },
+            "mp_friendlyfire": {
+                "name": "Friendly fire",
+                "about": "Teammates hurt each other."
+            },
+            "sv_alltalk": {
+                "name": "All talk",
+                "about": "Both teams hear each other's voice chat."
+            },
+            "token": {
+                "about": "Runs the server under a persistent Steam account, made for app 440 at steamcommunity.com/dev/managegameservers. Without one, Steam gives it a new anonymous account each start."
+            },
+            "sections": {
+                "gameplay": {
+                    "title": "Gameplay"
+                }
+            }
         }
     },
     "loader": {
@@ -1964,6 +2008,7 @@
         "overview": "Overview",
         "chat": "Chat",
         "players": "Players",
+        "maps": "Maps",
         "map": "Map",
         "crossplay": "Crossplay",
         "worlds": "Worlds",
@@ -3334,6 +3379,26 @@
             "inBothFolders": "{link} is in both the game's folder and the server folder; move one aside in Files",
             "isFile": "{link} in the game's folder is a file; remove it in Files",
             "isFolder": "{link} in the game's folder is a folder; remove it in Files"
+        },
+        "teamFortress2": "Team Fortress 2 dedicated server",
+        "libraries": {
+            "missing": {
+                "one": "{game}'s server needs {libraries}, which the server's computer doesn't have. Install it with your system's package manager, then start again.",
+                "other": "{game}'s server needs {libraries}, which the server's computer doesn't have. Install them with your system's package manager, then start again."
+            },
+            "unknown": "Could not check {game}'s libraries: ldd exited with {code}"
+        },
+        "cycle": {
+            "changedElsewhere": "The rotation was changed in another window. Look it over and try again.",
+            "chooseOne": "Choose at least one map for the rotation",
+            "twice": "{map} is in the rotation twice",
+            "notModeMap": "{map} is not a {mode} map",
+            "noWorkshopMap": "{game} has no Steam Workshop map {id} added",
+            "notRemoved": "{title} was not removed. {reason}",
+            "damaged": "The saved Steam Workshop maps are damaged",
+            "noItem": "Steam Workshop has no public item {id}",
+            "notAMap": "{title} is not a map: Steam Workshop lists no game mode for it, and {game} can only play maps",
+            "notAMapTagged": "{title} is not a map: Steam Workshop lists no game mode for it (its tags are {tags}), and {game} can only play maps"
         }
     },
     "levels": {
@@ -3356,6 +3421,103 @@
         "noPicture": "No picture",
         "pictureLost": "Picture didn't load",
         "picturesLost": "Map pictures unavailable",
-        "worksWithout": "Maps still work without them."
+        "worksWithout": "Maps still work without them.",
+        "source": {
+            "modes": {
+                "arena": "Arena",
+                "controlPoint": "Control Point",
+                "controlPointPayload": "Control Point and Payload",
+                "captureTheFlag": "Capture the Flag",
+                "kingOfTheHill": "King of the Hill",
+                "mannVsMachine": "Mann vs. Machine",
+                "passTime": "PASS Time",
+                "playerDestruction": "Player Destruction",
+                "payload": "Payload",
+                "payloadRace": "Payload Race",
+                "robotDestruction": "Robot Destruction",
+                "specialDelivery": "Special Delivery",
+                "territorialControl": "Territorial Control",
+                "tugOfWar": "Tug of War",
+                "training": "Training",
+                "versusSaxtonHale": "Versus Saxton Hale",
+                "zombieInfection": "Zombie Infection",
+                "workshop": "Steam Workshop",
+                "custom": "Custom"
+            }
+        },
+        "team-fortress-2": {
+            "credit": "Official Team Fortress Wiki"
+        },
+        "heldStart": "The server starts on it. Choose another map on the Overview first.",
+        "heldCycle": "It is in the map rotation. Remove it there first.",
+        "heldPlaying": "The server is playing it now. Change the map first.",
+        "overriddenTitle": "server.cfg picks the map cycle",
+        "overriddenBody": "The server.cfg in the server folder sets mapcyclefile to {file}, which the server follows over this page. Remove that line to set the rotation here.",
+        "inRotationAlready": "It is in the rotation already.",
+        "addFailed": "Couldn't add {map}",
+        "removeFailed": "Couldn't remove {map}",
+        "lastMap": "A rotation needs at least one map. Use the game's map cycle instead to stop choosing.",
+        "addToRotationFailed": "Couldn't add {map} to the rotation",
+        "joined": "{map} joined the end of the rotation.",
+        "moveFailed": "Couldn't move {map}",
+        "leftOutMissing": {
+            "one": "{maps} isn't installed, so it was left out.",
+            "other": "{maps} aren't installed, so they were left out."
+        },
+        "leftOutRepeated": {
+            "one": "A map was listed more than once and play once.",
+            "other": "{count} maps were listed more than once and play once."
+        },
+        "resetFailed": "Couldn't reset the rotation",
+        "useGameCycle": "Use the game's map cycle",
+        "addMaps": "Add maps",
+        "editRotation": "Edit rotation",
+        "loadFailed": "Couldn't load the map rotation",
+        "fromFileTitle": "Rotation made from the file",
+        "emptyTitle": "No maps in the rotation",
+        "listsNoMaps": "{file} lists no maps.",
+        "editAfterInstall": "Edit the rotation after the game is installed.",
+        "reorderFailed": "Couldn't reorder the rotation",
+        "notInstalled": "Not installed",
+        "playingNow": "Playing now",
+        "moveUp": "Move {map} up",
+        "moveDown": "Move {map} down",
+        "removeMap": "Remove {map}",
+        "workshopMaps": "Steam Workshop maps",
+        "onThisServer": "On this server",
+        "addHint": "Each map you choose joins the end of the rotation.",
+        "allInRotation": "Every map the server has is in the rotation.",
+        "resetTitle": "Go back to the game's map cycle",
+        "resetBody": "This deletes the rotation made here. The server goes back to reading its own map cycle file.",
+        "removeWorkshopBody": "{map} is taken off this server, and you can add it again from the Steam Workshop any time.",
+        "changeCycleFailed": "Couldn't change the rotation",
+        "credit": "Map pictures from {source}.",
+        "shop": {
+            "inRotation": "In the rotation",
+            "placeholder": "Map or Workshop link",
+            "searching": "Searching...",
+            "search": "Search",
+            "failed": "Couldn't search the Steam Workshop",
+            "pasted": "A Workshop link or item id pasted above is looked up on its own, and may still work.",
+            "onlyOthers": "The Workshop has nothing but items that are not maps for that.",
+            "noMatch": "No Workshop maps matched.",
+            "leftOut": {
+                "one": "{count} result is not a map and left out.",
+                "other": "{count} results are not maps and left out."
+            }
+        },
+        "finishFailed": "Couldn't finish setup",
+        "setup": {
+            "mode": "Game Mode",
+            "modeBody": "Pick a game mode and the server plays its maps in turn, or leave it mixed. You can change this any time on the Maps tab.",
+            "failed": "Couldn't load {game}'s maps",
+            "modeShownBy": "{mode}, shown by {map}",
+            "mixed": "Mixed",
+            "mixedDescription": "The game's own map cycle",
+            "mixedShownBy": "Mixed, shown by {maps}",
+            "map": "Starting Map",
+            "mapBody": "The server starts on this map, then plays the other {mode} maps in turn. Change the rotation any time on the Maps tab.",
+            "mapBodyMixed": "The server starts on this map, then follows the game's own map cycle."
+        }
     }
 }
