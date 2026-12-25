@@ -226,6 +226,13 @@ Each is waited for 15 seconds at most.
 **Settings is a panel**, with the ID `settings`. It's the only one that may change the group, and it
 opens from Home's corner instead of its grid. A browser with the pass can use it, as it can a shell.
 
+**How Paperboard looks** belongs to the daemon, in v0.5's `local/app-settings.json`: `Preferences` tells it to every window
+after `Welcome` and whenever it changes, and only Settings may ask for another (`Prefer`). A page for a browser is stamped with it
+before it's sent, so that it never shows in the wrong theme first. A language that someone chose replaces the one that a window asks
+for, and when it changes, each open view is opened again in place: `Opened` for a view that a panel already has only means a
+new language. Where online services are (`local/endpoints.json`) goes the same way, with `Installed` and `ChooseEndpoint`. A file
+that can't be read is said, never replaced by the defaults.
+
 ## Files
 
 Everything that's a file or a list of them goes one way: downloads, uploads, copies between computers

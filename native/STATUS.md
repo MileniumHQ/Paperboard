@@ -124,6 +124,9 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   saved flows can go on. Drive tells flows of disks and files that come and go, Game Server of servers, players, chat and backups.
   Tried for real through `papercrane mcp`: a script made a Paper 1.21.4 server from nothing, started it, set its options and
   rules, let a player in, backed it up, gave it a plugin and exported its world. Flows themselves can't run yet.
+- **How Paperboard looks here**: Settings has v0.5's General, Appearance, Endpoints and Help pages, in the window and in browsers: the
+  language, the theme, animations, blur, running at startup, other addresses for online services, and reports of issues with the scrubbed
+  ends of the logs. v0.5's own files keep them. Reports were only sent to a stand-in, and running at startup was only tried on Linux.
 - **Bot Creator**: bots of every computer in one list, added with v0.5's steps for each platform, with their overview, commands,
   servers, invite and configuration. Its pages were laid over v0.5's in the browser and in the window, light and dark, and at a
   phone's width in the browser: they're the same but for a pixel here and there, and what's behind a dialog isn't blurred in the window.
@@ -150,8 +153,9 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   ends it without a question, which a browser asks.
 - **Packages**: v0.5 made some of them on the computer, from a recipe. Of those, only what's put together from `.tar.gz` and `.zip` files
   can be got, such as SteamCMD. None can be updated or removed yet. Zip files, which Windows gets, were only tried in tests.
-- **Settings**: only its Computers and Backups pages. Against v0.5, the first is missing choosing an
-  icon, what a computer is and which ports it uses, and setting one up over SSH.
+- **Settings**: Computers is missing choosing an icon, what a computer is and which ports it uses, and setting one up over SSH. General
+  shows Paperboard's folder but can't move it. There's no Updates page. Disable blur only changes browsers, since the window has none, and
+  both of those switches start off on a computer without a graphics card, where v0.5 turned them on.
 - **Bot Creator**: its widgets are missing, and what it says about Blocks when that isn't there or a bot is deleted: these
   wait for the Blocks panel.
 - **Agents** (`papercrane mcp`): works with all panels that have blocks, also on other computers. Against v0.5, missing are
@@ -168,8 +172,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - Sharing Home and settings between computers; Cloud and its relay
 - Telling v0.5 computers which panels are here
 - Going on with shells that v0.5 left running. Without it, they'd end up without a window
-- Settings' other pages, themes, the library, installing and updating panels, widgets on Home
-- A page to choose other addresses for online services. The ones chosen in v0.5 are used
+- The library, installing and updating panels and Paperboard, widgets on Home
 - Backups of Blocks and Bot Creator
 - From the CLI: `identify` and `pair --json`, which setting a computer up over SSH needs, and `cloud link`. The screen it
   opened in a terminal, `--start-pairing`, `--no-auth` and `status --json` are left out on purpose

@@ -127,10 +127,15 @@ Seen in the browser at 1200px and 390px, light and dark, and in the window in bo
 | Add a computer | Mostly | Three steps instead of four, as it can't install Paperboard over SSH. An address is checked with the code, not before. |
 | Show Code | Yes | |
 | Backups | Mostly | Folders aren't shown. Disks are listed by themselves, so Add doesn't offer them. |
-| General, Appearance, Updates, Endpoints, Permissions, Help | Missing | |
+| General | Mostly | The folder has no Change button yet. |
+| Appearance, Endpoints, Help | Yes | |
+| Report an Issue | Yes | What's sent has its own order: the computer, its panels, then the end of each log. |
+| Updates | Missing | Nothing updates yet. |
+| Permissions | Left out | Panels are programs now, and have none to ask for. |
 
 - **Browser:** every page at 1200px and 390px, in light and dark, and the dialogs but those below.
 - **Window:** in dark all pages, in light Computers, a computer and Add a Computer. At phone width: Computers, in dark.
+- **General, Appearance, Endpoints, Help and their dialogs:** beside v0.5 at 1200px in light, and in the window in light and dark. Their menus are wider than v0.5's.
 - **Not looked at:** the error after a wrong code, Reconnect, removing a location, and signing in to a service.
 - **Only the rewrite's seen, not v0.5's:** a computer that's away, removing one, and the choice when an address has several.
 
