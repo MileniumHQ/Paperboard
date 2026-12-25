@@ -566,6 +566,7 @@ impl Pen<'_, '_> {
             Node::PaperWizardStep(own) => self.wizard_step(own, at),
             Node::PaperMarkdown(own) => self.markdown(own, at),
             Node::PaperImage(own) => self.image(own, at),
+            Node::PaperGallery(own) => self.gallery(own, at),
             Node::PaperTable(own) => self.table(own, at),
             // It's only in one of those
             Node::PaperTableRow(own) => self.table(&PaperTable { children: vec![own.clone().into()], ..Default::default() }, at),
@@ -937,17 +938,22 @@ impl Pen<'_, '_> {
 
     fn media_card(&mut self, card: &PaperMediaCard, at: Place) -> AnyElement {
         const BANNER: f32 = t::UIGAP * 8.;
-        const ICON: f32 = t::CONTROL_SIZE_LARGE;
+        let plain = card.plain_icon;
+        let icon_size = if plain { t::CONTROL_SIZE_XLARGE } else { t::CONTROL_SIZE_LARGE };
         let theme = self.theme;
         let corner = px(t::BORDER_RADIUS - t::BORDER_WIDTH);
         let several: Vec<_> = card.banners.iter().filter_map(|own| self.view.picture_of(own, self.cx)).take(3).collect();
-        let banner = match self.view.picture_of(&card.banner, self.cx) {
+        let banner = self.of_theme(&card.banner, &card.banner_dark);
+        let banner = match self.view.picture_of(banner, self.cx) {
             Some(own) if !several.is_empty() => {
                 let all: Vec<_> = [own].into_iter().chain(several).collect();
                 let rounds = rounds(all.len(), corner);
                 Some(mosaic(all.into_iter().zip(rounds).map(|(own, round)| own.cover(round).into_any_element()).collect()))
             }
-            Some(own) => Some(own.cover(Corners { top_left: corner, top_right: corner, ..Default::default() }).into_any_element()),
+            Some(own) => {
+                let round = Corners { top_left: corner, top_right: corner, ..Default::default() };
+                Some(if card.banner_top { own.cover_top(round).into_any_element() } else { own.cover(round).into_any_element() })
+            }
             None if !card.tiles.is_empty() => Some(self.tiles(&card.tiles, corner)),
             None => (!card.instead.is_empty()).then(|| {
                 let instead = self.nodes(&card.instead, at.child("instead"));
@@ -956,7 +962,7 @@ impl Pen<'_, '_> {
         };
         // Its icon lies over the edge of that, or comes first without one
         let has_banner = !card.banner.is_empty() || !card.tiles.is_empty() || !card.instead.is_empty();
-        let icon_in = ICON - t::THICK_BORDER_WIDTH * 2.;
+        let icon_in = icon_size - t::THICK_BORDER_WIDTH * 2.;
         let icon_of: Vec<AnyElement> = card
             .icon
             .iter()
@@ -966,7 +972,9 @@ impl Pen<'_, '_> {
             })
             .collect();
         let of_card = match self.view.picture_of(&card.picture, self.cx) {
-            Some(own) => Some(div().flex_none().size(px(ICON)).child(own.cover(Corners::all(px(t::BORDER_RADIUS)))).into_any_element()),
+            Some(own) => {
+                Some(div().flex_none().size(px(icon_size)).child(own.cover(Corners::all(px(if plain { 0. } else { t::BORDER_RADIUS })))).into_any_element())
+            }
             None => (!card.symbol.is_empty()).then(|| icon(card.symbol.clone(), t::ICON_SIZE_HUGE).into_any_element()),
         };
         let icon_of: Vec<AnyElement> = icon_of.into_iter().chain(of_card).collect();
@@ -995,7 +1003,7 @@ impl Pen<'_, '_> {
             .flex_col()
             .gap(px(t::UIGAP_HALF))
             .p(px(t::UIGAP))
-            .when(!over.is_empty(), |own| own.pt(px(t::UIGAP + ICON / 2.)))
+            .when(!over.is_empty(), |own| own.pt(px(t::UIGAP + icon_size / 2.)))
             .when(!first.is_empty(), |own| own.child(div().flex().mb(px(t::UIGAP_HALF)).children(first)))
             .child(div().flex().items_start().justify_between().gap(px(t::UIGAP_HALF)).child(words).children(badge))
             .when(!card.description.is_empty(), |own| own.child(description.text_ellipsis().child(flowing(&card.description))))
@@ -1007,14 +1015,12 @@ impl Pen<'_, '_> {
         let badge_of = div()
             .absolute()
             .left(px(t::UIGAP))
-            .top(px(BANNER - ICON / 2.))
-            .size(px(ICON))
+            .top(px(BANNER - icon_size / 2.))
+            .size(px(icon_size))
             .flex()
             .items_center()
             .justify_center()
-            .rounded(px(t::BORDER_RADIUS))
-            .bg(theme.surface_raised)
-            .shadow(vec![shadow(0., 0., t::BORDER_WIDTH, theme.border)]);
+            .when(!plain, |own| own.rounded(px(t::BORDER_RADIUS)).bg(theme.surface_raised).shadow(vec![shadow(0., 0., t::BORDER_WIDTH, theme.border)]));
         let (act, on, stop) = (self.act.clone(), card.on_click.clone(), self.stop(at));
         let chosen = card.selected == Some(true);
         div()
@@ -1255,8 +1261,73 @@ impl Pen<'_, '_> {
         own.text_size(px(t::TEXT_SIZE_3)).line_height(relative(1.45)).into_any_element()
     }
 
+    /// The name of the picture for this theme.
+    fn of_theme<'a>(&self, light: &'a String, dark: &'a String) -> &'a String {
+        if self.theme.dark && !dark.is_empty() { dark } else { light }
+    }
+
+    fn gallery(&mut self, own: &PaperGallery, at: Place) -> AnyElement {
+        /// How much of a narrow row one has.
+        const SHARE: f32 = 0.85;
+        let (theme, scroll) = (self.theme, self.scroll(at));
+        let room = scroll.bounds().size.width;
+        // Nothing is known of it yet when it's first drawn
+        let width = if room > px(0.) { px(t::SIZE_PANEL_MEDIUM).min(room * SHARE) } else { px(t::SIZE_PANEL_MEDIUM) };
+        let size = size(width, width * 0.75);
+        let shots: Vec<_> = own
+            .pictures
+            .iter()
+            .enumerate()
+            .map(|(place, shot)| {
+                let picture = self.view.picture_of(self.of_theme(&shot.src, &shot.dark), self.cx);
+                let (act, on, stop, line) = (self.act.clone(), own.on_open.clone(), self.stop(at.child(place)), px(t::BORDER_WIDTH));
+                div()
+                    .id(at.child(place).id())
+                    .role(Role::Button)
+                    .aria_label(shot.alt.clone())
+                    .relative()
+                    .flex_none()
+                    .w(size.width)
+                    .h(size.height)
+                    .border(line)
+                    .border_color(theme.border_subtle)
+                    .rounded(px(t::BORDER_RADIUS))
+                    .bg(theme.surface_inset)
+                    .cursor_pointer()
+                    .map(|own| stop.on(own))
+                    .on_click(move |_, _, cx| act.send(&on, place, cx))
+                    .children(picture.map(|own| own.cover_top(Corners::all(px(t::BORDER_RADIUS) - line))))
+            })
+            .collect();
+        let step = width + px(t::UIGAP);
+        let mut arrow = |symbol: &str, title: &String, disabled: bool, by: Pixels| {
+            let button = PaperButton {
+                icon: true,
+                variant: PaperButtonVariant::Text,
+                title: title.clone(),
+                disabled,
+                children: vec![PaperIcon { symbol: symbol.into(), ..Default::default() }.into()],
+                ..Default::default()
+            };
+            let (scroll, view) = (scroll.clone(), self.cx.entity_id());
+            self.button_that(&button, at.child(symbol), move |_, cx| {
+                let x = (scroll.offset().x + by).clamp(-scroll.max_offset().x, px(0.));
+                scroll.set_offset(point(x, scroll.offset().y));
+                cx.notify(view);
+            })
+        };
+        let left = arrow("chevron_left", &own.previous, scroll.offset().x >= px(-1.), step);
+        let right = arrow("chevron_right", &own.next, room > px(0.) && scroll.offset().x <= px(1.) - scroll.max_offset().x, -step);
+        if room == px(0.) {
+            self.window.request_animation_frame();
+        }
+        let row = div().id(at.id()).flex().flex_1().min_w_0().gap(px(t::UIGAP)).track_scroll(&scroll).overflow_x_scroll().restrict_scroll_to_axis();
+        let shown = div().id(at.child("gallery").id()).role(Role::Region).aria_label(own.label.clone());
+        shown.flex().items_center().w_full().gap(px(t::UIGAP_HALF)).child(left).child(row.children(shots)).child(right).into_any_element()
+    }
+
     fn image(&mut self, own: &PaperImage, at: Place) -> AnyElement {
-        let name = if self.theme.dark && !own.dark.is_empty() { &own.dark } else { &own.src };
+        let name = self.of_theme(&own.src, &own.dark);
         let picture = self.view.picture_of(name, self.cx);
         if own.square {
             let mut shown = div().id(at.id()).relative().flex_none().w_full().rounded(px(t::BORDER_RADIUS)).bg(self.theme.surface_inset);
@@ -1276,6 +1347,11 @@ impl Pen<'_, '_> {
         }
         let Some(picture) = picture else { return div().into_any_element() };
         let (whole, line) = (picture.size() / f32::from(own.scale.unwrap_or(1).max(1)), px(t::BORDER_WIDTH));
+        if own.plain {
+            let mut shown = div().id(at.id()).role(Role::Image).aria_label(own.alt.clone()).flex_none().w(whole.width).max_w_full();
+            shown.style().aspect_ratio = Some(whole.width / whole.height);
+            return shown.child(picture.cover(Corners::default())).into_any_element();
+        }
         let frame = div()
             .absolute()
             .inset(-line)

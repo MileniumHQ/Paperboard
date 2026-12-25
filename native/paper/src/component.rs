@@ -54,7 +54,7 @@ components! {
     PaperSelectorItem, PaperSelectMenu, PaperSelectMenuItem, PaperProgress, PaperPanel, PaperSplit,
     PaperChip, PaperSettingList, PaperSettingItem, PaperRange, PaperFileBar, PaperFileView,
     PaperPlaces, PaperCheckbox, PaperError, PaperLoaderGroup, PaperWizardStep,
-    PaperMarkdown, PaperImage, PaperTable, PaperTableRow, PaperSwatch, PaperFileBrowser, PaperPageBar, PaperButtonGroup, PaperAside,
+    PaperMarkdown, PaperImage, PaperGallery, PaperTable, PaperTableRow, PaperSwatch, PaperFileBrowser, PaperPageBar, PaperButtonGroup, PaperAside,
     PaperTabs, PaperCode, PaperCollapsible, PaperMap, PaperWidgetGrid, PaperWidgetTile, PaperWidgetGallery,
     PaperWidgetPreview, PaperWidget, PaperWidgetDot, PaperWidgetStat, PaperWidgetStats, PaperWidgetRows, PaperWidgetMessage,
     PaperWidgetRing, PaperWidgetTrend, PaperWidgetDrop, PaperClock, PaperStripes,
@@ -305,6 +305,10 @@ props! {
         key: String,
         /// A picture, by its name (`ViewMessage::AskPicture`).
         banner: String,
+        /// Another one for the dark theme.
+        banner_dark: String,
+        /// Of a picture that's too tall, its top is shown.
+        banner_top: bool,
         /// Pictures beside that one, by their names too. Up to four are shown.
         banners: Vec<String>,
         /// Or small pictures that make it up together, by what's fetched. Up to four are shown.
@@ -317,6 +321,8 @@ props! {
         /// Instead of that, a picture by its name, or a symbol until there's one.
         picture: String,
         symbol: String,
+        /// That picture has a shape of its own: it's larger, and nothing is around it.
+        plain_icon: bool,
         /// A short line over the title.
         overline: String,
         overline_icon: String,
@@ -437,10 +443,24 @@ props! {
         scale: Option<u8>,
         /// What it shows.
         alt: String,
+        /// Nothing is around it.
+        plain: bool,
         /// It's as wide as the room there is, and as high as that.
         square: bool,
         /// What's in the middle of a square one that has no picture yet.
         children: Vec<Node>,
+    }
+    /// Pictures in one row, which goes on to the side.
+    PaperGallery {
+        key: String,
+        /// For a screen reader.
+        label: String,
+        /// What the buttons at its sides do.
+        previous: String,
+        next: String,
+        pictures: Vec<Shot>,
+        /// Sent with the place of the one that was pressed.
+        on_open: Action,
     }
     /// All folders of something as a tree, and beside it the file that's open, in which text is written. The window
     /// keeps which ones are open, and asks before what someone wrote is lost.
@@ -1422,6 +1442,16 @@ pub struct WidgetAdded {
     pub across: u32,
     /// The page in view.
     pub page: u32,
+}
+
+/// One of a `PaperGallery`, by its name, and another one for the dark theme.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Shot {
+    pub src: String,
+    pub dark: String,
+    /// What it shows.
+    pub alt: String,
 }
 
 /// One of `PaperWidgetRows`.

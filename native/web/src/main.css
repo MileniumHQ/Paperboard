@@ -611,6 +611,55 @@
     opacity: var(--paper-opacity-disabled);
 }
 
+.plain {
+    display: block;
+    max-width: 100%;
+    height: auto;
+}
+
+/* Pictures in a row, as in v0.5's Panel Library */
+.gallery {
+    display: flex;
+    align-items: center;
+    gap: var(--paper-uigap-half);
+}
+
+.gallery > button {
+    flex-shrink: 0;
+}
+
+.gallery > div {
+    display: flex;
+    flex: 1;
+    gap: var(--paper-uigap);
+    min-width: 0;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+}
+
+.gallery > div > button {
+    flex: 0 0 auto;
+    width: min(var(--paper-size-panel-medium), 85%);
+    padding: 0;
+    border: 0;
+    background: none;
+    scroll-snap-align: start;
+    cursor: zoom-in;
+}
+
+.gallery img {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+    object-position: top;
+    border: var(--paper-border-width) solid var(--paper-border-subtle);
+    border-radius: var(--paper-border-radius);
+    background: var(--paper-surface-inset);
+}
+
 /* A screenshot */
 .shot {
     display: block;

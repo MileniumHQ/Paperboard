@@ -4,7 +4,7 @@
 //! the card would mix its edges with whatever is beside it in memory, so its own edge is around it once more.
 use std::sync::Arc;
 
-use gpui::{Bounds, Corners, DevicePixels, Element, ObjectFit, Pixels, RenderImage, Rgba, Size, Styled, Window, canvas, point, px};
+use gpui::{App, Bounds, Corners, DevicePixels, Element, ObjectFit, Pixels, RenderImage, Rgba, Size, Styled, Window, canvas, point, px};
 use pictures::{RgbaImage, image::Frame};
 
 /// The longest side that any graphics card takes, without the edge.
@@ -96,6 +96,15 @@ impl Picture {
     /// Fills the box around it, and is cut off where it's too long. The corners are round by so much.
     pub fn cover(self, round: Corners<Pixels>) -> impl Element {
         canvas(|_, _, _| {}, move |bounds, (), window, _| self.paint_cover(bounds, round, window)).size_full()
+    }
+
+    /// The same for one that's too tall, of which the top is shown.
+    pub fn cover_top(self, round: Corners<Pixels>) -> impl Element {
+        let paint = move |bounds: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
+            let whole = ObjectFit::Cover.get_bounds(bounds, self.size().map(|side| DevicePixels(f32::from(side) as i32)));
+            self.paint(bounds, Bounds::new(point(whole.origin.x, bounds.origin.y), whole.size), round, window);
+        };
+        canvas(|_, _, _| {}, paint).size_full()
     }
 
     pub fn paint_cover(&self, bounds: Bounds<Pixels>, round: Corners<Pixels>, window: &mut Window) {

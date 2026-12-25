@@ -77,6 +77,7 @@ import { createStore } from "solid-js/store";
 import { Dynamic } from "solid-js/web";
 import { Files, isFile, whole } from "./files";
 import { FileBrowser } from "./browser";
+import { Gallery } from "./gallery";
 import { dropTarget, FileBar, FileView, shortcut } from "./fileview";
 import { WidgetGallery, WidgetGrid, WidgetPreview } from "./home/grid";
 import { sizeOf } from "./home/layout";
@@ -794,8 +795,10 @@ const PARTS: Record<string, Part> = {
         // An empty list would still be something to show
         const held = (name: string) => (props.node[name].length ? <Children of={props.node[name]} /> : undefined);
         const instead = () => held("instead") && <PaperFlex center fullWidth fullHeight>{held("instead")}</PaperFlex>;
-        const several = () => [props.node.banner, ...props.node.banners].map((name) => view.picture(name)).filter((own) => own !== undefined);
-        const banner = () => (props.node.banners.length ? several() : view.picture(props.node.banner));
+        const paper = usePaper();
+        const own = () => (paper?.resolvedTheme() === "dark" && props.node.bannerDark) || props.node.banner;
+        const several = () => [own(), ...props.node.banners].map((name) => view.picture(name)).filter((own) => own !== undefined);
+        const banner = () => (props.node.banners.length ? several() : view.picture(own()));
         const title = () => {
             if (props.node.truncate) return <OneLine size={4} weight={700}>{props.node.title}</OneLine>;
             return props.node.tiles.length ? <PaperText size={3} weight={700}>{props.node.title}</PaperText> : props.node.title;
@@ -804,6 +807,8 @@ const PARTS: Record<string, Part> = {
             <PaperMediaCard
                 banner={props.node.tiles.length ? <Tiles names={props.node.tiles} /> : (banner() ?? instead())}
                 bannerAlt={props.node.bannerAlt}
+                bannerPosition={props.node.bannerTop ? "top" : undefined}
+                plainIcon={props.node.plainIcon}
                 icon={held("icon") ?? view.picture(props.node.picture) ?? some(props.node.symbol)}
                 overline={some(props.node.overline)}
                 overlineIcon={some(props.node.overlineIcon)}
@@ -850,6 +855,10 @@ const PARTS: Record<string, Part> = {
         />
     ),
     PaperSwatch: (props) => <PaperSwatch color={props.node.own || props.node.color} size={props.node.size} />,
+    PaperGallery: (props) => {
+        const paper = usePaper();
+        return <Gallery node={props.node} isDark={() => paper?.resolvedTheme() === "dark"} />;
+    },
     PaperImage: (props) => {
         const view = useView();
         const paper = usePaper();
@@ -869,7 +878,7 @@ const PARTS: Record<string, Part> = {
             >
                 {(address) => (
                     <img
-                        class={props.node.square ? "square" : "shot"}
+                        class={props.node.square ? "square" : props.node.plain ? "plain" : "shot"}
                         src={address()}
                         alt={props.node.alt}
                         style={{ width: props.node.square || width() === undefined ? undefined : `${width()}px` }}
