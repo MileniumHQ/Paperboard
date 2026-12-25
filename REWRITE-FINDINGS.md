@@ -444,6 +444,24 @@ As with Factorio and Terraria (findings 40 and 43), a backup throws everyone out
 - **Rewrite:** the server is told to save, and is copied while it runs. When a file of the world was written to meanwhile, it's copied again. Tried with both real servers: what came back from a copy started, and Rust's databases were whole.
 - **Fix on `main`:** worth it.
 
+### 80. Computers that `ssh` reaches can't be set up when the way there isn't a plain one
+`apps/paperboard/src/main/computerSetup/sshConfig.ts:1`, `ssh.ts:1`, `knownHosts.ts:93`
+
+Paperboard has an SSH client of its own, made of the `ssh2` package and 800 lines that read the SSH config, the known hosts and the keys again. The wizard offers the hosts of that config, but skips what it has about jumps (`ProxyJump`, `ProxyCommand`), certificates and everything in a `Match` block.
+
+- **Causes:** a home server behind another one is in the list and "can't be reached", though `ssh <host>` works in a terminal. Someone who has set that up is the one most likely to use this.
+- **Rewrite:** the computer's own `ssh` does the connecting and reads all of that itself. Windows, macOS and nearly every Linux have it. Where it's missing, only this way of adding a computer is.
+- **Fix on `main`:** not by itself. More of the config could be read, but it stays a copy that's behind.
+
+### 81. A computer one version behind can't be paired with its code
+`apps/paperboard/src/renderer/src/components/wizard/ComputerSetupWizard.tsx:107`, `:125`
+
+Any Paperboard Server older than this Paperboard is turned away by the wizard, however small the difference, also when the two pair the same way.
+
+- **Causes:** after each release, a server that hasn't updated yet can't be added without a terminal, unless it's reached over SSH.
+- **Rewrite:** the oldest version that it can pair with is written down (`OLDEST` in `daemon/src/group/look.rs`), and only older ones are turned away.
+- **Fix on `main`:** yes, with a version in place of its own in that check.
+
 ## PaperUI
 
 The whole review, big and small, is in `native/docs/paperui-review.md`; its bigger points were read again in the code and hold. The three most worth fixing on `main`:

@@ -215,6 +215,17 @@ be in the group, but its panels can't be used from here.
 while it runs. Game Server keeps what's set for later in its own settings (`pendingOptions`), shows that
 as the value, and writes the file once the program has ended or before it starts.
 
+**Setting one up over SSH** (`daemon/src/group/setup.rs`) is the daemon's, so that a browser can have it done too. `ssh.rs` runs the
+computer's own `ssh`, which reads the person's SSH config, keys, agents and known hosts better than any copy of it would. One
+connection stays open for all steps. What `ssh` asks, it asks a helper (`SSH_ASKPASS`), which is `papercrane` itself and passes the
+question on to the daemon through a socket that only this account can open. So a password is never in an argument, a file or the
+environment, and a new host key is a question to the person. `remote.rs` has the few commands that run there, for a shell and for
+PowerShell, and `release.rs` says what's to be installed for which system. What's said by the other computer is never a command here:
+its certificate, which it says over SSH, is what pairing holds it to before anything about the code is sent.
+
+**Ports** that panels use are kept in v0.5's `ports.json` (`daemon/src/ports.rs`), so a panel gets the same ones back, stays off those
+of others, and a computer's page can list them.
+
 **Finding each other** is v0.5's multicast DNS (`daemon/src/group/nearby.rs`). A computer announces
 itself only while it shows a code, and looks only while someone is choosing which one to add. What's
 found is never trusted: it saves typing an address, and the code proves who is there. `"nearby":
