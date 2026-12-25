@@ -236,6 +236,8 @@ pub struct Hub {
     preferences: (Preferences, Option<String>),
     /// Where a browser finds this computer, once someone asked.
     page: Option<String>,
+    /// The window that's in front of this, and how many panels it was told run.
+    window: Option<(ConnId, usize)>,
     /// Ends once the last app has gone, because an app started it.
     with_app: bool,
     /// It's an app's own, in a folder that no `PAPERBOARD_DIR` says.
@@ -288,6 +290,7 @@ pub async fn serve(
         pass: random()?,
         preferences,
         page: None,
+        window: None,
         with_app,
         is_movable: with_app && is_usual,
         app_changes: 0,
@@ -314,7 +317,12 @@ pub async fn serve(
                 let (sender, reader) = link::open(read, write);
                 hub.on_event(Event::Connected(sender, reader, Place::Here));
             }
-            Some(event) = happened.recv() => if hub.on_event(event) { break },
+            Some(event) = happened.recv() => {
+                if hub.on_event(event) {
+                    break;
+                }
+                hub.tell_running();
+            }
             _ = ping.tick() => hub.fars.values().filter_map(|far| far.conn).for_each(|conn| hub.say(conn, &Control::Ping)),
             () = &mut stop => break,
         }
@@ -515,6 +523,14 @@ impl Hub {
             (Who::App(_), Control::Ping) => self.say(id, &Control::Pong),
             // quiet: fails only when it's ending already
             (Who::App(_), Control::End) if from == Place::Here => drop(self.events.send(Event::End)),
+            (Who::App(_), Control::ShowWindow) if from == Place::Here => {
+                let other = self.window.filter(|(other, _)| *other != id);
+                match other {
+                    Some((other, _)) => self.say(other, &Control::ShowWindow),
+                    None => self.window = Some((id, usize::MAX)),
+                }
+                self.say(id, &Control::WindowShown { already: other.is_some() });
+            }
             (Who::App(_), Control::AskPage) if from == Place::Here => match self.page() {
                 Ok(address) => self.say(id, &Control::Page { address }),
                 Err(error) => self.refuse(id, Refusal::Mistake, &format!("{error:#}")),
@@ -529,6 +545,17 @@ impl Hub {
             (Who::Panel(own), change) if self.panels[own].panel.info.id == SETTINGS && self.is_set(id, &change) => {}
             (_, change) if self.may_change_group(id) => self.change_group(id, change),
             _ => self.refuse(id, Refusal::Mistake, "That message doesn't belong here."),
+        }
+    }
+
+    /// Settings isn't one of those that someone thinks of.
+    fn tell_running(&mut self) {
+        let now = self.panels.iter().filter(|own| own.panel.info.id != SETTINGS && !matches!(own.state, State::Stopped)).count();
+        if let Some((id, told)) = self.window
+            && told != now
+        {
+            self.window = Some((id, now));
+            self.say(id, &Control::Running { panels: now });
         }
     }
 
@@ -1238,6 +1265,7 @@ impl Hub {
     fn on_closed(&mut self, id: ConnId) {
         self.stop_looking(id);
         self.backups.stop_all(id);
+        self.window.take_if(|(own, _)| *own == id);
         let Some(conn) = self.conns.remove(&id) else { return };
         match conn.who {
             // On this computer it has ended. From elsewhere, its connection may just have broken

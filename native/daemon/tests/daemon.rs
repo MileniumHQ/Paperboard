@@ -234,3 +234,24 @@ async fn a_panel_with_something_to_do_runs_without_a_window() {
     panel.say(&Control::KeepSecret { name: "token".into(), value: None });
     while !matches!(panel.hear().await, Control::SecretNotKept { name, .. } if name == "token") {}
 }
+
+#[tokio::test]
+async fn there_is_one_window() {
+    let daemon = Daemon::start(&["--headless"]);
+    let (mut first, _) = daemon.app().await;
+    first.say(&Control::ShowWindow);
+    assert!(matches!(first.hear().await, Control::WindowShown { already: false }));
+    assert!(matches!(first.hear().await, Control::Running { panels: 0 }));
+    let (mut second, _) = daemon.app().await;
+    second.say(&Control::ShowWindow);
+    assert!(matches!(second.hear().await, Control::WindowShown { already: true }));
+    assert!(matches!(first.hear().await, Control::ShowWindow));
+    // Once it's gone, the next one is it
+    drop(first);
+    loop {
+        second.say(&Control::ShowWindow);
+        if matches!(second.hear().await, Control::WindowShown { already: false }) {
+            break;
+        }
+    }
+}

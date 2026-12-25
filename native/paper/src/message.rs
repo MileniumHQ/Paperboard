@@ -56,6 +56,17 @@ pub enum Control {
     Page {
         address: String,
     },
+    /// From a window on the daemon's own socket: there's to be one. It's this one unless there is one already, which hears
+    /// the same and comes to the front.
+    ShowWindow,
+    /// The answer.
+    WindowShown {
+        already: bool,
+    },
+    /// To the window, at first and whenever it changes: how many panels run.
+    Running {
+        panels: usize,
+    },
     /// From an app on the daemon's own socket: ends the daemon, and every panel with it. What they left
     /// with keepers goes on.
     End,

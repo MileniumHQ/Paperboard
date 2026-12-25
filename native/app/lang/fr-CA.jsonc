@@ -53,6 +53,26 @@
         "moved": "Vos données ont été déplacées",
         "open": "Ouvrir Paperboard"
     },
+    "openFolder": "Ouvrir le dossier",
+    "folderNotOpened": "Dossier non ouvert",
+    "window": {
+        "minimize": "Réduire",
+        "maximize": "Agrandir",
+        "restore": "Restaurer",
+        "close": "Fermer"
+    },
+    // the icon beside the clock
+    "tray": {
+        "open": "Ouvrir Paperboard",
+        "openInBrowser": "Ouvrir dans le navigateur",
+        "quit": "Quitter Paperboard",
+        "countUnavailable": "Paperboard · nombre de panneaux en cours indisponible",
+        "running": {
+            "one": "Paperboard · {count} panneau en cours",
+            "other": "Paperboard · {count} panneaux en cours",
+            "many": "Paperboard · {count} de panneaux en cours"
+        }
+    },
     "startupNotSet": "Impossible d’appliquer « Lancer au démarrage »",
     "tryAgain": "Réessayer",
     "noPanels": "Aucun panneau"

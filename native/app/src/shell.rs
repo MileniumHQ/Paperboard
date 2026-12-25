@@ -14,7 +14,7 @@ use paper::{
     PaperProgress, PaperSpacing, PaperText, PaperTextPreset, Preferences, SETTINGS, ToastVariant, ViewMessage, files,
     lang::{Strings, in_words},
     link::Sender,
-    nodes, strings,
+    nodes, place, strings,
 };
 use paperui::{self as ui, Out, PaperView, Picture, Theme, dates, icon, tint};
 use serde::{Deserialize, Serialize};
@@ -22,14 +22,15 @@ use tokio::{runtime::Handle, sync::mpsc::UnboundedSender};
 
 use crate::{
     daemon::{self, Failure, Heard},
+    frame,
     problems::Problems,
     startup,
+    tray::Tray,
 };
 
 static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
 const LOGO: &str = include_str!("../assets/logo.svg");
 
-const BAR: f32 = 38.;
 /// Narrower than this, a window is laid out as a phone is.
 const NARROW: f32 = 520.;
 /// What a panel's icon on Home moves with.
@@ -120,7 +121,14 @@ impl Time {
 }
 
 pub struct Shell {
-    window: AnyWindowHandle,
+    /// None while it's closed. Paperboard goes on without one.
+    window: Option<AnyWindowHandle>,
+    follows: Vec<Subscription>,
+    /// What had the keyboard when it was closed.
+    focused: Option<FocusHandle>,
+    tray: Option<Tray>,
+    /// How many panels do.
+    running: Option<usize>,
     pub lang: String,
     preferences: Preferences,
     focus: FocusHandle,
@@ -151,17 +159,9 @@ fn system_language() -> String {
 }
 
 impl Shell {
-    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(cx: &mut Context<Self>) -> Self {
         let lang = system_language();
-        cx.observe_window_appearance(window, |_, window, cx| Theme::follow(window.appearance(), cx)).detach();
-        cx.observe_window_activation(window, |_, _, cx| cx.notify()).detach();
-        // What had the keyboard is gone, such as a page that someone left. What it was in has it now
-        cx.on_focus_lost(window, |shell, window, cx| {
-            let within = window.focus_lost_restore_target(cx).unwrap_or_else(|| shell.focus.clone());
-            window.focus(&within, cx);
-        })
-        .detach();
-        Theme::follow(window.appearance(), cx);
+        Theme::follow(cx.window_appearance(), cx);
         let own = cx.weak_entity();
         let notice = cx.new(|cx| {
             let act = move |out, cx: &mut App| {
@@ -175,9 +175,12 @@ impl Shell {
             PaperView::new(lang.clone(), act, cx)
         });
         let focus = cx.focus_handle();
-        window.focus(&focus, cx);
         let mut shell = Self {
-            window: window.window_handle(),
+            window: None,
+            follows: Vec::new(),
+            focused: None,
+            tray: None,
+            running: None,
             lang,
             preferences: Preferences::default(),
             focus,
@@ -198,6 +201,102 @@ impl Shell {
         };
         shell.connect(cx);
         shell
+    }
+
+    /// Its window comes to the front, or opens. While there's none, it goes on.
+    pub fn show(shell: &Entity<Self>, cx: &mut App) {
+        if let Some(window) = shell.read(cx).window {
+            // quiet: it's closing, and then someone sees that there's none
+            let _ = window.update(cx, |_, window, _| window.activate_window());
+            return;
+        }
+        let (titlebar, decorations) = frame::options();
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(1100.), px(720.)), cx))),
+            titlebar: Some(titlebar),
+            window_decorations: Some(decorations),
+            app_owns_titlebar_drag: true,
+            window_min_size: Some(size(px(860.), px(560.))),
+            app_id: Some("dev.paperboard.app".into()),
+            ..Default::default()
+        };
+        let own = shell.clone();
+        let opened = cx.open_window(options, move |window, cx| {
+            own.update(cx, |shell, cx| shell.enter(window, cx));
+            own
+        });
+        cx.spawn(async move |cx| {
+            if let Err(error) = opened.await {
+                eprintln!("paperboard: no window opened: {error:#}");
+                cx.update(|cx| cx.quit());
+            }
+        })
+        .detach();
+        cx.activate(true);
+    }
+
+    /// It's in this window from now on.
+    fn enter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.window = Some(window.window_handle());
+        self.follows = vec![
+            cx.observe_window_appearance(window, |_, window, cx| Theme::follow(window.appearance(), cx)),
+            cx.observe_window_activation(window, |_, _, cx| cx.notify()),
+            // What had the keyboard is gone, such as a page that someone left. What it was in has it now
+            cx.on_focus_lost(window, |shell, window, cx| {
+                let within = window.focus_lost_restore_target(cx).unwrap_or_else(|| shell.focus.clone());
+                window.focus(&within, cx);
+            }),
+        ];
+        Theme::follow(window.appearance(), cx);
+        let own = cx.weak_entity();
+        window.on_window_should_close(cx, move |window, cx| {
+            // quiet: it's quitting
+            let _ = own.update(cx, |shell, cx| shell.closes(window, cx));
+            true
+        });
+        let focus = self.focused.take().unwrap_or_else(|| self.focus.clone());
+        window.focus(&focus, cx);
+    }
+
+    fn closes(&mut self, window: &Window, cx: &App) {
+        (self.window, self.focused) = (None, window.focused(cx));
+    }
+
+    /// Ends all of Paperboard, once someone said what becomes of what they wrote.
+    pub fn quit(shell: &Entity<Self>, cx: &mut App) {
+        let changed = shell.read(cx).open.as_ref().filter(|open| !open.lost).map(|open| open.paper.clone());
+        match changed.filter(|paper| paper.read(cx).has_changes(cx)) {
+            Some(paper) => {
+                Self::show(shell, cx);
+                paper.update(cx, |paper, cx| paper.leave(|cx| cx.quit(), cx));
+            }
+            None => cx.quit(),
+        }
+    }
+
+    pub fn browse(&self) {
+        self.control(&Control::AskPage);
+    }
+
+    pub fn has_tray(&mut self, tray: Tray) {
+        self.tray = Some(tray);
+        self.tell_tray();
+    }
+
+    fn tell_tray(&self) {
+        let Some(tray) = &self.tray else { return };
+        let running = self.running.map_or_else(|| self.say("tray.countUnavailable"), |running| self.say_of("tray.running", &[("count", &running)]));
+        tray.say([self.say("tray.open"), self.say("tray.openInBrowser"), running, self.say("tray.quit")]);
+    }
+
+    /// What the panel that's open keeps, or all of Paperboard, in the system's own file manager.
+    fn open_folder(&mut self, cx: &mut Context<Self>) {
+        let own = self.open.as_ref().filter(|open| open.panel != SETTINGS).map(|open| open.panel.clone());
+        let folder = place::home().map(|home| own.map(|panel| home.join("files").join(panel)).filter(|own| own.is_dir()).unwrap_or(home));
+        match folder {
+            Ok(folder) => cx.open_with_system(&folder),
+            Err(error) => drop(self.toast(self.say("folderNotOpened"), error.to_string(), ToastVariant::Danger, cx)),
+        }
     }
 
     pub fn say(&self, key: &str) -> String {
@@ -222,6 +321,15 @@ impl Shell {
         })
         .detach();
         cx.notify();
+    }
+
+    /// Does this in the window, unless it's closed.
+    fn in_window(&self, cx: &mut App, act: impl FnOnce(&mut Window, &mut App) + 'static) {
+        let Some(window) = self.window else { return };
+        cx.defer(move |cx| {
+            // quiet: the window has closed
+            let _ = window.update(cx, |_, window, cx| act(window, cx));
+        });
     }
 
     /// Draws again once loading is worth showing.
@@ -261,6 +369,7 @@ impl Shell {
                 self.views = None;
                 self.problems = Problems::default();
                 self.control(&Control::HelloApp { protocol: PROTOCOL, pass: String::new(), again: String::new() });
+                self.control(&Control::ShowWindow);
             }
             Heard::Failed(Failure { why, detail }) => {
                 let why = self.say(why);
@@ -354,15 +463,12 @@ impl Shell {
                 let first = paper.read(cx).is_empty();
                 paper.update(cx, |paper, cx| paper.show(root, cx));
                 if first {
-                    let (own, window) = (cx.weak_entity(), self.window);
+                    let own = cx.weak_entity();
                     // It has the keyboard, as a page that opens does
-                    cx.defer(move |cx| {
-                        // quiet: the window has closed
-                        let _ = window.update(cx, |_, window, cx| {
-                            if own.upgrade().is_some_and(|own| own.read(cx).focus.is_focused(window)) {
-                                window.focus(&paper.focus_handle(cx), cx);
-                            }
-                        });
+                    self.in_window(cx, move |window, cx| {
+                        if own.upgrade().is_some_and(|own| own.read(cx).focus.is_focused(window)) {
+                            window.focus(&paper.focus_handle(cx), cx);
+                        }
                     });
                     cx.notify();
                 }
@@ -378,12 +484,15 @@ impl Shell {
                 Err(error) => eprintln!("paperboard: {name} isn't a picture: {error}"),
             },
             ViewMessage::Browse { address } if address.starts_with("https:") => cx.open_url(&address),
-            ViewMessage::Leave => cx.quit(),
+            ViewMessage::Leave => {
+                let own = cx.entity();
+                cx.defer(move |cx| Self::quit(&own, cx));
+            }
             ViewMessage::Close => {
-                let (own, window) = (cx.weak_entity(), self.window);
-                cx.defer(move |cx| {
-                    // quiet: the window has closed
-                    let _ = window.update(cx, |_, window, cx| own.update(cx, |own, cx| own.leave(view, window, cx)));
+                let own = cx.weak_entity();
+                self.in_window(cx, move |window, cx| {
+                    // quiet: it's quitting
+                    let _ = own.update(cx, |own, cx| own.leave(view, window, cx));
                 });
             }
             ViewMessage::Copy { text } => cx.write_to_clipboard(ClipboardItem::new_string(text)),
@@ -457,6 +566,15 @@ impl Shell {
                     self.notify("error", title, detail, Some(Act::Reopen), cx);
                 }
             }
+            Control::ShowWindow => {
+                let own = cx.entity();
+                cx.defer(move |cx| Self::show(&own, cx));
+            }
+            Control::Running { panels } => {
+                self.running = Some(panels);
+                self.tell_tray();
+            }
+            Control::Page { address } => cx.open_url(&address),
             Control::Refused { why, .. } => {
                 eprintln!("paperboard: the daemon refused this window: {why}");
                 self.out = None;
@@ -482,11 +600,9 @@ impl Shell {
             open.for_each(|paper| paper.update(cx, |paper, cx| paper.speak(self.lang.clone(), cx)));
         }
         self.preferences = now;
-        let (window, preferences) = (self.window, self.preferences.clone());
-        cx.defer(move |cx| {
-            // quiet: the window has closed
-            let _ = window.update(cx, |_, window, cx| ui::look(&preferences, window.appearance(), cx));
-        });
+        self.tell_tray();
+        let preferences = self.preferences.clone();
+        cx.defer(move |cx| ui::look(&preferences, cx.window_appearance(), cx));
     }
 
     fn fail(&mut self, why: String, cx: &mut Context<Self>) {
@@ -791,6 +907,7 @@ impl Shell {
             .flex()
             .flex_col()
             .items_center()
+            .child(frame::moves(div().id("strip")).absolute().top_0().left_0().right_0().h(px(frame::HEIGHT)))
             .child(img(logo).mt(px(ui::UIGAP * 5.)).w(px(width)).h(px(height)).flex_none())
             .child(
                 div().id("panels").flex_1().min_h_0().w_full().overflow_y_scroll().flex().flex_col().items_center().child(
@@ -816,7 +933,32 @@ impl Shell {
             .children(self.draw_problem_list(window, cx))
     }
 
-    fn draw_bar(&self, open: &Open, window: &Window, cx: &mut Context<Self>) -> Div {
+    /// Opens the folder that `open_folder` says, from the window's corner whatever it shows.
+    fn draw_folder(&self, window: &Window, cx: &mut Context<Self>) -> Stateful<Div> {
+        let theme = Theme::now(cx);
+        div()
+            .id("folder")
+            .role(Role::Button)
+            .aria_label(self.say("openFolder"))
+            .absolute()
+            .top(px((frame::HEIGHT - ui::CONTROL_SIZE_TINY) / 2.))
+            .right(px(ui::UIGAP_THREEFOURTHS) + frame::taken(window, cx).1)
+            .flex()
+            .items_center()
+            .justify_center()
+            .size(px(ui::CONTROL_SIZE_TINY))
+            .rounded(px(ui::BORDER_RADIUS_HALF))
+            .text_color(theme.text)
+            .cursor_pointer()
+            .occlude()
+            .tab_index(0)
+            .focus_visible(move |style| style.bg(tint(theme.primary, 0.14)))
+            .hover(move |style| style.bg(tint(theme.contrast, 0.08)))
+            .child(icon("folder_open", ui::ICON_SIZE_SMALL))
+            .on_click(cx.listener(|shell, _, _, cx| shell.open_folder(cx)))
+    }
+
+    fn draw_bar(&self, open: &Open, window: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {
         let theme = Theme::now(cx);
         let picture = match self.panels.iter().find(|panel| panel.id == open.panel) {
             _ if open.panel == SETTINGS => Some(icon("settings", ui::ICON_SIZE_SMALL).into_any_element()),
@@ -840,15 +982,21 @@ impl Shell {
             .focus_visible(move |style| style.bg(tint(theme.primary, 0.14)))
             .hover(move |style| style.bg(tint(theme.contrast, 0.08)).text_color(theme.text))
             .child(icon("arrow_back", glyph))
+            // A press on it doesn't move the window, and the keyboard stays with the panel
+            .occlude()
+            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
             .on_click(cx.listener(|shell, _, window, cx| shell.go_back(&GoBack, window, cx)));
-        div()
+        let (left, right) = frame::taken(window, cx);
+        let own = div().id("bar");
+        frame::moves(own)
             .flex()
             .flex_none()
             .items_center()
             .gap(px(ui::UIGAP_HALF))
-            .h(bar(window))
-            .pl(px(ui::UIGAP_HALF))
-            .pr(px(if narrow { ui::UIGAP_HALF } else { ui::UIGAP }))
+            .h(px(frame::HEIGHT))
+            .pl(px(ui::UIGAP_HALF) + left)
+            // The button for its folder is there too
+            .pr(px(ui::UIGAP * 2. + ui::CONTROL_SIZE_TINY) + right)
             .bg(theme.surface_sunken)
             .border_b_1()
             .border_color(theme.border)
@@ -882,7 +1030,8 @@ impl Shell {
             // The nearest one after it that can be left brings someone back to it
             let back = places[at..].iter().find_map(|place| place.back.clone());
             let words = words.when_some(back.filter(|_| at < last), |own, back| {
-                let own = own.role(Role::Button).cursor_pointer().tab_index(0);
+                let own =
+                    own.role(Role::Button).cursor_pointer().tab_index(0).occlude().on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default());
                 own.focus_visible(move |style| style.bg(tint(theme.primary, 0.14)))
                     .hover(|style| style.underline())
                     .on_click(move |_, window, cx| back(window, cx))
@@ -1000,14 +1149,15 @@ impl Shell {
     }
 }
 
-/// How tall the bar over a panel is.
-fn bar(window: &Window) -> Pixels {
-    px(if window.viewport_size().width < px(NARROW) { ui::CONTROL_SIZE_LARGE } else { BAR })
-}
-
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::now(cx);
+        let own = cx.weak_entity();
+        let close = move |window: &mut Window, cx: &mut App| {
+            // quiet: it's quitting
+            let _ = own.update(cx, |shell, cx| shell.closes(window, cx));
+            window.remove_window();
+        };
         let waiting = |since: Instant| {
             let ring = ui::loader("loading".into(), LoaderStatus::Indeterminate, ui::CONTROL_SIZE_LARGE, None, theme);
             div().size_full().flex().items_center().justify_center().when(since.elapsed() >= PATIENCE, |own| own.child(ring))
@@ -1027,7 +1177,7 @@ impl Render for Shell {
                     false if open.paper.read(cx).is_empty() => waiting(open.since),
                     false => div().size_full().child(open.paper.clone()),
                 };
-                open.paper.update(cx, |paper, _| paper.top = bar(window));
+                open.paper.update(cx, |paper, _| paper.top = px(frame::HEIGHT));
                 div().size_full().flex().flex_col().child(self.draw_bar(open, window, cx)).child(div().flex_1().min_h_0().child(inside))
             }
             None if self.views.is_none() => waiting(self.since),
@@ -1054,6 +1204,9 @@ impl Render for Shell {
             .text_color(theme.text)
             .bg(theme.surface_app)
             .child(shown)
+            .child(self.draw_folder(window, cx))
+            .children(frame::draw_buttons(window, |key| self.say(&format!("window.{key}")), close, cx))
+            .children(frame::draw_edges(window, cx))
             .when(!self.toasts.is_empty(), |own| own.child(deferred(self.draw_toasts(window, cx)).with_priority(9)))
     }
 }

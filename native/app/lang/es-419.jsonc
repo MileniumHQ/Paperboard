@@ -53,6 +53,26 @@
         "moved": "Tus datos se movieron",
         "open": "Abrir Paperboard"
     },
+    "openFolder": "Abrir carpeta",
+    "folderNotOpened": "No se abrió la carpeta",
+    "window": {
+        "minimize": "Minimizar",
+        "maximize": "Maximizar",
+        "restore": "Restaurar",
+        "close": "Cerrar"
+    },
+    // the icon beside the clock
+    "tray": {
+        "open": "Abrir Paperboard",
+        "openInBrowser": "Abrir en el navegador",
+        "quit": "Salir de Paperboard",
+        "countUnavailable": "Paperboard · número de paneles en ejecución no disponible",
+        "running": {
+            "one": "Paperboard · {count} panel en ejecución",
+            "other": "Paperboard · {count} paneles en ejecución",
+            "many": "Paperboard · {count} de paneles en ejecución"
+        }
+    },
     "startupNotSet": "No se pudo aplicar “Ejecutar al iniciar”",
     "tryAgain": "Intentar de nuevo",
     "noPanels": "No hay paneles"

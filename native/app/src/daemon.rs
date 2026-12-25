@@ -9,14 +9,16 @@ use std::{
 };
 
 use anyhow::{Context, Result, ensure};
-use paper::{Frame, Moving, link, place};
+use paper::{Control, Frame, FrameKind, Moving, PROTOCOL, link, place};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
     runtime::Handle,
     sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel},
-    time::sleep,
+    time::{sleep, timeout},
 };
 
+/// How long one that runs has to say whether there's a window.
+const ANSWER: Duration = Duration::from_secs(3);
 /// How long a daemon that was just started has to answer.
 const START: Duration = Duration::from_secs(10);
 
@@ -100,6 +102,30 @@ async fn carry(sender: link::Sender, mut reader: link::Reader, tell: &UnboundedS
             }
         }
     }
+}
+
+/// Whether Paperboard has a window already, which comes to the front then.
+pub fn has_window() -> Result<bool> {
+    if place::is_to_move()? {
+        return Ok(false);
+    }
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+    let asked = async {
+        // None runs, so there's no window either
+        let Ok((sender, mut reader)) = link::connect(&place::socket(&place::home()?)).await else { return Ok(false) };
+        sender.send(Frame::json(FrameKind::Control, 0, &Control::HelloApp { protocol: PROTOCOL, pass: String::new(), again: String::new() }));
+        sender.send(Frame::json(FrameKind::Control, 0, &Control::ShowWindow));
+        while let Some(frame) = reader.next().await? {
+            match frame.read_json() {
+                Ok(Control::WindowShown { already }) => return Ok(already),
+                // This one says so in its window
+                Ok(Control::Refused { .. }) => break,
+                _ => {}
+            }
+        }
+        Ok(false)
+    };
+    runtime.block_on(async { timeout(ANSWER, asked).await }).context("the daemon doesn't answer")?
 }
 
 /// Has the move made that waits, if one does. False when someone is to read how it went first, or the window has closed.

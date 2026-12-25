@@ -17,11 +17,13 @@ base64.workspace = true
 dirs = "6"
 futures-channel = "0.3"
 gpui.workspace = true
+image = { version = "0.25", default-features = false, features = ["png"] }
 gpui_platform = { version = "0.3.0", features = ["font-kit", "wayland", "x11"] }
 serde.workspace = true
 serde_json.workspace = true
 sys-locale = "0.3"
 tokio.workspace = true
+tray-icon = { version = "0.29", default-features = false, features = ["ksni"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-registry = "0.6"

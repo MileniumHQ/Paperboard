@@ -53,6 +53,25 @@
         "moved": "Your data was moved",
         "open": "Open Paperboard"
     },
+    "openFolder": "Open folder",
+    "folderNotOpened": "Folder not opened",
+    "window": {
+        "minimize": "Minimize",
+        "maximize": "Maximize",
+        "restore": "Restore",
+        "close": "Close"
+    },
+    // the icon beside the clock
+    "tray": {
+        "open": "Open Paperboard",
+        "openInBrowser": "Open in Browser",
+        "quit": "Quit Paperboard",
+        "countUnavailable": "Paperboard · running panel count unavailable",
+        "running": {
+            "one": "Paperboard · {count} panel running",
+            "other": "Paperboard · {count} panels running"
+        }
+    },
     "startupNotSet": "Couldn't apply Run on startup",
     "tryAgain": "Try again",
     "noPanels": "No panels"
