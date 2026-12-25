@@ -64,6 +64,8 @@ export function packagerConfig(target: Target, type: PackageType, output: string
         electronVersion: "1.0.0",
         npmRebuild: false,
         publish: null,
+        // It starts in half the time that one with the default's does, and needs no FUSE 2, which newer systems lack
+        toolsets: { appimage: "1.0.3" },
         win: { executableName: "paperboard", icon: join(APP_DIR, "build/icon.ico") },
         nsis: {
             shortcutName: "Paperboard",
