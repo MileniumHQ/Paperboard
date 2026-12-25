@@ -452,6 +452,7 @@
         "title": "Players",
         "allow": "Whitelist",
         "search": "Player",
+        "all": "All",
         "online": "Online",
         "offline": "Offline",
         "whitelisted": "Whitelisted",

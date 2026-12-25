@@ -451,6 +451,7 @@
         "title": "Jugadores",
         "allow": "Lista blanca",
         "search": "Jugador",
+        "all": "Todos",
         "online": "En línea",
         "offline": "Sin conexión",
         "whitelisted": "En lista blanca",

@@ -10,7 +10,7 @@ use crate::{
     words::{Order, Player, Server, Status, To, Who},
 };
 
-pub const FILTERS: [(Filter, &str); 2] = [(Filter::Online, "players.online"), (Filter::Banned, "players.banned")];
+pub const FILTERS: [(Filter, &str); 3] = [(Filter::All, "players.all"), (Filter::Online, "players.online"), (Filter::Banned, "players.banned")];
 /// What a server is told, and those who were on it.
 pub const BANNED: &str = "Banned by the server admin";
 pub const KICKED: &str = "Kicked by the server admin";

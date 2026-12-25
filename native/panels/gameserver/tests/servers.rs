@@ -570,11 +570,26 @@ async fn players_of_another_computer_are_let_in_and_sent_away() {
     at_a.until(|own| !own.all("PaperConsole").is_empty()).await;
     assert!(!has(&at_a, "no one can join"));
 
-    // Someone's data goes in the trash
+    // Someone can be kept out before it starts again
     choose(&at_a, "pages", "players");
     at_a.until(|own| has(own, "Cedar")).await;
     choose(&at_a, "all", old);
     at_a.until(|own| has(own, "2.5 km")).await;
+    press(&at_a, "Ban");
+    at_a.until(|own| has(own, "Ban Cedar?")).await;
+    at_a.act("PaperInput", |own| own["key"] == "why", "onInput", "Rude".into());
+    at_a.act("PaperInput", |own| own["key"] == "why", "onSubmit", Value::Null);
+    at_a.until(|own| has(own, "Ban reason: Rude")).await;
+    let banned = list("banned-players.json");
+    assert_eq!((&banned[0]["uuid"], &banned[0]["name"], &banned[0]["reason"]), (&json!(old), &json!("Cedar"), &json!("Rude")));
+    at_a.act("PaperChip", |own| own["children"] == "Banned", "onClick", Value::Null);
+    at_a.until(|own| own.all("PaperListItem").iter().all(|own| own["value"] != ash)).await;
+    at_a.act("PaperChip", |own| own["children"] == "All", "onClick", Value::Null);
+    at_a.until(|own| own.all("PaperListItem").iter().any(|own| own["value"] == ash)).await;
+    press(&at_a, "Pardon");
+    soon(|| list("banned-players.json") == json!([])).await;
+
+    // Someone's data goes in the trash
     press(&at_a, "Delete");
     at_a.until(|own| has(own, "Delete Cedar's data")).await;
     press(&at_a, "Delete Data");

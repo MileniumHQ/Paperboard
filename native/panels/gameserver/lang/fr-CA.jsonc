@@ -451,6 +451,7 @@
         "title": "Joueurs",
         "allow": "Liste blanche",
         "search": "Joueur",
+        "all": "Tous",
         "online": "En ligne",
         "offline": "Hors ligne",
         "whitelisted": "Sur la liste blanche",

@@ -405,13 +405,7 @@ impl GameServer {
             Act::Dismiss => (window.notice, window.map.explained) = (None, true),
             Act::Search => window.roster.search = text(),
             Act::Sort => window.roster.sort = serde_json::from_value(value).unwrap_or_default(),
-            Act::Filter(filter) => {
-                let hidden = &mut window.roster.hidden;
-                match hidden.iter().position(|own| *own == filter) {
-                    Some(place) => drop(hidden.remove(place)),
-                    None => hidden.push(filter),
-                }
-            }
+            Act::Filter(filter) => window.roster.filter = filter,
             Act::Player => (window.roster.open, window.roster.covers) = (Some(text()), true),
             Act::Uncover => window.roster.covers = false,
             Act::Order(server, order) => {
