@@ -81,6 +81,8 @@ function change(route: string, body: Json | null): Response {
     if (route === "GET /v1/account") return json(state());
     if (route === "POST /v1/billing/payment-portal") return json({ url: `${origin}/billing/payment-method` });
     if (route === "POST /v1/billing/subscribe") {
+        // a first plan is theirs once someone was on the page to pay on
+        if (!plan.planId && !body!.paid) return json({ state: state(), pay: `${origin}/billing/payment-method?plan=${body!.planId}` });
         paid(plan.planId ? "plan_changed" : "subscribed", { planId: body!.planId, ...(plan.planId && { previousPlanId: plan.planId }) });
         const amountCents = account.plans.find((own: Json) => own.id === body!.planId).priceCents;
         paid("payment_succeeded", { amountCents, currency: "USD", receiptUrl: `${origin}/billing/receipts/r_${plan.revision}` });
@@ -167,6 +169,10 @@ const server = Bun.serve<{ id: string }>({
         requests.push(`${request.method} ${path}`);
         const lie = [...lies].find(([route]) => new RegExp(route).test(`${request.method} ${path}`));
         if (lie) return json(lie[1].body, lie[1].status);
+        if (path === "/billing/payment-method") {
+            const planId = new URL(request.url).searchParams.get("plan");
+            return planId ? change("POST /v1/billing/subscribe", { planId, paid: true }) : json({});
+        }
         const relay = /^\/v1\/relay\/daemon\/(.+)$/.exec(path);
         if (!relay) return answer(request, path);
         const computer = await computerOf(request);
