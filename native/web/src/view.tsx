@@ -71,7 +71,7 @@ import {
     usePaperPanel,
     type MarkdownImage,
 } from "@mileniumhq/paperui";
-import { createContext, createEffect, createMemo, createSignal, createUniqueId, For, Index, on, onCleanup, onMount, mergeProps, Show, untrack, useContext, type JSX } from "solid-js";
+import { createContext, createEffect, createMemo, createSignal, createUniqueId, For, Index, indexArray, on, onCleanup, onMount, mergeProps, Show, untrack, useContext, type JSX } from "solid-js";
 import { createStore } from "solid-js/store";
 import { Dynamic } from "solid-js/web";
 import { Files, isFile, whole } from "./files";
@@ -664,10 +664,11 @@ const PARTS: Record<string, Part> = {
     },
     PaperPlaces: (props) => {
         const phone = createPaperCompact();
+        // PaperUI goes by what's made first, so these are there before the places in what's under them
+        const steps = createMemo(indexArray(() => props.node.places as { title: string; onBack: unknown }[], (place) => <Step place={place()} />));
         return (
             <div class="view" classList={{ page: phone() && props.node.places.some((place: Node) => place.onBack !== null) }}>
-                <Index each={props.node.places as { title: string; onBack: unknown }[]}>{(place) => <Step place={place()} />}</Index>
-                <Children of={props.node.children} />
+                <Children of={(steps(), props.node.children)} />
             </div>
         );
     },
