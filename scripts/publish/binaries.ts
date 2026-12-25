@@ -1,5 +1,6 @@
-// Building the app and the server: the local "Build binaries" flow, and
-// ci-build, which the release workflow runs on each target's own runner.
+// Building v0.5's Electron app and its server. Nothing uses it since
+// native.ts builds releases: it goes with apps/paperboard and apps/daemon
+// (native/docs/releases.md).
 import * as p from "@clack/prompts";
 import AdmZip from "adm-zip";
 import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "fs";

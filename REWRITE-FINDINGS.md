@@ -480,6 +480,33 @@ Any Paperboard Server older than this Paperboard is turned away by the wizard, h
 - **Rewrite:** the oldest version that it can pair with is written down (`OLDEST` in `daemon/src/group/look.rs`), and only older ones are turned away.
 - **Fix on `main`:** yes, with a version in place of its own in that check.
 
+### 100. The app takes updates that nobody signed
+`apps/paperboard/src/main/platformUpdater.ts:21`, `scripts/publish/publishLib.ts` (the feeds)
+
+Panels, packages and the server are signed with the release key, and refused without it. The app only compares its download with a SHA-512 that comes from the same place. The security page says so.
+
+- **Causes:** the largest program is the least protected one. Whoever can write to the download server decides what every app runs next.
+- **Rewrite:** each file in the feed has a signature of the release key over its version, name and checksum. v0.5 doesn't look at that, so one feed is for both.
+- **Fix on `main`:** the rewrite takes its place. Until then, v0.5 can't tell.
+
+### 101. Being offline opens a dialog
+`apps/paperboard/src/renderer/src/hooks/useAppUpdate.ts:18`, `apps/paperboard/src/main/appUpdateSession.ts:46`
+
+The app looks for updates by itself every few hours. When that fails, a dialog opens over whatever someone is doing.
+
+- **Causes:** a laptop without a network is interrupted by something that nobody asked for and nobody can do anything about.
+- **Rewrite:** the button at the top right says it. The dialog opens on a click, or when someone had asked to look.
+- **Fix on `main`:** yes, it's one condition.
+
+### 102. A Mac's app can't update itself
+`apps/paperboard/electron-builder.yml:58`
+
+The app is signed ad hoc, as there's no Developer ID. macOS then knows it only by the hash of that very build, and Electron's updater refuses a new app that isn't what the old one's signature asks for. No other build can be. The published v0.5.0 on macOS 15 says "code failed to satisfy specified code requirement(s)" once it has downloaded the next one.
+
+- **Causes:** each update on a Mac is downloaded and then fails, and people get it by hand. That holds for the update to the rewrite too.
+- **Rewrite:** the release key says what's Paperboard's, not Apple's signature, so it works without a Developer ID.
+- **Fix on `main`:** only with a Developer ID.
+
 ## PaperUI
 
 The whole review, big and small, is in `native/docs/paperui-review.md`; its bigger points were read again in the code and hold. The three most worth fixing on `main`:

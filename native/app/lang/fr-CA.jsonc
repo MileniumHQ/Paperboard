@@ -84,5 +84,40 @@
         }
     },
     "startupNotSet": "Impossible d’appliquer « Lancer au démarrage »",
+    "update": {
+        "buttonFailed": "Échec de la mise à jour",
+        "buttonAvailable": "Mise à jour disponible",
+        "restartToUpdate": "Redémarrer pour mettre à jour",
+        "titleFailed": "Échec de la mise à jour de Paperboard",
+        "titleReady": "Mise à jour de Paperboard prête",
+        "titleAvailable": "Mise à jour de Paperboard disponible",
+        "versionAvailable": "Paperboard {version} est disponible.",
+        "couldntCheck": "Paperboard n’a pas pu vérifier les mises à jour.",
+        "howDownload": "Téléchargez le nouveau paquet et installez-le par-dessus celui-ci, comme vous avez installé Paperboard.",
+        "howAdministrator": "Votre administrateur installe les mises à jour de cette copie de Paperboard.",
+        "howPackageManager": "Mettez Paperboard à jour avec le gestionnaire de paquets qui vous a servi à l’installer.",
+        "packageMessage": "{lead} {how} Vous pouvez continuer à utiliser cette version en attendant.",
+        "failedVersion": "La version {version} est disponible, mais la mise à jour n’a pas pu se terminer.",
+        "failedUnknown": "Paperboard n’a pas pu vérifier ni installer une mise à jour.",
+        "failedMessage": "{lead} Vous pouvez continuer à utiliser Paperboard et réessayer, ou télécharger le plus récent installateur.",
+        "downloaded": "La version {version} est téléchargée. Redémarrez Paperboard pour l’appliquer.",
+        "couldntUpdate": "Paperboard n’a pas pu se mettre à jour",
+        "later": "Plus tard",
+        "download": "Télécharger la mise à jour",
+        "downloadManually": "Télécharger manuellement",
+        "retryCheck": "Réessayer la vérification",
+        "retryUpdate": "Réessayer la mise à jour"
+    },
+    "errors": {
+        "update": {
+            "noPermission": "La mise à jour n’a pas été installée : vous n’avez pas donné la permission de l’installer.",
+            "noAgent": "La mise à jour n’a pas été installée : cet ordinateur n’a pas pu vous demander la permission (aucun agent d’authentification n’est en marche).",
+            "toolStopped": "La mise à jour n’a pas été installée : {tool} s’est arrêté avec le code {code}.",
+            "changed": "La mise à jour n’a pas été installée : le fichier {file} téléchargé a changé depuis sa vérification (attendue : {expected}, obtenue : {actual}). Il sera téléchargé de nouveau.",
+            "runFailed": "La mise à jour n’a pas été installée : impossible d’exécuter {tool} ({reason})",
+            "didNotStart": "La version {version} n’a pas démarré et n’est donc pas utilisée.",
+            "noTool": "La mise à jour n’a pas été installée : cet ordinateur ne peut pas installer lui-même un paquet."
+        }
+    },
     "tryAgain": "Réessayer"
 }

@@ -46,14 +46,27 @@ pub fn hosts(home: &Path, mut own: BTreeMap<String, String>) -> Result<BTreeMap<
 
 /// Paperboard's own, with v0.5's names and addresses.
 pub fn paperboard() -> Vec<Endpoint> {
-    [("registry", "Panel store", "https://origami.ariapis.com"), ("issues", "Issue reports", "https://issues.ariapis.com")]
-        .map(|(id, name, url)| Endpoint { id: id.into(), name: name.into(), url: url.into(), default: url.into() })
-        .into()
+    [
+        ("registry", "Panel store", "https://origami.ariapis.com"),
+        ("downloads", "Updates", "https://i.paperboard.dev/pb"),
+        ("issues", "Issue reports", "https://issues.ariapis.com"),
+    ]
+    .map(|(id, name, url)| Endpoint { id: id.into(), name: name.into(), url: url.into(), default: url.into() })
+    .into()
 }
 
 /// Where packages come from.
 pub fn registry(home: &Path) -> Result<String> {
-    of(home, PAPERBOARD_ITSELF, &paperboard()[..1])?.pop().map(|own| own.url).context("Paperboard has no registry")
+    own(home, "registry")
+}
+
+/// Where the app's own releases are.
+pub fn downloads(home: &Path) -> Result<String> {
+    own(home, "downloads")
+}
+
+fn own(home: &Path, id: &str) -> Result<String> {
+    of(home, PAPERBOARD_ITSELF, &paperboard())?.into_iter().find(|own| own.id == id).map(|own| own.url).with_context(|| format!("Paperboard has no {id}"))
 }
 
 /// Another address for one from now on, or its own.

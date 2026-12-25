@@ -245,7 +245,9 @@ async fn a_disabled_panel_does_not_run() {
 fn replaceable(home: &Path, beside: &[(&str, String)]) {
     let bin = home.join("bin");
     fs::create_dir_all(bin.join("papercrane.update")).unwrap();
-    fs::copy(env!("CARGO_BIN_EXE_papercrane"), bin.join("papercrane")).unwrap();
+    // Written by another program: what another test starts meanwhile would have it open, and then it can't be run
+    let copied = std::process::Command::new("cp").arg(env!("CARGO_BIN_EXE_papercrane")).arg(bin.join("papercrane")).status().unwrap();
+    assert!(copied.success());
     for (name, body) in beside {
         fs::write(bin.join(name), body).unwrap();
         fs::set_permissions(bin.join(name), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();

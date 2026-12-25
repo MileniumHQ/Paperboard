@@ -25,7 +25,8 @@ jobs:
   #   Gate: paperdocs
   #   Gate: terminal paperboard platform
   #
-  # `platform` also starts the other release targets' runners. With no such
+  # `platform` also starts the other release targets' runners, and `native`
+  # runs on all of them. With no such
   # line (or `Gate: all`), and on a push to main, a merge queue's group or a
   # manual run, everything runs.
   scope:
@@ -33,6 +34,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       jobs: ${{ steps.scope.outputs.jobs }}
+      native: ${{ steps.scope.outputs.native }}
       platform: ${{ steps.scope.outputs.platform }}
     steps:
       - name: Scope
@@ -53,16 +55,22 @@ jobs:
               {"name": "panels", "targets": "blocks botcreator drive terminal"},
               {"name": "web", "targets": "paperdocs origami library arilink panelapis issues global"}
             ]'
+            native=true
             platform=true
           elif ! printf '%s' "$named" | grep -qE '^[a-z-]+( [a-z-]+)*$'; then
             echo "The description's Gate line must be gate targets separated by spaces, got: $named" >&2
             exit 1
           else
-            jobs="[{\"name\": \"gate\", \"targets\": \"$named\"}]"
+            native=false
             platform=false
             case " $named " in *" platform "*) platform=true ;; esac
+            case " $named " in *" native "*) native=true ;; esac
+            others="$(printf '%s\n' $named | grep -vx native | paste -sd ' ' -)"
+            jobs='[]'
+            [ -z "$others" ] || jobs="[{\"name\": \"gate\", \"targets\": \"$others\"}]"
           fi
           echo "jobs=$(echo $jobs)" >> "$GITHUB_OUTPUT"
+          echo "native=$native" >> "$GITHUB_OUTPUT"
           echo "platform=$platform" >> "$GITHUB_OUTPUT"
           echo "Gate targets: ${named:-all}" >> "$GITHUB_STEP_SUMMARY"
 
@@ -71,6 +79,7 @@ jobs:
   gate:
     name: ${{ matrix.name }}
     needs: scope
+    if: needs.scope.outputs.jobs != '[]'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -142,6 +151,71 @@ jobs:
           PAPERBOARD_GATE_PREBUILT: ${{ steps.libs.outputs.cache-hit == 'true' && 'paperapi paperui' || '' }}
           TARGETS: ${{ matrix.targets }}
         run: dbus-run-session -- xvfb-run -a bun run gate $TARGETS
+
+  # The Rust app, daemon and panels, whole on every release target: most of
+  # what they do is the system's.
+  native:
+    name: native (${{ matrix.target.name }})
+    needs: scope
+    if: needs.scope.outputs.native == 'true'
+    runs-on: ${{ matrix.target.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - { name: linux-x64, runner: ubuntu-24.04, os: linux }
+          - { name: linux-arm64, runner: ubuntu-24.04-arm, os: linux }
+          - { name: macos-x64, runner: macos-15-intel, os: macos }
+          - { name: macos-arm64, runner: macos-15, os: macos }
+          - { name: windows-x64, runner: windows-2025, os: windows }
+    defaults:
+      run:
+        shell: bash
+    env:
+      # tests that fail say where without it, and it's most of what a cache would hold
+      CARGO_PROFILE_DEV_DEBUG: 0
+      # aws-lc's assembly comes built, so the runner needs no NASM
+      AWS_LC_SYS_PREBUILT_NASM: 1
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      # tests that take over from v0.5 build its supervisor
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: apps/daemon/supervisor/go.mod
+          cache-dependency-path: apps/daemon/supervisor/go.sum
+      # native/rust-toolchain.toml names the version, which rustup gets by itself
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native
+      - name: Cache Bun packages (Linux)
+        if: matrix.target.os == 'linux'
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ matrix.target.name }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ matrix.target.name }}-
+      - name: Restore the PaperAPI and PaperUI builds of these sources
+        id: libs
+        uses: actions/cache@v4
+        with:
+          path: |
+            packages/paperapi/dist
+            packages/paperui/dist
+          key: libs-${{ matrix.target.name }}-${{ hashFiles('packages/paperapi/**', 'packages/paperui/**', 'bun.lock', 'package.json', 'patches/**') }}
+      - name: Libraries the app is linked with (Linux)
+        if: matrix.target.os == 'linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libfontconfig-dev libfreetype-dev libxcb1-dev
+      - run: bun install --frozen-lockfile
+      - name: Gate
+        env:
+          PAPERBOARD_GATE_PREBUILT: ${{ steps.libs.outputs.cache-hit == 'true' && 'paperapi paperui' || '' }}
+        run: bun run gate native
 
   # The other release targets run only the cross-platform suite: the tests
   # whose outcome depends on the OS or CPU (booting and updating the built
@@ -237,17 +311,18 @@ jobs:
     # runs when a job failed, but not in a run a newer one cancelled: that run
     # proved nothing, and a failure here would start the reviewer on it
     if: ${{ !cancelled() }}
-    needs: [scope, gate, platform]
+    needs: [scope, gate, native, platform]
     runs-on: ubuntu-24.04
     steps:
       - name: Every gate job passed
         env:
           SCOPE: ${{ needs.scope.result }}
           GATE: ${{ needs.gate.result }}
+          NATIVE: ${{ needs.native.result }}
           PLATFORM: ${{ needs.platform.result }}
         run: |
           ok() { [ "$1" = success ] || [ "$1" = skipped ]; }
-          if [ "$SCOPE" != success ] || ! ok "$GATE" || ! ok "$PLATFORM"; then
-            echo "scope: $SCOPE, gate: $GATE, platform: $PLATFORM" >&2
+          if [ "$SCOPE" != success ] || ! ok "$GATE" || ! ok "$NATIVE" || ! ok "$PLATFORM"; then
+            echo "scope: $SCOPE, gate: $GATE, native: $NATIVE, platform: $PLATFORM" >&2
             exit 1
           fi

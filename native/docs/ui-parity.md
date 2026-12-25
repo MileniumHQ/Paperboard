@@ -204,7 +204,8 @@ What isn't here is as with Garry's Mod.
 | General | Yes | |
 | Appearance, Endpoints, Help | Yes | |
 | Report an Issue | Yes | What's sent has its own order: the computer, its panels, then the end of each log. |
-| Updates | Mostly | Also in a browser. Its words leave out the button at the top right, which isn't there. |
+| Updates | Mostly | Also in a browser. "Update everything now" looks for a new app too, which the window shows. |
+| App update: button and dialog | Mostly | The folder button stays at the right of it, so it doesn't move when an update comes. When a look in the background fails, only the button says so. |
 | Panel Library, and a panel's page | Yes | A panel that's installed but not in the library only has its Information. |
 | A tile's menu, and its dialogs | Yes | |
 | Permissions | Left out | Panels are programs now, and have none to ask for. |
@@ -213,6 +214,7 @@ What isn't here is as with Garry's Mod.
 - **Window:** in dark all pages, in light Computers, a computer and Add a Computer. At phone width: Computers, in dark.
 - **General, Appearance, Endpoints, Help and their dialogs:** beside v0.5 at 1200px in light, and in the window in light and dark. Their menus are wider than v0.5's.
 - **Panel Library, a tile's menu, its dialogs and Updates:** in the browser and in the window at 1100px in light, with one computer. Not beside v0.5, only compared with its code.
+- **App update:** in the window in light, ready in English and French, available in Spanish, failed in French and Spanish. The button beside the published v0.5.0's.
 - **A computer and Add a Computer over SSH:** each step beside v0.5 in the browser at 1200px in light, with a stand-in for what's set up.
 - **Not looked at:** signing in with a password over SSH in the window. Everywhere, the error after a wrong code, Reconnect, removing a location, and signing in to a service.
 - **Only the rewrite's seen, not v0.5's:** a computer that's away, removing one, and the choice when an address has several.

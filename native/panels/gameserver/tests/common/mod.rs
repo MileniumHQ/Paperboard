@@ -5,12 +5,14 @@ pub mod made;
 use std::{
     fs,
     io::{Cursor, Write},
+    iter,
     net::TcpListener,
     os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
+    process,
     sync::{
         Arc,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU32, Ordering},
     },
 };
 
@@ -230,10 +232,12 @@ pub fn steam_host(game: &str, app: u32, files: &[(&str, &str)], settings: Value)
     host
 }
 
-/// As many ports that are free now.
+/// As many ports that are free now. They're below those that a system gives to whoever asks for any, so they stay free.
 pub fn free_ports<const MANY: usize>() -> [u16; MANY] {
-    let own = [(); MANY].map(|()| TcpListener::bind("0.0.0.0:0").unwrap());
-    own.map(|own| own.local_addr().unwrap().port())
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    // Another process of tests begins elsewhere, and a game can take the few after its own too
+    let mut ports = iter::repeat_with(|| 20_000 + ((process::id() % 12 * 1000 + NEXT.fetch_add(8, Ordering::Relaxed)) % 12_000) as u16);
+    [(); MANY].map(|()| ports.find(|port| TcpListener::bind(("0.0.0.0", *port)).is_ok()).unwrap())
 }
 
 pub async fn run(app: &mut Window, command: &str, inputs: Value) -> Result<Value, String> {
@@ -276,7 +280,7 @@ pub fn host(name: &str) -> Host {
     fs::create_dir_all(&server).unwrap();
     fs::write(server.join("server.jar"), "").unwrap();
     // One that's free now
-    let port = TcpListener::bind("0.0.0.0:0").unwrap().local_addr().unwrap().port();
+    let [port] = free_ports();
     fs::write(server.join("server.properties"), format!("#Mine\nserver-port={port}\nmotd=Hi from {name}\n")).unwrap();
     let settings = json!({"configured": true, "software": "paper", "version": "1.21.4", "ramGB": 0.5});
     let one =

@@ -55,7 +55,7 @@ impl Drop for Terminal {
 /// Papercrane, which keeps the shells. It's another package's, so a test of this one builds it.
 static KEEPER: LazyLock<PathBuf> = LazyLock::new(|| {
     assert!(Command::new(env!("CARGO")).args(["build", "-q", "-p", "daemon"]).status().unwrap().success());
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/debug/papercrane")
+    Path::new(env!("CARGO_BIN_EXE_terminal")).with_file_name("papercrane")
 });
 
 impl Terminal {
@@ -82,7 +82,7 @@ impl Terminal {
         assert!(matches!(hello, Control::HelloPanel { token, .. } if token == "token"));
         let own = ComputerInfo { id: "c-here".into(), name: "Here".into(), online: true, ..Default::default() };
         let news = [
-            Control::Welcome { computer: "Here".into(), version: String::new(), views: 1 << 32, key: String::new(), cloud: false },
+            Control::Welcome { computer: "Here".into(), version: String::new(), views: 1 << 32, key: String::new(), cloud: false, with_app: false },
             Control::Computers { own, others: Vec::new() },
             Control::Shared { values: Default::default() },
         ];

@@ -3,6 +3,8 @@ use std::{io, net::IpAddr, path::PathBuf};
 
 use clap::{Args, Parser, Subcommand};
 
+use crate::app_update::Kind;
+
 /// What it exits with, beside 0 and 1. A wrong command line gives 2.
 pub const NOT_RUNNING: u8 = 3;
 pub const CANCELLED: u8 = 130;
@@ -90,6 +92,9 @@ pub enum Command {
     /// Moves Paperboard's folder to where someone chose in Settings
     #[command(hide = true)]
     Move,
+    /// Gets a newer version of the app. Without what it was installed from, it only looks for one
+    #[command(hide = true)]
+    UpdateApp { kind: Option<Kind> },
     /// Gives an AI app the blocks of this computer and those it's paired with, over MCP
     Mcp,
     /// Reaches this computer from anywhere, through a Paperboard Cloud account

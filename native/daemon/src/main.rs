@@ -1,4 +1,5 @@
 //! Papercrane's command line.
+mod app_update;
 mod backups;
 mod cli;
 mod cloud;
@@ -109,6 +110,7 @@ async fn run(cli: Option<Cli>) -> Result<ExitCode> {
         Command::Move => moving::run().await,
         Command::Cloud(CloudCommand::Link { cloud, app }) => running::link_cloud(&home()?, cloud, app).await,
         Command::Cloud(CloudCommand::Unlink) => running::unlink_cloud(&home()?).await,
+        Command::UpdateApp { kind } => Ok(app_update::run(&home()?, kind).await),
         Command::Mcp => mcp::run().await.map(|()| ExitCode::SUCCESS),
         Command::InstallService(how) => service::install(how, cli.data_dir).await,
         Command::UninstallService(which) => service::uninstall(&which).await,

@@ -34,7 +34,8 @@ pub struct Site {
 impl Site {
     /// What this was built with, or else is told. Without it there's nothing of Cloud.
     pub fn usual() -> Result<Option<Self>> {
-        let told = |built: Option<&str>, name| built.map(Into::into).or_else(|| std::env::var(name).ok()).filter(|own| !own.is_empty());
+        let told =
+            |built: Option<&str>, name| built.filter(|own| !own.is_empty()).map(Into::into).or_else(|| std::env::var(name).ok()).filter(|own| !own.is_empty());
         let Some(cloud) = told(option_env!("PAPERBOARD_CLOUD_URL"), "PAPERBOARD_CLOUD_URL") else { return Ok(None) };
         let app = told(option_env!("PAPERBOARD_CLOUD_APP_URL"), "PAPERBOARD_CLOUD_APP_URL");
         Self::read(&cloud, app.as_deref().unwrap_or_default()).map(Some)

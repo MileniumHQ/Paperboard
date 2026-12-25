@@ -68,6 +68,7 @@ impl Updates {
             return;
         }
         *self = Self::Looking;
+        panel.say(view, &ViewMessage::Update);
         let asked: Vec<_> =
             computers::reached(panel).iter().map(|own| paperboard.run(panel, own, &window.lang, "update-all", json!({}), watch::Sender::new(0.))).collect();
         let news = paperboard.news.clone();

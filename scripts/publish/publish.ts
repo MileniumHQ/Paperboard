@@ -11,7 +11,7 @@
  * release workflow, then make the draft public), the others once. Pure
  * release-math (tags, asset names, URLs, latest.yml, KV merges) lives in
  * publishLib.ts, tested in publishLib.test.ts; the flows live in publish/:
- *   binaries.ts  Build binaries, ci-build
+ *   native.ts    Build binaries, ci-build
  *   release.ts   Publish binaries, republish-index
  *   panels.ts    Publish panels, Unlist panels
  *   packages.ts  Publish packages
@@ -27,8 +27,8 @@ import * as p from "@clack/prompts";
 import { readFileSync } from "fs";
 import { join } from "path";
 import { bunPinMismatch } from "./publishLib";
-import { flowBuildBinaries, flowCiBuild } from "./binaries";
 import { cancelled, checkCancel } from "./common";
+import { flowBuildBinaries, flowCiBuild } from "./native";
 import { flowPublishPackages } from "./packages";
 import { flowPublishPanels, flowUnlistPanels } from "./panels";
 import { flowPublishBinaries, flowRepublishIndex } from "./release";
@@ -65,7 +65,7 @@ async function main(): Promise<void> {
         await p.select({
             message: "What would you like to do?",
             options: [
-                { value: "build", label: "Build binaries", hint: "local only — pick app/server targets" },
+                { value: "build", label: "Build binaries", hint: "local only, for this system" },
                 { value: "publish-bin", label: "Publish binaries", hint: "release workflow builds all, confirm twice, go live" },
                 { value: "panels", label: "Publish panels", hint: "pick panels, pack, upload to registry" },
                 { value: "unlist", label: "Unlist panels", hint: "take panels off the store, keep their records" },

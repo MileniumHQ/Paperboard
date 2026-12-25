@@ -764,6 +764,7 @@ impl Hub {
                 views: opener * VIEWS_PER_APP,
                 key,
                 cloud: cloud::is_there(),
+                with_app: self.with_app,
             },
         );
     }

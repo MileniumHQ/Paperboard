@@ -172,25 +172,38 @@ export function paperboardPackages(target: Target, version: string): {
     }));
 }
 
-// Whether a published Paperboard file is what the app updates itself with.
+// A panel's archive on a release, by the ID in its manifest.
+export function panelFileName(id: string, target: Target): string {
+    return `panel-${id}-${target}.tar.gz`;
+}
+
+// Whether a published Paperboard file is what v0.5's app updates itself with.
 export function isUpdatePayload(file: string): boolean {
     return !PACKAGE_EXTENSIONS.some((ext) => file.endsWith(`.${ext}`));
 }
 
 // The files the download index records from a release. A family of packages
-// (the Linux deb and rpm, the Windows MSI) is expected only on a release that
-// ships it, so a release made before one still re-indexes; a release with
-// some of a family is missing the rest.
+// (the Linux deb and rpm, the Windows MSI, the panels) is expected only on a
+// release that ships it, so a release made before one still re-indexes; a
+// release with some of a family is missing the rest.
+export interface ReleaseAsset {
+    app: DlApp | "panel";
+    target: Target;
+    file: string;
+}
+
 export function expectedReleaseAssets(
     onRelease: ReadonlySet<string>,
     version: string,
-): { app: DlApp; target: Target; file: string }[] {
-    const families = (["linux", "windows"] as const).map((os) =>
+    panelIds: string[] = [],
+): ReleaseAsset[] {
+    const panels = panelIds.flatMap((id) => ALL_TARGETS.map((target) => ({ app: "panel" as const, target, file: panelFileName(id, target) })));
+    const families: ReleaseAsset[][] = (["linux", "windows"] as const).map((os) =>
         ALL_TARGETS.filter((target) => osOf(target) === os).flatMap((target) =>
             paperboardPackages(target, version).map((pkg) => ({ app: "pb" as DlApp, target, file: pkg.releaseFile })),
         ),
     );
-    const packages = families.filter((family) => family.some((pkg) => onRelease.has(pkg.file))).flat();
+    const packages = [...families, panels].filter((family) => family.some((pkg) => onRelease.has(pkg.file))).flat();
     return [
         ...ALL_TARGETS.map((target) => ({ app: "pb" as DlApp, target, file: assetFileName("pb", target) })),
         ...packages,
@@ -299,6 +312,12 @@ export function buildCraneIndex(
 }
 
 // URL-shape guards: the worker's own (services/origami/src/downloadUrl.ts)
+// A release's version is three numbers: the app compares nothing else of it
+// (native/daemon/src/group/look.rs), so one with more would never be newer.
+export function isReleaseVersion(v: string): boolean {
+    return /^\d+\.\d+\.\d+$/.test(v);
+}
+
 export function isValidVersionSegment(v: string): boolean {
     return VERSION_SEGMENT.test(v);
 }
@@ -343,14 +362,17 @@ export function mergeVersionRecord(
     return { latest: version, versions };
 }
 
-// electron-updater feed (paperboard only): one feed per OS covering all
-// architectures of that OS, so no feed clobbers another. File URLs point
-// at the dl "latest" alias, which 302s to the current GitHub assets.
+// The app's update feed: one per OS covering all architectures of that OS, so
+// no feed clobbers another. File URLs point at the dl "latest" alias, which
+// 302s to the current GitHub assets. v0.5 reads it with electron-updater, and
+// newer apps with native/daemon/src/app_update.rs, which wants each file
+// signed. It's JSON in a file named .yml, as JSON is YAML too.
 export interface YmlEntry {
     target: Target;
     file: string;
     sha512: string;
     size: number;
+    signature: string;
 }
 
 // One electron-updater feed per channel file the updater requests. macOS
@@ -383,21 +405,11 @@ export function buildLatestYml(
     releaseDate: string,
 ): { key: string; text: string } {
     if (!entries.length) throw new Error(`No update artifacts for ${feed}`);
-    const yamlLines = [`version: ${version}`, `files:`];
-    for (const e of entries) {
-        yamlLines.push(
-            `  - url: ${dlFileUrl("pb", "latest", e.file)}`,
-            `    sha512: ${e.sha512}`,
-            `    size: ${e.size}`,
-        );
-    }
-    const primary = entries[0];
-    yamlLines.push(
-        `path: ${dlFileUrl("pb", "latest", primary.file)}`,
-        `sha512: ${primary.sha512}`,
-        `releaseDate: '${releaseDate}'`,
-    );
-    return { key: r2YmlKey(feed), text: yamlLines.join("\n") };
+    // v0.5 takes the first file that it can use, and names it by these two
+    const ordered = [...entries].sort((a, b) => Number(isUpdatePayload(b.file)) - Number(isUpdatePayload(a.file)));
+    const files = ordered.map(({ file, sha512, size, signature }) => ({ url: dlFileUrl("pb", "latest", file), sha512, size, signature }));
+    const feedFile = { version, files, path: files[0]!.url, sha512: files[0]!.sha512, releaseDate };
+    return { key: r2YmlKey(feed), text: JSON.stringify(feedFile, null, 2) };
 }
 
 // The checksum list the install scripts read (packages/npx/

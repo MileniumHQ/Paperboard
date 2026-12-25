@@ -83,5 +83,42 @@
         }
     },
     "startupNotSet": "Couldn't apply Run on startup",
+    "update": {
+        "buttonFailed": "Update failed",
+        "buttonAvailable": "Update available",
+        "restartToUpdate": "Restart to update",
+        "titleFailed": "Paperboard update failed",
+        "titleReady": "Paperboard update ready",
+        "titleAvailable": "Paperboard update available",
+        "versionAvailable": "Paperboard {version} is available.",
+        "couldntCheck": "Paperboard could not check for updates.",
+        "howDownload": "Download the new package and install it over this one, the same way you installed Paperboard.",
+        "howAdministrator": "Your administrator installs updates to this copy of Paperboard.",
+        "howPackageManager": "Update Paperboard with the package manager you used to install it.",
+        // {lead} says what is available, {how} how to install it: the sentences above
+        "packageMessage": "{lead} {how} You can keep using this version in the meantime.",
+        "failedVersion": "Version {version} is available, but the update could not finish.",
+        "failedUnknown": "Paperboard could not check for or install an update.",
+        // {lead} is one of the two sentences above
+        "failedMessage": "{lead} You can keep using Paperboard and retry, or download the latest installer.",
+        "downloaded": "Version {version} is downloaded. Restart Paperboard to apply it.",
+        "couldntUpdate": "Paperboard couldn't update",
+        "later": "Later",
+        "download": "Download update",
+        "downloadManually": "Download manually",
+        "retryCheck": "Retry check",
+        "retryUpdate": "Retry update"
+    },
+    "errors": {
+        "update": {
+            "noPermission": "The update wasn't installed: you didn't give permission to install it.",
+            "noAgent": "The update wasn't installed: this computer couldn't ask you for permission (no authentication agent is running).",
+            "toolStopped": "The update wasn't installed: {tool} stopped with code {code}.",
+            "changed": "The update wasn't installed: the downloaded {file} changed since it was checked (expected {expected}, got {actual}). It will download again.",
+            "runFailed": "The update wasn't installed: couldn't run {tool} ({reason})",
+            "didNotStart": "Version {version} didn't start, so it isn't used.",
+            "noTool": "The update wasn't installed: this computer has no way to install a package itself."
+        }
+    },
     "tryAgain": "Try again"
 }
