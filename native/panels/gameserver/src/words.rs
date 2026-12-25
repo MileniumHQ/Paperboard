@@ -135,6 +135,7 @@ pub enum Runtime {
     Dotnet(u32),
     /// Microsoft's, for games on Windows.
     Xna,
+    VisualCpp,
 }
 
 impl Runtime {
@@ -143,6 +144,7 @@ impl Runtime {
             Self::Java(version) => format!("java-{version}"),
             Self::Dotnet(version) => format!("dotnet-{version}"),
             Self::Xna => "xna-framework".into(),
+            Self::VisualCpp => "vc-runtime".into(),
         }
     }
 }
@@ -153,6 +155,7 @@ impl std::fmt::Display for Runtime {
             Self::Java(version) => write!(f, "Java {version}"),
             Self::Dotnet(version) => write!(f, ".NET {version}"),
             Self::Xna => write!(f, "XNA Framework"),
+            Self::VisualCpp => write!(f, "Visual C++"),
         }
     }
 }
@@ -326,6 +329,19 @@ pub struct Land {
     pub whole: [i32; 4],
 }
 
+/// The map of a server that makes it from a few numbers.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Ground {
+    /// How wide it is, in meters.
+    pub size: u32,
+    pub seed: String,
+    /// Or else the server makes it at its next start.
+    pub made: bool,
+    /// The file in its folder with the map from above, once it drew that.
+    pub picture: Option<String>,
+}
+
 /// Where someone is on a map.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Spot {
@@ -374,6 +390,8 @@ pub struct Player {
     pub record: Option<Record>,
     /// When they were last on, in milliseconds since 1970, where only the panel knows that.
     pub seen: Option<u64>,
+    /// What only its game knows how to say.
+    pub own: Map<String, Value>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -474,9 +492,18 @@ pub enum Look {
     Crossplay {
         server: String,
     },
+    /// How it's running, as its game measures that.
+    Measures {
+        server: String,
+    },
     /// The rules of its world.
     Rules {
         server: String,
+    },
+    /// Its map, which it draws if there's no picture of it yet and this `draws`.
+    Ground {
+        server: String,
+        draws: bool,
     },
     Worlds {
         server: String,
@@ -556,7 +583,9 @@ impl Look {
             | Self::Map { server }
             | Self::Places { server }
             | Self::Logs { server }
+            | Self::Measures { server }
             | Self::Rules { server }
+            | Self::Ground { server, .. }
             | Self::Addons { server, .. }
             | Self::Library { server, .. }
             | Self::Project { server, .. }
@@ -589,6 +618,8 @@ pub enum Seen {
     },
     Config(Vec<ConfigFile>),
     Crossplay(Crossplay),
+    /// What was found last, or why nothing was.
+    Measures(Result<Value, String>),
     Rules {
         all: Vec<Rule>,
         /// Why they couldn't be read.
@@ -614,6 +645,17 @@ pub enum Seen {
         trouble: Option<String>,
     },
     Places(Vec<Spot>),
+    Ground {
+        own: Option<Ground>,
+        /// Why it couldn't be read.
+        trouble: Option<String>,
+        /// By its name.
+        picture: String,
+        /// The server draws it now.
+        draws: bool,
+        /// Why there's no picture.
+        failed: Option<String>,
+    },
     Addons(Shelf),
     Library {
         all: Vec<Offer>,
@@ -1015,8 +1057,16 @@ pub enum To {
     Save,
     /// Sees at once which parts of its world there are.
     Survey,
+    /// Has it draw its map from above.
+    Draw,
+    /// Its next start makes another map, and forgets what players `learned` too. Answers with whether it had one.
+    Wipe {
+        learned: bool,
+    },
     /// Asks Steam again what it has for it.
     AskSteam,
+    /// Measures at once how it's running.
+    Measure,
     /// Looks up the pictures again that it couldn't get.
     AskFaces,
     Command(String),

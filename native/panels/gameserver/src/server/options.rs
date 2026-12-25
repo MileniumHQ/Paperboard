@@ -65,6 +65,7 @@ impl Server {
             self.look(panel);
         } else {
             self.hold(HELD, id, value.clone());
+            self.look(panel);
         }
         let commands = runs.commands(id, &self.options(runs)?);
         if self.live.status == Status::Online {

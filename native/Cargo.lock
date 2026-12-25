@@ -2441,6 +2441,7 @@ dependencies = [
  "flate2",
  "folders",
  "fs4",
+ "futures-util",
  "getrandom 0.4.4",
  "image",
  "jiff",
@@ -2459,6 +2460,7 @@ dependencies = [
  "tempfile",
  "testkit",
  "tokio",
+ "tokio-tungstenite",
  "toml 1.2.3+spec-1.1.0",
  "zip",
 ]

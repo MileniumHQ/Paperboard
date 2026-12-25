@@ -1,18 +1,19 @@
 //! The page with the players of a game that says nothing more of them than who they are.
 use paper::{lang::date, *};
+use serde_json::Value;
 
 use crate::{
     WORDS,
     games::{Gift, Plain},
     roster::{Filter, face, is_on, is_steady},
     window::{Act, Computer, Dialog, Window, icon, row},
-    words::{Order, Player, Server, To, Who},
+    words::{Order, Player, Server, Status, To, Who},
 };
 
 pub const FILTERS: [(Filter, &str); 2] = [(Filter::Online, "players.online"), (Filter::Banned, "players.banned")];
 /// What a server is told, and those who were on it.
 pub const BANNED: &str = "Banned by the server admin";
-const KICKED: &str = "Kicked by the server admin";
+pub const KICKED: &str = "Kicked by the server admin";
 
 /// What says who someone is, for other programs.
 fn to_copy(text: String) -> PaperFlex {
@@ -53,8 +54,17 @@ impl Window {
         }
     }
 
-    pub fn plain_item(&self, server: &Server, player: &Player) -> (String, Vec<Node>) {
-        let words = if is_on(server, player) { self.of_players(server, "playing") } else { self.last_seen(player, "players.lastSeenAt") };
+    /// Only a running server could ban someone, or let them back in.
+    pub fn lacks_server(&self, server: &Server) -> bool {
+        server.live.status != Status::Online && Self::game(server).and_then(|game| game.runs).is_some_and(|runs| runs.players().needs_server())
+    }
+
+    pub fn plain_item(&self, server: &Server, player: &Player, now: &Value) -> (String, Vec<Node>) {
+        let playing = || match Self::game(server).and_then(|game| game.runs?.measures()) {
+            Some(own) => own.playing(player, now, &self.lang),
+            None => self.of_players(server, "playing"),
+        };
+        let words = if is_on(server, player) { playing() } else { self.last_seen(player, "players.lastSeenAt") };
         let badge = |variant, children| Node::from(PaperBadge { variant, children, ..Default::default() });
         let banned = player.banned.as_ref().map(|_| badge(PaperBadgeVariant::Danger, self.say("players.banned")));
         let gives = Self::plain_of(server).map_or(&[] as &[_], |own| own.gives);
@@ -66,6 +76,7 @@ impl Window {
         let who = &player.who;
         let kicks = Self::game(server).and_then(|game| game.runs).is_some_and(|runs| runs.players().kicks());
         let (on, able) = (is_on(server, player), computer.away.is_none() && is_steady(server));
+        let needs = self.lacks_server(server);
         let does = |order: Order| Action::new(Act::Order(id.into(), order));
         let (words, variant) = match (player.banned.is_some(), on) {
             (true, _) => ("players.banned", PaperBadgeVariant::Danger),
@@ -88,7 +99,7 @@ impl Window {
         let ban = match player.banned {
             Some(_) => PaperButton {
                 key: "unban".into(),
-                disabled: !able,
+                disabled: !able || needs,
                 on_click: does(Order::Pardon(who.clone())),
                 children: nodes![self.say("players.unban")],
                 ..Default::default()
@@ -96,7 +107,7 @@ impl Window {
             None => PaperButton {
                 key: "ban".into(),
                 variant: PaperButtonVariant::Danger,
-                disabled: !able,
+                disabled: !able || needs,
                 on_click: Action::new(Act::Ask(Dialog::Send { server: id.into(), who: who.clone(), ban: true, why: BANNED.into() })),
                 children: nodes![icon("block"), self.say("players.ban")],
                 ..Default::default()
@@ -121,6 +132,10 @@ impl Window {
             PaperSeparator::default(),
             PaperFlex { wrap: true, ..row(PaperSpacing::Half, if kicks { nodes![kick, ban] } else { nodes![ban] }) }
         ];
+        if needs {
+            let why = self.of_players(server, "needsServer");
+            children.extend(nodes![PaperText { size: Some(2), color: Some(PaperColor::TextSubtle), children: why, ..Default::default() }]);
+        }
         // Some games know a few only by what someone wrote down
         let own = |words: &str| WORDS.find(&self.lang, &format!("players.{}.{words}", server.game), &[]);
         let unknown = if who.id.is_empty() { own("noId") } else { None };
@@ -132,6 +147,9 @@ impl Window {
             children.extend(nodes![PaperSeparator::default(), heading("players.permissions"), gifts]);
         }
         let mut rows = vec![[self.say("players.lastSeen"), if on { self.say("players.onlineNow") } else { self.last_seen(player, "") }]];
+        let measures = Self::game(server).and_then(|game| game.runs?.measures());
+        let now = Self::measured(computer, server).and_then(Result::ok).unwrap_or_default();
+        rows.extend(measures.iter().flat_map(|own| own.rows(player, &now, &self.lang)));
         if let Some(why) = player.banned.as_ref().filter(|why| !why.is_empty()) {
             rows.push([self.of_players(server, "banReason"), why.clone()]);
         }

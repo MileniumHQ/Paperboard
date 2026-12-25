@@ -13,6 +13,8 @@ use crate::{
 
 /// The answer to whoever wanted something that someone stopped.
 pub const CALLED_OFF: Value = Value::Bool(false);
+/// How many times it saves while its files are copied before it's stopped for that instead.
+const TRIES: u32 = 3;
 /// What tells those that were due from those that someone made, which stay. v0.5's own.
 pub const ROUTINE: &str = "Routine backup";
 
@@ -29,6 +31,8 @@ pub struct Under {
     what: Doing,
     /// Once it has stopped for this, it starts again.
     starts: bool,
+    /// How many times it saved while its files were copied.
+    tries: u32,
 }
 
 /// One that's made by itself.
@@ -135,7 +139,8 @@ impl Server {
 
     fn begin_under(&mut self, step: BackingStep, what: Doing, ticket: Option<u64>) {
         self.backed += 1;
-        self.under = Some(Under { number: self.backed, step, percent: None, job: JoinSet::new(), tickets: ticket.into_iter().collect(), what, starts: false });
+        self.under =
+            Some(Under { number: self.backed, step, percent: None, job: JoinSet::new(), tickets: ticket.into_iter().collect(), what, starts: false, tries: 0 });
     }
 
     /// Runs this as part of what's under way.
@@ -223,8 +228,9 @@ impl Server {
                 self.advance();
             }
             (BackingStep::Waiting, Doing::Make { .. }) if status == Status::Offline && !busy => self.copy(false),
-            (BackingStep::Waiting, Doing::Make { quiet, .. }) if status == Status::Online && !has_commands => {
-                (under.step, *quiet) = (BackingStep::Halting, false);
+            (BackingStep::Waiting, Doing::Make { quiet, .. }) if status == Status::Online && (!has_commands || under.tries >= TRIES) => {
+                // One that's told to stop writes everything first, and one that isn't says so
+                (under.step, *quiet) = (BackingStep::Halting, has_commands);
                 self.stop(false);
                 self.under.iter_mut().for_each(|own| own.starts = true);
             }
@@ -278,11 +284,11 @@ impl Server {
     /// It saved while its files were copied, so they're copied again.
     fn copies_again(&mut self) -> bool {
         let now = self.rewritten();
-        let Some(Under { step, percent, job, what: Doing::Make { runs: true, were, .. }, .. }) = &mut self.under else { return false };
+        let Some(Under { step, percent, job, tries, what: Doing::Make { runs: true, were, .. }, .. }) = &mut self.under else { return false };
         if *were == now {
             return false;
         }
-        (*job, *step, *percent) = (JoinSet::new(), BackingStep::Waiting, None);
+        (*job, *step, *percent, *tries) = (JoinSet::new(), BackingStep::Waiting, None, *tries + 1);
         self.unpause();
         true
     }

@@ -6,6 +6,7 @@ mod configs;
 mod crossplay;
 mod daily;
 mod files;
+mod ground;
 mod leftover;
 mod logs;
 mod map;
@@ -13,6 +14,7 @@ mod options;
 mod players;
 mod rules;
 mod steam;
+mod talk;
 mod updates;
 mod worlds;
 
@@ -46,7 +48,7 @@ use tokio::{
 use crate::{
     WORDS,
     console::Console,
-    games::{self, Game, Its, Job, Lacks, Pending, Run, Runs, Said, Secrets, Told, options::Kind, swap},
+    games::{self, Game, Its, Job, Lacks, Pending, Run, Runs, Said, Secrets, Told, options::Kind, swap, talks::Word},
     list::Saved,
     restore::{Journal, Restoring},
     words::{self, Choice, Facts, Land, Live, Lock, Look, Moved, Naming, NewPack, Newest, Order, Player, Setup, Status, Step, Who},
@@ -59,6 +61,7 @@ pub use backups::{CALLED_OFF, Ended, ROUTINE, Routine};
 use configs::Configs;
 use daily::Daily;
 pub use files::text_in;
+use ground::Drawn;
 use logs::Logs;
 pub use logs::{FILE as LOG, text_of};
 use map::Charts;
@@ -68,6 +71,7 @@ use options::Options;
 use players::{Known, is_named};
 use rules::{Book, Learned};
 use steam::Latest;
+use talk::Talking;
 use updates::Updates;
 use worlds::{Atlas, Charted};
 
@@ -125,6 +129,8 @@ enum What {
     },
     /// Of the backup with this number.
     Backup(u32, Backed),
+    /// Something that it said where it's spoken with.
+    Told(Word),
     /// Whatever else ran its world is gone.
     Freed(u64, Result<()>),
     /// How an order went.
@@ -170,6 +176,7 @@ pub struct Server {
     game: Option<&'static Game>,
     facts: Facts,
     secrets: Secrets,
+    talk: Option<Talking>,
     trouble: Option<String>,
     pub setup: Option<Setup>,
     /// The software it's getting.
@@ -225,6 +232,7 @@ pub struct Server {
     shelf: Shelf,
     logs: Logs,
     charts: Charts,
+    ground: Drawn,
     /// Whoever waits until it has saved.
     savers: Vec<u64>,
     /// What flows may wait for, since the last time.
@@ -243,6 +251,7 @@ impl Server {
             saved,
             facts: Facts::default(),
             secrets: Secrets::new(),
+            talk: None,
             trouble: None,
             setup: None,
             wanted: None,
@@ -280,6 +289,7 @@ impl Server {
             shelf: Shelf::default(),
             logs: Logs::default(),
             charts: Charts::default(),
+            ground: Drawn::default(),
             savers: Vec::new(),
             happened: Vec::new(),
             lock: Lock::Free,
@@ -332,6 +342,7 @@ impl Server {
         self.book.stale();
         self.atlas.stale();
         self.shelf.stale();
+        self.ground.stale();
     }
 
     pub fn is_offline(&self) -> bool {
@@ -353,8 +364,10 @@ impl Server {
 
     /// What it would listen on. One that isn't set up has none yet.
     pub fn usual_ports(&self) -> impl Iterator<Item = u16> {
-        let many = if self.saved.is_set_up() { self.runs().map_or(1, |runs| runs.ports()) } else { 0 };
-        (0..many).map(|own| self.facts.port.saturating_add(own))
+        let runs = self.runs().filter(|_| self.saved.is_set_up());
+        let many = if self.saved.is_set_up() { runs.map_or(1, |runs| runs.ports()) } else { 0 };
+        let beside = runs.map(|runs| runs.beside()).unwrap_or_default().iter().map(|own| self.port_of(own));
+        (0..many).map(|own| self.facts.port.saturating_add(own)).chain(beside)
     }
 
     /// What it listens on now, or is about to.
@@ -379,6 +392,7 @@ impl Server {
                 if let Some(moved) = self.live.moved.filter(|moved| moved.to == facts.port) {
                     facts.port = moved.from;
                 }
+                facts.own.extend(runs.beside().iter().map(|own| (own.id.into(), self.port_of(own).into())));
                 let icon = icon.map(|file| panel.picture(file)).unwrap_or_default();
                 (self.facts, self.trouble) = (Facts { icon, ..facts }, None);
             }
@@ -561,6 +575,7 @@ impl Server {
             Look::Logs { .. } => self.logs.stale(),
             Look::Addons { .. } => self.shelf.stale(),
             Look::Steam { .. } => self.steam.stale(),
+            Look::Ground { .. } => self.ground.stale(),
             _ => {}
         }
     }
@@ -618,6 +633,7 @@ impl Server {
         self.settle()?;
         // Nobody may have been here when its last run ended
         self.set_held()?;
+        self.make_up(panel, runs)?;
         self.look(panel);
         if let Some(trouble) = &self.trouble {
             bail!(trouble.clone());
@@ -633,26 +649,36 @@ impl Server {
             bail!(self.word("launch.noPort", &[("port", &from), ("count", &(last - from))]))
         };
         let moved = (to != from).then_some(Moved { from, to });
-        let also = (1..runs.ports()).map(|own| to + own).chain(also).collect();
-        let launch = runs.launch(&self.its(), &self.facts, moved.map(|moved| moved.to))?;
-        let own = runs.begins(&self.its(), &self.facts);
+        let mut also: Vec<u16> = (1..runs.ports()).map(|own| to + own).chain(also).collect();
+        let beside = self.beside(runs, to, &mut also, taken)?;
+        let mut facts = self.facts.clone();
+        facts.own.extend(beside.iter().map(|(own, port, _)| (own.id.into(), (*port).into())));
+        let launch = runs.launch(&self.its(), &facts, moved.map(|moved| moved.to))?;
+        let mut own = runs.begins(&self.its(), &facts);
+        own.extend(beside.iter().map(|(own, port, _)| (own.id.into(), (*port).into())));
         self.have(Kept::start(&self.saved.id, &launch.command, None)?);
         launch.says.iter().for_each(|(kind, text)| self.console.add(*kind, text));
         if let Some(moved) = moved {
             self.say(ConsoleLineType::Warn, "console.portMoved", &[("from", &moved.from), ("to", &moved.to)]);
         }
+        for (own, to, from) in beside.into_iter().filter(|(_, to, from)| to != from) {
+            let label = self.word(own.label, &[]);
+            self.say(ConsoleLineType::Warn, "console.portMovedNamed", &[("label", &label), ("from", &from), ("to", &to)]);
+        }
         self.live = Live { status: Status::Starting, moved, also, own, ..Default::default() };
+        self.begin_talk(panel, runs, false);
         (self.crashed, self.lock) = (false, Lock::Free);
         self.known.news = true;
         Ok(())
     }
 
     /// Goes on with the program it had when this panel last ran, if that's still there.
-    pub async fn go_on(&mut self) -> Result<()> {
+    pub async fn go_on(&mut self, panel: &mut Panel) -> Result<()> {
         let (kept, mut hearing) = match Kept::find(&self.saved.id).await? {
             Found::Runs(kept, hearing) => (kept, hearing),
             Found::Lost(note) => {
                 self.remember();
+                self.forget_running(panel);
                 return self.lost(&note);
             }
             Found::Nothing => {
@@ -675,6 +701,10 @@ impl Server {
         // What happened meanwhile is at the end of this, and what's in the note is told again
         self.printed(&past, true);
         self.have((kept, hearing));
+        if let Some(runs) = self.runs() {
+            self.look(panel);
+            self.begin_talk(panel, runs, true);
+        }
         match self.live.status {
             Status::Online => {
                 // Whatever copied its files ended with the last panel
@@ -778,6 +808,10 @@ impl Server {
                 self.live.status = Status::Stopping;
                 self.over(panel, None)
             }
+            What::Told(word) => {
+                self.told(word);
+                Next::Nothing
+            }
             What::Overdue => {
                 self.say(ConsoleLineType::Error, "console.forced", &[]);
                 self.end();
@@ -785,10 +819,8 @@ impl Server {
             }
             What::Unsaved(saves) => {
                 if self.saving && saves == self.saves {
-                    self.saving = false;
                     self.say(ConsoleLineType::Error, "console.saveUnconfirmed", &[]);
-                    let why = self.word("console.saveUnconfirmed", &[]);
-                    self.answers.extend(self.savers.drain(..).map(|ticket| (ticket, Err(why.clone()))));
+                    self.not_saved(&self.word("console.saveUnconfirmed", &[]));
                 }
                 Next::Nothing
             }
@@ -856,10 +888,7 @@ impl Server {
 
     fn line(&mut self, line: &str, past: bool) {
         let Some(runs) = self.runs() else { return };
-        let mut line = line.trim_end_matches(['\r', '\n']).to_string();
-        for secret in self.secrets.values() {
-            line = line.replace(secret, "[redacted]");
-        }
+        let line = self.redacted(line.trim_end_matches(['\r', '\n']));
         let own = Styled::read(runs.plain(&line));
         let line = &own.text;
         if line.trim().is_empty() {
@@ -880,6 +909,20 @@ impl Server {
         {
             eprintln!("that {name} was on {} isn't written down: {error:#}", self.saved.id);
         }
+        if let Some(then) = self.understand(runs, said, past) {
+            self.console.add(runs.kind(line), &own.to_string());
+            self.follow(then);
+        }
+    }
+
+    /// Without the secrets that it runs with, or will.
+    fn redacted(&self, line: &str) -> String {
+        let running = self.talk.iter().flat_map(|own| own.secrets.values());
+        self.secrets.values().chain(running).filter(|own| !own.is_empty()).fold(line.to_string(), |line, secret| line.replace(secret, "[redacted]"))
+    }
+
+    /// Takes in what it said. Returns whether it's to be greeted or asked who's on, or `None` for what nobody has to see.
+    fn understand(&mut self, runs: &'static dyn Runs, said: Said, past: bool) -> Option<(bool, bool)> {
         // Only what follows such an answer belongs to it
         self.is_quiet &= matches!(said, Said::Player(_));
         let (mut greets, mut asks) = (false, false);
@@ -892,6 +935,9 @@ impl Server {
                 self.atlas.stale();
                 live.since = SystemTime::now().duration_since(UNIX_EPOCH).ok().map(|since| since.as_millis() as u64);
                 greets = !past;
+                if let Err(error) = runs.ready(&self.folder) {
+                    self.console.add(ConsoleLineType::Error, &format!("{error:#}"));
+                }
                 self.happened.extend((!past).then_some(Happened::Started));
             }
             // Someone typed it in the console or in the game
@@ -915,7 +961,7 @@ impl Server {
                 self.is_quiet = past || self.quiet > 0;
                 self.quiet = self.quiet.saturating_sub(1);
                 if self.is_quiet {
-                    return;
+                    return None;
                 }
             }
             Said::Player(name) => {
@@ -923,7 +969,7 @@ impl Server {
                 live.players.push(name);
                 // Some say how many there are only after them
                 if past || self.is_quiet || self.quiet > 0 {
-                    return;
+                    return None;
                 }
             }
             Said::Saved => self.heard_saved(),
@@ -933,14 +979,15 @@ impl Server {
                 self.heard_paused(false);
                 self.heard_saved();
                 if asked {
-                    return;
+                    return None;
                 }
             }
             Said::Crashed => self.crashed = true,
             Said::Stuck(why) if !past => {
                 self.console.add(ConsoleLineType::Error, &self.word(why, &[]));
                 self.crashed = true;
-                return self.end();
+                self.end();
+                return None;
             }
             Said::Locked if !past && self.live.status == Status::Starting => self.lock = Lock::Held,
             Said::Lists => self.unread = true,
@@ -949,18 +996,31 @@ impl Server {
                 self.unread = true;
             }
             // Only this panel asks for it with these numbers
-            Said::Vital { whose, what, value } => return self.vital(&whose, what, value),
+            Said::Vital { whose, what, value } => {
+                self.vital(&whose, what, value);
+                return None;
+            }
             // Nobody can tell anymore who asked for it
-            Said::Place { .. } if past => return,
-            Said::Place { whose, at } if self.is_at(&whose, at.clone()) => return,
+            Said::Place { .. } if past => return None,
+            Said::Place { whose, at } if self.is_at(&whose, at.clone()) => return None,
+            Said::Unsaid => return None,
             Said::Ready | Said::Stopping | Said::Locked | Said::Place { .. } | Said::Stuck(_) | Said::Server(_) | Said::Nothing => {}
         }
-        self.console.add(runs.kind(line), &own.to_string());
+        Some((greets, asks))
+    }
+
+    fn follow(&mut self, (greets, asks): (bool, bool)) {
         if greets {
             self.greet();
         } else if asks {
             self.ask_who();
         }
+    }
+
+    /// Whoever waits for that hears why.
+    fn not_saved(&mut self, why: &str) {
+        self.saving = false;
+        self.answers.extend(self.savers.drain(..).map(|ticket| (ticket, Err(why.into()))));
     }
 
     fn heard_saved(&mut self) {
@@ -971,7 +1031,10 @@ impl Server {
     }
 
     fn write(&self, line: &str) {
-        if let (Some(program), Some(runs)) = (&self.program, self.runs()) {
+        if let Some(talk) = &self.talk {
+            // quiet: it ends just before the run does
+            let _ = talk.tells.send(line.into());
+        } else if let (Some(program), Some(runs)) = (&self.program, self.runs()) {
             program.write(&runs.bytes(line));
         }
     }
@@ -1033,6 +1096,9 @@ impl Server {
                 if let Some(runs) = self.runs() {
                     self.console.add(ConsoleLineType::Command, runs.stop());
                     self.write(runs.stop());
+                    if self.talk.as_ref().is_some_and(|own| own.tells.is_closed()) {
+                        self.end();
+                    }
                 }
                 if again {
                     self.say(ConsoleLineType::Info, "console.restarting", &[]);
@@ -1108,6 +1174,7 @@ impl Server {
     fn over(&mut self, panel: &mut Panel, code: Option<u32>) -> Next {
         let last = std::mem::take(&mut self.rest);
         self.line(&String::from_utf8_lossy(&last), false);
+        self.end_talk(panel);
         let was = std::mem::take(&mut self.live);
         self.noted = Live::default();
         self.run += 1;

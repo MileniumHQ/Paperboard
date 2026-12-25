@@ -7,7 +7,6 @@ use std::fs;
 use common::*;
 use paper::store;
 use serde_json::{Value, json};
-use testkit::Window;
 
 const BJORN: &str = "76561198000000001";
 
@@ -25,14 +24,6 @@ fn valheim(settings: Value) -> Host {
     (all["servers"][0]["game"], all["servers"][0]["settings"]) = ("valheim".into(), own);
     store::save(&file, &all).unwrap();
     host
-}
-
-async fn run(app: &mut Window, command: &str, inputs: Value) -> Result<Value, String> {
-    app.run(&format!("one/command.{command}"), inputs).await
-}
-
-async fn read(app: &mut Window, value: &str) -> Value {
-    app.read(&format!("one/value.{value}"), json!({})).await.unwrap()
 }
 
 /// Has the server say these.

@@ -10,6 +10,7 @@ mod console;
 mod crossplay;
 mod files;
 mod games;
+mod ground;
 mod keeping;
 mod list;
 mod listing;
@@ -127,6 +128,8 @@ async fn run() -> Result<()> {
         flows: Flows::new(wishes),
         due: None,
     };
+    // Whoever asks first finds the servers too
+    own.settle();
     loop {
         let tick = own.next_tick();
         tokio::select! {
@@ -328,6 +331,19 @@ impl GameServer {
             Act::UninstallAll(server) => self.change(view, &server, "", To::Addon(Errand::RemoveAll), Then::CloseDialog),
             Act::Tab => self.go_to(view, Tab::named(&text())),
             Act::GoTo(tab) => self.go_to(view, tab),
+            // The page says itself why it didn't
+            Act::Draw(server) => self.change(view, &server, "", To::Draw, Then::Nothing),
+            Act::WipeLearned => {
+                if let Some(Dialog::Wipe { learned, .. }) = &mut window.dialog {
+                    *learned = value == true;
+                }
+            }
+            Act::Wipe => {
+                let Some((server, to)) = window.wipes() else { return };
+                let title = window.say(&ground::wipe_failed(window::find(self.all.computers(), &server)));
+                window.notice = None;
+                self.change_or_say(view, &server, title, to, Then::Wiped);
+            }
             Act::Land => window.show_land(text()),
             Act::GoToPlayer => window.go_to_player(self.all.computers(), text()),
             Act::Dismiss => (window.notice, window.map.explained) = (None, true),
@@ -531,8 +547,12 @@ impl GameServer {
                 if let Some(Dialog::Message { server, message }) = &window.dialog {
                     let (server, to) = (server.clone(), To::List { message: message.clone(), icon: NewIcon::Stay });
                     let own = window::find(self.all.computers(), &server);
+                    if own.is_some_and(|(_, own)| window.is_same_message(own, message.as_deref())) {
+                        return;
+                    }
                     let then = own.map_or(Then::CloseDialog, |(_, own)| window.after_message(own, message.as_deref()));
-                    self.change(view, &server, "errors.message", to, then);
+                    let failed = own.map_or_else(|| window.say("errors.message"), |(_, own)| window.message_failed(own));
+                    self.change_or_say(view, &server, failed, to, then);
                 }
             }
             Act::Rename => {
@@ -546,8 +566,11 @@ impl GameServer {
                     To::Save => "errors.save",
                     To::Free | To::LeaveLocked => "errors.free",
                     To::Survey => "map.unreadable",
+                    // These have acts of their own
+                    To::Draw | To::Wipe { .. } => "",
                     To::AskFaces => "players.facesLost",
                     To::AskSteam => "errors.askSteam",
+                    To::Measure => "server.healthFailed",
                     To::Command(_) => "errors.command",
                     To::Say(_) => "chat.sendFailed",
                     To::Rename(_) => "errors.rename",
@@ -633,7 +656,12 @@ impl GameServer {
                 self.change(view, &server, "chat.sendFailed", To::Say(words.clone()), Then::Spoken(words));
             }
             Act::Command(server) => {
-                self.change(view, &server, "errors.command", To::Command(text()), Then::Nothing);
+                let own = window::find(self.all.computers(), &server).and_then(|(_, own)| Window::game(own)?.runs);
+                let (failed, to) = match own {
+                    Some(runs) if runs.broadcasts() => ("chat.sendFailed", To::Say(text())),
+                    _ => ("errors.command", To::Command(text())),
+                };
+                self.change(view, &server, failed, to, Then::Nothing);
             }
         }
     }
@@ -795,6 +823,12 @@ impl GameServer {
                     window.close_dialog();
                 }
                 window.notice = Some(Notice::MessageStays);
+            }
+            (Then::Wiped, Some(window)) => {
+                if window.waits {
+                    window.close_dialog();
+                }
+                window.notice = Some(Notice::Wiped { trashed: said["trashed"] == true });
             }
             (Then::Linked, Some(window)) => window.browsing = Browsing { typed: std::mem::take(&mut window.browsing.typed), ..Default::default() },
             (Then::AddonsAdded { offer, server, kind }, window) => {

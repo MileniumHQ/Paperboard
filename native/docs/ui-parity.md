@@ -30,7 +30,7 @@ Seen in the browser at 1200px and 390px, light and dark, and in the window in bo
 | Page | Same? | What differs, and why |
 | --- | --- | --- |
 | Servers | Yes | A card names its computer when there are several. |
-| New server | Mostly | Only Minecraft, Factorio, Valheim and Terraria can be chosen. No Configure button and no upload of a `.mrpack`. |
+| New server | Mostly | Team Fortress 2, Counter-Strike 2 and Garry's Mod can't be chosen. No Configure button and no upload of a `.mrpack`. |
 | Overview | Yes | "Port Conflict Detected" never comes up, as a server whose port is taken starts on a free one. |
 | Players | Mostly | At most 200 rows, with a line that says how many more. |
 | Worlds | Mostly | Deleted worlds are listed with Put Back. A copy shows how far it is and can be stopped. |
@@ -99,6 +99,35 @@ Seen in the browser at 1200px and 390px, light and dark, and in the window in bo
 
 - **Browser:** every page at 1200px and 390px in dark, and Overview, Players, Options, Updates, Backups and setup at 1200px in light. The dialogs for a player, a ban and stopping at 1200px in light and 390px in dark. Overview, Players, Updates, Options and Backups in Spanish and French at both widths. A download and an update with the real Steam, which v0.5's stand-in can't show, so those were compared with its code.
 - **Window:** Servers, Overview, Players with a player, Updates and Options in light; Updates, a player and Backups in dark. Not at phone width.
+
+### Palworld
+
+| Page | Same? | What differs, and why |
+| --- | --- | --- |
+| Setup, Updates | Yes | |
+| Overview | Yes | |
+| Players, Chat | Yes | Two with the same name are told apart by their account. |
+| Options, Logs, Automation, Advanced | Yes | |
+| Files | Yes | |
+| Backups | Yes | The server isn't stopped for one. |
+
+- **Browser:** every page with the real server at 1200px in light, most at 390px in dark, and some in Spanish and French. A player's page and their dialogs only with a stand-in's players.
+- **Window:** not looked at.
+
+### Rust
+
+| Page | Same? | What differs, and why |
+| --- | --- | --- |
+| Setup, Updates | Yes | |
+| Overview | Yes | |
+| Players, Chat | Yes | Two with the same name are told apart by their account. |
+| Map | Yes | Until the server stops, it's the map that's played on, not the one that Options has for the next start. |
+| Options, Files, Logs, Automation | Yes | |
+| Advanced | Mostly | An RCON password that begins with `-` isn't taken, as the game would read it as something else. |
+| Backups | Yes | The server isn't stopped for one. |
+
+- **Browser:** the pages with the real server at 1200px in light, and Map at 390px too. Map with the wipe and its notices, and Players with a ban.
+- **Window:** not looked at. Nor were Spanish and French.
 
 ## Drive
 

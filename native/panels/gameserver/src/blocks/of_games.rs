@@ -11,7 +11,10 @@ use crate::{
     },
     listing::icon_in,
     offer::key_of,
-    words::{Addon, ConfigFile, Deed, Errand, Given, Naming, NewIcon, NewPack, Order, Pack, Player, Project, Release, Rule, Updated, Wanted, Who, World},
+    plain::{BANNED, KICKED},
+    words::{
+        Addon, ConfigFile, Deed, Errand, Given, Ground, Naming, NewIcon, NewPack, Order, Pack, Player, Project, Release, Rule, Updated, Wanted, Who, World,
+    },
     world_files,
     worlds::{START, name_as, name_of},
 };
@@ -102,10 +105,13 @@ impl OnServer {
 
     pub(super) async fn game_command(&self, id: &str, own: &Inputs) -> Went {
         let who = || Who { id: String::new(), name: own.text("player").into() };
+        // Those that ask for no reason are told the one that the page gives
+        let asks = self.game()?.1.players().plain().is_none();
+        let why = |usual: &str| if asks { own.text("reason") } else { usual }.to_string();
         let order = match id {
             "make-admin" | "remove-admin" => Some(Order::Operator { who: who(), on: id == "make-admin" }),
-            "kick-player" => Some(Order::Kick { who: who(), why: own.text("reason").into() }),
-            "ban-player" => Some(Order::Ban { who: who(), why: own.text("reason").into() }),
+            "kick-player" => Some(Order::Kick { who: who(), why: why(KICKED) }),
+            "ban-player" => Some(Order::Ban { who: who(), why: why(BANNED) }),
             "pardon-player" | "unban-player" => Some(Order::Pardon(who())),
             "kill-player" => Some(Order::Kill(who())),
             "op-player" | "deop-player" => Some(Order::Operator { who: who(), on: id == "op-player" }),
@@ -169,9 +175,19 @@ impl OnServer {
                 }
                 self.have(To::World(Deed::Add { name, given })).await
             }
+            "draw-map" => {
+                self.have(To::Draw).await?;
+                self.drawn_map().await
+            }
+            "wipe-map" => self.have(To::Wipe { learned: own.flag("blueprints") }).await.map(|_| Value::Null),
             "update-server" => {
-                let choice = self.server()?.choice;
-                self.install(Software { version: self.newest().await?, pack: None, ..choice }).await
+                let (choice, newest) = (self.server()?.choice, self.newest().await?);
+                if self.game()?.1.steam().is_none() {
+                    return self.install(Software { version: newest, pack: None, ..choice }).await;
+                }
+                // Steam only has one, and what version that is isn't known before it ran
+                self.install(choice).await?;
+                if self.server()?.facts.build == newest { Ok(Value::Null) } else { Err(self.say("calledOff", &[])) }
             }
             "set-automatic-updates" => self.have(To::UpdateItself(own.flag("update"))).await,
             "install-software" => {
@@ -283,6 +299,9 @@ impl OnServer {
                 found.ok_or_else(|| self.say("noStats", &[("player", &name)]))?
             }
             "player-head" => self.head(own.text("player")).await?,
+            "map-size" => self.ground().await?.size.into(),
+            "map-seed" => self.ground().await?.seed.parse::<u32>().ok().into(),
+            "map-picture" if self.game()?.1.terrain().is_some() => self.drawn_map().await?,
             "map-picture" => self.map_picture(own.number("x").unwrap_or_default(), own.number("z").unwrap_or_default(), own.text("dimension")).await?,
             "game-rule" => match self.rule(own.text("rule")).await?.value {
                 Value::String(text) => text.into(),
@@ -313,6 +332,10 @@ impl OnServer {
             "join-code" => {
                 let own = self.server()?;
                 self.game()?.1.code(&own.live).filter(|_| own.live.status == Status::Online).into()
+            }
+            "server-fps" | "in-game-days" | "entities" => {
+                let Seen::Measures(own) = self.see(Look::Measures { server: self.id.clone() }).await? else { return Ok(Value::Null) };
+                own?.get(id).cloned().unwrap_or_default()
             }
             "server-icon" => {
                 let file = self.icon()?.1;
@@ -453,6 +476,21 @@ impl OnServer {
             Some(picture) => self.picture("map", &format!("{land} {x} {z}"), picture).await,
             None => Ok(Value::Null),
         }
+    }
+
+    /// The one map of its game.
+    async fn ground(&self) -> Went<Ground> {
+        match self.see(Look::Ground { server: self.id.clone(), draws: false }).await? {
+            Seen::Ground { own: Some(own), .. } => Ok(own),
+            Seen::Ground { trouble: Some(why), .. } => Err(why),
+            _ => Err(removed(&self.lang)),
+        }
+    }
+
+    async fn drawn_map(&self) -> Went {
+        let Some(file) = self.ground().await?.picture else { return Ok(Value::Null) };
+        let picture = self.with_files(move |place| Ok(std::fs::read(place.at(&file)?)?)).await?;
+        self.picture("map", "map", picture).await
     }
 
     /// A picture that was made here, as a value.

@@ -823,13 +823,22 @@ const PARTS: Record<string, Part> = {
         const [width, setWidth] = createSignal<number>();
         const name = () => (paper?.resolvedTheme() === "dark" && props.node.dark) || props.node.src;
         return (
-            <Show when={view.picture(name())}>
+            <Show
+                when={view.picture(name())}
+                fallback={
+                    <Show when={props.node.square}>
+                        <PaperFlex center direction="column" gap="half" fullWidth class="square">
+                            <Children of={props.node.children} />
+                        </PaperFlex>
+                    </Show>
+                }
+            >
                 {(address) => (
                     <img
-                        class="shot"
+                        class={props.node.square ? "square" : "shot"}
                         src={address()}
                         alt={props.node.alt}
-                        style={{ width: width() === undefined ? undefined : `${width()}px` }}
+                        style={{ width: props.node.square || width() === undefined ? undefined : `${width()}px` }}
                         onLoad={(event) => setWidth(event.currentTarget.naturalWidth / (props.node.scale || 1))}
                     />
                 )}

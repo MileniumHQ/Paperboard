@@ -10,8 +10,8 @@ use std::{
 use aws_lc_rs::digest::{Algorithm, Context, SHA1_FOR_LEGACY_USE_ONLY, SHA256, SHA512};
 use paper::{lang::Strings, problem::Problem, strings};
 use percent_encoding::percent_decode_str;
-pub use reqwest::Url;
-use reqwest::{Client, ClientBuilder, Response, header::CONTENT_TYPE, redirect::Policy};
+pub use reqwest::{Client, Error, Url};
+use reqwest::{ClientBuilder, Response, header::CONTENT_TYPE, redirect::Policy};
 use serde::{Serialize, de::DeserializeOwned};
 use tokio::{
     io::{AsyncWriteExt, BufWriter},

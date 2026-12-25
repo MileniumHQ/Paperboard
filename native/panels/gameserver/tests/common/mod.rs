@@ -158,7 +158,7 @@ while :; do
 done
 "##;
 
-/// Has `newest` beside it as the newest build of any server, which is one of Valheim.
+/// Has `newest` beside it as the newest build of any server, and in `server` what that has.
 const STEAMCMD: &str = r##"#!/bin/bash
 newest=$(cat "$(dirname "$0")/newest")
 while [ $# -gt 0 ]; do
@@ -172,7 +172,7 @@ while [ $# -gt 0 ]; do
             [ "$newest" = none ] && { echo "Error! App '$2' state is 0x602 after update job."; exit 8; }
             echo "Update state (0x61) downloading, progress: 50.00 (1093939788 / 2187879577)"
             mkdir -p "$into/steamapps"
-            cp "$(dirname "$0")/server" "$into/valheim_server.x86_64"
+            cp -r "$(dirname "$0")/server/." "$into"
             printf '"AppState"\n{\n"appid" "%s"\n"StateFlags" "4"\n"buildid" "%s"\n}\n' "$2" "$newest" > "$into/steamapps/appmanifest_$2.acf"
             echo "Success! App '$2' fully installed." ;;
         +workshop_download_item)
@@ -186,15 +186,58 @@ while [ $# -gt 0 ]; do
 done
 "##;
 
-/// Lets a computer get servers from Steam, whose newest build is this, and what players made from `workshop` in its folder.
+/// Lets a computer get Valheim's servers from Steam, whose newest build is this, and what players made from `workshop` in its folder.
 pub fn put_steam(home: &Path, newest: &str) {
+    put_steam_with(home, newest, &[("valheim_server.x86_64", VALHEIM)]);
+}
+
+/// The same with servers that have these files.
+pub fn put_steam_with(home: &Path, newest: &str, files: &[(&str, &str)]) {
     let bin = home.join("packages/steamcmd/bin");
     let items = home.join("workshop");
-    fs::create_dir_all(bin.join("linux32")).unwrap();
-    for (file, text) in [("steamcmd.sh", STEAMCMD), ("server", VALHEIM), ("newest", newest), ("items", items.to_str().unwrap()), ("linux32/steamcmd", "")] {
-        fs::write(bin.join(file), text).unwrap();
-        fs::set_permissions(bin.join(file), fs::Permissions::from_mode(0o755)).unwrap();
+    put_programs(&bin, &[("steamcmd.sh", STEAMCMD), ("newest", newest), ("items", items.to_str().unwrap()), ("linux32/steamcmd", "")]);
+    put_programs(&bin.join("server"), files);
+}
+
+fn put_programs(folder: &Path, files: &[(&str, &str)]) {
+    for (file, text) in files {
+        let file = folder.join(file);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(&file, text).unwrap();
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
     }
+}
+
+/// A computer with one server of this game that Steam got as build 26 with these files, where build 27 is out.
+pub fn steam_host(game: &str, app: u32, files: &[(&str, &str)], settings: Value) -> Host {
+    let host = host("a");
+    fs::remove_dir_all(&host.server).unwrap();
+    let install = host.server.join("install");
+    put_programs(&install, files);
+    let manifest = "\"AppState\"\n{\n\"StateFlags\" \"4\"\n\"buildid\" \"26\"\n}\n";
+    put_programs(&install, &[(&format!("steamapps/appmanifest_{app}.acf"), manifest)]);
+    put_steam_with(host.computer.dir.path(), "27", files);
+    let file = host.computer.dir.path().join("configs").join(format!("{ID}.json"));
+    let mut all: Value = store::load(&file).unwrap().unwrap();
+    let mut own = json!({"configured": true, "build": "26", "port": host.port, "automation": {"autoUpdate": false}});
+    own.as_object_mut().unwrap().extend(settings.as_object().unwrap().clone());
+    (all["servers"][0]["game"], all["servers"][0]["settings"]) = (game.into(), own);
+    store::save(&file, &all).unwrap();
+    host
+}
+
+/// As many ports that are free now.
+pub fn free_ports<const MANY: usize>() -> [u16; MANY] {
+    let own = [(); MANY].map(|()| TcpListener::bind("0.0.0.0:0").unwrap());
+    own.map(|own| own.local_addr().unwrap().port())
+}
+
+pub async fn run(app: &mut Window, command: &str, inputs: Value) -> Result<Value, String> {
+    app.run(&format!("one/command.{command}"), inputs).await
+}
+
+pub async fn read(app: &mut Window, value: &str) -> Value {
+    app.read(&format!("one/value.{value}"), json!({})).await.unwrap()
 }
 
 /// Sets this up as a Valheim server with this build.

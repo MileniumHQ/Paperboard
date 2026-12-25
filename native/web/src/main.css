@@ -546,6 +546,14 @@
     border: var(--paper-border-width) solid var(--paper-border);
 }
 
+/* A picture as wide as its column, or what's there until there's one */
+.square {
+    width: 100%;
+    aspect-ratio: 1;
+    border-radius: var(--paper-border-radius);
+    background: var(--paper-surface-inset);
+}
+
 /* A file view, and the way to its folder */
 .files {
     display: flex;

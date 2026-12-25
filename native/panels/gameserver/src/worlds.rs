@@ -238,7 +238,7 @@ impl Window {
         PaperModal { key: "dialog".into(), title, size, on_close: Action::new(Act::CloseDialog), children, footer, ..Default::default() }.into()
     }
 
-    fn cancel(&self) -> PaperButton {
+    pub fn cancel(&self) -> PaperButton {
         PaperButton {
             variant: PaperButtonVariant::Text,
             on_click: Action::new(Act::CloseDialog),

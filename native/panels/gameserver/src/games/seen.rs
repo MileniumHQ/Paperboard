@@ -24,12 +24,16 @@ pub fn read(path: &Path) -> Result<Vec<Seen>> {
     Ok(store::load(path)?.unwrap_or_default())
 }
 
+/// In milliseconds since 1970.
+pub fn now() -> Result<f64> {
+    Ok(SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis() as f64)
+}
+
 /// This one is on, or was just now, and this is so of them.
 pub fn note(path: &Path, name: &str, more: Map<String, Value>) -> Result<()> {
     let mut all = read(path)?;
     let mut rest = all.iter().position(|own| own.name.eq_ignore_ascii_case(name)).map(|place| all.remove(place).rest).unwrap_or_default();
     rest.extend(more);
-    let last_seen = SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis() as f64;
-    all.push(Seen { name: name.into(), last_seen, rest });
+    all.push(Seen { name: name.into(), last_seen: now()?, rest });
     Ok(store::save(path, &all)?)
 }

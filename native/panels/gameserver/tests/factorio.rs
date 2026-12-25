@@ -13,7 +13,6 @@ use std::{
 use common::*;
 use paper::store;
 use serde_json::{Value, json};
-use testkit::Window;
 
 /// One whose maps are these. There's nothing newer for it.
 async fn factorio(saves: &[&str], settings: Value) -> Host {
@@ -32,14 +31,6 @@ async fn factorio(saves: &[&str], settings: Value) -> Host {
 
 fn asks(host: &Host, service: String) {
     store::save(&host.computer.dir.path().join("local/endpoints.json"), &json!({ ID: { "factorio": service } })).unwrap();
-}
-
-async fn run(app: &mut Window, command: &str, inputs: Value) -> Result<Value, String> {
-    app.run(&format!("one/command.{command}"), inputs).await
-}
-
-async fn read(app: &mut Window, value: &str) -> Value {
-    app.read(&format!("one/value.{value}"), json!({})).await.unwrap()
 }
 
 #[tokio::test]

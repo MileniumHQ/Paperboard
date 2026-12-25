@@ -73,6 +73,7 @@ impl Node {
             Self::PaperWizardStep(own) => &own.children,
             Self::PaperAside(own) => &own.children,
             Self::PaperTabs(own) => &own.children,
+            Self::PaperImage(own) => &own.children,
             _ => return,
         };
         children.iter().for_each(|child| child.each(see));
@@ -414,6 +415,10 @@ props! {
         scale: Option<u8>,
         /// What it shows.
         alt: String,
+        /// It's as wide as the room there is, and as high as that.
+        square: bool,
+        /// What's in the middle of a square one that has no picture yet.
+        children: Vec<Node>,
     }
     /// All folders of something as a tree, and beside it the file that's open, in which text is written. The window
     /// keeps which ones are open, and asks before what someone wrote is lost.
