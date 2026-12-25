@@ -60,7 +60,8 @@ pub fn installed(app: &App, folder: &Path) -> Result<Option<Installed>> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         text => text.with_context(|| path.display().to_string())?,
     };
-    said::manifest(&text).map(Some).with_context(|| format!("{} says no build", path.display()))
+    // One that was cut short says nothing, and Steam writes it anew
+    Ok(Some(said::manifest(&text).unwrap_or(Installed { build: String::new(), whole: false })))
 }
 
 /// SteamCMD, once it's here.
