@@ -7,6 +7,9 @@ pub struct Field {
     pub id: &'static str,
     pub page: Page,
     pub kind: Kind,
+    /// What it's listed under there, after those under nothing. `options.<game>.sections.<id>` has its `title`, and what
+    /// that's `about`.
+    pub section: &'static str,
 }
 
 /// Where one is set.
@@ -58,6 +61,10 @@ pub enum Kind {
         /// How many letters it can have.
         longest: usize,
     },
+    /// Its value is only whether it's set. What it's kept as is the server's ID, a hyphen and this.
+    Secret {
+        name: &'static str,
+    },
     /// What it says in the game's list. That's set where it's shown.
     Message,
 }
@@ -71,6 +78,7 @@ impl Kind {
             Self::Pick { usual, .. } => json!(usual),
             Self::Text { usual, .. } => json!(usual),
             Self::Message => json!(""),
+            Self::Secret { .. } => json!(false),
         }
     }
 
@@ -90,6 +98,11 @@ impl Kind {
             Self::Text { optional, longest, .. } => {
                 let fits = (optional || !text.is_empty()) && text.chars().count() <= longest && !text.contains(char::is_control);
                 fits.then(|| json!(text))
+            }
+            // Nothing takes it away
+            Self::Secret { .. } => {
+                let own = given.as_str().unwrap_or_default();
+                (own.len() < 4096 && !own.contains(char::is_control)).then(|| json!(own))
             }
             Self::Message => given.as_str().filter(|own| own.len() < 4096).map(|own| json!(own)),
         }

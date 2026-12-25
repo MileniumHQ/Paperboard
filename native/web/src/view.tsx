@@ -1028,8 +1028,12 @@ const PARTS: Record<string, Part> = {
         const told = new Told();
         createEffect(on(() => props.node.value, (value) => told.hears(value) || setText((said = value)), { defer: true }));
         const tell = (action: unknown, value: string) => action !== null && view.act(action, told.tell(value));
+        // The panel saying so must not empty it again, with what's written by then
+        const clear = () => setText((said = told.tell("")));
         const done = () => {
-            if (text() !== said) tell(props.node.onChange, (said = text()));
+            if (text() === said) return;
+            tell(props.node.onChange, (said = text()));
+            if (props.node.clears && props.node.onChange !== null) clear();
         };
         let field: HTMLInputElement | undefined;
         // Most of what's pressed leaves the keyboard here, and is to know what was typed
@@ -1073,8 +1077,7 @@ const PARTS: Record<string, Part> = {
                     }
                     if (event.key !== "Enter") return;
                     tell(props.node.onSubmit, text());
-                    // The panel saying so must not empty it again, with what's written by then
-                    if (props.node.clears) return setText((said = told.tell("")));
+                    if (props.node.clears && props.node.onSubmit !== null) return clear();
                     done();
                 }}
                 maxLength={some(props.node.maxLength)}

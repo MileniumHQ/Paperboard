@@ -23,7 +23,7 @@ use tokio::{
 
 use crate::{
     WORDS, console, files,
-    games::{self, Pending},
+    games::{self, Pending, swap},
     list::{Last, List, NAME_MAX, PACK, Saved, Schedule, settings_of},
     restore::{self, Journal, Restoring},
     server::{self, Ended, LOG, MAP, News, Next, Routine, Server},
@@ -250,7 +250,7 @@ impl Own {
         for server in &mut self.servers {
             server.advance();
             next = next.into_iter().chain(server.restart_daily()).min();
-            if !server.is_held() {
+            if !server.is_held() && !server.is_installing() {
                 starts.extend(server.starts.take().map(|agree| (server.saved.id.clone(), agree)));
             }
         }
@@ -563,6 +563,7 @@ impl Own {
             }
             To::Agree => server.agree(panel)?,
             To::Command(typed) => server.command(&typed)?,
+            To::Say(words) => server.tell(&words)?,
             To::Order(order) => return server.order(panel, order, ticket),
             To::Set { option, value } => {
                 let done = server.set(panel, &option, &value, ticket)?;
@@ -647,12 +648,11 @@ impl Own {
         let missing = || format!("no server {id}");
         let taken = self.servers.iter().filter_map(Server::port).collect();
         let server = self.find(id).with_context(missing)?;
-        let runs = server.runs().context("no such game")?;
-        let (saved, folder) = (server.saved.clone(), server.folder.clone());
+        let (runs, saved, folder) = (server.runs().context("no such game")?, server.saved.clone(), server.folder.clone());
         let mut settings = if saved.is_set_up() { Map::new() } else { runs.first(&folder, &taken)? };
         settings.extend(saved.settings.clone());
         settings.extend(new.clone());
-        runs.put(&folder, &new)?;
+        swap::swap(&folder, swap::staging(&new))?;
         let kept = self.list.edit(&Panel::settings(), id, |own| own.settings.clone_from(&settings));
         let server = self.find(id).with_context(missing)?;
         if kept.is_ok() {

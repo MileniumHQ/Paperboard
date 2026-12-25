@@ -12,7 +12,7 @@ use serde_json::json;
 use tokio::time::interval;
 
 use super::*;
-use crate::{restore::not_its_own, words::Filing};
+use crate::words::Filing;
 
 /// How often it's said how far something is.
 const NEWS: Duration = Duration::from_millis(250);
@@ -22,7 +22,7 @@ impl Server {
     pub fn files(&self) -> Result<Arc<Folder>, Problem> {
         let data = Panel::data();
         let place = Folder::open(&self.folder, data.ancestors().nth(2).unwrap_or(&data))?.without_trash();
-        Ok(Arc::new(if self.saved.directory.is_empty() { place.without(not_its_own(&self.servers)) } else { place }))
+        Ok(Arc::new(place.without(self.not_its_own())))
     }
 
     /// Does this. `answers` has the ticket once it's done.

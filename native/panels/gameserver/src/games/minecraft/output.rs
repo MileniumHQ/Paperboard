@@ -113,7 +113,7 @@ fn players(message: &str) -> Option<Said> {
     let numbers: Vec<u32> = counts.split(|c: char| !c.is_ascii_digit()).filter_map(|number| number.parse().ok()).collect();
     let [online, most] = numbers[..] else { return None };
     let names: Vec<String> = names.trim_start_matches(':').split(',').filter_map(|own| name(own.trim())).collect();
-    Some(Said::Players { most, names: (online == 0 || !names.is_empty()).then_some(names) })
+    Some(Said::Players { most: Some(most), names: (online == 0 || !names.is_empty()).then_some(names) })
 }
 
 pub fn kind(line: &str) -> ConsoleLineType {
@@ -146,10 +146,10 @@ mod tests {
             assert_eq!(read(".Shade7 left the game"), Said::Left(".Shade7".into()));
             assert_eq!(
                 read("There are 2 of a max of 20 players online: Ash, .Shade7"),
-                Said::Players { most: 20, names: Some(vec!["Ash".into(), ".Shade7".into()]) }
+                Said::Players { most: Some(20), names: Some(vec!["Ash".into(), ".Shade7".into()]) }
             );
-            assert_eq!(read("There are 0 of a max of 20 players online:"), Said::Players { most: 20, names: Some(vec![]) });
-            assert_eq!(read("There are 2/20 players online:"), Said::Players { most: 20, names: None });
+            assert_eq!(read("There are 0 of a max of 20 players online:"), Said::Players { most: Some(20), names: Some(vec![]) });
+            assert_eq!(read("There are 2/20 players online:"), Said::Players { most: Some(20), names: None });
             assert_eq!((read("Saved the game"), read("Stopping server")), (Said::Saved, Said::Stopping));
             assert_eq!(read("Automatic saving is now disabled"), Said::Paused);
             let vital = Said::Vital { whose: "[Mod] Ash".into(), what: Vital::Health, value: 19.5 };

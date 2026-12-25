@@ -88,16 +88,18 @@ impl Restoring {
         Ok(self.own.join("new"))
     }
 
-    /// Moves what was brought in. `brought` is what the backup says it's of. When this fails, all is as it was.
-    pub fn put(&self, saved: Saved, brought: &str, not_its_own: &[String], starts: bool) -> Result<Journal> {
+    /// Moves what was brought in. `brought` is what the backup says it's of, and what `stays` isn't touched. When
+    /// this fails, all is as it was.
+    pub fn put(&self, saved: Saved, brought: &str, stays: &[String], starts: bool) -> Result<Journal> {
         let new = joined(&self.own.join("new"), brought);
         ensure!(new.is_dir(), "the backup has no server in it");
-        let moves = if saved.directory.is_empty() {
-            let (old, new) = (names(&self.data)?, names(&new)?);
-            let all: BTreeSet<_> = old.iter().chain(&new).filter(|name| !not_its_own.contains(name)).cloned().collect();
+        let own = joined(&self.data, &saved.directory);
+        let moves = if saved.directory.is_empty() || !stays.is_empty() {
+            let (old, new) = (names(&own)?, names(&new)?);
+            let all: BTreeSet<_> = old.iter().chain(&new).filter(|name| !stays.contains(name)).cloned().collect();
             all.into_iter().map(|name| (name.clone(), Moves { out: old.contains(&name), into: new.contains(&name) })).collect()
         } else {
-            BTreeMap::from([(String::new(), Moves { out: is_there(&self.data.join(&saved.directory))?, into: true })])
+            BTreeMap::from([(String::new(), Moves { out: is_there(&own)?, into: true })])
         };
         let journal = Journal { starts, saved, brought: brought.into(), moves };
         store::save(&self.own.join(JOURNAL), &journal)?;

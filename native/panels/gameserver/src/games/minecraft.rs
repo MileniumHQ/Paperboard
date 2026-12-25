@@ -27,8 +27,8 @@ use serde_json::{Map, Value, json};
 
 use self::properties::Properties;
 use super::{
-    Addons, Agreement, Crossplay, Endpoints, Job, Launch, Listing, Maps, Packs, Pending, Players, Rules, Runs, Said, Software, Version, Worlds, config::File,
-    options::Field, swap,
+    Addons, Agreement, Crossplay, Endpoints, Its, Job, Launch, Listing, Maps, Packs, Pending, Players, Rules, Runs, Said, Software, Version, Worlds, config::File,
+    options::Field,
 };
 use crate::{
     list::Saved,
@@ -70,14 +70,6 @@ impl Runs for Minecraft {
         Box::pin(install::install(job))
     }
 
-    fn put(&self, folder: &Path, new: &Map<String, Value>) -> Result<()> {
-        swap::swap(folder, &install::record(new)?.0)
-    }
-
-    fn settle(&self, saved: &Saved, folder: &Path) -> Result<Option<String>> {
-        swap::settle(folder, &install::record(&saved.settings)?.0)
-    }
-
     fn first(&self, folder: &Path, taken: &HashSet<u16>) -> Result<Map<String, Value>> {
         // The game writes the rest of it at its first start
         let mut own = Properties::load(&folder.join("server.properties"))?;
@@ -98,7 +90,7 @@ impl Runs for Minecraft {
         agreement.save()
     }
 
-    fn facts(&self, saved: &Saved, folder: &Path, lang: &str) -> Result<(Facts, Option<Vec<u8>>)> {
+    fn facts(&self, &Its { saved, folder, lang, .. }: &Its) -> Result<(Facts, Option<Vec<u8>>)> {
         let own = Properties::load(&folder.join("server.properties"))?;
         let port = own.get("server-port").and_then(|port| port.trim().parse().ok()).filter(|port| *port > 0);
         let held = |id: &str| saved.held(id).and_then(|held| held.as_str().map(String::from)).or_else(|| own.get(id));
@@ -147,12 +139,13 @@ impl Runs for Minecraft {
         .with_context(|| own.display().to_string())
     }
 
-    fn launch(&self, saved: &Saved, facts: &Facts, folder: &Path, moved: Option<u16>, lang: &str) -> Result<Launch> {
-        launch::launch(saved, facts, folder, moved, lang)
+    fn launch(&self, its: &Its, facts: &Facts, moved: Option<u16>) -> Result<Launch> {
+        launch::launch(its, facts, moved)
     }
 
     /// Paper and those built on it write the port they were given into the file.
-    fn over(&self, folder: &Path, moved: Moved) -> Result<()> {
+    fn over(&self, folder: &Path, moved: Option<Moved>) -> Result<()> {
+        let Some(moved) = moved else { return Ok(()) };
         let mut own = Properties::load(&folder.join("server.properties"))?;
         if own.get("server-port").is_some_and(|port| port.trim() == moved.to.to_string()) {
             own.set("server-port", &moved.from.to_string());
@@ -189,16 +182,16 @@ impl Runs for Minecraft {
         Some(("logs", "latest.log"))
     }
 
-    fn tell(&self, words: &str) -> String {
-        format!("say {words}")
+    fn tell(&self, words: &str) -> Result<String, &'static str> {
+        Ok(format!("say {words}"))
     }
 
     fn pause(&self) -> &'static [&'static str] {
         &["save-off", "save-all flush"]
     }
 
-    fn unpause(&self) -> &'static str {
-        "save-on"
+    fn unpause(&self) -> Option<&'static str> {
+        Some("save-on")
     }
 
     fn not_backed_up(&self) -> &'static [&'static str] {

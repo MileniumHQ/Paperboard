@@ -110,7 +110,7 @@ pub fn fields(version: &str) -> Vec<Field> {
     let version = launch::numbers(version);
     let of = |all: &'static [(&str, Kind, [u32; 3], [u32; 3])], page| {
         let has = move |since, until| version.is_none_or(|version| (since..until).contains(&version));
-        all.iter().filter(move |(_, _, since, until)| has(*since, *until)).map(move |(id, kind, ..)| Field { id, page, kind: *kind })
+        all.iter().filter(move |(_, _, since, until)| has(*since, *until)).map(move |(id, kind, ..)| Field { id, page, kind: *kind, section: "" })
     };
     let mut all: Vec<Field> =
         of(&PLAIN, Page::Options).chain(of(&ADVANCED, Page::Advanced)).chain(of(&NEW_WORLD, Page::NewWorld)).chain(of(&LINKED, Page::Addons)).collect();

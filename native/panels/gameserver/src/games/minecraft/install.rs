@@ -77,7 +77,7 @@ pub async fn install(job: Job) -> Result<Map<String, Value>> {
         settings.insert("ramGB".into(), fitting_memory(PACK_MEMORY).into());
     }
     let project = pack.as_ref().map(|own| own.record["projectId"].as_str().unwrap_or_default());
-    let olds = packs::olds(&job.was, &job.folder, project, record(&job.was.settings)?.1)?;
+    let olds = packs::olds(&job.was, &job.folder, project, brought(&job.was.settings)?)?;
     settings.extend(packs::record(&job.was, pack.as_ref().map(|own| own.record.clone())));
     let install = json!({"software": id, "version": version, "build": build.id, "launch": launch, "files": &names, "staging": null});
     settings.insert("install".into(), install);
@@ -118,11 +118,11 @@ fn entry(files: &Path, arguments: &str, jars: &[String]) -> Option<Value> {
     jars.iter().find(|jar| files.join(jar).is_file()).map(|jar| json!({"type": "jar", "jar": jar}))
 }
 
-/// The folder that the software was made in, and what it brought.
-pub fn record(settings: &Map<String, Value>) -> Result<(String, Vec<String>)> {
+/// What the software brought.
+fn brought(settings: &Map<String, Value>) -> Result<Vec<String>> {
     match settings.get("install").filter(|own| !own.is_null()) {
-        Some(own) => Ok((serde_json::from_value(own["staging"].clone())?, serde_json::from_value(own["files"].clone())?)),
+        Some(own) => Ok(serde_json::from_value(own["files"].clone())?),
         // Before installs were recorded there was only this
-        None => Ok((String::new(), vec!["server.jar".into()])),
+        None => Ok(vec!["server.jar".into()]),
     }
 }

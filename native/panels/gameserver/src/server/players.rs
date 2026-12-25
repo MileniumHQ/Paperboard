@@ -135,7 +135,7 @@ impl Server {
             // It has nothing of them in mind that it could write again
             (Order::Forget(who), Status::Online) if !is_on(who) => {}
             (_, Status::Online) => {
-                self.tell(players, order, naming.as_ref(), ticket)?;
+                self.pass(players, order, naming.as_ref(), ticket)?;
                 return Ok(false);
             }
             _ => {}
@@ -146,7 +146,7 @@ impl Server {
         Ok(true)
     }
 
-    fn tell(&mut self, players: &'static dyn Players, order: Order, naming: Option<&Naming>, ticket: u64) -> Result<()> {
+    fn pass(&mut self, players: &'static dyn Players, order: Order, naming: Option<&Naming>, ticket: u64) -> Result<()> {
         let command = players.command(&self.folder, &order, naming, &self.lang)?;
         self.console.add(ConsoleLineType::Command, &command);
         self.write(&command);

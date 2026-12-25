@@ -1,5 +1,5 @@
 //! What a window shows of how a server is set.
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, iter};
 
 use paper::*;
 use serde_json::{Map, Value};
@@ -43,13 +43,17 @@ pub struct Row {
     /// What there is to pick, by name.
     pub picks: Vec<(&'static str, String)>,
     pub act: Act,
+    /// What it's listed under.
+    pub section: &'static str,
+    /// Nobody can set it now.
+    pub locked: bool,
 }
 
 impl Row {
     /// One that nothing is said of yet.
     pub fn new(id: &str, kind: Kind, value: Value, act: Act) -> Self {
         let (title, about, warning) = Default::default();
-        Self { id: id.into(), title, about, warning, kind, value, format: String::new(), placeholder: String::new(), picks: Vec::new(), act }
+        Self { id: id.into(), title, about, warning, kind, value, format: String::new(), placeholder: String::new(), picks: Vec::new(), act, section: "", locked: false }
     }
 }
 
@@ -172,10 +176,14 @@ impl Window {
                     if fields.len() > MANY {
                         children.push(self.search("options.search"));
                     }
-                    children.push(self.when(server, &fields));
+                    let locked = is_locked(server);
+                    children.push(if locked { self.not_now("options.running", "options.runningMessage") } else { self.when(server, &fields) });
                     // A computer that's behind may not know it
-                    let row = |field: &Field| Some(self.row_of(server, field, all.get(field.id)?.clone(), Act::Set(id.into(), field.id.into())));
-                    children.push(self.rows(computer, fields.iter().filter_map(row).collect()));
+                    let row = |field: &Field| {
+                        let own = self.row_of(server, field, all.get(field.id)?.clone(), Act::Set(id.into(), field.id.into()));
+                        Some(Row { locked, ..own })
+                    };
+                    children.push(self.sections(computer, server, fields.iter().filter_map(row).collect()));
                 }
             }
             _ if computer.away.is_some() => {}
@@ -217,6 +225,12 @@ impl Window {
             .into()
     }
 
+    /// It can't be done while the server runs.
+    pub fn not_now(&self, title: &str, words: &str) -> Node {
+        PaperQuote { variant: Some(PaperRole::Warning), icon: "warning".into(), title: self.say(title), children: nodes![self.say(words)], ..Default::default() }
+            .into()
+    }
+
     /// An option, that's set to this.
     pub fn row_of(&self, server: &Server, field: &Field, value: Value, act: Act) -> Row {
         let named = |own: &&'static str| (*own, self.of_option(server, field.id, own).unwrap_or_else(|| (*own).into()));
@@ -226,6 +240,7 @@ impl Window {
             format: self.of_option(server, field.id, "format").unwrap_or_else(|| "{value}".into()),
             placeholder: self.of_option(server, field.id, "placeholder").unwrap_or_default(),
             picks: if let Kind::Pick { of, .. } = field.kind { of.iter().map(named).collect() } else { Vec::new() },
+            section: field.section,
             ..Row::new(field.id, field.kind, value, act)
         }
     }
@@ -249,10 +264,43 @@ impl Window {
         PaperCard { key: "search".into(), padding: Some(PaperSpacing::Full), children: nodes![input], ..Default::default() }.into()
     }
 
-    /// Those that someone looks for.
-    pub fn rows(&self, computer: &Computer, mut all: Vec<Row>) -> Node {
+    /// Those that someone looks for, under the titles of their sections.
+    fn sections(&self, computer: &Computer, server: &Server, mut all: Vec<Row>) -> Node {
+        self.find(&mut all);
+        let mut sections: Vec<(&str, Vec<Row>)> = Vec::new();
+        for own in all {
+            match sections.iter_mut().find(|(section, _)| *section == own.section) {
+                Some((_, rows)) => rows.push(own),
+                None => sections.push((own.section, vec![own])),
+            }
+        }
+        // The first are those that need no title
+        sections.sort_by_key(|(section, _)| !section.is_empty());
+        if sections.len() < 2 && sections.first().is_none_or(|(section, _)| section.is_empty()) {
+            return self.rows(computer, sections.into_iter().flat_map(|(_, rows)| rows).collect());
+        }
+        let draw = |(section, rows): (&str, Vec<Row>)| {
+            let say = |part: &str| WORDS.find(&self.lang, &format!("options.{}.sections.{section}.{part}", server.game), &[]);
+            let words = |weight, words| PaperText { size: Some(2), weight, color: Some(PaperColor::TextSubtle), children: words, ..Default::default() }.into();
+            let title = say("title").map(|title| {
+                let children = iter::once(words(Some(700), title)).chain(say("about").map(|about| words(None, about))).collect();
+                PaperFlex { direction: FlexDirection::Column, gap: PaperSpacing::Onefourth, children, ..Default::default() }.into()
+            });
+            let children = title.into_iter().chain([self.rows(computer, rows)]).collect();
+            Node::from(PaperFlex { key: section.into(), direction: FlexDirection::Column, gap: PaperSpacing::Half, children, ..Default::default() })
+        };
+        let children = sections.into_iter().map(draw).collect();
+        PaperFlex { key: "sections".into(), direction: FlexDirection::Column, gap: PaperSpacing::Full, children, ..Default::default() }.into()
+    }
+
+    fn find(&self, all: &mut Vec<Row>) {
         let wanted = self.choosing.search.trim().to_lowercase();
         all.retain(|own| [&own.title, &own.about, &own.id].iter().any(|words| words.to_lowercase().contains(&wanted)));
+    }
+
+    /// Those that someone looks for.
+    pub fn rows(&self, computer: &Computer, mut all: Vec<Row>) -> Node {
+        self.find(&mut all);
         match all.is_empty() {
             true => PaperEmptyState { icon: "search".into(), title: self.say("options.noMatches"), ..Default::default() }.into(),
             false => PaperSettingList { key: "options".into(), children: all.into_iter().map(|own| self.setting(computer, own)).collect() }.into(),
@@ -260,9 +308,9 @@ impl Window {
     }
 
     fn control(&self, computer: &Computer, own: Row) -> Node {
-        let Row { id: key, title, kind, format, placeholder, picks, act, .. } = own;
+        let Row { id: key, title, kind, format, placeholder, picks, act, locked, .. } = own;
         let value = self.choosing.sent(&key).unwrap_or(&own.value);
-        let (disabled, on_change) = (computer.away.is_some(), Action::new(act));
+        let (disabled, on_change) = (locked || computer.away.is_some(), Action::new(act));
         let draft = self.choosing.drafts.get(&key);
         let typed = draft.cloned().unwrap_or_else(|| text(value));
         match kind {
@@ -298,6 +346,31 @@ impl Window {
             Kind::Text { longest, .. } => {
                 PaperInput { key, value: typed, placeholder, max_length: u32::try_from(longest).ok(), disabled, on_change, ..Default::default() }.into()
             }
+            Kind::Secret { .. } => {
+                let input = PaperInput {
+                    key: key.clone(),
+                    r#type: InputType::Password,
+                    // What was set is told to nobody
+                    clears: true,
+                    placeholder,
+                    full_width: true,
+                    disabled,
+                    on_change: on_change.clone(),
+                    ..Default::default()
+                };
+                let remove = PaperButton {
+                    key: "remove".into(),
+                    size: ControlSize::Tiny,
+                    disabled,
+                    on_click: on_change,
+                    children: nodes![self.say("options.removeSecret")],
+                    ..Default::default()
+                };
+                let field = PaperFlex { width: Some(PaperSize::FieldWide), children: nodes![input], ..Default::default() };
+                let is_set = matches!(value, Value::Bool(true)) || value.as_str().is_some_and(|own| !own.is_empty());
+                let children = iter::once(field.into()).chain(is_set.then(|| remove.into())).collect();
+                PaperFlex { key, align: Align::Center, gap: PaperSpacing::Half, children, ..Default::default() }.into()
+            }
             // Never among them
             Kind::Message => Node::Text(String::new()),
             Kind::Pick { .. } => {
@@ -316,6 +389,12 @@ fn kind(rule: &Rule) -> Kind {
         Value::Number(ref number) if number.is_i64() => Kind::Number { least: i64::MIN, most: i64::MAX, usual: 0 },
         _ => Kind::Text { usual: "", optional: false, longest: usize::MAX },
     }
+}
+
+/// Nothing about it can be set until it stops.
+pub fn is_locked(server: &Server) -> bool {
+    let runs = Window::game(server).and_then(|game| game.runs);
+    server.live.status != Status::Offline && runs.is_some_and(|runs| !runs.sets_while_running())
 }
 
 pub fn fields(server: &Server) -> Vec<Field> {

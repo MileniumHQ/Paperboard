@@ -63,7 +63,7 @@ impl Server {
             let said = runs.read(&own.text);
             self.chat.hear(&said);
             // Mostly it was this panel that asked
-            if matches!(said, Said::Vital { .. } | Said::Place { .. } | Said::Players { .. }) {
+            if matches!(said, Said::Vital { .. } | Said::Place { .. } | Said::Players { .. } | Said::Player(_)) {
                 continue;
             }
             self.console.add(runs.kind(&own.text), &own.to_string());

@@ -109,6 +109,15 @@ impl Server {
         Some(Backing { step: own.step, percent: own.percent, world })
     }
 
+    fn managed(&self) -> &'static [&'static str] {
+        self.runs().map(|runs| runs.managed()).unwrap_or_default()
+    }
+
+    /// What's in its folder of the others, when it's the one that has none for itself.
+    pub(super) fn not_its_own(&self) -> Vec<String> {
+        if self.saved.directory.is_empty() { not_its_own(&self.servers) } else { Vec::new() }
+    }
+
     /// Its files have to stay as they are, so it can't start yet.
     pub fn is_held(&self) -> bool {
         self.under.as_ref().is_some_and(|own| match own.step {
@@ -188,7 +197,7 @@ impl Server {
 
     /// Goes on with what's under way, as far as the server is ready for it.
     pub fn advance(&mut self) {
-        let (status, busy) = (self.live.status, self.is_busy() && self.starts.is_none());
+        let (status, busy) = (self.live.status, self.is_busy() && (self.starts.is_none() || self.wanted.is_some()));
         let Some(under) = &mut self.under else { return };
         match (under.step, &mut under.what) {
             // It stopped in the middle, so what was copied can be half of something
@@ -212,9 +221,9 @@ impl Server {
                 let Some(brought) = brought.take() else { return };
                 let Brought { saved, from } = *brought;
                 let (own, starts) = (Restoring::of(&saved.id), under.starts);
-                let others = if saved.directory.is_empty() { not_its_own(&self.servers) } else { Vec::new() };
+                let stays = self.managed().iter().map(ToString::to_string).chain(self.not_its_own()).collect::<Vec<_>>();
                 self.work(|tell| async move {
-                    let went = spawn_blocking(move || own.put(saved, &from, &others, starts).map(|journal| Box::new((own, journal)))).await;
+                    let went = spawn_blocking(move || own.put(saved, &from, &stays, starts).map(|journal| Box::new((own, journal)))).await;
                     let went = went.map_err(Error::from).flatten().map_err(|error| format!("{error:#}"));
                     // quiet: the panel is ending, and it's finished at its next start
                     let _ = tell.send(Backed::Put(went));
@@ -239,10 +248,9 @@ impl Server {
             }
             Copied::Backup { routine, place, label } => (routine.clone(), place.clone(), label.clone()),
         };
-        let mut exclude = Vec::new();
-        if self.saved.directory.is_empty() {
-            exclude = not_its_own(&self.servers);
-        }
+        let own = Path::new(&self.saved.directory);
+        let managed = self.managed().iter().map(|name| own.join(name).to_string_lossy().into_owned());
+        let exclude = managed.chain(self.not_its_own()).collect();
         let id = self.saved.id.clone();
         let want = BackupWant::Make {
             target: Some(id.clone()),
@@ -289,9 +297,9 @@ impl Server {
     pub(super) fn unpause(&mut self) {
         if std::mem::take(&mut self.live.paused)
             && self.live.status == Status::Online
-            && let Some(runs) = self.runs()
+            && let Some(command) = self.runs().and_then(|runs| runs.unpause())
         {
-            self.write(runs.unpause());
+            self.write(command);
         }
     }
 

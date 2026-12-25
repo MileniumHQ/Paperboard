@@ -899,6 +899,8 @@ pub enum To {
     /// Sees at once which parts of its world there are.
     Survey,
     Command(String),
+    /// The server says this to everyone.
+    Say(String),
     Order(Order),
     Set {
         option: String,

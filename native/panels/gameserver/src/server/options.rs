@@ -37,6 +37,8 @@ impl Server {
     pub(super) fn options(&self, runs: &dyn Runs) -> Result<Map<String, Value>> {
         let mut all = runs.options(&self.saved, &self.folder, self.live.moved)?;
         all.extend(self.part(HELD));
+        let secrets = runs.fields(self.saved.text("version")).into_iter().filter(|field| matches!(field.kind, Kind::Secret { .. }));
+        all.extend(secrets.map(|field| (field.id.into(), self.secrets.contains_key(field.id).into())));
         Ok(all)
     }
 
@@ -49,7 +51,13 @@ impl Server {
         if let Some(order) = runs.order(id, &value) {
             return self.order(panel, order, ticket);
         }
-        if self.is_offline() {
+        if !self.is_offline() && !runs.sets_while_running() {
+            bail!(self.word("options.runningMessage", &[]));
+        }
+        if let Kind::Secret { name } = field.kind {
+            panel.keep_secret(&self.secret(name), value.as_str().filter(|own| !own.is_empty()));
+            self.look(panel);
+        } else if self.is_offline() {
             runs.set(&mut self.saved, &self.folder, &Map::from_iter([(id.into(), value.clone())]))?;
             self.look(panel);
         } else {

@@ -2,7 +2,7 @@
 pub mod config;
 mod minecraft;
 pub mod options;
-mod swap;
+pub mod swap;
 
 use std::{
     collections::{BTreeMap, HashSet},
@@ -12,7 +12,7 @@ use std::{
     process::Command,
 };
 
-use anyhow::{Result, anyhow};
+use anyhow::{Result, anyhow, bail};
 use fetch::Check;
 use paper::{ConsoleLineType, PackageState, StyledColor, files::Fetcher, panel::Packages, styled::Styled};
 use serde_json::{Map, Value};
@@ -134,18 +134,37 @@ pub fn share(bytes: u64, of: Option<u64>) -> Option<u8> {
 
 /// Why a server can't start yet: something it runs on isn't here.
 #[derive(Debug)]
-pub struct Lacks {
-    pub package: String,
-    pub java: u32,
+pub enum Lacks {
+    Java {
+        package: String,
+        version: u32,
+    },
+    /// What its settings say it has.
+    Software,
 }
 
 impl fmt::Display for Lacks {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{} isn't here", self.package)
+        match self {
+            Self::Java { package, .. } => write!(f, "{package} isn't here"),
+            Self::Software => write!(f, "its software isn't here"),
+        }
     }
 }
 
 impl std::error::Error for Lacks {}
+
+/// A server, as its game looks at it.
+pub struct Its<'a> {
+    pub saved: &'a Saved,
+    /// Its own.
+    pub folder: &'a Path,
+    /// The secrets that were set, by the ID of their option.
+    pub secrets: &'a Secrets,
+    pub lang: &'a str,
+}
+
+pub type Secrets = BTreeMap<&'static str, String>;
 
 /// How to start a server.
 pub struct Launch {
@@ -170,11 +189,13 @@ pub enum Said {
     },
     /// The server itself said this to everyone.
     Server(String),
-    /// The answer to `Runs::WHO`. The names only when the line has them.
+    /// The answer to `Runs::who`. The names only when the line has them.
     Players {
-        most: u32,
+        most: Option<u32>,
         names: Option<Vec<String>>,
     },
+    /// One more of them, on a line of their own.
+    Player(String),
     Saved,
     /// It writes nothing to the disk by itself anymore.
     Paused,
@@ -421,28 +442,44 @@ pub trait Runs: Sync {
     /// Makes the software beside the server's files. Returns what's different in the settings of a
     /// server that has it.
     fn install(&self, job: Job) -> Pending<Map<String, Value>>;
-    /// Puts what `install` made in the place of what a stopped server has. It's `new` in its settings.
-    fn put(&self, folder: &Path, new: &Map<String, Value>) -> Result<()>;
-    /// Finishes a `put` that's in the server's settings by now, and undoes any other, also from a
-    /// time that this program ended too soon. Returns why something old is still there.
-    fn settle(&self, saved: &Saved, folder: &Path) -> Result<Option<String>>;
+    /// The folders in a server's own that only have what `install` made. They aren't in its backups, and nobody
+    /// changes anything there.
+    fn managed(&self) -> &'static [&'static str] {
+        &[]
+    }
     /// Gives a new server a port that isn't one of these, and returns settings that fit this
     /// computer.
     fn first(&self, folder: &Path, taken: &HashSet<u16>) -> Result<Map<String, Value>>;
-    fn agreement(&self) -> Option<Agreement>;
-    fn agree(&self, folder: &Path) -> Result<()>;
+    fn agreement(&self) -> Option<Agreement> {
+        None
+    }
+    fn agree(&self, _folder: &Path) -> Result<()> {
+        Ok(())
+    }
     /// The icon comes as the picture itself.
-    fn facts(&self, saved: &Saved, folder: &Path, lang: &str) -> Result<(Facts, Option<Vec<u8>>)>;
-    fn listing(&self) -> Option<Listing>;
+    fn facts(&self, its: &Its) -> Result<(Facts, Option<Vec<u8>>)>;
+    fn listing(&self) -> Option<Listing> {
+        None
+    }
     /// The message as the game's files have it, and with the looks it stands for.
-    fn read_message(&self, own: &str) -> Styled;
-    fn write_message(&self, message: &Styled) -> String;
+    fn read_message(&self, own: &str) -> Styled {
+        Styled::read(own)
+    }
+    fn write_message(&self, message: &Styled) -> String {
+        message.text.clone()
+    }
     /// A picture of the size the game wants, or none.
-    fn put_icon(&self, folder: &Path, icon: Option<&[u8]>) -> Result<()>;
+    fn put_icon(&self, _folder: &Path, _icon: Option<&[u8]>) -> Result<()> {
+        bail!("this game shows none")
+    }
+    /// Its port is one for UDP instead of TCP.
+    fn is_udp(&self) -> bool {
+        false
+    }
     /// `moved` is the port to use when its own is taken. Fails with `Lacks` until that's here.
-    fn launch(&self, saved: &Saved, facts: &Facts, folder: &Path, moved: Option<u16>, lang: &str) -> Result<Launch>;
-    /// The run is over. It may have written down the port it moved to.
-    fn over(&self, folder: &Path, moved: Moved) -> Result<()>;
+    fn launch(&self, its: &Its, facts: &Facts, moved: Option<u16>) -> Result<Launch>;
+    /// The run is over, however that came. It may have written down the port it moved to, or something secret.
+    fn over(&self, folder: &Path, moved: Option<Moved>) -> Result<()>;
     /// What the program that it runs in is called.
     fn program(&self) -> &'static str;
     fn read(&self, line: &str) -> Said;
@@ -451,28 +488,52 @@ pub trait Runs: Sync {
     fn stop(&self) -> &'static str;
     fn save(&self) -> &'static str;
     fn who(&self) -> &'static str;
-    /// The command that says this to everyone who's on.
-    fn tell(&self, words: &str) -> String;
+    /// The command that says this to everyone who's on. Fails with the key of the words that say why it can't.
+    fn tell(&self, words: &str) -> Result<String, &'static str>;
+    /// What to write to it when someone types this in its console. Fails the same way.
+    fn typed(&self, typed: &str) -> Result<String, &'static str> {
+        Ok(typed.strip_prefix('/').unwrap_or(typed).into())
+    }
     /// Those that have it write its world to the disk, and then nothing more until `unpause`, so that it can be
     /// copied. It says `Paused` and `Saved`.
     fn pause(&self) -> &'static [&'static str];
-    fn unpause(&self) -> &'static str;
+    fn unpause(&self) -> Option<&'static str> {
+        None
+    }
     /// The folder that it writes down its runs in, and the file of the one that's on, or was last.
     fn logs(&self) -> Option<(&'static str, &'static str)>;
     /// The names of files that aren't put into backups.
     fn not_backed_up(&self) -> &'static [&'static str];
     fn players(&self) -> &'static dyn Players;
-    fn rules(&self) -> Option<&'static dyn Rules>;
-    fn worlds(&self) -> Option<&'static dyn Worlds>;
-    fn addons(&self) -> Option<&'static dyn Addons>;
-    fn packs(&self) -> Option<&'static dyn Packs>;
+    fn rules(&self) -> Option<&'static dyn Rules> {
+        None
+    }
+    fn worlds(&self) -> Option<&'static dyn Worlds> {
+        None
+    }
+    fn addons(&self) -> Option<&'static dyn Addons> {
+        None
+    }
+    fn packs(&self) -> Option<&'static dyn Packs> {
+        None
+    }
     /// The files that this software keeps its own settings in, which can be none. `None` when there's nothing to it.
-    fn loader(&self, software: &str) -> Option<&'static [config::File]>;
-    fn crossplay(&self, software: &str) -> Option<&'static dyn Crossplay>;
+    fn loader(&self, _software: &str) -> Option<&'static [config::File]> {
+        None
+    }
+    fn crossplay(&self, _software: &str) -> Option<&'static dyn Crossplay> {
+        None
+    }
     /// `None` when no map can be made of a world of this version.
-    fn map(&self, version: &str) -> Option<&'static dyn Maps>;
+    fn map(&self, _version: &str) -> Option<&'static dyn Maps> {
+        None
+    }
     /// What can be set about one of this version.
     fn fields(&self, version: &str) -> Vec<Field>;
+    /// Whether something can be set while it runs. That's held until it has stopped.
+    fn sets_while_running(&self) -> bool {
+        true
+    }
     /// How they're set, by their ID. One that can't be what it is comes as the text that's there.
     /// `moved` is the port this run uses instead.
     fn options(&self, saved: &Saved, folder: &Path, moved: Option<Moved>) -> Result<Map<String, Value>>;
@@ -480,9 +541,13 @@ pub trait Runs: Sync {
     fn set(&self, saved: &mut Saved, folder: &Path, changes: &Map<String, Value>) -> Result<()>;
     /// What makes this one so at once in a running server, when there's such a thing. `all` is how
     /// everything is set.
-    fn commands(&self, id: &str, all: &Map<String, Value>) -> Vec<String>;
+    fn commands(&self, _id: &str, _all: &Map<String, Value>) -> Vec<String> {
+        Vec::new()
+    }
     /// What setting this comes down to, when it's about who may join.
-    fn order(&self, id: &str, value: &Value) -> Option<Order>;
+    fn order(&self, _id: &str, _value: &Value) -> Option<Order> {
+        None
+    }
 }
 
 macro_rules! game {

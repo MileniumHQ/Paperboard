@@ -44,7 +44,7 @@ use tokio::{
 use crate::{
     WORDS,
     console::Console,
-    games::{self, Game, Job, Lacks, Pending, Runs, Said, Told},
+    games::{self, Game, Its, Job, Lacks, Pending, Runs, Said, Secrets, Told, options::Kind, swap},
     list::Saved,
     restore::{Journal, Restoring},
     words::{self, Choice, Facts, Land, Live, Lock, Look, Moved, Naming, NewPack, Order, Player, Setup, Status, Step, Who},
@@ -164,6 +164,7 @@ pub struct Server {
     pub folder: PathBuf,
     game: Option<&'static Game>,
     facts: Facts,
+    secrets: Secrets,
     trouble: Option<String>,
     pub setup: Option<Setup>,
     /// The software it's getting.
@@ -185,6 +186,8 @@ pub struct Server {
     run: u32,
     /// How many times it was asked for its players that nobody has to see.
     quiet: u32,
+    /// The names that follow are an answer to that.
+    is_quiet: bool,
     saving: bool,
     saves: u32,
     under: Option<Under>,
@@ -230,6 +233,7 @@ impl Server {
             folder: folder(&saved.directory),
             saved,
             facts: Facts::default(),
+            secrets: Secrets::new(),
             trouble: None,
             setup: None,
             wanted: None,
@@ -242,6 +246,7 @@ impl Server {
             rest: Vec::new(),
             run: 0,
             quiet: 0,
+            is_quiet: false,
             saving: false,
             saves: 0,
             under: None,
@@ -321,9 +326,17 @@ impl Server {
         self.live.status == Status::Offline
     }
 
+    fn its(&self) -> Its<'_> {
+        Its { saved: &self.saved, folder: &self.folder, secrets: &self.secrets, lang: &self.lang }
+    }
+
     /// It's getting what it needs.
     fn is_busy(&self) -> bool {
         matches!(self.setup, Some(Setup::Going { .. }))
+    }
+
+    pub fn is_installing(&self) -> bool {
+        self.wanted.is_some()
     }
 
     /// What it would listen on. One that isn't set up has none yet.
@@ -340,7 +353,15 @@ impl Server {
     /// Reads its files again.
     pub fn look(&mut self, panel: &mut Panel) {
         let Some(runs) = self.runs() else { return };
-        match runs.facts(&self.saved, &self.folder, &self.lang) {
+        self.secrets.clear();
+        for field in runs.fields(self.saved.text("version")) {
+            let Kind::Secret { name } = field.kind else { continue };
+            match panel.secrets() {
+                Ok(all) => self.secrets.extend(all.get(&self.secret(name)).map(|own| (field.id, own.clone()))),
+                Err(why) => return self.trouble = Some(why.into()),
+            }
+        }
+        match runs.facts(&self.its()) {
             Ok((mut facts, icon)) => {
                 if let Some(moved) = self.live.moved.filter(|moved| moved.to == facts.port) {
                     facts.port = moved.from;
@@ -350,6 +371,10 @@ impl Server {
             }
             Err(error) => self.trouble = Some(format!("{error:#}")),
         }
+    }
+
+    fn secret(&self, name: &str) -> String {
+        format!("{}-{name}", self.saved.id)
     }
 
     fn word(&self, key: &str, values: &[(&str, &dyn Display)]) -> String {
@@ -362,8 +387,7 @@ impl Server {
 
     /// Its files are what its settings say, wherever the last change of software ended.
     pub fn settle(&mut self) -> Result<()> {
-        let runs = self.runs().context("no such game")?;
-        let left = runs.settle(&self.saved, &self.folder).with_context(|| self.word("errors.unsettled", &[]))?;
+        let left = swap::settle(&self.folder, swap::staging(&self.saved.settings)).with_context(|| self.word("errors.unsettled", &[]))?;
         if let Some(error) = left {
             self.say(ConsoleLineType::Warn, "console.leftOver", &[("error", &error)]);
         }
@@ -423,15 +447,20 @@ impl Server {
     }
 
     /// Gets what it can't start without. Then it starts.
-    fn need(&mut self, panel: &Panel, Lacks { package, java }: Lacks) {
+    fn need(&mut self, panel: &Panel, lacks: Lacks, agree: bool) -> Result<()> {
+        let Lacks::Java { package, version } = lacks else {
+            self.install(panel, self.saved.choice(), None)?;
+            self.starts = Some(agree);
+            return Ok(());
+        };
         let (packages, lang) = (panel.packages(), self.lang.clone());
-        let step = Step::Java { version: java, here: false };
-        self.begin(step, |news| {
+        self.begin(Step::Java { version, here: false }, |news| {
             Box::pin(async move {
-                games::get_java(&packages, &package, java, &lang, &*news).await?;
+                games::get_java(&packages, &package, version, &lang, &*news).await?;
                 Ok(Map::new())
             })
         });
+        Ok(())
     }
 
     fn begin(&mut self, step: Step, job: impl FnOnce(Told) -> Pending<Map<String, Value>>) {
@@ -465,6 +494,7 @@ impl Server {
     }
 
     pub fn fail(&mut self, installing: bool, why: String) {
+        self.starts = None;
         if self.packs.is_some() {
             self.setup = None;
             return self.packed(Err(why));
@@ -535,10 +565,7 @@ impl Server {
         self.setup = None;
         let went = match self.try_start(panel, agree, taken) {
             Err(error) => match error.downcast::<Lacks>() {
-                Ok(lacks) => {
-                    self.need(panel, lacks);
-                    Ok(())
-                }
+                Ok(lacks) => self.need(panel, lacks, agree),
                 Err(error) => Err(error),
             },
             went => went,
@@ -571,11 +598,11 @@ impl Server {
         let also = self.listens(taken)?;
         let from = self.facts.port;
         let last = from.saturating_add(PORTS);
-        let Some(to) = (from..=last).find(|port| !taken.contains(port) && !also.contains(port) && is_free(*port, tcp)) else {
+        let Some(to) = (from..=last).find(|port| !taken.contains(port) && !also.contains(port) && is_free(*port, if runs.is_udp() { udp } else { tcp })) else {
             bail!(self.word("launch.noPort", &[("port", &from), ("count", &(last - from))]))
         };
         let moved = (to != from).then_some(Moved { from, to });
-        let launch = runs.launch(&self.saved, &self.facts, &self.folder, moved.map(|moved| moved.to), &self.lang)?;
+        let launch = runs.launch(&self.its(), &self.facts, moved.map(|moved| moved.to))?;
         self.have(Kept::start(&self.saved.id, &launch.command, None)?);
         launch.says.iter().for_each(|(kind, text)| self.console.add(*kind, text));
         if let Some(moved) = moved {
@@ -631,8 +658,8 @@ impl Server {
     /// It ran until the computer shut down, or lost power.
     fn lost(&mut self, note: &str) -> Result<()> {
         let was = noted(note);
-        if let (Some(runs), Some(moved)) = (self.runs(), was.moved) {
-            runs.over(&self.folder, moved)?;
+        if let Some(runs) = self.runs() {
+            runs.over(&self.folder, was.moved)?;
         }
         self.set_held()?;
         // It was to stop anyway
@@ -782,7 +809,11 @@ impl Server {
 
     fn line(&mut self, line: &str, past: bool) {
         let Some(runs) = self.runs() else { return };
-        let own = Styled::read(line.trim_end_matches(['\r', '\n']));
+        let mut line = line.trim_end_matches(['\r', '\n']).to_string();
+        for secret in self.secrets.values() {
+            line = line.replace(secret, "[redacted]");
+        }
+        let own = Styled::read(&line);
         let line = &own.text;
         if line.trim().is_empty() {
             return;
@@ -793,7 +824,7 @@ impl Server {
         self.known.news |= self.chat.hear(&said);
         let mut greets = false;
         let live = &mut self.live;
-        self.known.stale |= matches!(said, Said::Joined(_) | Said::Left(_) | Said::Players { names: Some(_), .. } | Said::Lists);
+        self.known.stale |= matches!(said, Said::Joined(_) | Said::Left(_) | Said::Players { names: Some(_), .. } | Said::Player(_) | Said::Lists);
         match said {
             Said::Ready if live.status == Status::Starting => {
                 live.status = Status::Online;
@@ -816,12 +847,20 @@ impl Server {
             }
             Said::Chat { who, words } => self.happened.extend((!past).then_some(Happened::Chat { who, words })),
             Said::Players { most, names } => {
-                live.max_players = Some(most);
+                live.max_players = most.or(live.max_players);
                 if let Some(names) = names {
                     live.players = names;
                 }
-                if past || self.quiet > 0 {
-                    self.quiet = self.quiet.saturating_sub(1);
+                self.is_quiet = past || self.quiet > 0;
+                self.quiet = self.quiet.saturating_sub(1);
+                if self.is_quiet {
+                    return;
+                }
+            }
+            Said::Player(name) => {
+                live.players.retain(|own| !own.eq_ignore_ascii_case(&name));
+                live.players.push(name);
+                if self.is_quiet {
                     return;
                 }
             }
@@ -936,8 +975,20 @@ impl Server {
         if self.is_offline() {
             bail!(self.word("errors.commandOffline", &[]));
         }
+        let line = self.runs().context("no such game")?.typed(&typed).map_err(|why| Error::msg(self.word(why, &[])))?;
         self.console.add(ConsoleLineType::Command, &typed);
-        self.write(typed.strip_prefix('/').unwrap_or(&typed));
+        self.write(&line);
+        Ok(())
+    }
+
+    /// Says this to everyone who's on.
+    pub fn tell(&mut self, words: &str) -> Result<()> {
+        let runs = self.runs().context("no such game")?;
+        if self.live.status != Status::Online {
+            bail!(self.word("errors.commandOffline", &[]));
+        }
+        let line = runs.tell(&words.trim().replace(['\n', '\r'], " ")).map_err(|why| Error::msg(self.word(why, &[])))?;
+        self.say_to_it(&line);
         Ok(())
     }
 
@@ -950,8 +1001,8 @@ impl Server {
         self.run += 1;
         (self.program, self.saving) = (None, false);
         self.give_up();
-        if let (Some(runs), Some(moved)) = (self.runs(), was.moved)
-            && let Err(error) = runs.over(&self.folder, moved)
+        if let Some(runs) = self.runs()
+            && let Err(error) = runs.over(&self.folder, was.moved)
         {
             self.console.add(ConsoleLineType::Error, &format!("{error:#}"));
         }

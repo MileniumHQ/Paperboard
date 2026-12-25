@@ -505,7 +505,7 @@ impl OnServer {
             "save-world" => return self.have(To::Save).await,
             // With this before it, it's none of the console's own
             "run-command" => return self.have(To::Command(format!("/{}", own.text("command").trim().trim_start_matches('/')))).await,
-            "say" => return self.have(To::Command(self.game()?.1.tell(own.text("message")))).await,
+            "say" => return self.have(To::Say(own.text("message").into())).await,
             "back-up" => {
                 self.until(|own| own.backing.is_none()).await?;
                 let label = Some(own.text("name").trim()).filter(|name| !name.is_empty()).unwrap_or(LABEL);

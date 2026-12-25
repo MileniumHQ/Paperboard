@@ -581,7 +581,7 @@ props! {
         on_input: Action,
         /// Sent with the text, at Enter.
         on_submit: Action,
-        /// After that it's empty at once, for what's written next.
+        /// After that, or without it after `on_change`, it's empty at once, for what's written next.
         clears: bool,
         /// Sent at Escape.
         on_escape: Action,

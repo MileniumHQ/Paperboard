@@ -15,6 +15,7 @@ use std::{
 
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
 use super::is_device;
 use crate::world_files;
@@ -179,6 +180,11 @@ fn journal(own: &Path) -> Result<Option<Journal>> {
     let sound = |own: &Journal| own.version == 1 && [&own.staged, &own.displaced, &own.replaced].into_iter().flatten().all(|path| is_plain(path));
     ensure!(journal.as_ref().is_none_or(sound), "{} is damaged", own.join(JOURNAL).display());
     Ok(journal)
+}
+
+/// The folder that what a server has was made in, as its settings say. Empty for one from before that was written down.
+pub fn staging(settings: &Map<String, Value>) -> &str {
+    settings.get("install").and_then(|own| own["staging"].as_str()).unwrap_or_default()
 }
 
 /// Puts what was made in `own` in its place.

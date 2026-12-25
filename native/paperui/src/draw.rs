@@ -1728,7 +1728,7 @@ impl Pen<'_, '_> {
                             let (on, text) = (on.clone(), input.update(cx, |input, _| input.tell()));
                             act.send(&on, text, cx);
                         }
-                        if matches!(typed, Typed::Submitted) && input.read(cx).own.clears {
+                        if matches!(typed, Typed::Submitted | Typed::Done) && !on.is_none() && input.read(cx).own.clears {
                             input.update(cx, |input, cx| input.clear(cx));
                         }
                     })

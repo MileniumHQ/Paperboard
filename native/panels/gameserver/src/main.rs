@@ -512,6 +512,7 @@ impl GameServer {
                     To::Free | To::LeaveLocked => "errors.free",
                     To::Survey => "map.unreadable",
                     To::Command(_) => "errors.command",
+                    To::Say(_) => "chat.sendFailed",
                     To::Rename(_) => "errors.rename",
                     To::List { .. } => "errors.noIcon",
                     To::Remove => "errors.remove",
@@ -587,10 +588,11 @@ impl GameServer {
             Act::Write => window.writing.words = text(),
             Act::Speak(server) => {
                 let words = std::mem::take(&mut window.writing.words);
-                let runs = window::find(self.all.computers(), &server).and_then(|(_, own)| Window::game(own)?.runs);
-                let Some(runs) = runs.filter(|_| !words.trim().is_empty()) else { return };
+                if words.trim().is_empty() {
+                    return;
+                }
                 window.writing.sent += 1;
-                self.change(view, &server, "chat.sendFailed", To::Command(runs.tell(words.trim())), Then::Spoken(words));
+                self.change(view, &server, "chat.sendFailed", To::Say(words.clone()), Then::Spoken(words));
             }
             Act::Command(server) => {
                 self.change(view, &server, "errors.command", To::Command(text()), Then::Nothing);

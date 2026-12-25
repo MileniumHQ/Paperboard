@@ -1,5 +1,5 @@
 //! How a server is started: the Java its version needs, tuned the way Minecraft's servers are.
-use std::{fs, path::Path, process::Command};
+use std::{fs, process::Command};
 
 use anyhow::{Context, Result, bail};
 use paper::{ConsoleLineType, lang::decimal, panel::Panel};
@@ -8,7 +8,7 @@ use sysinfo::{MemoryRefreshKind, RefreshKind, System};
 
 use crate::{
     WORDS,
-    games::{Lacks, Launch},
+    games::{Its, Lacks, Launch},
     list::Saved,
     words::Facts,
 };
@@ -177,7 +177,7 @@ fn flags(heap: f64, java: u32, huge_pages: bool) -> Vec<String> {
     flags
 }
 
-pub fn launch(saved: &Saved, facts: &Facts, folder: &Path, moved: Option<u16>, lang: &str) -> Result<Launch> {
+pub fn launch(&Its { saved, folder, lang, .. }: &Its, facts: &Facts, moved: Option<u16>) -> Result<Launch> {
     let say = |key: &str, values: &[(&str, &dyn std::fmt::Display)]| WORDS.get(lang, key, values);
     let version = numbers(&facts.version).with_context(|| say("launch.noVersion", &[("version", &format!("{:?}", facts.version))]))?;
     if version < OLDEST {
@@ -189,7 +189,7 @@ pub fn launch(saved: &Saved, facts: &Facts, folder: &Path, moved: Option<u16>, l
     }
     let java = java_for(version);
     let package = format!("java-{java}");
-    let Some(home) = Panel::package(&package) else { bail!(Lacks { package, java }) };
+    let Some(home) = Panel::package(&package) else { bail!(Lacks::Java { package, version: java }) };
     let program = home.join("bin").join(if cfg!(windows) { "java.exe" } else { "java" });
     let name = format!("Java {java}");
     let tight = check_memory(facts.memory, total_memory(), lang)?;

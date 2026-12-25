@@ -83,8 +83,8 @@ impl Server {
         match due {
             Some(Due::Warning(minutes)) if is_online && !self.live.players.is_empty() => {
                 let words = self.word("automation.warning", &[("count", &minutes)]);
-                if let Some(runs) = self.runs() {
-                    self.write(&runs.tell(&words));
+                if let Some(Ok(line)) = self.runs().map(|runs| runs.tell(&words)) {
+                    self.write(&line);
                 }
             }
             Some(Due::Restart) => self.daily.waits = true,
