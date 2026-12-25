@@ -1,4 +1,5 @@
 //! Papercrane's command line.
+mod app_update;
 mod backups;
 mod cli;
 mod endpoints;
@@ -99,6 +100,7 @@ async fn run(cli: Option<Cli>) -> Result<ExitCode> {
         Command::Web => running::page(&home()?).await,
         Command::Closeall => running::close_all(&home()?).await,
         Command::Move => moving::run().await,
+        Command::UpdateApp { kind } => Ok(app_update::run(&home()?, kind).await),
         Command::Mcp => mcp::run().await.map(|()| ExitCode::SUCCESS),
         Command::InstallService(how) => service::install(how, cli.data_dir).await,
         Command::UninstallService(which) => service::uninstall(&which).await,

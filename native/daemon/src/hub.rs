@@ -714,7 +714,8 @@ impl Hub {
     }
 
     fn greet(&self, id: ConnId, opener: AppId, key: String) {
-        self.say(id, &Control::Welcome { computer: self.peers.own().name, version: env!("CARGO_PKG_VERSION").into(), views: opener * VIEWS_PER_APP, key });
+        let (computer, version) = (self.peers.own().name, env!("CARGO_PKG_VERSION").into());
+        self.say(id, &Control::Welcome { computer, version, views: opener * VIEWS_PER_APP, key, with_app: self.with_app });
     }
 
     /// Hands a view's frame to its other side, without looking inside.

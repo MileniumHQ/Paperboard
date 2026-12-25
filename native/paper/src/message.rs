@@ -1,5 +1,5 @@
 //! What's said over a connection, as JSON.
-use std::{collections::BTreeMap, fmt, sync::LazyLock};
+use std::{collections::BTreeMap, fmt, path::PathBuf, sync::LazyLock};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -59,6 +59,9 @@ pub enum Control {
         version: String,
         views: u64,
         key: String,
+        /// An app started it, for as long as there's one.
+        #[serde(default)]
+        with_app: bool,
     },
     /// Answered with a `Pong`, so that a connection that died without a word is noticed.
     Ping,
@@ -471,6 +474,25 @@ pub enum Moving {
     /// It's done, but some files are in the old folder too.
     Left {
         why: Words,
+    },
+    Failed {
+        why: Words,
+    },
+}
+
+/// What `papercrane update-app` says, each on a line of its own. The last one is what came of it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum AppUpdate {
+    /// What runs is.
+    Newest,
+    Found {
+        version: String,
+    },
+    /// It's here and it's ours. What installs it checks the sum again, which is in hexadecimal.
+    Ready {
+        version: String,
+        file: PathBuf,
+        sha512: String,
     },
     Failed {
         why: Words,
@@ -1199,6 +1221,8 @@ pub enum ViewMessage {
     Close,
     /// Panel to window: the person is done with Paperboard. A window quits, and a browser signs out.
     Leave,
+    /// Panel to window: looks for a newer version of the app that it's in, if it's one that is installed.
+    Update,
     /// Panel to window: puts text on the clipboard.
     Copy { text: String },
     /// Window to panel: what a picture in the view looks like. A name always means the same picture.
