@@ -322,7 +322,9 @@ fn user_option(user: &str) -> String {
 fn program(name: &str) -> Command {
     let mut command = Command::new(env::var_os(PROGRAMS).map_or_else(|| name.into(), |folder| PathBuf::from(folder).join(name)));
     command.env("LC_ALL", "C").env("SSH_ASKPASS_REQUIRE", "force").env_remove(ASKS);
-    if let Ok(own) = env::current_exe() {
+    // Also once an update has put another program in the place of the one that runs
+    let own = if cfg!(target_os = "linux") { Ok(format!("/proc/{}/exe", std::process::id()).into()) } else { env::current_exe() };
+    if let Ok(own) = own {
         command.env("SSH_ASKPASS", own);
     }
     if env::var_os("DISPLAY").is_none() {
