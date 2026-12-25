@@ -440,7 +440,7 @@ function asksMenu(view: View, on: unknown, event: MouseEvent) {
 }
 
 /** Words whose end is cut off where there's no room, and are all there under the pointer. */
-function OneLine(props: { size: 1 | 4; weight?: 700; color?: "text-subtle"; children: string }) {
+function OneLine(props: { size: 1 | 2 | 4; weight?: 600 | 700; color?: "text-subtle"; children: string }) {
     return <PaperText as="div" size={props.size} weight={props.weight} color={props.color} truncate title={props.children}>{props.children}</PaperText>;
 }
 
@@ -451,21 +451,56 @@ function Tiles(props: { names: string[] }) {
     return <div class="tiles"><For each={names()}>{(name) => <Tile name={name} />}</For></div>;
 }
 
-function Tile(props: { name: string }) {
+/** Where such a picture is, once it's here. It's fetched when there's a name. */
+function createSmall(name: () => string | undefined) {
     const view = useView();
     const [address, setAddress] = createSignal<string>();
-    const gone = new AbortController();
+    createEffect(on(name, (name) => {
+        if (!name) return void setAddress();
+        const gone = new AbortController();
+        let own: string | undefined;
+        void view.small(name, "", gone.signal).then((picture) => {
+            if (picture && !gone.signal.aborted) setAddress((own = URL.createObjectURL(picture)));
+        });
+        onCleanup(() => {
+            gone.abort();
+            if (own) URL.revokeObjectURL(own);
+        });
+    }));
+    return address;
+}
+
+function Tile(props: { name: string }) {
+    const [near, setNear] = createSignal(false);
+    const address = createSmall(() => (near() ? props.name : undefined));
     const seen = new IntersectionObserver(([{ isIntersecting }]) => {
         if (!isIntersecting) return;
         seen.disconnect();
-        void view.small(props.name, "", gone.signal).then((own) => own && setAddress(URL.createObjectURL(own)));
+        setNear(true);
     }, { rootMargin: "50%" });
-    onCleanup(() => {
-        gone.abort();
-        seen.disconnect();
-        if (address()) URL.revokeObjectURL(address()!);
-    });
+    onCleanup(() => seen.disconnect());
     return <div ref={(own) => seen.observe(own)}><Show when={address()}>{(own) => <img src={own()} alt="" draggable={false} />}</Show></div>;
+}
+
+/** A card with a round picture, and nothing around it. */
+function Round(props: { node: Node }) {
+    const view = useView();
+    return (
+        <button
+            type="button"
+            class="round"
+            aria-label={[props.node.bannerAlt || props.node.title, props.node.subtitle].filter(Boolean).join(", ")}
+            onClick={() => view.act(props.node.onClick)}
+            onContextMenu={(event) => asksMenu(view, props.node.onContextMenu, event)}
+            data-key={some(props.node.key)}
+        >
+            <span>
+                <PaperIcon symbol={props.node.symbol} />
+                <For each={props.node.tiles.slice(0, 1)}>{(name: string) => <Tile name={name} />}</For>
+            </span>
+            <Show when={props.node.title}><OneLine size={2} weight={600}>{props.node.title}</OneLine></Show>
+        </button>
+    );
 }
 
 /** Words that may have looks of their own. */
@@ -843,6 +878,7 @@ const PARTS: Record<string, Part> = {
             return props.node.tiles.length ? <PaperText size={3} weight={700}>{props.node.title}</PaperText> : props.node.title;
         };
         return (
+        <Show when={!props.node.round} fallback={<Round node={props.node} />}>
             <PaperMediaCard
                 banner={props.node.tiles.length ? <Tiles names={props.node.tiles} /> : (banner() ?? instead())}
                 bannerAlt={props.node.bannerAlt}
@@ -864,14 +900,16 @@ const PARTS: Record<string, Part> = {
                 onContextMenu={(event) => asksMenu(view, props.node.onContextMenu, event)}
                 data-key={some(props.node.key)}
             />
+        </Show>
         );
     },
     PaperAvatar: (props) => {
         const view = useView();
+        const small = createSmall(() => some(props.node.tile));
         const edit = () => (props.node.picks ? pick(view, props.node.picks, props.node.onEdit) : view.act(props.node.onEdit));
         return (
             <PaperAvatar
-                src={view.picture(props.node.src)}
+                src={small() ?? view.picture(props.node.src)}
                 alt={props.node.alt}
                 size={props.node.size}
                 shape={props.node.shape}

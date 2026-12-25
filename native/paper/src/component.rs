@@ -314,6 +314,9 @@ props! {
         banners: Vec<String>,
         /// Or small pictures that make it up together, by what's fetched. Up to four are shown.
         tiles: Vec<String>,
+        /// There's nothing around it, and the first of those is a circle over the title, as for a person. `symbol`
+        /// is in it until that's there.
+        round: bool,
         /// What the banner shows.
         banner_alt: String,
         /// In the banner's place, until there's a picture.
@@ -347,6 +350,8 @@ props! {
         key: String,
         /// A picture, by its name.
         src: String,
+        /// Or a small picture, by what's fetched.
+        tile: String,
         alt: String,
         size: AvatarSize,
         shape: AvatarShape,
@@ -1309,6 +1314,9 @@ pub struct FileRow {
     /// UTC. The mode for photos goes by this, and the last one is first.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub when: Option<i64>,
+    /// The mode for photos has those with less of this first, whenever they were taken.
+    #[serde(skip_serializing_if = "is_first")]
+    pub rank: u32,
     /// Where it is, in a list from many folders.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub place: String,
@@ -1327,6 +1335,10 @@ pub struct FileRow {
     /// It's shown, and that's all.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub disabled: bool,
+}
+
+fn is_first(rank: &u32) -> bool {
+    *rank == 0
 }
 
 impl FileRow {

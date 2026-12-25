@@ -1233,6 +1233,7 @@ impl Window {
         let avatar = PaperAvatar {
             key: "icon".into(),
             src: art.icon(server),
+            tile: String::new(),
             alt: self.say("listing.icon"),
             size: AvatarSize::Xlarge,
             shape: AvatarShape::Square,
