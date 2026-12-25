@@ -132,6 +132,8 @@ pub fn trouble(error: &anyhow::Error) -> Problem {
             "unauthenticated" => problem("cloud.signedOut"),
             "reauth_required" | "invalid_challenge" | "webauthn_failed" => problem("cloud.reauth"),
             "stale_revision" | "stale_version" => problem("cloud.stale"),
+            "payment_failed" => problem("cloud.paymentFailed"),
+            "billing_unavailable" => problem("cloud.billingUnavailable"),
             "last_passkey" => problem("cloud.lastPasskey"),
             "invalid_code" => problem("cloud.badCode"),
             "rate_limited" => problem("cloud.rateLimited"),

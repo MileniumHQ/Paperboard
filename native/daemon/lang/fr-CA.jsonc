@@ -273,6 +273,8 @@
             "signedOut": "Vous avez été déconnecté. Reconnectez-vous.",
             "reauth": "Confirmez de nouveau avec votre clé d’accès.",
             "stale": "Votre compte a changé ailleurs. Vérifiez-le et réessayez.",
+            "paymentFailed": "La carte a été refusée. Mettez à jour votre mode de paiement et réessayez.",
+            "billingUnavailable": "Le service de paiement est inaccessible pour le moment. Réessayez dans une minute.",
             "lastPasskey": "C’est votre seule clé d’accès. Ajoutez-en une autre avant de la retirer.",
             "badCode": "Ce code est erroné ou expiré.",
             "rateLimited": "Trop d’essais. Attendez une minute et réessayez.",

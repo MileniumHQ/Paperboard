@@ -1,6 +1,10 @@
 //! Someone's account with Paperboard Cloud: signing in, and what's theirs. Passkeys only work on Cloud's own
 //! site, so whatever asks for one is done there.
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    future,
+    time::{Duration, Instant},
+};
 
 use fetch::Url;
 use paper::{
@@ -237,6 +241,17 @@ struct Plan {
     features: Vec<String>,
 }
 
+/// How often to look whether someone paid in their browser, and for how long.
+const LOOKS: (Duration, Duration) = (Duration::from_secs(5), Duration::from_secs(15 * 60));
+
+/// Someone who went to pay: what they had then, when to look next and when to stop.
+struct Paying {
+    view: u64,
+    revision: u64,
+    next: Instant,
+    end: Instant,
+}
+
 pub struct Account {
     banner: String,
     here: CloudHere,
@@ -245,6 +260,7 @@ pub struct Account {
     why: Option<Words>,
     asked: HashMap<u32, (u64, What)>,
     last: u32,
+    paying: Option<Paying>,
 }
 
 impl Subscription {
@@ -299,6 +315,7 @@ impl Account {
             why: None,
             asked: HashMap::new(),
             last: 0,
+            paying: None,
         }
     }
 
@@ -330,6 +347,35 @@ impl Account {
     fn read(&mut self, panel: &Panel, view: u64) {
         self.drop_reads();
         self.ask(panel, view, What::Read, "GET", "/v1/account", None);
+    }
+
+    /// Once it's time to look whether someone paid.
+    pub async fn is_time(&self) {
+        match &self.paying {
+            Some(paying) => tokio::time::sleep_until(paying.next.into()).await,
+            None => future::pending().await,
+        }
+    }
+
+    pub fn look(&mut self, panel: &Panel, windows: &HashMap<u64, Window>) {
+        let Some(mut paying) = self.paying.take() else { return };
+        paying.next = Instant::now() + LOOKS.0;
+        let is_over = self.state.as_ref().is_none_or(|own| own.subscription.revision != paying.revision);
+        if !is_over && paying.next < paying.end && windows.get(&paying.view).is_some_and(shows) {
+            self.read(panel, paying.view);
+            self.paying = Some(paying);
+        }
+    }
+
+    /// Opens the page to pay on, if it's Cloud's.
+    fn pay(&mut self, panel: &Panel, view: u64, window: &mut Window, address: &str) {
+        let Some(address) = paying(address, &self.here.app, false) else {
+            window.toast(panel, view, ToastVariant::Danger, say(window, "portalFailed"), say(window, "wrongPage"));
+            return;
+        };
+        panel.say(view, &ViewMessage::Browse { address });
+        let (now, revision) = (Instant::now(), self.state.as_ref().map_or(0, |own| own.subscription.revision));
+        self.paying = Some(Paying { view, revision, next: now + LOOKS.0, end: now + LOOKS.1 });
     }
 
     /// Their answers would be older than what's known.
@@ -442,10 +488,8 @@ impl Account {
             (What::Read, CloudNews::Failed { why, .. }) => self.why = Some(why),
             (what, CloudNews::Failed { why, .. }) => failed(window, what.failed(), &why),
             (What::Payment, CloudNews::Done { body }) => {
-                let Some(window) = window else { return };
-                match paying(body["url"].as_str().unwrap_or_default(), &self.here.app, false) {
-                    Some(address) => panel.say(view, &ViewMessage::Browse { address }),
-                    None => window.toast(panel, view, ToastVariant::Danger, say(window, "portalFailed"), say(window, "wrongPage")),
+                if let Some(window) = window {
+                    self.pay(panel, view, window, body["url"].as_str().unwrap_or_default());
                 }
             }
             (What::Unlink | What::RemovePasskey, CloudNews::Done { .. }) => {
@@ -455,6 +499,7 @@ impl Account {
             }
             (What::SignIn | What::SignOut | What::RevokeApp(_), CloudNews::Done { .. }) => {}
             (what, CloudNews::Done { mut body }) => {
+                let pay = body.get("pay").cloned().unwrap_or_default();
                 let state = if what == What::Read { body } else { body["state"].take() };
                 match serde_json::from_value(state) {
                     Ok(state) => {
@@ -474,6 +519,8 @@ impl Account {
                 }
                 if let Some(window) = window {
                     match what {
+                        // A first plan is theirs once it's paid
+                        What::Choose(_) if let Some(address) = pay.as_str() => self.pay(panel, view, window, address),
                         What::Name => window.account.naming = None,
                         What::CancelPlan => window.account.sure = None,
                         _ => {}

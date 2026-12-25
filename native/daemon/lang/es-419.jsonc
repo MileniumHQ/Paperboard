@@ -273,6 +273,8 @@
             "signedOut": "Se cerró tu sesión. Vuelve a iniciar sesión.",
             "reauth": "Vuelve a confirmar con tu llave de acceso.",
             "stale": "Tu cuenta cambió en otro lugar. Revísala e inténtalo de nuevo.",
+            "paymentFailed": "La tarjeta fue rechazada. Actualiza tu método de pago e inténtalo de nuevo.",
+            "billingUnavailable": "No se puede acceder a los pagos en este momento. Inténtalo de nuevo en un minuto.",
             "lastPasskey": "Es tu única llave de acceso. Agrega otra antes de quitarla.",
             "badCode": "Ese código es incorrecto o ya venció.",
             "rateLimited": "Demasiados intentos. Espera un minuto e inténtalo de nuevo.",

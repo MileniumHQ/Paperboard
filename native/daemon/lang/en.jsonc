@@ -274,6 +274,8 @@
             "signedOut": "You were signed out. Sign in again.",
             "reauth": "Confirm with your passkey again.",
             "stale": "Your account changed somewhere else. Look it over and try again.",
+            "paymentFailed": "The card was declined. Update your payment method and try again.",
+            "billingUnavailable": "Payments can't be reached right now. Try again in a minute.",
             "lastPasskey": "This is your only passkey. Add another before removing it.",
             "badCode": "That code is wrong or expired.",
             "rateLimited": "Too many tries. Wait a minute and try again.",

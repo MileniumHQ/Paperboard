@@ -216,6 +216,10 @@ pub async fn main() -> ExitCode {
                 help.on_news(&panel, &mut windows, view, news);
                 Some(Event::BackupPlaces)
             }
+            () = account.is_time() => {
+                account.look(&panel, &windows);
+                continue;
+            }
             Some(news) = asked.recv() => {
                 match news {
                     News::Library(heard) => library.on_news(&mut panel, &windows, &own, heard),
