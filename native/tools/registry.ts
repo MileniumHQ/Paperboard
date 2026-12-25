@@ -1,15 +1,18 @@
 #!/usr/bin/env bun
 // Serves the panels as Paperboard's registry does, signed with a key of its own, to try the library and
 // updates with. It has the ones that are built: `bun tools/registry.ts [debug|release] [version]`.
-import { $, serve } from "bun";
-import { createHash, generateKeyPairSync, sign } from "node:crypto";
-import { cp, mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { serve } from "bun";
+import { createHash, generateKeyPairSync } from "node:crypto";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { nativePanels, packPanel, panelRecord } from "../../scripts/publish/nativePanels";
+import { signRecord } from "../../services/origami/scripts/lib/kv";
 
 const [build = "debug", version] = process.argv.slice(2);
 const root = join(import.meta.dir, "..");
 const systems = { linux: "linux", darwin: "macos", win32: "windows" } as Record<string, string>;
 const system = `${systems[process.platform]}-${process.arch}`;
+await mkdir(join(root, "target"), { recursive: true });
 const work = await mkdtemp(join(root, "target/registry-"));
 const { publicKey, privateKey } = generateKeyPairSync("ed25519");
 const files = new Map<string, Blob | Uint8Array>();
@@ -39,26 +42,17 @@ async function listing(folder: string, store: any, id: string): Promise<any> {
     return own;
 }
 
-for (const name of await readdir(join(root, "panels"))) {
-    const source = join(root, "panels", name);
-    if (!(await Bun.file(join(source, "manifest.json")).exists())) continue;
-    const manifest = await Bun.file(join(source, "manifest.json")).json();
+for (const own of nativePanels()) {
+    const { dir: source, manifest } = own;
     if (version) manifest.version = version;
-    const program = manifest.program + (process.platform === "win32" ? ".exe" : "");
-    const folder = join(work, manifest.id);
-    await mkdir(folder);
-    await cp(join(root, "target", build, program), join(folder, program));
-    await cp(join(source, manifest.icon), join(folder, manifest.icon));
-    await Bun.write(join(folder, "manifest.json"), JSON.stringify(manifest, null, 4));
-    await $`tar -czf ${folder}.tar.gz -C ${folder} .`;
-    await rm(folder, { recursive: true });
+    const file = join(work, `${manifest.id}.tar.gz`);
+    packPanel(own, join(process.env.CARGO_TARGET_DIR ?? join(root, "target"), build), process.platform === "win32", work, file);
 
-    const archive = Bun.file(`${folder}.tar.gz`);
+    const archive = Bun.file(file);
     const sha256 = createHash("sha256").update(await archive.bytes()).digest("hex");
-    const signed = ["paperboard-release-v1", "package", manifest.id, manifest.version, system, sha256].join("\n");
     const url = `${address}/files/${manifest.id}.tar.gz`;
-    const signature = sign(null, Buffer.from(signed), privateKey).toString("base64");
-    packages[manifest.id] = { name: manifest.id, version: manifest.version, platforms: { [system]: { url, sha256, size: archive.size, signature, layout: "root" } } };
+    const record = panelRecord(manifest.id, manifest.version, { [system]: { url, sha256, size: archive.size } });
+    packages[manifest.id] = signRecord(record, privateKey, publicKey.export({ format: "pem", type: "spki" }).toString());
     files.set(`/files/${manifest.id}.tar.gz`, archive);
     files.set(`/panel/${manifest.id}/icon`, Bun.file(join(source, manifest.icon)));
     files.set(`/package/${manifest.id}.json`, Buffer.from(JSON.stringify(packages[manifest.id])));

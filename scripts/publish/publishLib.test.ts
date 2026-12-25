@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import * as crypto from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RELEASE_PUBLIC_KEY, releaseMessage, verifyRelease } from "../../packages/release/src";
@@ -99,6 +100,11 @@ describe("one tag and canonical asset names per release", () => {
         // one that ships the MSI is expected to ship all of them
         const withMsi = new Set([...linuxOnly, "paperboard-windows-x64.msi"]);
         expect(expectedReleaseAssets(withMsi, "0.5.0").map((a) => a.file).sort()).toEqual([...withMsi].sort());
+
+        // and one with a panel for one target, all of them for each
+        const withPanel = new Set([...pre, "panel-dev.paperboard.drive-linux-x64.tar.gz"]);
+        const panels = expectedReleaseAssets(withPanel, "0.6.0", ["dev.paperboard.drive"]).filter((a) => a.app === "panel");
+        expect(panels.map((a) => a.file)).toEqual(ALL_TARGETS.map((t) => `panel-dev.paperboard.drive-${t}.tar.gz`));
     });
 });
 
@@ -115,32 +121,23 @@ describe("each target gets the update feed electron-updater requests", () => {
         });
     });
 
-    test("a feed lists every entry under the latest alias with sha512, size, path and releaseDate", () => {
+    // Its text goes through what v0.5's app reads it with, and what it looks for in it
+    test("v0.5's updater reads a feed, and takes the AppImage of the three on Linux", async () => {
+        const entry = (file: string, sha512: string) => ({ target: "linux-x64" as const, file, sha512, size: 10, signature: `signed ${sha512}` });
         const { key, text } = buildLatestYml(
-            "macos",
-            "0.3.0",
-            [
-                { target: "macos-arm64", file: "paperboard-macos-arm64.zip", sha512: "AAA=", size: 10 },
-                { target: "macos-x64", file: "paperboard-macos-x64.zip", sha512: "BBB=", size: 20 },
-            ],
-            "2026-11-09T00:00:00.000Z",
+            "linux",
+            "0.6.0",
+            [entry("paperboard-linux-x64.deb", "AAA="), entry("paperboard-linux-x64.AppImage", "BBB="), entry("paperboard-linux-x64.rpm", "CCC=")],
+            "2026-12-25T00:00:00.000Z",
         );
-        expect(key).toBe("pb/latest-mac.yml");
-        expect(text).toBe(
-            [
-                "version: 0.3.0",
-                "files:",
-                "  - url: https://i.paperboard.dev/pb/latest/paperboard-macos-arm64.zip",
-                "    sha512: AAA=",
-                "    size: 10",
-                "  - url: https://i.paperboard.dev/pb/latest/paperboard-macos-x64.zip",
-                "    sha512: BBB=",
-                "    size: 20",
-                "path: https://i.paperboard.dev/pb/latest/paperboard-macos-arm64.zip",
-                "sha512: AAA=",
-                "releaseDate: '2026-11-09T00:00:00.000Z'",
-            ].join("\n"),
-        );
+        expect(key).toBe("pb/latest-linux.yml");
+        const app = createRequire(join(ROOT, "apps/paperboard/package.json"));
+        const { parseUpdateInfo, resolveFiles, findFile } = app("electron-updater/out/providers/Provider");
+        const base = new URL("https://i.paperboard.dev/pb/");
+        const info = parseUpdateInfo(text, "latest-linux.yml", base);
+        expect(info).toMatchObject({ version: "0.6.0", path: "https://i.paperboard.dev/pb/latest/paperboard-linux-x64.AppImage", sha512: "BBB=" });
+        const file = findFile(resolveFiles(info, base), "AppImage", ["rpm", "deb", "pacman"]);
+        expect([file.url.href, file.info.sha512]).toEqual(["https://i.paperboard.dev/pb/latest/paperboard-linux-x64.AppImage", "BBB="]);
         expect(() => buildLatestYml("linux", "0.3.0", [], "2026-11-09T00:00:00.000Z")).toThrow("No update artifacts for linux");
     });
 

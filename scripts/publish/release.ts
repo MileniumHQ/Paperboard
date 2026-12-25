@@ -15,20 +15,22 @@ import {
     expectedReleaseAssets,
     feedOf,
     GH_REPO,
-    isUpdatePayload,
-    isValidVersionSegment,
+    isReleaseVersion,
     kvKeyFor,
     mergeVersionRecord,
+    panelFileName,
     SHA256SUMS_KEY,
     tagFor,
     type DlApp,
     type Feed,
+    type ReleaseAsset,
     type VersionFileEntry,
     type YmlEntry,
 } from "./publishLib";
 import { releaseGateCheck } from "./releaseGate";
 import { loadReleaseSigningKey, releaseMessage } from "./releaseSigning";
-import type { BuiltBinary } from "./binaries";
+import { nativePanels, panelRecord } from "./nativePanels";
+import { putRecord, readPublished } from "../../services/origami/scripts/lib/kv";
 import { ensureCloudflareAuth, ensureGithubAuth, kvReadRecord, kvWriteRecord, r2PutText } from "./cloud";
 import { bar, cancelled, checkCancel, cmdOk, fail, hashFile, mb, printTable, REPO_ROOT, sh, signVerified, version } from "./common";
 
@@ -77,10 +79,8 @@ async function dispatchRelease(commit: string): Promise<string> {
 
 export async function flowPublishBinaries(): Promise<void> {
     p.intro("Publish binaries");
-    if (!isValidVersionSegment(version)) {
-        fail(
-            `Refusing to publish version ${JSON.stringify(version)}: it is not a safe URL/tag segment. Fix package.json first.`,
-        );
+    if (!isReleaseVersion(version)) {
+        fail(`Refusing to publish version ${JSON.stringify(version)}: a release's version is three numbers. Fix native/Cargo.toml first.`);
     }
     // daemons refuse unsigned self-updates: no key, nothing is built
     const signingKey = loadReleaseSigningKey();
@@ -111,7 +111,7 @@ export async function flowPublishBinaries(): Promise<void> {
     p.log.info("Built by the release workflow, hashed as hosted on the draft:");
     printTable([
         ["file", "size", "sha256"],
-        ...staged.map((b) => [b.filename, `${mb(b.size)} MB`, b.sha256.slice(0, 16)]),
+        ...staged.map((b) => [b.file, `${mb(b.size)} MB`, b.sha256.slice(0, 16)]),
     ]);
     if (
         !checkCancel(
@@ -139,7 +139,7 @@ export async function flowPublishBinaries(): Promise<void> {
     p.outro(`Paperboard v${version} is live.`);
 }
 
-interface ReleaseAsset {
+interface HostedAsset {
     size: number;
     digest: string | null;
 }
@@ -147,7 +147,7 @@ interface ReleaseAsset {
 interface HostedRelease {
     isDraft: boolean;
     targetCommitish: string;
-    assets: Map<string, ReleaseAsset>;
+    assets: Map<string, HostedAsset>;
 }
 
 async function readRelease(tag: string): Promise<HostedRelease> {
@@ -173,10 +173,10 @@ async function readRelease(tag: string): Promise<HostedRelease> {
 // downloaded and checked against GitHub's own size and sha256, so the index
 // can only ever record files that are really there. The downloads are
 // removed however it ends, so the result carries no file path.
-type IndexedAsset = Omit<BuiltBinary, "filePath">;
+type IndexedAsset = ReleaseAsset & { sha256: string; sha512: string; size: number };
 
-async function hashReleaseAssets(tag: string, releaseAssets: Map<string, ReleaseAsset>): Promise<IndexedAsset[]> {
-    const jobs = expectedReleaseAssets(new Set(releaseAssets.keys()), version);
+async function hashReleaseAssets(tag: string, releaseAssets: Map<string, HostedAsset>): Promise<IndexedAsset[]> {
+    const jobs = expectedReleaseAssets(new Set(releaseAssets.keys()), version, panelIds());
     const missing = jobs.filter((j) => !releaseAssets.has(j.file)).map((j) => j.file);
     if (missing.length) {
         fail(`Release ${tag} is missing expected asset(s):\n  ${missing.join("\n  ")}`);
@@ -203,7 +203,7 @@ async function hashReleaseAssets(tag: string, releaseAssets: Map<string, Release
                     throw new Error(`${j.file}: sha256 does not match the release digest; refusing to index changed bytes`);
                 }
             }
-            staged.push({ app: j.app, target: j.target, filename: j.file, releaseFile: j.file, sha256, sha512, size });
+            staged.push({ ...j, sha256, sha512, size });
             dl.increment(1, { task: j.file });
         }
         dl.stop();
@@ -218,11 +218,11 @@ async function hashReleaseAssets(tag: string, releaseAssets: Map<string, Release
 async function publishIndex(signingKey: KeyObject, v: string, staged: IndexedAsset[]): Promise<void> {
     // one signature per file, recorded in KV and (for the server) in the crane index
     const signatures = new Map(
-        staged.map((b) => [
-            b.filename,
+        staged.filter((b) => b.app !== "panel").map((b) => [
+            b.file,
             b.app === "crane"
-                ? signVerified(signingKey, releaseMessage.crane(v, b.sha256), b.filename)
-                : signVerified(signingKey, releaseMessage.app(v, b.filename, b.sha512), b.filename),
+                ? signVerified(signingKey, releaseMessage.crane(v, b.sha256), b.file)
+                : signVerified(signingKey, releaseMessage.app(v, b.file, b.sha512), b.file),
         ]),
     );
     for (const app of ["pb", "crane"] as DlApp[]) {
@@ -230,11 +230,11 @@ async function publishIndex(signingKey: KeyObject, v: string, staged: IndexedAss
         const files: VersionFileEntry[] = staged
             .filter((b) => b.app === app)
             .map((b) => ({
-                file: b.filename,
+                file: b.file,
                 sha256: b.sha256,
                 sha512: b.sha512,
                 size: b.size,
-                signature: signatures.get(b.filename)!,
+                signature: signatures.get(b.file)!,
             }));
         const next = mergeVersionRecord(prev, v, files);
         await kvWriteRecord(app, next);
@@ -252,9 +252,9 @@ async function publishIndex(signingKey: KeyObject, v: string, staged: IndexedAss
             .filter((b) => b.app === "crane")
             .map((b) => ({
                 target: b.target,
-                file: b.filename,
+                file: b.file,
                 sha256: b.sha256,
-                signature: signatures.get(b.filename)!,
+                signature: signatures.get(b.file)!,
             })),
     );
     await r2PutText("crane/index.json", JSON.stringify(craneIndex, null, 2), "application/json");
@@ -262,15 +262,16 @@ async function publishIndex(signingKey: KeyObject, v: string, staged: IndexedAss
         `Index paperdl/crane/index.json: signed entries for ${Object.keys(craneIndex).length} targets.`,
     );
 
-    // electron-updater feeds (paperboard only) stay on Origami/R2; their
-    // file URLs point at the dl "latest" alias, which 302s to GitHub.
+    // the app's update feeds stay on Origami/R2; their file URLs point at
+    // the dl "latest" alias, which 302s to GitHub. An administrator updates
+    // the MSI, so no feed has it
     const releaseDate = new Date().toISOString();
     const byFeed = new Map<Feed, YmlEntry[]>();
     for (const b of staged) {
-        if (b.app !== "pb" || !isUpdatePayload(b.filename)) continue;
+        if (b.app !== "pb" || b.file.endsWith(".msi")) continue;
         const feed = feedOf(b.target);
         if (!byFeed.has(feed)) byFeed.set(feed, []);
-        byFeed.get(feed)!.push({ target: b.target, file: b.filename, sha512: b.sha512, size: b.size });
+        byFeed.get(feed)!.push({ target: b.target, file: b.file, sha512: b.sha512, size: b.size, signature: signatures.get(b.file)! });
     }
     for (const [feed, entries] of byFeed) {
         const { key, text } = buildLatestYml(feed, v, entries, releaseDate);
@@ -279,9 +280,35 @@ async function publishIndex(signingKey: KeyObject, v: string, staged: IndexedAss
     }
 
     // the install scripts' checksums: every Paperboard download of v
-    const sums = buildSha256Sums(staged.filter((b) => b.app === "pb").map((b) => ({ file: b.filename, sha256: b.sha256 })));
+    const sums = buildSha256Sums(staged.filter((b) => b.app === "pb").map((b) => ({ file: b.file, sha256: b.sha256 })));
     await r2PutText(SHA256SUMS_KEY, sums, "text/plain; charset=utf-8");
     p.log.success(`Checksums ${SHA256SUMS_KEY} uploaded.`);
+
+    await publishPanelRecords(signingKey, v, staged);
+}
+
+function panelIds(): string[] {
+    return nativePanels().map(({ manifest }) => manifest.id);
+}
+
+// The panels a release has, as the packages that Papercrane installs them
+// from. v0.5 gets its panels from other records, which stay as they are. A
+// panel that kept its version since an earlier release keeps that one's files.
+async function publishPanelRecords(signingKey: KeyObject, v: string, staged: IndexedAsset[]): Promise<void> {
+    for (const { manifest } of nativePanels()) {
+        const own = staged.filter((b) => b.app === "panel" && b.file === panelFileName(manifest.id, b.target));
+        if (!own.length) continue;
+        const live = (await readPublished(manifest.id)) as { version?: unknown } | undefined;
+        if (live?.version === manifest.version) {
+            p.log.info(`${manifest.id} ${manifest.version} is published already.`);
+            continue;
+        }
+        const files = Object.fromEntries(
+            own.map((b) => [b.target, { url: `https://github.com/${GH_REPO}/releases/download/${tagFor(v)}/${b.file}`, sha256: b.sha256, size: b.size }]),
+        );
+        await putRecord(panelRecord(manifest.id, manifest.version, files), signingKey);
+        p.log.success(`Panel ${manifest.id} ${manifest.version} published.`);
+    }
 }
 
 // ─── Flow: repair the live index from an existing release ───────────────────
@@ -292,8 +319,8 @@ async function publishIndex(signingKey: KeyObject, v: string, staged: IndexedAss
 // is missing, so it can never record a file that is not there.
 export async function flowRepublishIndex(yes: boolean): Promise<void> {
     p.intro(`Republish download index for v${version} (from the GitHub release)`);
-    if (!isValidVersionSegment(version)) {
-        fail(`Refusing version ${JSON.stringify(version)}: not a safe tag segment.`);
+    if (!isReleaseVersion(version)) {
+        fail(`Refusing version ${JSON.stringify(version)}: a release's version is three numbers.`);
     }
     const signingKey = loadReleaseSigningKey();
     const tag = tagFor(version);
@@ -305,7 +332,7 @@ export async function flowRepublishIndex(yes: boolean): Promise<void> {
     if (release.isDraft) {
         fail(`${tag} is still a draft: its files can't be downloaded yet. Publish binaries makes it public and moves the index.`);
     }
-    const expected = expectedReleaseAssets(new Set(release.assets.keys()), version).length;
+    const expected = expectedReleaseAssets(new Set(release.assets.keys()), version, panelIds()).length;
 
     if (!yes) {
         if (!process.stdin.isTTY) {
@@ -327,7 +354,7 @@ export async function flowRepublishIndex(yes: boolean): Promise<void> {
     p.log.info("Hashed as hosted on the release:");
     printTable([
         ["file", "size", "sha256"],
-        ...staged.map((b) => [b.filename, `${mb(b.size)} MB`, b.sha256.slice(0, 16)]),
+        ...staged.map((b) => [b.file, `${mb(b.size)} MB`, b.sha256.slice(0, 16)]),
     ]);
 
     await publishIndex(signingKey, version, staged);
