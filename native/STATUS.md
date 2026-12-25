@@ -16,7 +16,7 @@ Bot Creator has all of its pages. The Blocks panel and Cloud aren't started, but
 
 It keeps its data in `target/try`, or in `PAPERBOARD_DIR`. An installed Paperboard isn't touched.
 
-Checks: `cargo test --workspace`, `cargo clippy --workspace --all-targets`, and `bun test` in `web`.
+Checks: `bun run gate native`, from the repository's folder.
 
 ## Works
 
@@ -44,6 +44,12 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   asks where they go. Bots were only tried with stand-ins.
 - **The window**: its own title bar, an icon beside the clock that opens it, only one of it at a time, and closing hides it while
   things go on. Quitting asks when text would be lost. Tried in a virtual KDE desktop on Linux, looked at once on macOS.
+- **Releases**: one script builds the app, Papercrane and the panels for the system it runs on, packed and named as v0.5's
+  ([docs/releases.md](docs/releases.md)). Nothing was published. Done for real on Linux, and on an Intel Mac with v0.5's icon and signature.
+  Windows' installer was made here and run in Wine: it installs, waits for the server's end, updates and removes the app.
+- **Updating the app itself**, with v0.5's button, dialogs and words. An AppImage did it from a stand-in feed, both on asking
+  and while quitting, and the published v0.5.0 became this one through its own updater, on the same data. An Intel Mac's app
+  did it as it was quit from outside, like from the Dock. A feed signed with another key is refused, and a version that doesn't start leaves the old one in place.
 - **Terminal**: tabs on top or at the side, reordering, renaming, splits, find, jumping between prompts, Copy Last Output, menus, copy and
   paste with a question before several lines, links, mouse reporting, a question before closing a
   shell that's busy, and v0.5's tabs and settings read from where they are. Saved commands run in the background, from the
@@ -208,11 +214,12 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - Sharing settings between computers; Cloud and its relay
 - Telling v0.5 computers which panels are here
 - Going on with shells that v0.5 left running. Without it, they'd end up without a window
-- Updating the app itself. A server without a window does it, which only tests on Linux have tried
 - Backups of Blocks and Bot Creator
 - From the CLI: `cloud link`. The screen it
   opened in a terminal, `--start-pairing`, `--no-auth` and `status --json` are left out on purpose
-- Building what people download, and CI. Panels aren't in the real registry
+- Panels in the real registry, which the first release puts there
+- `papercrane closeall` while the app is open: the window starts the server again so soon that it takes the new one for the old,
+  and says after 40 seconds that Paperboard doesn't end
 
 ## Not tested
 
@@ -220,6 +227,8 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - macOS beyond a first look: Home, the Terminal with zsh and an empty Drive work in the native window on an
   Intel Mac. All tests of what has no window pass there, but for Game Server's, which weren't run, and
   those that start v0.5, which isn't on it. Apple silicon wasn't tried
+- The gate and the release workflow on real runners, so also releases for arm64 and with Microsoft's compiler, and the MSI
+- Installing a deb or rpm with a system's own tool, and updating from one. They were unpacked and run from a folder
 - Setting up a Windows computer or a Mac over SSH, or from one of them. The PowerShell that Windows gets was only read
 - The window and its tray icon on GNOME, X11 and Windows, and closing to and coming back from the Dock on macOS
 - Windows itself. It's built on Linux, and the tests of the daemon, Drive, Settings and Bot Creator pass
@@ -248,7 +257,12 @@ Release build, Linux, a virtual 1440×900 desktop. Memory is PSS, which counts s
 | Memory with a terminal open, everything | 94 MB | 514 MB |
 | Printing 50 MB with `cat` | 0.76 s (0.73–0.95, 5 runs) | 1.77 s (1.60–1.95), and 13 of 20 runs lost the end |
 | CPU while idle, Home / terminal | 0% / 0.2% | 3.3% / 0.15% |
-| App and daemon on disk | 32 MB, with most panels missing | 338 MB |
+| App and daemon on disk | 86 MB | 338 MB |
+| Download: AppImage, deb, rpm | 33, 27, 21 MB | 138, 112, 97 MB |
+| Download: server alone | 15 MB | 52 MB |
+
+Sizes are those of release packages for Linux x64, on 2026-12-25. Launch to the first frame was timed again then, with the daemon started too and an empty
+Home: 115 ms (104–152, 10 runs) for the installed app, and 176 ms (172–197, 8 runs) for the AppImage.
 
 Printing 50 MB of numbered lines five times showed the last line every time.
 
