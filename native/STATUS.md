@@ -188,7 +188,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   blocks. Tried with a stand-in registry (`tools/registry.ts`). Only tests had several computers.
 
 - **Paperboard Cloud**: signing in from the launcher, and v0.5's Account menu with plans, billing, computers, devices, passkeys and
-  connected apps. Once linked, a browser anywhere reaches every computer of the group with a passkey, and AI apps what they're allowed.
+  connected apps. A first plan opens the page to pay on. Once linked, a browser anywhere reaches every computer of the group with a passkey, and AI apps what they're allowed.
   `papercrane cloud link` does it without a window. Tried against a stand-in that runs v0.5's own code for the browser's side, never against
   the real Cloud. Its site has to show the new page before anyone can use it from there.
 
@@ -229,8 +229,8 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 
 - Backups in a real bucket, Google Drive or Dropbox
 - macOS beyond a first look: Home, the Terminal with zsh and an empty Drive work in the native window on an
-  Intel Mac. All tests of what has no window pass there, but for Game Server's, which weren't run, and
-  those that start v0.5, which isn't on it. Apple silicon wasn't tried
+  Intel Mac. All tests of what has no window pass there, but for those that start v0.5, which isn't on it.
+  Apple silicon wasn't tried
 - The gate and the release workflow on real runners, so also releases for arm64 and with Microsoft's compiler, and the MSI
 - Installing a deb or rpm with a system's own tool, and updating from one. They were unpacked and run from a folder
 - Setting up a Windows computer or a Mac over SSH, or from one of them. The PowerShell that Windows gets was only read
