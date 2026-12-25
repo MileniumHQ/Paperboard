@@ -138,7 +138,8 @@ pub fn package(packages: &Path, name: &str) -> Option<PathBuf> {
     look(packages.join(name), 4)
 }
 
-const LONGEST: usize = 96;
+/// macOS takes 103 bytes, and `Listener` first makes a socket under a name of up to 13 more.
+const LONGEST: usize = 90;
 
 /// A number for a path, the same in every version (FNV-1a).
 fn name_of(path: &Path) -> u64 {
@@ -175,5 +176,18 @@ mod tests {
         let deep = Path::new("/home/a").join("b".repeat(120));
         assert!(env::var_os("XDG_RUNTIME_DIR").is_none() || socket(&deep).as_os_str().len() < 104);
         assert_eq!(name_of(Path::new("a")), 0xaf63_dc4c_8601_ec8c);
+    }
+
+    #[tokio::test]
+    async fn a_program_can_listen_in_a_folder_of_any_depth() {
+        let home = tempfile::tempdir().unwrap();
+        let used = home.path().as_os_str().len() + "//s".len();
+        for length in used + 1..=LONGEST {
+            let folder = home.path().join("b".repeat(length - used));
+            fs::create_dir(&folder).unwrap();
+            let socket = reachable(&folder.join("s"));
+            assert_eq!(socket.as_os_str().len(), length);
+            crate::local::Listener::bind(&socket).unwrap_or_else(|error| panic!("{length}: {error}")).close().unwrap();
+        }
     }
 }
