@@ -55,6 +55,8 @@ socket2 = { version = "0.6.7", features = ["all"] }
 sysinfo = { version = "0.31", default-features = false, features = ["system", "disk"] }
 mdns-sd = { version = "0.23.1", default-features = false, features = ["async"] }
 hmac = "0.13"
+cab = "0.6"
+cfb = "0.17"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

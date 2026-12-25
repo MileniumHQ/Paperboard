@@ -53,17 +53,19 @@ struct Recipe {
     take: BTreeMap<String, String>,
 }
 
+/// Whether a path leads down from where it is, and has no letters that could mean anything else.
+fn is_plain(path: &str) -> bool {
+    let letters = |own: &str| own.bytes().all(|byte| byte.is_ascii_alphanumeric() || b" _+.,@()-".contains(&byte));
+    path.len() <= 200 && path.split('/').all(|own| !["", ".", ".."].contains(&own) && letters(own))
+}
+
 /// What kinds are known here. The registry has more.
-const UNPACKS: [&str; 2] = ["tar", "zip"];
+const UNPACKS: [&str; 3] = ["msi", "tar", "zip"];
 const TAKES: usize = 16;
 
 impl Recipe {
     /// Fails for one that can't be followed exactly.
     fn check(&self) -> Result<()> {
-        let is_plain = |path: &str| {
-            let letters = |own: &str| own.bytes().all(|byte| byte.is_ascii_alphanumeric() || b" _+.,@()-".contains(&byte));
-            path.len() <= 200 && path.split('/').all(|own| !["", ".", ".."].contains(&own) && letters(own))
-        };
         let ends: Vec<&String> = self.take.keys().collect();
         let one_in_another = ends.iter().any(|own| ends.iter().any(|other| other.starts_with(&format!("{own}/"))));
         let plain = self.take.iter().all(|(to, from)| is_plain(to) && is_plain(from));
@@ -234,6 +236,7 @@ fn open(archive: &Path, to: &Path) -> Result<()> {
     match start {
         [b'P', b'K', ..] => unzip(archive, to),
         [0x1f, 0x8b, ..] => untar(archive, to),
+        [0xd0, 0xcf, 0x11, 0xe0] => uncab(archive, to),
         _ => bail!("this version of Paperboard doesn't know this kind of archive"),
     }
 }
@@ -278,6 +281,30 @@ fn unzip(archive: &Path, to: &Path) -> Result<()> {
         #[cfg(unix)]
         if let Some(mode) = entry.unix_mode() {
             fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(mode & 0o755 | 0o600))?;
+        }
+    }
+    Ok(())
+}
+
+/// What's in the cabinets of one of Windows' installers, by the names that it has for them.
+fn uncab(archive: &Path, to: &Path) -> Result<()> {
+    let mut installer = cfb::open(archive)?;
+    let streams: Vec<PathBuf> = installer.walk().filter(cfb::Entry::is_stream).map(|own| own.path().into()).collect();
+    let (mut count, mut bytes) = (0, 0);
+    for stream in streams {
+        let mut whole = Vec::new();
+        io::Read::read_to_end(&mut installer.open_stream(stream)?, &mut whole)?;
+        if !whole.starts_with(b"MSCF") {
+            continue;
+        }
+        let mut cabinet = cab::Cabinet::new(io::Cursor::new(whole))?;
+        let names: Vec<String> = cabinet.folder_entries().flat_map(|own| own.file_entries()).map(|own| own.name().into()).collect();
+        for name in names {
+            ensure!(is_plain(&name) && !name.contains('/'), "{name} isn't a file");
+            count += 1;
+            let mut file = File::create_new(to.join(&name))?;
+            bytes += io::copy(&mut io::Read::take(cabinet.read_file(&name)?, BYTES - bytes + 1), &mut file)?;
+            ensure!(count < ENTRIES && bytes <= BYTES, "it's too large");
         }
     }
     Ok(())
@@ -436,6 +463,41 @@ mod tests {
         let others = folder.path().join("others");
         for own in [json!({"bin/tool.sh": "linux32/tool"}), json!({"bin/tool.sh": "../tool.sh"}), json!({"../tool.sh": "tool.sh"}), json!({})] {
             let (registry, key) = registry_with(file(), Some(sum), has(recipe(own))).await;
+            assert!(get(&others, &registry, &key, "tool-1", |_| {}).await.is_err());
+        }
+    }
+
+    #[tokio::test]
+    async fn an_installer_of_windows_is_opened_without_running_it() {
+        let installer = |files: &[(&str, &str)]| {
+            let mut builder = cab::CabinetBuilder::new();
+            let folder = builder.add_folder(cab::CompressionType::MsZip);
+            for (name, _) in files {
+                folder.add_file(*name);
+            }
+            let mut cabinet = builder.build(io::Cursor::new(Vec::new())).unwrap();
+            for (_, inside) in files {
+                io::Write::write_all(&mut cabinet.next_file().unwrap().unwrap(), inside.as_bytes()).unwrap();
+            }
+            let mut all = cfb::CompoundFile::create(io::Cursor::new(Vec::new())).unwrap();
+            for (name, own) in [("Table", b"MS".to_vec()), ("own.cab", cabinet.finish().unwrap().into_inner())] {
+                io::Write::write_all(&mut all.create_stream(name).unwrap(), &own).unwrap();
+            }
+            all.flush().unwrap();
+            all.into_inner().into_inner()
+        };
+        let recipe = json!({ "unpack": "msi", "take": {"bin/tool.dll": "tool_dll_GAC"} });
+        let sum = serde_json::from_value::<Recipe>(recipe.clone()).unwrap().sum().unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        let packages = folder.path().join("packages");
+        let has = |record: &mut Value| record["platforms"][system()]["recipe"] = recipe.clone();
+        let (registry, key) = registry_with(installer(&[("tool_dll_GAC", "own"), ("other", "")]), Some(&sum), has).await;
+        let got = get(&packages, &registry, &key, "tool-1", |_| {}).await.unwrap();
+        assert_eq!(fs::read_to_string(got.join("bin/tool.dll")).unwrap(), "own");
+
+        let others = folder.path().join("others");
+        for file in [installer(&[("tool_dll_GAC", "own"), ("..\\..\\out", "")]), installer(&[("other", "")])] {
+            let (registry, key) = registry_with(file, Some(&sum), has).await;
             assert!(get(&others, &registry, &key, "tool-1", |_| {}).await.is_err());
         }
     }
