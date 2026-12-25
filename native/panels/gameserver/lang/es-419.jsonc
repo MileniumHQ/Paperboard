@@ -591,7 +591,12 @@
             "minutes": "{minutes} min",
             "roles": {
                 "heavyweapons": "Heavy"
-            }
+            },
+            "admin": "Administrador",
+            "operator": "Administrador de SourceMod",
+            "aboutOperator": "Todos los comandos de administrador de SourceMod, en el chat o en la consola, e inmunidad frente a otros administradores.",
+            "notOperator": "{name} no se hizo administrador",
+            "stillOperator": "{name} no se quitó como administrador"
         }
     },
     "packs": {
@@ -2027,7 +2032,8 @@
         "automation": "Automatización",
         "advanced": "Avanzado",
         "modpacks": "Modpacks",
-        "loader": "Cargador"
+        "loader": "Cargador",
+        "mods": "Mods"
     },
     "tabGroups": {
         "play": "Jugar",
@@ -2079,7 +2085,9 @@
             },
             "noMapOffline": "El servidor no está en línea, así que no juega ningún mapa",
             "noMapYet": "El servidor aún no ha dicho qué mapa juega",
-            "noMap": "“{map}” no es un nombre de mapa"
+            "noMap": "“{map}” no es un nombre de mapa",
+            "notAnItem": "“{item}” no es un id ni un enlace del Steam Workshop",
+            "notAMap": "{map} no es un mapa del Steam Workshop"
         },
         "categories": {
             "servers": "Servidores",
@@ -3171,6 +3179,107 @@
                     "description": "Cuántos bots hay en el servidor en ejecución, como los cuenta Resumen; la opción Bots define hasta cuántos se completa"
                 }
             }
+        },
+        "cycles": {
+            "value": {
+                "map-rotation": {
+                    "name": "Rotación de mapas",
+                    "description": "Los mapas que el servidor juega en orden, para luego empezar de nuevo, como los lista la pestaña Mapas"
+                },
+                "workshop-maps": {
+                    "name": "Mapas del Workshop",
+                    "description": "Los mapas del Steam Workshop agregados al servidor, con los nombres con los que el servidor los juega"
+                }
+            },
+            "command": {
+                "set-map-rotation": {
+                    "name": "Definir rotación de mapas",
+                    "description": "Hace que estos sean los mapas que el servidor juega en orden, como hace la pestaña Mapas; un servidor en ejecución los toma en su próximo mapa",
+                    "text": "Definir la rotación de mapas como {maps}",
+                    "with": {
+                        "maps": "Mapas"
+                    }
+                },
+                "reset-map-rotation": {
+                    "name": "Restablecer rotación de mapas",
+                    "description": "Devuelve la rotación al ciclo de mapas propio del juego, como hace el restablecimiento de la pestaña Mapas"
+                },
+                "add-workshop-map": {
+                    "name": "Agregar mapa del Workshop",
+                    "description": "Agrega un mapa del Steam Workshop, como hace la pestaña Mapas, para que el servidor pueda cambiar a él y recorrerlo en el ciclo; da el nombre del mapa",
+                    "text": "Agregar el mapa del Workshop {item}",
+                    "with": {
+                        "item": "Elemento del Workshop"
+                    },
+                    "about": {
+                        "item": "Su id o enlace del Steam Workshop"
+                    },
+                    "gives": "Mapa agregado"
+                },
+                "remove-workshop-map": {
+                    "name": "Quitar mapa del Workshop",
+                    "description": "Quita un mapa del Steam Workshop del servidor, como hace la pestaña Mapas; se rechaza mientras el servidor inicia con él, lo recorre en el ciclo o lo juega",
+                    "text": "Quitar el mapa del Workshop {map}"
+                }
+            }
+        },
+        "sourcemod": {
+            "value": {
+                "sourcemod": {
+                    "name": "SourceMod activado",
+                    "description": "Si SourceMod se carga en el próximo inicio del servidor"
+                },
+                "plugins": {
+                    "name": "Plugins",
+                    "description": "Los archivos de los plugins de SourceMod, activados o desactivados, como los lista Mods; ninguno mientras falten los archivos de SourceMod"
+                },
+                "admins": {
+                    "name": "Administradores",
+                    "description": "Los administradores de SourceMod, por nombre donde el servidor los ha visto y por id de Steam en los demás casos"
+                }
+            },
+            "command": {
+                "set-sourcemod": {
+                    "name": "Activar o desactivar SourceMod",
+                    "description": "Activa SourceMod, descargándolo la primera vez, o lo desactiva, como hace Mods; un servidor en ejecución lo toma en su próximo inicio",
+                    "text": "SourceMod: {on}"
+                },
+                "set-plugin": {
+                    "name": "Activar o desactivar plugin",
+                    "description": "Activa o desactiva un plugin de SourceMod, como hace Mods; un servidor en ejecución con SourceMod cargado lo toma al instante",
+                    "text": "Plugin {plugin}: {on}",
+                    "with": {
+                        "plugin": "Plugin"
+                    }
+                },
+                "remove-plugin": {
+                    "name": "Quitar plugin",
+                    "description": "Elimina un plugin que se agregó a SourceMod; uno que viene con SourceMod solo se puede desactivar. Un servidor en ejecución con SourceMod cargado lo toma al instante",
+                    "text": "Quitar el plugin {plugin}",
+                    "with": {
+                        "plugin": "Plugin"
+                    }
+                },
+                "add-plugin-file": {
+                    "name": "Agregar archivo de plugin",
+                    "description": "Agrega un plugin compilado de SourceMod (.smx), como al subir uno en Mods; SourceMod debe estar activado. Un servidor en ejecución con SourceMod cargado lo toma al instante",
+                    "text": "Agregar el archivo de plugin {file}",
+                    "with": {
+                        "file": "Archivo de plugin"
+                    },
+                    "gives": "Plugins agregados"
+                },
+                "make-admin": {
+                    "name": "Hacer administrador",
+                    "description": "Hace a un jugador administrador de SourceMod con todos los permisos, como hace la pestaña Jugadores",
+                    "text": "Hacer administrador a {player}"
+                },
+                "remove-admin": {
+                    "name": "Quitar administrador",
+                    "description": "Quita a un jugador los permisos de administrador de SourceMod",
+                    "text": "Quitar a {player} como administrador"
+                }
+            }
         }
     },
     "chat": {
@@ -3528,6 +3637,79 @@
             "map": "Mapa inicial",
             "mapBody": "El servidor inicia con este mapa y luego juega por turnos los demás mapas de {mode}. Cambia la rotación cuando quieras en la pestaña Mapas.",
             "mapBodyMixed": "El servidor inicia con este mapa y luego sigue el ciclo de mapas propio del juego."
+        }
+    },
+    "mods": {
+        "source": {
+            "changeInProgress": "Espera a que termine el cambio de SourceMod en curso",
+            "loadFailed": "SourceMod no cargó {file}: {reply}",
+            "turnOnBeforeAdding": "Activa SourceMod antes de agregar plugins",
+            "turnOnFirst": "Activa primero SourceMod en Mods",
+            "uploadPlugins": "Subir plugins",
+            "turnOnFailed": "No se pudo activar {what}",
+            "turnOffFailed": "No se pudo desactivar {what}",
+            "removeFailed": "No se pudo quitar {plugin}",
+            "addedOn": {
+                "one": "{plugins} está activado.",
+                "other": "{plugins} están activados.",
+                "many": "{plugins} están activados."
+            },
+            "addFailed": "No se pudieron agregar los plugins",
+            "downloading": "Descargando y activando…",
+            "turningOff": "Desactivando…",
+            "loadWithServer": "Metamod:Source y SourceMod se cargan con el servidor.",
+            "adminCommands": "Comandos de administrador, votaciones de mapas y plugins, de AlliedModders.",
+            "pageLoadFailed": "No se pudo cargar SourceMod",
+            "addedTitle": "Plugins agregados",
+            "runningNow": "Ya se están ejecutando.",
+            "restartTitle": "Se aplica después de reiniciar",
+            "restartLoad": "Reinicia el servidor para cargar SourceMod y sus plugins.",
+            "restartRuns": "SourceMod se ejecuta hasta que el servidor se reinicie.",
+            "missingTitle": "Faltan los archivos de SourceMod",
+            "missingBody": "El servidor no iniciará con SourceMod activado. Desactívalo y actívalo de nuevo para reinstalarlo.",
+            "plugins": "Plugins",
+            "pluginOn": "{plugin} activado",
+            "removeTitle": "Quitar {plugin}",
+            "removeBody": "{file} se elimina del servidor. Su configuración en cfg/sourcemod se conserva.",
+            "changesLive": "Los cambios se aplican al instante en el servidor en ejecución. Encuentra más plugins en los foros de AlliedModders y sube sus archivos .smx compilados.",
+            "changesNextStart": "Los cambios se aplican cuando el servidor inicia. Encuentra más plugins en los foros de AlliedModders y sube sus archivos .smx compilados.",
+            "missing": "SourceMod está activado, pero faltan sus archivos en la carpeta del servidor. Desactívalo y actívalo de nuevo en Mods para reinstalarlo.",
+            "choosePlugin": "Elige un plugin por el nombre de su archivo .smx",
+            "noFolder": "El paquete no tiene la carpeta {folder}",
+            "incomplete": "SourceMod no se instaló por completo; instálalo de nuevo",
+            "uploadedByYou": "Subido por ti",
+            "notInstalled": "{file} no está instalado",
+            "comesWith": "{file} viene con SourceMod; desactívalo en su lugar",
+            "nothingUploaded": "No se subió nada. Elige los archivos de nuevo.",
+            "notPlugin": "{file} no es un plugin de SourceMod. Sube el .smx compilado, no el código fuente .sp.",
+            "bundledName": "{file} tiene el nombre de un plugin que viene con SourceMod; cámbiale el nombre",
+            "notCompiled": "{file} no es un plugin compilado de SourceMod",
+            "about": {
+                "admin-flatfile": "Lee los administradores de configs/admins_simple.ini y admins.cfg. Los administradores creados en Jugadores se guardan ahí.",
+                "adminhelp": "Lista los comandos de administrador que puede usar un jugador, con sm_help.",
+                "adminmenu": "El menú de administrador dentro del juego, que se abre con sm_admin.",
+                "antiflood": "Evita que los jugadores llenen el chat de spam.",
+                "basebans": "sm_ban, sm_unban y sm_addban para administradores.",
+                "basechat": "Chat de administradores y mensajes para todo el servidor: sm_say, sm_csay, sm_psay.",
+                "basecomm": "Silencia a los jugadores en voz y en texto: sm_mute, sm_gag, sm_silence.",
+                "basecommands": "sm_kick, sm_map, sm_rcon, sm_cvar y otros comandos de administrador básicos.",
+                "basetriggers": "Responde a palabras del chat como timeleft, nextmap y ff.",
+                "basevotes": "Votaciones de administrador sobre mapas, expulsiones y vetos.",
+                "clientprefs": "Permite que los plugins recuerden la configuración de cada jugador.",
+                "funcommands": "Comandos de administrador como sm_slap, sm_burn y sm_beacon.",
+                "funvotes": "Votaciones de administrador para gravedad, fuego y otras diversiones.",
+                "nextmap": "Muestra y define el siguiente mapa: sm_nextmap.",
+                "playercommands": "sm_slay y sm_rename para administradores.",
+                "reservedslots": "Mantiene espacios libres para administradores en un servidor lleno.",
+                "sounds": "sm_play para administradores.",
+                "mapchooser": "Abre una votación para el siguiente mapa cerca del final del actual.",
+                "nominations": "Permite que los jugadores nominen mapas para la votación. Necesita Map Chooser.",
+                "randomcycle": "Elige el siguiente mapa al azar del ciclo de mapas.",
+                "rockthevote": "Los jugadores escriben rtv para iniciar una votación de cambio de mapa. Necesita Map Chooser.",
+                "admin-sql-prefetch": "Lee los administradores de una base de datos cuando empieza el mapa.",
+                "admin-sql-threaded": "Lee los administradores de una base de datos cuando entran.",
+                "sql-admin-manager": "Comandos de administrador para una base de datos de administradores."
+            }
         }
     }
 }

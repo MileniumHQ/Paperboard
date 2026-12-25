@@ -388,6 +388,7 @@ impl Own {
             let options = if own.iter().any(|look| matches!(look, Look::Options { .. })) { server.watch_options() } else { None };
             let configs = if own.iter().any(|look| matches!(look, Look::Config { .. })) { server.watch_configs() } else { None };
             let crossplay = if own.iter().any(|look| matches!(look, Look::Crossplay { .. })) { server.watch_crossplay() } else { None };
+            let mods = if own.iter().any(|look| matches!(look, Look::Mods { .. })) { server.watch_mods() } else { None };
             let rules = if own.iter().any(|look| matches!(look, Look::Rules { .. })) { server.watch_rules() } else { None };
             let worlds = if own.iter().any(|look| matches!(look, Look::Worlds { .. })) { server.watch_worlds() } else { None };
             let levels = own.iter().copied().filter(|look| matches!(look, Look::Levels { .. } | Look::Shop { .. })).collect::<Vec<_>>();
@@ -413,6 +414,7 @@ impl Own {
                 .chain(options)
                 .chain(configs)
                 .chain(crossplay)
+                .chain(mods)
                 .chain(rules)
                 .chain(worlds)
                 .chain(levels)
@@ -603,6 +605,11 @@ impl Own {
                 return done;
             }
             To::Addon(errand) => return server.shelve(panel, errand, ticket),
+            To::Mods(modding) => {
+                let done = server.modify(panel, modding, ticket);
+                self.keep(&id);
+                return done;
+            }
             To::Files(filing) => {
                 server.file(panel, filing, ticket)?;
                 return Ok(false);

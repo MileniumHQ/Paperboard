@@ -557,6 +557,10 @@ pub enum Look {
     Crossplay {
         server: String,
     },
+    /// The plugins of what it loads beside its game.
+    Mods {
+        server: String,
+    },
     /// The rules of its world.
     Rules {
         server: String,
@@ -646,6 +650,7 @@ impl Look {
             | Self::Options { server }
             | Self::Config { server }
             | Self::Crossplay { server }
+            | Self::Mods { server }
             | Self::Worlds { server }
             | Self::Levels { server, .. }
             | Self::Shop { server, .. }
@@ -685,6 +690,13 @@ pub enum Seen {
     },
     Config(Vec<ConfigFile>),
     Crossplay(Crossplay),
+    Mods {
+        /// All of it is there.
+        here: bool,
+        all: Vec<Plugin>,
+        /// Why they couldn't be read.
+        trouble: Option<String>,
+    },
     Rules {
         all: Vec<Rule>,
         /// Why they couldn't be read.
@@ -747,6 +759,30 @@ pub struct ConfigFile {
     pub all: Map<String, Value>,
     /// Why it couldn't be read.
     pub trouble: Option<String>,
+}
+
+/// Of what a server loads beside its game.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Plugin {
+    pub file: String,
+    pub title: String,
+    pub on: bool,
+    /// Someone added it.
+    pub own: bool,
+}
+
+/// What's done about those.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Modding {
+    /// All of it.
+    Switch(bool),
+    Turn {
+        file: String,
+        on: bool,
+    },
+    Remove(String),
+    /// Answers with what these files are called.
+    Add(Given),
 }
 
 /// Whether players of another edition of the game can join.
@@ -1143,6 +1179,7 @@ pub enum To {
     World(Deed),
     Levels(Staging),
     Addon(Errand),
+    Mods(Modding),
     Files(Filing),
     Rename(String),
     /// How it looks in the game's list of servers. Without a message that stays.

@@ -24,6 +24,7 @@ use crate::{
     levels::Finding,
     map::Looking,
     modpacks::{self, Packed, Packing},
+    mods::ModsAct,
     roster::{Filter, Roster},
     rotation::{Adding, LevelsAct},
     setup::{At, Draft},
@@ -99,6 +100,8 @@ pub enum Act {
     Before,
     /// One of its software, in a file of that.
     Configure(String, String),
+    /// What a server loads beside its game.
+    Mods(String, ModsAct),
     /// Lets players of another edition join this server, or not.
     Crossplay(String),
     /// A rule of its world.
@@ -229,6 +232,12 @@ pub enum Dialog {
         item: String,
         title: String,
     },
+    /// Of what it loads beside its game. It's one that someone added.
+    RemovePlugin {
+        server: String,
+        file: String,
+        title: String,
+    },
     /// It goes through what the game has for that again.
     ResetCycle(String),
     /// Getting it the first time, from Steam.
@@ -353,6 +362,8 @@ pub enum Tab {
     GameRules,
     Versions,
     Loader,
+    /// What it loads beside its game.
+    Mods,
     Crossplay,
     Modpacks,
     /// Those of this kind.
@@ -586,7 +597,7 @@ fn uptime(server: &Server) -> Option<Duration> {
     Some(now.saturating_sub(since))
 }
 
-fn is_online(computer: &Computer, server: &Server) -> bool {
+pub fn is_online(computer: &Computer, server: &Server) -> bool {
     computer.away.is_none() && server.live.status == Status::Online
 }
 
@@ -648,6 +659,7 @@ impl Window {
             Tab::Addons(kind) => self.looks_at_addons(computer, server, kind),
             Tab::Modpacks => vec![self.look_at_addons(server)],
             Tab::Loader => vec![Self::looks_at_configs(server)],
+            Tab::Mods => vec![Self::looks_at_mods(server)],
             Tab::Crossplay => vec![Self::looks_at_crossplay(server)],
             Tab::Options | Tab::Advanced => vec![Look::Options { server: server.id.clone() }],
         };
@@ -681,6 +693,7 @@ impl Window {
             Tab::Addons(kind) => Self::addons_of(server).is_some_and(|(_, kinds)| kinds.iter().any(|own| own.id == kind)),
             Tab::Modpacks => Self::packs_of(server).is_some(),
             Tab::Loader => Self::loader_of(server).is_some(),
+            Tab::Mods => Self::modded_of(server).is_some(),
             Tab::Crossplay => Self::crossplay_of(server).is_some(),
             Tab::Map => Self::map_of(server).is_some(),
             Tab::Maps => Self::levels_of(server).is_some_and(|own| own.cycles().is_some()),
@@ -714,6 +727,7 @@ impl Window {
                 | Dialog::Level { server, .. }
                 | Dialog::AddLevels(Adding { server, .. })
                 | Dialog::RemoveLevel { server, .. }
+                | Dialog::RemovePlugin { server, .. }
                 | Dialog::ResetCycle(server)
                 | Dialog::Switching { server, .. }
                 | Dialog::Switched { server, .. }
@@ -922,6 +936,7 @@ impl Window {
         let kinds = Self::addons_of(server).map(|(_, kinds)| kinds).unwrap_or_default();
         let kinds = |of_world: bool| kinds.iter().filter(move |kind| kind.of_world == of_world).map(|kind| (Tab::Addons(kind.id.into()), kind.symbol));
         let loader = Self::loader_of(server).map(|_| (Tab::Loader, "settings_applications"));
+        let mods = Self::modded_of(server).map(|_| (Tab::Mods, "extension"));
         let map = Self::map_of(server).map(|_| (Tab::Map, "map"));
         let levels = Self::levels_of(server).and_then(|own| own.cycles()).map(|_| (Tab::Maps, "map"));
         let crossplay = Self::crossplay_of(server).map(|_| (Tab::Crossplay, "devices"));
@@ -939,7 +954,13 @@ impl Window {
             ("world", worlds.into_iter().chain(rules).chain(kinds(true)).collect()),
             (
                 "software",
-                [(Tab::Versions, if is_steam { "update" } else { "deployed_code" })].into_iter().chain(loader).chain(kinds(false)).chain(packs).collect(),
+                [(Tab::Versions, if is_steam { "update" } else { "deployed_code" })]
+                    .into_iter()
+                    .chain(loader)
+                    .chain(mods)
+                    .chain(kinds(false))
+                    .chain(packs)
+                    .collect(),
             ),
             ("server", ours.into_iter().chain(more).collect()),
         ];
@@ -979,6 +1000,7 @@ impl Window {
             Tab::Modpacks => self.packs_page(&id, computer, server, art, catalog),
             Tab::Versions => self.versions_page(&id, computer, server, catalog),
             Tab::Loader => self.loader_page(&id, computer, server),
+            Tab::Mods => self.mods_page(&id, computer, server),
             Tab::Crossplay => self.crossplay_page(&id, computer, server),
             Tab::Backups => self.backups_page(&id, computer, server),
             Tab::Automation => self.automation_page(&id, computer, server),
@@ -1478,6 +1500,10 @@ impl Window {
                     PaperButtonVariant::Danger,
                     Act::Levels(LevelsAct::Remove),
                 )
+            }
+            Dialog::RemovePlugin { server, file, title } => {
+                let [title, body] = self.remove_plugin_dialog(find(computers, server)?.1, file, title);
+                (title, vec![text(body)], "common.remove", PaperButtonVariant::Danger, Act::Mods(server.clone(), ModsAct::Remove))
             }
             Dialog::ResetCycle(_) => {
                 let body = vec![text(self.say("levels.resetBody"))];

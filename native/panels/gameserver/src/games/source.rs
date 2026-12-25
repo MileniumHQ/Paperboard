@@ -7,6 +7,7 @@ mod files;
 mod launch;
 mod libraries;
 mod maps;
+mod mods;
 mod options;
 mod output;
 mod people;
@@ -25,7 +26,7 @@ use serde_json::{Map, Value};
 
 use self::people::Game;
 use super::{
-    Hosts, Icon, Its, Job, Keep, Launch, Levels, Pending, Players, Run, Runs, Said, Software, Tile,
+    Hosts, Icon, Its, Job, Keep, Launch, Levels, Mods, Pending, Players, Run, Runs, Said, Software, Tile,
     options::Field,
     release::FOLDER,
     steam::{self, App, BUILD},
@@ -115,6 +116,8 @@ pub struct Source {
     pictures: Option<Pictures>,
     /// It goes from one map to the next, and can play those that players made. Steam's Workshop has them for this game.
     workshop: Option<&'static str>,
+    /// SourceMod is for it.
+    sourcemod: bool,
     kept: &'static [Keep],
     /// What only this game is started with. Fails with why it can't start like that.
     starts: fn(&Its, &Path) -> Result<Vec<String>>,
@@ -137,6 +140,7 @@ pub static GARRYS_MOD: Source = Source {
     modes: &[],
     pictures: Some(Pictures::Its { archive: "garrysmod_dir.vpk", path: "maps/thumb/{map}.png", loose: "maps/thumb/{map}.png" }),
     workshop: None,
+    sourcemod: false,
     kept: &[("install/garrysmod/cfg/paperboard_secrets.cfg", true, "source.passwordsFile"), (FOLDER, false, "source.managed")],
     starts: launch::garrys_mod,
 };
@@ -182,6 +186,7 @@ pub static TEAM_FORTRESS_2: Source = Source {
     ],
     pictures: Some(Pictures::Wiki(Wiki { service: "tf2-wiki", page: "/wiki/List_of_maps", link: "https://wiki.teamfortress.com/wiki/List_of_maps" })),
     workshop: Some("tf2"),
+    sourcemod: true,
     kept: &[("install/tf/cfg/paperboard_secrets.cfg", true, "source.passwordsFile"), (FOLDER, false, "source.managed")],
     starts: |_, _| Ok(Vec::new()),
 };
@@ -240,7 +245,7 @@ impl Runs for Source {
             world: text("map"),
             agreed: true,
             most: all["maxplayers"].as_u64().and_then(|most| u32::try_from(most).ok()),
-            own: self.mode.map(|id| ("mode".to_string(), text(id).into())).into_iter().collect(),
+            own: self.mode.map(|id| ("mode".to_string(), text(id).into())).into_iter().chain(self.mods_in(its)).collect(),
             ..Default::default()
         };
         Ok((facts, None))
@@ -272,6 +277,10 @@ impl Runs for Source {
 
     fn launch(&self, its: &Its, facts: &Facts, moved: Option<u16>) -> Result<Launch> {
         launch::launch(self, its, facts, moved)
+    }
+
+    fn begins(&self, _its: &Its, facts: &Facts) -> Map<String, Value> {
+        Map::from_iter([("mods".into(), mods::is_on(facts).into())])
     }
 
     fn terminal(&self) -> Option<(u16, u16)> {
@@ -354,6 +363,10 @@ impl Runs for Source {
 
     fn levels(&self) -> Option<&'static dyn Levels> {
         Some(self.whole())
+    }
+
+    fn mods(&self) -> Option<&'static dyn Mods> {
+        self.sourcemod.then(|| self.whole() as &dyn Mods)
     }
 
     fn fields(&self, _version: &str) -> Vec<Field> {

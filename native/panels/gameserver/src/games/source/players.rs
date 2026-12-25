@@ -3,19 +3,19 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail, ensure};
-use paper::{PaperRole, store};
+use paper::{PaperBadgeVariant, PaperRole, store};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use tokio::task::spawn_blocking;
 
 use super::{
-    Source, files, options,
+    Source, files, mods, options,
     people::{self, Did, Game, On, Person},
 };
 use crate::{
     WORDS,
-    games::{About, Endpoints, Fact, Its, Pending, Plain, Players, steam},
-    words::{Live, Naming, Order, Player, Who},
+    games::{About, Endpoints, Fact, Gift, Its, Pending, Plain, Players, steam},
+    words::{Facts, Live, Naming, Order, Player, Who},
 };
 
 /// In v0.5's own file.
@@ -69,7 +69,15 @@ fn on<'a>(game: &'a Game, who: &Who) -> Option<(&'a String, &'a On)> {
 
 impl Players for Source {
     fn plain(&self) -> Option<Plain> {
-        Some(Plain { gives: &[] })
+        Some(Plain { gives: if self.sourcemod { &[Gift::Operator] } else { &[] } })
+    }
+
+    fn holds_back(&self, facts: &Facts) -> Option<&'static str> {
+        (!mods::is_on(facts)).then_some("mods.source.turnOnFirst")
+    }
+
+    fn marks(&self) -> PaperBadgeVariant {
+        PaperBadgeVariant::Primary
     }
 
     fn is_name(&self, name: &str) -> bool {
@@ -81,12 +89,13 @@ impl Players for Source {
     }
 
     fn read(&self, folder: &Path, _online: &[String], _naming: Option<&Naming>) -> Result<Vec<Player>> {
-        let (known, banned) = (people::everyone(folder)?, bans(folder)?);
+        let (known, banned, admins) = (people::everyone(folder)?, bans(folder)?, mods::admins(folder)?);
         let one = |own: &Person| {
             let of = json!({"did": own.did, "playtime": own.playtime});
             Player {
                 who: Who { id: own.steam_id.clone(), name: people::label_of(&known, own) },
                 seen: Some(own.last_seen as u64),
+                operator: admins.contains(&own.steam_id),
                 banned: banned.iter().any(|ban| ban.steam_id == own.steam_id).then(String::new),
                 own: of.as_object().cloned().unwrap_or_default(),
                 ..Default::default()
@@ -95,7 +104,8 @@ impl Players for Source {
         let mut all: Vec<Player> = known.iter().map(one).collect();
         for own in banned.iter().filter(|own| known.iter().all(|known| known.steam_id != own.steam_id)) {
             let name = if own.name.is_empty() { own.steam_id.clone() } else { own.name.clone() };
-            all.push(Player { who: Who { id: own.steam_id.clone(), name }, banned: Some(String::new()), ..Default::default() });
+            let operator = admins.contains(&own.steam_id);
+            all.push(Player { who: Who { id: own.steam_id.clone(), name }, operator, banned: Some(String::new()), ..Default::default() });
         }
         Ok(all)
     }
@@ -160,6 +170,10 @@ impl Players for Source {
     }
 
     fn apply(&self, folder: &Path, order: &Order, lang: &str) -> Result<()> {
+        if let Order::Operator { who, on } = order {
+            self.may_be(&who.id, lang)?;
+            return mods::set_admin(folder, &who.id, *on);
+        }
         let mut all = bans(folder)?;
         match order {
             Order::Ban { who, .. } => {
@@ -183,8 +197,9 @@ impl Players for Source {
         files::write_bans(self, folder)
     }
 
-    fn tells(&self, order: &Order) -> Vec<String> {
+    fn tells(&self, order: &Order, live: &Live) -> Vec<String> {
         match order {
+            Order::Operator { .. } if Game::of(live).mods => vec!["sm_reloadadmins".into()],
             Order::Ban { who, .. } => vec![format!("banid 0 {} kick", who.id)],
             Order::Pardon(who) => vec![format!("removeid {}", who.id)],
             _ => Vec::new(),

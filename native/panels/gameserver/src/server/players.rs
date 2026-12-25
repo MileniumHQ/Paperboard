@@ -104,6 +104,9 @@ impl Server {
                 _ => false,
             };
         let listed = matches!(order, Order::Allow { .. } | Order::Operator { .. });
+        if let Some(why) = players.holds_back(&self.facts).filter(|_| listed) {
+            bail!(self.word(why, &[]));
+        }
         let gives = matches!(order, Order::Allow { on: true, .. } | Order::Operator { on: true, .. });
         let allows = matches!(order, Order::Allow { on: true, .. });
         // Its lists only have accounts
@@ -158,7 +161,7 @@ impl Server {
         }
         players.apply(&self.folder, &order, &self.lang)?;
         if status == Status::Online {
-            players.tells(&order).iter().for_each(|command| self.say_to_it(command));
+            players.tells(&order, &self.live).iter().for_each(|command| self.say_to_it(command));
         }
         self.known.stale = true;
         self.look(panel);
@@ -408,6 +411,7 @@ impl Server {
             Look::Crossplay { .. } => self.seen_crossplay(),
             Look::Worlds { .. } => self.seen_worlds(),
             Look::Levels { .. } => self.seen_levels(images),
+            Look::Mods { .. } => self.seen_mods(),
             Look::Shop { .. } => self.seen_shop(look, images),
             Look::Logs { .. } => self.seen_logs(),
             Look::Map { .. } => self.seen_map(),
@@ -429,7 +433,7 @@ impl Server {
         let is_done = |order: &Order| players.is_some_and(|own| own.is_so(&self.folder, order).unwrap_or(false));
         let (done, lost): (Vec<_>, Vec<_>) = self.known.waiting.drain(..).partition(|own| is_done(&own.order));
         self.answers.extend(done.into_iter().map(|own| (own.ticket, Ok(Value::Null))));
-        let tickets = lost.into_iter().map(|own| own.ticket).chain(self.book.over()).chain(self.savers.drain(..));
+        let tickets = lost.into_iter().map(|own| own.ticket).chain(self.book.over()).chain(self.rack.over()).chain(self.savers.drain(..));
         self.answers.extend(tickets.map(|ticket| (ticket, Err(why.clone()))));
         self.known.stale = true;
     }

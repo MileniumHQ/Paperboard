@@ -590,7 +590,12 @@
             "minutes": "{minutes} min",
             "roles": {
                 "heavyweapons": "Heavy"
-            }
+            },
+            "admin": "Admin",
+            "operator": "SourceMod admin",
+            "aboutOperator": "Every SourceMod admin command, in chat or the console, and immunity from other admins.",
+            "notOperator": "{name} was not made an admin",
+            "stillOperator": "{name} was not removed as an admin"
         }
     },
     "packs": {
@@ -2022,7 +2027,8 @@
         "automation": "Automation",
         "advanced": "Advanced",
         "modpacks": "Modpacks",
-        "loader": "Loader"
+        "loader": "Loader",
+        "mods": "Mods"
     },
     "tabGroups": {
         "play": "Play",
@@ -2074,7 +2080,9 @@
             },
             "noMapOffline": "The server is not online, so it plays no map",
             "noMapYet": "The server has not said which map it plays yet",
-            "noMap": "\"{map}\" is not a map name"
+            "noMap": "\"{map}\" is not a map name",
+            "notAnItem": "\"{item}\" is no Steam Workshop id or link",
+            "notAMap": "{map} is no Steam Workshop map"
         },
         "categories": {
             "servers": "Servers",
@@ -3166,6 +3174,107 @@
                     "description": "How many bots are on the running server, as the Overview counts them; the Bots option sets how many it fills up to"
                 }
             }
+        },
+        "cycles": {
+            "value": {
+                "map-rotation": {
+                    "name": "Map Rotation",
+                    "description": "The maps the server plays through in order, then starts over, as the Maps tab lists them"
+                },
+                "workshop-maps": {
+                    "name": "Workshop Maps",
+                    "description": "The Steam Workshop maps added to the server, by the names the server plays them by"
+                }
+            },
+            "command": {
+                "set-map-rotation": {
+                    "name": "Set Map Rotation",
+                    "description": "Makes these maps the ones the server plays through, in order, as the Maps tab does; a running server takes them at its next map",
+                    "text": "Set the map rotation to {maps}",
+                    "with": {
+                        "maps": "Maps"
+                    }
+                },
+                "reset-map-rotation": {
+                    "name": "Reset Map Rotation",
+                    "description": "Hands the rotation back to the game's own map cycle, as the Maps tab's reset does"
+                },
+                "add-workshop-map": {
+                    "name": "Add Workshop Map",
+                    "description": "Adds a Steam Workshop map, as the Maps tab does, so the server can change to it and cycle through it; gives the map's name",
+                    "text": "Add Workshop map {item}",
+                    "with": {
+                        "item": "Workshop Item"
+                    },
+                    "about": {
+                        "item": "Its Steam Workshop id or link"
+                    },
+                    "gives": "Added Map"
+                },
+                "remove-workshop-map": {
+                    "name": "Remove Workshop Map",
+                    "description": "Takes a Steam Workshop map off the server, as the Maps tab does; refused while the server starts on it, cycles through it or plays it",
+                    "text": "Remove Workshop map {map}"
+                }
+            }
+        },
+        "sourcemod": {
+            "value": {
+                "sourcemod": {
+                    "name": "SourceMod Is On",
+                    "description": "Whether SourceMod loads when the server next starts"
+                },
+                "plugins": {
+                    "name": "Plugins",
+                    "description": "The files of SourceMod's plugins, on or off, as Mods lists them; none while SourceMod's files are missing"
+                },
+                "admins": {
+                    "name": "Admins",
+                    "description": "SourceMod's admins, by name where the server has seen them and by Steam id otherwise"
+                }
+            },
+            "command": {
+                "set-sourcemod": {
+                    "name": "Turn SourceMod On or Off",
+                    "description": "Turns SourceMod on, downloading it the first time, or off, as Mods does; a running server takes it at its next start",
+                    "text": "Turn SourceMod {on}"
+                },
+                "set-plugin": {
+                    "name": "Turn Plugin On or Off",
+                    "description": "Turns a SourceMod plugin on or off, as Mods does; a running server with SourceMod loaded takes it at once",
+                    "text": "Turn plugin {plugin} {on}",
+                    "with": {
+                        "plugin": "Plugin"
+                    }
+                },
+                "remove-plugin": {
+                    "name": "Remove Plugin",
+                    "description": "Deletes a plugin that was added to SourceMod; one SourceMod comes with can only be turned off. A running server with SourceMod loaded takes it at once",
+                    "text": "Remove plugin {plugin}",
+                    "with": {
+                        "plugin": "Plugin"
+                    }
+                },
+                "add-plugin-file": {
+                    "name": "Add Plugin File",
+                    "description": "Adds a compiled SourceMod plugin (.smx), as uploading one in Mods does; SourceMod must be on. A running server with SourceMod loaded takes it at once",
+                    "text": "Add plugin file {file}",
+                    "with": {
+                        "file": "Plugin File"
+                    },
+                    "gives": "Added Plugins"
+                },
+                "make-admin": {
+                    "name": "Make Admin",
+                    "description": "Makes a player a SourceMod admin with every right, as the Players tab does",
+                    "text": "Make {player} an admin"
+                },
+                "remove-admin": {
+                    "name": "Remove Admin",
+                    "description": "Takes a player's SourceMod admin rights away",
+                    "text": "Remove {player} as an admin"
+                }
+            }
         }
     },
     "chat": {
@@ -3518,6 +3627,78 @@
             "map": "Starting Map",
             "mapBody": "The server starts on this map, then plays the other {mode} maps in turn. Change the rotation any time on the Maps tab.",
             "mapBodyMixed": "The server starts on this map, then follows the game's own map cycle."
+        }
+    },
+    "mods": {
+        "source": {
+            "changeInProgress": "Wait for the current SourceMod change to finish",
+            "loadFailed": "SourceMod did not load {file}: {reply}",
+            "turnOnBeforeAdding": "Turn SourceMod on before adding plugins",
+            "turnOnFirst": "Turn SourceMod on in Mods first",
+            "uploadPlugins": "Upload plugins",
+            "turnOnFailed": "Couldn't turn {what} on",
+            "turnOffFailed": "Couldn't turn {what} off",
+            "removeFailed": "Couldn't remove {plugin}",
+            "addedOn": {
+                "one": "{plugins} is on.",
+                "other": "{plugins} are on."
+            },
+            "addFailed": "Couldn't add the plugins",
+            "downloading": "Downloading and turning on…",
+            "turningOff": "Turning off…",
+            "loadWithServer": "Metamod:Source and SourceMod load with the server.",
+            "adminCommands": "Admin commands, map votes and plugins, by AlliedModders.",
+            "pageLoadFailed": "Couldn't load SourceMod",
+            "addedTitle": "Plugins added",
+            "runningNow": "They are running now.",
+            "restartTitle": "Applies after a restart",
+            "restartLoad": "Restart the server to load SourceMod and its plugins.",
+            "restartRuns": "SourceMod runs until the server restarts.",
+            "missingTitle": "SourceMod's files are missing",
+            "missingBody": "The server won't start with SourceMod on. Turn it off and on again to reinstall it.",
+            "plugins": "Plugins",
+            "pluginOn": "{plugin} on",
+            "removeTitle": "Remove {plugin}",
+            "removeBody": "{file} is deleted from the server. Its settings in cfg/sourcemod stay.",
+            "changesLive": "Changes apply on the running server at once. Find more plugins on the AlliedModders forums and upload their compiled .smx files.",
+            "changesNextStart": "Changes apply when the server starts. Find more plugins on the AlliedModders forums and upload their compiled .smx files.",
+            "missing": "SourceMod is on, but its files are missing from the server folder. Turn it off and on again in Mods to reinstall it.",
+            "choosePlugin": "Choose a plugin by its .smx file name",
+            "noFolder": "The package has no {folder} folder",
+            "incomplete": "SourceMod did not install completely; install it again",
+            "uploadedByYou": "Uploaded by you",
+            "notInstalled": "{file} is not installed",
+            "comesWith": "{file} comes with SourceMod; turn it off instead",
+            "nothingUploaded": "Nothing was uploaded. Choose the files again.",
+            "notPlugin": "{file} is not a SourceMod plugin. Upload the compiled .smx, not the .sp source.",
+            "bundledName": "{file} has the name of a plugin SourceMod comes with; rename it",
+            "notCompiled": "{file} is not a compiled SourceMod plugin",
+            "about": {
+                "admin-flatfile": "Reads admins from configs/admins_simple.ini and admins.cfg. Admins made on Players are kept there.",
+                "adminhelp": "Lists the admin commands a player may use, with sm_help.",
+                "adminmenu": "The in-game admin menu, opened with sm_admin.",
+                "antiflood": "Stops players from spamming chat.",
+                "basebans": "sm_ban, sm_unban and sm_addban for admins.",
+                "basechat": "Admin chat and server-wide messages: sm_say, sm_csay, sm_psay.",
+                "basecomm": "Mutes and gags players: sm_mute, sm_gag, sm_silence.",
+                "basecommands": "sm_kick, sm_map, sm_rcon, sm_cvar and other core admin commands.",
+                "basetriggers": "Answers chat words like timeleft, nextmap and ff.",
+                "basevotes": "Admin votes on maps, kicks and bans.",
+                "clientprefs": "Lets plugins remember each player's settings.",
+                "funcommands": "Admin commands such as sm_slap, sm_burn and sm_beacon.",
+                "funvotes": "Admin votes for gravity, burning and other fun.",
+                "nextmap": "Shows and sets the next map: sm_nextmap.",
+                "playercommands": "sm_slay and sm_rename for admins.",
+                "reservedslots": "Keeps slots free for admins on a full server.",
+                "sounds": "sm_play for admins.",
+                "mapchooser": "Holds a vote for the next map near the end of the current one.",
+                "nominations": "Lets players nominate maps for the map vote. Needs Map Chooser.",
+                "randomcycle": "Picks the next map at random from the map cycle.",
+                "rockthevote": "Players type rtv to start a vote to change the map. Needs Map Chooser.",
+                "admin-sql-prefetch": "Reads admins from a database when the map starts.",
+                "admin-sql-threaded": "Reads admins from a database as they join.",
+                "sql-admin-manager": "Admin commands for a database of admins."
+            }
         }
     }
 }

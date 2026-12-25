@@ -137,7 +137,7 @@ impl Window {
                 match computer.seen(&self.look_at_shop(server, own)) {
                     Some(Seen::Shop(Ok(shop))) if own.shop => {
                         let own = shop.all.iter().find(|own| own.name == name)?;
-                        let item = name.rsplit('/').next()?.to_string();
+                        let item = own.item().to_string();
                         (say("levels.addFailed", own), Staging::Add { item, joins: true }, Then::Joined(own.named().into()))
                     }
                     _ => {
@@ -297,7 +297,7 @@ impl Window {
         } else {
             is_playing().then_some("levels.heldPlaying")
         };
-        let item = own.name.rsplit('/').next().unwrap_or_default().into();
+        let item = own.item().into();
         let remove = PaperButton {
             key: format!("remove {}", own.name),
             variant: PaperButtonVariant::Text,

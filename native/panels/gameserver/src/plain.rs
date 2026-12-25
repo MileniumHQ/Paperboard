@@ -22,7 +22,9 @@ fn to_copy(text: String) -> PaperFlex {
 
 impl Window {
     pub fn plain_of(server: &Server) -> Option<Plain> {
-        Self::game(server)?.runs?.players().plain()
+        let players = Self::game(server)?.runs?.players();
+        let own = players.plain()?;
+        Some(if players.holds_back(&server.facts).is_some() { Plain { gives: &[] } } else { own })
     }
 
     pub fn of_players(&self, server: &Server, words: &str) -> String {
@@ -71,8 +73,9 @@ impl Window {
         let badge = |variant, children| Node::from(PaperBadge { variant, children, ..Default::default() });
         let banned = player.banned.as_ref().map(|_| badge(PaperBadgeVariant::Danger, self.say("players.banned")));
         let gives = Self::plain_of(server).map_or(&[] as &[_], |own| own.gives);
+        let marks = Self::game(server).and_then(|own| own.runs).map(|own| own.players().marks()).unwrap_or_default();
         let operator = player.operator && gives.contains(&Gift::Operator);
-        (words, banned.into_iter().chain(operator.then(|| badge(PaperBadgeVariant::Monochrome, self.of_players(server, "admin")))).collect())
+        (words, banned.into_iter().chain(operator.then(|| badge(marks, self.of_players(server, "admin")))).collect())
     }
 
     pub fn plain_player(&self, id: &str, computer: &Computer, server: &Server, player: &Player, page: &Plain) -> Node {
@@ -158,7 +161,7 @@ impl Window {
         if let Some(why) = &unknown {
             let why = PaperText { size: Some(2), color: Some(PaperColor::TextSubtle), children: why.clone(), ..Default::default() };
             children.extend(nodes![PaperSeparator::default(), heading("players.permissions"), why]);
-        } else if !page.gives.is_empty() {
+        } else if !page.gives.is_empty() && !player.bot {
             let gifts = PaperSettingList { key: format!("rights {}", who.key()), children: page.gives.iter().map(gift).collect() };
             children.extend(nodes![PaperSeparator::default(), heading("players.permissions"), gifts]);
         }

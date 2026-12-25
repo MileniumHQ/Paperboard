@@ -23,7 +23,7 @@ use std::{
 
 use anyhow::{Result, anyhow, bail};
 use fetch::Check;
-use paper::{ConsoleLineType, PackageState, PaperRole, StyledColor, StyledFormat, files::Fetcher, panel::Packages, styled::Styled};
+use paper::{ConsoleLineType, PackageState, PaperBadgeVariant, PaperRole, StyledColor, StyledFormat, files::Fetcher, panel::Packages, styled::Styled};
 use serde_json::{Map, Value};
 
 #[cfg(test)]
@@ -33,8 +33,8 @@ use crate::{
     WORDS,
     list::Saved,
     words::{
-        Choice, Cycle, Facts, Known, Land, Level, Live, Moved, Naming, Offer, Order, Plan, Player, Project, Rule, Runtime, Setup, Shop, Staging, Step, Terms,
-        Wanted, Who, World,
+        Choice, Cycle, Facts, Known, Land, Level, Live, Moved, Naming, Offer, Order, Plan, Player, Plugin, Project, Rule, Runtime, Setup, Shop, Staging, Step,
+        Terms, Wanted, Who, World,
     },
     world_files::Upload,
 };
@@ -369,6 +369,14 @@ pub trait Players: Sync {
     fn plain(&self) -> Option<Plain> {
         None
     }
+    /// The key of why nobody can be given any of what that page `gives` yet.
+    fn holds_back(&self, _facts: &Facts) -> Option<&'static str> {
+        None
+    }
+    /// How it's marked there who is an operator.
+    fn marks(&self) -> PaperBadgeVariant {
+        PaperBadgeVariant::Monochrome
+    }
     /// Whether someone can be sent away who may come back.
     fn kicks(&self) -> bool {
         true
@@ -429,7 +437,7 @@ pub trait Players: Sync {
     /// Gives an order for a running server what that calls whom it's about, where only a run knows.
     fn point(&self, _live: &Live, _order: &mut Order) {}
     /// What a running server is told once `apply` changed its files.
-    fn tells(&self, _order: &Order) -> Vec<String> {
+    fn tells(&self, _order: &Order, _live: &Live) -> Vec<String> {
         Vec::new()
     }
     /// Their face, when they have one of their own. `None` for whom there's nothing to look up.
@@ -697,6 +705,39 @@ pub trait Addons: Sync {
     fn pick(&self, _item: &Path, _version: &str) -> Result<PathBuf> {
         bail!("nothing comes from there")
     }
+}
+
+/// Something that a game loads beside itself, which has plugins of its own. Someone turns all of it on or off.
+pub trait Mods: Sync {
+    /// The setting that says which.
+    fn setting(&self) -> &'static str;
+    fn name(&self) -> &'static str;
+    fn is_on(&self, facts: &Facts) -> bool;
+    /// Whether a server loaded it when it started.
+    fn runs(&self, live: &Live) -> bool;
+    /// What it comes in.
+    fn packages(&self) -> &'static [&'static str];
+    /// Whether all of it is in a server's folder.
+    fn is_here(&self, folder: &Path) -> bool;
+    /// Puts what these packages have there, but for what is already.
+    fn install(&self, folder: &Path, packages: &[PathBuf], lang: &str) -> Result<()>;
+    /// Has the game find it at its next start, or not, as it's set.
+    fn place(&self, its: &Its) -> Result<()>;
+    fn plugins(&self, folder: &Path) -> Result<Vec<Plugin>>;
+    /// Returns whether that's different.
+    fn turn(&self, folder: &Path, file: &str, on: bool, lang: &str) -> Result<bool>;
+    /// For good.
+    fn remove(&self, folder: &Path, file: &str, lang: &str) -> Result<()>;
+    /// Fails for a name that a new one can't have.
+    fn accepts(&self, file: &str, lang: &str) -> Result<()>;
+    /// These are where each is now, by their names. None is added when one can't be.
+    fn add(&self, folder: &Path, new: &BTreeMap<String, PathBuf>, lang: &str) -> Result<()>;
+    /// What has a running server load one, or let go of it.
+    fn command(&self, file: &str, on: bool) -> String;
+    /// The IDs of those who may do everything with it.
+    fn admins(&self, folder: &Path) -> Result<Vec<String>>;
+    /// What a line says about whether this one was loaded, or why not.
+    fn answer(&self, file: &str, line: &str) -> Option<Result<(), String>>;
 }
 
 /// The numbers of a version, to tell which is newer. A 0 at its end says nothing.
@@ -975,6 +1016,9 @@ pub trait Runs: Sync {
         None
     }
     fn packs(&self) -> Option<&'static dyn Packs> {
+        None
+    }
+    fn mods(&self) -> Option<&'static dyn Mods> {
         None
     }
     /// The files that this software keeps its own settings in, which can be none. `None` when there's nothing to it.

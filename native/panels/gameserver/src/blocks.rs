@@ -94,6 +94,8 @@ fn sure(seen: Seen) -> Went<Seen> {
         | Seen::Worlds { trouble: Some(why), .. }
         | Seen::Levels { trouble: Some(why), .. }
         | Seen::Logs { trouble: Some(why), .. }
+        | Seen::Mods { trouble: Some(why), .. }
+        | Seen::Shop(Err(why))
         | Seen::Project(Err(why)) => Err(why),
         Seen::Addons(own) if own.trouble.is_some() => Err(own.trouble.unwrap_or_default()),
         Seen::Crossplay(own) if own.trouble.is_some() => Err(own.trouble.unwrap_or_default()),

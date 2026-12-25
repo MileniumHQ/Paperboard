@@ -87,7 +87,7 @@ pub fn link(source: &Source, folder: &Path, lang: &str) -> Result<()> {
     source.database.map_or(Ok(()), |name| link_file(&game.join(name), &folder.join(name), lang))
 }
 
-fn is_there(path: &Path) -> bool {
+pub fn is_there(path: &Path) -> bool {
     path.symlink_metadata().is_ok()
 }
 
@@ -104,7 +104,7 @@ fn name(path: &Path) -> String {
 }
 
 /// What the game came with there goes along.
-fn link_folder(link: &Path, to: &Path, lang: &str) -> Result<()> {
+pub fn link_folder(link: &Path, to: &Path, lang: &str) -> Result<()> {
     fs::create_dir_all(to)?;
     if link.is_symlink() {
         if link.canonicalize().ok() == to.canonicalize().ok() {
@@ -128,12 +128,12 @@ fn link_folder(link: &Path, to: &Path, lang: &str) -> Result<()> {
 }
 
 #[cfg(not(windows))]
-fn remove_link(link: &Path) -> io::Result<()> {
+pub fn remove_link(link: &Path) -> io::Result<()> {
     fs::remove_file(link)
 }
 
 #[cfg(windows)]
-fn remove_link(link: &Path) -> io::Result<()> {
+pub fn remove_link(link: &Path) -> io::Result<()> {
     fs::remove_dir(link)
 }
 

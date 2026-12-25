@@ -17,6 +17,7 @@ mod listing;
 mod logs;
 mod map;
 mod modpacks;
+mod mods;
 mod offer;
 mod own;
 mod plain;
@@ -393,6 +394,10 @@ impl GameServer {
                     self.change(view, &server, "errors.setting", to, then);
                 }
             }
+            Act::Mods(server, act) => {
+                let Some((title, to, then)) = window.modify(self.all.computers(), view, &server, act, value) else { return };
+                self.change_or_say(view, &server, title, to, then);
+            }
             Act::Crossplay(server) => {
                 if let Some((to, then)) = window.let_in(&value) {
                     self.change(view, &server, "errors.crossplay", to, then);
@@ -594,6 +599,7 @@ impl GameServer {
                     To::World(ref deed) => worlds::failed(deed),
                     To::Levels(_) => "levels.changeCycleFailed",
                     To::Addon(_) => "",
+                    To::Mods(_) => "errors.option",
                     To::Files(ref filing) => files::failed(filing),
                     To::Configure { .. } => "errors.setting",
                     To::Rule { .. } => "errors.rule",

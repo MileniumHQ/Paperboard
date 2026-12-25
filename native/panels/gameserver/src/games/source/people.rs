@@ -76,6 +76,8 @@ pub struct Game {
     pub log: String,
     /// When it was last written down what they did.
     pub kept: u64,
+    /// SourceMod was on when it started.
+    pub mods: bool,
 }
 
 impl Game {

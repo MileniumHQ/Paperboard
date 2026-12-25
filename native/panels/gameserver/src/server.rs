@@ -10,6 +10,7 @@ mod leftover;
 mod levels;
 mod logs;
 mod map;
+mod mods;
 mod options;
 mod players;
 mod rules;
@@ -65,6 +66,7 @@ use logs::Logs;
 pub use logs::{FILE as LOG, text_of};
 use map::Charts;
 pub use map::FILE as MAP;
+use mods::Rack;
 pub use options::HELD;
 use options::Options;
 use players::{Known, is_named};
@@ -122,6 +124,10 @@ enum What {
     Item(u64, Staging, Result<Value>),
     /// The parts of its world.
     Lands(Result<Vec<Land>>),
+    /// What it loads beside its game is here, or these plugins of that, by the ticket.
+    Mods(u64, Result<Option<Vec<String>>>),
+    /// It should have loaded some by now.
+    Unloaded(u64),
     Addons(Shelved),
     Steam(Result<Newest>),
     /// What there is instead of its software, if that's something else.
@@ -236,6 +242,7 @@ pub struct Server {
     book: Book,
     atlas: Atlas,
     stage: Stage,
+    rack: Rack,
     shelf: Shelf,
     logs: Logs,
     charts: Charts,
@@ -293,6 +300,7 @@ impl Server {
             book: Book::default(),
             atlas: Atlas::default(),
             stage: Stage::default(),
+            rack: Rack::default(),
             shelf: Shelf::default(),
             logs: Logs::default(),
             charts: Charts::default(),
@@ -348,6 +356,7 @@ impl Server {
         self.book.stale();
         self.atlas.stale();
         self.stage.stale();
+        self.rack.stale();
         self.shelf.stale();
     }
 
@@ -576,6 +585,7 @@ impl Server {
             Look::Rules { .. } => self.book.stale(),
             Look::Worlds { .. } => self.atlas.stale(),
             Look::Levels { .. } => self.stage.stale(),
+            Look::Mods { .. } => self.rack.stale(),
             Look::Logs { .. } => self.logs.stale(),
             Look::Addons { .. } => self.shelf.stale(),
             Look::Steam { .. } => self.steam.stale(),
@@ -787,6 +797,10 @@ impl Server {
                 self.newest_on_steam(went);
                 return Next::Nothing;
             }
+            What::Mods(ticket, went) => {
+                self.brought(panel, ticket, went);
+                return Next::Nothing;
+            }
             What::Files(ticket, went) => {
                 self.answers.push((ticket, went));
                 self.changed();
@@ -858,12 +872,16 @@ impl Server {
                 Next::Nothing
             }
             What::Freed(ticket, went) => self.freed(ticket, went),
+            What::Unloaded(ticket) => {
+                self.not_loaded(ticket);
+                Next::Nothing
+            }
             What::Did { ticket, went } => {
                 self.did(ticket, went);
                 Next::Nothing
             }
             What::Read(..) | What::Named(_) | What::Rules(_) | What::Worlds(_) | What::Levels(_) | What::Lands(_) => Next::Nothing,
-            What::Titled(_) | What::Shop(..) | What::Item(..) => Next::Nothing,
+            What::Titled(_) | What::Shop(..) | What::Item(..) | What::Mods(..) => Next::Nothing,
             What::Addons(_) | What::Steam(_) | What::Files(..) | What::Found { .. } => Next::Nothing,
             What::Again if self.is_offline() => Next::Start,
             What::Again => Next::Nothing,
@@ -913,6 +931,7 @@ impl Server {
         let said = runs.hear(line, &mut Run { its, live: &mut self.live, past });
         self.answered(runs, line, &said);
         self.hear_rule(line);
+        self.loaded(line);
         self.known.news |= self.chat.hear(&said);
         if let (false, Said::Joined(name) | Said::Left(name) | Said::Player(name)) = (past, &said)
             && let Err(error) = runs.players().see(&self.folder, name, line)

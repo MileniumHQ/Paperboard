@@ -591,7 +591,12 @@
             "minutes": "{minutes} min",
             "roles": {
                 "heavyweapons": "Heavy"
-            }
+            },
+            "admin": "Administrateur",
+            "operator": "Administrateur SourceMod",
+            "aboutOperator": "Toutes les commandes d’administration SourceMod, dans le clavardage ou la console, et l’immunité face aux autres administrateurs.",
+            "notOperator": "{name} n’a pas été nommé administrateur",
+            "stillOperator": "{name} n’a pas perdu son statut d’administrateur"
         }
     },
     "packs": {
@@ -2027,7 +2032,8 @@
         "automation": "Automatisation",
         "advanced": "Avancé",
         "modpacks": "Modpacks",
-        "loader": "Chargeur"
+        "loader": "Chargeur",
+        "mods": "Mods"
     },
     "tabGroups": {
         "play": "Jouer",
@@ -2079,7 +2085,9 @@
             },
             "noMapOffline": "Le serveur n’est pas en ligne, il ne joue donc aucune carte",
             "noMapYet": "Le serveur n’a pas encore indiqué quelle carte il joue",
-            "noMap": "« {map} » n’est pas un nom de carte"
+            "noMap": "« {map} » n’est pas un nom de carte",
+            "notAnItem": "« {item} » n’est ni un identifiant ni un lien Steam Workshop",
+            "notAMap": "{map} n’est pas une carte du Steam Workshop"
         },
         "categories": {
             "servers": "Serveurs",
@@ -3171,6 +3179,107 @@
                     "description": "Combien de bots se trouvent sur le serveur en cours d’exécution, tels que les compte Aperçu; l’option Bots définit jusqu’à combien il en ajoute"
                 }
             }
+        },
+        "cycles": {
+            "value": {
+                "map-rotation": {
+                    "name": "Rotation des cartes",
+                    "description": "Les cartes que le serveur joue dans l’ordre, avant de recommencer, telles que les répertorie l’onglet Cartes"
+                },
+                "workshop-maps": {
+                    "name": "Cartes du Workshop",
+                    "description": "Les cartes du Steam Workshop ajoutées au serveur, sous les noms avec lesquels le serveur les joue"
+                }
+            },
+            "command": {
+                "set-map-rotation": {
+                    "name": "Définir la rotation des cartes",
+                    "description": "Fait de ces cartes celles que le serveur joue dans l’ordre, comme le fait l’onglet Cartes; un serveur en cours d’exécution les prend en compte à sa prochaine carte",
+                    "text": "Définir la rotation des cartes à {maps}",
+                    "with": {
+                        "maps": "Cartes"
+                    }
+                },
+                "reset-map-rotation": {
+                    "name": "Réinitialiser la rotation des cartes",
+                    "description": "Rend la rotation au cycle de cartes propre au jeu, comme le fait la réinitialisation de l’onglet Cartes"
+                },
+                "add-workshop-map": {
+                    "name": "Ajouter une carte du Workshop",
+                    "description": "Ajoute une carte du Steam Workshop, comme le fait l’onglet Cartes, pour que le serveur puisse y passer et la parcourir dans le cycle; donne le nom de la carte",
+                    "text": "Ajouter la carte du Workshop {item}",
+                    "with": {
+                        "item": "Élément du Workshop"
+                    },
+                    "about": {
+                        "item": "Son identifiant ou son lien Steam Workshop"
+                    },
+                    "gives": "Carte ajoutée"
+                },
+                "remove-workshop-map": {
+                    "name": "Retirer une carte du Workshop",
+                    "description": "Retire une carte du Steam Workshop du serveur, comme le fait l’onglet Cartes; refusé tant que le serveur démarre dessus, la parcourt dans le cycle ou la joue",
+                    "text": "Retirer la carte du Workshop {map}"
+                }
+            }
+        },
+        "sourcemod": {
+            "value": {
+                "sourcemod": {
+                    "name": "SourceMod activé",
+                    "description": "Si SourceMod se charge au prochain démarrage du serveur"
+                },
+                "plugins": {
+                    "name": "Plugins",
+                    "description": "Les fichiers des plugins de SourceMod, activés ou désactivés, tels que les répertorie Mods; aucun tant que les fichiers de SourceMod sont absents"
+                },
+                "admins": {
+                    "name": "Administrateurs",
+                    "description": "Les administrateurs de SourceMod, par nom là où le serveur les a vus et par identifiant Steam autrement"
+                }
+            },
+            "command": {
+                "set-sourcemod": {
+                    "name": "Activer ou désactiver SourceMod",
+                    "description": "Active SourceMod, en le téléchargeant la première fois, ou le désactive, comme le fait Mods; un serveur en cours d’exécution le prend en compte à son prochain démarrage",
+                    "text": "SourceMod : {on}"
+                },
+                "set-plugin": {
+                    "name": "Activer ou désactiver un plugin",
+                    "description": "Active ou désactive un plugin SourceMod, comme le fait Mods; un serveur en cours d’exécution où SourceMod est chargé le prend en compte immédiatement",
+                    "text": "Plugin {plugin} : {on}",
+                    "with": {
+                        "plugin": "Plugin"
+                    }
+                },
+                "remove-plugin": {
+                    "name": "Retirer un plugin",
+                    "description": "Supprime un plugin ajouté à SourceMod; un plugin fourni avec SourceMod ne peut qu’être désactivé. Un serveur en cours d’exécution où SourceMod est chargé le prend en compte immédiatement",
+                    "text": "Retirer le plugin {plugin}",
+                    "with": {
+                        "plugin": "Plugin"
+                    }
+                },
+                "add-plugin-file": {
+                    "name": "Ajouter un fichier de plugin",
+                    "description": "Ajoute un plugin SourceMod compilé (.smx), comme le téléversement d’un fichier dans Mods; SourceMod doit être activé. Un serveur en cours d’exécution où SourceMod est chargé le prend en compte immédiatement",
+                    "text": "Ajouter le fichier de plugin {file}",
+                    "with": {
+                        "file": "Fichier de plugin"
+                    },
+                    "gives": "Plugins ajoutés"
+                },
+                "make-admin": {
+                    "name": "Nommer administrateur",
+                    "description": "Fait d’un joueur un administrateur SourceMod avec tous les droits, comme le fait l’onglet Joueurs",
+                    "text": "Nommer {player} administrateur"
+                },
+                "remove-admin": {
+                    "name": "Retirer le statut d’administrateur",
+                    "description": "Retire à un joueur ses droits d’administrateur SourceMod",
+                    "text": "Retirer le statut d’administrateur à {player}"
+                }
+            }
         }
     },
     "chat": {
@@ -3528,6 +3637,79 @@
             "map": "Carte de départ",
             "mapBody": "Le serveur démarre sur cette carte, puis joue à tour de rôle les autres cartes {mode}. Changez la rotation en tout temps dans l’onglet Cartes.",
             "mapBodyMixed": "Le serveur démarre sur cette carte, puis suit le cycle de cartes propre au jeu."
+        }
+    },
+    "mods": {
+        "source": {
+            "changeInProgress": "Attendez la fin du changement de SourceMod en cours",
+            "loadFailed": "SourceMod n’a pas chargé {file} : {reply}",
+            "turnOnBeforeAdding": "Activez SourceMod avant d’ajouter des plugins",
+            "turnOnFirst": "Activez d’abord SourceMod dans Mods",
+            "uploadPlugins": "Téléverser des plugins",
+            "turnOnFailed": "Impossible d’activer {what}",
+            "turnOffFailed": "Impossible de désactiver {what}",
+            "removeFailed": "Impossible de retirer {plugin}",
+            "addedOn": {
+                "one": "{plugins} est activé.",
+                "other": "{plugins} sont activés.",
+                "many": "{plugins} sont activés."
+            },
+            "addFailed": "Impossible d’ajouter les plugins",
+            "downloading": "Téléchargement et activation…",
+            "turningOff": "Désactivation…",
+            "loadWithServer": "Metamod:Source et SourceMod se chargent avec le serveur.",
+            "adminCommands": "Commandes d’administration, votes de cartes et plugins, par AlliedModders.",
+            "pageLoadFailed": "Impossible de charger SourceMod",
+            "addedTitle": "Plugins ajoutés",
+            "runningNow": "Ils sont en cours d’exécution.",
+            "restartTitle": "S’applique après un redémarrage",
+            "restartLoad": "Redémarrez le serveur pour charger SourceMod et ses plugins.",
+            "restartRuns": "SourceMod fonctionne jusqu’au redémarrage du serveur.",
+            "missingTitle": "Les fichiers de SourceMod sont absents",
+            "missingBody": "Le serveur ne démarrera pas avec SourceMod activé. Désactivez-le puis réactivez-le pour le réinstaller.",
+            "plugins": "Plugins",
+            "pluginOn": "{plugin} activé",
+            "removeTitle": "Retirer {plugin}",
+            "removeBody": "{file} est supprimé du serveur. Ses paramètres dans cfg/sourcemod sont conservés.",
+            "changesLive": "Les changements s’appliquent immédiatement sur le serveur en cours d’exécution. Trouvez d’autres plugins sur les forums d’AlliedModders et téléversez leurs fichiers .smx compilés.",
+            "changesNextStart": "Les changements s’appliquent au démarrage du serveur. Trouvez d’autres plugins sur les forums d’AlliedModders et téléversez leurs fichiers .smx compilés.",
+            "missing": "SourceMod est activé, mais ses fichiers sont absents du dossier du serveur. Désactivez-le puis réactivez-le dans Mods pour le réinstaller.",
+            "choosePlugin": "Choisissez un plugin par le nom de son fichier .smx",
+            "noFolder": "Le paquet n’a pas de dossier {folder}",
+            "incomplete": "SourceMod ne s’est pas installé complètement; installez-le de nouveau",
+            "uploadedByYou": "Téléversé par vous",
+            "notInstalled": "{file} n’est pas installé",
+            "comesWith": "{file} est fourni avec SourceMod; désactivez-le plutôt",
+            "nothingUploaded": "Rien n’a été téléversé. Choisissez de nouveau les fichiers.",
+            "notPlugin": "{file} n’est pas un plugin SourceMod. Téléversez le .smx compilé, pas la source .sp.",
+            "bundledName": "{file} porte le nom d’un plugin fourni avec SourceMod; renommez-le",
+            "notCompiled": "{file} n’est pas un plugin SourceMod compilé",
+            "about": {
+                "admin-flatfile": "Lit les administrateurs depuis configs/admins_simple.ini et admins.cfg. Les administrateurs créés dans Joueurs y sont conservés.",
+                "adminhelp": "Liste les commandes d’administration qu’un joueur peut utiliser, avec sm_help.",
+                "adminmenu": "Le menu d’administration en jeu, qui s’ouvre avec sm_admin.",
+                "antiflood": "Empêche les joueurs d’inonder le clavardage de pourriels.",
+                "basebans": "sm_ban, sm_unban et sm_addban pour les administrateurs.",
+                "basechat": "Clavardage des administrateurs et messages à tout le serveur : sm_say, sm_csay, sm_psay.",
+                "basecomm": "Rend les joueurs muets à l’écrit et à l’oral : sm_mute, sm_gag, sm_silence.",
+                "basecommands": "sm_kick, sm_map, sm_rcon, sm_cvar et d’autres commandes d’administration de base.",
+                "basetriggers": "Répond à des mots du clavardage comme timeleft, nextmap et ff.",
+                "basevotes": "Votes d’administrateur sur les cartes, les expulsions et les bannissements.",
+                "clientprefs": "Permet aux plugins de mémoriser les paramètres de chaque joueur.",
+                "funcommands": "Commandes d’administration comme sm_slap, sm_burn et sm_beacon.",
+                "funvotes": "Votes d’administrateur pour la gravité, le feu et d’autres amusements.",
+                "nextmap": "Affiche et définit la prochaine carte : sm_nextmap.",
+                "playercommands": "sm_slay et sm_rename pour les administrateurs.",
+                "reservedslots": "Garde des places libres pour les administrateurs sur un serveur plein.",
+                "sounds": "sm_play pour les administrateurs.",
+                "mapchooser": "Lance un vote pour la prochaine carte vers la fin de la carte en cours.",
+                "nominations": "Permet aux joueurs de proposer des cartes pour le vote. Nécessite Map Chooser.",
+                "randomcycle": "Choisit la prochaine carte au hasard dans le cycle de cartes.",
+                "rockthevote": "Les joueurs saisissent rtv pour lancer un vote de changement de carte. Nécessite Map Chooser.",
+                "admin-sql-prefetch": "Lit les administrateurs depuis une base de données au début de la carte.",
+                "admin-sql-threaded": "Lit les administrateurs depuis une base de données à leur connexion.",
+                "sql-admin-manager": "Commandes d’administration pour une base de données d’administrateurs."
+            }
         }
     }
 }

@@ -25,6 +25,11 @@ impl Level {
         if self.title.is_empty() { &self.name } else { &self.title }
     }
 
+    /// What Steam's Workshop knows it by, for one that players made.
+    pub fn item(&self) -> &str {
+        self.name.rsplit('/').next().unwrap_or_default()
+    }
+
     /// Its file, when that says more than what it's called.
     pub fn file(&self) -> Option<&str> {
         (!self.title.is_empty() && !self.shared).then_some(&self.name)

@@ -12,7 +12,7 @@ use super::{
 };
 use crate::{
     WORDS,
-    games::{Its, Lacks, Launch, keep_private, options::text, release::FOLDER, steam::workshop::pasted},
+    games::{Its, Lacks, Launch, Mods, keep_private, options::text, release::FOLDER, steam::workshop::pasted},
     words::Facts,
 };
 
@@ -40,6 +40,9 @@ pub fn launch(source: &Source, its: &Its, facts: &Facts, moved: Option<u16>) -> 
         fs::copy(&client, to.join("steamclient.so")).with_context(|| client.display().to_string())?;
     }
     files::link(source, folder, lang)?;
+    if source.sourcemod {
+        source.place(its)?;
+    }
     files::write_settings(source, its, &all)?;
     // It runs these once before its first map, and they're gone when it's ready
     let secret = |id: &str| secrets.get(id).map(String::as_str).unwrap_or_default();
