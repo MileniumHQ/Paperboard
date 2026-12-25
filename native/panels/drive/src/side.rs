@@ -3,7 +3,7 @@ use paper::{everywhere::key, lang::size, *};
 
 use crate::{
     WORDS,
-    window::{Act, BACKUPS, Computer, Menu, Window, find, list_of, places_of},
+    window::{Act, BACKUPS, Computer, Menu, Window, find, icon_of, list_of, places_of},
     words::{Effect, Kind, PHOTOS, Place, RECENT, STARRED, TRASH},
 };
 
@@ -39,16 +39,10 @@ impl Window {
         } else {
             self.doing(computer, place).or_else(|| Some(WORDS.get(&self.lang, "places.free", &[("size", &size(&self.lang, place.free?))])))
         };
-        let icon = match place.kind {
-            Kind::Own if several => computer.info.icon.clone(),
-            Kind::Own => "home_storage".into(),
-            Kind::Disk => "hard_drive".into(),
-            Kind::Folder => "folder".into(),
-        };
         let beside = places_of(computer).into_iter().filter(|own| own.id == place.id || own.volume.is_some() && own.volume == place.volume);
         PaperListItem {
             value: id.clone(),
-            icon,
+            icon: icon_of(computers, computer, place),
             description: [on, how].into_iter().flatten().collect::<Vec<_>>().join(" · "),
             on_context_menu: if computer.away.is_some() { Action::default() } else { Action::new(Act::Menu(Menu::Place(id.clone()))) },
             on_put: if computer.away.is_none() && place.available { Action::new(Act::PutOn(id)) } else { Action::default() },

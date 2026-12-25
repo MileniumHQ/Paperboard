@@ -699,5 +699,59 @@
         "rename": "No se pudo deshacer el cambio de nombre de “{name}”",
         "make": "No se pudo deshacer la creación de “{name}”",
         "cannotTrash": "{why} Elimínalo tú si no lo quieres."
+    },
+    "widgets": {
+        "storage": {
+            "name": "Almacenamiento",
+            "description": "Cuánto espacio queda en los discos de tus computadoras"
+        },
+        "recents": {
+            "name": "Archivos recientes",
+            "description": "Los archivos abiertos o agregados últimamente"
+        },
+        "starred": {
+            "name": "Destacados",
+            "description": "Los archivos y carpetas con estrella"
+        },
+        "drop": {
+            "name": "Soltar archivos",
+            "description": "Los archivos que sueltas aquí, o que eliges desde aquí, van a Drive"
+        }
+    },
+    "widget": {
+        "loading": "Cargando…",
+        "open": "Abrir Drive",
+        "ofTotalNamed": "{name} · de {total}",
+        "ofTotal": "de {total}",
+        "storage": "Almacenamiento",
+        "disks": {
+            "other": "{count} discos",
+            "one": "{count} disco",
+            "many": "{count} de discos"
+        },
+        "recentFiles": "Archivos recientes",
+        "starredEmptyNote": "Destaca archivos y carpetas en Drive para tenerlos aquí.",
+        "folder": "Carpeta",
+        "dropFiles": "Suelta archivos",
+        "addFiles": "Agregar archivos a Drive"
+    },
+    "add": {
+        "folders": {
+            "one": "una carpeta",
+            "other": "{count} carpetas",
+            "many": "{count} de carpetas"
+        },
+        "files": {
+            "one": "un archivo",
+            "other": "{count} archivos",
+            "many": "{count} de archivos"
+        },
+        "foldersAndFiles": "{folders} y {files}",
+        "title": "Agregar {what} a Drive",
+        "add": "Agregar",
+        "addTo": "Agregar a “{name}”",
+        "noPlaces": "Ningún lugar puede recibir archivos ahora",
+        "noFoldersNote": "Aun así pueden ir aquí.",
+        "places": "Lugares"
     }
 }

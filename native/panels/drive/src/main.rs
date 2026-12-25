@@ -1,4 +1,5 @@
 //! The Drive panel: the files of every computer, the same in every window.
+mod adding;
 mod asking;
 mod blocks;
 mod found;
@@ -16,6 +17,7 @@ mod side;
 mod small;
 mod versions;
 mod watch;
+mod widgets;
 mod window;
 mod words;
 
@@ -37,12 +39,14 @@ use paper::{
     lang::Strings,
     panel::{Event, Panel},
     store, strings,
+    widget::{self, Shown},
 };
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
 use crate::{
+    adding::Adding,
     blocks::For,
     own::{Own, Ticket},
     photos::AlbumInfo,
@@ -57,6 +61,8 @@ struct Drive {
     own: Own,
     all: Everywhere<State, Change, Then>,
     windows: HashMap<u64, Window>,
+    /// What Home shows.
+    tiles: HashMap<u64, Shown>,
     /// Whoever wants something that isn't done yet, by its ticket.
     asked: HashMap<Ticket, For>,
     blocks: Blocks,
@@ -92,6 +98,7 @@ async fn run() -> std::io::Result<()> {
         own,
         all,
         windows: HashMap::new(),
+        tiles: HashMap::new(),
         asked: HashMap::new(),
         blocks: Blocks::default(),
         last_ticket: 0,
@@ -159,11 +166,40 @@ impl Drive {
                 // One that was here before is as it was, but for its language
                 self.windows.entry(view).or_insert_with(|| Window { liking: self.liking.clone(), ..Default::default() }).lang = lang;
             }
-            News::Event(Event::Closed { view }) => drop(self.windows.remove(&view)),
+            News::Event(Event::Widget { view, lang, widget }) => {
+                self.all.shows(&mut self.panel, view, &lang);
+                self.tiles.insert(view, Shown { lang, ask: widget });
+            }
+            News::Event(Event::Closed { view }) => {
+                self.windows.remove(&view);
+                self.tiles.remove(&view);
+            }
             News::Event(Event::Blocks(said)) => {
                 if let Some(call) = self.blocks.hear(said, blocks::offer) {
                     self.answer(call);
                 }
+            }
+            News::Event(Event::Said { view, message }) if self.tiles.contains_key(&view) => {
+                if let ViewMessage::Act { on, value } = *message {
+                    match on.read() {
+                        Ok(widgets::Act::Open) => self.panel.say(view, &widget::open()),
+                        Ok(widgets::Act::Offer) => {
+                            let on = Action::new(Act::AskAdd(self.all.computers()[0].info.id.clone()));
+                            self.panel.say(view, &ViewMessage::Open { panel: String::new(), at: String::new(), with: Some((on, read(value))) });
+                        }
+                        Err(error) => eprintln!("not something to do in a widget: {error}"),
+                    }
+                }
+            }
+            News::Event(Event::Said { view, message }) if *message == ViewMessage::Left => {
+                let Some(window) = self.windows.get_mut(&view) else { return };
+                let mut offers = Vec::new();
+                window.dialogs.retain(|own| {
+                    let Dialog::Add(adding) = own else { return true };
+                    offers.push(adding.offered.offer.clone());
+                    false
+                });
+                offers.into_iter().for_each(|offer| let_go(&self.panel, view, offer));
             }
             News::Event(Event::Said { view, message }) => {
                 if let ViewMessage::Act { on, value } = *message {
@@ -187,6 +223,10 @@ impl Drive {
         }
         for (view, window) in &self.windows {
             let looks = window.looks(self.all.computers());
+            self.all.look(&self.panel, *view, looks);
+        }
+        for (view, shown) in &self.tiles {
+            let looks = widgets::looks(shown, self.all.computers());
             self.all.look(&self.panel, *view, looks);
         }
         self.own.hears(&self.panel, self.all.looks());
@@ -216,6 +256,9 @@ impl Drive {
         for (view, window) in &mut self.windows {
             let root = window.draw(self.all.computers());
             self.panel.show(*view, root);
+        }
+        for (view, shown) in &self.tiles {
+            self.panel.show(*view, widgets::draw(shown, self.all.computers()));
         }
     }
 
@@ -556,6 +599,25 @@ impl Drive {
                     self.change(view, &computer, title, To::Link { folder }, Then::Linked { computer: computer.clone() });
                 }
             }
+            Act::AskAdd(computer) => window.dialogs.push_back(Dialog::Add(Adding::new(read(value), &computer))),
+            Act::AddStep(_) | Act::AddOpen | Act::AddChoose => {
+                let Some(Dialog::Add(adding)) = window.dialogs.front_mut() else { return };
+                match act {
+                    Act::AddStep(step) => adding.back_to(step.unwrap_or_else(|| read(value))),
+                    Act::AddChoose => adding.chosen = paths(&files(value)),
+                    _ => {
+                        if let Some(file) = first(value) {
+                            adding.open(file.path);
+                        }
+                    }
+                }
+            }
+            Act::Add => {
+                let Some(Dialog::Add(adding)) = window.dialogs.pop_front() else { return };
+                let (place, folder) = adding.target();
+                window.go(place.clone(), folder.clone(), Vec::new());
+                self.upload(view, &place, folder, adding.offered);
+            }
             Act::CloseMenu => {}
             Act::AskGuard(at) => {
                 let (place, path) = match at {
@@ -641,7 +703,11 @@ impl Drive {
             }
             // These are for a window that looks back
             Act::At | Act::Choose | Act::Restore(_) | Act::AskRemove(_) | Act::Remove | Act::CloseVersions => {}
-            Act::CloseDialog => drop(window.dialogs.pop_front()),
+            Act::CloseDialog => {
+                if let Some(Dialog::Add(adding)) = window.dialogs.pop_front() {
+                    let_go(&self.panel, view, adding.offered.offer);
+                }
+            }
         }
     }
 
@@ -819,7 +885,7 @@ impl Drive {
 
     fn undone(&mut self, view: u64, then: Then) {
         match then {
-            Then::Uploaded { offer, .. } => self.panel.say(view, &ViewMessage::Taken { offer, undone: false, why: String::new() }),
+            Then::Uploaded { offer, .. } => let_go(&self.panel, view, offer),
             Then::Changed => {
                 if let Some(window) = self.windows.get_mut(&view)
                     && let Some(Dialog::Guard { place, path, .. }) = window.dialogs.front()
@@ -897,7 +963,7 @@ impl Drive {
                 window.keep(Back { computer, to: vec![to], title });
             }
             Then::Uploaded { offer, count } => {
-                self.panel.say(view, &ViewMessage::Taken { offer, undone: false, why: String::new() });
+                let_go(&self.panel, view, offer);
                 if count > 0 {
                     say_done(&self.panel, view, "cloud_done", WORDS.get(&window.lang, "files.uploaded", &[("count", &count)]), String::new());
                 }
@@ -1023,6 +1089,11 @@ fn back(computer: String, to: To, paths: Vec<String>, title: String) -> Back {
 /// Milliseconds since 1970.
 fn now() -> u64 {
     folders::milliseconds(SystemTime::now())
+}
+
+/// Nobody needs what the window offered anymore.
+fn let_go(panel: &Panel, view: u64, offer: String) {
+    panel.say(view, &ViewMessage::Taken { offer, undone: false, why: String::new() });
 }
 
 fn say_done(panel: &Panel, view: u64, icon: &str, title: String, message: String) {
