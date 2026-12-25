@@ -10,7 +10,7 @@ use std::{
     time::Duration,
 };
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Error, Result, bail};
 use paper::{
     ComputerInfo, Control, Frame, FrameKind, PROTOCOL,
     cloud::{CloudNews, CloudWant, LATE},
@@ -76,6 +76,15 @@ impl Running {
 
     fn say(&self, message: &Control) {
         self.sender.send(Frame::json(FrameKind::Control, 0, message));
+    }
+
+    /// Finishes once it has ended, which it said it does.
+    async fn gone(self) -> Result<()> {
+        let Self { sender, mut reader, .. } = self;
+        drop(sender);
+        // quiet: that the connection breaks is what this waits for
+        let gone = async { while let Ok(Some(_)) = reader.next().await {} };
+        timeout(ANSWER, gone).await.context("Paperboard doesn't end")
     }
 
     async fn hear(&mut self) -> Result<Control> {
@@ -261,10 +270,24 @@ pub async fn close_all(home: &Path) -> Result<ExitCode> {
     if older::is_running(home).await {
         bail!("an older version of Paperboard is running. Update it first");
     }
-    let ran = end(home).await?;
-    // A window that's still open would start it again, and with it whatever ends now
-    let _lock = crate::lock(home)?;
-    let ended = keep::end_all(&home.join("keep")).await?;
+    let running = Running::reach(home).await?;
+    let ran = running.is_some();
+    let ended = match running {
+        Some(mut running) => {
+            running.say(&Control::EndAll);
+            let ended = loop {
+                if let Control::EndedAll { ended } = running.hear().await? {
+                    break ended.map_err(Error::msg)?;
+                }
+            };
+            running.gone().await?;
+            ended
+        }
+        None => {
+            let _lock = crate::lock(home)?;
+            keep::end_all(&home.join("keep")).await?
+        }
+    };
     println!(
         "{}",
         match (ran, ended) {

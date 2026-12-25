@@ -43,6 +43,8 @@ use crate::{
     ports, preferences, web,
 };
 
+/// How long the one that had everything end may take to hear that it has.
+const HEARS: Duration = Duration::from_secs(2);
 /// How long a panel has to connect after it's started.
 const START: Duration = Duration::from_secs(20);
 /// How long a daemon that an app started waits for the next app: enough for the app to restart itself.
@@ -82,6 +84,7 @@ pub enum Event {
     Alone(u64),
     /// Someone asked for that.
     End,
+    EndAll(ConnId),
     /// A newer version of this program is in its place.
     Renewed,
     /// Whether Paperboard's folder can be another one, which is what's to be done then: a `Control::MoveHome`.
@@ -320,6 +323,8 @@ pub struct Hub {
     events: mpsc::UnboundedSender<Event>,
     /// Every panel's program that hasn't ended.
     programs: JoinSet<()>,
+    /// Who waits to hear that all that's kept has ended too.
+    ends_all: Option<(ConnId, link::Sender)>,
 }
 
 /// Runs until `stop` resolves, or the last app is gone when `with_app`. True when a newer one is to go on in its place.
@@ -376,6 +381,7 @@ pub async fn serve(
         app_changes: 0,
         events,
         programs: JoinSet::new(),
+        ends_all: None,
     };
     hub.told = hub.infos();
     hub.apps_changed();
@@ -414,8 +420,19 @@ pub async fn serve(
     // Panels save what they hold when their connection closes, so they get to finish
     hub.backups.end();
     hub.conns.clear();
+    // It has some of whoever follows them
+    hub.own_blocks = OwnBlocks::default();
     hub.panels.clear();
     while hub.programs.join_next().await.is_some() {}
+    // Before anything can start this again, and with it what's ending
+    if let Some((id, asker)) = hub.ends_all.take() {
+        let ended = keep::end_all(&hub.home.join("keep")).await.map_err(|error| format!("{error:#}"));
+        asker.send(control(&Control::EndedAll { ended }));
+        drop(asker);
+        let heard = async { while happened.recv().await.is_some_and(|event| !matches!(event, Event::Closed(own) if own == id)) {} };
+        // quiet: whoever asked doesn't listen anymore, and all has ended
+        let _ = timeout(HEARS, heard).await;
+    }
     Ok(is_renewed)
 }
 
@@ -480,6 +497,10 @@ impl Hub {
                 if let Some(panel) = self.place_of(&id) {
                     self.tell_shared(panel, None);
                 }
+            }
+            Event::EndAll(id) => {
+                self.ends_all = self.conns.get(&id).map(|conn| (id, conn.sender.clone()));
+                return true;
             }
             Event::End | Event::Renewed => return true,
             Event::HomeChecked(id, ask, why) => return self.move_home(id, ask, why),
@@ -642,8 +663,9 @@ impl Hub {
             (Who::Panel(_), Control::StopBackup { ask }) => self.backups.stop(id, ask),
             (Who::Far(far), message) => self.on_far(id, far, message),
             (Who::App(_), Control::Ping) => self.say(id, &Control::Pong),
-            // quiet: fails only when it's ending already
+            // quiet, both: fails only when it's ending already
             (Who::App(_), Control::End) if from == Place::Here => drop(self.events.send(Event::End)),
+            (Who::App(_), Control::EndAll) if from == Place::Here => drop(self.events.send(Event::EndAll(id))),
             (Who::App(_), Control::ShowWindow) if from == Place::Here => {
                 let other = self.window.filter(|(other, _)| *other != id);
                 match other {

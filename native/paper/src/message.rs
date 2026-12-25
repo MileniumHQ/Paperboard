@@ -87,6 +87,12 @@ pub enum Control {
     /// From an app on the daemon's own socket: ends the daemon, and every panel with it. What they left
     /// with keepers goes on.
     End,
+    /// The same, with all that's kept. Answered with an `EndedAll` right before the daemon is gone.
+    EndAll,
+    /// How many programs did, or why some may not have.
+    EndedAll {
+        ended: Result<usize, String>,
+    },
     Panels {
         panels: Vec<PanelInfo>,
     },
