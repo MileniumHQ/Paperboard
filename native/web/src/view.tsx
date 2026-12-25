@@ -444,7 +444,7 @@ const PARTS: Record<string, Part> = {
             grow={props.node.share ?? undefined}
             minWidth={props.node.minWidth ?? 0}
             // What fills a page gives way to the page; the rest is as tall as what's in it
-            minHeight={props.node.grow || props.node.share !== null || props.node.scrollable ? 0 : undefined}
+            minHeight={some(props.node.minHeight) ?? (props.node.grow || props.node.share !== null || props.node.scrollable ? 0 : undefined)}
             wrap={props.node.wrap}
             scrollable={props.node.scrollable}
             inert={props.node.inert || undefined}
@@ -770,13 +770,16 @@ const PARTS: Record<string, Part> = {
         const view = useView();
         // An empty list would still be something to show
         const held = (name: string) => (props.node[name].length ? <Children of={props.node[name]} /> : undefined);
+        const instead = () => held("instead") && <PaperFlex center fullWidth fullHeight>{held("instead")}</PaperFlex>;
+        const several = () => [props.node.banner, ...props.node.banners].map((name) => view.picture(name)).filter((own) => own !== undefined);
+        const banner = () => (props.node.banners.length ? several() : view.picture(props.node.banner));
         const title = () => {
             if (props.node.truncate) return <OneLine size={4} weight={700}>{props.node.title}</OneLine>;
             return props.node.tiles.length ? <PaperText size={3} weight={700}>{props.node.title}</PaperText> : props.node.title;
         };
         return (
             <PaperMediaCard
-                banner={props.node.tiles.length ? <Tiles names={props.node.tiles} /> : (view.picture(props.node.banner) ?? held("instead"))}
+                banner={props.node.tiles.length ? <Tiles names={props.node.tiles} /> : (banner() ?? instead())}
                 bannerAlt={props.node.bannerAlt}
                 icon={held("icon") ?? view.picture(props.node.picture) ?? some(props.node.symbol)}
                 overline={some(props.node.overline)}
