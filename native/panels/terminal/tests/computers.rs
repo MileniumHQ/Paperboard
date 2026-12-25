@@ -1,8 +1,10 @@
 //! Two computers with this panel, and this test as the window on each.
 #![cfg(unix)]
+use std::fs;
+
 use paper::{Adding, Control, Frame, ViewMessage};
 use serde_json::{Value, json};
-use testkit::{Computer, Window};
+use testkit::{Computer, Window, older};
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_terminal");
 
@@ -88,4 +90,24 @@ async fn one_bar_holds_the_tabs_of_every_computer() {
     let id = turned[0].split('/').next().unwrap();
     at_a.control(&Control::RemoveComputer { id: id.into() });
     at_a.until(|own| own.news.iter().any(|news| matches!(news, Control::Computers { others, .. } if others.is_empty()))).await;
+}
+
+#[tokio::test]
+async fn a_shell_that_v0_5_left_running_is_still_in_its_tab() {
+    let computer = Computer::start("a", PROGRAM);
+    let home = computer.dir.path().to_path_buf();
+    let data = home.join("files/dev.paperboard.terminal");
+    fs::create_dir_all(&data).unwrap();
+    let tab = json!({"id": "tab_1764512345678_x1y2", "label": "Server", "named": true, "shell": "/bin/bash", "cwd": home});
+    fs::write(data.join("tabs.json"), json!({"tabs": [tab], "activeTabId": tab["id"], "layout": "horizontal"}).to_string()).unwrap();
+    let shell = json!({"type": "pty", "isPty": true, "command": "/bin/sh", "args": ["-c", "echo hello from before; exec cat"], "cwd": home});
+    let mut supervisor = older::program(&home, "dev.paperboard.terminal", tab["id"].as_str().unwrap(), shell);
+    let mut window = computer.window().await;
+    window.open();
+    window.until(|own| !own.all("PaperTerminal").is_empty()).await;
+    run(&mut window, "still here\n", "still here").await;
+    assert!(window.printed[&stream(&window)].contains("hello from before"));
+    // Ctrl+D
+    window.sender.send(Frame::stream(window.view, stream(&window), b"\x04"));
+    supervisor.ends().await;
 }

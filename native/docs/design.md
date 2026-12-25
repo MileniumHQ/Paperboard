@@ -43,6 +43,9 @@ its own that does nothing else: `papercrane keep`. It holds the program's termin
   ends. A service manager must not end them with the daemon (systemd: `KillMode=process`).
 - **A keeper whose daemon was started by an app** ends its program 30 seconds after that daemon is
   gone, unless another one started.
+- **What v0.5 left running is taken over** when the daemon starts (`daemon/src/older/programs.rs`): a keeper stands
+  before v0.5's supervisor instead of starting a program, under the name v0.5 gave it. Terminal's names are the same.
+  Game Server knows the older ones (`older.rs`), so a world never runs twice.
 
 ## What comes from the web
 

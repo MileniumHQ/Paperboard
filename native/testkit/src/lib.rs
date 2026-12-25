@@ -1,8 +1,9 @@
 //! Computers with Papercrane and one panel on them, and a test as their windows.
+pub mod older;
 pub mod online;
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     env::{self, consts::EXE_EXTENSION},
     fs,
     path::{Path, PathBuf},
@@ -126,6 +127,7 @@ impl Computer {
             news: Vec::new(),
             shown: Value::Null,
             printed: HashMap::new(),
+            past: HashSet::new(),
             toasts: Vec::new(),
             opened: Vec::new(),
             handed: None,
@@ -182,6 +184,8 @@ pub struct Window {
     pub shown: Value,
     /// By stream, since its screen last began anew.
     pub printed: HashMap<u32, String>,
+    /// The terminals that are being told what was printed before.
+    past: HashSet<u32>,
     pub toasts: Vec<String>,
     /// The panels it was told to open, and where in them.
     pub opened: Vec<(String, String)>,
@@ -280,7 +284,13 @@ impl Window {
                     FrameKind::View => match frame.read_json().unwrap() {
                         ViewMessage::Show { root } => self.shown = serde_json::to_value(root).unwrap(),
                         ViewMessage::Change { at, to } => *self.shown.pointer_mut(&at).expect("what's different was shown before") = to,
-                        ViewMessage::Screen { stream, past: true, .. } => drop(self.printed.remove(&stream)),
+                        // It's told all again, in a piece for each size the screen had
+                        ViewMessage::Screen { stream, past: true, .. } => {
+                            if self.past.insert(stream) {
+                                self.printed.remove(&stream);
+                            }
+                        }
+                        ViewMessage::Screen { stream, past: false, .. } => drop(self.past.remove(&stream)),
                         ViewMessage::File { stream, info } => self.files.insert(stream, Fetched { info: Some(info), ..Default::default() }).map_or((), drop),
                         ViewMessage::NoFile { stream, why } => self.files.entry(stream).or_default().ended = Some(Err(why)),
                         ViewMessage::Open { panel, at, with } => {

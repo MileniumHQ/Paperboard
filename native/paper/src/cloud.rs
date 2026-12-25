@@ -47,19 +47,11 @@ pub enum CloudWant {
 #[serde(tag = "is", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum CloudNews {
     /// To Settings, at first and whenever something of it changes.
-    State {
-        cloud: Box<CloudHere>,
-    },
+    State { cloud: Box<CloudHere> },
     /// Where to approve the link, and the code that this shows.
-    Page {
-        address: String,
-        code: String,
-        until: u64,
-    },
+    Page { address: String, code: String, until: u64 },
     /// With why the computers aren't linked, when only that didn't work.
-    Linked {
-        trouble: Option<Words>,
-    },
+    Linked { trouble: Option<Words> },
     /// Anything else that was wanted is done. An unlink holds whatever Cloud says to it, which is told once it's there.
     Done {
         #[serde(default)]

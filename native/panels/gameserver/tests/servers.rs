@@ -14,7 +14,7 @@ use common::*;
 use paper::{Action, ViewMessage, store};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use testkit::{Computer, Window, pair, service};
+use testkit::{Computer, Window, older, pair, service};
 
 /// Back to all of them, from the bar.
 fn leave(window: &Window) {
@@ -177,6 +177,48 @@ async fn a_server_runs_goes_on_without_its_panel_and_keeps_its_port() {
     prints(&mut window, stream, "The server crashed (exit code 3)").await;
     prints(&mut window, stream, "Restarting in 5 seconds").await;
     assert!(window.toasts.is_empty(), "{:?}", window.toasts);
+}
+
+#[tokio::test]
+async fn a_server_that_v0_5_left_running_goes_on_and_one_that_ended_meanwhile_starts_again() {
+    let mut a = host("a");
+    let home = a.computer.dir.path().to_path_buf();
+    fs::write(a.server.join("eula.txt"), "eula=true").unwrap();
+    let ran = |moves: Value| {
+        let last = json!({"version": 1, "serverEntries": [], "chatMessages": [], "running": true, "onlineSince": 1_700_000_000_000_u64, "portMoves": moves});
+        store::save(&home.join("files").join(ID).join(FOLDER).join("history/one.json"), &last).unwrap();
+    };
+    ran(json!([{"label": "Minecraft", "from": a.port, "to": 25_999, "primary": true}]));
+    let run = json!({"type": "child_process", "command": home.join("packages/java-21/bin/java"), "cwd": a.server});
+    let mut supervisor = older::program(&home, ID, "one-mc-server", run);
+    let starts = |a: &Host| fs::read_to_string(a.server.join("args")).unwrap().lines().count();
+
+    let mut window = a.computer.window().await;
+    window.open();
+    show_soon(&mut window, "Server a").await;
+    window.until(|own| has(own, "\"Stop\"") && has(own, "25999")).await;
+    // Its new name is only for the runs after this one
+    a.computer.stop();
+    drop(window);
+    a.computer.again();
+    let mut window = a.computer.window().await;
+    window.open();
+    show_soon(&mut window, "Server a").await;
+    window.until(|own| has(own, "\"Stop\"") && has(own, "25999")).await;
+    press(&window, "Stop");
+    window.until(|own| has(own, "\"Start\"")).await;
+    supervisor.ends().await;
+    assert_eq!((fs::read_to_string(a.server.join("world.dat")).unwrap(), starts(&a)), ("saved\n".into(), 1));
+
+    a.computer.stop();
+    ran(json!([]));
+    a.computer.again();
+    let mut window = a.computer.window().await;
+    window.open();
+    show_soon(&mut window, "Server a").await;
+    window.until(|own| has(own, "\"Stop\"")).await;
+    soon(|| starts(&a) == 2).await;
+    assert!(!home.join("files").join(ID).join(FOLDER).join("history/one.json").exists());
 }
 
 /// The computer shuts down, which ends whatever still runs.

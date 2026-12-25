@@ -27,7 +27,8 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   was.
 - **Shells outlive what shows them**: they go on when the Terminal panel or the daemon crashes or
   restarts, with what they printed meanwhile. When the app started the daemon, they end 30 seconds
-  after it's gone, so quitting and opening again right away loses nothing.
+  after it's gone, so quitting and opening again right away loses nothing. Shells and game servers that v0.5 left running
+  when it was updated go on too, under a keeper that speaks with v0.5's supervisor. Tried with the real supervisor on Linux
 - **Beside v0.5**: it won't start while v0.5 runs on the same data folder, and says so. v0.5 doesn't
   notice v0.6 the same way.
 - **Without a window**: `papercrane` shows a code to pair another computer (`pair`, with `--json` as v0.5's), says what the computer is
@@ -211,7 +212,6 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 
 - The Blocks panel: its canvas, and what runs flows
 - Telling v0.5 computers which panels are here
-- Going on with shells that v0.5 left running. Without it, they'd end up without a window
 - Updating the app itself. A server without a window does it, which only tests on Linux have tried
 - From the CLI: the screen it opened in a terminal, `--start-pairing`, `--no-auth` and `status --json` are left out on purpose
 - Building what people download, and CI. Panels aren't in the real registry

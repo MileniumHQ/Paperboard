@@ -52,6 +52,7 @@ use crate::{
     console::Console,
     games::{self, Game, Its, Job, Lacks, Pending, Run, Runs, Said, Secrets, Stock, Told, options::Kind, swap, talks::Word},
     list::Saved,
+    older,
     restore::{Journal, Restoring},
     words::{self, Choice, Facts, Land, Level, Live, Lock, Look, Moved, Naming, NewPack, Newest, Order, Player, Setup, Shop, Staging, Status, Step, Who},
     world_files::Upload,
@@ -723,15 +724,29 @@ impl Server {
 
     /// Goes on with the program it had when this panel last ran, if that's still there.
     pub async fn go_on(&mut self, panel: &mut Panel) -> Result<()> {
-        let (kept, mut hearing) = match Kept::find(&self.saved.id).await? {
+        let last = older::Last::take(&folder(&self.servers), &self.saved.id)?;
+        let mut is_older = false;
+        let found = match Kept::find(&self.saved.id).await? {
+            Found::Nothing => {
+                is_older = true;
+                older::find(&self.saved).await?
+            }
+            found => found,
+        };
+        let (kept, mut hearing) = match found {
             Found::Runs(kept, hearing) => (kept, hearing),
             Found::Lost(note) => {
                 self.remember();
                 self.forget_running(panel);
-                return self.lost(&note);
+                let was = if is_older && note.is_empty() { self.of_older(panel, &last) } else { noted(&note) };
+                return self.lost(was);
             }
             Found::Nothing => {
                 self.remember();
+                if last.running {
+                    let was = self.of_older(panel, &last);
+                    self.lost(was)?;
+                }
                 return Ok(());
             }
         };
@@ -745,7 +760,7 @@ impl Server {
                 None => bail!("its keeper said nothing"),
             }
         };
-        self.live = noted(&note);
+        self.live = if is_older && note.is_empty() { self.of_older(panel, &last) } else { noted(&note) };
         self.noted = self.live.clone();
         // What happened meanwhile is at the end of this, and what's in the note is told again
         self.printed(&past, true);
@@ -767,9 +782,19 @@ impl Server {
         Ok(())
     }
 
+    /// How a run is going that v0.5 began.
+    fn of_older(&mut self, panel: &mut Panel, last: &older::Last) -> Live {
+        self.look(panel);
+        let mut live = Live { status: Status::Online, since: last.online_since, moved: last.moved(), ..Default::default() };
+        if let Some(runs) = self.runs() {
+            live.own = runs.begins(&self.its(), &self.facts);
+            live.own.extend(runs.beside().iter().map(|own| (own.id.into(), last.port_of(self.port_of(own)).into())));
+        }
+        live
+    }
+
     /// It ran until the computer shut down, or lost power.
-    fn lost(&mut self, note: &str) -> Result<()> {
-        let mut was = noted(note);
+    fn lost(&mut self, mut was: Live) -> Result<()> {
         if let Some(runs) = self.runs() {
             runs.ends(&self.its(), &mut was)?;
             runs.over(&self.folder, was.moved)?;

@@ -237,9 +237,14 @@ fn all() -> io::Result<PathBuf> {
     Ok(var(place::KEEP_VAR)?.into())
 }
 
-fn folder(name: &str) -> io::Result<PathBuf> {
+/// Whether a program can be called so.
+pub fn is_name(name: &str) -> bool {
     let plain = |byte: u8| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte);
-    if name.is_empty() || name.len() > 64 || name.starts_with('.') || !name.bytes().all(plain) {
+    (1..=64).contains(&name.len()) && !name.starts_with('.') && name.bytes().all(plain)
+}
+
+fn folder(name: &str) -> io::Result<PathBuf> {
+    if !is_name(name) {
         return Err(io::Error::other(format!("{name:?} can't name a program")));
     }
     Ok(Path::new(&all()?).join(name))

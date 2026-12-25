@@ -93,7 +93,8 @@ impl Runs {
         own.read(panel);
         for name in Kept::names()? {
             let Some((id, began)) = name.strip_prefix(RUN).and_then(|rest| rest.rsplit_once('_')) else { continue };
-            let (id, began) = (id.to_string(), began.parse().unwrap_or_default());
+            // v0.5 wrote it with letters too. TODO(remove after v0.7)
+            let (id, began) = (id.to_string(), began.parse().or_else(|_| u64::from_str_radix(began, 36)).unwrap_or_default());
             let is_known = list(panel).iter().any(|own| own.id == id);
             match Kept::find(&name).await? {
                 Found::Runs(kept, hearing) if is_known => {

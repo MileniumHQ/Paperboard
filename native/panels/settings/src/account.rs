@@ -557,19 +557,10 @@ impl Account {
                     ..Default::default()
                 };
                 let copy = PaperCopyButton { text: address.clone(), label: say("copySignInLink"), ..Default::default() };
-                let tools = PaperFlex {
-                    direction: FlexDirection::Row,
-                    gap: PaperSpacing::Half,
-                    wrap: true,
-                    children: nodes![open, copy],
-                    ..Default::default()
-                };
-                let waits = PaperLoader {
-                    loader_status: LoaderStatus::Indeterminate,
-                    size: ControlSize::Small,
-                    label: say("waitingForSignIn"),
-                    ..Default::default()
-                };
+                let tools =
+                    PaperFlex { direction: FlexDirection::Row, gap: PaperSpacing::Half, wrap: true, children: nodes![open, copy], ..Default::default() };
+                let waits =
+                    PaperLoader { loader_status: LoaderStatus::Indeterminate, size: ControlSize::Small, label: say("waitingForSignIn"), ..Default::default() };
                 nodes![text(PaperTextPreset::Text, "codeIntro"), code, text(PaperTextPreset::Hint, "codeMatch"), tools, waits]
             }
             Step::Failed(why) => nodes![PaperError {
@@ -819,13 +810,8 @@ impl Account {
     fn plan(&self, window: &Window, now: &Subscription, plan: &Plan) -> Node {
         let is_own = now.plan() == Some(&plan.id);
         let name = plan_name(window, &plan.id);
-        let price = PaperText {
-            size: Some(8),
-            weight: Some(700),
-            family: TextFamily::Rounded,
-            children: money(window, plan.price_cents),
-            ..Default::default()
-        };
+        let price =
+            PaperText { size: Some(8), weight: Some(700), family: TextFamily::Rounded, children: money(window, plan.price_cents), ..Default::default() };
         let price = PaperFlex {
             direction: FlexDirection::Row,
             align: Align::Baseline,
@@ -962,8 +948,7 @@ impl Account {
             }
         }
         let end = (!groups.is_empty()).then(|| self.there(window, "endBrowserAccess", "computers", PaperButtonVariant::default()));
-        let unlink =
-            self.here.mesh.is_some().then(|| self.button(window, "unlink", "", PaperButtonVariant::default(), None, Act::Sure(Sure::Unlink)));
+        let unlink = self.here.mesh.is_some().then(|| self.button(window, "unlink", "", PaperButtonVariant::default(), None, Act::Sure(Sure::Unlink)));
         let mut children = nodes![header("devices", say("sections.computers"), end.into_iter().chain(unlink).collect())];
         if groups.is_empty() {
             let (title, description) = (say("noComputers"), say("noComputersHint"));
@@ -993,7 +978,8 @@ impl Account {
                     ..Default::default()
                 })
             };
-            children.push(PaperList { key: id.into(), standalone: true, full_width: true, children: all.iter().map(row).collect(), ..Default::default() }.into());
+            children
+                .push(PaperList { key: id.into(), standalone: true, full_width: true, children: all.iter().map(row).collect(), ..Default::default() }.into());
         }
         children
     }
@@ -1042,8 +1028,7 @@ impl Account {
             };
             let rename = self.tool(format!("rename {}", own.id), "edit", say("rename"), None, Act::Rename(own.id.clone()));
             let what = What::EndSession(own.id.clone());
-            let end = (!own.current)
-                .then(|| self.tool(format!("end {}", own.id), "logout", say("signOutDevice"), Some(what), Act::EndSession(own.id.clone())));
+            let end = (!own.current).then(|| self.tool(format!("end {}", own.id), "logout", say("signOutDevice"), Some(what), Act::EndSession(own.id.clone())));
             Node::from(PaperListItem {
                 value: own.id.clone(),
                 icon: symbol.into(),

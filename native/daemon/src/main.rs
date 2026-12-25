@@ -135,6 +135,9 @@ async fn serve(home: PathBuf, how: &cli::Serve, is_usual: bool) -> Result<ExitCo
     if let Err(error) = packages::settle(&home.join("packages"), &home.join("keep")).await {
         eprintln!("papercrane: packages can't be updated: {error:#}");
     }
+    if let Err(error) = older::programs::take_over(&home).await {
+        eprintln!("papercrane: what v0.5 left running isn't taken over: {error:#}");
+    }
     let mut listener = Listener::bind(&socket).with_context(|| format!("can't listen on {}", socket.display()))?;
 
     let network = Chosen { port: how.listen.port, host: how.listen.host };

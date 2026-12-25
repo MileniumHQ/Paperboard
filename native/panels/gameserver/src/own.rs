@@ -25,6 +25,7 @@ use crate::{
     WORDS, console, files,
     games::{self, Pending, swap},
     list::{Last, List, NAME_MAX, PACK, Saved, Schedule, settings_of},
+    older,
     restore::{self, Journal, Restoring},
     server::{self, Ended, LOG, MAP, News, Next, Routine, Server},
     words::{Change, Lock, Look, Seen, State, To},
@@ -92,7 +93,10 @@ impl Own {
         };
         own.read(panel).await;
         // Whatever runs of one that's gone would otherwise run forever
-        for name in Kept::names()?.iter().filter(|name| own.unreadable.is_none() && own.servers.iter().all(|server| server.saved.id != **name)) {
+        for name in Kept::names()?
+            .iter()
+            .filter(|name| own.unreadable.is_none() && own.servers.iter().all(|server| server.saved.id != **name && !older::is_named(&server.saved, name)))
+        {
             if let Found::Runs(kept, mut hearing) = Kept::find(name).await? {
                 eprintln!("{name} still runs, but isn't a server here anymore");
                 kept.ask(&Ask::End { within: 60 });

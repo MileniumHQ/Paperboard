@@ -12,7 +12,7 @@ use anyhow::{Context, Result};
 use portable_pty::{CommandBuilder, MasterPty, PtySize, native_pty_system};
 use tokio::signal::unix::{SignalKind, signal};
 
-use super::Started;
+use super::{Holds, Started};
 
 pub struct Held {
     /// Its terminal, if it's in one.
@@ -28,7 +28,7 @@ pub fn in_terminal(program: &[String], cols: u16, rows: u16) -> Result<Started> 
     drop(pair.slave);
     let (from, to, pid) = (pair.master.try_clone_reader()?, pair.master.take_writer()?, child.process_id());
     let ended = Box::new(move || child.wait().map_or(1, |status| status.exit_code()));
-    Ok(Started { from, to, ended, held: Held { pty: Some(pair.master), pid } })
+    Ok(Started { from, to, ended, held: Box::new(Held { pty: Some(pair.master), pid }) })
 }
 
 /// What it prints as errors comes in its place among the rest, as in a terminal.
@@ -41,31 +41,29 @@ pub fn plain(program: &[String]) -> Result<Started> {
     drop(command);
     let (to, pid) = (child.stdin.take().context("it has no input")?, child.id());
     let ended = Box::new(move || child.wait().map_or(1, |status| status.code().or(status.signal().map(|signal| 128 + signal)).unwrap_or(1) as u32));
-    Ok(Started { from: Box::new(from), to: Box::new(to), ended, held: Held { pty: None, pid: Some(pid) } })
+    Ok(Started { from: Box::new(from), to: Box::new(to), ended, held: Box::new(Held { pty: None, pid: Some(pid) }) })
 }
 
-impl Held {
-    pub fn resize(&self, cols: u16, rows: u16) -> Result<()> {
+impl Holds for Held {
+    fn resize(&self, cols: u16, rows: u16) -> Result<()> {
         self.pty.as_ref().context("it isn't in one")?.resize(size(cols, rows))
     }
 
-    /// The program the keyboard reaches: the shell, or what it runs.
     #[cfg(target_os = "linux")]
-    pub fn in_front(&self) -> Option<String> {
+    fn in_front(&self) -> Option<String> {
         let name = fs::read_to_string(format!("/proc/{}/comm", self.pty.as_ref()?.process_group_leader()?)).ok()?;
         Some(name.trim_end().into())
     }
 
     #[cfg(target_os = "macos")]
-    pub fn in_front(&self) -> Option<String> {
+    fn in_front(&self) -> Option<String> {
         let mut name = [0u8; 64];
         // SAFETY: it writes at most the size it's given
         let length = unsafe { libc::proc_name(self.pty.as_ref()?.process_group_leader()?, name.as_mut_ptr().cast(), name.len() as u32) };
         (length > 0).then(|| String::from_utf8_lossy(&name[..length as usize]).into())
     }
 
-    /// Asks the program and what it runs to end, or makes them.
-    pub fn end(&self, by_force: bool) {
+    fn end(&self, by_force: bool) {
         let signal = match (by_force, &self.pty) {
             (true, _) => libc::SIGKILL,
             (_, Some(_)) => libc::SIGHUP,

@@ -34,7 +34,7 @@ use windows_sys::Win32::{
     },
 };
 
-use super::{Started, as_word};
+use super::{Holds, Started, as_word};
 
 /// How often what a program starts while it's made to end is looked for again.
 const SWEEPS: usize = 20;
@@ -58,7 +58,7 @@ pub fn in_terminal(program: &[String], cols: u16, rows: u16) -> Result<Started> 
         own.close();
         code
     });
-    Ok(Started { from: Box::new(from), to: Box::new(to), ended, held: Held { terminal: Some(terminal), job } })
+    Ok(Started { from: Box::new(from), to: Box::new(to), ended, held: Box::new(Held { terminal: Some(terminal), job }) })
 }
 
 /// What it prints as errors comes in its place among the rest, as in a terminal.
@@ -72,22 +72,21 @@ pub fn plain(program: &[String]) -> Result<Started> {
     drop(command);
     let to = child.stdin.take().context("it has no input")?;
     let ended = Box::new(move || child.wait().map_or(1, |status| status.code().unwrap_or(1) as u32));
-    Ok(Started { from: Box::new(from), to: Box::new(to), ended, held: Held { terminal: None, job } })
+    Ok(Started { from: Box::new(from), to: Box::new(to), ended, held: Box::new(Held { terminal: None, job }) })
 }
 
-impl Held {
-    pub fn resize(&self, cols: u16, rows: u16) -> Result<()> {
+impl Holds for Held {
+    fn resize(&self, cols: u16, rows: u16) -> Result<()> {
         self.terminal.as_ref().context("it isn't in one")?.resize(cols, rows)
     }
 
-    /// The program the keyboard reaches. Windows doesn't say, but it's the one that started last.
-    pub fn in_front(&self) -> Option<String> {
+    /// Windows doesn't say, but it's the one that started last.
+    fn in_front(&self) -> Option<String> {
         self.terminal.as_ref()?;
         self.job.programs().ok()?.into_iter().max_by_key(|program| program.since).map(|program| program.name)
     }
 
-    /// Asks the program and what it runs to end, or makes them.
-    pub fn end(&self, by_force: bool) {
+    fn end(&self, by_force: bool) {
         let ended = match &self.terminal {
             _ if by_force => self.job.end(),
             Some(terminal) => {

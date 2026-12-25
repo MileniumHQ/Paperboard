@@ -25,7 +25,6 @@ use paper::{
     link::{self, Reader},
     local, place,
 };
-use system::Held;
 #[cfg(windows)]
 pub use system::parent;
 use tokio::{
@@ -34,6 +33,8 @@ use tokio::{
     task::{JoinHandle, JoinSet},
     time::{sleep, timeout},
 };
+
+use crate::older;
 
 /// How long after it did something the program in front is looked at, and for how long again.
 const SOON: Duration = Duration::from_millis(300);
@@ -55,6 +56,8 @@ struct Arguments {
     terminal: Option<(u16, u16)>,
     /// The daemon it ends with.
     with: Option<PathBuf>,
+    /// What v0.5 left of the one that already runs the program.
+    older: Option<PathBuf>,
     program: Vec<String>,
 }
 
@@ -64,9 +67,10 @@ fn arguments() -> Option<Arguments> {
     let (mut terminal, mut with) = (None, None);
     loop {
         match given.next()?.as_str() {
+            "--older" => return Some(Arguments { folder, terminal, with, older: Some(given.next()?.into()), program: Vec::new() }),
             "--terminal" => terminal = Some((given.next()?.parse().ok()?, given.next()?.parse().ok()?)),
             "--with" => with = Some(given.next()?.into()),
-            "--" => return Some(Arguments { folder, terminal, with, program: given.collect() }).filter(|own| !own.program.is_empty()),
+            "--" => return Some(Arguments { folder, terminal, with, older: None, program: given.collect() }).filter(|own| !own.program.is_empty()),
             _ => return None,
         }
     }
@@ -136,13 +140,19 @@ struct Keeper {
 
 /// Runs until the program has ended and the panel knows.
 pub async fn run() -> Result<()> {
-    let own = arguments().context("use: papercrane keep <folder> [--terminal <columns> <rows>] [--with <socket>] -- <program> [arguments]")?;
+    let own =
+        arguments().context("use: papercrane keep <folder> [--terminal <columns> <rows>] [--with <socket>] (-- <program> [arguments] | --older <record>)")?;
     let (events, mut happened) = mpsc::unbounded_channel();
     let socket = place::reachable(&own.folder.join(SOCKET));
-    let begin = || {
+    let mut older = match &own.older {
+        Some(record) => Some(older::programs::reach(record).await),
+        None => None,
+    };
+    let mut begin = || {
         make(&own.folder).with_context(|| format!("can't make {}", own.folder.display()))?;
         let begun = local::Listener::bind(&socket).with_context(|| format!("can't listen on {}", socket.display())).and_then(|listener| {
-            match Program::start(&own.program, own.terminal, events.clone()) {
+            let started = older.take().unwrap_or_else(|| start(&own.program, own.terminal));
+            match started.and_then(|started| Program::with(started, events.clone())) {
                 Ok(program) => Ok((listener, program)),
                 Err(error) => {
                     listener.close()?;
@@ -561,29 +571,41 @@ fn clear(folder: &Path) -> Result<()> {
     Ok(())
 }
 
+/// What a program is held by.
+pub trait Holds {
+    fn resize(&self, cols: u16, rows: u16) -> Result<()>;
+    /// The program the keyboard reaches: the shell, or what it runs.
+    fn in_front(&self) -> Option<String>;
+    /// Asks the program and what it runs to end, or makes them.
+    fn end(&self, by_force: bool);
+}
+
 /// What a program was started with, and its two ends.
-struct Started {
-    from: Box<dyn Read + Send>,
-    to: Box<dyn Write + Send>,
+pub struct Started {
+    pub from: Box<dyn Read + Send>,
+    pub to: Box<dyn Write + Send>,
     /// Waits until it has ended and says with which code.
-    ended: Box<dyn FnOnce() -> u32 + Send>,
-    held: Held,
+    pub ended: Box<dyn FnOnce() -> u32 + Send>,
+    pub held: Box<dyn Holds>,
+}
+
+/// It gets the environment and the folder this keeper was started with.
+fn start(program: &[String], terminal: Option<(u16, u16)>) -> Result<Started> {
+    let started = match terminal {
+        Some((cols, rows)) => system::in_terminal(program, cols, rows),
+        None => system::plain(program),
+    };
+    started.with_context(|| format!("can't start {}", program[0]))
 }
 
 struct Program {
-    held: Held,
+    held: Box<dyn Holds>,
     typed: threads::Sender<Vec<u8>>,
     printing: Arc<Printing>,
 }
 
 impl Program {
-    /// It gets the environment and the folder this keeper was started with.
-    fn start(program: &[String], terminal: Option<(u16, u16)>, events: UnboundedSender<Event>) -> Result<Self> {
-        let started = match terminal {
-            Some((cols, rows)) => system::in_terminal(program, cols, rows),
-            None => system::plain(program),
-        };
-        let Started { mut from, mut to, ended, held } = started.with_context(|| format!("can't start {}", program[0]))?;
+    fn with(Started { mut from, mut to, ended, held }: Started, events: UnboundedSender<Event>) -> Result<Self> {
         let (typed, writing) = threads::channel::<Vec<u8>>();
 
         // They're read and written with calls that wait, so each waits in a thread of its own
