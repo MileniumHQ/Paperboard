@@ -196,6 +196,8 @@ pub enum Act {
 pub enum Menu {
     Server(String),
     IconOf(String),
+    /// What a world is uploaded as.
+    WorldFor(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -303,6 +305,11 @@ pub enum Dialog {
         offered: FilesOffered,
     },
     DeleteWorld {
+        server: String,
+        name: String,
+    },
+    /// Players are on, who leave when the server starts again with it.
+    SwitchWorld {
         server: String,
         name: String,
     },
@@ -784,6 +791,7 @@ impl Window {
                 Dialog::Agree(server) | Dialog::Change { server, .. } | Dialog::Wipe { server, .. } => !is(server, Status::Offline),
                 Dialog::World { server, name } => Self::world_of(computers, server, name).is_none(),
                 Dialog::DeleteWorld { server, name } => Self::world_of(computers, server, name).is_none() || !is(server, Status::Offline),
+                Dialog::SwitchWorld { server, name } => Self::world_of(computers, server, name).is_none() || !is(server, Status::Online),
                 Dialog::Stop(server) => !is(server, Status::Online),
                 Dialog::Download(server) => find(computers, server).is_none_or(|(_, own)| own.is_set_up || own.setup.is_some()),
                 Dialog::Rename { server, .. }
@@ -1363,7 +1371,7 @@ impl Window {
 
     fn menu(&self, computers: &[Computer]) -> Option<Node> {
         let menu = self.menu.as_ref()?;
-        let (Menu::Server(id) | Menu::IconOf(id)) = menu;
+        let (Menu::Server(id) | Menu::IconOf(id) | Menu::WorldFor(id)) = menu;
         let (computer, server) = find(computers, id)?;
         let away = computer.away.is_some();
         let item = |symbol: &str, words: &str, disabled: bool, act: Act| PaperContextMenuItem {
@@ -1379,6 +1387,12 @@ impl Window {
             let gone = Act::Do(id.clone(), To::List { message: None, icon: NewIcon::Remove });
             let remove = PaperContextMenuItem { danger: true, ..item("delete", "common.remove", away || server.facts.icon.is_empty(), gone) };
             return Some(PaperContextMenu { key: "icon menu".into(), on_close, children: nodes![change, remove], ..Default::default() }.into());
+        }
+        if let Menu::WorldFor(_) = menu {
+            let upload =
+                |symbol: &str, words: &str, picks| PaperContextMenuItem { picks: Some(picks), ..item(symbol, words, away, Act::UploadWorld(id.clone())) };
+            let children = nodes![upload("folder_zip", "worlds.uploadZip", FileKind::File), upload("folder", "worlds.uploadFolder", FileKind::Folder)];
+            return Some(PaperContextMenu { key: "world menu".into(), target: "upload world".into(), on_close, children, ..Default::default() }.into());
         }
         let runs = Self::game(server).is_some_and(|game| game.runs.is_some());
         let children = nodes![
@@ -1416,7 +1430,7 @@ impl Window {
     fn under(dialog: &Dialog) -> Option<Dialog> {
         match dialog {
             Dialog::InstallAddon(Chosen { shown, over: true, .. }) | Dialog::RemoveAddon { shown, over: true } => Some(Dialog::Addon(shown.clone())),
-            Dialog::DeleteWorld { server, name } => Some(Dialog::World { server: server.clone(), name: name.clone() }),
+            Dialog::DeleteWorld { server, name } | Dialog::SwitchWorld { server, name } => Some(Dialog::World { server: server.clone(), name: name.clone() }),
             _ => None,
         }
     }
@@ -1451,6 +1465,11 @@ impl Window {
                 let body = self.delete_world_words(find(computers, server)?.1, world)?;
                 let act = Act::Do(server.clone(), To::World(Deed::Delete(name.clone())));
                 (WORDS.get(&self.lang, "worlds.deleteTitle", &[("title", &world.title())]), vec![text(body)], "common.delete", PaperButtonVariant::Danger, act)
+            }
+            Dialog::SwitchWorld { server, name } => {
+                let title = WORDS.get(&self.lang, "worlds.switchTitle", &[("title", &Self::world_of(computers, server, name)?.title())]);
+                let online = WORDS.get(&self.lang, "worlds.switchOnline", &[("count", &find(computers, server)?.1.live.players.len())]);
+                (title, vec![text(online)], "worlds.switchNow", PaperButtonVariant::Danger, Self::switch_world(server, name))
             }
             Dialog::TakenFiles { names, .. } => {
                 let answer = |own| Action::new(Act::Files(FilesAct::Answer(own)));

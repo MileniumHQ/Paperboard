@@ -7,7 +7,10 @@ use std::{
 
 use anyhow::{Context, Result};
 
-use super::nbt::{self, Tag};
+use super::{
+    launch::numbers,
+    nbt::{self, Tag},
+};
 use crate::{
     WORDS,
     games::{Worlds, is_device},
@@ -19,6 +22,9 @@ const PARTS: [&str; 3] = ["overworld", "nether", "end"];
 const BESIDE: [&str; 2] = ["_nether", "_the_end"];
 /// Where they are when they're in the world's own folder: before 26.1, and since.
 const INSIDE: [[&str; 2]; 2] = [["DIM-1", "dimensions/minecraft/the_nether"], ["DIM1", "dimensions/minecraft/the_end"]];
+
+/// What it was last played in, among what only this game knows how to say.
+const VERSION: &str = "version";
 
 pub struct Minecraft;
 
@@ -59,9 +65,11 @@ impl Worlds for Minecraft {
             let inside = INSIDE[own].iter().any(|place| world.join(place).join("region").is_dir());
             inside || folder.join(format!("{name}{}", BESIDE[own])).join(LEVEL).is_file()
         };
+        let version = if let Some(Tag::Text(name)) = own.get("Version").and_then(|own| own.get("Name")) { Some(name.clone()) } else { None };
         Ok(Some(World {
             name: name.into(),
             made: true,
+            own: version.map(|name| (VERSION.into(), name.into())).into_iter().collect(),
             parts: PARTS.iter().zip([None, Some(0), Some(1)]).filter(|(_, own)| own.is_none_or(has)).map(|(part, _)| part.to_string()).collect(),
             played: if let Some(Tag::Whole(at)) = own.get("LastPlayed") { u64::try_from(*at).ok().filter(|at| *at > 0) } else { None },
             ..Default::default()
@@ -76,6 +84,12 @@ impl Worlds for Minecraft {
     fn rows(&self, world: &World, lang: &str) -> Vec<(String, String, bool)> {
         let is = |part: &str| if world.parts.iter().any(|own| own == part) { "worlds.made" } else { "worlds.unmade" };
         PARTS.iter().map(|part| (called(part, lang), WORDS.get(lang, is(part), &[]), false)).collect()
+    }
+
+    fn doubt(&self, world: &World, version: &str, lang: &str) -> Option<[String; 2]> {
+        let own = world.own.get(VERSION)?.as_str()?;
+        let words = || [WORDS.get(lang, "worlds.newerTitle", &[]), WORDS.get(lang, "worlds.newer", &[("world", &own), ("server", &version)])];
+        (numbers(own)? > numbers(version)?).then(words)
     }
 
     fn delete_note(&self, world: &World, lang: &str) -> String {
@@ -136,11 +150,12 @@ impl Worlds for Minecraft {
 #[cfg(test)]
 pub fn make(folder: &Path, name: &str) -> std::io::Result<()> {
     fs::create_dir_all(folder.join(name))?;
-    // Data { LastPlayed: 1000 }
+    // Data { LastPlayed: 1000, Version { Name: "1.21.4" } }
     let text = |own: &str| [&(own.len() as u16).to_be_bytes()[..], own.as_bytes()].concat();
     let long = |own: &str, value: i64| [vec![4], text(own), value.to_be_bytes().to_vec()].concat();
     let group = |own: &str, inside: Vec<u8>| [vec![10], text(own), inside, vec![0]].concat();
-    fs::write(folder.join(name).join(LEVEL), group("", group("Data", long("LastPlayed", 1000))))
+    let version = group("Version", [vec![8], text("Name"), text("1.21.4")].concat());
+    fs::write(folder.join(name).join(LEVEL), group("", group("Data", [long("LastPlayed", 1000), version].concat())))
 }
 
 #[cfg(test)]
@@ -158,6 +173,8 @@ mod tests {
         names.sort();
         assert_eq!(names, ["My World", "lone_nether", "world"]);
         let own = Minecraft.about(folder.path(), "world").unwrap().unwrap();
+        let doubts = |version: &str| Minecraft.doubt(&own, version, "en").is_some();
+        assert_eq!(["1.21.3", "1.21.4", "26.1", "24w10a"].map(doubts), [true, false, false, false]);
         assert_eq!((own.played, own.parts), (Some(1000), PARTS.map(String::from).into()));
         fs::create_dir_all(folder.path().join("My World/dimensions/minecraft/the_nether/region")).unwrap();
         let own = Minecraft.about(folder.path(), "My World").unwrap().unwrap();

@@ -1104,16 +1104,31 @@ async fn worlds_are_switched_made_and_carried_over_from_another_computer() {
     at_a.until(|own| active(own, "Old one") && !active(own, "world")).await;
     soon(|| is("level-name=Old one")).await;
 
-    // While it runs, its worlds stay the way they are
+    // While it runs, none comes or goes
     choose(&at_a, "pages", "overview");
     press_soon(&mut at_a, "Start").await;
     press_soon(&mut at_a, "Accept & Start").await;
     at_a.until(|own| has(own, "0 / 20")).await;
     choose(&at_a, "pages", "worlds");
-    at_a.until(|own| has(own, "Stop the server to switch, create, or delete worlds.") && off(own, "New World")).await;
+    at_a.until(|own| has(own, "Stop the server to create or delete worlds.") && off(own, "New World")).await;
     open(&mut at_a, "world").await;
-    assert!(off(&at_a, "Switch to this world") && off(&at_a, "Delete"));
-    at_a.act("PaperModal", |_| true, "onClose", Value::Null);
+    assert!(off(&at_a, "Delete"));
+    // It starts again with another one, and says so when someone's on
+    press(&at_a, "Switch and restart");
+    at_a.until(|own| active(own, "world") && own.all("PaperModal").is_empty()).await;
+    soon(|| is("level-name=world") && fs::read_to_string(b.server.join("args")).unwrap().lines().count() == 2).await;
+    choose(&at_a, "pages", "overview");
+    at_a.until(|own| has(own, "0 / 20")).await;
+    at_a.act("PaperConsole", |_| true, "onCommand", "Ash joined the game".into());
+    at_a.until(|own| has(own, "1 / 20")).await;
+    choose(&at_a, "pages", "worlds");
+    open(&mut at_a, "Old one").await;
+    press(&at_a, "Switch and restart");
+    at_a.until(|own| has(own, "1 player is online")).await;
+    assert!(is("level-name=world"));
+    sure(&at_a);
+    at_a.until(|own| active(own, "Old one") && own.all("PaperModal").is_empty()).await;
+    soon(|| is("level-name=Old one") && fs::read_to_string(b.server.join("args")).unwrap().lines().count() == 3).await;
 
     // But all of one can be packed
     open(&mut at_a, "Old one").await;
@@ -1147,9 +1162,11 @@ async fn worlds_are_switched_made_and_carried_over_from_another_computer() {
 
     // A zip from here lands there, whole
     let upload = async |window: &mut Window, files: &[(&str, &Path)], name: &str| {
-        window.until(|own| own.all("PaperButton").iter().any(|own| own["key"] == "upload world" && own["disabled"] != true)).await;
+        press_ready(window, "upload world").await;
+        let kind = if files[0].0.contains('/') { "Folder" } else { "Zip file" };
+        window.until(|own| own.all("PaperContextMenuItem").iter().any(|own| own["children"] == kind)).await;
         let offered = window.offer(files, &[]);
-        window.act("PaperButton", |own| own["key"] == "upload world", "onClick", serde_json::to_value(&offered).unwrap());
+        window.act("PaperContextMenuItem", |own| own["children"] == kind, "onClick", serde_json::to_value(&offered).unwrap());
         window.until(|own| own.all("PaperInput").iter().any(|own| own["key"] == "name" && own["value"] == name)).await;
         sure(window);
     };
@@ -1159,6 +1176,13 @@ async fn worlds_are_switched_made_and_carried_over_from_another_computer() {
     assert_eq!(fs::read(b.server.join("Mine_nether/level.dat")).unwrap(), level(&[("keepInventory", "Old one_nether")]));
     at_a.until(|own| !own.has_offers()).await;
     assert!(at_a.toasts.is_empty(), "{:?}", at_a.toasts);
+    // So does a folder
+    let from = a.computer.dir.path().join("level.dat");
+    fs::write(&from, level(&[("keepInventory", "Island")])).unwrap();
+    upload(&mut at_a, &[("Island/level.dat", &from), ("Island/region/r.0.0.mca", &from)], "Island").await;
+    at_a.until(|own| card(own, "Island").is_some() && !own.has_offers()).await;
+    assert_eq!(fs::read(b.server.join("Island/region/r.0.0.mca")).unwrap(), fs::read(&from).unwrap());
+
     let not_one = a.computer.dir.path().join("notes.zip");
     let mut notes = zip::ZipWriter::new(fs::File::create(&not_one).unwrap());
     notes.start_file("notes.txt", zip::write::SimpleFileOptions::default()).unwrap();

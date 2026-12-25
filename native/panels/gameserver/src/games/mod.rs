@@ -562,6 +562,10 @@ pub trait Worlds: Sync {
     fn summary(&self, world: &World, lang: &str) -> String;
     /// The rest that there is to know of it: what each is about, what that is, and whether people copy that.
     fn rows(&self, world: &World, lang: &str) -> Vec<(String, String, bool)>;
+    /// Why this version of the server may not open it, as a title and more of it.
+    fn doubt(&self, _world: &World, _version: &str, _lang: &str) -> Option<[String; 2]> {
+        None
+    }
     /// The one that it runs is shown before it's made, and they go by their names instead of when they were played.
     fn shows_unmade(&self) -> bool {
         false

@@ -14,7 +14,7 @@ use crate::{
         Opens, Runs, Worlds,
         options::{Kind, Page, text},
     },
-    window::{Act, Computer, Dialog, Window, find, icon, row},
+    window::{Act, Computer, Dialog, Menu, Window, find, icon, row},
     words::{Deed, Given, Look, Seen, Server, Status, To, World},
     world_files,
 };
@@ -84,12 +84,13 @@ impl Window {
         let is_file = Self::worlds_of(server).is_some_and(|(_, worlds)| worlds.ending().is_some());
         let name = if is_file { free_name(Self::all_worlds(computer, server), &usual) } else { usual.clone() };
         let new = Dialog::NewWorld(Draft { server: id.into(), name, ..Default::default() });
+        let (picks, upload) = if is_file { (Some(FileKind::File), Act::UploadWorld(id.into())) } else { (None, Act::Menu(Menu::WorldFor(id.into()))) };
         let buttons = nodes![
             PaperButton {
                 key: "upload world".into(),
                 disabled,
-                picks: Some(FileKind::File),
-                on_click: Action::new(Act::UploadWorld(id.into())),
+                picks,
+                on_click: Action::new(upload),
                 children: nodes![icon("upload"), self.say("worlds.upload")],
                 ..Default::default()
             },
@@ -279,6 +280,9 @@ impl Window {
                 ..Default::default()
             }]),
         }
+        if let Some([title, words]) = worlds.doubt(world, &server.facts.version, &self.lang) {
+            children.push(self.warning(title, words));
+        }
         if world.trouble.is_none() || unreadable.is_some() {
             let row = |(label, value, copied): (String, String, bool)| {
                 let copy = PaperCopyButton { text: value.clone(), ..Default::default() };
@@ -309,17 +313,24 @@ impl Window {
             }]);
         }
         if !world.active {
+            let asks = server.live.status == Status::Online && !server.live.players.is_empty();
+            let switch = if asks { Act::Ask(Dialog::SwitchWorld { server: id.into(), name: name.into() }) } else { Self::switch_world(id, name) };
+            let comes_or_goes = matches!(server.live.status, Status::Stopping | Status::Restarting);
             footer.extend(nodes![PaperButton {
                 key: "switch world".into(),
                 variant: PaperButtonVariant::Success,
-                disabled: busy || !stopped || (world.trouble.is_some() && unreadable.is_some()),
-                on_click: Action::new(Act::Do(id.into(), To::World(Deed::Choose { name: name.into(), new: None }))),
-                children: nodes![say("worlds.switch")],
+                disabled: busy || comes_or_goes || (world.trouble.is_some() && unreadable.is_some()),
+                on_click: Action::new(switch),
+                children: nodes![say(if stopped { "worlds.switch" } else { "worlds.switchNow" })],
                 ..Default::default()
             }]);
         }
         let children = nodes![PaperFlex { gap: PaperSpacing::Full, children, ..Default::default() }];
         Some(Self::modal(world.title().into(), ModalSize::Medium, children, footer))
+    }
+
+    pub fn switch_world(server: &str, name: &str) -> Act {
+        Act::Do(server.into(), To::World(Deed::Choose { name: name.into(), new: None }))
     }
 
     /// What deleting a world takes along.

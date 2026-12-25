@@ -70,11 +70,13 @@ impl Server {
         let stopped = || if self.is_offline() { free() } else { Err(Error::msg(self.word("worlds.stopFirst", &[]))) };
         match deed {
             Deed::Choose { name, new } => {
-                stopped()?;
                 match &new {
-                    Some(_) => self.check_name(worlds, &name)?,
+                    Some(_) => {
+                        stopped()?;
+                        self.check_name(worlds, &name)?;
+                    }
                     None if worlds.about(&self.folder, &name)?.is_none() => bail!(self.word("worlds.gone", &[])),
-                    None => {}
+                    None => free()?,
                 }
                 let new = new.map(|new| self.how(worlds, &new)).transpose()?;
                 if let Some(making) = new.as_ref().and_then(|new| worlds.make(&self.its(), &name, new)) {
@@ -140,12 +142,12 @@ impl Server {
         Ok(fields.map(|field| (field.id.into(), own(field))).collect())
     }
 
-    /// It runs this one from now on, which is made the way that `new` says if it's new.
+    /// It runs this one from now on, which is made the way that `new` says if it's new. A server that runs starts again
+    /// for that.
     pub(super) fn choose_world(&mut self, worlds: &dyn Worlds, name: String, new: Option<Map<String, Value>>) -> Result<()> {
-        let runs = self.runs().context("no such game")?;
         let mut all = new.unwrap_or_default();
         all.insert(worlds.option().into(), name.clone().into());
-        runs.set(&mut self.saved, &self.folder, &all)?;
+        self.set_for_next(all)?;
         // What was set about the world before isn't for this one
         let settings = &mut self.saved.settings;
         let mut others = settings.remove(RULES_OF).and_then(|own| if let Value::Object(own) = own { Some(own) } else { None }).unwrap_or_default();
@@ -161,7 +163,9 @@ impl Server {
         self.facts.world = name;
         self.known.stale = true;
         self.book.stale();
-        self.options.stale();
+        if matches!(self.live.status, Status::Starting | Status::Online) {
+            self.stop(true);
+        }
         Ok(())
     }
 
