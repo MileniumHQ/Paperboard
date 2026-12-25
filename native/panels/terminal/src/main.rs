@@ -2,13 +2,19 @@
 mod blocks;
 mod marks;
 mod own;
+mod saved;
 mod session;
 mod shell;
 mod tabs;
 mod window;
 mod words;
 
-use std::{collections::HashMap, process::ExitCode, sync::LazyLock};
+use std::{
+    collections::HashMap,
+    process::ExitCode,
+    sync::LazyLock,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
 
 use anyhow::Result;
 use paper::{
@@ -19,14 +25,22 @@ use paper::{
     panel::{Event, Panel},
     problem::Problem,
     strings,
+    widget::Shown,
 };
 use serde_json::{Value, json};
-use tokio::sync::mpsc;
+use tokio::{
+    sync::mpsc,
+    time::{Instant, sleep_until},
+};
 
 use crate::{
     own::{Own, new_id},
+    saved::{
+        Draft, Saved,
+        widget::{self, COMMAND, Pinned},
+    },
     tabs::{Layout, Tab},
-    window::{Act, Computer, Dialog, Placed, Then, Window},
+    window::{Act, Computer, Dialog, Menu, Placed, Then, Window},
     words::{Change, Part, State},
 };
 
@@ -36,12 +50,38 @@ static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
 const ORDER: &str = "tabOrder/order";
 const LAST: &str = "lastTab/last";
 
+/// How often a window says anew how long ago something was.
+const AGO: Duration = Duration::from_secs(15);
+
+/// Milliseconds since 1970.
+fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64
+}
+
+/// The last lines of what a command printed, which say why it failed.
+fn tail(printed: &str) -> String {
+    const LINES: usize = 10;
+    const CHARACTERS: usize = 1000;
+    let lines: Vec<_> = printed.trim().lines().collect();
+    let tail = lines[lines.len().saturating_sub(LINES)..].join("\n");
+    match tail.char_indices().rev().nth(CHARACTERS - 1) {
+        Some((at, _)) if at > 0 => format!("…{}", &tail[at..]),
+        _ => tail,
+    }
+}
+
 struct Terminal {
     panel: Panel,
     own: Own,
     all: Everywhere<State, Change, Then>,
     windows: HashMap<u64, Window>,
+    /// On Home, here or on another computer.
+    widgets: HashMap<u64, Pinned>,
     blocks: Blocks,
+    /// The saved commands that were there last.
+    saved: Vec<Saved>,
+    /// When it was last said how long ago something was.
+    said: Instant,
 }
 
 #[tokio::main(flavor = "current_thread")]
@@ -57,10 +97,13 @@ async fn main() -> ExitCode {
 
 async fn run() -> Result<()> {
     let (news, mut heard) = mpsc::unbounded_channel();
-    let panel = Panel::connect().await?;
-    let own = Own::load(Panel::data(), news, &panel).await?;
+    let (ran, mut runs) = mpsc::unbounded_channel();
+    let mut panel = Panel::connect().await?;
+    let own = Own::load(Panel::data(), news, ran, &mut panel).await?;
     let all = Everywhere::new(&panel, "Terminal", &WORDS);
-    let mut terminal = Terminal { panel, own, all, windows: HashMap::new(), blocks: Blocks::default() };
+    let saved = saved::list(&panel);
+    let (windows, widgets, blocks) = Default::default();
+    let mut terminal = Terminal { panel, own, all, windows, widgets, blocks, saved, said: Instant::now() };
     loop {
         let changed = tokio::select! {
             event = terminal.panel.next() => match event {
@@ -68,6 +111,8 @@ async fn run() -> Result<()> {
                 None => break,
             },
             Some(news) = heard.recv() => terminal.own.on_news(&terminal.panel, news),
+            Some(news) = runs.recv() => terminal.on_run(news),
+            () = sleep_until(terminal.said + AGO), if terminal.says_ago() => true,
         };
         if changed {
             terminal.settle();
@@ -100,13 +145,30 @@ impl Terminal {
                 let last = self.panel.shared().get(LAST).and_then(Value::as_str).map(Into::into);
                 self.windows.entry(view).or_insert_with(|| Window { fresh: true, wants: last, ..Default::default() }).lang = lang;
             }
+            News::Event(Event::Widget { view, lang, widget }) => {
+                self.widgets.insert(view, Pinned { shown: Shown { lang, ask: widget }, refused: None });
+            }
             News::Event(Event::Closed { view }) => {
+                self.widgets.remove(&view);
                 self.windows.remove(&view);
                 self.own.unwatch(|by| by.0 == view);
                 return false;
             }
             News::Event(Event::Said { view, message }) => {
                 let ViewMessage::Act { on, value } = *message else { return false };
+                if let Some(own) = self.widgets.get_mut(&view) {
+                    match on.read() {
+                        Ok(widget::Act::Run) => {
+                            let id = own.shown.option(COMMAND).to_string();
+                            let from = self.own.runs.of(&id);
+                            self.own.lang.clone_from(&own.shown.lang);
+                            own.refused = self.own.apply(&self.panel, Change::Run { id }).err().map(|why| (why.to_string(), from));
+                        }
+                        Ok(widget::Act::Open) => self.panel.say(view, &ViewMessage::Open { panel: String::new(), at: String::new() }),
+                        Err(error) => eprintln!("not something to do in a widget: {error}"),
+                    }
+                    return true;
+                }
                 match on.read() {
                     Ok(act) => self.act(view, act, value),
                     Err(error) => {
@@ -118,6 +180,8 @@ impl Terminal {
             News::Event(Event::NotShared { key, why }) => {
                 if key == LAST {
                     self.panel.reports().wrong("last-tab", &Problem::new(&WORDS, "lastTab"), &Problem::new(&WORDS, "lastTabWhy").with("error", why));
+                } else if key != ORDER {
+                    self.windows.keys().for_each(|view| self.all.toast(&self.panel, *view, "errors.saveCommand", why.clone()));
                 } else if self.windows.is_empty() {
                     self.panel.reports().wrong("tab-order", &Problem::new(&WORDS, "saveOrder"), as_is(&why));
                 } else {
@@ -126,7 +190,7 @@ impl Terminal {
             }
             News::Event(Event::Shared) => {}
             News::Event(Event::Blocks(said)) => {
-                let Some(call) = self.blocks.hear(said, blocks::offer) else { return false };
+                let Some(call) = self.blocks.hear(said, |lang| blocks::offer(lang, &self.saved)) else { return false };
                 self.answer(call);
             }
             // It has no files that a window can ask for
@@ -144,13 +208,42 @@ impl Terminal {
         for (event, values) in self.own.happened.drain(..) {
             self.blocks.happened("", event, &values);
         }
+        self.said = Instant::now();
+        let saved = saved::list(&self.panel);
+        if self.saved != saved {
+            self.saved = saved;
+            self.blocks.changed("", "saved-commands");
+            self.blocks.changed_offer(|lang| blocks::offer(lang, &self.saved));
+        }
         for view in self.windows.keys().copied().collect::<Vec<_>>() {
             self.choose_tab(view);
         }
         let order = self.order();
         let placed = self.placed(&order);
-        let drawn: Vec<_> = self.windows.iter().map(|(view, window)| (*view, window.draw(self.all.computers(), &placed, self.own.tabs.layout))).collect();
+        let shown = saved::Shown { list: &self.saved, unreadable: self.own.runs.unreadable.as_ref(), now: now() };
+        let windows = self.windows.iter().map(|(view, window)| (*view, window.draw(self.all.computers(), &placed, self.own.tabs.layout, &shown)));
+        let widgets = self.widgets.iter().map(|(view, own)| (*view, own.draw(&self.saved, &self.own.runs, shown.now)));
+        let drawn: Vec<_> = windows.chain(widgets).collect();
         drawn.into_iter().for_each(|(view, root)| self.panel.show(view, root));
+    }
+
+    /// Someone sees how long ago a saved command ran.
+    fn says_ago(&self) -> bool {
+        let shows = |window: &Window| window.menu == Some(Menu::Saved) || matches!(window.dialog, Some(Dialog::Saved(_)));
+        !self.widgets.is_empty() || self.windows.values().any(shows)
+    }
+
+    /// True when one is over.
+    fn on_run(&mut self, news: saved::News) -> bool {
+        let Some((id, run, waiting)) = self.own.runs.hear(&self.panel, news) else { return false };
+        // It may have been removed meanwhile
+        if self.saved.iter().any(|own| own.id == id) {
+            let how = json!({ "command": id, "succeeded": run.exit_code == Some(0), "exit-code": run.exit_code, "result": run.result() });
+            self.own.happened.push(("saved-command-finished", how));
+        }
+        self.settle();
+        waiting.into_iter().for_each(|reply| reply.done(Value::Null));
+        false
     }
 
     /// A computer's tabs were like this, so what's new is noted for each window that isn't showing it.
@@ -352,6 +445,29 @@ impl Terminal {
                 }
             }
             Act::CloseDialog => window.dialog = None,
+            Act::RunSaved(id) => {
+                let Some((place, _)) = self.find(&self.windows[&view].tab) else { return };
+                self.change(view, place, "errors.startSaved", Change::Run { id }, Then::Nothing);
+            }
+            Act::ManageSaved => self.dialog(view, Dialog::Saved(Draft::default())),
+            Act::RemoveSaved(id) => saved::forget(&mut self.panel, &id),
+            Act::NameSaved | Act::WriteSaved | Act::KeepSaved => {
+                let Some(Dialog::Saved(draft)) = &mut window.dialog else { return };
+                let text = value.as_str().unwrap_or_default();
+                match act {
+                    Act::NameSaved => draft.name = text.into(),
+                    Act::WriteSaved => draft.command = text.into(),
+                    _ if draft.command.trim().is_empty() || self.own.runs.unreadable.is_some() => {}
+                    _ => match saved::keep(&mut self.panel, &draft.name, &draft.command, &window.lang) {
+                        Ok(_) => *draft = Draft::default(),
+                        Err(why) => {
+                            let why = why.say(&window.lang);
+                            self.all.toast(&self.panel, view, "errors.saveCommand", why);
+                        }
+                    },
+                }
+            }
+            Act::ReadSaved => self.own.runs.read(&mut self.panel),
         }
     }
 

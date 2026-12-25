@@ -12,7 +12,8 @@ use std::{
 };
 
 use paper::{
-    Action, Adding, Control, FileInfo, FileOffered, FileRow, FileRows, FilesOffered, Frame, FrameKind, Loss, Opening, PROTOCOL, ViewMessage,
+    Action, Adding, Control, FileInfo, FileOffered, FileRow, FileRows, FilesOffered, Frame, FrameKind, Loss, Opening, PROTOCOL, ViewMessage, WidgetAsk,
+    WidgetSize,
     blocks::PAPERBOARD,
     files::{self, OPENED, OPENER, Offered},
     keep::Ask,
@@ -344,6 +345,20 @@ impl Window {
 
     pub fn open(&self) {
         self.control(&Control::OpenView(Opening { view: self.view, panel: self.panel.clone(), lang: "en".into(), ..Default::default() }));
+    }
+
+    /// Shows one of the panel's widgets, as Home does.
+    pub fn open_widget(&self, id: &str, size: (u32, u32), options: &[(&str, &str)]) {
+        let options = options.iter().map(|(option, value)| (option.to_string(), value.to_string())).collect();
+        let widget = Some(WidgetAsk { id: id.into(), size: WidgetSize { w: size.0, h: size.1 }, options });
+        self.control(&Control::OpenView(Opening {
+            view: self.view,
+            panel: self.panel.clone(),
+            by: "tests".into(),
+            lang: "en".into(),
+            widget,
+            ..Default::default()
+        }));
     }
 
     /// The components with this name, wherever they are.

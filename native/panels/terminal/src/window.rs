@@ -8,7 +8,7 @@ use paper::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    WORDS,
+    WORDS, saved,
     tabs::{Beside, Layout, Session, Tab},
     words::{Part, State},
 };
@@ -49,18 +49,30 @@ pub enum Act {
     Close(String, Part),
     CloseSure,
     CloseDialog,
+    /// Runs this saved command on the computer in front.
+    RunSaved(String),
+    ManageSaved,
+    RemoveSaved(String),
+    /// What's written for the next one.
+    NameSaved,
+    WriteSaved,
+    KeepSaved,
+    /// Reads them again, after they couldn't be.
+    ReadSaved,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Menu {
     Shells,
     Split,
+    Saved,
     Tab(String),
 }
 
 pub enum Dialog {
     Rename { tab: String, name: String },
     Close { tab: String, part: Part, commands: Vec<String> },
+    Saved(saved::Draft),
 }
 
 /// What a tab did while this window showed another.
@@ -124,6 +136,7 @@ struct Bar<'a> {
     computers: &'a [Computer],
     tabs: &'a [Placed<'a>],
     vertical: bool,
+    saved: &'a saved::Shown<'a>,
 }
 
 impl Bar<'_> {
@@ -171,8 +184,8 @@ impl Window {
         }
     }
 
-    pub fn draw(&self, computers: &[Computer], tabs: &[Placed], layout: Layout) -> Node {
-        let bar = Bar { computers, tabs, vertical: layout == Layout::Vertical };
+    pub fn draw(&self, computers: &[Computer], tabs: &[Placed], layout: Layout, saved: &saved::Shown) -> Node {
+        let bar = Bar { computers, tabs, vertical: layout == Layout::Vertical, saved };
         let unreadable = &computers[0].state.unreadable;
         let Some(tab) = tabs.iter().find(|tab| tab.key == self.tab) else {
             if let Some(error) = unreadable {
@@ -189,7 +202,7 @@ impl Window {
         let mut children: Vec<Node> = self.notices(&bar, tab);
         children.extend(nodes![self.screens(tab)]);
         children.extend(self.menu(&bar, tab));
-        children.extend(self.dialog());
+        children.extend(self.dialog(&bar, tab));
         let all = PaperTabs {
             key: "all".into(),
             vertical: bar.vertical,
@@ -316,6 +329,7 @@ impl Window {
             Some(_) => tool("split", "close_fullscreen", "common.closeSplit", away, Act::Close(placed.key.clone(), Part::Second)),
             None => tool("split", "vertical_split", "toolbar.split", away, Act::Menu(Menu::Split)),
         });
+        children.push(tool("saved", "bookmarks", "common.savedCommands", false, Act::Menu(Menu::Saved)));
         children
     }
 
@@ -357,13 +371,14 @@ impl Window {
         }
     }
 
-    fn item(&self, symbol: &str, words: &str, disabled: bool, act: Act) -> Node {
+    pub fn item(&self, symbol: &str, words: &str, disabled: bool, act: Act) -> Node {
         PaperContextMenuItem { icon: symbol.into(), disabled, on_click: Action::new(act), children: self.say(words), ..Default::default() }.into()
     }
 
     fn menu(&self, bar: &Bar, front: &Placed) -> Option<Node> {
         let (target, children) = match self.menu.as_ref()? {
             Menu::Split => ("split", self.split_items(front)),
+            Menu::Saved => ("saved", self.saved_items(bar.saved, front.computer, bar.several())),
             Menu::Tab(id) => {
                 let tab = bar.tabs.iter().find(|tab| tab.key == *id)?;
                 let away = tab.computer.away.is_some();
@@ -432,14 +447,20 @@ impl Window {
         .into()
     }
 
-    fn dialog(&self) -> Option<Node> {
+    fn dialog(&self, bar: &Bar, front: &Placed) -> Option<Node> {
         let button = |variant, words: &str, disabled, act| {
             // Closing is what Enter does, once it's asked
             let auto_focus = variant == PaperButtonVariant::Danger;
             Node::from(PaperButton { variant, disabled, auto_focus, on_click: Action::new(act), children: nodes![self.say(words)], ..Default::default() })
         };
         let cancel = button(PaperButtonVariant::Text, "common.cancel", false, Act::CloseDialog);
+        let mut size = ModalSize::Small;
         let (title, children, footer) = match self.dialog.as_ref()? {
+            Dialog::Saved(draft) => {
+                size = ModalSize::Medium;
+                let (children, footer) = self.saved_dialog(bar.saved, front.computer, bar.several(), draft);
+                (self.say("common.savedCommands"), children, footer)
+            }
             Dialog::Rename { name, .. } => {
                 let input = PaperInput {
                     key: "name".into(),
@@ -451,7 +472,8 @@ impl Window {
                     on_submit: Action::new(Act::RenameSave),
                     ..Default::default()
                 };
-                (self.say("common.renameTab"), nodes![input], button(PaperButtonVariant::default(), "common.save", name.trim().is_empty(), Act::RenameSave))
+                let save = button(PaperButtonVariant::default(), "common.save", name.trim().is_empty(), Act::RenameSave);
+                (self.say("common.renameTab"), nodes![input], vec![cancel, save])
             }
             Dialog::Close { part, commands, .. } => {
                 let count = commands.len();
@@ -467,18 +489,10 @@ impl Window {
                 let mut children = nodes![PaperText { preset: PaperTextPreset::Body, children: format!("{still} {}", self.say(what)), ..Default::default() }];
                 children.extend(commands.iter().map(|line| Node::from(PaperCode { children: line.clone(), ..Default::default() })));
                 let children = nodes![PaperFlex { gap: PaperSpacing::Half, children, ..Default::default() }];
-                (title, children, button(PaperButtonVariant::Danger, close, false, Act::CloseSure))
+                (title, children, vec![cancel, button(PaperButtonVariant::Danger, close, false, Act::CloseSure)])
             }
         };
-        let modal = PaperModal {
-            key: "dialog".into(),
-            title,
-            size: ModalSize::Small,
-            on_close: Action::new(Act::CloseDialog),
-            children,
-            footer: vec![cancel, footer],
-            ..Default::default()
-        };
+        let modal = PaperModal { key: "dialog".into(), title, size, on_close: Action::new(Act::CloseDialog), children, footer, ..Default::default() };
         Some(modal.into())
     }
 }

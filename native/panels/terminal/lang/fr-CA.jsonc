@@ -5,7 +5,10 @@
         "newTab": "Nouvel onglet",
         "renameTab": "Renommer l’onglet",
         "closeTab": "Fermer l’onglet",
-        "closeSplit": "Fermer la division"
+        "closeSplit": "Fermer la division",
+        "tryAgain": "Réessayer",
+        "savedCommands": "Commandes enregistrées",
+        "runCommand": "Exécuter {command}"
     },
     "tabs": {
         "onComputer": "{computer} : {title}",
@@ -49,7 +52,25 @@
         "saveLayout": "Impossible d’enregistrer la disposition",
         "renameTab": "Impossible de renommer l’onglet",
         "lastTab": "Le dernier onglet n’a pas été mémorisé",
-        "lastTabWhy": "La prochaine fenêtre pourrait s’ouvrir sur un autre onglet : {error}"
+        "lastTabWhy": "La prochaine fenêtre pourrait s’ouvrir sur un autre onglet : {error}",
+        "startSaved": "Impossible de démarrer la commande",
+        "saveCommand": "Impossible d’enregistrer la commande",
+        "removeCommand": "Impossible de retirer la commande",
+        "savedUnreadable": "Impossible de lire les commandes enregistrées : {error}",
+        "fileVersion": "le fichier des commandes enregistrées est à la version {version}, alors que {expected} était attendue",
+        "commandRequired": "Une commande est obligatoire",
+        "commandTooLong": "Une commande enregistrée peut contenir {max} caractères au plus",
+        "commandNul": "Une commande enregistrée ne peut pas contenir de caractère NUL",
+        "nameControl": "Un nom ne peut pas contenir de caractères de contrôle",
+        "nameTooLong": "Un nom peut contenir {max} caractères au plus",
+        "tooMany": "Vous pouvez enregistrer {max} commandes au plus; retirez-en une d’abord",
+        "notFound": "Aucune commande enregistrée « {id} »; elle a peut-être été retirée",
+        "alreadyRunning": "« {command} » est déjà en cours d’exécution",
+        "tooManyRuns": "{max} commandes enregistrées au plus peuvent s’exécuter en même temps",
+        "couldNotStart": "« {command} » n’a pas pu démarrer : {error}",
+        "notRunning": "« {command} » n’est pas en cours d’exécution",
+        "restartedUnseen": "Le service a redémarré et n’a pas vu comment cette exécution s’est terminée",
+        "lastRunNotSaved": "Impossible d’enregistrer la dernière exécution d’une commande"
     },
     "screen": {
         "exited": "Ce shell s’est terminé.",
@@ -89,7 +110,8 @@
         },
         "categories": {
             "tabs": "Onglets",
-            "shell": "Shell"
+            "shell": "Shell",
+            "saved": "Commandes enregistrées"
         },
         "names": {
             "command": "Commande",
@@ -104,7 +126,11 @@
             "split": "Est divisé",
             "succeeded": "Le shell a réussi",
             "tab": "Onglet",
-            "text": "Texte"
+            "text": "Texte",
+            "running": "Est en cours",
+            "last-result": "Dernier résultat",
+            "last-exit-code": "Dernier code de sortie",
+            "saved-command": "Commande enregistrée"
         },
         "choices": {
             "direction": {
@@ -120,6 +146,14 @@
                     "program": "Ce qui s’exécute devant le shell de l’onglet, comme vim, ou le shell lui-même à son invite; vide tant qu’aucun shell ne tourne",
                     "folder": "Le dossier où se trouve le shell de l’onglet; vide tant que le shell ne l’a pas indiqué (sh et cmd ne l’indiquent jamais)",
                     "split": "Il contient un deuxième shell à côté du premier"
+                }
+            },
+            "saved-command": {
+                "name": "Commande enregistrée",
+                "description": "Une commande enregistrée dans le panneau Terminal",
+                "about": {
+                    "last-result": "Comment sa dernière exécution s’est passée : Running, Exit 0, Stopped, Timed out, la raison de l’échec ou Not run yet",
+                    "last-exit-code": "Aucun pendant l’exécution, avant la première exécution, ou si sa dernière exécution s’est terminée sans code"
                 }
             }
         },
@@ -176,6 +210,34 @@
                 "text": "Exécuter {command} dans un shell",
                 "description": "Exécute une commande dans son propre shell, attend la fin et renvoie sa sortie standard; échoue si elle se termine par une erreur",
                 "gives": "Sortie du shell"
+            },
+            "save-command": {
+                "name": "Enregistrer la commande",
+                "description": "Enregistre une commande à exécuter plus tard depuis le panneau ou l’Accueil",
+                "text": "Enregistrer la commande {command} sous {name}"
+            },
+            "remove-saved-command": {
+                "name": "Retirer la commande enregistrée",
+                "text": "Retirer la commande enregistrée {command}",
+                "with": {
+                    "command": "Commande enregistrée"
+                }
+            },
+            "run-saved-command": {
+                "name": "Exécuter la commande enregistrée",
+                "description": "Démarre une commande enregistrée sans attendre la fin; Quand une commande enregistrée se termine indique comment elle s’est terminée",
+                "text": "Exécuter la commande enregistrée {command}",
+                "with": {
+                    "command": "Commande enregistrée"
+                }
+            },
+            "stop-saved-command": {
+                "name": "Arrêter la commande enregistrée",
+                "description": "Arrête une commande enregistrée en cours d’exécution et attend qu’elle se termine",
+                "text": "Arrêter la commande enregistrée {command}",
+                "with": {
+                    "command": "Commande enregistrée"
+                }
             }
         },
         "value": {
@@ -191,6 +253,10 @@
                 "name": "Sortie de l’onglet",
                 "text": "{lines} dernières lignes de l’onglet {tab}",
                 "description": "Les dernières lignes affichées par le shell d’un onglet"
+            },
+            "saved-commands": {
+                "name": "Commandes enregistrées",
+                "description": "Les commandes enregistrées dans le panneau Terminal"
             }
         },
         "event": {
@@ -241,7 +307,80 @@
                     "succeeded": "Elle s’est terminée avec le code 0",
                     "result": "Comment elle s’est terminée, par exemple Exit 1"
                 }
+            },
+            "saved-command-finished": {
+                "name": "Quand une commande enregistrée se termine",
+                "description": "Se déclenche quand une exécution d’une commande enregistrée se termine : elle s’est terminée, a dépassé le délai ou a échoué",
+                "text": "Quand la commande enregistrée {command} se termine",
+                "with": {
+                    "command": "Commande enregistrée terminée",
+                    "succeeded": "La commande enregistrée a réussi",
+                    "exit-code": "Code de sortie de la commande enregistrée",
+                    "result": "Comment la commande enregistrée s’est terminée"
+                },
+                "about": {
+                    "succeeded": "Elle s’est terminée avec le code 0",
+                    "exit-code": "Aucun si elle a été arrêtée, a dépassé le délai ou n’a pas pu démarrer",
+                    "result": "Comment elle s’est terminée : Exit 0, Stopped, Timed out ou la raison de l’échec"
+                }
             }
+        }
+    },
+    "savedCommands": {
+        "runOn": "Exécuter sur {computer}",
+        "unreadable": "Impossible de lire les commandes enregistrées",
+        "none": "Aucune commande enregistrée",
+        "manage": "Gérer les commandes enregistrées…",
+        "name": "Nom (facultatif)",
+        "command": "Commande",
+        "full": "Terminal conserve {max} commandes enregistrées au plus. Retirez-en une pour en enregistrer une autre.",
+        "introOn": "Enregistrées sur tous vos ordinateurs. Elles s’exécutent sur {computer}, où vous êtes en ce moment.",
+        "intro": "Exécutez-les d’ici, ou épinglez-en une à l’Accueil avec le widget Commande épinglée.",
+        "readFailed": "Impossible de lire les commandes enregistrées",
+        "noneDescription": "Enregistrez-en une ci-dessous.",
+        "remove": "Retirer {command}",
+        "fallbackName": "Commande"
+    },
+    "runStatus": {
+        "justNow": "à l’instant",
+        "secondsAgo": "il y a {seconds} s",
+        "minutesAgo": "il y a {minutes} min",
+        "hoursAgo": "il y a {hours} h",
+        "daysAgo": "il y a {days} j",
+        "notRunYet": "Pas encore exécutée",
+        "pressRun": "Appuyez sur Exécuter pour la démarrer",
+        "notRunYetDetail": "Cette commande n’a pas encore été exécutée",
+        "running": "En cours…",
+        "startedCaption": "démarrée {ago}",
+        "startedDetail": "Démarrée {ago}",
+        "exit": "Sortie {code}",
+        "exitLine": "Sortie {code} · {ago}",
+        "exitDetail": "Terminée avec le code {code}, {ago}",
+        "timedOut": "Délai dépassé",
+        "timedOutLine": "Délai dépassé · {ago}",
+        "timedOutDetail": "Arrêtée après une exécution trop longue, {ago}",
+        "stopped": "Arrêtée",
+        "stoppedLine": "Arrêtée · {ago}",
+        "stoppedDetail": "Arrêtée avant la fin, {ago}",
+        "failed": "Échec",
+        "failedLine": "Échec · {ago}"
+    },
+    "widget": {
+        "title": "Commande épinglée",
+        "unreadable": "Commandes enregistrées illisibles",
+        "open": "Ouvrir",
+        "removed": "Commande retirée",
+        "removedDescription": "Elle n’est plus enregistrée dans Terminal; ouvrez le panneau pour en épingler une autre",
+        "running": "En cours",
+        "notStarted": "Non démarrée"
+    },
+    "widgets": {
+        "pinned-command": {
+            "name": "Commande épinglée",
+            "description": "Exécute une commande enregistrée et montre comment elle s’est terminée la dernière fois"
+        },
+        "options": {
+            "command": "Commande"
         }
     }
 }
