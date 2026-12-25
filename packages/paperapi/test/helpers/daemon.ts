@@ -1,15 +1,15 @@
-// The real Paperboard daemon in this test process, as the desktop app embeds
+// v0.5's daemon in this test process, which is the one PaperAPI talks to, as its app embedded
 // it (loopback, a port the OS picks, headless), on the throwaway
 // PAPERBOARD_DIR the preload set, and panel services as real child
 // processes booted the way the daemon boots them: PAPERBOARD_PANEL_ID,
 // a scoped PAPERCRANE_PANEL_TOKEN and PAPERCRANE_PORT.
 //
 // The daemon is loaded by a path the typechecker does not follow: it is
-// another target's source, typechecked by its own gate step.
+// from this repository's history (scripts/dev/v05.ts, which `bun run test` runs first).
 import { spawn, type ChildProcess } from "node:child_process";
 import { join } from "node:path";
 
-const DAEMON_ENTRY = join(import.meta.dir, "..", "..", "..", "..", "apps", "daemon", "src", "index.ts");
+const DAEMON_ENTRY = join(import.meta.dir, "../../../../target/v0.5/apps/daemon/src/index.ts");
 export const SERVICE_SCRIPT = join(import.meta.dir, "panelService.ts");
 const READY_TIMEOUT_MS = 20_000;
 

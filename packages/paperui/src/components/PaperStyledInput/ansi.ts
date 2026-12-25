@@ -3,7 +3,7 @@ import { getVarCss } from "../../utils/theme";
 
 // Text with a look, as programs write it to a terminal: a code (SGR) such as
 // "ESC [ 1 m" for bold stands before what looks different. The native window
-// reads the same (native/paper/src/styled.rs).
+// reads the same (packages/paper/src/styled.rs).
 
 export interface AnsiLook {
     bold?: boolean;

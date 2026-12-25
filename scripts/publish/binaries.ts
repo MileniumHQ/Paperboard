@@ -1,297 +1,302 @@
-// Building v0.5's Electron app and its server. Nothing uses it since
-// native.ts builds releases: it goes with apps/paperboard and apps/daemon
-// (native/docs/releases.md).
+// Builds everything that a release has for the system it runs on: the app in
+// each of its packages, Papercrane by itself, and the panels. The release
+// workflow runs it on each target's own runner; "Build binaries" does here.
+//
+// electron-builder makes the packages, as it did for v0.5. It's only given a
+// folder with finished programs, so there's no Electron in them. The names,
+// IDs, upgrade codes and scripts of each package stay the same with it, which
+// is what lets a new version take the place of an old one.
 import * as p from "@clack/prompts";
 import AdmZip from "adm-zip";
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "fs";
-import { basename, extname, join } from "path";
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "fs";
+import { join } from "path";
 import * as tar from "tar";
-import { craneCompileCommand } from "../build/supervisor";
+import type { Configuration } from "electron-builder";
 import {
     ALL_TARGETS,
+    APP_KEYS,
+    archOf,
     assetFileName,
-    isUpdatePayload,
-    isValidVersionSegment,
+    isReleaseVersion,
     missingAppKeys,
     missingLinuxPackageTools,
     osOf,
-    paperboardArtifacts,
     paperboardPackages,
-    type DlApp,
+    panelFileName,
+    type Os,
     type Target,
 } from "./publishLib";
-import { applyWindowsIcon } from "./windowsIcon";
-import { APP_DIR, bar, checkCancel, hashFile, mb, printTable, REPO_ROOT, sh, version } from "./common";
+import { APP_DIR, hashFile, mb, printTable, REPO_ROOT, sh, version } from "./common";
+import { allPanels, packPanel } from "./panels";
 
-const PB_BUILD_SCRIPT: Record<Target, string> = {
-    "linux-x64": "build:linux",
-    "linux-arm64": "build:linux-arm64",
-    "macos-x64": "build:mac-x64",
-    "macos-arm64": "build:mac-arm64",
-    "windows-x64": "build:win",
-};
+const PACKAGE_DIR = join(import.meta.dir, "package");
+const TARGET_DIR = process.env.CARGO_TARGET_DIR ?? join(REPO_ROOT, "target");
+/** Where a release's files are once it's built, by the names they're published under. */
+export const RELEASE_DIR = join(TARGET_DIR, "release-files");
+const WORK_DIR = join(TARGET_DIR, "packaging");
 
-export const distDir = join(APP_DIR, "dist");
+/** The newest glibc that the Linux programs may need. */
+const GLIBC = [2, 28] as const;
+const BUILD_IMAGE = { x64: "quay.io/pypa/manylinux_2_28_x86_64", arm64: "quay.io/pypa/manylinux_2_28_aarch64" };
 
-// Windows version-info metadata for standalone crane binaries. Bun only
-// accepts these flags when compiling ON Windows (cross-compiles from other
-// hosts reject them), so elsewhere the exe keeps default version info. The
-// icon is NOT set here: Bun also refuses `--windows-icon` in a cross-compile,
-// so it is applied to every build by applyCraneWindowsIcon below, from
-// apps/daemon/src/branding/icon.ico.
-function craneCompileFlags(target: Target): string[] {
-    if (osOf(target) !== "windows" || process.platform !== "win32") return [];
-    return ["--windows-title=Paperboard Server", "--windows-publisher=Paperboard"];
+/** Where Paperboard Cloud and its pages are. A build without them has nothing of Cloud in it. */
+const CLOUD = ["PAPERBOARD_CLOUD_URL", "PAPERBOARD_CLOUD_APP_URL"] as const;
+
+const HOST_OS: Record<string, Os> = { linux: "linux", darwin: "macos", win32: "windows" };
+
+export function hostTarget(): Target {
+    const host = `${HOST_OS[process.platform]}-${process.arch}` as Target;
+    if (!ALL_TARGETS.includes(host)) throw new Error(`Paperboard isn't made for ${process.platform} on ${process.arch}`);
+    return host;
 }
 
-// Stamp the Crane icon onto a freshly built Windows crane binary. Runs on
-// every host so a Linux/macOS cross-build never ships Bun's default logo.
-function applyCraneWindowsIcon(filePath: string): void {
-    const icon = join(REPO_ROOT, "apps", "daemon", "src", "branding", "icon.ico");
-    if (!existsSync(icon)) {
-        throw new Error(`The Windows server's icon is missing (${icon}); it would ship with Bun's default logo.`);
-    }
-    applyWindowsIcon(filePath, icon);
-}
+/** What an app was installed with, which it reads to update itself (apps/paperboard/src/update.rs). */
+export type PackageType = "AppImage" | "deb" | "rpm" | "exe" | "msi" | "zip";
 
-export interface BuiltBinary {
-    app: DlApp;
-    target: Target;
-    filePath: string;
-    filename: string;
-    // the canonical name on the release
-    releaseFile: string;
-    sha256: string;
-    sha512: string;
-    size: number;
-}
-
-// macOS runs only signed arm64 code and reports an unsigned download as
-// "damaged", and only a Mac can sign it. A macOS build made anywhere else
-// would ship broken, so it is refused; the release workflow builds macOS on
-// Apple's own runners.
-function assertMacHost(target: Target): void {
-    if (osOf(target) === "macos" && process.platform !== "darwin") {
-        throw new Error(
-            `${target} builds only on a Mac: off a Mac it can't be signed, and macOS refuses it. Publish binaries builds it in the release workflow.`,
-        );
-    }
-}
-
-// electron-builder makes the rpm with rpmbuild, which is not part of it: a
-// host without it fails only after the AppImage and deb are built
-function assertLinuxPackageTools(): void {
-    const missing = missingLinuxPackageTools(Bun.which);
-    if (missing) throw new Error(missing);
-}
-
-// The app's keys as its build reads them: electron-vite's own loadEnv over
-// apps/paperboard (its .env files, then MAIN_VITE_ variables in the
-// environment), loaded from there since only the app depends on vite.
-async function assertAppKeys(): Promise<void> {
-    const { loadEnv } = (await import(Bun.resolveSync("vite", APP_DIR))) as { loadEnv: (mode: string, envDir: string, prefixes: string) => Record<string, string> };
-    const missing = missingAppKeys(loadEnv("production", APP_DIR, "MAIN_VITE_"));
-    if (missing) throw new Error(missing);
-}
-
-// Ad-hoc signs a compiled macOS server binary in place and checks the
-// signature holds. There is no Developer ID yet, so ad-hoc is the signature.
-async function signMacBinary(filePath: string): Promise<void> {
-    await sh(["codesign", "--force", "--sign", "-", filePath], { quiet: true });
-    await sh(["codesign", "--verify", "--strict", filePath], { quiet: true });
-}
-
-// One electron-builder pass per target: the update payload first, then any
-// distro packages the same pass produced (Linux).
-async function buildPbTarget(target: Target): Promise<BuiltBinary[]> {
-    assertMacHost(target);
-    await sh([process.execPath, "run", PB_BUILD_SCRIPT[target]], { quiet: false });
-    const artifacts = [paperboardArtifacts(target, version), ...paperboardPackages(target, version)];
-    const built: BuiltBinary[] = [];
-    for (const artifact of artifacts) {
-        const filePath = join(distDir, artifact.buildFile);
-        if (!existsSync(filePath)) throw new Error(`Missing ${target} artifact: ${filePath}`);
-        const { sha256, sha512, size } = await hashFile(filePath);
-        built.push({
-            app: "pb",
-            target,
-            filePath,
-            filename: artifact.buildFile,
-            releaseFile: artifact.releaseFile,
-            sha256,
-            sha512,
-            size,
-        });
-    }
-    return built;
-}
-
-async function buildCraneTarget(target: Target): Promise<BuiltBinary> {
-    assertMacHost(target);
-    const outName =
-        osOf(target) === "windows" ? `papercrane-${target}.exe` : `papercrane-${target}`;
-    const filePath = join(distDir, outName);
-    const { cmd, cwd } = craneCompileCommand(filePath, target, craneCompileFlags(target));
-    await sh(cmd, { cwd, quiet: false });
-    if (!existsSync(filePath))
-        throw new Error(`No Paperboard Server binary found at ${filePath}`);
-    if (osOf(target) === "windows") applyCraneWindowsIcon(filePath);
-    if (osOf(target) === "macos") await signMacBinary(filePath);
-    const { sha256, sha512, size } = await hashFile(filePath);
+/** electron-builder's configuration. Everything that names a package or its place is as v0.5's electron-builder.yml has it. */
+export function packagerConfig(target: Target, type: PackageType, output: string): Configuration {
+    const file = type === "exe" ? `paperboard-${target}-setup.exe` : `paperboard-${target}.${type}`;
+    const scripts = { afterInstall: join(PACKAGE_DIR, "after-install.sh"), afterRemove: join(PACKAGE_DIR, "after-remove.sh") };
     return {
-        app: "crane",
-        target,
-        filePath,
-        filename: basename(filePath),
-        releaseFile: assetFileName("crane", target),
-        sha256,
-        sha512,
-        size,
+        appId: "dev.paperboard.paperboard",
+        productName: "Paperboard",
+        copyright: "2026 Milenium",
+        directories: { buildResources: join(APP_DIR, "assets"), output },
+        artifactName: file,
+        // It isn't in there, and electron-builder wants to know
+        electronVersion: "1.0.0",
+        npmRebuild: false,
+        publish: null,
+        // It starts in half the time that one with the default's does, and needs no FUSE 2, which newer systems lack
+        toolsets: { appimage: "1.0.3" },
+        win: { executableName: "paperboard", icon: join(APP_DIR, "assets/icon.ico") },
+        nsis: {
+            shortcutName: "Paperboard",
+            uninstallDisplayName: "Paperboard",
+            createDesktopShortcut: "always",
+            installerIcon: join(APP_DIR, "assets/icon.ico"),
+            uninstallerIcon: join(APP_DIR, "assets/icon.ico"),
+            include: join(PACKAGE_DIR, "installer.nsh"),
+        },
+        msi: { oneClick: false, perMachine: true },
+        linux: {
+            icon: join(APP_DIR, "assets/icon.png"),
+            maintainer: "Milenium <contact@paperboard.dev>",
+            category: "Utility",
+            synopsis: "Run and manage tools locally.",
+            description: "Run and manage tools locally.",
+            // What its windows say they are (apps/paperboard/src/shell.rs)
+            desktop: { entry: { StartupWMClass: "paperboard" } },
+        },
+        deb: {
+            ...scripts,
+            depends: ["libxcb1", "libxkbcommon0", "libxkbcommon-x11-0", "libwayland-client0", "libfontconfig1", "libvulkan1", "xdg-utils"],
+            recommends: ["mesa-vulkan-drivers"],
+        },
+        rpm: {
+            ...scripts,
+            // Fedora's name, or openSUSE's
+            depends: [
+                "(libxcb or libxcb1)",
+                "(libxkbcommon or libxkbcommon0)",
+                "(libxkbcommon-x11 or libxkbcommon-x11-0)",
+                "(libwayland-client or libwayland-client0)",
+                "(fontconfig or libfontconfig1)",
+                "(vulkan-loader or libvulkan1)",
+                "xdg-utils",
+            ],
+            fpm: ["--rpm-posttrans", scripts.afterInstall],
+        },
     };
 }
 
-// Stage release assets under dist/release/: pb artifacts copied to their
-// canonical versionless names, crane binaries packed (tar.gz on posix to
-// preserve the exec bit, zip on Windows) and hashed as shipped.
-async function stageReleaseAssets(built: BuiltBinary[]): Promise<BuiltBinary[]> {
-    const stagedDir = join(distDir, "release");
-    rmSync(stagedDir, { recursive: true, force: true });
-    mkdirSync(stagedDir, { recursive: true });
-    const staged: BuiltBinary[] = [];
-    for (const b of built) {
-        const file = b.releaseFile;
-        const outPath = join(stagedDir, file);
-        if (b.app === "pb") {
-            cpSync(b.filePath, outPath);
-        } else {
-            // tar preserves the mode the extractor needs; make it explicit
-            // first so the archive never ships a non-executable binary.
-            chmodSync(b.filePath, 0o755);
-            if (osOf(b.target) === "windows") {
-                const zip = new AdmZip();
-                zip.addFile(b.filename, readFileSync(b.filePath));
-                zip.writeZip(outPath);
-            } else {
-                tar.create(
-                    { gzip: true, file: outPath, cwd: distDir, sync: true },
-                    [b.filename],
-                );
-            }
+/** The keys that the build has, from where packages/online/build.rs reads them. */
+function appKeys(): Record<string, string | undefined> {
+    const file = join(APP_DIR, ".env.local");
+    const kept = existsSync(file) ? readFileSync(file, "utf8") : "";
+    return Object.fromEntries(APP_KEYS.map((key) => [key, process.env[key] ?? new RegExp(`^\\s*${key}\\s*=(.*)$`, "m").exec(kept)?.[1]]));
+}
+
+/** Builds the programs, and returns the folder with them. With `contained`, Linux's are built so that they start on older ones too. */
+async function buildPrograms(target: Target, contained: boolean): Promise<string> {
+    for (const dir of ["packages/paperapi", "packages/paperui", "apps/web"]) {
+        await sh([process.execPath, "run", "build"], { cwd: join(REPO_ROOT, dir) });
+    }
+    const names = allPanels().map(({ manifest }) => manifest.program);
+    const args = ["--release", "--locked", "--features", "daemon/page", ...["app", "daemon", ...names].flatMap((name) => ["-p", name])];
+    if (osOf(target) !== "linux" || !contained) {
+        await sh(["cargo", "build", ...args], { cwd: REPO_ROOT });
+        return join(TARGET_DIR, "release");
+    }
+    // Apart from what this computer's own compiler makes
+    const out = join(TARGET_DIR, "contained");
+    mkdirSync(out, { recursive: true });
+    const keys = [...APP_KEYS, ...CLOUD].flatMap((key) => (process.env[key] ? ["-e", key] : []));
+    const mounts = ["-v", `${REPO_ROOT}:/src`, "-v", `${out}:/target`];
+    await sh(["docker", "run", "--rm", ...keys, ...mounts, BUILD_IMAGE[archOf(target)], "bash", "/src/scripts/publish/package/build-linux.sh", ...args]);
+    return join(out, "release");
+}
+
+/** The newest version of glibc that a program asks for. */
+export function neededGlibc(program: Uint8Array): [number, number] {
+    const found = [...Buffer.from(program).toString("latin1").matchAll(/GLIBC_2\.(\d+)/g)].map((match) => Number(match[1]));
+    if (!found.length) throw new Error("The program names no version of glibc");
+    return [2, Math.max(...found)];
+}
+
+async function signMac(file: string): Promise<void> {
+    // Ad-hoc: there's no Developer ID yet, and arm64 runs only what's signed
+    await sh(["codesign", "--force", "--sign", "-", file], { quiet: true });
+    await sh(["codesign", "--verify", "--strict", file], { quiet: true });
+}
+
+/** Of a Mac's app. Its icon is Liquid Glass on macOS 26, and the .icns before. */
+export function infoPlist(): string {
+    const all = {
+        CFBundleDevelopmentRegion: "en",
+        CFBundleDisplayName: "Paperboard",
+        CFBundleExecutable: "Paperboard",
+        CFBundleIconFile: "Icon.icns",
+        CFBundleIconName: "Icon",
+        CFBundleIdentifier: "dev.paperboard.paperboard",
+        CFBundleInfoDictionaryVersion: "6.0",
+        CFBundleName: "Paperboard",
+        CFBundlePackageType: "APPL",
+        CFBundleShortVersionString: version,
+        CFBundleVersion: version,
+        LSApplicationCategoryType: "public.app-category.utilities",
+        LSMinimumSystemVersion: "12.0",
+        NSHumanReadableCopyright: "2026 Milenium",
+    };
+    const entries = Object.entries(all).map(([key, value]) => `    <key>${key}</key>\n    <string>${value}</string>`);
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+${entries.join("\n")}
+    <key>NSHighResolutionCapable</key>
+    <true/>
+</dict>
+</plist>
+`;
+}
+
+/** electron-builder only signs what it put together itself, so a Mac's app is put together here. */
+async function packMac(programs: string, target: Target): Promise<void> {
+    const app = join(WORK_DIR, "Paperboard.app");
+    const [macos, resources] = [join(app, "Contents/MacOS"), join(app, "Contents/Resources")];
+    mkdirSync(macos, { recursive: true });
+    mkdirSync(resources, { recursive: true });
+    copyFileSync(join(programs, "paperboard"), join(macos, "Paperboard"));
+    copyFileSync(join(programs, "papercrane"), join(macos, "papercrane"));
+    writeFileSync(join(resources, "package-type"), "zip\n");
+    writeFileSync(join(app, "Contents/Info.plist"), infoPlist());
+    const icon = join(WORK_DIR, "Icon.icon");
+    cpSync(join(APP_DIR, "assets/icon.icon"), icon, { recursive: true });
+    const partial = join(WORK_DIR, "icon.plist");
+    const how = ["--app-icon", "Icon", "--platform", "macosx", "--target-device", "mac", "--minimum-deployment-target", "12.0"];
+    await sh(["xcrun", "actool", icon, "--compile", resources, "--output-partial-info-plist", partial, ...how, "--errors", "--warnings"]);
+    for (const file of ["Icon.icns", "Assets.car"]) {
+        if (!existsSync(join(resources, file))) throw new Error(`actool made no ${file}. It needs Xcode 26 or later`);
+    }
+    await signMac(join(macos, "papercrane"));
+    await signMac(app);
+    await sh(["ditto", "-c", "-k", "--keepParent", app, join(RELEASE_DIR, assetFileName("pb", target))]);
+}
+
+/** Has electron-builder make each package from a folder with the app. */
+async function packWith(programs: string, target: Target, types: PackageType[]): Promise<void> {
+    const end = osOf(target) === "windows" ? ".exe" : "";
+    const [app, project, output] = ["app", "project", "output"].map((name) => join(WORK_DIR, name)) as [string, string, string];
+    mkdirSync(join(app, "resources"), { recursive: true });
+    mkdirSync(project, { recursive: true });
+    for (const name of ["paperboard", "papercrane"]) {
+        copyFileSync(join(programs, name + end), join(app, name + end));
+        chmodSync(join(app, name + end), 0o755);
+    }
+    const about = { name: "paperboard", version, description: "Run and manage tools locally.", author: "Milenium <contact@paperboard.dev>", homepage: "https://paperboard.dev", license: "PolyForm-Noncommercial-1.0.0" };
+    writeFileSync(join(project, "package.json"), JSON.stringify(about));
+    const { Arch, build, Platform } = await import("electron-builder");
+    const platform = osOf(target) === "windows" ? Platform.WINDOWS : Platform.LINUX;
+    for (const type of types) {
+        writeFileSync(join(app, "resources/package-type"), `${type}\n`);
+        const config = packagerConfig(target, type, output);
+        const targets = platform.createTarget(type === "exe" ? "nsis" : type, archOf(target) === "arm64" ? Arch.arm64 : Arch.x64);
+        await build({ projectDir: project, prepackaged: app, targets, config, publish: "never" });
+        renameSync(join(output, String(config.artifactName)), join(RELEASE_DIR, String(config.artifactName)));
+    }
+}
+
+function packCrane(programs: string, target: Target): void {
+    const isWindows = osOf(target) === "windows";
+    const name = `papercrane-${target}${isWindows ? ".exe" : ""}`;
+    const file = join(RELEASE_DIR, assetFileName("crane", target));
+    copyFileSync(join(programs, isWindows ? "papercrane.exe" : "papercrane"), join(WORK_DIR, name));
+    chmodSync(join(WORK_DIR, name), 0o755);
+    if (isWindows) {
+        const zip = new AdmZip();
+        zip.addLocalFile(join(WORK_DIR, name));
+        zip.writeZip(file);
+    } else {
+        tar.create({ gzip: true, file, cwd: WORK_DIR, sync: true, portable: true }, [name]);
+    }
+}
+
+/** Builds and packs it all. `contained` as a release does. */
+async function buildAll(target: Target, contained: boolean): Promise<void> {
+    const missing = missingAppKeys(appKeys()) ?? (osOf(target) === "linux" ? missingLinuxPackageTools(Bun.which) : null);
+    if (missing) throw new Error(missing);
+    const programs = await buildPrograms(target, contained);
+    for (const dir of [WORK_DIR, RELEASE_DIR]) {
+        rmSync(dir, { recursive: true, force: true });
+        mkdirSync(dir, { recursive: true });
+    }
+    const panels = allPanels();
+    if (osOf(target) === "linux" && contained) {
+        for (const name of ["paperboard", "papercrane", ...panels.map(({ manifest }) => manifest.program)]) {
+            const [, needed] = neededGlibc(readFileSync(join(programs, name)));
+            if (needed > GLIBC[1]) throw new Error(`${name} needs glibc 2.${needed}, and a release may need ${GLIBC.join(".")} at most`);
         }
-        const { sha256, sha512, size } = await hashFile(outPath);
-        staged.push({ ...b, filePath: outPath, filename: file, sha256, sha512, size });
     }
-    return staged;
+    if (osOf(target) === "macos") {
+        for (const { manifest } of panels) await signMac(join(programs, manifest.program));
+        await packMac(programs, target);
+    } else {
+        await packWith(programs, target, osOf(target) === "linux" ? ["AppImage", "deb", "rpm"] : ["exe", "msi"]);
+    }
+    if (osOf(target) === "macos") await signMac(join(programs, "papercrane"));
+    packCrane(programs, target);
+    for (const panel of panels) {
+        packPanel(panel, programs, osOf(target) === "windows", WORK_DIR, join(RELEASE_DIR, panelFileName(panel.manifest.id, target)));
+    }
+    rmSync(WORK_DIR, { recursive: true });
+
+    const files = [
+        assetFileName("pb", target),
+        ...paperboardPackages(target, version).map((own) => own.releaseFile),
+        assetFileName("crane", target),
+        ...panels.map(({ manifest }) => panelFileName(manifest.id, target)),
+    ];
+    const rows: string[][] = [];
+    for (const file of files) {
+        const { sha256, size } = await hashFile(join(RELEASE_DIR, file));
+        rows.push([file, `${mb(size)} MB`, sha256]);
+    }
+    console.log(`\nPaperboard ${version} for ${target}, in ${RELEASE_DIR}:`);
+    printTable([["file", "size", "sha256"], ...rows]);
 }
 
-// The app bundles PaperAPI and PaperUI from their built dist/, which is
-// never committed: built fresh, so a release never ships a stale one.
-async function buildWorkspacePackages(): Promise<void> {
-    for (const pkg of ["paperapi", "paperui"]) {
-        await sh([process.execPath, "run", "build"], { cwd: join(REPO_ROOT, "packages", pkg), quiet: false });
-    }
+/** `ci-build --target <t>`: what the release workflow runs on each target's own runner. */
+export async function flowCiBuild(argv: string[]): Promise<void> {
+    const target = argv[0] === "--target" ? argv[1] : undefined;
+    if (target !== hostTarget()) throw new Error(`ci-build --target must be this computer's own, ${hostTarget()}, got ${JSON.stringify(target ?? null)}`);
+    if (!isReleaseVersion(version)) throw new Error(`A release's version is three numbers, got ${JSON.stringify(version)}. It's in Cargo.toml`);
+    await buildAll(target, true);
 }
-
-// Build the selected app/target jobs, each hashed as produced. Shared by the
-// interactive build flow and the release workflow's ci-build, which then
-// stages the canonical release assets with stageReleaseAssets.
-async function buildSelected(jobs: { app: DlApp; target: Target }[]): Promise<BuiltBinary[]> {
-    if (jobs.some((j) => j.app === "pb" && osOf(j.target) === "linux")) assertLinuxPackageTools();
-    if (jobs.some((j) => j.app === "pb")) await assertAppKeys();
-    if (jobs.some((j) => j.app === "pb")) await buildWorkspacePackages();
-    const progress = bar(jobs.length);
-    const built: BuiltBinary[] = [];
-    for (const j of jobs) {
-        const b =
-            j.app === "pb" ? await buildPbTarget(j.target) : [await buildCraneTarget(j.target)];
-        built.push(...b);
-        progress.increment(1, { task: `${j.app} ${j.target}` });
-    }
-    progress.stop();
-    return built;
-}
-
-// ─── Flow: build binaries (local only) ──────────────────────────────────────
 
 export async function flowBuildBinaries(): Promise<void> {
-    p.intro(`Build binaries (v${version}, local only — nothing uploads)`);
-    const picked = checkCancel(
-        await p.multiselect({
-            message: "Which binaries to build?",
-            options: [
-                ...ALL_TARGETS.map((t) => ({
-                    value: `pb:${t}`,
-                    label: `Paperboard · ${t}`,
-                    hint: `v${version}`,
-                })),
-                ...ALL_TARGETS.map((t) => ({
-                    value: `crane:${t}`,
-                    label: `Paperboard Server · ${t}`,
-                    hint: `v${version}`,
-                })),
-            ],
-            required: true,
-        }),
-    );
-
-    const jobs = (picked as string[]).map((v) => {
-        const [app, target] = v.split(":") as [DlApp, Target];
-        return { app, target };
-    });
-
-    const built = await buildSelected(jobs);
-
-    // Local record (informational).
-    for (const app of ["pb", "crane"] as DlApp[]) {
-        const mine = built.filter((b) => b.app === app);
-        if (!mine.length) continue;
-        const record: Record<string, unknown> = {};
-        for (const b of mine) {
-            const key = isUpdatePayload(b.filename) ? b.target : `${b.target}-${extname(b.filename).slice(1)}`;
-            record[key] = {
-                file: b.filename,
-                path: b.filePath,
-                sha256: b.sha256,
-                sha512: b.sha512,
-                size: b.size,
-            };
-        }
-        writeFileSync(
-            join(distDir, `build-${app}-${version}.json`),
-            JSON.stringify({ version, builtAt: new Date().toISOString(), targets: record }, null, 2),
-        );
-    }
-
-    p.log.success(`Built ${built.length} binary(ies):`);
-    printTable([
-        ["app", "target", "size", "sha256"],
-        ...built.map((b) => [b.app, b.target, `${mb(b.size)} MB`, b.sha256.slice(0, 16)]),
-    ]);
-    p.outro("Done — artifacts are in dist/.");
-}
-
-// ─── Flow: CI build (one target, in the release workflow) ───────────────────
-
-// What the release workflow runs on each target's own runner: the app and
-// the server for that target, staged under dist/release/ by their release
-// names for the workflow to smoke and put on the draft release.
-export async function flowCiBuild(argv: string[]): Promise<void> {
-    const at = argv.indexOf("--target");
-    const target = at >= 0 ? argv[at + 1] : undefined;
-    if (!target || !(ALL_TARGETS as string[]).includes(target)) {
-        throw new Error(`ci-build --target must be one of ${ALL_TARGETS.join(", ")}, got ${JSON.stringify(target ?? null)}`);
-    }
-    if (!isValidVersionSegment(version)) {
-        throw new Error(`Refusing to build version ${JSON.stringify(version)}: it is not a safe URL/tag segment.`);
-    }
-    const built = await buildSelected([
-        { app: "pb", target: target as Target },
-        { app: "crane", target: target as Target },
-    ]);
-    const staged = await stageReleaseAssets(built);
-    console.log(`\nStaged v${version} for ${target} in ${join(distDir, "release")}:`);
-    printTable([
-        ["file", "size", "sha256"],
-        ...staged.map((b) => [b.filename, `${mb(b.size)} MB`, b.sha256]),
-    ]);
+    const target = hostTarget();
+    p.intro(`Build Paperboard ${version} for ${target}. Nothing is uploaded`);
+    await buildAll(target, false);
+    p.outro(osOf(target) === "linux" ? "Built. They need this computer's glibc or a newer one; a release's don't." : "Built.");
 }

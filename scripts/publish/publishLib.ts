@@ -67,26 +67,17 @@ export function archOf(t: Target): Arch {
     return t.endsWith("arm64") ? "arm64" : "x64";
 }
 
-export const BUN_TARGET_MAP: Record<Target, string> = {
-    "linux-x64": "bun-linux-x64",
-    "linux-arm64": "bun-linux-arm64",
-    "macos-x64": "bun-darwin-x64",
-    "macos-arm64": "bun-darwin-arm64",
-    "windows-x64": "bun-windows-x64",
-};
-
-// `bun build --compile` embeds the runtime of the Bun that runs it, so a
-// release ships whatever Bun the publisher has installed. The root
+// Bun builds the page that Papercrane carries, and packs a release. The root
 // package.json `packageManager` pin is the version CI gates against; the
-// publisher refuses to compile with any other. Returns the refusal message,
-// or null when the running Bun is the pinned one.
+// publisher refuses to run with any other. Returns the refusal message, or
+// null when the running Bun is the pinned one.
 export function bunPinMismatch(packageManager: unknown, running: string): string | null {
     const match =
         typeof packageManager === "string" ? /^bun@(\d+\.\d+\.\d+)$/.exec(packageManager) : null;
     if (!match) return `package.json packageManager must pin an exact Bun (bun@x.y.z), got ${JSON.stringify(packageManager)}`;
     const pinned = match[1];
     if (running === pinned) return null;
-    return `release binaries embed the running Bun: pinned bun@${pinned}, running bun@${running}. Install Bun ${pinned} before publishing.`;
+    return `Releases are made with bun@${pinned}, and this is bun@${running}. Install Bun ${pinned} before publishing.`;
 }
 
 // One repo, one release line: a version's tag is `v<version>` and its single
@@ -211,7 +202,7 @@ export function expectedReleaseAssets(
     ];
 }
 
-// What building the Linux packages needs beyond electron-builder itself,
+// What building the Linux packages needs beyond Rust and Bun,
 // named before a Linux build starts rather than after the AppImage is built.
 export function missingLinuxPackageTools(which: (cmd: string) => string | null): string | null {
     return which("rpmbuild")
@@ -219,7 +210,7 @@ export function missingLinuxPackageTools(which: (cmd: string) => string | null):
         : "Building the Linux rpm needs rpmbuild: install rpm (Debian, Ubuntu), rpm-tools (Arch) or rpm-build (Fedora).";
 }
 
-// The app keys a release build carries (apps/paperboard/src/main/env.d.ts),
+// The app keys a release build carries (packages/online/build.rs),
 // from apps/paperboard/.env.local on a computer or the release workflow's
 // secrets. A build without one would ship a feature that can't work, such as
 // Google Drive backups with no client to sign in with.
@@ -313,7 +304,7 @@ export function buildCraneIndex(
 
 // URL-shape guards: the worker's own (services/origami/src/downloadUrl.ts)
 // A release's version is three numbers: the app compares nothing else of it
-// (native/daemon/src/group/look.rs), so one with more would never be newer.
+// (apps/daemon/src/group/look.rs), so one with more would never be newer.
 export function isReleaseVersion(v: string): boolean {
     return /^\d+\.\d+\.\d+$/.test(v);
 }
@@ -365,7 +356,7 @@ export function mergeVersionRecord(
 // The app's update feed: one per OS covering all architectures of that OS, so
 // no feed clobbers another. File URLs point at the dl "latest" alias, which
 // 302s to the current GitHub assets. v0.5 reads it with electron-updater, and
-// newer apps with native/daemon/src/app_update.rs, which wants each file
+// newer apps with apps/daemon/src/app_update.rs, which wants each file
 // signed. It's JSON in a file named .yml, as JSON is YAML too.
 export interface YmlEntry {
     target: Target;

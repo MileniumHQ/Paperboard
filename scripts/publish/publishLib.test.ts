@@ -131,8 +131,7 @@ describe("each target gets the update feed electron-updater requests", () => {
             "2026-12-25T00:00:00.000Z",
         );
         expect(key).toBe("pb/latest-linux.yml");
-        const app = createRequire(join(ROOT, "apps/paperboard/package.json"));
-        const { parseUpdateInfo, resolveFiles, findFile } = app("electron-updater/out/providers/Provider");
+        const { parseUpdateInfo, resolveFiles, findFile } = createRequire(import.meta.url)("electron-updater/out/providers/Provider");
         const base = new URL("https://i.paperboard.dev/pb/");
         const info = parseUpdateInfo(text, "latest-linux.yml", base);
         expect(info).toMatchObject({ version: "0.6.0", path: "https://i.paperboard.dev/pb/latest/paperboard-linux-x64.AppImage", sha512: "BBB=" });
@@ -199,12 +198,11 @@ describe("download URL segments cannot break out, and history is kept", () => {
     });
 });
 
-// Releases compile only with the exact pinned Bun.
-describe("releases compile only with the exact pinned Bun", () => {
+describe("releases are made only with the exact pinned Bun", () => {
     test("the pin must be exact and the running Bun must equal it", () => {
         expect(bunPinMismatch("bun@1.4.4", "1.4.4")).toBeNull();
         expect(bunPinMismatch("bun@1.4.4", "1.4.5")).toBe(
-            "release binaries embed the running Bun: pinned bun@1.4.4, running bun@1.4.5. Install Bun 1.4.4 before publishing.",
+            "Releases are made with bun@1.4.4, and this is bun@1.4.5. Install Bun 1.4.4 before publishing.",
         );
         for (const loose of ["bun@^1.4.4", "bun@1.4", "bun@latest", "npm@10.0.0", undefined, 144]) {
             expect(bunPinMismatch(loose, "1.4.4")).toContain("must pin an exact Bun (bun@x.y.z)");
@@ -243,8 +241,9 @@ describe("the install scripts' checksum list", () => {
 });
 
 describe("a release build carries every app key, or refuses to start", () => {
-    test("every key the app declares is required, and no other", () => {
-        const declared = [...readFileSync(join(ROOT, "apps", "paperboard", "src", "main", "env.d.ts"), "utf8").matchAll(/readonly (MAIN_VITE_\w+)/g)].map((m) => m[1]);
+    test("every key that is built in is required, and no other", () => {
+        const names = /for name in \[([^\]]+)\]/.exec(readFileSync(join(ROOT, "packages/online/build.rs"), "utf8"))![1]!;
+        const declared = [...names.matchAll(/"(\w+)"/g)].map((match) => `MAIN_VITE_${match[1]}`);
         const required: string[] = [...APP_KEYS];
         expect(required.sort()).toEqual(declared.sort());
     });

@@ -220,8 +220,7 @@ function panelWords(manifest: ManifestWords, languages: PanelLanguages, language
 
 /** A panel's manifest words, in STAMP_LANGUAGES order: its description, name
  * and widgets (panelWords) and its store listing (storeTrees). Null when it
- * isn't translated at all (create-panel's starter, whose words its author
- * writes). */
+ * isn't translated at all. */
 export function manifestTrees(dir: string): StringTree[] | null {
     const file = join(dir, "manifest.json");
     if (!existsSync(file)) return null;
@@ -263,6 +262,20 @@ function missingScreenshots(dir: string): string[] {
     if (!store) return [];
     const shots = [...store.screenshots, ...Object.values(store.languages).flatMap((words) => words.screenshots ?? [])];
     return shots.flatMap((shot) => [shot.light, shot.dark]).filter((path): path is string => !!path && !existsSync(join(dir, path)));
+}
+
+/** What a panel's manifest says that isn't in every language, or names and doesn't have. */
+export function checkManifest(dir: string): string[] {
+    const { description, languages, store } = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")) as ManifestWords;
+    const problems: string[] = [];
+    if (!store?.languages) problems.push("the store listing has no store.languages: Paperboard's own panels are listed in every language it has");
+    if (description && !languages) problems.push("the description has no languages: Paperboard's own panels say what they are in every language it has");
+    const trees = manifestTrees(dir);
+    if (!trees) return problems;
+    STAMP_LANGUAGES.slice(1).forEach((language, i) => {
+        for (const message of checkTranslation(trees[0]!, trees[i + 1]!, language)) problems.push(`${language}: ${message}`);
+    });
+    return [...problems, ...missingScreenshots(dir).map((path) => `the store screenshot ${path} isn't there`)];
 }
 
 /** Where lang/stamps.jsonc doesn't match the strings as they are now. */
@@ -312,22 +325,6 @@ export function checkPackage(dir: string): Hit[] {
         if (!existsSync(join(langDir, `${language}.jsonc`))) {
             hits.push({ file: relative(ROOT, langDir), line: 0, rule: "translation", message: `no ${language}.jsonc: every language Paperboard has is translated` });
         }
-    }
-    const ownPanel = relative(ROOT, dir).startsWith("panels/") && existsSync(join(dir, "manifest.json"));
-    const manifestJson = ownPanel ? (JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")) as ManifestWords) : undefined;
-    const manifestFile = relative(ROOT, join(dir, "manifest.json"));
-    if (manifestJson?.store && !manifestJson.store.languages) {
-        hits.push({ file: manifestFile, line: 0, rule: "translation", message: "the store listing has no store.languages: Paperboard's own panels are listed in every language it has" });
-    }
-    if (manifestJson?.description && !manifestJson.languages) {
-        hits.push({ file: manifestFile, line: 0, rule: "translation", message: "the description has no languages: Paperboard's own panels say what they are in every language it has" });
-    }
-    const manifest = manifestTrees(dir);
-    if (manifest) {
-        STAMP_LANGUAGES.slice(1).forEach((language, i) => {
-            for (const message of checkTranslation(manifest[0]!, manifest[i + 1]!, language)) hits.push({ file: manifestFile, line: 0, rule: "translation", message: `${language}: ${message}` });
-        });
-        for (const path of missingScreenshots(dir)) hits.push({ file: manifestFile, line: 0, rule: "translation", message: `the store screenshot ${path} isn't there` });
     }
     for (const message of checkStamps(langDir)) hits.push({ file: relative(ROOT, join(langDir, "stamps.jsonc")), line: 0, rule: "stale-translation", message });
     const used = new Set<string>();

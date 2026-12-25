@@ -14,9 +14,9 @@ export const APP_DIR = join(REPO_ROOT, "apps", "paperboard");
 export const ORIGAMI_DIR = join(REPO_ROOT, "services", "origami");
 export const ORIGAMI_URL = process.env.ORIGAMI_URL || "https://origami.ariapis.com";
 
-// the app, the server and everything else in native/ release under one version
-const cargo = readFileSync(join(REPO_ROOT, "native", "Cargo.toml"), "utf8");
-export const version = /^\[workspace\.package\]\nversion = "(.+)"$/m.exec(cargo)?.[1] ?? fail("native/Cargo.toml names no version");
+// the app, the server and every crate release under one version
+const cargo = readFileSync(join(REPO_ROOT, "Cargo.toml"), "utf8");
+export const version = /^\[workspace\.package\]\nversion = "(.+)"$/m.exec(cargo)?.[1] ?? fail("Cargo.toml names no version");
 
 export function cancelled(): never {
     p.cancel("Cancelled — nothing was uploaded.");

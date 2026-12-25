@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Version (must match native/Cargo.toml)
+        description: Version (must match Cargo.toml)
         required: true
         type: string
       commit:
@@ -28,7 +28,7 @@ concurrency:
 jobs:
   # A release builds only a commit on main that a full Gate run passed (a
   # push to main or a manual run; a pull request's run may be scoped, so it
-  # never counts), and whose native/Cargo.toml names this version.
+  # never counts), and whose Cargo.toml names this version.
   # Checked here as well as by Publish binaries, since a run can be started
   # by hand.
   verify:
@@ -53,15 +53,15 @@ jobs:
         run: |
           [ "$(git rev-parse HEAD)" = "$COMMIT" ] || { echo "Refusing to release: name the commit by its full SHA, got $COMMIT" >&2; exit 1; }
           git merge-base --is-ancestor "$COMMIT" origin/main || { echo "Refusing to release: $COMMIT is not on main" >&2; exit 1; }
-          actual=$(sed -n 's/^version = "\(.*\)"$/\1/p' native/Cargo.toml)
-          [ "$actual" = "$VERSION" ] || { echo "Refusing to release: native/Cargo.toml is v$actual, not v$VERSION" >&2; exit 1; }
+          actual=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml)
+          [ "$actual" = "$VERSION" ] || { echo "Refusing to release: Cargo.toml is v$actual, not v$VERSION" >&2; exit 1; }
       - name: A full Gate run passed the commit
         env:
           GH_TOKEN: ${{ github.token }}
           COMMIT: ${{ inputs.commit }}
         run: bun scripts/publish/releaseGate.ts "$COMMIT"
 
-  # Each target built on a runner of its own (scripts/publish/native.ts).
+  # Each target built on a runner of its own (scripts/publish/binaries.ts).
   # Nothing is cached but Bun's packages and electron-builder's tools: the
   # programs people get are compiled from their sources each time.
   build:
@@ -138,12 +138,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.target.name }}
-          path: native/target/release-files/
+          path: target/release-files/
           if-no-files-found: error
           retention-days: 7
 
   # What each target ships, run on that target the way a download is
-  # (scripts/publish/nativeSmoke.ts): signatures, the server, and the app
+  # (scripts/publish/releaseSmoke.ts): signatures, the server, and the app
   smoke:
     name: smoke (${{ matrix.target.name }})
     needs: build
@@ -187,9 +187,9 @@ jobs:
       - name: Smoke
         run: |
           if [ "${{ matrix.target.os }}" = linux ]; then
-            dbus-run-session -- xvfb-run -a bun scripts/publish/nativeSmoke.ts --target ${{ matrix.target.name }} --dir release
+            dbus-run-session -- xvfb-run -a bun scripts/publish/releaseSmoke.ts --target ${{ matrix.target.name }} --dir release
           else
-            bun scripts/publish/nativeSmoke.ts --target ${{ matrix.target.name }} --dir release
+            bun scripts/publish/releaseSmoke.ts --target ${{ matrix.target.name }} --dir release
           fi
 
   # Every target's files on one draft release, tagged at the built commit

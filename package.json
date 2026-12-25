@@ -6,21 +6,13 @@
   "workspaces": [
     "apps/*",
     "packages/*",
-    "panels/*",
-    "services/*",
-    "native/web"
+    "services/*"
   ],
   "scripts": {
     "gate": "bash scripts/gate/gate.sh",
-    "setup": "bun scripts/dev/dev.ts setup",
-    "build:panels": "bun scripts/dev/dev.ts build",
-    "build:libs": "bun scripts/dev/dev.ts libs",
-    "link:panels": "bun scripts/dev/dev.ts link",
-    "unlink:panels": "bun scripts/dev/dev.ts unlink",
-    "panels:status": "bun scripts/dev/dev.ts status",
+    "app": "bash scripts/dev/try.sh",
+    "web": "bash scripts/dev/try.sh web",
     "publish": "bun scripts/publish/publish.ts",
-    "shot": "bun packages/shotkit/src/cli.ts shot",
-    "stage": "bun packages/shotkit/src/cli.ts stage",
     "strings:stamp": "bun scripts/dev/stamp-strings.ts"
   },
   "devDependencies": {
@@ -29,14 +21,10 @@
     "@types/bun": "1.4.4",
     "@types/cli-progress": "^3.11.6",
     "@types/node": "^24.19.2",
-    "@types/ws": "^8.18.2",
     "adm-zip": "^0.6.1",
     "cli-progress": "^3.12.0",
     "electron-builder": "^26.18.0",
-    "resedit": "^3.1.1",
+    "electron-updater": "^6.8.11",
     "tar": "^7.5.23"
-  },
-  "overrides": {
-    "guarded-fetch": "0.3.0"
   }
 }

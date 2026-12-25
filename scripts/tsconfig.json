@@ -1,11 +1,13 @@
 {
     "compilerOptions": {
-        "lib": ["ESNext"],
+        "jsx": "preserve",
+        "jsxImportSource": "solid-js",
+        "lib": ["ESNext", "DOM", "DOM.Iterable"],
         "target": "ESNext",
         "module": "Preserve",
         "moduleDetection": "force",
         "moduleResolution": "bundler",
-        "types": ["node", "@types/bun"],
+        "types": ["node", "@types/bun", "../packages/paperui/node_modules/vite/client"],
         "paths": {
             "typescript": ["../packages/paperui/node_modules/typescript"]
         },
@@ -14,5 +16,5 @@
         "strict": true,
         "skipLibCheck": true
     },
-    "include": ["**/*.ts", "../native/tools/registry.ts", "../native/tools/update.test.ts"]
+    "include": ["**/*.ts", "../apps/daemon/tests/update.test.ts"]
 }

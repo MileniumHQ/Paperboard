@@ -11,9 +11,9 @@
  * release workflow, then make the draft public), the others once. Pure
  * release-math (tags, asset names, URLs, latest.yml, KV merges) lives in
  * publishLib.ts, tested in publishLib.test.ts; the flows live in publish/:
- *   native.ts    Build binaries, ci-build
+ *   binaries.ts  Build binaries, ci-build
  *   release.ts   Publish binaries, republish-index
- *   panels.ts    Publish panels, Unlist panels
+ *   unlist.ts    Unlist panels
  *   packages.ts  Publish packages
  *
  * Auth is the operator's own sign-in, per run, never stored by this script:
@@ -28,10 +28,10 @@ import { readFileSync } from "fs";
 import { join } from "path";
 import { bunPinMismatch } from "./publishLib";
 import { cancelled, checkCancel } from "./common";
-import { flowBuildBinaries, flowCiBuild } from "./native";
+import { flowBuildBinaries, flowCiBuild } from "./binaries";
 import { flowPublishPackages } from "./packages";
-import { flowPublishPanels, flowUnlistPanels } from "./panels";
 import { flowPublishBinaries, flowRepublishIndex } from "./release";
+import { flowUnlistPanels } from "./unlist";
 
 async function main(): Promise<void> {
     const argv = process.argv.slice(2);
@@ -67,7 +67,6 @@ async function main(): Promise<void> {
             options: [
                 { value: "build", label: "Build binaries", hint: "local only, for this system" },
                 { value: "publish-bin", label: "Publish binaries", hint: "release workflow builds all, confirm twice, go live" },
-                { value: "panels", label: "Publish panels", hint: "pick panels, pack, upload to registry" },
                 { value: "unlist", label: "Unlist panels", hint: "take panels off the store, keep their records" },
                 { value: "packages", label: "Publish packages", hint: "pick npm packages, build, npm publish" },
             ],
@@ -80,9 +79,6 @@ async function main(): Promise<void> {
             break;
         case "publish-bin":
             await flowPublishBinaries();
-            break;
-        case "panels":
-            await flowPublishPanels();
             break;
         case "unlist":
             await flowUnlistPanels();

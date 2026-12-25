@@ -1,61 +1,38 @@
 #!/usr/bin/env bash
-# Paperboard workspace gate: every repo's suite + typechecks, the code
+# Paperboard workspace gate: every part's suite and typechecks, the code
 # check, and the changelog-existence backstop.
 # Exits 0 only when everything passes; keeps going to report all failures.
 #
 # Usage: gate.sh [target...]
 #   No target runs the whole gate. Named targets run only their own steps
 #   plus the shared-library builds they consume. Targets:
+#     rust           every crate, as Cargo's workspace has them: format, clippy,
+#                    tests, and the panels' store listings
+#     paperboard daemon botcreator drive gameserver home settings terminal
+#                    clippy and tests of that program alone
+#     web            the page that draws the panels in a browser: typecheck,
+#                    build, tests
 #     packages       shared library builds + packed external consumer check
 #     paperapi       SDK: build, typecheck, tests
 #     paperui        design system: build, tests, styling
-#   Every target with code runs the code check (scripts/gate/check-solid.ts) over
-#   its sources and tests: the mechanical Solid mistakes AGENTS.md's "Solid:"
-#   section names, and the house rules that kept coming back (a catch that
-#   only logs, an effect without on(), <For> fed fresh rows, fixed sleeps in
-#   tests).
-#   The app, the daemon, PaperAPI, PaperUI, the panels and the create-panel template
-#   also run the strings check (scripts/gate/check-strings.ts): their words
-#   live in lang/en.jsonc.
-#   paperboard, library, issues, the panels and the create-panel template run
-#   the styling check (scripts/gate/check-app-styling.sh): literal sizes,
-#   colors, motion, z-index and the like that have a PaperUI token, and
-#   var(--paper-...) written by hand in TSX.
-#     create-panel   panel scaffolder: build, tests
 #     release        @mileniumhq/release (release key, signed messages, package
 #                    recipes, version order): typecheck, tests
-#     testkit        the shared test harness (packages/testkit): typecheck,
-#                    tests; and Shotkit (packages/shotkit): code check, typecheck
 #     npx            @mileniumhq/paperboard (npx launcher for the daemon):
 #                    build, tests
-#     daemon         server daemon (apps/daemon): typecheck, tests, lint,
-#                    and the workload supervisor's (Go) format, vet and
-#                    tests
-#     paperboard     desktop app: typechecks (src and tests), tests, lint
-#     paperdocs      docs site: tests, build
-#     origami        registry worker: typecheck, tests
-#     library        panel library (store) web app: tests, build
-#     arilink        pbd.lc short-link worker: typecheck, tests
-#     panelapis      third-party API proxy worker: typecheck, tests
-#     issues         issues.ariapis.com worker and its dashboard: typecheck,
-#                    tests, build
-#     scripts        root dev/publish scripts: typecheck, tests
-#     native         the Rust app, daemon and panels (native/) and their page:
-#                    format, clippy, tests; page typecheck, tests, build; and
-#                    what a release publishes, read by the daemon. CI runs it
-#                    on every release target.
-#     blocks botcreator drive gameserver terminal   first-party panels
-#     global         repo-wide checks (changelog-existence, todo-expiry,
-#                    trust-door)
-#     platform       the cross-platform suites only: each `tests/platform` or
-#                    `test/platform` directory below. CI runs this on every
-#                    release target other than linux-x64, which runs it as
-#                    part of the full suites (the full gate skips it).
-#   e.g. `bun run gate terminal`, `bun run gate paperapi paperui`
-#
-# Repo-wide checks (changelog-existence, todo-expiry, trust-door) run in the
-# full gate or when `global` is named; any other filtered run is about the
-# named targets.
+#     paperdocs      docs site: production build with prerender
+#     origami        registry service (+ worker tests)
+#     library        the panel store page (tests + build)
+#     arilink        short-link worker
+#     panelapis      panel API proxy worker
+#     issues         issue report worker and its dashboard
+#     scripts        root scripts: typecheck, publisher tests, code check
+#     global         repo-wide checks: changelogs, trust door, dated TODOs
+#     platform       what npx does with the system, which CI runs on every
+#                    release target. `npx` has it too, so the full gate skips it
+#   TypeScript with code runs the code check (scripts/gate/check-solid.ts): the
+#   mechanical Solid mistakes AGENTS.md's "Solid:" section names, and the house
+#   rules that kept coming back (a catch that only logs, an effect without
+#   on(), <For> fed fresh rows, fixed sleeps in tests).
 set -u
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -82,40 +59,21 @@ run_in() {
     (cd "$dir" && "$@")
 }
 
-# The workload supervisor (Go) is formatted and vets clean for every system it
-# ships on; its Windows and macOS code is only run on those systems (the
-# platform target), so a mistake there has to be caught by the compiler here.
-supervisor_vet() {
-    (
-        cd "$ROOT/apps/daemon/supervisor" || exit 1
-        unformatted="$(gofmt -l .)" || exit 1
-        if [ -n "$unformatted" ]; then
-            echo "not gofmt-formatted: $unformatted" >&2
-            exit 1
-        fi
-        for os in linux darwin windows; do
-            GOOS="$os" go vet ./... || exit 1
-        done
-    )
-}
-
 # ── target selection ─────────────────────────────────────────────────────────
 # Every selectable target. The *-build names are prerequisites, not
 # user-facing: they exist so a filtered run can pull in the shared library
 # artifact a consumer needs without running that library's whole suite.
-KNOWN_TARGETS="global platform packages paperapi paperui create-panel release testkit npx paperapi-build paperui-build create-panel-build daemon paperboard paperdocs origami library arilink panelapis issues scripts native blocks botcreator drive gameserver terminal"
+PROGRAMS="paperboard daemon botcreator drive gameserver home settings terminal"
+KNOWN_TARGETS="global packages paperapi paperui release npx paperapi-build paperui-build web-build web rust $PROGRAMS paperdocs origami library arilink panelapis issues scripts platform"
 
-# Prerequisites per target, expanded transitively. A panel (and any app that
-# bundles the SDK/design system) needs paperapi/paperui dist present; the
-# panel's vite build resolves @mileniumhq/paperapi to dist, not source.
+# Prerequisites per target, expanded transitively. What bundles the SDK or the
+# design system needs their dist, and the daemon carries the page.
 target_deps() {
     case "$1" in
         paperapi) echo "paperapi-build" ;;
         paperui) echo "paperui-build" ;;
-        create-panel) echo "paperapi-build paperui-build create-panel-build" ;;
-        packages) echo "paperapi-build paperui-build create-panel-build" ;;
-        daemon | testkit | paperboard | paperdocs | library | issues | native | platform) echo "paperapi-build paperui-build" ;;
-        blocks | botcreator | drive | gameserver | terminal) echo "paperapi-build paperui-build" ;;
+        web-build | packages | paperdocs | library | issues) echo "paperapi-build paperui-build" ;;
+        web | rust | daemon) echo "web-build" ;;
         *) echo "" ;;
     esac
 }
@@ -202,31 +160,7 @@ lib_build() {
 }
 want paperapi-build && lib_build paperapi
 want paperui-build && lib_build paperui
-gstep create-panel-build "create-panel build" run_in "$ROOT/packages/create-panel" bun run build
 gstep packages "packed external consumers" bun "$ROOT/scripts/gate/check-package-artifacts.mjs"
-
-# ── server daemon: typecheck, full suite, lint, code check, and the Go
-# workload supervisor it launches ───────────────────────────────────────────
-gstep daemon "daemon typecheck" run_in "$ROOT/apps/daemon" bun run typecheck
-gstep daemon "daemon typecheck:tests" run_in "$ROOT/apps/daemon" bun run typecheck:tests
-gstep daemon "daemon tests" run_in "$ROOT/apps/daemon" bun run test
-gstep daemon "daemon lint" run_in "$ROOT/apps/daemon" bunx biome lint
-gstep daemon "supervisor format and vet (linux, macOS, Windows)" supervisor_vet
-gstep daemon "supervisor tests" run_in "$ROOT/apps/daemon/supervisor" go test -count=1 ./...
-gstep daemon "daemon code check" run_in "$ROOT" bun scripts/gate/check-solid.ts apps/daemon/src apps/daemon/test
-gstep daemon "daemon strings" run_in "$ROOT" bun scripts/gate/check-strings.ts apps/daemon
-gstep daemon "daemon trust door" run_in "$ROOT" bun scripts/gate/check-trust-door.ts
-
-# ── Paperboard app: node + web + tests typechecks, full suite, lint ──
-gstep paperboard "paperboard typecheck:node" run_in "$ROOT/apps/paperboard" bun run typecheck:node
-gstep paperboard "paperboard typecheck:web" run_in "$ROOT/apps/paperboard" bun run typecheck:web
-gstep paperboard "paperboard typecheck:tests" run_in "$ROOT/apps/paperboard" bun run typecheck:tests
-gstep paperboard "paperboard tests" run_in "$ROOT/apps/paperboard" bun run test
-gstep paperboard "paperboard lint" run_in "$ROOT/apps/paperboard" bunx biome lint
-gstep paperboard "paperboard code check" run_in "$ROOT" bun scripts/gate/check-solid.ts apps/paperboard/src apps/paperboard/tests apps/paperboard/scripts apps/paperboard/shots
-gstep paperboard "paperboard strings" run_in "$ROOT" bun scripts/gate/check-strings.ts apps/paperboard
-gstep paperboard "paperboard trust door" run_in "$ROOT" bun scripts/gate/check-trust-door.ts
-gstep paperboard "paperboard styling" bash "$ROOT/scripts/gate/check-app-styling.sh" apps/paperboard
 
 # ── root dev scripts: typecheck, publisher release-math proofs, the browser
 # test drivers, code check. The compiler is packages/paperui's, the
@@ -235,16 +169,39 @@ gstep scripts "root scripts typecheck" run_in "$ROOT" bun packages/paperui/node_
 gstep scripts "root scripts tests" run_in "$ROOT" bun test --parallel scripts
 gstep scripts "root scripts code check" run_in "$ROOT" bun scripts/gate/check-solid.ts scripts
 
-# ── native: the Rust app, daemon and panels. The daemon carries the page, so
-# that's built first ─────────────────────────────────────────────────────────
-gstep native "native page build (with typecheck)" run_in "$ROOT/native/web" bun run build
-gstep native "native page tests" run_in "$ROOT/native/web" bun run test
-gstep native "native format" run_in "$ROOT/native" cargo fmt --all --check
-gstep native "native clippy" run_in "$ROOT/native" cargo clippy --locked --workspace --all-targets --features daemon/page -- -D warnings
-gstep native "native tests" run_in "$ROOT/native" cargo test --locked --workspace --features daemon/page
-gstep native "native tools tests" run_in "$ROOT/native" bun test tools
+# ── the page, which the daemon carries, so it's built before that ───────────
+gstep web-build "web build (with typecheck)" run_in "$ROOT/apps/web" bun run build
+gstep web "web tests" run_in "$ROOT/apps/web" bun run test
 
-## ── paperdocs: static site build (typecheck, site + docs prerender, alias files, shared 404) ──
+# ── the Rust app, daemon, panels and what they share ────────────────────────
+gstep rust "rust format" run_in "$ROOT" cargo fmt --all --check
+gstep rust "rust clippy" run_in "$ROOT" cargo clippy --locked --workspace --all-targets --features daemon/page -- -D warnings
+gstep rust "rust tests" run_in "$ROOT" cargo test --locked --workspace --features daemon/page
+gstep rust "an update from a release's own feed" run_in "$ROOT/apps/daemon" bun test tests/update.test.ts
+for panel in botcreator drive gameserver terminal; do
+    gstep rust "$panel store listing" run_in "$ROOT" bun scripts/gate/check-store-listing.ts "panels/$panel"
+done
+# One program alone. The whole workspace had it already
+if ! want rust; then
+    for name in $PROGRAMS; do
+        case "$name" in
+            paperboard) crate="app" ;;
+            home) crate="widgets" ;;
+            *) crate="$name" ;;
+        esac
+        features=()
+        [ "$name" = daemon ] && features=(--features daemon/page)
+        gstep "$name" "$name clippy" run_in "$ROOT" cargo clippy --locked -p "$crate" --all-targets ${features[@]+"${features[@]}"} -- -D warnings
+        gstep "$name" "$name tests" run_in "$ROOT" cargo test --locked -p "$crate" ${features[@]+"${features[@]}"}
+        case "$name" in
+            botcreator | drive | gameserver | terminal)
+                gstep "$name" "$name store listing" run_in "$ROOT" bun scripts/gate/check-store-listing.ts "panels/$name"
+                ;;
+        esac
+    done
+fi
+
+# ── paperdocs: static site build (typecheck, site + docs prerender, alias files, shared 404) ──
 gstep paperdocs "paperdocs build" run_in "$ROOT/apps/paperdocs" bun run build
 gstep paperdocs "paperdocs code check" run_in "$ROOT" bun scripts/gate/check-solid.ts apps/paperdocs/src apps/paperdocs/scripts
 
@@ -258,23 +215,17 @@ gstep paperui "paperui tests" run_in "$ROOT/packages/paperui" bun run test
 gstep paperui "paperui styling invariant" bash "$ROOT/scripts/gate/check-paperui-styling.sh"
 gstep paperui "paperui code check" run_in "$ROOT" bun scripts/gate/check-solid.ts packages/paperui/src
 gstep paperui "paperui strings" run_in "$ROOT" bun scripts/gate/check-strings.ts packages/paperui
-gstep create-panel "create-panel typecheck:tests" run_in "$ROOT/packages/create-panel" bun run typecheck:tests
-gstep create-panel "create-panel tests" run_in "$ROOT/packages/create-panel" bun run test
-gstep create-panel "create-panel code check" run_in "$ROOT" bun scripts/gate/check-solid.ts packages/create-panel/src packages/create-panel/bin packages/create-panel/test packages/create-panel/template
-gstep create-panel "create-panel template strings" run_in "$ROOT" bun scripts/gate/check-strings.ts packages/create-panel/template
-gstep create-panel "create-panel template styling" bash "$ROOT/scripts/gate/check-app-styling.sh" packages/create-panel/template
 gstep release "release typecheck" run_in "$ROOT/packages/release" bunx tsc --noEmit
 gstep release "release typecheck:tests" run_in "$ROOT/packages/release" bun run typecheck:tests
 gstep release "release tests" run_in "$ROOT/packages/release" bun run test
 gstep release "release code check" run_in "$ROOT" bun scripts/gate/check-solid.ts packages/release/src packages/release/test
-gstep testkit "testkit typecheck" run_in "$ROOT/packages/testkit" bun run typecheck
-gstep testkit "testkit tests" run_in "$ROOT/packages/testkit" bun run test
-gstep testkit "testkit trust door" run_in "$ROOT" bun scripts/gate/check-trust-door.ts
-gstep testkit "testkit code check" run_in "$ROOT" bun scripts/gate/check-solid.ts packages/testkit/src packages/shotkit/src
-gstep testkit "shotkit typecheck" run_in "$ROOT/packages/shotkit" bun run typecheck
 gstep npx "npx typecheck:tests" run_in "$ROOT/packages/npx" bun run typecheck:tests
 gstep npx "npx tests" run_in "$ROOT/packages/npx" bun run test
 gstep npx "npx code check" run_in "$ROOT" bun scripts/gate/check-solid.ts packages/npx/src packages/npx/test
+
+if [ "${#SELECTED[@]}" -gt 0 ] && ! want npx; then
+    gstep platform "npx platform tests" run_in "$ROOT/packages/npx" bash -c "bun run build && bun test ./test/platform"
+fi
 
 # ── registry service: typecheck plus its worker suite (the library division
 # has its own vitest suite below; `bun test ./test` scopes bun to the worker) ─
@@ -306,42 +257,11 @@ gstep library "library build" run_in "$ROOT/services/library" bun run build
 gstep library "library code check" run_in "$ROOT" bun scripts/gate/check-solid.ts services/library/src services/library/test
 gstep library "library styling" bash "$ROOT/scripts/gate/check-app-styling.sh" services/library
 
-# ── first-party panels: suite, typecheck, production build, store listing,
-# code check.
-# The daemon runs the built dist/service.js, not the TypeScript source, so the
-# gate rebuilds every panel: tests and typechecks prove the source, the build
-# proves the artifact that actually ships. ───────────────────────────────────
-for short in blocks botcreator drive gameserver terminal; do
-    panel="panels/dev.paperboard.$short"
-    gstep "$short" "$panel tests" run_in "$ROOT/$panel" bun run test
-    gstep "$short" "$panel typecheck" run_in "$ROOT/$panel" bunx tsc --noEmit
-    gstep "$short" "$panel typecheck:tests" run_in "$ROOT/$panel" bun run typecheck:tests
-    gstep "$short" "$panel build" run_in "$ROOT/$panel" bun run build
-    gstep "$short" "$panel store listing" run_in "$ROOT" bun scripts/gate/check-store-listing.ts "$panel"
-    gstep "$short" "$panel code check" run_in "$ROOT" bun scripts/gate/check-solid.ts "$panel"
-    gstep "$short" "$panel strings" run_in "$ROOT" bun scripts/gate/check-strings.ts "$panel"
-    gstep "$short" "$panel styling" bash "$ROOT/scripts/gate/check-app-styling.sh" "$panel"
-done
-
-# ── cross-platform suites: what depends on the OS or CPU (booting and
-# updating the built app and daemon, processes, signals, paths, archives,
-# file modes). The full suites above already include these directories, so
-# the full gate skips them: they run only when `platform` is named. ─────────
-if [ "${#SELECTED[@]}" -gt 0 ]; then
-    gstep platform "supervisor tests" run_in "$ROOT/apps/daemon/supervisor" go test -count=1 ./...
-    gstep platform "daemon platform tests" run_in "$ROOT/apps/daemon" bun test ./test/platform
-    gstep platform "paperboard platform tests" run_in "$ROOT/apps/paperboard" bun test ./tests/platform
-    gstep platform "gameserver platform tests" run_in "$ROOT/panels/dev.paperboard.gameserver" bun test --isolate --conditions browser ./test/platform
-    gstep platform "drive platform tests" run_in "$ROOT/panels/dev.paperboard.drive" bun test ./test/platform
-    gstep platform "terminal platform tests" run_in "$ROOT/panels/dev.paperboard.terminal" bun test ./test/platform
-    gstep platform "npx platform tests" run_in "$ROOT/packages/npx" bash -c "bun run build && bun test ./test/platform"
-fi
-
 # ── repo-wide checks (full gate, or `global`) ────────────────────────────────
 if want global; then
     # changelog-existence gate: changelogs are suspended, zero CHANGELOG.md files
     echo "--- gate: changelog-existence"
-    CHANGELOGS="$(find "$ROOT" -name 'CHANGELOG.md' -not -path '*/node_modules/*' 2>/dev/null)"
+    CHANGELOGS="$(find "$ROOT" -name 'CHANGELOG.md' -not -path '*/node_modules/*' -not -path '*/target/*' 2>/dev/null)"
     if [ -n "$CHANGELOGS" ]; then
         echo "FAIL: CHANGELOG.md files exist (changelogs suspended):" >&2
         echo "$CHANGELOGS" >&2

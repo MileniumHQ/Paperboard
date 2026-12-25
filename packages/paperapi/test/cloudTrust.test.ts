@@ -3,7 +3,7 @@
 // what a browser keeps of the paired computers, certificates, sealed facts,
 // and that nothing outside the door can pass for a verified value. Passkey
 // round trips, sessions and the lying-Cloud invariant are in
-// packages/testkit/test/cloudTrust.test.ts.
+// lyingCloud.test.ts.
 import { describe, expect, test } from "bun:test";
 import {
     b64,

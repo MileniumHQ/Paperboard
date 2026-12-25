@@ -29,7 +29,7 @@ import {
 } from "./publishLib";
 import { releaseGateCheck } from "./releaseGate";
 import { loadReleaseSigningKey, releaseMessage } from "./releaseSigning";
-import { nativePanels, panelRecord } from "./nativePanels";
+import { allPanels, panelRecord } from "./panels";
 import { putRecord, readPublished } from "../../services/origami/scripts/lib/kv";
 import { ensureCloudflareAuth, ensureGithubAuth, kvReadRecord, kvWriteRecord, r2PutText } from "./cloud";
 import { bar, cancelled, checkCancel, cmdOk, fail, hashFile, mb, printTable, REPO_ROOT, sh, signVerified, version } from "./common";
@@ -80,7 +80,7 @@ async function dispatchRelease(commit: string): Promise<string> {
 export async function flowPublishBinaries(): Promise<void> {
     p.intro("Publish binaries");
     if (!isReleaseVersion(version)) {
-        fail(`Refusing to publish version ${JSON.stringify(version)}: a release's version is three numbers. Fix native/Cargo.toml first.`);
+        fail(`Refusing to publish version ${JSON.stringify(version)}: a release's version is three numbers. Fix Cargo.toml first.`);
     }
     // daemons refuse unsigned self-updates: no key, nothing is built
     const signingKey = loadReleaseSigningKey();
@@ -288,14 +288,14 @@ async function publishIndex(signingKey: KeyObject, v: string, staged: IndexedAss
 }
 
 function panelIds(): string[] {
-    return nativePanels().map(({ manifest }) => manifest.id);
+    return allPanels().map(({ manifest }) => manifest.id);
 }
 
 // The panels a release has, as the packages that Papercrane installs them
 // from. v0.5 gets its panels from other records, which stay as they are. A
 // panel that kept its version since an earlier release keeps that one's files.
 async function publishPanelRecords(signingKey: KeyObject, v: string, staged: IndexedAsset[]): Promise<void> {
-    for (const { manifest } of nativePanels()) {
+    for (const { manifest } of allPanels()) {
         const own = staged.filter((b) => b.app === "panel" && b.file === panelFileName(manifest.id, b.target));
         if (!own.length) continue;
         const live = (await readPublished(manifest.id)) as { version?: unknown } | undefined;

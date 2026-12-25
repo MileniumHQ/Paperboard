@@ -1,0 +1,56 @@
+[workspace]
+resolver = "3"
+members = [
+    "apps/daemon",
+    "apps/paperboard",
+    "packages/backups",
+    "packages/disks",
+    "packages/fetch",
+    "packages/folders",
+    "packages/online",
+    "packages/paper",
+    "packages/paperui-native",
+    "packages/pictures",
+    "packages/testkit",
+    "panels/*",
+]
+
+[workspace.package]
+version = "0.6.0-exp"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+backups = { path = "packages/backups" }
+disks = { path = "packages/disks" }
+fetch = { path = "packages/fetch" }
+folders = { path = "packages/folders" }
+online = { path = "packages/online" }
+paper = { path = "packages/paper" }
+paperui = { path = "packages/paperui-native" }
+pictures = { path = "packages/pictures" }
+settings = { path = "panels/settings" }
+testkit = { path = "packages/testkit" }
+widgets = { path = "panels/home" }
+anyhow = "1"
+base64 = "0.22"
+getrandom = "0.4"
+gpui = "0.3.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+tokio = { version = "1", features = ["io-std", "io-util", "net", "process", "rt", "signal", "sync", "time", "macros", "fs"] }
+windows-sys = "0.61"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+# They are slow without this, and never change
+opt-level = 2

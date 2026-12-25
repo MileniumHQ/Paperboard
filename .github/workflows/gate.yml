@@ -23,19 +23,18 @@ jobs:
   # its author ran locally:
   #
   #   Gate: paperdocs
-  #   Gate: terminal paperboard platform
+  #   Gate: terminal paperui
   #
-  # `platform` also starts the other release targets' runners, and `native`
-  # runs on all of them. With no such
-  # line (or `Gate: all`), and on a push to main, a merge queue's group or a
-  # manual run, everything runs.
+  # The programs in Rust, and `platform`, run on every release target, since
+  # most of what they do is the system's. With no such line (or
+  # `Gate: all`), and on a push to main, a merge queue's group or a manual run,
+  # everything runs.
   scope:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       jobs: ${{ steps.scope.outputs.jobs }}
-      native: ${{ steps.scope.outputs.native }}
-      platform: ${{ steps.scope.outputs.platform }}
+      programs: ${{ steps.scope.outputs.programs }}
     steps:
       - name: Scope
         id: scope
@@ -49,29 +48,22 @@ jobs:
           fi
           if [ -z "$named" ] || [ "$named" = all ]; then
             jobs='[
-              {"name": "libraries", "targets": "packages paperapi paperui create-panel release testkit npx scripts"},
-              {"name": "app", "targets": "daemon paperboard"},
-              {"name": "gameserver", "targets": "gameserver"},
-              {"name": "panels", "targets": "blocks botcreator drive terminal"},
-              {"name": "web", "targets": "paperdocs origami library arilink panelapis issues global"}
+              {"name": "libraries", "targets": "packages paperapi paperui web release npx scripts"},
+              {"name": "services", "targets": "paperdocs origami library arilink panelapis issues global"}
             ]'
-            native=true
-            platform=true
+            programs="rust platform"
           elif ! printf '%s' "$named" | grep -qE '^[a-z-]+( [a-z-]+)*$'; then
             echo "The description's Gate line must be gate targets separated by spaces, got: $named" >&2
             exit 1
           else
-            native=false
-            platform=false
-            case " $named " in *" platform "*) platform=true ;; esac
-            case " $named " in *" native "*) native=true ;; esac
-            others="$(printf '%s\n' $named | grep -vx native | paste -sd ' ' -)"
+            of_programs='rust|platform|paperboard|daemon|botcreator|drive|gameserver|home|settings|terminal'
+            programs="$(printf '%s\n' $named | grep -xE "$of_programs" | paste -sd ' ' -)"
+            others="$(printf '%s\n' $named | grep -vxE "$of_programs" | paste -sd ' ' -)"
             jobs='[]'
             [ -z "$others" ] || jobs="[{\"name\": \"gate\", \"targets\": \"$others\"}]"
           fi
           echo "jobs=$(echo $jobs)" >> "$GITHUB_OUTPUT"
-          echo "native=$native" >> "$GITHUB_OUTPUT"
-          echo "platform=$platform" >> "$GITHUB_OUTPUT"
+          echo "programs=$programs" >> "$GITHUB_OUTPUT"
           echo "Gate targets: ${named:-all}" >> "$GITHUB_STEP_SUMMARY"
 
   # The targets, on Linux x64. Everything is split into parallel jobs, each a
@@ -94,17 +86,10 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-      # the workload supervisor (apps/daemon/supervisor) is Go
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: apps/daemon/supervisor/go.mod
-          cache-dependency-path: apps/daemon/supervisor/go.sum
-      - name: Cache Bun packages and the Electron binary
+      - name: Cache Bun packages
         uses: actions/cache@v4
         with:
-          path: |
-            ~/.bun/install/cache
-            ~/.cache/electron
+          path: ~/.bun/install/cache
           key: deps-linux-x64-${{ hashFiles('bun.lock') }}
           restore-keys: deps-linux-x64-
       # The libraries job proves these builds from scratch; every other job
@@ -119,45 +104,23 @@ jobs:
             packages/paperapi/dist
             packages/paperui/dist
           key: libs-linux-x64-${{ hashFiles('packages/paperapi/**', 'packages/paperui/**', 'bun.lock', 'package.json', 'patches/**') }}
-      # the TODO-expiry gate scans with ripgrep, and the
-      # app's Electron tests need a display and a session bus. apt is slow and
-      # sometimes down, so it runs only for a tool the runner doesn't have.
+      # the TODO-expiry gate scans with ripgrep. apt is slow and sometimes
+      # down, so it runs only if the runner doesn't have it.
       - name: Tools the gate needs
-        run: |
-          missing=""
-          command -v rg > /dev/null || missing="$missing ripgrep"
-          command -v xvfb-run > /dev/null || missing="$missing xvfb"
-          command -v dbus-run-session > /dev/null || missing="$missing dbus"
-          if [ -n "$missing" ]; then
-            sudo apt-get update -qq
-            sudo apt-get install -y --no-install-recommends $missing
-          fi
-          # Ubuntu 24.04 keeps Electron's sandbox from making user namespaces
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+        run: command -v rg > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ripgrep; }
       - run: bun install --frozen-lockfile
-      # Electron fetches its binary only when its install script runs
-      - name: Fetch Electron
-        if: matrix.name != 'web'
-        run: |
-          node "$(node -p "require.resolve('electron/install.js', { paths: ['apps/paperboard'] })")"
-      # A fresh runner reads Chrome's files off a cold disk, so its first
-      # start takes 5 to over 20 seconds, and later ones take 0.1. The
-      # testkit gives a start 20 seconds before it calls Chrome hung, so
-      # Chrome starts once here, where the wait is only the disk's.
-      - name: Start Chrome once from a cold disk
-        run: timeout 120 google-chrome-stable --headless=new --no-sandbox --disable-gpu --dump-dom about:blank > /dev/null
       - name: Gate
         env:
           PAPERBOARD_GATE_PREBUILT: ${{ steps.libs.outputs.cache-hit == 'true' && 'paperapi paperui' || '' }}
           TARGETS: ${{ matrix.targets }}
-        run: dbus-run-session -- xvfb-run -a bun run gate $TARGETS
+        run: bun run gate $TARGETS
 
-  # The Rust app, daemon and panels, whole on every release target: most of
-  # what they do is the system's.
-  native:
-    name: native (${{ matrix.target.name }})
+  # The app, daemon and panels on every release target: most of what they do is
+  # the system's.
+  programs:
+    name: programs (${{ matrix.target.name }})
     needs: scope
-    if: needs.scope.outputs.native == 'true'
+    if: needs.scope.outputs.programs != ''
     runs-on: ${{ matrix.target.runner }}
     timeout-minutes: 60
     strategy:
@@ -185,12 +148,10 @@ jobs:
       # tests that take over from v0.5 build its supervisor
       - uses: actions/setup-go@v5
         with:
-          go-version-file: apps/daemon/supervisor/go.mod
-          cache-dependency-path: apps/daemon/supervisor/go.sum
-      # native/rust-toolchain.toml names the version, which rustup gets by itself
+          go-version: "1.27"
+          cache: false
+      # rust-toolchain.toml names the version, which rustup gets by itself
       - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: native
       - name: Cache Bun packages (Linux)
         if: matrix.target.os == 'linux'
         uses: actions/cache@v4
@@ -215,93 +176,8 @@ jobs:
       - name: Gate
         env:
           PAPERBOARD_GATE_PREBUILT: ${{ steps.libs.outputs.cache-hit == 'true' && 'paperapi paperui' || '' }}
-        run: bun run gate native
-
-  # The other release targets run only the cross-platform suite: the tests
-  # whose outcome depends on the OS or CPU (booting and updating the built
-  # app and daemon, processes and signals, paths, archives, file modes).
-  # Logic that's the same everywhere is proven once by the Linux gate above.
-  # A pull request that names its targets runs them only if it names `platform`.
-  platform:
-    name: platform (${{ matrix.target.name }})
-    needs: scope
-    if: needs.scope.outputs.platform == 'true'
-    runs-on: ${{ matrix.target.runner }}
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        # with linux-x64 above, every target in scripts/publish/publishLib.ts ALL_TARGETS
-        target:
-          - { name: linux-arm64, runner: ubuntu-24.04-arm, os: linux }
-          - { name: macos-x64, runner: macos-15-intel, os: macos }
-          - { name: macos-arm64, runner: macos-15, os: macos }
-          - { name: windows-x64, runner: windows-2025, os: windows }
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@v5
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.4
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: apps/daemon/supervisor/go.mod
-          cache-dependency-path: apps/daemon/supervisor/go.sum
-      # On macOS and Windows, restoring Bun's package cache takes longer than
-      # a cold install, so only Linux keeps it
-      - name: Cache Bun packages (Linux)
-        if: matrix.target.os == 'linux'
-        uses: actions/cache@v4
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ matrix.target.name }}-${{ hashFiles('bun.lock') }}
-          restore-keys: bun-${{ matrix.target.name }}-
-      - name: Cache the Electron binary
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cache/electron
-            ~/Library/Caches/electron
-            ~/AppData/Local/electron/Cache
-          key: electron-${{ matrix.target.name }}-${{ hashFiles('bun.lock') }}
-          restore-keys: electron-${{ matrix.target.name }}-
-      - name: Restore the PaperAPI and PaperUI builds of these sources
-        id: libs
-        uses: actions/cache@v4
-        with:
-          path: |
-            packages/paperapi/dist
-            packages/paperui/dist
-          key: libs-${{ matrix.target.name }}-${{ hashFiles('packages/paperapi/**', 'packages/paperui/**', 'bun.lock', 'package.json', 'patches/**') }}
-      - name: Display and session bus for Electron (Linux)
-        if: matrix.target.os == 'linux'
-        run: |
-          missing=""
-          command -v xvfb-run > /dev/null || missing="$missing xvfb"
-          command -v dbus-run-session > /dev/null || missing="$missing dbus"
-          if [ -n "$missing" ]; then
-            sudo apt-get update -qq
-            sudo apt-get install -y --no-install-recommends $missing
-          fi
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - run: bun install --frozen-lockfile
-      - name: Fetch Electron
-        run: |
-          node "$(node -p "require.resolve('electron/install.js', { paths: ['apps/paperboard'] })")"
-      - name: Cross-platform suite
-        env:
-          PAPERBOARD_GATE_PREBUILT: ${{ steps.libs.outputs.cache-hit == 'true' && 'paperapi paperui' || '' }}
-        run: |
-          if [ "${{ matrix.target.os }}" = linux ]; then
-            dbus-run-session -- xvfb-run -a bun run gate platform
-          else
-            bun run gate platform
-          fi
+          TARGETS: ${{ needs.scope.outputs.programs }}
+        run: bun run gate $TARGETS
 
   # One stable check to require in branch protection and the merge queue,
   # whatever the matrix is: a job the pull request didn't name is skipped, and
@@ -311,18 +187,17 @@ jobs:
     # runs when a job failed, but not in a run a newer one cancelled: that run
     # proved nothing, and a failure here would start the reviewer on it
     if: ${{ !cancelled() }}
-    needs: [scope, gate, native, platform]
+    needs: [scope, gate, programs]
     runs-on: ubuntu-24.04
     steps:
       - name: Every gate job passed
         env:
           SCOPE: ${{ needs.scope.result }}
           GATE: ${{ needs.gate.result }}
-          NATIVE: ${{ needs.native.result }}
-          PLATFORM: ${{ needs.platform.result }}
+          PROGRAMS: ${{ needs.programs.result }}
         run: |
           ok() { [ "$1" = success ] || [ "$1" = skipped ]; }
-          if [ "$SCOPE" != success ] || ! ok "$GATE" || ! ok "$NATIVE" || ! ok "$PLATFORM"; then
-            echo "scope: $SCOPE, gate: $GATE, native: $NATIVE, platform: $PLATFORM" >&2
+          if [ "$SCOPE" != success ] || ! ok "$GATE" || ! ok "$PROGRAMS"; then
+            echo "scope: $SCOPE, gate: $GATE, programs: $PROGRAMS" >&2
             exit 1
           fi

@@ -3,16 +3,18 @@
 // left running, have the real thing at the other end (packages/testkit/src/older.rs asks for it).
 // It comes out of this repository's history, so none of it is kept twice. TODO(remove after v0.7)
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 /** The last commit of `main` with only v0.5 in it. */
 const COMMIT = "28d9b840dbe4eb517141493c3b4c9b0f8c5a4846";
-const NEEDED = ["package.json", "bun.lock", ":(glob)*/*/package.json", "apps/daemon", "apps/paperboard/src/shared", "packages/paperapi", "packages/release"];
+const NEEDED = ["package.json", "bun.lock", ":(glob)*/*/package.json", "apps/daemon", "apps/paperboard/src/shared", "apps/paperboard/electron-builder.yml", "packages/paperapi", "packages/release"];
 
 const root = join(import.meta.dir, "../..");
-const place = join(root, "target/v0.5");
-const isWhole = join(place, "whole");
+export const place = join(root, "target/v0.5");
+/** Written last, so it's only there when everything else is. */
+const mark = join(place, "whole");
+const wanted = [COMMIT, ...NEEDED].join("\n");
 
 function run(command: string, args: string[], cwd = root): void {
     const { status, error } = spawnSync(command, args, { cwd, stdio: ["ignore", "ignore", "inherit"] });
@@ -20,7 +22,7 @@ function run(command: string, args: string[], cwd = root): void {
     if (status !== 0) throw new Error(`${command} ${args[0]} failed (${status})`);
 }
 
-if (!existsSync(isWhole)) {
+if (!existsSync(mark) || readFileSync(mark, "utf8") !== wanted) {
     rmSync(place, { recursive: true, force: true });
     mkdirSync(place, { recursive: true });
     // A checkout of CI has only its own commit
@@ -30,5 +32,5 @@ if (!existsSync(isWhole)) {
     unlinkSync(join(place, "v0.5.tar"));
     const only = ["daemon", "@mileniumhq/paperapi", "@mileniumhq/release"].flatMap((name) => ["--filter", name]);
     run("bun", ["install", "--frozen-lockfile", "--linker", "hoisted", ...only], place);
-    writeFileSync(isWhole, `${COMMIT}\n`);
+    writeFileSync(mark, wanted);
 }

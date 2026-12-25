@@ -3,21 +3,20 @@
 // Records in each package's lang/stamps.jsonc what its strings are now, once
 // they are translated, so the strings check (scripts/gate/check-strings.ts)
 // can tell when English changes and a translation falls behind. With no
-// package named, it stamps every package with a lang/en.jsonc.
+// package named, it stamps PaperAPI and PaperUI.
 //
 // It refuses a string whose English changed while a translation stayed the
 // same: that translation still says the old thing. When it is still right
 // (a fixed typo in English), name the key with --keep <key>.
-import { existsSync, readdirSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { STAMP_LANGUAGES, checkTranslation, fingerprint, keysOf, readLanguages, readStamps, valueAt, writeStamps } from "../gate/check-strings";
 
 const ROOT = join(import.meta.dir, "..", "..");
 
 function packages(): string[] {
-    const dirs = ["apps/daemon", "apps/paperboard", "packages/paperapi", "packages/paperui", "packages/create-panel/template"];
-    for (const name of readdirSync(join(ROOT, "panels"))) dirs.push(`panels/${name}`);
-    return dirs.filter((dir) => existsSync(join(ROOT, dir, "lang", "en.jsonc")));
+    // the crates' words are checked by packages/testkit/tests/words.rs
+    return ["packages/paperapi", "packages/paperui"];
 }
 
 const args = process.argv.slice(2);

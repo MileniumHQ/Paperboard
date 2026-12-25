@@ -29,9 +29,9 @@
 //                codecs (`readJsonResponse`, `parseJson`): no `.json()`, no
 //                `JSON.parse(`, no `as unknown as` or `as any`, and no `as`
 //                cast applied directly to parsed JSON. Tests are exempt.
-//  trust-file    the daemon's Cloud trust file is named only by its store
-//                (apps/daemon/src/cloud/trustStore.ts) and daemon tests:
-//                trust changes only through the store's mutators.
+//  trust-file    the daemon's Cloud trust file is named only in Rust, by its
+//                store (apps/daemon/src/cloud/trust.rs) and the daemon's
+//                tests. packages/testkit/tests/door.rs holds the crates to it.
 //  trust-internals  code outside packages/paperapi/src/cloud/trust imports
 //                it only through its index (`@mileniumhq/paperapi/cloud/trust`),
 //                which keeps the door's session-only pieces in. paperapi's
@@ -47,19 +47,12 @@ const DOOR = "packages/paperapi/src/cloud/trust/door.ts";
 const OTHER_DOMAINS: Record<string, string> = {
     [DOOR]: "the signing door",
     "packages/paperapi/src/cloud/webauthn.ts": "the WebAuthn verifier the door calls",
-    "packages/testkit/src/lyingCloud.ts": "the virtual authenticator tests touch passkeys with",
-    "apps/daemon/src/backups/s3Store.ts": "AWS SigV4 request signing",
-    "apps/daemon/src/security/handshake.ts": "local pairing handshake",
-    "apps/daemon/src/security/tlsIdentity.ts": "local mTLS identity",
+    "packages/paperapi/test/lyingCloud.ts": "the virtual authenticator tests touch passkeys with",
     "packages/paperapi/src/transport/localHandshake.ts": "local pairing handshake",
-    "apps/paperboard/src/main/computerSetup/knownHosts.ts": "OpenSSH hashed known_hosts",
-    "apps/paperboard/tests/app/sshFiles.test.ts": "OpenSSH hashed known_hosts",
     "packages/release/src/signature.ts": "release signatures",
     "scripts/publish/releaseSigning.ts": "release signatures",
-    "native/tools/registry.ts": "release signatures of the stand-in registry",
-    "packages/testkit/src/release.ts": "release signatures",
+    "scripts/dev/registry.ts": "release signatures of the stand-in registry",
     "packages/npx/test/helpers/release.ts": "release signatures",
-    "apps/paperboard/tests/platform/app/craneSelfUpdate.test.ts": "release signatures",
     "services/origami/test/panels.test.ts": "registry publisher signatures",
     "services/issues/src/worker/access.ts": "Cloudflare Access tokens",
     "services/issues/test/helpers/worker.ts": "Cloudflare Access tokens",
@@ -91,17 +84,13 @@ const IMPORTS_CLOUD = /["']@mileniumhq\/paperapi\/cloud(\/trust)?["']/;
 // an import or re-export of a file inside the trust module rather than its index
 const TRUST_INTERNALS = /(?:\bfrom\s*|\bimport\s*\(?\s*)["'][^"']*\bcloud\/trust\/(?!index(?:\.ts)?["'])[^"']+["']|(?:\bfrom\s*|\bimport\s*\(?\s*)["']\.\/trust\/(?!index(?:\.ts)?["'])[^"']+["']/;
 const TRUST_DIR = "packages/paperapi/src/cloud/trust/";
-// Paperboard Cloud code that may not import the cloud API itself: the
-// daemon's and paperapi's cloud folders, the Account menu, and the app's
-// Cloud client. Anything else that talks to Cloud imports the cloud API.
+// Paperboard Cloud code that may not import the cloud API itself. Anything
+// else that talks to Cloud imports it.
 const CLOUD_PATHS = [
-    /^apps\/daemon\/src\/cloud\//,
     /^packages\/paperapi\/src\/cloud\//,
-    /^apps\/paperboard\/src\/renderer\/src\/components\/account\//,
-    /^apps\/paperboard\/src\/main\/communication\/cloud\.ts$/,
 ];
 
-const isTest = (f: string) => /(^|\/)(tests?|testkit)\/|\.test\.[cm]?[jt]sx?$/.test(f) || f.startsWith("packages/testkit/");
+const isTest = (f: string) => /(^|\/)tests?\/|\.test\.[cm]?[jt]sx?$/.test(f);
 const isCode = (f: string) => /\.(ts|tsx|js|mjs|cjs)$/.test(f) && !/\.d\.ts$/.test(f) && !/(^|\/)(node_modules|vendor|dist|out|build|coverage)\//.test(f);
 
 /** 1-based line numbers of every match of `re` in `text` */
@@ -180,7 +169,7 @@ for (const file of scope.files) {
         ["verified-cast", () => linesOf(text, VERIFIED_CAST), file === DOOR, "a Verified value comes only from a door check; never cast to one"],
         ["cloud-json", () => linesOf(text, CLOUD_JSON), !scope.cloudFacing(file, text), "read Cloud's answers as Untrusted (readJsonResponse/parseJson) and decode them with a codec"],
         ["json-cast", () => linesOf(text, JSON_CAST), !scope.cloudFacing(file, text), "decode parsed JSON through a codec instead of casting with `as`"],
-        ["trust-file", () => linesOf(text, TRUST_FILE), file === "apps/daemon/src/cloud/trustStore.ts" || file.startsWith("apps/daemon/test/"), "change Cloud trust only through the trust store's mutators"],
+        ["trust-file", () => linesOf(text, TRUST_FILE), file.startsWith("apps/daemon/tests/"), "change Cloud trust only through the trust store's mutators"],
         ["trust-internals", () => linesOf(text, TRUST_INTERNALS), file.startsWith(TRUST_DIR) || file.startsWith("packages/paperapi/test/"), "import Cloud trust only through @mileniumhq/paperapi/cloud/trust (its index)"],
     ];
     for (const [rule, find, allowed, why] of rules) {

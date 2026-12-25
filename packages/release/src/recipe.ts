@@ -8,8 +8,7 @@
 //   { "unpack": "dmg", "take": { "bin/App.app": "App.app" } }
 //
 // Origami writes recipes (services/origami/scripts/lib/records.ts validates
-// them with parsePackageRecipe); the daemon's apps/daemon/src/engine/archives.ts
-// runs them.
+// them with parsePackageRecipe); apps/daemon/src/packages.rs runs them.
 import crypto from "crypto";
 
 /**
@@ -18,7 +17,7 @@ import crypto from "crypto";
  * - tar.xz: the system's xz decompresses, the bundled reader extracts
  * - dmg: macOS only; hdiutil mounts the image read-only and ditto copies out
  * - msi: the cabinets inside a Windows Installer package, read on any
- *   computer (apps/daemon/src/packages/msiArchive.ts); members are the MSI's File keys
+ *   computer; members are the MSI's File keys
  * - file: the download is itself a single file (e.g. a bare Windows .exe), placed
  *   at "file" in the unpacked tree; take maps one bin/ path from "file"
  */

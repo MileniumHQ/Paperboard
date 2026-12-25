@@ -1,545 +1,391 @@
 {
-    "common": {
-        // joins the names in a list: "a, b, c"
-        "listSeparator": ", "
-    },
     "blocks": {
         "categories": {
             "system": "System",
             "panels": "Panels"
         },
-        "computer": {
-            "name": "Computer",
-            "description": "This computer, or one paired with it",
-            "fieldName": "Name",
-            "fieldOnline": "Is Online",
-            "fieldOnlineDescription": "Whether it answered when it was last asked",
-            "fieldThis": "Is This Computer"
-        },
-        "usage": {
-            "name": "System Usage",
-            "description": "How busy a computer is",
-            "cpu": "CPU Used (%)",
-            "cpuDescription": "Percent of the processor in use; nothing when it couldn't be measured",
-            "memoryUsed": "Memory Used (bytes)",
-            "memoryTotal": "Memory Total (bytes)",
-            "diskUsed": "Disk Used (bytes)",
-            "diskUsedDescription": "On the drive Paperboard keeps its data on; nothing when it can't be read",
-            "diskTotal": "Disk Total (bytes)",
-            "diskTotalDescription": "Nothing when it can't be read",
-            "uptime": "Uptime",
-            "uptimeDescription": "How long the computer has been on"
-        },
-        "problem": {
-            "name": "Problem",
-            "description": "Something that went wrong in a panel, kept until it's fixed or dismissed",
+        "names": {
+            "computer": "Computer",
             "panel": "Panel",
-            "title": "Title",
-            "titleDescription": "What failed",
-            "message": "Message",
-            "messageDescription": "Why, in the failure's own words",
-            "reportedAt": "Reported At"
+            "problem": "Problem",
+            "name": "Name",
+            "version": "Version"
         },
-        "panel": {
-            "name": "Panel",
-            "description": "A panel installed on this computer",
-            "fieldName": "Name",
-            "version": "Version",
-            "enabled": "Is Enabled",
-            "running": "Is Running",
-            "runningDescription": "Whether its service is up; false for a panel without one",
-            "update": "Newer Version",
-            "updateDescription": "The store's newer version; nothing when it's up to date"
+        "type": {
+            "computer": {
+                "name": "Computer",
+                "description": "This computer, or one paired with it",
+                "with": {
+                    "online": "Is Online",
+                    "this": "Is This Computer"
+                },
+                "about": {
+                    "online": "Whether it answered when it was last asked"
+                }
+            },
+            "panel-usage": {
+                "name": "Panel Usage",
+                "description": "How busy a panel keeps a computer",
+                "with": {
+                    "panel": "Panel",
+                    "cpu": "CPU Used (%)",
+                    "memory": "Memory Used (bytes)"
+                },
+                "about": {
+                    "panel": "Its ID; empty for Paperboard itself"
+                }
+            },
+            "usage": {
+                "name": "System Usage",
+                "description": "How busy a computer is",
+                "with": {
+                    "cpu": "CPU Used (%)",
+                    "cores": "Processor Cores",
+                    "memory-used": "Memory Used (bytes)",
+                    "memory-total": "Memory Total (bytes)",
+                    "disk-used": "Disk Used (bytes)",
+                    "disk-total": "Disk Total (bytes)",
+                    "received": "Downloading (bytes per second)",
+                    "sent": "Uploading (bytes per second)",
+                    "uptime": "Uptime"
+                },
+                "about": {
+                    "disk-used": "On the drive Paperboard keeps its data on; nothing when it can't be read",
+                    "disk-total": "Nothing when it can't be read",
+                    "uptime": "How long the computer has been on"
+                }
+            },
+            "problem": {
+                "name": "Problem",
+                "description": "Something that went wrong in a panel, kept until it's fixed or dismissed",
+                "with": {
+                    "key": "ID",
+                    "title": "Title",
+                    "message": "Message",
+                    "at": "Reported At"
+                },
+                "about": {
+                    "title": "What failed",
+                    "message": "Why, in the failure's own words"
+                }
+            },
+            "panel": {
+                "name": "Panel",
+                "description": "A panel installed on this computer",
+                "with": {
+                    "running": "Is Running",
+                    "enabled": "Is Enabled",
+                    "programs": "Programs It Runs",
+                    "update": "Newer Version"
+                },
+                "about": {
+                    "programs": "How many game servers, bots or terminals it keeps going; they stop when it is disabled",
+                    "update": "The store's newer version; nothing when it's up to date"
+                }
+            },
+            "updates": {
+                "name": "Updates",
+                "description": "What an update of everything came to",
+                "with": {
+                    "updated": "Updated",
+                    "held": "Waiting",
+                    "linked": "Linked",
+                    "failed": "Failed",
+                    "why": "Why One Failed"
+                },
+                "about": {
+                    "held": "Panels that are open in a window update once it's closed",
+                    "linked": "Panels that run from their source folder aren't updated"
+                }
+            },
+            "store-panel": {
+                "name": "Store Panel",
+                "description": "A panel in the store, installed or not",
+                "with": {
+                    "description": "Description",
+                    "installed": "Is Installed"
+                }
+            }
         },
-        "storePanel": {
-            "name": "Store Panel",
-            "description": "A panel in the store, installed or not",
-            "fieldName": "Name",
-            "fieldDescription": "Description",
-            "version": "Newest Version",
-            "installed": "Is Installed"
+        "command": {
+            "dismiss-problem": {
+                "name": "Dismiss Problem",
+                "description": "Takes a problem away from its panel; it comes back if it happens again",
+                "text": "Dismiss {problem}"
+            },
+            "restart-panel": {
+                "name": "Restart Panel",
+                "description": "Restarts a panel on this computer",
+                "text": "Restart panel {panel}"
+            },
+            "add-panel": {
+                "name": "Add Panel",
+                "description": "Installs a panel from the store on every paired computer",
+                "text": "Add panel {panel}"
+            },
+            "remove-panel": {
+                "name": "Remove Panel",
+                "description": "Uninstalls a panel from every paired computer; its settings and files are kept",
+                "text": "Remove panel {panel}",
+                "with": {
+                    "data": "Delete Its Data"
+                },
+                "about": {
+                    "data": "Also its settings, files and saved keys on this computer; its backups stay"
+                }
+            },
+            "update-panel": {
+                "name": "Update Panel",
+                "description": "Updates a panel to the store's newest version on every paired computer; does nothing when it's up to date, and fails while a window has it open",
+                "text": "Update panel {panel}"
+            },
+            "update-all": {
+                "name": "Update Everything",
+                "description": "Updates every panel on this computer to its newest version now",
+                "text": "Update everything"
+            },
+            "enable-panel": {
+                "name": "Enable Panel",
+                "description": "Lets this computer run a panel again",
+                "text": "Enable panel {panel}"
+            },
+            "disable-panel": {
+                "name": "Disable Panel",
+                "description": "Stops a panel and everything it runs on this computer, and keeps it from starting; its settings and files are kept",
+                "text": "Disable panel {panel}"
+            }
         },
-        "thisComputer": {
-            "name": "This Computer",
-            "description": "The computer these blocks run on",
-            "text": "this computer"
+        "value": {
+            "this-computer": {
+                "name": "This Computer",
+                "description": "The computer these blocks run on",
+                "text": "this computer"
+            },
+            "computers": {
+                "name": "All Computers",
+                "description": "This computer and every one paired with it, this one first",
+                "text": "all computers"
+            },
+            "operating-system": {
+                "name": "Operating System",
+                "description": "The operating system this computer runs, and its version",
+                "text": "operating system"
+            },
+            "paperboard-version": {
+                "name": "Paperboard Version",
+                "description": "The version of Paperboard this computer runs",
+                "text": "Paperboard version"
+            },
+            "usage-by-panel": {
+                "name": "Usage by Panel",
+                "description": "How much of this computer's processor and memory each panel uses",
+                "text": "usage by panel"
+            },
+            "system-usage": {
+                "name": "System Usage",
+                "description": "How much of this computer's processor, memory and disk is in use",
+                "text": "system usage"
+            },
+            "problems": {
+                "name": "Panel Problems",
+                "description": "What went wrong in this computer's panels, the latest first",
+                "text": "panel problems"
+            },
+            "installed-panels": {
+                "name": "Installed Panels",
+                "description": "The panels installed on this computer, by name",
+                "text": "installed panels"
+            },
+            "available-updates": {
+                "name": "Panels With Updates",
+                "description": "The installed panels the store has a newer version of",
+                "text": "panels with updates"
+            },
+            "store-panels": {
+                "name": "Store Panels",
+                "description": "Every panel in the store, by name",
+                "text": "store panels"
+            }
         },
-        "computers": {
-            "name": "All Computers",
-            "description": "This computer and every one paired with it, this one first",
-            "text": "all computers"
+        "gone": {
+            "computer": "That computer isn't paired with this one.",
+            "panel": "This computer doesn't have the panel {panel}.",
+            "alreadyInstalled": "{panel} is already installed.",
+            "store": "The store has no panel {panel}."
         },
-        "operatingSystem": {
-            "name": "Operating System",
-            "description": "The operating system this computer runs, and its version",
-            "text": "operating system"
-        },
-        "paperboardVersion": {
-            "name": "Paperboard Version",
-            "description": "The version of Paperboard this computer runs",
-            "text": "Paperboard version"
-        },
-        "systemUsage": {
-            "name": "System Usage",
-            "description": "How much of this computer's processor, memory and disk is in use",
-            "text": "system usage"
-        },
-        "problems": {
-            "name": "Panel Problems",
-            "description": "What went wrong in this computer's panels, the latest first",
-            "text": "panel problems"
-        },
-        "installedPanels": {
-            "name": "Installed Panels",
-            "description": "The panels installed on this computer, by name",
-            "text": "installed panels"
-        },
-        "availableUpdates": {
-            "name": "Panels With Updates",
-            "description": "The installed panels the store has a newer version of",
-            "text": "panels with updates"
-        },
-        "storePanels": {
-            "name": "Store Panels",
-            "description": "Every panel in the store, by name",
-            "text": "store panels"
-        },
-        "addPanel": {
-            "name": "Add Panel",
-            "description": "Installs a panel from the store on every paired computer",
-            // {panel} is where the block's Panel input sits, in this and the commands below
-            "text": "Add panel {panel}",
-            "panel": "Panel"
-        },
-        "removePanel": {
-            "name": "Remove Panel",
-            "description": "Uninstalls a panel from every paired computer; its settings and files are kept",
-            "text": "Remove panel {panel}",
-            "panel": "Panel"
-        },
-        "updatePanel": {
-            "name": "Update Panel",
-            "description": "Updates a panel to the store's newest version on every paired computer; does nothing when it's up to date, and fails while something important it runs holds its updates",
-            "text": "Update panel {panel}",
-            "panel": "Panel"
-        },
-        "enablePanel": {
-            "name": "Enable Panel",
-            "description": "Lets this computer run a panel again",
-            "text": "Enable panel {panel}",
-            "panel": "Panel"
-        },
-        "disablePanel": {
-            "name": "Disable Panel",
-            "description": "Stops a panel and everything it runs on this computer, and keeps it from starting; its settings and files are kept",
-            "text": "Disable panel {panel}",
-            "panel": "Panel"
-        },
-        "restartPanel": {
-            "name": "Restart Panel",
-            "description": "Restarts a panel's service on this computer",
-            "text": "Restart panel {panel}",
-            "panel": "Panel"
-        },
-        "panelAdded": {
-            "name": "When a Panel Is Added",
-            "description": "Fires when a panel is installed on this computer",
-            "text": "When a panel is added",
-            "panel": "Added Panel"
-        },
-        "panelRemoved": {
-            "name": "When a Panel Is Removed",
-            "description": "Fires when a panel is uninstalled from this computer",
-            "text": "When a panel is removed",
-            "id": "Removed Panel ID",
-            "panelName": "Removed Panel Name"
-        },
-        "panelUpdated": {
-            "name": "When a Panel Updates",
-            "description": "Fires when a panel on this computer changes to another version",
-            "text": "When a panel updates",
-            "panel": "Updated Panel",
-            "from": "Old Version"
-        },
-        "errors": {
-            // {panel} is the panel's id
-            "notInstalled": "{panel} isn't installed on this computer",
-            "notInStore": "The store has no panel {panel}",
-            "notPaired": "That computer isn't paired with this one",
-            "alreadyInstalled": "{name} is already installed",
-            // {warning} says what the removal left behind, in its own sentence
-            "removedBut": "It was removed, but {warning}",
-            "noService": "{name} has no service to restart"
+        "event": {
+            "panel-added": {
+                "name": "When a Panel Is Added",
+                "description": "Fires when a panel is installed on this computer",
+                "text": "When a panel is added",
+                "with": {
+                    "panel": "Added Panel"
+                }
+            },
+            "panel-removed": {
+                "name": "When a Panel Is Removed",
+                "description": "Fires when a panel is uninstalled from this computer",
+                "text": "When a panel is removed",
+                "with": {
+                    "id": "Removed Panel ID",
+                    "name": "Removed Panel Name"
+                }
+            },
+            "panel-updated": {
+                "name": "When a Panel Updates",
+                "description": "Fires when a panel on this computer changes to another version",
+                "text": "When a panel updates",
+                "with": {
+                    "panel": "Updated Panel",
+                    "from": "Old Version"
+                }
+            }
         }
     },
-    "panels": {
-        // {drive} is a Windows drive letter, such as D
-        "folderOnDrive": "Its folder ({folder}) is on drive {drive}:, which isn't connected right now.",
-        "linkedFolderMissing": "Its linked folder ({folder}) couldn't be found.",
-        "folderMissing": "Its folder couldn't be found.",
-        // {panel} is the panel's id, in this and the strings below
-        "notInstalled": "Panel {panel} is not installed",
-        "busy": "An operation on {panel} is already running",
-        "needsNewerPaperboard": "{panel} needs Paperboard {needed} or newer, and this computer has {running}. It updates once Paperboard here does.",
-        "updateHeld": {
-            "one": "{panel} wasn't updated: {processes} is running and holds its updates",
-            "other": "{panel} wasn't updated: {processes} are running and hold its updates"
-        },
-        // {name} is a package, such as a game's server program
-        "packageStillInUse": {
-            "one": "{name} is still in use by {count} process(es) that started during the update",
-            "other": "{name} is still in use by {count} process(es) that started during the update"
-        },
-        "removedHere": "{panel} was removed from this computer",
-        "removedMeanwhile": "It was removed from this computer",
-        "couldNotStop": "{panel} could not stop its processes: {reason}",
-        // {reasons} lists why each package couldn't be removed
-        "packagesLeft": "{panel} is uninstalled, but the packages only it used could not be removed ({reasons})",
-        "noRuntime": "Panel services require Node.js or Bun on this host. Install a runtime before starting this panel.",
-        "serviceExited": "It exited with code {code}",
-        // the exit code, when the service didn't give one
-        "unknownCode": "unknown",
-        "stillStopping": "Service {panel} must finish stopping before it can restart",
-        "serviceStopped": "The panel's service stopped"
-    },
-    "restore": {
-        "interruptedTitle": "An interrupted restore couldn't be undone",
-        // {folder} is where the panel's original files are kept
-        "interruptedKept": "{reason}. Its original files are kept at {folder}, and its service stays stopped until Paperboard starts again and tries once more.",
-        // {message} is interruptedKept
-        "interruptedHeld": "An interrupted restore couldn't be undone: {message}",
-        "interruptedUnknownPanel": "An interrupted restore of an unknown panel couldn't be undone: {reason}. Its files are kept at {folder}; no panel's service starts until Paperboard starts again and tries once more.",
-        "lookFailed": "Paperboard couldn't look for interrupted restores ({reason}), so no panel's service starts on files a restore may have left half swapped until Paperboard starts again and tries once more.",
-        "putBackFailed": "Putting the files back failed: {reason}. The originals are kept at {folder}",
-        // follows "but" in unfinishedMessage; {file} is a file's whole path
-        "journalNotDeleted": "the journal {file} couldn't be deleted ({reason})",
-        "unfinishedTitle": "A restore couldn't be marked finished",
-        // {reason} is journalNotDeleted
-        "unfinishedMessage": "The backup's files are in place, but {reason}. Delete it before Paperboard starts again, or that start puts back the files from before the restore."
-    },
-    "backups": {
-        "starting": "The Paperboard Server is still starting. Try again in a moment",
-        "tooManyLocations": "Paperboard keeps at most {max} backup locations",
-        "noLocationChosen": "No backup location chosen for this panel",
-        "noSignIn": "This computer doesn't have that backup location's sign-in",
-        "computerUnpaired": "The computer these backups go to isn't paired anymore. Choose another location",
-        "locationRemovedChoose": "That backup location was removed. Choose another one",
-        "locationRemoved": "That backup location was removed",
-        "locationChanged": "That location changed meanwhile",
-        // {location} is the name of a backup location, in this and the strings below
-        "signInMissing": "This computer is missing what signs in to {location}. Remove the location and add it again",
-        "signInNotGiven": "This computer hasn't been given what signs in to {location}. Turn on the computer it was added on",
-        "deviceElsewhere": "{location} is {computer}'s, so only {computer} backs up to it",
-        "deviceOnRemovedComputer": "{location} was added on a removed computer. Plug it into one of yours and select Use Here in Settings › Backups",
-        "deviceAway": "{location} isn't plugged in",
-        "deviceNotHere": "{location} isn't plugged into this computer",
-        "deviceGone": "That device isn't plugged in anymore",
-        "deviceAlreadyAdded": "{device} is a backup location already, as {location}",
-        "unsupportedKind": "Unsupported backup location type.",
-        "settingTooLong": "The location has a setting that is too long",
-        "onlyDeviceMoves": "Only a storage device can be used on another computer",
-        "bucketNoSignIn": "A bucket has no sign-in. Remove it and add it again with its new key",
-        "deviceNoSignIn": "A storage device has no sign-in",
-        "localBuiltIn": "The computer's own folder is built in and cannot be removed",
-        "computerBuiltIn": "A computer is a location as long as it is paired. Remove the computer instead",
-        "configUnreadable": "The backup locations file {file} could not be read ({reason}). To start a fresh list, set it aside in Settings › Backups. The damaged file is kept",
-        "location": {
-            "computer": "Its own backups folder",
-            "deviceHere": "This computer's storage device",
-            "deviceOn": "{computer}'s storage device",
-            "deviceRemoved": "A removed computer's storage device",
-            // {bucket} is the bucket's name and folder, {host} its server
-            "bucket": "{bucket} at {host}",
-            "gdrive": "Google Drive, Paperboard Backups folder",
-            "onedrive": "OneDrive, Apps › Paperboard folder",
-            "dropbox": "Dropbox, Paperboard Backups folder"
-        },
-        "fields": {
-            // {field} is one of the field names below
-            "invalid": "{field} is invalid.",
-            "required": "{field} is required.",
-            "tooLong": "{field} must be at most {max} characters.",
-            "endpoint": "S3 endpoint",
-            "region": "Region",
-            "bucket": "Bucket name",
-            "prefix": "Folder prefix",
-            "accessKeyId": "Access key ID",
-            "secretAccessKey": "Secret access key",
-            "clientId": "Client ID",
-            "clientSecret": "Client secret",
-            "refreshToken": "Refresh token"
-        },
-        "doing": {
-            "create": "A backup is being made",
-            "restore": "A backup is being restored",
-            "copy": "A backup's files are being copied",
-            "delete": "A backup is being deleted from it"
-        },
-        "busy": {
-            "createPanel": "A backup is being made for this panel",
-            "createTarget": "A backup is being made for this target",
-            "restorePanel": "A backup is being restored for this panel",
-            "restoreTarget": "A backup is being restored for this target",
-            "copyPanel": "A backup's files are being copied for this panel",
-            "copyTarget": "A backup's files are being copied for this target"
-        },
-        "busyDeleting": {
-            "createPanel": "A backup is being made for this panel. Delete this one once it is done",
-            "createTarget": "A backup is being made for this target. Delete this one once it is done",
-            "restorePanel": "A backup is being restored for this panel. Delete this one once it is done",
-            "restoreTarget": "A backup is being restored for this target. Delete this one once it is done",
-            "copyPanel": "A backup's files are being copied for this panel. Delete this one once it is done",
-            "copyTarget": "A backup's files are being copied for this target. Delete this one once it is done"
-        },
-        "noBeforeBackup": "This panel's service has no beforeBackup, so it can't be backed up",
-        "notRunningBackup": "The panel's service is not running, so it can't be backed up",
-        "noAfterRestore": "This panel's service has no afterRestore, so it can't restore its backups",
-        "notRunningRestore": "The panel's service is not running, so it can't restore its backups",
-        "copiedButStuck": "The files were copied, but the panel could not carry on: {reason}",
-        "copyFailedAndStuck": "The copy failed ({failure}), but the panel could not carry on: {reason}",
-        "restoreFailedAndStuck": "{failure}; then the panel could not carry on: {reason}",
-        "putBack": "The panel could not pick up from the restored files, so they were put back: {reason}",
-        // joins two reasons a step failed
-        "joined": "{first}; {second}",
-        "joinedThen": "{first}; then {second}",
-        "noFolder": "There is no folder at {folder}",
-        "ownFolder": "Paperboard keeps its own backups in {folder}, so it can't be backed up whole",
-        // {backup} is the backup's id
-        "notAtLocation": "Backup {backup} is not at its backup location",
-        "holdsNo": "The backup holds no {path}",
-        "folderBackup": "This backup is of a folder outside the panel's storage, so its files are copied where they are wanted instead",
-        // {made} and {installed} are versions of the panel
-        "newerPanel": "This backup was made by version {made} of the panel; {installed} is installed. Update the panel first",
-        "notKept": "The location didn't keep the whole backup",
-        "baseRemoved": "A backup this one was based on was removed meanwhile. Try again",
-        "downloadMismatch": "What was downloaded is not the backup that was saved, so nothing was restored",
-        "downloadTooLarge": "The download is larger than {max} bytes",
-        // {records} lists the records' names, then recordsMore when there are more than it shows
-        "recordsUnreadable": {
-            "one": "{count} backup record at this location could not be read ({records}), so its backups are not listed. Check the location, or remove the damaged records there",
-            "other": "{count} backup records at this location could not be read ({records}), so its backups are not listed. Check the location, or remove the damaged records there"
-        },
-        "recordsMore": "{records}, ...",
-        "archive": {
-            "namedMissing": "The panel named {path} for the backup, but its storage has nothing there",
-            "tooManyFiles": "The backup holds more than {max} files",
-            "shrank": "{path} got shorter while it was copied",
-            // {code} and {reason} are the archive reader's own words
-            "damaged": "The backup's archive is damaged: {code}: {reason}",
-            "endedEarly": "The backup's archive ended early",
-            "missing": "The backup's archive doesn't hold {path} as its list has it",
-            "fileDamaged": "The backup's copy of {path} is damaged",
-            // {type} is the kind of entry, such as SymbolicLink
-            "strangeEntry": "The backup holds entries that are not a panel's backup: {type} {entry}",
-            "noData": "The backup has no data.json; it was not made by this Paperboard",
-            "dataTooLarge": "The backup's data is larger than a panel may hand over"
-        },
-        "list": {
-            "tooLarge": "The backup's list of files is too large to keep",
-            "notOnWindows": "{path} can't be kept on Windows",
-            "mismatch": "The backup's list of files does not match its record",
-            "notAList": "The backup's list of files is damaged: it isn't a list",
-            "badArchives": "The backup's list of files is damaged: its archives",
-            "badFolders": "The backup's list of files is damaged: its folders",
-            "tooManyFiles": "The backup's list of files is damaged: it has too many files",
-            "badFiles": "The backup's list of files is damaged: its files"
-        },
-        "copyOut": {
-            "isLink": "{path} is a link, so nothing was put there",
-            "folderNotFile": "{path} is a folder now, so the backup's file can't go there",
-            "fileNotFolder": "{path} is a file now, so the backup's folder can't go there",
-            "notFolder": "{path} is not a folder on this computer"
-        },
-        "peer": {
-            // {reason} is what the other computer answered
-            "said": "{computer}: {reason}",
-            "unreachable": "{computer} can't be reached. Make sure it's on and connected."
+    "errors": {
+        // for a URL that someone typed in Settings
+        // moving Paperboard's folder
+        "folder": {
+            "full": "The disk is full.",
+            "notWritable": "You can't write in that folder.",
+            "readOnly": "That disk is read-only.",
+            "missing": "{path} isn't there.",
+            "reason": "{reason}.",
+            "same": "That's the folder Paperboard uses now.",
+            "inside": "That folder is inside the one Paperboard uses now.",
+            "around": "The folder Paperboard uses now is inside that one.",
+            "unreadable": "That folder can't be read.",
+            "notFull": "Choose a full folder path.",
+            "file": "That's a file, not a folder.",
+            "notEmpty": "Choose an empty folder to move into.",
+            "others": "That folder holds other files. Choose an empty folder, or one Paperboard used before.",
+            "cannotWrite": "You can't write in {path}.",
+            "othersNow": "{path} has other files in it now.",
+            "notEmptyNow": "{path} isn't empty anymore.",
+            "stayed": "{reason} Your data is still where it was.",
+            "copyLeft": "{reason} Your data is still where it was. What was copied to {path} couldn't be removed: {cleanup} You can delete it yourself.",
+            "left": "Some files were left in {path}. {reason} You can delete them yourself.",
+            "notHere": "This Paperboard folder can't be changed here.",
+            "stopFirst": "Stop what's running in {owners} first."
         },
         "cloud": {
-            // {service} is Google Drive, OneDrive or Dropbox
-            "signInRefused": "{service} refused the saved sign-in. Reconnect this backup location in Settings › Backups",
-            "noAccessToken": "{service} sent no access token",
-            "gdriveTooLong": "The Google Drive folder lists more than {max} pages; Paperboard stops there rather than work from part of it",
-            "gdriveNoFolder": "Google Drive did not return the new folder",
-            "gdriveTrashed": "The \"{folder}\" folder is in the Google Drive trash",
-            "gdriveNoSession": "Google Drive did not start an upload session",
-            "notInGdrive": "{name} is not in Google Drive",
-            "dropboxNoAccount": "Dropbox didn't say whose account it is",
-            "dropboxOtherAccount": "That is another Dropbox account. Sign in with the one this location was added with",
-            "dropboxTooLong": "The Dropbox folder lists more than {max} pages; Paperboard stops there rather than work from part of it",
-            "dropboxNoSession": "Dropbox did not start an upload session",
-            "notInDropbox": "{name} is not in Dropbox",
-            "onedriveNoAccount": "OneDrive didn't say whose folder it is",
-            "onedriveOtherAccount": "That is another Microsoft account. Sign in with the one this location was added with",
-            "onedriveTooLong": "The OneDrive folder lists more than {max} pages; Paperboard stops there rather than work from part of it",
-            "onedriveElsewhere": "OneDrive's listing goes on somewhere else",
-            "onedriveNoSession": "OneDrive did not start an upload session",
-            "notInOnedrive": "{name} is not in OneDrive",
-            "bucketTooLong": "The bucket lists more than {max} pages under its folder; Paperboard stops there rather than work from part of it",
-            // {prefix} is the folder in the bucket
-            "bucketTooLongUnder": "The bucket lists more than {max} pages under {prefix}; Paperboard stops there rather than work from part of it"
+            "nowhere": "This app can't sign in to Paperboard Cloud.",
+            "offline": "Paperboard Cloud can't be reached. Check your connection.",
+            "signedOut": "You were signed out. Sign in again.",
+            "reauth": "Confirm with your passkey again.",
+            "stale": "Your account changed somewhere else. Look it over and try again.",
+            "paymentFailed": "The card was declined. Update your payment method and try again.",
+            "billingUnavailable": "Payments can't be reached right now. Try again in a minute.",
+            "lastPasskey": "This is your only passkey. Add another before removing it.",
+            "badCode": "That code is wrong or expired.",
+            "rateLimited": "Too many tries. Wait a minute and try again.",
+            "recovery": "Sign in with a passkey to do this.",
+            "noPasskeys": "Add a passkey to your account first.",
+            "off": "Paperboard Cloud is off on this computer until this is fixed and Paperboard restarts: {reason}",
+            "unsigned": "The sign-in was approved without your passkey, so this computer isn't linked.",
+            "said": "Paperboard Cloud answered {code} ({status}).",
+            "nonsense": "Paperboard Cloud answered something that makes no sense.",
+            "refused": "The approval didn't check out, so nothing changed ({code}).",
+            "denied": "Sign-in was denied in the browser.",
+            "late": "The code expired."
         },
-        "http": {
-            // {step} is one of the steps below, such as "Uploading to Dropbox"; {status} is an HTTP status code
-            "failed": "{step} failed (HTTP {status})",
-            // {body} is what the server answered
-            "failedSaid": "{step} failed (HTTP {status}): {body}",
-            // {address} is one of the addresses below
-            "notUrl": "{address} is not a URL",
-            "notHttps": "{address} must be an https:// address",
-            "deadline": "Backup transfer deadline exceeded",
-            "responseTooLarge": "The response is larger than {max} bytes",
-            "stoppedResponding": "{host} stopped responding"
+        "address": {
+            "none": "Enter a URL.",
+            "long": "A URL can be at most {count} characters.",
+            "unreadable": "That isn't a URL.",
+            "plain": "The URL must start with https://. Only this computer may use http://.",
+            "secure": "The URL must start with https://.",
+            "signIn": "Leave sign-in details out of the URL.",
+            "query": "The URL must end at its path, without ? or #."
         },
-        "addresses": {
-            "googleEndpoint": "A Google endpoint",
-            "gdriveUpload": "The Google Drive upload address",
-            "dropboxEndpoint": "A Dropbox endpoint",
-            "microsoftEndpoint": "A Microsoft endpoint",
-            "onedriveUpload": "The OneDrive upload address",
-            "onedriveDownload": "The OneDrive download address",
-            "s3Endpoint": "The S3 endpoint"
+        // a panel or a program that comes from Paperboard's registry
+        "noBuild": "There's no {name} for this computer's system ({system}).",
+        "unsigned": "{name} isn't signed by Paperboard, so it wasn't used.",
+        // {name} is a panel's
+        "library": {
+            "notAdded": "Couldn't add {name}",
+            "notUpdated": "Couldn't update {name}",
+            "notRemoved": "Couldn't remove {name}",
+            "notYet": "There's no version of it for this Paperboard yet.",
+            "needsNewer": "It needs Paperboard {needed} or newer, and this computer has {running}. It updates once Paperboard here does.",
+            "held": "A window shows it. It updates once that's closed.",
+            "didNotStart": "Version {version} didn't start, so it isn't used.",
+            "linked": "It runs from the folder that someone works on, so it can't be removed here."
         },
-        "steps": {
-            "refreshSignIn": "Refreshing the {service} sign-in",
-            "sendPeer": "Sending the backup to {computer}",
-            "getPeer": "Getting the backup from {computer}",
-            "listGdrive": "Listing Google Drive",
-            "createGdriveFolder": "Creating the Google Drive folder",
-            "reachGdriveFolder": "Reaching the Google Drive folder",
-            "readGdriveStorage": "Reading Google Drive storage",
-            "startGdriveUpload": "Starting the Google Drive upload",
-            "uploadGdrive": "Uploading to Google Drive",
-            "readRecord": "Reading a backup record",
-            "downloadGdrive": "Downloading from Google Drive",
-            "deleteGdrive": "Deleting from Google Drive",
-            "reachDropbox": "Reaching Dropbox",
-            "readDropboxStorage": "Reading Dropbox storage",
-            "listDropbox": "Listing Dropbox",
-            "uploadDropbox": "Uploading to Dropbox",
-            "downloadDropbox": "Downloading from Dropbox",
-            "deleteDropbox": "Deleting from Dropbox",
-            "reachOnedriveFolder": "Reaching the OneDrive folder",
-            "readOnedriveStorage": "Reading OneDrive storage",
-            "listOnedrive": "Listing OneDrive",
-            "startOnedriveUpload": "Starting the OneDrive upload",
-            "uploadOnedrive": "Uploading to OneDrive",
-            "downloadOnedrive": "Downloading from OneDrive",
-            "deleteOnedrive": "Deleting from OneDrive",
-            "listBucket": "Listing the bucket",
-            "reachBucket": "Reaching the bucket",
-            "uploadBucket": "Uploading to the bucket",
-            "downloadBucket": "Downloading from the bucket",
-            "deleteBucket": "Deleting from the bucket"
+        "said": "{text}",
+        "connection": {
+            "timedOut": "Timed out with no response. The computer may be offline, on a different network, or its firewall is blocking the Paperboard server daemon",
+            "refused": "Connection refused. The Paperboard server daemon isn't running on that computer",
+            "hostNotFound": "Host not found. Check the address",
+            "networkUnreachable": "Network unreachable. Is this device on the same network?",
+            "unreachable": "Unreachable",
+            "notTheDaemon": "Something other than Paperboard answered there. Check the port",
+            "invalidAddress": "That isn't a valid address. Type an IP address or a computer name",
+            "certMismatch": "Pairing stopped: {host}:{port} answered with a certificate other than the one its Paperboard Server named over SSH."
+        },
+        "ssh": {
+            "hostKeyChanged": "The host key of {where} changed: known_hosts has a different {types} key, and it presented {fingerprint}. Setup stopped, so nothing was sent. If the computer was reinstalled, remove its line from {files} ({command}) and try again.",
+            "keysOnly": "{where} doesn't take passwords for {username}, only SSH keys. Add your key to its authorized_keys, or turn on password sign-in there.",
+            "passwordRefused": "{where} refused the password for {username}.",
+            "unreachable": "Couldn't reach {where}: {reason}",
+            "connectionFailed": "The SSH connection to {where} failed: {reason}",
+            "reasons": {
+                "refused": "connection refused (is SSH turned on there?)",
+                "notFound": "no computer by that name was found",
+                "hostUnreachable": "the computer can't be reached from this network",
+                "networkUnreachable": "the network can't be reached",
+                "timedOut": "the connection timed out",
+                "reset": "the connection was reset"
+            },
+            "hostKeyRevoked": "The host key of {where} is marked revoked in known_hosts. Setup stopped, so nothing was sent. If the computer was reinstalled, remove its line from known_hosts ({command}) and try again.",
+            "missing": "This computer has no ssh program. Install OpenSSH, or connect with a pairing code.",
+            "badConfig": "This computer's SSH configuration couldn't be read: {reason}",
+            "badUser": "That isn't a username.",
+            "signedOut": "Setup was signed out. Try again."
+        },
+        "setup": {
+            "saidNothing": "it exited with {code} and said nothing",
+            "saidNothingNoCode": "it exited with no code and said nothing",
+            "notAPairing": "papercrane pair answered with something other than a pairing: {line}",
+            "appOpen": "Paperboard is open on {host}, so its server can't be set up over SSH. Pair it with the code from Show Code in its Settings instead.",
+            "unsupportedSystem": "Paperboard Server doesn't run on {system}.",
+            "systemUnknown": "Couldn't tell what system {host} runs: {reason}",
+            "unsupportedWindows": "Paperboard Server doesn't run on Windows for {arch}.",
+            "olderLeftWindows": "An older papercrane is still at {path} on {host}. Delete it there, so the one Paperboard updates runs.",
+            "olderLeft": "An older papercrane is still at {path} on {host}. Delete it there (sudo rm {path}), so the one Paperboard updates runs.",
+            "noRelease": "Paperboard publishes no server for {target}.",
+            "unsigned": "The Paperboard Server {version} release for {target} isn't signed by Paperboard's release key, so it wasn't installed.",
+            "copyFailed": "Couldn't copy Paperboard Server to {host}: {reason}",
+            "checksumDiffers": "Paperboard Server arrived on {host} changed (its checksum differs), so it wasn't installed.",
+            "notAdmin": "{username} isn't an administrator on {host}, so Paperboard Server can't be set up to start with it. Install it there, then pair it with its code.",
+            "startFailed": "Paperboard Server didn't start on {host}: {reason}",
+            "linger": "Paperboard Server stops when you sign out of {host}. To keep it running, run \"sudo loginctl enable-linger $USER\" there.",
+            "pairingClosed": "Pairing didn't open on {host}: {reason}",
+            "notPicked": "The Paperboard Server on port {port} of {host} isn't the one {username} runs, so it can't be set up over SSH. Pair it with its code instead."
         }
     },
-    "devices": {
-        "notPluggedIn": "It isn't plugged in.",
-        "cantEject": "It isn't a disk this computer can eject.",
-        "windowsHeld": "Windows didn't let it go. Close anything using its files, then try again.",
-        "unsupported": "This system can't eject disks from Paperboard.",
-        "noTool": "This computer has no tool to eject disks with.",
-        "busy": "Something is still using its files. Close it, then try again.",
-        "gone": "That device isn't plugged in.",
-        // {doing} says what the device is held for, such as "A backup is being made"
-        "heldBy": "{doing}. Eject it once that's done.",
-        "noPeers": "This daemon keeps no peers, so its devices can't say which computer they're in"
-    },
-    "pairing": {
-        "notPairing": "No pairing code is open on the computer you're adding. The code ended or was already used, so show a new one there.",
-        "tooManyFromAddress": "Too many wrong pairing codes from this address. Start pairing again on the computer you're adding to retry.",
-        "locked": "Pairing is locked after a wrong code. Try again in {seconds} seconds.",
-        "tooMany": "Too many wrong pairing codes. Pairing has ended; start pairing again on the computer you're adding for a new code.",
-        "unreadable": "The computer pairing sent something Paperboard can't read.",
-        "wrongCode": "That code didn't match.",
-        "vaultFull": "Token vault is full ({max} paired clients). Revoke a device before pairing another.",
-        "inviteTooLarge": "What this computer's Paperboard shares is too large to pair with (over {kb} KB). Pair it from the other computer instead",
-        "otherUnnamed": "The other computer didn't say who it is",
-        "leftAgain": "The other computer left again before it was added. Try again",
-        "withItself": "A computer can't be paired with itself",
-        "pairingUnnamed": "The computer pairing didn't say who it is",
-        "unreachable": "This computer can't be reached over the network",
-        "notOnList": "This computer isn't on the list",
-        "notPairedAnymore": "That computer isn't paired anymore",
-        "notHeardOf": "It hasn't heard of this computer yet",
-        "noAddress": "No address is known for it"
-    },
-    "peers": {
-        "noAnswer": "The other computer didn't answer in time",
-        "closed": "The other computer closed the connection",
-        "otherAnswer": "The other computer answered with something else"
-    },
-    "blockRuns": {
-        // {panel} is the panel's id
-        "notHere": "{panel} isn't on this computer",
-        "notOn": "{panel} isn't on {computer}",
-        "disabledHere": "{panel} is disabled on this computer",
-        "disabledOn": "{panel} is disabled on {computer}"
-    },
-    "blockFiles": {
-        // {name} is the file's name
-        "noRoom": "There isn't room on this computer for {name}: free up space and try again",
-        "gone": "{name} is no longer kept. A file a block gives lasts until its flow ends, or a day",
-        "goneUnnamed": "That file is no longer kept. A file a block gives lasts until its flow ends, or a day",
-        "elsewhere": "That file is kept by another computer. Hand it to a block there",
-        "noPeers": "Files kept by another computer can't be let go of: this one has none paired",
-        "noPeersToBring": "{name} is kept by another computer, and this one has none paired",
-        // {reason} is what the computer keeping the file answered
-        "said": "{name}: {reason}",
-        "unreachable": "{name} is kept by a computer that can't be reached. Make sure it's on and connected",
-        "notBrought": "{name} didn't come from the computer that keeps it: {reason}"
-    },
-    "blockSecrets": {
-        "gone": "That secret is no longer kept. A secret a block gives lasts until its flow ends, or a day",
-        "elsewhere": "That secret is kept by another computer. Hand it to a block there",
-        "noPeers": "Secrets kept by another computer can't be let go of: this one has none paired",
-        "noPeersToBring": "A secret is kept by another computer, and this one has none paired",
-        // {reason} is what the computer keeping the secret answered
-        "said": "A secret: {reason}",
-        "unreachable": "A secret is kept by a computer that can't be reached. Make sure it's on and connected"
-    },
-    "downloads": {
-        "unreachable": "Couldn't reach {host}. Check this computer's internet connection and try again.",
-        "diskFull": "This computer's disk is full. Free some space and try again.",
-        "cutOff": "The download was cut off. Check this computer's internet connection and try again."
-    },
-    "files": {
-        "ownFolder": "The panel's own folder can't be moved",
-        "intoItself": "A folder can't go into itself",
-        // {name} is a file or folder's name
-        "thereAlready": "“{name}” is there already",
-        "gone": "“{name}” isn't there anymore"
-    },
-    "ports": {
-        "port": "port {port}",
-        "range": "ports {first} to {last}",
-        // {label} is the port's name, {ports} is port or range, {problem} is one of the reasons below
-        "cantUse": "{label} can't use {ports}: {problem}.",
-        "cantUseAny": "{label} can't use {ports} ({problem}), and ports {first} to {last} are taken too.",
-        "problemAt": "{problem} (port {port})",
-        "paperboardUses": "Paperboard uses it",
-        // {label} is the name of the port that holds it
-        "heldBy": "{label} has it",
-        "inUse": "another program on this computer is using it",
-        "windowsReserved": "Windows keeps it for itself (it sets ports aside for Hyper-V and WSL), or another program holds it",
-        "adminOnly": "this computer only lets administrators open ports below 1024",
-        // {reason} is the system's error code
-        "refused": "this computer would not open it ({reason})"
-    },
-    "rpc": {
-        "uninstallFailed": "Uninstall failed: {reason}",
-        "enableFailed": "Enabling it failed: {reason}",
-        "disableFailed": "Disabling it failed: {reason}",
-        "restartFailed": "Restart failed: {reason}",
-        "panelFailed": "Panel operation failed",
-        "problemFailed": "Problem operation failed",
-        "backupFailed": "Backup operation failed",
-        "portFailed": "Port operation failed",
-        "pairingFailed": "Pairing failed",
-        "secretsFailed": "Secrets operation failed",
-        "endpointsFailed": "Endpoints operation failed",
-        "pagesFailed": "Counting the panel's page failed",
-        "systemFailed": "System operation failed",
-        "devicesFailed": "The devices plugged in couldn't be read"
+    "setup": {
+        "steps": {
+            "connecting": "Connecting",
+            "signingIn": "Signing in",
+            "looking": "Looking for Paperboard Server",
+            "installing": "Installing Paperboard Server",
+            "pairing": "Pairing",
+            "connectedTo": "Connected to {host}",
+            "signedInAs": "Signed in as {username}",
+            "notInstalled": "Paperboard Server isn't installed yet",
+            "foundOlderVersion": "Found Paperboard Server {version}, an older version",
+            "foundOlder": "Found Paperboard Server, an older version",
+            "foundRunning": "Found Paperboard Server, running",
+            "foundStopped": "Found Paperboard Server, not running",
+            "updated": "Updated Paperboard Server",
+            "installed": "Installed Paperboard Server",
+            "started": "Started Paperboard Server",
+            "alreadyInstalled": "Already installed",
+            "paired": "Paired",
+            "downloading": "Downloading Paperboard Server {version}",
+            "copying": "Copying Paperboard Server to {host}",
+            "startWithComputer": "Setting it up to start with the computer"
+        }
     }
 }
