@@ -286,6 +286,12 @@ impl Updates {
                 }
             })
             .detach();
+            // However it quits, as from a Mac's Dock
+            cx.on_app_quit(|shell, _| {
+                shell.end();
+                async {}
+            })
+            .detach();
         }
         Self { install, state: State::Nothing, is_busy: false, dialog: None, is_open: false }
     }
@@ -366,7 +372,7 @@ impl Shell {
 
     /// Puts the update in place as Paperboard quits, unless it needs someone for that. What went wrong is said to nobody
     /// anymore, and the next start finds the update again.
-    pub fn end(&self) {
+    fn end(&self) {
         let (Some(install), State::Ready(new)) = (&self.updates.install, &self.updates.state) else { return };
         if self.updates.is_busy || matches!(install.kind.as_str(), "deb" | "rpm") {
             return;

@@ -284,11 +284,7 @@ impl Shell {
     }
 
     pub fn quit(shell: &Entity<Self>, cx: &mut App) {
-        let end = |shell: &Entity<Self>, cx: &mut App| {
-            shell.read(cx).end();
-            cx.quit();
-        };
-        Self::before_quit(shell, end, cx);
+        Self::before_quit(shell, |_, cx| cx.quit(), cx);
     }
 
     /// Does this, which ends all of Paperboard, once someone said what becomes of what they wrote.
