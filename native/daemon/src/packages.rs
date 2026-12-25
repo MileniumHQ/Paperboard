@@ -18,6 +18,7 @@ use base64::{Engine, prelude::BASE64_STANDARD as BASE64};
 use fetch::Check;
 use flate2::read::GzDecoder;
 use paper::{PackageState, lang::Strings, place, problem::Problem, store, strings};
+use ruzstd::decoding::StreamingDecoder;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use tokio::task::spawn_blocking;
@@ -76,7 +77,9 @@ fn is_plain(path: &str) -> bool {
 }
 
 /// What kinds are known here. The registry has more.
-const UNPACKS: [&str; 3] = ["msi", "tar", "zip"];
+const UNPACKS: [&str; 4] = [ALONE, "msi", "tar", "zip"];
+/// It isn't an archive: the recipe has it by this name.
+const ALONE: &str = "file";
 const TAKES: usize = 16;
 
 impl Recipe {
@@ -258,6 +261,12 @@ impl Offer {
         let (to, layout) = (own.join("files"), self.build.layout);
         let Some(recipe) = &self.build.recipe else { return spawn_blocking(move || unpack(&archive, &to, layout)).await? };
         let from = own.join("all");
+        if recipe.unpack == ALONE {
+            fs::create_dir(&from)?;
+            fs::rename(archive, from.join(ALONE))?;
+            recipe.follow(&from, &to)?;
+            return Ok(to);
+        }
         spawn_blocking({
             let from = from.clone();
             move || open(&archive, &from)
@@ -297,14 +306,15 @@ pub fn open(archive: &Path, to: &Path) -> Result<()> {
     io::Read::read_exact(&mut File::open(archive)?, &mut start)?;
     match start {
         [b'P', b'K', ..] => unzip(archive, to),
-        [0x1f, 0x8b, ..] => untar(archive, to),
+        [0x1f, 0x8b, ..] => untar(GzDecoder::new(io::BufReader::new(File::open(archive)?)), to),
+        [0x28, 0xb5, 0x2f, 0xfd] => untar(StreamingDecoder::new(io::BufReader::new(File::open(archive)?))?, to),
         [0xd0, 0xcf, 0x11, 0xe0] => uncab(archive, to),
         _ => bail!("this version of Paperboard doesn't know this kind of archive"),
     }
 }
 
-fn untar(archive: &Path, to: &Path) -> Result<()> {
-    let mut archive = tar::Archive::new(GzDecoder::new(io::BufReader::new(File::open(archive)?)));
+fn untar(archive: impl io::Read, to: &Path) -> Result<()> {
+    let mut archive = tar::Archive::new(archive);
     let mut bytes = 0;
     for (count, entry) in archive.entries()?.enumerate() {
         let mut entry = entry?;
@@ -521,6 +531,19 @@ mod tests {
         let got = get(&packages, &registry, &key, "tool-1", |_| {}).await.unwrap();
         assert_eq!(fs::read_to_string(got.join("bin/linux32/tool")).unwrap(), "own");
         assert_eq!(fs::read_dir(&got).unwrap().count(), 1);
+
+        // Some makers have it packed otherwise, or as it is
+        let mut own = Vec::new();
+        io::Read::read_to_end(&mut GzDecoder::new(&*file()), &mut own).unwrap();
+        let own = ruzstd::encoding::compress_to_vec(&*own, ruzstd::encoding::CompressionLevel::Fastest);
+        let (registry, key) = registry_with(own, Some(sum), has(recipe(json!({"bin/tool.sh": "tool.sh", "bin/linux32": "linux32"})))).await;
+        let got = get(&folder.path().join("zstd"), &registry, &key, "tool-1", |_| {}).await.unwrap();
+        assert_eq!(fs::read_to_string(got.join("bin/linux32/tool")).unwrap(), "own");
+        let alone = json!({ "unpack": "file", "take": {"bin/model": "file"} });
+        let own = serde_json::from_value::<Recipe>(alone.clone()).unwrap().sum().unwrap();
+        let (registry, key) = registry_with(b"a model".to_vec(), Some(&own), has(alone)).await;
+        let got = get(&folder.path().join("alone"), &registry, &key, "tool-1", |_| {}).await.unwrap();
+        assert_eq!(fs::read_to_string(got.join("bin/model")).unwrap(), "a model");
 
         let others = folder.path().join("others");
         for own in [json!({"bin/tool.sh": "linux32/tool"}), json!({"bin/tool.sh": "../tool.sh"}), json!({"../tool.sh": "tool.sh"}), json!({})] {

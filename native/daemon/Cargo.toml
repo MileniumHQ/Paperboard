@@ -66,6 +66,7 @@ mdns-sd = { version = "0.23.1", default-features = false, features = ["async"] }
 hmac = "0.13"
 cab = "0.6"
 cfb = "0.17"
+ruzstd = { version = "0.9.1", default-features = false, features = ["std"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
