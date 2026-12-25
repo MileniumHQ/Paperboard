@@ -7,10 +7,11 @@ cd "$(dirname "$0")/.."
 export PAPERBOARD_DIR="${PAPERBOARD_DIR:-$PWD/target/try}" PAPERBOARD_WEB="$PWD/web/dist"
 cargo build --release --workspace
 out="$PWD/target/release"
-for panel in panels/*/; do
-    folder="$out/panels/$(sed -n 's/.*"id": *"\([^"]*\)".*/\1/p' "$panel/manifest.json")"
+for manifest in panels/*/manifest.json; do
+    panel="$(dirname "$manifest")"
+    folder="$out/panels/$(sed -n 's/.*"id": *"\([^"]*\)".*/\1/p' "$manifest")"
     mkdir -p "$folder" "$PAPERBOARD_DIR"
-    cp "$panel/manifest.json" "$panel"/*.png "$folder/"
+    cp "$manifest" "$panel"/*.png "$folder/"
     ln -sf "$out/$(basename "$panel")" "$folder/"
 done
 if [ "${1:-}" != web ]; then exec "$out/paperboard"; fi
