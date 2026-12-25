@@ -1,5 +1,10 @@
 //! The web client: its files, and the same frames as on the daemon's socket, over a WebSocket.
-use std::{env, fs, net::TcpListener as StdListener, path::PathBuf};
+use std::{
+    borrow::Cow,
+    env, fs, io,
+    net::TcpListener as StdListener,
+    path::{Component, Path, PathBuf},
+};
 
 use anyhow::{Context, Result};
 use axum::{
@@ -9,7 +14,7 @@ use axum::{
         State, WebSocketUpgrade,
         ws::{Message, WebSocket},
     },
-    http::{HeaderMap, HeaderValue, Request, StatusCode, header},
+    http::{HeaderMap, HeaderValue, Request, StatusCode, Uri, header},
     middleware::{self, Next},
     response::{Html, IntoResponse, Response},
     routing::get,
@@ -22,7 +27,6 @@ use tokio::{
     net::TcpListener,
     sync::mpsc::UnboundedSender,
 };
-use tower_http::services::ServeDir;
 
 use crate::{
     hub::{Event, Place},
@@ -42,25 +46,70 @@ struct Web {
     /// `127.0.0.1` and the port.
     host: String,
     home: PathBuf,
-    page: PathBuf,
+    files: Files,
+}
+
+/// What the page is made of.
+#[derive(Clone)]
+enum Files {
+    #[cfg(feature = "page")]
+    Within,
+    In(PathBuf),
+}
+
+#[cfg(feature = "page")]
+static WITHIN: include_dir::Dir = include_dir::include_dir!("$CARGO_MANIFEST_DIR/../web/dist");
+
+impl Files {
+    fn find() -> Result<Self> {
+        let folder = match env::var_os("PAPERBOARD_WEB") {
+            Some(folder) => PathBuf::from(folder),
+            #[cfg(feature = "page")]
+            None => return Ok(Self::Within),
+            #[cfg(not(feature = "page"))]
+            None => env::current_exe()?.parent().context("this program has no folder")?.join("web"),
+        };
+        anyhow::ensure!(folder.join(PAGE).is_file(), "the web client isn't in {}", folder.display());
+        Ok(Self::In(folder))
+    }
+
+    fn read(&self, file: &str) -> io::Result<Cow<'static, [u8]>> {
+        match self {
+            #[cfg(feature = "page")]
+            Self::Within => WITHIN.get_file(file).map(|own| own.contents().into()).ok_or(io::ErrorKind::NotFound.into()),
+            // Nothing outside of it
+            Self::In(folder) if Path::new(file).components().all(|part| matches!(part, Component::Normal(_))) => Ok(fs::read(folder.join(file))?.into()),
+            Self::In(_) => Err(io::ErrorKind::NotFound.into()),
+        }
+    }
+}
+
+const PAGE: &str = "index.html";
+
+/// What a browser has to be told of a file, by the end of its name.
+fn kind(file: &str) -> &'static str {
+    match file.rsplit_once('.').map_or("", |(_, end)| end) {
+        "css" => "text/css",
+        "js" => "text/javascript",
+        "png" => "image/png",
+        "ttf" => "font/ttf",
+        "wasm" => "application/wasm",
+        "woff2" => "font/woff2",
+        _ => "application/octet-stream",
+    }
 }
 
 /// Listens on this computer only, and returns the address.
 pub fn listen(events: UnboundedSender<Event>, home: PathBuf) -> Result<String> {
-    let folder = match env::var_os("PAPERBOARD_WEB") {
-        Some(folder) => PathBuf::from(folder),
-        None => env::current_exe()?.parent().context("this program has no folder")?.join("web"),
-    };
-    let page = folder.join("index.html");
-    anyhow::ensure!(page.is_file(), "the web client isn't in {}", folder.display());
+    let files = Files::find()?;
     let listener = StdListener::bind(("127.0.0.1", 0)).context("no port is free")?;
     listener.set_nonblocking(true)?;
-    let web = Web { events, host: listener.local_addr()?.to_string(), home, page };
+    let web = Web { events, host: listener.local_addr()?.to_string(), home, files };
     let address = format!("http://{}", web.host);
     let router = Router::new()
         .route("/", get(first))
         .route("/connect", get(connect))
-        .fallback_service(ServeDir::new(folder))
+        .fallback(file)
         .layer(middleware::from_fn_with_state(web.clone(), guard))
         .with_state(web);
     let listener = TcpListener::from_std(listener)?.tap_io(|connection| {
@@ -97,9 +146,9 @@ fn is_ours(headers: &HeaderMap, host: &[u8]) -> bool {
 
 /// The page, with how it should look from its first moment.
 async fn first(State(web): State<Web>) -> Response {
-    let page = match fs::read_to_string(&web.page) {
-        Ok(page) => page,
-        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, format!("{}: {error}", web.page.display())).into_response(),
+    let page = match web.files.read(PAGE) {
+        Ok(page) => String::from_utf8_lossy(&page).into_owned(),
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, format!("{PAGE}: {error}")).into_response(),
     };
     // quiet: Settings says that they can't be read
     let look = preferences::load(&web.home).unwrap_or_default();
@@ -118,6 +167,15 @@ async fn first(State(web): State<Web>) -> Response {
     ];
     let said: String = all.iter().filter_map(|(name, value)| Some(format!(" {name}=\"{}\"", (*value)?))).collect();
     Html(page.replacen("<html", &format!("<html{said}"), 1)).into_response()
+}
+
+async fn file(State(web): State<Web>, uri: Uri) -> Response {
+    let file = uri.path().trim_start_matches('/');
+    match web.files.read(file) {
+        Ok(Cow::Borrowed(whole)) => ([(header::CONTENT_TYPE, kind(file))], Bytes::from_static(whole)).into_response(),
+        Ok(Cow::Owned(whole)) => ([(header::CONTENT_TYPE, kind(file))], whole).into_response(),
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 async fn connect(State(web): State<Web>, upgrade: WebSocketUpgrade) -> Response {

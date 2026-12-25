@@ -58,7 +58,10 @@ impl Daemon {
         // Any that's free
         fs::create_dir_all(dir.path().join("local")).unwrap();
         fs::write(dir.path().join("local/network.json"), r#"{"port":0,"nearby":false}"#).unwrap();
-        let process = command(dir.path(), args).envs(vars.iter().copied()).spawn().unwrap();
+        // A test may have put one of its own there
+        let own = dir.path().join("bin/papercrane");
+        let papercrane = if own.is_file() { &own } else { Path::new(env!("CARGO_BIN_EXE_papercrane")) };
+        let process = command_of(papercrane, dir.path(), args).envs(vars.iter().copied()).spawn().unwrap();
         Self { dir, process }
     }
 
@@ -174,7 +177,11 @@ pub fn run(home: &Path, args: &[&str]) -> Child {
 }
 
 fn command(home: &Path, args: &[&str]) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_papercrane"));
+    command_of(env!("CARGO_BIN_EXE_papercrane").as_ref(), home, args)
+}
+
+fn command_of(papercrane: &Path, home: &Path, args: &[&str]) -> Command {
+    let mut command = Command::new(papercrane);
     command
         .args(args)
         .env("PAPERBOARD_DISKS", home.join("disks"))

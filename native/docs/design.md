@@ -460,6 +460,12 @@ hears why, and nothing is written over it.
   Settings draws the library, a tile's menu and what asks before a panel goes, as places in its view (`library`, `menu/<id>`,
   `enable/<id>`). The app and the web page only have the tiles.
 
+**Papercrane updates itself the same way**, before the panels, unless an app started it: it's a part of that. It's one file with
+Settings, Home and the web client in it (`--features page`). The new one has to say its version first, then takes the old one's
+place, and the process goes on as the new program. On Windows its service starts it again. The one before stays in
+`papercrane.update` beside it until the new one has run for a while, and is put back if that keeps ending. v0.5's servers have
+the same folder, so they become this version by themselves.
+
 `tools/registry.ts` is a registry to try this with: it packs what's built, signs it with a key of its own and serves it here.
 
 ## The data folder

@@ -22,12 +22,15 @@ Exit codes:
 /// Paperboard without its window. It runs panels, game servers and everything else Paperboard does on
 /// this computer, and lets Paperboard on another computer use it once they're paired.
 #[derive(Parser)]
-#[command(name = "papercrane", version, after_help = EXAMPLES, args_conflicts_with_subcommands = true, disable_help_subcommand = true)]
+#[command(name = "papercrane", disable_version_flag = true, after_help = EXAMPLES, args_conflicts_with_subcommands = true, disable_help_subcommand = true)]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Option<Command>,
     #[command(flatten)]
     pub serve: Serve,
+    /// Prints its version
+    #[arg(short = 'V', long)]
+    pub version: bool,
     /// Where Paperboard's files are [default: ~/.paperboard, or where Settings moved them]
     #[arg(long, global = true, env = "PAPERBOARD_DIR", value_name = "PATH", value_parser = folder)]
     pub data_dir: Option<PathBuf>,

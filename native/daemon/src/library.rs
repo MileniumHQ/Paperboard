@@ -24,7 +24,7 @@ use tokio::{
     select,
     sync::{mpsc, oneshot, watch},
     task::spawn_local,
-    time::{Instant, sleep_until},
+    time::{Instant, sleep, sleep_until},
 };
 
 use crate::{
@@ -32,6 +32,7 @@ use crate::{
     group::{Peers, Version, is_panel_id},
     hub::Event,
     keep,
+    newer::Own,
     packages::{self, Offer},
     panels::{self, Found, Panel},
     ports,
@@ -42,6 +43,7 @@ static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
 /// How long after the start newer versions are looked for, and then how often.
 const FIRST_LOOK: Duration = Duration::from_secs(20);
 const LOOK: Duration = Duration::from_secs(6 * 60 * 60);
+const LAST_WORDS: Duration = Duration::from_secs(1);
 /// How long until what failed is tried again. Each time takes twice as long as the one before.
 const AGAIN: Duration = Duration::from_secs(60);
 const MOST: Duration = Duration::from_secs(60 * 60);
@@ -63,12 +65,14 @@ pub struct Here {
     linked: BTreeSet<String>,
     /// Those from before v0.6, by what they're called. They need another program to run.
     older: BTreeMap<String, String>,
+    /// Papercrane, when it's to keep itself at the newest version too.
+    pub own: Option<Own>,
 }
 
 /// All panels: Paperboard's own, those in `linked`, and those that were installed.
 pub fn here(home: &Path, linked: Option<&Path>) -> Result<Here> {
     let folder = home.join("panels");
-    let mut here = Here { panels: panels::own().collect(), folder: folder.clone(), linked: BTreeSet::new(), older: BTreeMap::new() };
+    let mut here = Here { panels: panels::own().collect(), folder: folder.clone(), linked: BTreeSet::new(), older: BTreeMap::new(), own: None };
     let mut add = |found: Found, is_linked: bool| match found {
         Found::Older { id, name } if !is_linked => drop(here.older.insert(id, name)),
         Found::Older { id, .. } => eprintln!("papercrane: {id} is linked, and is made for an older version of Paperboard"),
@@ -177,6 +181,9 @@ struct Library {
     linked: BTreeSet<String>,
     older: BTreeMap<String, String>,
     held: BTreeMap<String, Ready>,
+    /// Papercrane itself, which goes first: a panel may need the newer one. None when it's not for this one to do.
+    own: Option<Own>,
+    is_renewed: bool,
     /// Versions that didn't start, or need a newer Paperboard, which this one won't become.
     refused: BTreeMap<String, (Version, Problem)>,
     waiting: BTreeMap<String, Waiting>,
@@ -197,6 +204,8 @@ pub fn keep(home: &Path, here: &Here, peers: Peers, events: mpsc::UnboundedSende
         linked: here.linked.clone(),
         older: here.older.clone(),
         held: BTreeMap::new(),
+        own: here.own.clone(),
+        is_renewed: false,
         refused: BTreeMap::new(),
         waiting: BTreeMap::new(),
         far: None,
@@ -205,6 +214,12 @@ pub fn keep(home: &Path, here: &Here, peers: Peers, events: mpsc::UnboundedSende
         let mut look = Instant::now() + FIRST_LOOK;
         loop {
             library.far = None;
+            if library.is_renewed {
+                // Whoever asked hears of it first
+                sleep(LAST_WORDS).await;
+                // The next one does the rest
+                return library.tell(Event::Renewed);
+            }
             library.settle().await;
             let again = library.waiting.values().map(|own| own.until).min().map_or(look, |until| until.min(look));
             select! {
@@ -340,6 +355,20 @@ impl Library {
     /// Looks for newer versions of all that were installed.
     async fn look(&mut self) -> Outcome {
         let mut all = Outcome { linked: self.linked.len() as u32, ..Default::default() };
+        if let Some(own) = &self.own {
+            let went = async { own.look(&endpoints::registry(&self.home)?).await };
+            match went.await {
+                Ok(true) => {
+                    self.is_renewed = true;
+                    return Outcome { updated: 1, ..all };
+                }
+                Ok(false) => {}
+                Err(error) => {
+                    eprintln!("papercrane: Paperboard can't be updated: {error:#}");
+                    (all.failed, all.why) = (1, Some(packages::problem(&error)));
+                }
+            }
+        }
         for id in self.installed.keys().cloned().collect::<Vec<_>>() {
             match self.get(&id).await {
                 Ok(Went::Updated) => {

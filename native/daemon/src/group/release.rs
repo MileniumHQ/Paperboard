@@ -1,5 +1,9 @@
 //! What's installed on another computer, and how, by its system.
-use std::{collections::BTreeMap, fs, path::Path};
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::{Path, PathBuf},
+};
 
 use fetch::Check;
 use paper::problem::{Problem, Result};
@@ -50,16 +54,25 @@ pub struct Release {
 }
 
 impl Release {
-    pub async fn find(registry: &str, key: &str, target: &str) -> Result<Self> {
+    /// None when there's none for that kind of computer.
+    pub async fn find(registry: &str, key: &str, target: &str) -> Result<Option<Self>> {
         let at = format!("{registry}/paperdl/crane");
-        let mut all: BTreeMap<String, Published> = fetch::json(&format!("{at}/index.json")).await.map_err(|error| Problem::from(&error))?;
-        let own = all.remove(target).ok_or_else(|| problem("setup.noRelease").with("target", target))?;
+        let mut all: BTreeMap<String, Published> = match fetch::json(&format!("{at}/index.json")).await {
+            Err(fetch::Trouble::Refused { status: 404, .. }) => return Ok(None),
+            all => all.map_err(|error| Problem::from(&error))?,
+        };
+        let Some(own) = all.remove(target) else { return Ok(None) };
         let sha256 = own.sha256.to_lowercase();
         if !is_signed(&["paperboard-release-v1", "crane", &own.version, &sha256], &own.signature, key) {
             return Err(problem("setup.unsigned").with("version", own.version).with("target", target));
         }
         let program = format!("papercrane-{target}{}", if target.starts_with("windows") { ".exe" } else { "" });
-        Ok(Self { version: own.version, sha256, url: own.download_url.unwrap_or_else(|| format!("{at}/{target}/download")), program })
+        Ok(Some(Self { version: own.version, sha256, url: own.download_url.unwrap_or_else(|| format!("{at}/{target}/download")), program }))
+    }
+
+    /// Where the program is, once it's in this folder.
+    pub fn program_in(&self, folder: &Path) -> PathBuf {
+        folder.join("files").join(&self.program)
     }
 
     /// Gets it into this folder. Returns the program and its checksum.
@@ -72,7 +85,7 @@ impl Release {
             }
         });
         went.await.map_err(|error| Problem::from(&error))?;
-        let program = to.join(&self.program);
+        let program = self.program_in(folder);
         let opened = spawn_blocking(move || {
             open(&archive, &to)?;
             let bytes = fs::read(program)?;

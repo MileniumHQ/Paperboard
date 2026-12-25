@@ -176,6 +176,7 @@ impl Setup<'_> {
         let release = if remote.version.is_none_or(|own| own < Version::own()) {
             let registry = endpoints::registry(self.peers.home()).map_err(|error| problem("said").with("text", format!("{error:#}")))?;
             let found = Release::find(&registry, &packages::key(), &remote.target).await;
+            let found = found.and_then(|own| own.ok_or_else(|| problem("setup.noRelease").with("target", &remote.target)));
             // Without a newer one, one that's older than this may still do
             match (found, remote.version) {
                 (Ok(release), Some(own)) => Some(release).filter(|new| Version::read(&new.version).is_some_and(|new| new > own)),

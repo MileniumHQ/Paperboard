@@ -24,6 +24,13 @@ use serde_json::{Value, json};
 const OTHER: &str = "dev.paperboard.other";
 const PROGRAM: &str = if cfg!(windows) { "run.cmd" } else { "run" };
 
+fn system() -> String {
+    match (std::env::consts::OS, std::env::consts::ARCH) {
+        (os, "x86_64") => format!("{os}-x64"),
+        (os, _) => format!("{os}-arm64"),
+    }
+}
+
 /// Answers with what's put in it.
 struct Registry {
     address: String,
@@ -53,11 +60,10 @@ impl Registry {
         Self { address, keys: Ed25519KeyPair::generate().unwrap(), files }
     }
 
-    fn put(&self, id: &str, version: &str, program: &str, more: Value) {
-        let mut manifest = json!({ "id": id, "name": id, "version": version, "program": PROGRAM });
-        manifest.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+    /// An archive with these files, its sum, and what else has to be signed with that.
+    fn pack(&self, files: &[(&str, &str)], signed: &str) -> (Vec<u8>, String, String) {
         let mut archive = tar::Builder::new(GzEncoder::new(Vec::new(), Compression::fast()));
-        for (name, body) in [("manifest.json", manifest.to_string()), (PROGRAM, program.into())] {
+        for (name, body) in files {
             let mut header = tar::Header::new_gnu();
             header.set_mode(0o755);
             header.set_size(body.len() as u64);
@@ -65,11 +71,16 @@ impl Registry {
         }
         let archive = archive.into_inner().unwrap().finish().unwrap();
         let sum: String = digest(&SHA256, &archive).as_ref().iter().map(|byte| format!("{byte:02x}")).collect();
-        let system = match (std::env::consts::OS, std::env::consts::ARCH) {
-            (os, "x86_64") => format!("{os}-x64"),
-            (os, _) => format!("{os}-arm64"),
-        };
-        let signature = BASE64.encode(self.keys.sign(format!("paperboard-release-v1\npackage\n{id}\n{version}\n{system}\n{sum}").as_bytes()));
+        let signature = BASE64.encode(self.keys.sign(format!("paperboard-release-v1\n{signed}\n{sum}").as_bytes()));
+        (archive, sum, signature)
+    }
+
+    fn put(&self, id: &str, version: &str, program: &str, more: Value) {
+        let mut manifest = json!({ "id": id, "name": id, "version": version, "program": PROGRAM });
+        manifest.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let system = system();
+        let files = [("manifest.json", &*manifest.to_string()), (PROGRAM, program)];
+        let (archive, sum, signature) = self.pack(&files, &format!("package\n{id}\n{version}\n{system}"));
         let build = json!({ "url": format!("{}/{id}-{version}", self.address), "sha256": sum, "signature": signature, "layout": "root" });
         let record = json!({ "name": id, "version": version, "platforms": { system: build } });
         let mut files = self.files.lock().unwrap();
@@ -227,4 +238,67 @@ async fn a_disabled_panel_does_not_run() {
     assert_eq!(ask(&mut app, line, run("enable-panel", ID)).await, Value::Null);
     app.say(&common::open(line + 2, ID));
     daemon.panel().await;
+}
+
+/// Papercrane where it can be replaced, and what's beside it.
+#[cfg(unix)]
+fn replaceable(home: &Path, beside: &[(&str, String)]) {
+    let bin = home.join("bin");
+    fs::create_dir_all(bin.join("papercrane.update")).unwrap();
+    fs::copy(env!("CARGO_BIN_EXE_papercrane"), bin.join("papercrane")).unwrap();
+    for (name, body) in beside {
+        fs::write(bin.join(name), body).unwrap();
+        fs::set_permissions(bin.join(name), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    }
+}
+
+/// Another version of papercrane, which says so in a file when it runs.
+#[cfg(unix)]
+fn other(version: &str) -> String {
+    let papercrane = env!("CARGO_BIN_EXE_papercrane");
+    format!("#!/bin/sh\nif [ \"$1\" = --version ]; then echo {version}; exit; fi\necho {version} >> \"$0.ran\"\nexec '{papercrane}' \"$@\"\n")
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn papercrane_goes_on_as_a_newer_one_of_itself() {
+    let registry = Registry::start();
+    let publish = |version: &str, says: &str| {
+        let system = system();
+        let program = format!("papercrane-{system}");
+        let (archive, sum, signature) = registry.pack(&[(&program, &other(says))], &format!("crane\n{version}"));
+        let index = json!({ system.clone(): { "version": version, "sha256": sum, "signature": signature } });
+        let mut files = registry.files.lock().unwrap();
+        files.insert("/paperdl/crane/index.json".into(), index.to_string().into());
+        files.insert(format!("/paperdl/crane/{system}/download"), archive);
+    };
+    let mut daemon = registry.daemon(|home| replaceable(home, &[]));
+    let (bin, first) = (daemon.dir.path().join("bin"), daemon.process.id());
+    let update = json!({ "is": "run", "block": "command.update-all", "inputs": {} });
+    // One that isn't what it was signed as
+    publish("98.0.0", "97.0.0");
+    let (mut app, line) = blocks(&daemon).await;
+    let went = ask(&mut app, line, update.clone()).await;
+    assert!(went["failed"] != 0 && went["why"].as_str().unwrap().contains("97.0.0"), "{went}");
+    publish("99.0.0", "99.0.0");
+    let went = ask(&mut app, line, update).await;
+    assert_eq!((&went["updated"], &went["failed"]), (&json!(1), &json!(0)), "{went}");
+    until(|| bin.join("papercrane.ran").exists()).await;
+    drop(blocks(&daemon).await);
+    assert!(daemon.process.id() == first && daemon.process.try_wait().unwrap().is_none(), "it's still the same process");
+    assert!(bin.join("papercrane.update/previous").is_file(), "the one from before stays for now");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_papercrane_that_keeps_ending_is_taken_back() {
+    let registry = Registry::start();
+    let state = json!({ "version": env!("CARGO_PKG_VERSION"), "binarySha256": "", "starts": 3 }).to_string();
+    let beside = [("papercrane.update/previous", other("0.5.9")), ("papercrane.update/state.json", state)];
+    let daemon = registry.daemon(|home| replaceable(home, &beside));
+    drop(blocks(&daemon).await);
+    let bin = daemon.dir.path().join("bin");
+    assert_eq!(fs::read_to_string(bin.join("papercrane.ran")).unwrap(), "0.5.9\n");
+    assert_eq!(fs::read_to_string(bin.join("papercrane.refused")).unwrap().trim(), format!("{:?}", env!("CARGO_PKG_VERSION")));
+    assert!(!bin.join("papercrane.update").exists());
 }

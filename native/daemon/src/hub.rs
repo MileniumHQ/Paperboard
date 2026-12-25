@@ -79,6 +79,8 @@ pub enum Event {
     Alone(u64),
     /// Someone asked for that.
     End,
+    /// A newer version of this program is in its place.
+    Renewed,
     /// Whether Paperboard's folder can be another one, which is what's to be done then: a `Control::MoveHome`.
     HomeChecked(ConnId, Control, Option<Words>),
     /// An app that was away for the nth time didn't come back.
@@ -311,7 +313,7 @@ pub struct Hub {
     programs: JoinSet<()>,
 }
 
-/// Runs until `stop` resolves, or the last app is gone when `with_app`.
+/// Runs until `stop` resolves, or the last app is gone when `with_app`. True when a newer one is to go on in its place.
 pub async fn serve(
     home: PathBuf,
     here: Here,
@@ -320,7 +322,7 @@ pub async fn serve(
     network: Chosen,
     listener: &mut Listener,
     stop: impl Future<Output = ()>,
-) -> Result<()> {
+) -> Result<bool> {
     let (events, mut happened) = mpsc::unbounded_channel();
     let peers = Peers::start(&home, network, events.clone())?;
     let backups = Service::start(&home, peers.clone(), events.clone()).context("can't make backups")?;
@@ -376,6 +378,7 @@ pub async fn serve(
     }
     tokio::pin!(stop);
     let mut ping = interval(PING);
+    let mut is_renewed = false;
     loop {
         tokio::select! {
             accepted = listener.accept() => {
@@ -384,6 +387,7 @@ pub async fn serve(
                 hub.on_event(Event::Connected(sender, reader, Place::Here));
             }
             Some(event) = happened.recv() => {
+                is_renewed = matches!(event, Event::Renewed);
                 if hub.on_event(event) {
                     break;
                 }
@@ -398,7 +402,7 @@ pub async fn serve(
     hub.conns.clear();
     hub.panels.clear();
     while hub.programs.join_next().await.is_some() {}
-    Ok(())
+    Ok(is_renewed)
 }
 
 fn control(message: &Control) -> Frame {
@@ -463,7 +467,7 @@ impl Hub {
                     self.tell_shared(panel, None);
                 }
             }
-            Event::End => return true,
+            Event::End | Event::Renewed => return true,
             Event::HomeChecked(id, ask, why) => return self.move_home(id, ask, why),
             Event::Disks => self.backups.look(),
             Event::Places(look, places) => {

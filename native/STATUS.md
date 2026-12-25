@@ -208,7 +208,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - Sharing settings between computers; Cloud and its relay
 - Telling v0.5 computers which panels are here
 - Going on with shells that v0.5 left running. Without it, they'd end up without a window
-- Updating Paperboard itself
+- Updating the app itself. A server without a window does it, which only tests on Linux have tried
 - Backups of Blocks and Bot Creator
 - From the CLI: `cloud link`. The screen it
   opened in a terminal, `--start-pairing`, `--no-auth` and `status --json` are left out on purpose

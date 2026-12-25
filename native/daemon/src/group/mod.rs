@@ -10,7 +10,7 @@ mod look;
 mod nearby;
 mod pairing;
 mod peers;
-mod release;
+pub mod release;
 mod remote;
 mod setup;
 mod shared;

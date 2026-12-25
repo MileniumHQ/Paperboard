@@ -9,6 +9,10 @@ publish.workspace = true
 name = "papercrane"
 path = "src/main.rs"
 
+[features]
+# The web client is in the program, once `web` is built. Otherwise it's in `web` beside the program, or PAPERBOARD_WEB
+page = ["dep:include_dir"]
+
 [dependencies]
 same-file = "1"
 tempfile = "3"
@@ -38,7 +42,7 @@ serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 tokio-tungstenite = "0.29"
-tower-http = { version = "0.6", default-features = false, features = ["fs"] }
+include_dir = { version = "0.7", optional = true }
 
 hkdf = "0.13"
 opaque-ke = { version = "4.0.1", features = ["argon2", "std"] }
