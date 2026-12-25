@@ -120,7 +120,7 @@
         "going": {
             "looking": "Buscando {software} {version}",
             "software": "Descargando {software} {version}",
-            "java": "Descargando Java {version}",
+            "runtime": "Descargando {name}",
             "installing": "Instalando {software} {version}",
             "addons": "Descargando los mods de {software} {version}",
             "backedUp": "Esperando su copia de seguridad"
@@ -336,7 +336,7 @@
         "memoryTight": "[Servidor] La asignación de memoria es {heap} de los {total} que tiene su computadora. Con la parte propia de Java, queda muy poco para todo lo demás, así que el sistema podría finalizar el servidor cuando se agote la memoria. Baja la asignación de memoria en Opciones si se detiene solo.",
         "unreadable": "El registro de instalación del servidor es ilegible; reinstala el software del servidor desde Versiones",
         "unknownSoftware": "La configuración de este servidor indica el software de servidor {software}, que Paperboard no ejecuta",
-        "noJava": "No se pudo obtener Java {version}. {error}",
+        "noRuntime": "No se pudo obtener {name}. {error}",
         "noPort": "El puerto {port} y los {count} siguientes están ocupados en esta computadora."
     },
     "console": {
@@ -2469,15 +2469,23 @@
         "noTerrain": "Aún no hay terreno generado para mapear. Inicia el servidor una vez."
     },
     "release": {
-        "notVerified": "{name} {version} no está en el catálogo de versiones verificadas",
         "damaged": "La descarga de {name} está dañada",
         "latest": "La más reciente.",
         "checking": "Comprobando {game}",
+        "checkFailed": "No se pudo comprobar {game}",
+        "choose": "Elige una versión para tu servidor dedicado de {name}.",
+        "installingRuntime": "Instalando el entorno de ejecución de {runtime}",
+        "installedRuntime": "Entorno de ejecución de {runtime} instalado",
         "settingUp": "Configurando el servidor",
         "setUp": "Servidor configurado",
         "version": "Versión de {name}",
         "installed": "Instalada: {release}",
         "installedNone": "Instalada: ninguna",
+        "about": {
+            "factorio": "Servidor headless de factorio.com.",
+            "vanilla": "Servidor dedicado vanilla de terraria.org.",
+            "tmodloader": "tModLoader de GitHub."
+        },
         "install": {
             "button": "Instalar {name} {version}",
             "title": "¿Instalar {name} {version}?",
@@ -2505,7 +2513,8 @@
         "reinstallBody": "Esto descarga {name} {version} otra vez y reemplaza los archivos del programa del servidor. {keeps} se conservan.",
         "changeBody": "Esto reemplaza los archivos del programa del servidor por {name} {version}. {keeps} se conservan, y si la instalación falla, el servidor queda como estaba.",
         "stopFirst": "Detén el servidor para reinstalarlo o cambiar su versión.",
-        "backUpFirst": "Haz una copia de seguridad primero"
+        "backUpFirst": "Haz una copia de seguridad primero",
+        "otherSoftware": "Este servidor ejecuta {current}. Crea un servidor nuevo para {wanted}."
     },
     "hosts": {
         "unsupported": "{computer} aún no puede ejecutar {game}",
@@ -2529,7 +2538,6 @@
         "reserved": "Paperboard detiene el servidor y conserva su contraseña de acceso; usa Detener y Opciones",
         "notASave": "Este zip no es un guardado de Factorio: un guardado contiene una carpeta con su mapa",
         "noMap": "Este zip no es un guardado de Factorio: no tiene ningún mapa",
-        "release": "Servidor headless de factorio.com.",
         "keeps": "Mundos, mods y opciones",
         "backUp": "Una versión anterior de Factorio no puede abrir un mundo guardado por una más reciente. Haz primero una copia de seguridad de tus mundos.",
         "notMade": "Factorio no pudo crear el mundo {name}: {error}"

@@ -6,10 +6,15 @@ use std::{
     net::TcpListener,
     os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use paper::store;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use testkit::{Computer, Window, service};
 
 pub const ID: &str = "dev.paperboard.gameserver";
@@ -96,6 +101,32 @@ pub fn put_factorio(server: &Path, saves: &[&str]) {
     for save in saves {
         fs::copy(program.with_file_name("map.zip"), server.join(format!("data/saves/{save}.zip"))).unwrap();
     }
+}
+
+/// What factorio.com has: this as the newest, where the program is only right once `right` says so.
+pub async fn factorio_service(newest: &'static str, right: Arc<AtomicBool>) -> String {
+    let mut all = tar::Builder::new(lzma_rust2::XzWriter::new(Vec::new(), lzma_rust2::XzOptions::with_preset(0)).unwrap());
+    for (name, own) in [("factorio", FACTORIO.into()), ("map.zip", zipped(&[("Map/level.dat0", "map"), ("Map/level-init.dat", "")]))] {
+        let mut head = tar::Header::new_gnu();
+        head.set_size(own.len() as u64);
+        head.set_mode(0o755);
+        all.append_data(&mut head, format!("factorio/bin/x64/{name}"), &own[..]).unwrap();
+    }
+    let archive = all.into_inner().unwrap().finish().unwrap();
+    let sums = format!("0123  factorio-headless_linux_1.0.0.tar.xz\n{}  factorio-headless_linux_{newest}.tar.xz\n", hex(&Sha256::digest(&archive)));
+    service(move |_, path| match path {
+        "/api/latest-releases" => Some(json!({"stable": {"headless": newest}}).to_string().into()),
+        "/download/sha256sums/" => Some(sums.clone().into_bytes()),
+        own if own == format!("/get-download/{newest}/headless/linux64") => {
+            Some(if right.load(Ordering::Relaxed) { archive.clone() } else { b"not that".into() })
+        }
+        _ => None,
+    })
+    .await
+}
+
+pub fn hex(sum: &[u8]) -> String {
+    sum.iter().map(|own| format!("{own:02x}")).collect()
 }
 
 pub struct Host {

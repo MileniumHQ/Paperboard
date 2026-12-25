@@ -10,10 +10,10 @@ use anyhow::{Context, Result, bail};
 use paper::{ConsoleLineType, store};
 use serde_json::{Value, json};
 
-use super::{DATA, RELEASES, options, players::LISTS, worlds};
+use super::{DATA, options, players::LISTS, worlds};
 use crate::{
     WORDS,
-    games::{Its, Lacks, Launch, release},
+    games::{Its, Launch},
     words::Facts,
 };
 
@@ -25,10 +25,11 @@ pub const PLAYER_DATA: &str = "player-data.json";
 pub const CONFIG: [&str; 2] = ["-c", "config.ini"];
 
 /// Has what the program needs to run at all, in the folder it runs in.
-pub fn prepare(folder: &Path) -> Result<()> {
+pub fn prepare(folder: &Path, program: &Path) -> Result<()> {
     let data = folder.join(DATA);
     fs::create_dir_all(data.join(worlds::SAVES))?;
-    let own = RELEASES.at(folder).join("data");
+    // The program is in a folder of a folder of all that's in the release
+    let own = program.ancestors().nth(3).context("it's nowhere")?.join("data");
     fs::write(data.join(CONFIG[1]), format!("[path]\nread-data={}\nwrite-data={}\n", own.display(), data.display()))?;
     Ok(())
 }
@@ -56,9 +57,7 @@ fn keep_private(path: &Path, text: &str) -> io::Result<()> {
 pub fn launch(its: &Its, facts: &Facts, moved: Option<u16>) -> Result<Launch> {
     let &Its { saved, folder, secrets, lang } = its;
     let set = |id: &str| options::value(&saved.settings, id);
-    if release::installed(folder)?.is_none_or(|own| own != facts.version) {
-        bail!(Lacks::Software);
-    }
+    let program = super::program(folder, &facts.version)?;
     let has_account = secrets.contains_key("token") && !set("username").as_str().unwrap_or_default().trim().is_empty();
     if set("public") == true && !has_account {
         bail!(WORDS.get(lang, "factorio.needsAccount", &[]));
@@ -66,8 +65,8 @@ pub fn launch(its: &Its, facts: &Facts, moved: Option<u16>) -> Result<Launch> {
     if facts.world.is_empty() {
         bail!(WORDS.get(lang, "factorio.chooseWorld", &[]));
     }
-    prepare(folder)?;
-    let (data, program, save) = (folder.join(DATA), RELEASES.program(folder), worlds::save_of(&facts.world));
+    prepare(folder, &program)?;
+    let (data, save) = (folder.join(DATA), worlds::save_of(&facts.world));
     keep_private(&data.join(SETTINGS), &options::for_a_run(&saved.settings, secrets).to_string())?;
 
     let mut lines = Vec::new();

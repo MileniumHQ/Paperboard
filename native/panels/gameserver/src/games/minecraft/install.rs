@@ -12,9 +12,9 @@ use super::{
 };
 use crate::{
     WORDS,
-    games::{Job, get_java, share, swap::Making},
+    games::{Job, get_runtime, share, swap::Making},
     list::PACK,
-    words::{Setup, Step},
+    words::{Runtime, Setup, Step},
 };
 
 /// How long an installer may take, which gets the game and its parts by itself.
@@ -54,7 +54,7 @@ pub async fn install(job: Job) -> Result<Map<String, Value>> {
     let own = software::ALL.iter().find(|own| own.id == id).with_context(|| format!("no software {id}"))?;
     let say = |key: &str| WORDS.get(&job.lang, key, &[("software", &own.name), ("version", version)]);
     let java = java_for(numbers(version).with_context(|| say("setup.noBuild"))?);
-    let home = get_java(&job.packages, &format!("java-{java}"), java, &job.lang, &*job.news).await?;
+    let home = get_runtime(&job.packages, Runtime::Java(java), &job.lang, &*job.news).await?;
 
     going(Step::Software, None, None);
     let build = software::build(own, version, build, &job.endpoints, &job.lang).await?;

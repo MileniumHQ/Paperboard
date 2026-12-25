@@ -8,7 +8,7 @@ use std::{
     time::{Duration, UNIX_EPOCH},
 };
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use paper::{
     lang::{date, date_only, size},
     store,
@@ -17,10 +17,10 @@ use serde_json::{Map, Value, json};
 use tokio::{process::Command, time::timeout};
 use zip::ZipArchive;
 
-use super::{DATA, RELEASES, launch, options};
+use super::{DATA, launch, options};
 use crate::{
     WORDS,
-    games::{Its, Lacks, Pending, Worlds, release},
+    games::{Its, Pending, Worlds},
     words::World,
 };
 
@@ -193,12 +193,11 @@ impl Worlds for Factorio {
     /// It's made now, as the game's own generator does it.
     fn make(&self, its: &Its, name: &str, how: &Map<String, Value>) -> Option<Pending<()>> {
         let (folder, name, how, lang) = (its.folder.to_path_buf(), name.to_string(), how.clone(), its.lang.to_string());
+        let version = its.saved.text("version").to_string();
         Some(Box::pin(async move {
-            if release::installed(&folder)?.is_none() {
-                bail!(Lacks::Software);
-            }
-            launch::prepare(&folder)?;
-            let mut command = Command::new(RELEASES.program(&folder));
+            let program = super::program(&folder, &version)?;
+            launch::prepare(&folder, &program)?;
+            let mut command = Command::new(program);
             command.args(making(&folder, &name, &how, &lang)?).current_dir(folder.join(DATA)).stdin(Stdio::null()).kill_on_drop(true);
             let went = timeout(MAKING, command.output()).await.context("it takes too long")??;
             let printed = String::from_utf8_lossy(&went.stdout) + String::from_utf8_lossy(&went.stderr);

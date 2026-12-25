@@ -120,7 +120,7 @@
         "going": {
             "looking": "Looking for {software} {version}",
             "software": "Downloading {software} {version}",
-            "java": "Downloading Java {version}",
+            "runtime": "Downloading {name}",
             "installing": "Installing {software} {version}",
             "addons": "Downloading the mods of {software} {version}",
             "backedUp": "Waiting for its backup"
@@ -339,7 +339,7 @@
         "memoryTight": "[Server] Memory Allocation is {heap} of the {total} its computer has. With Java's own share that leaves too little for everything else, so the system may end the server when memory runs out. Lower Memory Allocation in Options if it stops on its own.",
         "unreadable": "The recorded server install is unreadable; reinstall the server software from Versions",
         "unknownSoftware": "This server's settings name the server software {software}, which Paperboard doesn't run",
-        "noJava": "Couldn't get Java {version}. {error}",
+        "noRuntime": "Couldn't get {name}. {error}",
         "noPort": "Port {port} and the {count} after it are all taken on this computer."
     },
     "console": {
@@ -2469,15 +2469,23 @@
         "noTerrain": "No generated terrain to map yet. Start the server once."
     },
     "release": {
-        "notVerified": "{name} {version} is not in the verified release catalog",
         "damaged": "{name}'s download is damaged",
         "latest": "Latest.",
         "checking": "Checking {game}",
+        "checkFailed": "Couldn't check {game}",
+        "choose": "Select a release for your {name} dedicated server.",
+        "installingRuntime": "Installing the {runtime} runtime",
+        "installedRuntime": "Installed the {runtime} runtime",
         "settingUp": "Setting up the server",
         "setUp": "Set up the server",
         "version": "{name} version",
         "installed": "Installed: {release}",
         "installedNone": "Installed: none",
+        "about": {
+            "factorio": "Headless server from factorio.com.",
+            "vanilla": "Vanilla dedicated server from terraria.org.",
+            "tmodloader": "tModLoader from GitHub."
+        },
         "install": {
             "button": "Install {name} {version}",
             "title": "Install {name} {version}?",
@@ -2505,7 +2513,8 @@
         "reinstallBody": "This downloads {name} {version} again and replaces the server's program files. {keeps} are kept.",
         "changeBody": "This replaces the server's program files with {name} {version}. {keeps} are kept, and if the install fails the server stays as it was.",
         "stopFirst": "Stop the server to reinstall or change its version.",
-        "backUpFirst": "Back up first"
+        "backUpFirst": "Back up first",
+        "otherSoftware": "This server runs {current}. Create a new server for {wanted}."
     },
     "hosts": {
         "unsupported": "{computer} can't run {game} yet",
@@ -2529,7 +2538,6 @@
         "reserved": "Paperboard stops the server and keeps its join password; use Stop and Options",
         "notASave": "This zip isn't a Factorio save: a save holds one folder with its map",
         "noMap": "This zip isn't a Factorio save: it has no map in it",
-        "release": "Headless server from factorio.com.",
         "keeps": "Worlds, mods and options",
         "backUp": "A world saved by a newer Factorio can't be opened by an older one. Back up your worlds first.",
         "notMade": "Factorio couldn't make the world {name}: {error}"

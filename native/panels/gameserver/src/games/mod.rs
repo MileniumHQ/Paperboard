@@ -26,7 +26,7 @@ use self::{options::Field, release::Releases};
 use crate::{
     WORDS,
     list::Saved,
-    words::{Choice, Facts, Known, Land, Moved, Naming, Offer, Order, Plan, Player, Project, Rule, Setup, Step, Wanted, Who, World},
+    words::{Choice, Facts, Known, Land, Moved, Naming, Offer, Order, Plan, Player, Project, Rule, Runtime, Setup, Step, Wanted, Who, World},
     world_files::Upload,
 };
 
@@ -173,15 +173,16 @@ pub struct Job {
 /// Hears how something goes.
 pub type Told = Box<dyn Fn(Setup) + Send + Sync>;
 
-/// Java, once it's here.
-pub async fn get_java(packages: &Packages, name: &str, version: u32, lang: &str, news: &(dyn Fn(Setup) + Send + Sync)) -> Result<PathBuf> {
+/// Where it is, once it's here.
+pub async fn get_runtime(packages: &Packages, own: Runtime, lang: &str, news: &(dyn Fn(Setup) + Send + Sync)) -> Result<PathBuf> {
     let going = |state| {
         news(match state {
-            PackageState::Getting { bytes, of } => Setup::Going { step: Step::Java { version, here: false }, share: share(bytes, of), of },
-            _ => Setup::Going { step: Step::Java { version, here: true }, share: None, of: None },
+            PackageState::Getting { bytes, of } => Setup::Going { step: Step::Runtime { own, here: false }, share: share(bytes, of), of },
+            _ => Setup::Going { step: Step::Runtime { own, here: true }, share: None, of: None },
         });
     };
-    packages.get(name, lang, going).await.map_err(|why| anyhow!(WORDS.get(lang, "launch.noJava", &[("version", &version), ("error", &why)])))
+    let went = packages.get(&own.package(), lang, going).await;
+    went.map_err(|why| anyhow!(WORDS.get(lang, "launch.noRuntime", &[("name", &own), ("error", &why)])))
 }
 
 /// Out of 100.
@@ -192,10 +193,7 @@ pub fn share(bytes: u64, of: Option<u64>) -> Option<u8> {
 /// Why a server can't start yet: something it runs on isn't here.
 #[derive(Debug)]
 pub enum Lacks {
-    Java {
-        package: String,
-        version: u32,
-    },
+    Runtime(Runtime),
     /// What its settings say it has.
     Software,
 }
@@ -203,7 +201,7 @@ pub enum Lacks {
 impl fmt::Display for Lacks {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Java { package, .. } => write!(f, "{package} isn't here"),
+            Self::Runtime(own) => write!(f, "{own} isn't here"),
             Self::Software => write!(f, "its software isn't here"),
         }
     }
@@ -539,34 +537,40 @@ pub struct PackRelease {
 /// What's particular to one game's servers. `folder` is the server's own.
 pub trait Runs: Sync {
     fn software(&self) -> &'static [Software];
-    /// All that there is of a game with one software, when that's known beforehand.
-    fn releases(&self) -> Option<&'static Releases> {
-        None
+    /// For each software its releases, when it's one download from its maker.
+    fn releases(&self) -> &'static [&'static dyn Releases] {
+        &[]
     }
     /// Those that can be installed, the newest first.
-    fn versions(&self, _software: &str, _endpoints: &Endpoints) -> Pending<Vec<Version>> {
-        let all = self.releases().map(Releases::versions).unwrap_or_default();
-        Box::pin(async move { Ok(all) })
+    fn versions(&self, software: &str, endpoints: &Endpoints) -> Pending<Vec<Version>> {
+        match self.releases().iter().find(|own| own.software() == software) {
+            Some(own) => release::versions(*own, endpoints),
+            None => Box::pin(async { Ok(Vec::new()) }),
+        }
     }
     /// A server can get the newest of them by itself.
     fn updates(&self) -> bool {
-        self.releases().is_some()
+        !self.releases().is_empty()
     }
     fn hosts(&self) -> Option<Hosts> {
         None
     }
-    /// What a new server has when there's nothing to choose.
-    fn only(&self) -> Option<Choice> {
-        let own = self.releases().filter(|own| own.all.len() == 1 && self.software().len() == 1)?;
-        Some(Choice { software: own.software.into(), version: own.all[0].version.into(), pack: None })
+    /// There's nothing to choose for a new server, which has the newest there is.
+    fn has_one_choice(&self) -> bool {
+        self.updates() && self.software().len() == 1
     }
     /// Makes the software beside the server's files. Returns what's different in the settings of a
     /// server that has it.
-    fn install(&self, job: Job) -> Pending<Map<String, Value>>;
+    fn install(&self, job: Job) -> Pending<Map<String, Value>> {
+        match self.releases().iter().find(|own| own.software() == job.choice.software) {
+            Some(own) => release::install(*own, job),
+            None => Box::pin(async move { bail!("no software {}", job.choice.software) }),
+        }
+    }
     /// The folders in a server's own that only have what `install` made. They aren't in its backups, and nobody
     /// changes anything there.
     fn managed(&self) -> &'static [&'static str] {
-        &[]
+        if self.releases().is_empty() { &[] } else { &[release::FOLDER] }
     }
     /// Gives a new server a port that isn't one of these, and returns settings that fit this
     /// computer.

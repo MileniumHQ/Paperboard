@@ -562,7 +562,7 @@ impl Window {
         let Some((computer, server)) = self.shown(computers).filter(|(_, own)| own.is_set_up) else { return Vec::new() };
         let looks = match &self.tab {
             Tab::Overview | Tab::Automation | Tab::Files => Vec::new(),
-            Tab::Versions if Self::releases_of(server).is_some() => Vec::new(),
+            Tab::Versions if Self::has_releases(server) => Vec::new(),
             Tab::Versions => vec![self.look_at_addons(server)],
             Tab::Logs => vec![Self::looks_at_logs(server)],
             Tab::Chat => Self::looks_at_chat(server),
@@ -583,7 +583,7 @@ impl Window {
     /// What has to be looked up for someone to choose from.
     pub fn queries(&self, computers: &[Computer]) -> Vec<Query> {
         let Some((_, server)) = self.shown(computers) else { return Vec::new() };
-        let chooses = (!server.is_set_up && !server.arriving || self.tab == Tab::Versions) && Self::releases_of(server).is_none();
+        let chooses = !server.is_set_up && !server.arriving || self.tab == Tab::Versions;
         if self.tab == Tab::Modpacks && Self::packs_of(server).is_some() {
             return self.looks_for_packs(server);
         }
@@ -1220,8 +1220,8 @@ impl Window {
         let (title, children, words, variant, act) = match self.dialog.as_ref()? {
             Dialog::NewGame | Dialog::NewServer => return None,
             Dialog::FromBackup => return Some(self.backup_dialog(computers)),
-            Dialog::Change { server, choice } => return Some(self.change_dialog(server, find(computers, server)?.1, choice)),
-            Dialog::Switching { server, choice, .. } => return Some(self.switching_dialog(server, find(computers, server)?.1, choice)),
+            Dialog::Change { server, choice } => return Some(self.change_dialog(server, find(computers, server)?.1, choice, catalog)),
+            Dialog::Switching { server, choice, .. } => return Some(self.switching_dialog(server, find(computers, server)?.1, choice, catalog)),
             Dialog::Switched { server, choice, had } => return Some(self.switched_dialog(server, find(computers, server)?.1, choice, *had)),
             Dialog::World { server, name } => return self.world_dialog(computers, server, name),
             Dialog::NewWorld(draft) => return self.new_world_dialog(computers, draft),

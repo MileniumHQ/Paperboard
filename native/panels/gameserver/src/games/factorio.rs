@@ -8,16 +8,20 @@ mod output;
 mod players;
 mod worlds;
 
-use std::{collections::HashSet, path::Path};
+use std::{
+    collections::HashSet,
+    path::{Path, PathBuf},
+};
 
-use anyhow::Result;
+use anyhow::{Context, Result};
+use fetch::Check;
 use paper::ConsoleLineType;
 use serde_json::{Map, Value, json};
 
 use super::{
-    Hosts, Icon, Its, Job, Keep, Launch, Pending, Players, Runs, Said, Software, Tile, Worlds,
+    Endpoints, Hosts, Icon, Its, Keep, Lacks, Launch, Pending, Players, Runs, Said, Software, Tile, Worlds,
     options::Field,
-    release::{self, Release, Releases},
+    release::{self, Releases, Source, service},
 };
 use crate::{
     WORDS,
@@ -28,19 +32,56 @@ const PORT: u16 = 34197;
 /// All that a server writes.
 const DATA: &str = "data";
 
-pub static RELEASES: Releases = Releases {
-    software: "factorio",
-    name: "Factorio",
-    service: "factorio",
-    all: &[Release {
-        version: "2.1.25",
-        path: "/get-download/2.1.25/headless/linux64",
-        // As it's at factorio.com/download/sha256sums
-        sha256: "78da2f5aa99e9e0af7586d6bf82c04aae91165d53036720dabb26e855688f3ae",
-    }],
-    root: "factorio",
-    program: "bin/x64/factorio",
-};
+/// The headless server, for Linux.
+struct Headless;
+
+impl Releases for Headless {
+    fn software(&self) -> &'static str {
+        "factorio"
+    }
+
+    fn name(&self) -> &'static str {
+        "Factorio"
+    }
+
+    fn newest(&self, endpoints: &Endpoints) -> Pending<String> {
+        let at = service(endpoints, "factorio").map(|own| format!("{own}/api/latest-releases"));
+        Box::pin(async move {
+            let all: Value = fetch::json(&at?).await?;
+            Ok(all["stable"]["headless"].as_str().context("it names no headless server")?.into())
+        })
+    }
+
+    fn source(&self, version: &str, endpoints: &Endpoints) -> Pending<Source> {
+        let (service, version) = (service(endpoints, "factorio").map(str::to_string), version.to_string());
+        Box::pin(async move {
+            let service = service?;
+            let sums = fetch::text(&format!("{service}/download/sha256sums/")).await?;
+            // The second is what it was called before 2.0
+            let names = [format!("factorio-headless_linux_{version}.tar.xz"), format!("factorio_headless_x64_{version}.tar.xz")];
+            let sum = sums.lines().filter_map(|own| own.split_once(' ')).find(|(_, file)| names.iter().any(|own| own == file.trim()));
+            let sum = sum.with_context(|| format!("factorio.com has no headless server {version}"))?.0;
+            Ok(Source { address: format!("{service}/get-download/{version}/headless/linux64"), check: Check::Sha256(sum.into()) })
+        })
+    }
+
+    fn place(&self, _version: &str, name: &str) -> Option<String> {
+        name.starts_with("factorio/").then(|| name.into())
+    }
+
+    fn record(&self, _version: &str) -> String {
+        "release.json".into()
+    }
+
+    fn program(&self, _version: &str) -> String {
+        "factorio/bin/x64/factorio".into()
+    }
+}
+
+/// The program of a server's version, when that's here.
+fn program(folder: &Path, version: &str) -> Result<PathBuf> {
+    Ok(release::program(&Headless, folder, version)?.ok_or(Lacks::Software)?)
+}
 
 pub struct Factorio;
 
@@ -49,20 +90,12 @@ impl Runs for Factorio {
         &[Software { id: "factorio", name: "Factorio", icon: Icon::Symbol("factory"), recommended: false, installer: false }]
     }
 
-    fn releases(&self) -> Option<&'static Releases> {
-        Some(&RELEASES)
+    fn releases(&self) -> &'static [&'static dyn Releases] {
+        &[&Headless]
     }
 
     fn hosts(&self) -> Option<Hosts> {
         Some(Hosts { server: "factorio.server", systems: &[("linux", "Linux")], processors: &["x86_64"], processor: "factorio.notArm" })
-    }
-
-    fn install(&self, job: Job) -> Pending<Map<String, Value>> {
-        Box::pin(RELEASES.install(job))
-    }
-
-    fn managed(&self) -> &'static [&'static str] {
-        &[release::FOLDER]
     }
 
     fn first(&self, _folder: &Path, taken: &HashSet<u16>) -> Result<Map<String, Value>> {
@@ -74,7 +107,7 @@ impl Runs for Factorio {
         let set = |id: &str| options::value(&its.saved.settings, id);
         let whole = |id: &str| set(id).as_u64().unwrap_or_default();
         let facts = Facts {
-            software: RELEASES.name.into(),
+            software: Headless.name().into(),
             version: its.saved.text("version").into(),
             port: u16::try_from(whole("port")).unwrap_or(PORT),
             message: set("name").as_str().unwrap_or_default().into(),

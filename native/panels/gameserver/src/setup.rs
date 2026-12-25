@@ -4,7 +4,7 @@ use paper::{everywhere::key, *};
 use crate::{
     WORDS,
     catalog::{Answer, Catalog, Query},
-    games::{self, Game, Software, Version},
+    games::{self, Game, Software, Version, release::Releases},
     list::new_name,
     server::explain,
     window::{Act, Art, Computer, Dialog, Window, icon, row},
@@ -35,6 +35,8 @@ pub struct Draft {
     pub typed: String,
     pub releases: bool,
     pub early: bool,
+    /// It's being set up without anything to choose.
+    pub began: bool,
     /// The server whose backup it's made from, and which of them. The last one until someone picks one.
     pub of: String,
     pub backup: String,
@@ -54,6 +56,7 @@ impl Default for Draft {
             typed: empty(),
             releases: true,
             early: false,
+            began: false,
             of: empty(),
             backup: empty(),
         }
@@ -68,7 +71,7 @@ impl Draft {
 
     /// Of one that isn't set up, or to choose something else for one that is.
     pub fn of(game: &Game, server: &Server) -> Self {
-        let is_only = game.runs.is_some_and(|runs| runs.only().is_some());
+        let is_only = game.runs.is_some_and(|runs| runs.has_one_choice());
         let first = game.runs.map(|runs| runs.software()).and_then(|all| all.iter().find(|own| own.recommended).or(all.first())).map(|own| own.id);
         let Choice { software, version, .. } = server.choice.clone();
         Self {
@@ -236,10 +239,21 @@ impl Window {
         };
         let is_ready = match self.draft.at {
             At::Software => {
-                let mut parts = words("setup.softwareTitle", self.say("setup.softwareBody"));
+                let body = if Self::has_releases(server) { format!("{}.pickSoftware", server.game) } else { "setup.softwareBody".into() };
+                let mut parts = words("setup.softwareTitle", self.say(&body));
                 parts.extend(nodes![self.software(server, art)]);
                 children.extend(nodes![PaperFlex { gap: PaperSpacing::Half, children: parts, ..Default::default() }]);
                 true
+            }
+            At::Version if let Some(all) = self.releases_of(server) => {
+                let mut parts = words("setup.chooseVersion", self.choose_release(server, all));
+                parts.extend(self.not_checked(server, catalog));
+                let refuses = self.refuses(computer, server);
+                let ready = refuses.is_none();
+                parts.extend(refuses);
+                parts.extend(nodes![self.release_picker(server, catalog)]);
+                children.extend(nodes![PaperFlex { gap: PaperSpacing::Half, children: parts, ..Default::default() }]);
+                ready && self.draft.chosen(catalog).is_some()
             }
             At::Version => {
                 let software = software_of(server, &self.draft.software).map_or("", |own| own.name);
@@ -250,7 +264,7 @@ impl Window {
                 self.draft.chosen(catalog).is_some()
             }
             At::Install => {
-                children.extend(self.installing(id, computer, server));
+                children.extend(self.installing(id, computer, server, catalog));
                 server.is_set_up
             }
         };
@@ -270,7 +284,7 @@ impl Window {
         PaperWizardStep {
             key: format!("{:?}", self.draft.at),
             width: if is_last { PaperSize::Panel } else { PaperSize::PanelLarge },
-            fill: self.draft.at == At::Version,
+            fill: self.draft.at == At::Version && !Self::has_releases(server),
             children,
             footer: if waits { Vec::new() } else { nodes![on] },
             ..Default::default()
@@ -392,14 +406,26 @@ impl Window {
         PaperFlex { key: "picker".into(), gap: PaperSpacing::Half, grow: fill, height, children, ..Default::default() }
     }
 
+    fn choose_release(&self, server: &Server, all: &'static dyn Releases) -> String {
+        let choose = WORDS.get(&self.lang, "release.choose", &[("name", &all.name())]);
+        let note = WORDS.find(&self.lang, &format!("{}.versionNote", server.game), &[]);
+        [Some(choose), note].into_iter().flatten().collect::<Vec<_>>().join(" ")
+    }
+
     /// The steps of getting what it needs, or why that didn't work.
-    fn installing(&self, id: &str, computer: &Computer, server: &Server) -> Vec<Node> {
+    fn installing(&self, id: &str, computer: &Computer, server: &Server, catalog: &Catalog) -> Vec<Node> {
         let away = computer.away.is_some();
         let mut children: Vec<Node> = self.refuses(computer, server).into_iter().collect();
         if !children.is_empty() {
             return nodes![PaperFlex { gap: PaperSpacing::Full, align: Align::Center, children, ..Default::default() }];
         }
-        let is_only = Self::game(server).and_then(|game| game.runs).is_some_and(|runs| runs.only().is_some());
+        let is_only = Self::game(server).and_then(|game| game.runs).is_some_and(|runs| runs.has_one_choice());
+        if server.setup.is_none()
+            && !server.is_set_up
+            && let Some(error) = self.not_checked(server, catalog).filter(|_| is_only)
+        {
+            return nodes![PaperFlex { gap: PaperSpacing::Full, align: Align::Center, children: nodes![error], ..Default::default() }];
+        }
         if let Some(Setup::Failed { why, .. }) = &server.setup {
             let error = PaperError {
                 title: self.say("setup.failed"),
@@ -426,7 +452,8 @@ impl Window {
     /// What it needs to have this, and how far that is.
     pub fn steps(&self, server: &Server, choice: &Choice, done: bool) -> Option<Node> {
         let software = software_of(server, &choice.software)?;
-        let is_release = Self::releases_of(server).is_some();
+        let release = Self::game(server)?.runs?.releases().iter().find(|own| own.software() == choice.software);
+        let (is_release, needs) = (release.is_some(), release.and_then(|own| own.runs_on()));
         if is_release && !done && server.setup.is_none() && !server.is_set_up {
             let label = WORDS.get(&self.lang, "release.checking", &[("game", &software.name)]);
             let label = WORDS.get(&self.lang, "setup.steps.running", &[("label", &label)]);
@@ -441,10 +468,11 @@ impl Window {
             None => Far::Going(Step::Looking, None, None),
         };
         let place = |step: Step| match step {
-            Step::Installing if is_release => 1,
-            _ if is_release => 0,
-            Step::Looking | Step::Java { here: false, .. } => 0,
-            Step::Java { here: true, .. } => 1,
+            Step::Runtime { .. } if is_release => 0,
+            Step::Installing if is_release => 1 + usize::from(needs.is_some()),
+            _ if is_release => usize::from(needs.is_some()),
+            Step::Looking | Step::Runtime { here: false, .. } => 0,
+            Step::Runtime { here: true, .. } => 1,
             Step::Pack | Step::Software => 2,
             Step::Installing | Step::Addons | Step::BackedUp => 3,
         };
@@ -455,13 +483,15 @@ impl Window {
         }
         let mut name = software.name.to_string();
         if is_release {
-            rows = vec![("setup.steps.downloading", "setup.steps.downloaded"), ("release.settingUp", "release.setUp")];
-            name = format!("{name} {}", choice.version);
+            let needed = needs.map(|_| ("release.installingRuntime", "release.installedRuntime"));
+            rows = needed.into_iter().chain([("setup.steps.downloading", "setup.steps.downloaded"), ("release.settingUp", "release.setUp")]).collect();
+            name = release.map(|own| format!("{} {}", own.name(), choice.version)).unwrap_or_default();
         }
+        let runtime = needs.map(|own| own.to_string()).unwrap_or_default();
         let rows = rows.into_iter().enumerate().map(|(row, (going, over))| {
             let (at, status, share, of) = match far {
                 Far::Done => (usize::MAX, LoaderStatus::Success, None, None),
-                Far::Going(step @ (Step::Installing | Step::Java { here: true, .. }), ..) => (place(step), LoaderStatus::Indeterminate, None, None),
+                Far::Going(step @ (Step::Installing | Step::Runtime { here: true, .. }), ..) => (place(step), LoaderStatus::Indeterminate, None, None),
                 Far::Going(step, share, of) => (place(step), LoaderStatus::Loading, share, of),
                 Far::Failed(step) => (place(step), LoaderStatus::Error, None, None),
             };
@@ -470,7 +500,7 @@ impl Window {
                 std::cmp::Ordering::Equal => status,
                 std::cmp::Ordering::Greater => LoaderStatus::Waiting,
             };
-            let words = WORDS.get(&self.lang, if status == LoaderStatus::Success { over } else { going }, &[("name", &name)]);
+            let words = WORDS.get(&self.lang, if status == LoaderStatus::Success { over } else { going }, &[("name", &name), ("runtime", &runtime)]);
             let subtitle = share.zip(of).filter(|(share, _)| row == at && *share > 0);
             Node::from(PaperLoader {
                 loader_status: status,
@@ -494,7 +524,7 @@ impl Window {
             Step::Looking => "setup.going.looking",
             Step::Pack | Step::Software => "setup.going.software",
             Step::Addons => "setup.going.addons",
-            Step::Java { version, .. } => return WORDS.get(&self.lang, "setup.going.java", &[("version", &version)]),
+            Step::Runtime { own, .. } => return WORDS.get(&self.lang, "setup.going.runtime", &[("name", &own)]),
             Step::Installing => "setup.going.installing",
             Step::BackedUp => "setup.going.backedUp",
         };
@@ -544,11 +574,11 @@ impl Window {
         match &server.setup {
             Some(Setup::Going { .. }) => *begun = true,
             Some(Setup::Failed { .. }) => {}
-            None if Self::releases_of(server).is_some() && *begun => {
+            None if Self::has_releases(server) && *begun => {
                 self.dialog = None;
                 self.draft = self.draft_of_shown(computers).unwrap_or_default();
             }
-            None if Self::releases_of(server).is_some() => {}
+            None if Self::has_releases(server) => {}
             None if server.choice.is(choice) => {
                 self.dialog = Some(Dialog::Switched { server: id.clone(), choice: choice.clone(), had: *had });
                 self.draft = self.draft_of_shown(computers).unwrap_or_default();

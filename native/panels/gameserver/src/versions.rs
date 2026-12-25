@@ -16,8 +16,8 @@ fn is_same(own: &Choice, other: &Choice) -> bool {
 
 impl Window {
     pub fn versions_page(&self, computer: &Computer, server: &Server, catalog: &Catalog) -> Node {
-        if let Some(all) = Self::releases_of(server) {
-            return self.releases_page(computer, server, all);
+        if let Some(all) = self.releases_of(server) {
+            return self.releases_page(computer, server, all, catalog);
         }
         let mut children = nodes![PaperPageHeader { icon: "deployed_code".into(), title: self.say("versions.title"), ..Default::default() }];
         children.extend(self.away(computer));
@@ -81,9 +81,9 @@ impl Window {
     }
 
     /// Whether to give it this.
-    pub fn change_dialog(&self, id: &str, server: &Server, choice: &Choice) -> Node {
-        if Self::releases_of(server).is_some() {
-            return self.change_release_dialog(id, server, choice);
+    pub fn change_dialog(&self, id: &str, server: &Server, choice: &Choice, catalog: &Catalog) -> Node {
+        if Self::has_releases(server) {
+            return self.change_release_dialog(id, server, choice, catalog);
         }
         let ((software, version), (pack, _)) = (called(server, choice), called(server, &server.choice));
         let say = |words: &str| WORDS.get(&self.lang, words, &[("software", &software), ("version", &version), ("pack", &pack)]);
@@ -112,11 +112,11 @@ impl Window {
     }
 
     /// How that goes. Only its failure lets one out of this.
-    pub fn switching_dialog(&self, id: &str, server: &Server, choice: &Choice) -> Node {
+    pub fn switching_dialog(&self, id: &str, server: &Server, choice: &Choice, catalog: &Catalog) -> Node {
         let mut children: Vec<Node> = self.steps(server, choice, false).into_iter().collect();
         let mut footer = Vec::new();
         if let Some(Setup::Failed { installing: true, why, .. }) = &server.setup {
-            children.extend(nodes![PaperError { title: self.change_failed(server, choice), error: why.clone(), ..Default::default() }]);
+            children.extend(nodes![PaperError { title: self.change_failed(server, choice, catalog), error: why.clone(), ..Default::default() }]);
             footer.extend(nodes![PaperButton {
                 key: "dismiss".into(),
                 on_click: Action::new(Act::Do(id.into(), To::Stop)),

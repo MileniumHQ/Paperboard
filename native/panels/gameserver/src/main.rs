@@ -200,8 +200,18 @@ impl GameServer {
         }
     }
 
+    /// Sets up what's shown where there's nothing to choose, once it's known what that is.
+    fn set_up_shown(&mut self) {
+        let all = self.windows.iter_mut();
+        let all: Vec<_> = all.filter_map(|(view, window)| Some((*view, window.sets_up(self.all.computers(), &self.catalog)?))).collect();
+        for (view, (server, to)) in all {
+            self.change(view, &server, "errors.setUp", to, Then::SetUp);
+        }
+    }
+
     /// Something may be different, so everyone who shows it hears so.
     fn settle(&mut self) {
+        self.set_up_shown();
         for (view, then, why) in self.all.undone() {
             match (then, self.windows.get_mut(&view)) {
                 // Unless something else is being written by now
@@ -658,13 +668,10 @@ impl GameServer {
         }
     }
 
-    /// Shows a server. One there's nothing to choose for is set up right away.
+    /// Shows a server.
     fn open(&mut self, view: u64, server: String) {
         let Some(window) = self.windows.get_mut(&view) else { return };
         window.open(self.all.computers(), server);
-        if let Some((server, to)) = window.sets_up(self.all.computers()) {
-            self.change(view, &server, "errors.setUp", to, Then::SetUp);
-        }
     }
 
     fn order(&mut self, view: u64, server: &str, order: Order) {

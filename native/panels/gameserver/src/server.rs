@@ -408,6 +408,13 @@ impl Server {
     /// Gets it other software, or the same anew.
     pub fn change(&mut self, panel: &Panel, choice: Choice) -> Result<()> {
         self.may_change()?;
+        let runs = self.runs().context("no such game")?;
+        let had = self.saved.choice().software;
+        if !runs.releases().is_empty() && had != choice.software {
+            // A world that one made can be more than the other can read
+            let name = |id: &str| runs.software().iter().find(|own| own.id == id).map_or(id.to_string(), |own| own.name.into());
+            bail!(self.word("release.otherSoftware", &[("current", &name(&had)), ("wanted", &name(&choice.software))]));
+        }
         self.install(panel, choice, None)
     }
 
@@ -457,15 +464,15 @@ impl Server {
 
     /// Gets what it can't start without. Then it starts.
     fn need(&mut self, panel: &Panel, lacks: Lacks, agree: bool) -> Result<()> {
-        let Lacks::Java { package, version } = lacks else {
+        let Lacks::Runtime(own) = lacks else {
             self.install(panel, self.saved.choice(), None)?;
             self.starts = Some(agree);
             return Ok(());
         };
         let (packages, lang) = (panel.packages(), self.lang.clone());
-        self.begin(Step::Java { version, here: false }, |news| {
+        self.begin(Step::Runtime { own, here: false }, |news| {
             Box::pin(async move {
-                games::get_java(&packages, &package, version, &lang, &*news).await?;
+                games::get_runtime(&packages, own, &lang, &*news).await?;
                 Ok(Map::new())
             })
         });

@@ -2,15 +2,21 @@
 #![cfg(all(target_os = "linux", target_arch = "x86_64"))]
 mod common;
 
-use std::fs;
+use std::{
+    fs,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
 use common::*;
 use paper::store;
 use serde_json::{Value, json};
 use testkit::Window;
 
-/// One whose maps are these.
-fn factorio(saves: &[&str], settings: Value) -> Host {
+/// One whose maps are these. There's nothing newer for it.
+async fn factorio(saves: &[&str], settings: Value) -> Host {
     let host = host("a");
     fs::remove_file(host.server.join("server.properties")).unwrap();
     put_factorio(&host.server, saves);
@@ -20,7 +26,12 @@ fn factorio(saves: &[&str], settings: Value) -> Host {
     own.as_object_mut().unwrap().extend(settings.as_object().unwrap().clone());
     (all["servers"][0]["game"], all["servers"][0]["settings"]) = ("factorio".into(), own);
     store::save(&file, &all).unwrap();
+    asks(&host, factorio_service("2.1.25", Arc::default()).await);
     host
+}
+
+fn asks(host: &Host, service: String) {
+    store::save(&host.computer.dir.path().join("local/endpoints.json"), &json!({ ID: { "factorio": service } })).unwrap();
 }
 
 async fn run(app: &mut Window, command: &str, inputs: Value) -> Result<Value, String> {
@@ -33,7 +44,7 @@ async fn read(app: &mut Window, value: &str) -> Value {
 
 #[tokio::test]
 async fn a_server_plays_its_only_map_and_leaves_no_secret_on_the_disk() {
-    let a = factorio(&["Base"], json!({"maxPlayers": 8}));
+    let a = factorio(&["Base"], json!({"maxPlayers": 8})).await;
     let mut window = a.computer.window().await;
     window.open();
     show_soon(&mut window, "Server a").await;
@@ -70,7 +81,7 @@ async fn a_server_plays_its_only_map_and_leaves_no_secret_on_the_disk() {
 
 #[tokio::test]
 async fn players_and_maps_are_changed_by_blocks() {
-    let a = factorio(&["Base", "Old"], json!({"save": "Old", "whitelist": true}));
+    let a = factorio(&["Base", "Old"], json!({"save": "Old", "whitelist": true})).await;
     let mut app = a.computer.window().await;
     let app = &mut app;
     let who = |name: &str| json!({ "player": name });
@@ -84,7 +95,9 @@ async fn players_and_maps_are_changed_by_blocks() {
     let mods = fs::read_to_string(a.server.join("data/mods/mod-list.json")).unwrap();
     assert!(mods.contains("space-age") && !mods.replace(char::is_whitespace, "").contains("\"enabled\":true,\"name\":\"space-age\""), "{mods}");
     let worlds = read(app, "worlds").await;
-    let active: Vec<_> = worlds.as_array().unwrap().iter().map(|own| (own["name"].as_str().unwrap(), own["active"] == true)).collect();
+    let mut active: Vec<_> = worlds.as_array().unwrap().iter().map(|own| (own["name"].as_str().unwrap(), own["active"] == true)).collect();
+    // The rest are by when they were saved, which was just now for both
+    active[1..].sort();
     assert_eq!(active, [("New", true), ("Base", false), ("Old", false)]);
     let file = app.read("one/value.world-file", json!({"world": "Base"})).await.unwrap();
     run(app, "import-world", json!({ "file": file.clone() })).await.unwrap();
@@ -111,21 +124,27 @@ async fn players_and_maps_are_changed_by_blocks() {
 
 #[tokio::test]
 async fn a_server_gets_the_newest_release_before_it_starts_unless_nobody_wants_that() {
-    let a = factorio(&["Base"], json!({"version": "2.0.1"}));
+    let a = factorio(&["Base"], json!({"version": "2.0.1"})).await;
     let release = a.server.join("install/release.json");
     store::save(&release, &json!({"version": "2.0.1", "sha256": "", "source": ""})).unwrap();
-    // It isn't what's there for it
-    let web = testkit::service(|_, path| (path == "/get-download/2.1.25/headless/linux64").then(|| "not that".to_string())).await;
-    store::save(&a.computer.dir.path().join("local/endpoints.json"), &json!({ ID: { "factorio": web } })).unwrap();
+    let right = Arc::new(AtomicBool::new(false));
+    asks(&a, factorio_service("2.1.28", right.clone()).await);
     let mut app = a.computer.window().await;
     let app = &mut app;
-    assert_eq!(read(app, "update").await, json!({"installed": "2.0.1", "latest": "2.1.25", "available": true}));
+    assert_eq!(read(app, "update").await, json!({"installed": "2.0.1", "latest": "2.1.28", "available": true}));
     let why = run(app, "start-server", json!({})).await.unwrap_err();
-    assert!(read(app, "console-output").await.as_str().unwrap().contains("Updating to build 2.1.25"), "{why}");
+    assert!(read(app, "console-output").await.as_str().unwrap().contains("Updating to build 2.1.28"), "{why}");
     assert_eq!(read(app, "server-status").await, json!("offline"));
 
     run(app, "set-automatic-updates", json!({"update": false})).await.unwrap();
     assert_eq!(read(app, "automation").await["automatic-updates"], false);
     run(app, "start-server", json!({})).await.unwrap();
     assert_eq!(read(app, "server-status").await, json!("online"));
+    run(app, "stop-server", json!({})).await.unwrap();
+
+    right.store(true, Ordering::Relaxed);
+    run(app, "set-automatic-updates", json!({"update": true})).await.unwrap();
+    run(app, "start-server", json!({})).await.unwrap();
+    assert_eq!(read(app, "update").await, json!({"installed": "2.1.28", "latest": "2.1.28", "available": false}));
+    assert!(fs::read_to_string(release).unwrap().contains("\"version\": \"2.1.28\""));
 }

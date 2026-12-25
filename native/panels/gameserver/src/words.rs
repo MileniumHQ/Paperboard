@@ -125,6 +125,32 @@ impl BackingStep {
     }
 }
 
+/// What a server's software runs on, which is a package of its own. It's named by its version.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Runtime {
+    Java(u32),
+    Dotnet(u32),
+}
+
+impl Runtime {
+    pub fn package(self) -> String {
+        match self {
+            Self::Java(version) => format!("java-{version}"),
+            Self::Dotnet(version) => format!("dotnet-{version}"),
+        }
+    }
+}
+
+impl std::fmt::Display for Runtime {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Java(version) => write!(f, "Java {version}"),
+            Self::Dotnet(version) => write!(f, ".NET {version}"),
+        }
+    }
+}
+
 /// What runs a server.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -200,8 +226,8 @@ pub enum Step {
     /// The file that says all of what's in a modpack.
     Pack,
     Software,
-    Java {
-        version: u32,
+    Runtime {
+        own: Runtime,
         /// All of it is, and it's being unpacked.
         here: bool,
     },

@@ -10,7 +10,7 @@ use crate::{
     WORDS,
     games::{Its, Lacks, Launch},
     list::Saved,
-    words::Facts,
+    words::{Facts, Runtime},
 };
 
 /// The oldest whose console and settings are understood.
@@ -188,10 +188,9 @@ pub fn launch(&Its { saved, folder, lang, .. }: &Its, facts: &Facts, moved: Opti
         bail!(say("launch.entryMissing", &[("entry", &entry.file()), ("software", &facts.software), ("version", &facts.version)]));
     }
     let java = java_for(version);
-    let package = format!("java-{java}");
-    let Some(home) = Panel::package(&package) else { bail!(Lacks::Java { package, version: java }) };
+    let name = Runtime::Java(java);
+    let Some(home) = Panel::package(&name.package()) else { bail!(Lacks::Runtime(name)) };
     let program = home.join("bin").join(if cfg!(windows) { "java.exe" } else { "java" });
-    let name = format!("Java {java}");
     let tight = check_memory(facts.memory, total_memory(), lang)?;
     // "always [madvise] never" has brackets around what's chosen. Only Linux has the file
     let huge_pages = fs::read_to_string("/sys/kernel/mm/transparent_hugepage/enabled").is_ok_and(|modes| !modes.contains("[never]"));
