@@ -95,12 +95,14 @@ impl Server {
             // A second line would be a second command
             *why = why.replace(char::is_control, " ").trim().chars().take(WHY).collect();
         }
-        let writes = match order {
-            Order::Forget(_) => true,
-            Order::Allow { on, .. } | Order::Operator { on, .. } => on && status == Status::Offline,
-            Order::Ban { .. } => status == Status::Offline,
-            _ => false,
-        };
+        // Those who are only in its files have to be found there
+        let writes = !self.runs().is_some_and(|runs| runs.has_commands())
+            || match order {
+                Order::Forget(_) => true,
+                Order::Allow { on, .. } | Order::Operator { on, .. } => on && status == Status::Offline,
+                Order::Ban { .. } => status == Status::Offline,
+                _ => false,
+            };
         let listed = matches!(order, Order::Allow { .. } | Order::Operator { .. });
         let gives = matches!(order, Order::Allow { on: true, .. } | Order::Operator { on: true, .. });
         let allows = matches!(order, Order::Allow { on: true, .. });
@@ -129,6 +131,9 @@ impl Server {
                 });
                 return Ok(false);
             }
+        }
+        if let Some(why) = players.refuses(&order) {
+            bail!(self.word(why, &[]));
         }
         let is_on = |who: &Who| self.live.players.iter().any(|name| who.is(name));
         let finds_all = !players.finds_only_those_on();
@@ -398,6 +403,7 @@ impl Server {
             Look::Places { .. } => Some(self.seen_places()),
             Look::Rules { .. } => self.seen_rules(),
             Look::Addons { .. } | Look::Library { .. } | Look::Project { .. } | Look::Plan { .. } => self.seen_addons(look, |id| images.of(id)),
+            Look::Steam { .. } => Some(self.steam.seen()),
             // `Own` looks these up, as they aren't only of servers that are here
             Look::Backups { .. } | Look::AllBackups { .. } => None,
             Look::Player { name, .. } => Some(Seen::Player(self.known.vitals.get(&name.to_lowercase()).map(|(_, own)| *own).unwrap_or_default())),

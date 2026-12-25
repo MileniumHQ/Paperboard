@@ -85,7 +85,7 @@ impl Window {
     fn doing(&self, server: &Server) -> Option<String> {
         let Backing { step, percent, .. } = server.backing.as_ref()?;
         let step = self.say(match step {
-            BackingStep::Waiting | BackingStep::Pausing | BackingStep::Stopping => "backups.steps.preparing",
+            BackingStep::Waiting | BackingStep::Pausing | BackingStep::Halting | BackingStep::Stopping => "backups.steps.preparing",
             BackingStep::Copying => "backups.steps.packing",
             BackingStep::Saving => "backups.steps.saving",
             BackingStep::Loading => "backups.steps.downloading",
@@ -204,7 +204,7 @@ impl Window {
             PaperSettingItem {
                 key: "routine".into(),
                 title: self.say("backups.routine"),
-                description: self.say("backups.aboutRoutine"),
+                description: self.say(if Self::has_commands(server) { "backups.aboutRoutine" } else { "backups.aboutRoutineStops" }),
                 children: nodes![toggle],
                 ..Default::default()
             }

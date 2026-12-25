@@ -1279,7 +1279,7 @@ const PARTS: Record<string, Part> = {
                 icon={props.node.icon ? <PaperIcon symbol={props.node.icon} /> : undefined}
                 size={props.node.size}
                 noPadding={props.node.fill}
-                onClose={() => view.act(props.node.onClose)}
+                onClose={props.node.onClose === null ? undefined : () => view.act(props.node.onClose)}
                 footer={props.node.footer.length ? <Children of={props.node.footer} /> : undefined}
             >
                 <Show when={props.node.fill} fallback={<Children of={props.node.children} />}>

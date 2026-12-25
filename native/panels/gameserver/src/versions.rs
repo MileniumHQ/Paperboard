@@ -15,9 +15,12 @@ fn is_same(own: &Choice, other: &Choice) -> bool {
 }
 
 impl Window {
-    pub fn versions_page(&self, computer: &Computer, server: &Server, catalog: &Catalog) -> Node {
+    pub fn versions_page(&self, id: &str, computer: &Computer, server: &Server, catalog: &Catalog) -> Node {
         if let Some(all) = self.releases_of(server) {
             return self.releases_page(computer, server, all, catalog);
+        }
+        if let Some(app) = Self::steam_of(server) {
+            return self.steam_page(id, computer, server, app);
         }
         let mut children = nodes![PaperPageHeader { icon: "deployed_code".into(), title: self.say("versions.title"), ..Default::default() }];
         children.extend(self.away(computer));

@@ -12,6 +12,7 @@ mod map;
 mod options;
 mod players;
 mod rules;
+mod steam;
 mod updates;
 mod worlds;
 
@@ -45,10 +46,10 @@ use tokio::{
 use crate::{
     WORDS,
     console::Console,
-    games::{self, Game, Its, Job, Lacks, Pending, Runs, Said, Secrets, Told, options::Kind, swap},
+    games::{self, Game, Its, Job, Lacks, Pending, Run, Runs, Said, Secrets, Told, options::Kind, swap},
     list::Saved,
     restore::{Journal, Restoring},
-    words::{self, Choice, Facts, Land, Live, Lock, Look, Moved, Naming, NewPack, Order, Player, Setup, Status, Step, Who},
+    words::{self, Choice, Facts, Land, Live, Lock, Look, Moved, Naming, NewPack, Newest, Order, Player, Setup, Status, Step, Who},
     world_files::Upload,
 };
 use addons::{Shelf, Shelved};
@@ -66,12 +67,11 @@ pub use options::HELD;
 use options::Options;
 use players::{Known, is_named};
 use rules::{Book, Learned};
+use steam::Latest;
 use updates::Updates;
 use worlds::{Atlas, Charted};
 
-/// How long a server may take to write its world before it's made to end.
-const STOPPING: Duration = Duration::from_secs(60);
-/// And after that, or when it has no world to write yet, in seconds.
+/// How many seconds a server has to end once it had its time to write its world, or when it has none to write yet.
 const ENDING: u32 = 10;
 const SAVING: Duration = Duration::from_secs(120);
 /// How many ports after its own are tried.
@@ -112,6 +112,7 @@ enum What {
     /// The parts of its world.
     Lands(Result<Vec<Land>>),
     Addons(Shelved),
+    Steam(Result<Newest>),
     /// What there is instead of its software, if that's something else.
     Newest(Result<Option<Choice>>),
     /// How something that was done about its files went, by its ticket.
@@ -206,6 +207,7 @@ pub struct Server {
     servers: String,
     daily: Daily,
     updates: Updates,
+    steam: Latest,
     /// It said that it crashed. Its exit code may still be a good one.
     crashed: bool,
     /// What it was busy with in the line before.
@@ -264,6 +266,7 @@ impl Server {
             servers: servers.into(),
             daily: Daily::default(),
             updates: Updates::default(),
+            steam: Latest::default(),
             crashed: false,
             progress: None,
             crashes: Vec::new(),
@@ -349,8 +352,9 @@ impl Server {
     }
 
     /// What it would listen on. One that isn't set up has none yet.
-    pub fn port(&self) -> Option<u16> {
-        self.saved.is_set_up().then_some(self.facts.port)
+    pub fn usual_ports(&self) -> impl Iterator<Item = u16> {
+        let many = if self.saved.is_set_up() { self.runs().map_or(1, |runs| runs.ports()) } else { 0 };
+        (0..many).map(|own| self.facts.port.saturating_add(own))
     }
 
     /// What it listens on now, or is about to.
@@ -455,7 +459,7 @@ impl Server {
         }
         self.settle()?;
         let runs = self.runs().context("no such game")?;
-        if let Some(why) = runs.hosts().and_then(|own| own.refuse(std::env::consts::OS, std::env::consts::ARCH, &self.lang)) {
+        if let Some(why) = runs.refuses(std::env::consts::OS, std::env::consts::ARCH, &self.lang) {
             bail!(why);
         }
         self.wanted = Some(choice.clone());
@@ -556,6 +560,7 @@ impl Server {
             Look::Worlds { .. } => self.atlas.stale(),
             Look::Logs { .. } => self.logs.stale(),
             Look::Addons { .. } => self.shelf.stale(),
+            Look::Steam { .. } => self.steam.stale(),
             _ => {}
         }
     }
@@ -568,6 +573,7 @@ impl Server {
             Look::Worlds { .. } => self.atlas.is_fresh(),
             Look::Addons { .. } => self.shelf.is_fresh(),
             Look::Crossplay { .. } => self.shelf.is_read(),
+            Look::Steam { .. } => self.steam.is_known(),
             // The others are read at once, or looked up for this alone
             _ => true,
         }
@@ -622,17 +628,20 @@ impl Server {
         let also = self.listens(taken)?;
         let from = self.facts.port;
         let last = from.saturating_add(PORTS);
-        let Some(to) = (from..=last).find(|port| !taken.contains(port) && !also.contains(port) && is_free(*port, if runs.is_udp() { udp } else { tcp })) else {
+        let is_free = |port: u16| !taken.contains(&port) && !also.contains(&port) && is_free(port, if runs.is_udp() { udp } else { tcp });
+        let Some(to) = (from..=last).find(|port| (0..runs.ports()).all(|own| port.checked_add(own).is_some_and(is_free))) else {
             bail!(self.word("launch.noPort", &[("port", &from), ("count", &(last - from))]))
         };
         let moved = (to != from).then_some(Moved { from, to });
+        let also = (1..runs.ports()).map(|own| to + own).chain(also).collect();
         let launch = runs.launch(&self.its(), &self.facts, moved.map(|moved| moved.to))?;
+        let own = runs.begins(&self.its(), &self.facts);
         self.have(Kept::start(&self.saved.id, &launch.command, None)?);
         launch.says.iter().for_each(|(kind, text)| self.console.add(*kind, text));
         if let Some(moved) = moved {
             self.say(ConsoleLineType::Warn, "console.portMoved", &[("from", &moved.from), ("to", &moved.to)]);
         }
-        self.live = Live { status: Status::Starting, moved, also, ..Default::default() };
+        self.live = Live { status: Status::Starting, moved, also, own, ..Default::default() };
         (self.crashed, self.lock) = (false, Lock::Free);
         self.known.news = true;
         Ok(())
@@ -673,7 +682,7 @@ impl Server {
                 self.greet();
             }
             // Whoever waited for that is gone
-            Status::Stopping | Status::Restarting => self.later(STOPPING, What::Overdue),
+            Status::Stopping | Status::Restarting => self.later(self.stopping(), What::Overdue),
             Status::Offline | Status::Starting => {}
         }
         Ok(())
@@ -737,6 +746,10 @@ impl Server {
                 self.shelved(shelved);
                 return Next::Nothing;
             }
+            What::Steam(went) => {
+                self.newest_on_steam(went);
+                return Next::Nothing;
+            }
             What::Files(ticket, went) => {
                 self.answers.push((ticket, went));
                 self.changed();
@@ -785,11 +798,13 @@ impl Server {
             }
             What::Ready(went) => {
                 self.setup = None;
+                self.steam.stale();
                 let installing = self.wanted.take().is_some();
                 match went {
                     Ok(settings) if installing => {
                         if self.updates.is_known() {
-                            self.say(ConsoleLineType::Info, "console.updated", &[("version", &settings["version"].as_str().unwrap_or_default())]);
+                            let new = settings.get(games::steam::BUILD).or(settings.get("version"));
+                            self.say(ConsoleLineType::Info, "console.updated", &[("version", &new.and_then(Value::as_str).unwrap_or_default())]);
                         }
                         Next::Made(settings)
                     }
@@ -810,9 +825,8 @@ impl Server {
                 self.did(ticket, went);
                 Next::Nothing
             }
-            What::Read(..) | What::Named(_) | What::Rules(_) | What::Worlds(_) | What::Lands(_) | What::Addons(_) | What::Files(..) | What::Found { .. } => {
-                Next::Nothing
-            }
+            What::Read(..) | What::Named(_) | What::Rules(_) | What::Worlds(_) | What::Lands(_) => Next::Nothing,
+            What::Addons(_) | What::Steam(_) | What::Files(..) | What::Found { .. } => Next::Nothing,
             What::Again if self.is_offline() => Next::Start,
             What::Again => Next::Nothing,
         };
@@ -856,7 +870,8 @@ impl Server {
             return;
         }
         self.progress = progress;
-        let said = runs.read(line);
+        let its = Its { saved: &self.saved, folder: &self.folder, secrets: &self.secrets, lang: &self.lang };
+        let said = runs.hear(line, &mut Run { its, live: &mut self.live, past });
         self.answered(runs, line, &said);
         self.hear_rule(line);
         self.known.news |= self.chat.hear(&said);
@@ -929,6 +944,10 @@ impl Server {
             }
             Said::Locked if !past && self.live.status == Status::Starting => self.lock = Lock::Held,
             Said::Lists => self.unread = true,
+            Said::Settled(id, value) => {
+                self.saved.settings.insert(id.into(), value);
+                self.unread = true;
+            }
             // Only this panel asks for it with these numbers
             Said::Vital { whose, what, value } => return self.vital(&whose, what, value),
             // Nobody can tell anymore who asked for it
@@ -959,6 +978,9 @@ impl Server {
 
     /// It takes commands now.
     fn greet(&mut self) {
+        if !self.runs().is_some_and(|runs| runs.has_commands()) {
+            return;
+        }
         self.tell_untold();
         self.tell_rules();
         self.ask_who();
@@ -983,12 +1005,24 @@ impl Server {
     pub fn stop(&mut self, again: bool) {
         self.packed(Ok(CALLED_OFF));
         (self.setup, self.wanted, self.starts, self.job) = (None, None, None, JoinSet::new());
+        self.stay_stopped();
         self.updates = Updates::default();
         match self.live.status {
             Status::Offline => self.run += 1,
             Status::Stopping => {}
             // It's on its way, but not back again
             Status::Restarting => self.live.status = if again { Status::Restarting } else { Status::Stopping },
+            Status::Starting | Status::Online if self.runs().is_some_and(|runs| !runs.has_commands()) => {
+                self.live.status = if again { Status::Restarting } else { Status::Stopping };
+                self.say(ConsoleLineType::Command, "console.savesAsItQuits", &[("game", &self.game.map(|game| game.name).unwrap_or_default())]);
+                if again {
+                    self.say(ConsoleLineType::Info, "console.restarting", &[]);
+                }
+                if let Some(program) = &self.program {
+                    program.ask(&Ask::End { within: self.stopping().as_secs() as u32 + ENDING });
+                }
+                self.later(self.stopping(), What::Overdue);
+            }
             // It reads no commands yet, and has nothing to save
             Status::Starting => {
                 self.live.status = if again { Status::Restarting } else { Status::Stopping };
@@ -1003,9 +1037,19 @@ impl Server {
                 if again {
                     self.say(ConsoleLineType::Info, "console.restarting", &[]);
                 }
-                self.later(STOPPING, What::Overdue);
+                self.later(self.stopping(), What::Overdue);
             }
         }
+    }
+
+    fn stopping(&self) -> Duration {
+        Duration::from_secs(self.runs().map_or(0, |runs| runs.stopping()).into())
+    }
+
+    /// For one that reads none.
+    fn needs_commands(&self, words: &str) -> Result<()> {
+        let without = self.game.filter(|game| game.runs.is_some_and(|runs| !runs.has_commands()));
+        without.map_or(Ok(()), |game| Err(Error::msg(self.word(words, &[("game", &game.name)]))))
     }
 
     fn end(&self) {
@@ -1016,6 +1060,7 @@ impl Server {
 
     /// `answers` has the ticket once it's written.
     pub fn save(&mut self, ticket: u64) -> Result<()> {
+        self.needs_commands("errors.noSave")?;
         let Some(runs) = self.runs().filter(|_| self.live.status == Status::Online) else { bail!(self.word("errors.commandOffline", &[])) };
         self.savers.push(ticket);
         if !self.saving {
@@ -1037,6 +1082,7 @@ impl Server {
         if typed.is_empty() {
             return Ok(());
         }
+        self.needs_commands("errors.noCommands")?;
         if self.is_offline() {
             bail!(self.word("errors.commandOffline", &[]));
         }
@@ -1048,6 +1094,7 @@ impl Server {
 
     /// Says this to everyone who's on.
     pub fn tell(&mut self, words: &str) -> Result<()> {
+        self.needs_commands("errors.noCommands")?;
         let runs = self.runs().context("no such game")?;
         if self.live.status != Status::Online {
             bail!(self.word("errors.commandOffline", &[]));

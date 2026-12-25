@@ -46,6 +46,8 @@
     },
     "server": {
         "copyAddress": "Copier l’adresse",
+        "joinCode": "· Code d’accès {code}",
+        "copyJoinCode": "Copier le code d’accès",
         "stopping": "Arrêt",
         "players": "Joueurs",
         "world": "Monde",
@@ -145,7 +147,8 @@
         "taglines": {
             "minecraft": "Créez! Explorez! Survivez!",
             "factorio": "Utilisez votre imagination pour concevoir votre usine.",
-            "terraria": "Creusez, combattez, explorez, bâtissez!"
+            "terraria": "Creusez, combattez, explorez, bâtissez!",
+            "valheim": "Combattez, bâtissez et conquérez votre chemin vers une saga digne de la protection d’Odin!"
         },
         "softwareTitle": "Logiciel du serveur",
         "softwareBody": "Choisissez un logiciel de serveur selon vos besoins. Vous pourrez le changer plus tard.",
@@ -193,6 +196,7 @@
         "now": "Sauvegarder maintenant",
         "routine": "Sauvegardes périodiques",
         "aboutRoutine": "Sauvegarde le serveur selon un horaire, même quand Paperboard est fermé. Un serveur en cours d’exécution continue de fonctionner; l’enregistrement est mis en pause pendant la copie.",
+        "aboutRoutineStops": "Sauvegarde le serveur selon un horaire, même quand Paperboard est fermé. Un serveur en cours d’exécution est enregistré, arrêté pendant la copie, puis redémarré.",
         "next": "Prochaine sauvegarde périodique : {date}",
         "waits": "Prochaine sauvegarde périodique : dès que {location} est branché",
         "lastFailed": "La sauvegarde périodique du {date} a échoué : {reason}",
@@ -326,12 +330,19 @@
         },
         "noIcon": "Impossible de retirer l’icône du serveur",
         "message": "Impossible d’enregistrer le message",
+        "askSteam": "Impossible d’interroger Steam",
+        "noSave": "{game} enregistre son monde de lui-même, toutes les quelques minutes et à l’arrêt; on ne peut pas lui demander d’enregistrer pendant son exécution",
+        "noCommands": "Le serveur de {game} ne lit aucune commande de console; gérez les administrateurs et les bannissements dans Joueurs",
         "free": "Impossible de réparer le serveur",
         "factorio": {
             "managed": "Les fichiers installés de Factorio sont gérés par Versions",
             "secretFile": "Ce fichier contient le mot de passe d’accès pendant que le serveur fonctionne; modifiez-le dans Options",
             "secretWhileRunning": "Factorio garde le mot de passe d’accès et le jeton dans ce fichier pendant son exécution; ouvrez-le une fois le serveur arrêté",
             "stopFirst": "Arrêtez Factorio avant de modifier ses fichiers"
+        },
+        "valheim": {
+            "managed": "Les fichiers installés de Valheim sont gérés par Mises à jour",
+            "stopFirst": "Arrêtez Valheim avant de modifier ses fichiers"
         }
     },
     "launch": {
@@ -351,6 +362,7 @@
         "leftOver": "[Serveur] Certains fichiers du logiciel précédent n’ont pas pu être supprimés : {error}",
         "failed": "[Serveur] Échec du lancement : {error}",
         "stopped": "[Serveur] Processus arrêté.",
+        "savesAsItQuits": "Arrêt en cours : {game} enregistre son monde en se fermant",
         "forced": "[Serveur] L’arrêt normal a dépassé le délai; arrêt forcé. L’enregistrement du monde n’est pas confirmé.",
         "restarting": "[Serveur] Arrêt pour redémarrage...",
         "crashed": "[Serveur] Le serveur a planté. Les Journaux contiennent ce qu’il a affiché.",
@@ -469,6 +481,13 @@
         },
         "headFailed": "Impossible de chercher la tête",
         "headUnknown": "Impossible de charger la tête de {player} : {reason}",
+        "facesLost": "Photos de profil indisponibles",
+        "facesWhy": "Impossible de charger les photos de profil depuis la Communauté Steam : {error}",
+        "facesMissing": {
+            "one": "Une image est manquante. Les joueurs fonctionnent quand même sans elle.",
+            "other": "{count} images sont manquantes. Les joueurs fonctionnent quand même sans elles.",
+            "many": "{count} d’images sont manquantes. Les joueurs fonctionnent quand même sans elles."
+        },
         "lastSeenAt": "Vu pour la dernière fois {date}",
         "details": "Détails",
         "lastSeen": "Dernière présence",
@@ -508,7 +527,26 @@
             "alreadyBanned": "L’adresse de {name} est déjà bannie",
             "notBanned": "{name} n’est pas banni"
         },
-        "notOnline": "{name} n’est pas en ligne"
+        "notOnline": "{name} n’est pas en ligne",
+        "valheim": {
+            "playing": "En jeu",
+            "choose": "Les joueurs apparaissent ici dès qu’ils se connectent, avec tous ceux des listes d’administrateurs, de bannis et d’autorisés du serveur. Choisissez-en un pour le bannir ou le nommer administrateur.",
+            "admin": "Administrateur",
+            "banNote": "Valheim bannit le compte du joueur, peu importe d’où il se connecte.",
+            "removal": "Un joueur en ligne est retiré en 15 secondes environ.",
+            "noId": "Valheim répertorie les administrateurs et les joueurs autorisés par leur identifiant de plateforme, et ce bannissement n’en conserve que le nom.",
+            "id": "Identifiant de plateforme",
+            "operator": "Administrateur",
+            "aboutOperator": "La console d’administration de Valheim en jeu : expulser, bannir et le reste de ses commandes.",
+            "allowed": "Autorisé",
+            "allowOff": "Dès que quelqu’un est autorisé, seuls les joueurs autorisés peuvent se connecter.",
+            "notOperator": "{name} n’a pas été nommé administrateur",
+            "stillOperator": "{name} n’a pas perdu son statut d’administrateur",
+            "notAllowed": "{name} n’a pas été autorisé",
+            "stillAllowed": "{name} n’a pas été retiré de la liste des autorisés",
+            "badName": "Une entrée de la liste est l’identifiant ou le nom d’un joueur",
+            "noAccount": "Valheim répertorie les administrateurs et les joueurs autorisés par leur identifiant de plateforme, que la connexion de ce joueur n’a jamais indiqué"
+        }
     },
     "packs": {
         "gone": "Ce modpack n’existe plus.",
@@ -1344,6 +1382,130 @@
                     "about": "Qui peut utiliser chaque pouvoir dans un monde en mode Voyage. L’hôte est un joueur qui se connecte depuis l’ordinateur sur lequel le serveur fonctionne."
                 }
             }
+        },
+        "valheim": {
+            "name": {
+                "name": "Nom du serveur",
+                "about": "Affiché dans la liste de serveurs de Valheim."
+            },
+            "world": {
+                "name": "Monde",
+                "about": "Le monde qu’exécute le serveur. Un nom dont le serveur n’a pas de monde en crée un nouveau au prochain démarrage; les autres restent dans le dossier du serveur."
+            },
+            "password": {
+                "name": "Mot de passe d’accès",
+                "about": "Au moins 5 caractères, et qui ne fait pas partie du nom du monde. Un serveur public en exige un.",
+                "set": "Mot de passe défini",
+                "placeholder": "Aucun mot de passe"
+            },
+            "port": {
+                "name": "Port",
+                "about": "Le port UDP par lequel les joueurs se connectent. Le serveur utilise aussi le port suivant; les deux sont donc gardés libres."
+            },
+            "public": {
+                "name": "Public",
+                "about": "Affiche le serveur dans la liste de serveurs de Valheim. Un serveur public exige un mot de passe d’accès."
+            },
+            "crossplay": {
+                "name": "Jeu multiplateforme",
+                "about": "Les joueurs sur Xbox, PC Game Pass et Steam se connectent ensemble par le relais de Valheim, avec le code d’accès affiché dans Aperçu ou l’adresse publique du serveur. On ne peut pas s’y connecter par une adresse locale."
+            },
+            "preset": {
+                "name": "Préréglage",
+                "about": "Les préréglages de difficulté de Valheim, depuis son menu de monde.",
+                "normal": "Normal",
+                "casual": "Décontracté",
+                "easy": "Facile",
+                "hard": "Difficile",
+                "hardcore": "Hardcore",
+                "immersive": "Immersif",
+                "hammer": "Marteau"
+            },
+            "combat": {
+                "name": "Combat",
+                "about": "Les dégâts que les joueurs infligent et subissent, et le danger que représentent les ennemis.",
+                "default": "Normal",
+                "veryeasy": "Très facile",
+                "easy": "Facile",
+                "hard": "Difficile",
+                "veryhard": "Très difficile"
+            },
+            "deathpenalty": {
+                "name": "Pénalité de mort",
+                "about": "Ce qu’un joueur perd à sa mort.",
+                "default": "Normal",
+                "casual": "Décontracté",
+                "veryeasy": "Très facile",
+                "easy": "Facile",
+                "hard": "Difficile",
+                "hardcore": "Hardcore"
+            },
+            "resources": {
+                "name": "Taux de ressources",
+                "about": "Ce que les joueurs tirent du monde et des ennemis.",
+                "default": "Normal",
+                "muchless": "Beaucoup moins",
+                "less": "Moins",
+                "more": "Plus",
+                "muchmore": "Beaucoup plus",
+                "most": "Énormément plus"
+            },
+            "raids": {
+                "name": "Taux de raids",
+                "about": "À quelle fréquence les ennemis attaquent les bases.",
+                "default": "Normal",
+                "none": "Aucun",
+                "muchless": "Beaucoup moins",
+                "less": "Moins",
+                "more": "Plus",
+                "muchmore": "Beaucoup plus"
+            },
+            "portals": {
+                "name": "Portails",
+                "about": "Comment fonctionnent les portails.",
+                "default": "Normal",
+                "casual": "Objets par portail",
+                "hard": "Aucun portail de boss",
+                "veryhard": "Aucun portail"
+            },
+            "nobuildcost": {
+                "name": "Construction gratuite",
+                "about": "Construire ne demande aucun matériau."
+            },
+            "playerevents": {
+                "name": "Raids selon le joueur",
+                "about": "Les raids suivent la progression de chaque joueur, et non les boss tués sur le serveur."
+            },
+            "passivemobs": {
+                "name": "Ennemis passifs",
+                "about": "Les ennemis n’attaquent pas tant qu’on ne les provoque pas."
+            },
+            "nomap": {
+                "name": "Sans carte",
+                "about": "Les joueurs n’ont ni carte ni minicarte."
+            },
+            "saveinterval": {
+                "name": "Minutes entre les sauvegardes automatiques",
+                "about": "À quelle fréquence le monde s’enregistre tout seul pendant que des joueurs sont connectés. Il s’enregistre aussi à l’arrêt du serveur."
+            },
+            "backups": {
+                "name": "Sauvegardes du monde",
+                "about": "Combien de ses propres copies du monde Valheim garde à côté."
+            },
+            "backupshort": {
+                "name": "Minutes de la première copie",
+                "about": "Quel âge a la première copie du monde de Valheim."
+            },
+            "backuplong": {
+                "name": "Minutes des copies suivantes",
+                "about": "L’écart entre les autres copies de Valheim."
+            },
+            "sections": {
+                "modifiers": {
+                    "title": "Modificateurs du monde",
+                    "about": "Appliqués à chaque démarrage, comme le fait le menu de monde du jeu. Le préréglage vient en premier; un modificateur défini ici le change."
+                }
+            }
         }
     },
     "loader": {
@@ -1625,6 +1787,7 @@
         "worlds": "Mondes",
         "gamerules": "Règles du jeu",
         "versions": "Versions",
+        "updates": "Mises à jour",
         "options": "Options",
         "files": "Fichiers",
         "logs": "Journaux",
@@ -2510,13 +2673,17 @@
                 }
             }
         },
-        "roster": {
+        "kicks": {
             "command": {
                 "kick-player": {
                     "name": "Expulser un joueur",
                     "description": "Déconnecte un joueur du serveur",
                     "text": "Expulser le joueur {player}"
-                },
+                }
+            }
+        },
+        "roster": {
+            "command": {
                 "ban-player": {
                     "name": "Bannir un joueur",
                     "description": "Bannit un joueur du serveur et le déconnecte s’il y est",
@@ -2647,6 +2814,44 @@
                     "text": "Définir le message du jour à {message}"
                 }
             }
+        },
+        "valheim": {
+            "command": {
+                "make-admin": {
+                    "name": "Nommer administrateur",
+                    "description": "Permet à un joueur d’utiliser la console d’administration de Valheim : expulser, bannir et le reste",
+                    "text": "Nommer {player} administrateur"
+                },
+                "remove-admin": {
+                    "name": "Retirer le statut d’administrateur",
+                    "description": "Retire à un joueur la console d’administration",
+                    "text": "Retirer le statut d’administrateur à {player}"
+                },
+                "permit-player": {
+                    "name": "Autoriser un joueur",
+                    "description": "Ajoute un joueur à la liste des autorisés. Dès que la liste compte quelqu’un, lui seul peut se connecter",
+                    "text": "Autoriser le joueur {player}"
+                },
+                "unpermit-player": {
+                    "name": "Ne plus autoriser un joueur",
+                    "description": "Retire un joueur de la liste des autorisés; s’il n’en reste aucun, tout le monde peut se connecter",
+                    "text": "Ne plus autoriser le joueur {player}"
+                }
+            },
+            "value": {
+                "join-code": {
+                    "name": "Code d’accès",
+                    "description": "Le code avec lequel les joueurs se connectent au serveur en cours d’exécution tant que le jeu multiplateforme est activé; aucun s’il est hors ligne, avant que Valheim lui en donne un, ou si le jeu multiplateforme est désactivé"
+                },
+                "admins": {
+                    "name": "Administrateurs",
+                    "description": "Les joueurs de la liste des administrateurs de Valheim"
+                },
+                "permitted-players": {
+                    "name": "Joueurs autorisés",
+                    "description": "Les joueurs de la liste des autorisés de Valheim; si elle compte quelqu’un, seuls ces joueurs peuvent se connecter"
+                }
+            }
         }
     },
     "chat": {
@@ -2772,5 +2977,65 @@
         "on": "Oui",
         "off": "Non",
         "activeWorld": "Monde actif"
+    },
+    "valheim": {
+        "server": "Serveur dédié Valheim",
+        "notWindows": "Paperboard ne peut pas encore arrêter le serveur Valheim pour Windows de façon à ce qu’il enregistre son monde. Exécutez-le sur un ordinateur Linux.",
+        "starting": "Démarrage de Valheim {version} avec {world}…",
+        "startingFirst": "Démarrage de Valheim avec {world}…",
+        "nameRule": "Le nom du serveur doit tenir sur une ligne, sans guillemets",
+        "worldRule": "Le monde doit comporter de 1 à 40 lettres, chiffres, espaces, - et _, et commencer par une lettre ou un chiffre",
+        "publicNeedsPassword": "Un serveur Valheim public exige un mot de passe d’accès; définissez-en un dans Options ou désactivez Public",
+        "passwordLeast": "Le mot de passe d’accès doit comporter au moins {min} caractères",
+        "passwordInWorld": "Le mot de passe d’accès ne peut pas faire partie du nom du monde",
+        "nameShared": "{count} joueurs se nomment {name}; utilisez l’onglet Joueurs pour en choisir un",
+        "list": "Liste de serveurs",
+        "listed": "Répertorié",
+        "notListed": "Non répertorié",
+        "crossplay": {
+            "title": "Le jeu multiplateforme passe par le relais de Valheim",
+            "registering": "Le serveur s’enregistre auprès du relais; son code d’accès s’affiche ci-dessus dès qu’il en a un.",
+            "body": "Les joueurs se connectent avec le code d’accès ci-dessus. On ne peut pas se connecter à un serveur multiplateforme par une adresse locale.",
+            "bodyAddress": "Les joueurs se connectent avec le code d’accès ci-dessus, ou à {address}. On ne peut pas se connecter à un serveur multiplateforme par une adresse locale."
+        }
+    },
+    "steam": {
+        "build": "Version {build}",
+        "notDownloaded": "{name} n’est pas encore téléchargé",
+        "serverSize": "Son serveur pèse {size} depuis Steam.",
+        "sizeFailed": "Impossible de lire la taille de téléchargement de {name}",
+        "checkingSize": "Vérification de la taille de téléchargement de {name}",
+        "downloadTitle": "Télécharger {name}?",
+        "downloadSize": "Télécharger {size}",
+        "downloadBody": "Le serveur de {name} est un téléchargement de {size} depuis Steam. La configuration reprend dès qu’il est arrivé.",
+        "stopFirst": "Arrêtez le serveur pour le mettre à jour.",
+        "checkFailed": "Impossible de vérifier les mises à jour de {name}",
+        "about": "Steam fournit la version la plus récente. La mise à jour ne télécharge que ce qui a changé et conserve vos options et vos données enregistrées.",
+        "version": "Version",
+        "shownAfterStart": "Affichée après le premier démarrage",
+        "steamBuild": "Version Steam",
+        "notInstalled": "Non installé",
+        "latestBuild": "Dernière version",
+        "checkingSteam": "Vérification de Steam",
+        "notChecked": "Non vérifiée",
+        "status": "État",
+        "upToDate": "À jour",
+        "updateAvailable": "Mise à jour disponible",
+        "checking": "Vérification…",
+        "checkForUpdates": "Rechercher des mises à jour",
+        "updateFailed": "Impossible de mettre à jour {name}",
+        "serverTitle": "Serveur dédié {name}",
+        "update": "Mettre à jour {name}",
+        "checkingFiles": "Vérification des fichiers téléchargés",
+        "checkedFiles": "Fichiers téléchargés vérifiés",
+        "keepsChanging": "SteamCMD s’est mis à jour trois fois de suite sans se stabiliser; réessayez",
+        "tooLong": "SteamCMD a pris trop de temps et a été arrêté; réessayez",
+        "needsNamed": "SteamCMD a besoin de bibliothèques système 32 bits que l’ordinateur du serveur n’a pas. Installez {package} avec le gestionnaire de paquets de votre système, puis réessayez.",
+        "needs": "SteamCMD a besoin de bibliothèques système 32 bits que l’ordinateur du serveur n’a pas. Installez le paquet glibc 32 bits avec le gestionnaire de paquets de votre système, puis réessayez.",
+        "noInfo": "Steam ne répertorie aucune version {branch} de l’appli {app}",
+        "failed": "Le téléchargement de {name} depuis Steam a échoué : {reason}",
+        "notConfirmed": "SteamCMD n’a pas confirmé l’installation",
+        "noProgram": "SteamCMD a terminé, mais l’installation ne contient pas {program}",
+        "itemsFailed": "Le téléchargement du Steam Workshop a échoué. {problems}"
     }
 }

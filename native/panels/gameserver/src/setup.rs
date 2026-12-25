@@ -37,6 +37,8 @@ pub struct Draft {
     pub early: bool,
     /// It's being set up without anything to choose.
     pub began: bool,
+    /// Someone was asked whether to download it.
+    pub offered: bool,
     /// The server whose backup it's made from, and which of them. The last one until someone picks one.
     pub of: String,
     pub backup: String,
@@ -57,6 +59,7 @@ impl Default for Draft {
             releases: true,
             early: false,
             began: false,
+            offered: false,
             of: empty(),
             backup: empty(),
         }
@@ -445,6 +448,9 @@ impl Window {
             children.push(error.into());
             children.extend((!is_only).then(|| other.into()));
         }
+        if let Some(app) = Self::steam_of(server).filter(|_| !server.is_set_up && server.setup.is_none()) {
+            return self.steam_step(id, computer, server, app);
+        }
         children.extend(self.steps(server, &server.choice, server.is_set_up));
         nodes![PaperFlex { gap: PaperSpacing::Full, align: Align::Center, children, ..Default::default() }]
     }
@@ -459,6 +465,7 @@ impl Window {
             _ => None,
         };
         let (is_release, needs) = (release.is_some(), release.and_then(|own| needed.or(own.runs_on())));
+        let steam = Self::steam_of(server);
         if is_release && !done && server.setup.is_none() && !server.is_set_up {
             let label = WORDS.get(&self.lang, "release.checking", &[("game", &software.name)]);
             let label = WORDS.get(&self.lang, "setup.steps.running", &[("label", &label)]);
@@ -473,6 +480,9 @@ impl Window {
             None => Far::Going(Step::Looking, None, None),
         };
         let place = |step: Step| match step {
+            Step::Checking => 1,
+            Step::Installing if steam.is_some() => 2,
+            _ if steam.is_some() => 0,
             Step::Looking | Step::Runtime { .. } if is_release => 0,
             Step::Installing if is_release => 1 + usize::from(needs.is_some()),
             _ if is_release => usize::from(needs.is_some()),
@@ -493,10 +503,16 @@ impl Window {
             name = release.map(|own| format!("{} {}", own.name(), choice.version)).unwrap_or_default();
         }
         let runtime = needs.map(|own| own.to_string()).unwrap_or_default();
+        if let Some(app) = steam {
+            rows = vec![("setup.steps.downloading", "setup.steps.downloaded"), ("steam.checkingFiles", "steam.checkedFiles")];
+            rows.push(("release.settingUp", "release.setUp"));
+            name = app.name.into();
+        }
         let rows = rows.into_iter().enumerate().map(|(row, (going, over))| {
             let (at, status, share, of) = match far {
                 Far::Done => (usize::MAX, LoaderStatus::Success, None, None),
                 Far::Going(step @ (Step::Installing | Step::Runtime { here: true, .. }), ..) => (place(step), LoaderStatus::Indeterminate, None, None),
+                Far::Going(Step::Looking, ..) if steam.is_some() => (0, LoaderStatus::Indeterminate, None, None),
                 Far::Going(step, share, of) => (place(step), LoaderStatus::Loading, share, of),
                 Far::Failed(step) => (place(step), LoaderStatus::Error, None, None),
             };
@@ -525,9 +541,18 @@ impl Window {
         let mut choice = server.wanted.as_ref().unwrap_or(&server.choice).clone();
         choice.pack = choice.pack.filter(|_| of_pack);
         let (software, version) = called(server, &choice);
+        if let Some(app) = Self::steam_of(server).filter(|_| step != Step::BackedUp) {
+            let words = match step {
+                Step::Looking => "steam.checkingSteam",
+                Step::Checking => "steam.checkingFiles",
+                Step::Installing => "release.settingUp",
+                _ => "setup.steps.downloading",
+            };
+            return WORDS.get(&self.lang, words, &[("name", &app.name)]);
+        }
         let words = match step {
             Step::Looking => "setup.going.looking",
-            Step::Pack | Step::Software => "setup.going.software",
+            Step::Pack | Step::Software | Step::Checking => "setup.going.software",
             Step::Addons => "setup.going.addons",
             Step::Runtime { own, .. } => return WORDS.get(&self.lang, "setup.going.runtime", &[("name", &own)]),
             Step::Installing => "setup.going.installing",
@@ -576,14 +601,15 @@ impl Window {
         }
         let Some(Dialog::Switching { server: id, choice, had, begun }) = &mut self.dialog else { return };
         let Some((_, server)) = crate::window::find(computers, id) else { return };
+        let is_only = Self::has_releases(server) || Self::steam_of(server).is_some();
         match &server.setup {
             Some(Setup::Going { .. }) => *begun = true,
             Some(Setup::Failed { .. }) => {}
-            None if Self::has_releases(server) && *begun => {
+            None if is_only && *begun => {
                 self.dialog = None;
                 self.draft = self.draft_of_shown(computers).unwrap_or_default();
             }
-            None if Self::has_releases(server) => {}
+            None if is_only => {}
             None if server.choice.is(choice) => {
                 self.dialog = Some(Dialog::Switched { server: id.clone(), choice: choice.clone(), had: *had });
                 self.draft = self.draft_of_shown(computers).unwrap_or_default();

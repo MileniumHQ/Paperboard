@@ -105,6 +105,8 @@ pub enum BackingStep {
     Waiting,
     /// It writes its world to the disk.
     Pausing,
+    /// It does that only by stopping. Then it starts again.
+    Halting,
     Copying,
     Saving,
     /// Out of a backup.
@@ -235,6 +237,8 @@ pub enum Step {
         /// All of it is, and it's being unpacked.
         here: bool,
     },
+    /// All that came is what it should be.
+    Checking,
     /// The software's own installer runs.
     Installing,
     /// What's in a modpack.
@@ -258,6 +262,16 @@ pub struct Live {
     pub also: Vec<u16>,
     /// It was told not to write its world to the disk by itself.
     pub paused: bool,
+    /// What only its game knows how to say.
+    pub own: Map<String, Value>,
+}
+
+/// What Steam has of a server.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Newest {
+    pub build: String,
+    /// Of all of it, in bytes.
+    pub size: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -504,6 +518,11 @@ pub enum Look {
         wanted: Vec<Wanted>,
         lang: String,
     },
+    /// What Steam has for it. What's wrong is said in `lang`.
+    Steam {
+        server: String,
+        lang: String,
+    },
     /// Its backups. What's wrong with a place is said in `lang`.
     Backups {
         server: String,
@@ -542,6 +561,7 @@ impl Look {
             | Self::Library { server, .. }
             | Self::Project { server, .. }
             | Self::Plan { server, .. }
+            | Self::Steam { server, .. }
             | Self::Backups { server, .. } => server,
             Self::AllBackups { .. } => "",
         }
@@ -601,6 +621,12 @@ pub enum Seen {
     },
     Project(Result<Box<Project>, String>),
     Plan(Result<Plan, String>),
+    Steam {
+        /// It's being asked, which can take a minute.
+        asking: bool,
+        /// Its last answer, or why there's none.
+        newest: Option<Result<Newest, String>>,
+    },
     Backups(Versions),
 }
 
@@ -954,6 +980,10 @@ pub enum To {
     Save,
     /// Sees at once which parts of its world there are.
     Survey,
+    /// Asks Steam again what it has for it.
+    AskSteam,
+    /// Looks up the pictures again that it couldn't get.
+    AskFaces,
     Command(String),
     /// The server says this to everyone.
     Say(String),

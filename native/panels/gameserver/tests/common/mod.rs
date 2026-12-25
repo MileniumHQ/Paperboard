@@ -129,6 +129,75 @@ pub fn hex(sum: &[u8]) -> String {
     sum.iter().map(|own| format!("{own:02x}")).collect()
 }
 
+/// Says what Valheim's would, and whatever is put in `say` beside it. It saves once it's told to end.
+pub const VALHEIM: &str = r##"#!/bin/bash
+say() { echo "01/02/2026 03:04:05: $*"; }
+printf '%s\n' "$@" > args
+echo "$LD_LIBRARY_PATH $SteamAppId $HOME" > env
+echo $PPID > keeper
+while [ $# -gt 0 ]; do
+    case "$1" in -world) world=$2 ;; -savedir) save=$2 ;; -crossplay) crossplay=1 ;; esac
+    shift
+done
+end() { say "World save (5/5) done. Total time [1.23]"; echo saved > "$save/worlds_local/$world/saved"; exit 0; }
+trap end TERM INT
+say "Valheim version: l-1.0.32 (network version 36)"
+[ -n "$crossplay" ] && say 'Session "Home" registered with join code 335037'
+say "Game server connected"
+if [ ! -d "$save/worlds_local/$world" ]; then
+    say "Loading: Generating locations"
+    mkdir -p "$save/worlds_local/$world"
+    say "Loading: Done. Total seconds sinze ZNet start: 1.2"
+fi
+[ -n "$crossplay" ] && say 'Session "Home" with join code 335037 and IP 203.0.113.7:2456 is active with 0 player(s)'
+while :; do
+    if [ -f say ]; then mv say said; while read -r line; do say "$line"; done < said; fi
+    sleep 0.05
+done
+"##;
+
+/// Has `newest` beside it as the newest build of any server, which is one of Valheim.
+const STEAMCMD: &str = r##"#!/bin/bash
+newest=$(cat "$(dirname "$0")/newest")
+while [ $# -gt 0 ]; do
+    case "$1" in
+        +force_install_dir) into=$2 ;;
+        +app_info_print)
+            echo "\"$2\""; echo "{ \"depots\" {"
+            echo "\"1\" { \"config\" { \"oslist\" \"linux\" } \"manifests\" { \"public\" { \"size\" \"2187879577\" } } }"
+            echo "\"branches\" { \"public\" { \"buildid\" \"$newest\" } }"; echo "} }" ;;
+        +app_update)
+            [ "$newest" = none ] && { echo "Error! App '$2' state is 0x602 after update job."; exit 8; }
+            echo "Update state (0x61) downloading, progress: 50.00 (1093939788 / 2187879577)"
+            mkdir -p "$into/steamapps"
+            cp "$(dirname "$0")/server" "$into/valheim_server.x86_64"
+            printf '"AppState"\n{\n"appid" "%s"\n"StateFlags" "4"\n"buildid" "%s"\n}\n' "$2" "$newest" > "$into/steamapps/appmanifest_$2.acf"
+            echo "Success! App '$2' fully installed." ;;
+    esac
+    shift
+done
+"##;
+
+/// Lets a computer get servers from Steam, whose newest build is this.
+pub fn put_steam(home: &Path, newest: &str) {
+    let bin = home.join("packages/steamcmd/bin");
+    fs::create_dir_all(bin.join("linux32")).unwrap();
+    for (file, text) in [("steamcmd.sh", STEAMCMD), ("server", VALHEIM), ("newest", newest), ("linux32/steamcmd", "")] {
+        fs::write(bin.join(file), text).unwrap();
+        fs::set_permissions(bin.join(file), fs::Permissions::from_mode(0o755)).unwrap();
+    }
+}
+
+/// Sets this up as a Valheim server with this build.
+pub fn put_valheim(server: &Path, build: &str) {
+    let install = server.join("install");
+    fs::create_dir_all(install.join("steamapps")).unwrap();
+    fs::write(install.join("valheim_server.x86_64"), VALHEIM).unwrap();
+    fs::set_permissions(install.join("valheim_server.x86_64"), fs::Permissions::from_mode(0o755)).unwrap();
+    let manifest = format!("\"AppState\"\n{{\n\"StateFlags\" \"4\"\n\"buildid\" \"{build}\"\n}}\n");
+    fs::write(install.join("steamapps/appmanifest_896660.acf"), manifest).unwrap();
+}
+
 pub struct Host {
     pub computer: Computer,
     pub server: PathBuf,

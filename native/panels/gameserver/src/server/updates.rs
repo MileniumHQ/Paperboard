@@ -6,7 +6,7 @@ use paper::{ConsoleLineType, panel::Panel};
 
 use super::{News, Server, What, explain};
 use crate::{
-    games::Endpoints,
+    games::{Pending, steam::Steam},
     words::{Choice, Setup, Status, Step},
 };
 
@@ -35,14 +35,21 @@ impl Updates {
 
 impl Server {
     /// What there is instead of what it has. `None` when it's not to look for that.
-    fn newest(&self, endpoints: &Endpoints) -> Option<impl Future<Output = Result<Option<Choice>>> + Send + use<>> {
+    fn newest(&self, panel: &Panel) -> Option<Pending<Option<Choice>>> {
         let runs = self.runs().filter(|own| own.updates() && self.saved.is_set_up() && self.saved.automation().auto_update)?;
         let has = self.saved.choice();
-        let all = runs.versions(&has.software, endpoints);
-        Some(async move {
+        if let Some(app) = runs.steam() {
+            let (packages, lang, build) = (panel.packages(), self.lang.clone(), self.facts.build.clone());
+            return Some(Box::pin(async move {
+                let newest = Steam::get(&packages, &lang).await?.newest(app).await?.build;
+                Ok((newest != build).then_some(Choice { version: newest, ..has }))
+            }));
+        }
+        let all = runs.versions(&has.software, panel.endpoints());
+        Some(Box::pin(async move {
             let newest = all.await?.into_iter().find(|own| !own.early).context("there are no versions")?;
             Ok((newest.id != has.version).then_some(Choice { version: newest.id, pack: None, ..has }))
-        })
+        }))
     }
 
     /// Whether it looks for something newer first. Then it starts once it has that.
@@ -50,7 +57,7 @@ impl Server {
         if std::mem::take(&mut self.updates.known) {
             return false;
         }
-        let Some(newest) = self.newest(panel.endpoints()) else { return false };
+        let Some(newest) = self.newest(panel) else { return false };
         self.run += 1;
         self.updates.before = Some(agree);
         self.setup = Some(Setup::Going { step: Step::Looking, share: None, of: None });
@@ -95,7 +102,7 @@ impl Server {
 
     /// Returns when to look again.
     pub fn stay_new(&mut self, panel: &Panel) -> Option<Duration> {
-        let newest = if self.live.status == Status::Online { self.newest(panel.endpoints()) } else { None };
+        let newest = if self.live.status == Status::Online { self.newest(panel) } else { None };
         let Some(newest) = newest else {
             (self.updates.next, self.updates.restarts) = (None, None);
             return None;

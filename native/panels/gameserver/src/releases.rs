@@ -84,7 +84,7 @@ impl Window {
     /// Why a server's computer doesn't run its game.
     pub fn refuses(&self, computer: &Computer, server: &Server) -> Option<Node> {
         let (game, state) = (Self::game(server)?, &computer.state);
-        let why = game.runs?.hosts()?.refuse(&state.system, &state.processor, &self.lang)?;
+        let why = game.runs?.refuses(&state.system, &state.processor, &self.lang)?;
         let title = WORDS.get(&self.lang, "hosts.unsupported", &[("computer", &computer.info.name), ("game", &game.name)]);
         Some(self.warning(title, why))
     }
@@ -211,9 +211,10 @@ impl Window {
 
     /// What it says when that didn't work.
     pub fn change_failed(&self, server: &Server, choice: &Choice, catalog: &Catalog) -> String {
-        match Self::has_releases(server) {
-            true => self.of_change(server, self.change_to(server, &choice.version, catalog), &choice.version, "failed"),
-            false => self.say("versions.switchFailedTitle"),
+        match Self::steam_of(server) {
+            _ if Self::has_releases(server) => self.of_change(server, self.change_to(server, &choice.version, catalog), &choice.version, "failed"),
+            Some(app) => WORDS.get(&self.lang, "steam.updateFailed", &[("name", &app.name)]),
+            None => self.say("versions.switchFailedTitle"),
         }
     }
 
@@ -230,7 +231,8 @@ impl Window {
     /// What a server gets as soon as someone sets it up, where there's nothing to choose. It's said once.
     pub fn sets_up(&mut self, computers: &[Computer], catalog: &Catalog) -> Option<(String, To)> {
         let (computer, server) = self.shown(computers).filter(|_| !self.draft.began && self.has_one_choice(computers))?;
-        let ready = !server.is_set_up && server.setup.is_none() && !server.arriving && computer.away.is_none();
+        // Those of Steam are large, so someone says when
+        let ready = Self::steam_of(server).is_none() && !server.is_set_up && server.setup.is_none() && !server.arriving && computer.away.is_none();
         let first = self.draft.chosen(catalog).filter(|_| ready && self.refuses(computer, server).is_none())?;
         let server = everywhere::key(&computer.info.id, &server.id);
         self.draft.began = true;

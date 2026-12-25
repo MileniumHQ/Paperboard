@@ -43,7 +43,7 @@ pub struct Routine {
 enum Doing {
     Make {
         what: Copied,
-        /// It writes nothing to the disk by itself anymore.
+        /// It writes nothing to the disk by itself anymore, or wrote all it has as it stopped.
         quiet: bool,
         /// And its files are copied while it runs.
         runs: bool,
@@ -213,6 +213,7 @@ impl Server {
     /// Goes on with what's under way, as far as the server is ready for it.
     pub fn advance(&mut self) {
         let (status, busy) = (self.live.status, self.is_busy() && (self.starts.is_none() || self.wanted.is_some()));
+        let has_commands = self.runs().is_none_or(|runs| runs.has_commands());
         let Some(under) = &mut self.under else { return };
         match (under.step, &mut under.what) {
             // It stopped in the middle, so what was copied can be half of something
@@ -222,6 +223,21 @@ impl Server {
                 self.advance();
             }
             (BackingStep::Waiting, Doing::Make { .. }) if status == Status::Offline && !busy => self.copy(false),
+            (BackingStep::Waiting, Doing::Make { quiet, .. }) if status == Status::Online && !has_commands => {
+                (under.step, *quiet) = (BackingStep::Halting, false);
+                self.stop(false);
+                self.under.iter_mut().for_each(|own| own.starts = true);
+            }
+            (BackingStep::Halting, Doing::Make { quiet, .. }) if status == Status::Offline => {
+                if *quiet {
+                    self.copy(false);
+                } else {
+                    let number = under.number;
+                    self.later(Duration::ZERO, What::Backup(number, Backed::Unwritten));
+                }
+            }
+            // Someone started it again meanwhile
+            (BackingStep::Halting, _) if matches!(status, Status::Starting | Status::Online) => under.step = BackingStep::Waiting,
             (BackingStep::Waiting, Doing::Make { quiet, .. }) if status == Status::Online && !self.saving => {
                 (under.step, *quiet) = (BackingStep::Pausing, false);
                 let number = under.number;
@@ -323,6 +339,9 @@ impl Server {
 
     /// What it says about writing its world, which a backup waits for.
     pub(super) fn heard_paused(&mut self, saved: bool) {
+        if let Some(Under { step: BackingStep::Halting, what: Doing::Make { quiet, .. }, .. }) = &mut self.under {
+            return *quiet |= saved;
+        }
         let Some(Under { step: BackingStep::Pausing, what: Doing::Make { quiet, .. }, .. }) = &mut self.under else { return };
         // It can also have saved it for someone else before
         if !saved {
@@ -340,6 +359,24 @@ impl Server {
         {
             self.write(command);
         }
+    }
+
+    /// It starts again when it stopped to be copied.
+    fn back_on(&mut self) {
+        let Some(under) = self.under.as_mut().filter(|own| matches!(own.what, Doing::Make { .. })) else { return };
+        if !std::mem::take(&mut under.starts) {
+            return;
+        }
+        match self.live.status {
+            Status::Offline => self.starts = Some(false),
+            Status::Stopping => self.live.status = Status::Restarting,
+            _ => {}
+        }
+    }
+
+    /// Someone stopped it for good.
+    pub(super) fn stay_stopped(&mut self) {
+        self.under.iter_mut().filter(|own| matches!(own.what, Doing::Make { .. })).for_each(|own| own.starts = false);
     }
 
     pub fn stop_backup(&mut self) -> Result<()> {
@@ -367,8 +404,9 @@ impl Server {
 
     /// Nothing is under way anymore, and whoever wanted it hears how it went.
     fn end_under(&mut self, went: Result<Value, String>) -> Option<Under> {
-        let mut under = self.under.take()?;
         self.unpause();
+        self.back_on();
+        let mut under = self.under.take()?;
         self.answers.extend(under.tickets.drain(..).map(|ticket| (ticket, went.clone())));
         Some(under)
     }
@@ -400,8 +438,9 @@ impl Server {
             Backed::Copied => {
                 (under.step, under.percent) = (BackingStep::Saving, None);
                 self.unpause();
+                self.back_on();
             }
-            Backed::Unwritten if under.step == BackingStep::Pausing => {
+            Backed::Unwritten if matches!(under.step, BackingStep::Pausing | BackingStep::Halting) => {
                 let why = self.word("backups.unwritten", &[]);
                 return self.made(Err(NoBackup { why, away: false }));
             }

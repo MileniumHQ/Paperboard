@@ -29,6 +29,9 @@ zip = { version = "9", default-features = false, features = ["deflate-flate2-zli
 tar = { version = "0.4.47", default-features = false }
 lzma-rust2 = { version = "0.27.0", default-features = false, features = ["std", "xz", "optimization"] }
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [dev-dependencies]
 lzma-rust2 = { version = "0.27.0", default-features = false, features = ["encoder"] }
 sha2.workspace = true

@@ -24,6 +24,7 @@ mod restore;
 mod roster;
 mod server;
 mod setup;
+mod steam;
 mod versions;
 mod window;
 mod words;
@@ -315,7 +316,10 @@ impl GameServer {
                     }
                 }
             }
-            Act::SetUp(server, choice) => self.change(view, &server, "errors.setUp", To::SetUp(choice), Then::Nothing),
+            Act::SetUp(server, choice) => {
+                window.dialog = None;
+                self.change(view, &server, "errors.setUp", To::SetUp(choice), Then::Nothing);
+            }
             Act::OtherSetup => window.draft.at = At::Software,
             Act::Switch(server, choice) => {
                 let Some(to) = window.switch(self.all.computers(), server.clone(), choice) else { return };
@@ -540,6 +544,8 @@ impl GameServer {
                     To::Save => "errors.save",
                     To::Free | To::LeaveLocked => "errors.free",
                     To::Survey => "map.unreadable",
+                    To::AskFaces => "players.facesLost",
+                    To::AskSteam => "errors.askSteam",
                     To::Command(_) => "errors.command",
                     To::Say(_) => "chat.sendFailed",
                     To::Rename(_) => "errors.rename",

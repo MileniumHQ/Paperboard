@@ -1173,7 +1173,7 @@ impl Pen<'_, '_> {
         let last = rows.len().saturating_sub(1);
         let cell = || div().flex_basis(px(0.)).px(px(t::UIGAP_THREEFOURTHS)).py(px(t::UIGAP_HALF));
         let lines = rows.iter().enumerate().map(|(place, (label, words, children))| {
-            let label = cell().flex_grow(name).flex_shrink_0().min_w(px(name)).child(SharedString::from(*label));
+            let label = cell().flex().items_center().flex_grow(name).flex_shrink_0().min_w(px(name)).child(SharedString::from(*label));
             let label = label.font_weight(FontWeight(t::WEIGHT_BOLD)).text_color(theme.text_muted).bg(theme.surface).whitespace_nowrap();
             let own = cell().flex_grow(value).flex_shrink(1.).min_w_0();
             let own = match children {
@@ -1183,8 +1183,16 @@ impl Pen<'_, '_> {
             div().flex().w_full().when(place < last, |own| own.border_b_1().border_color(theme.border)).child(label).child(own)
         });
         let lines = lines.collect::<Vec<_>>();
-        let own =
-            div().flex().flex_col().w_full().rounded(px(t::BORDER_RADIUS)).border_1().border_color(theme.border).bg(theme.surface_raised).overflow_hidden();
+        let own = div()
+            .flex()
+            .flex_col()
+            .w_full()
+            .flex_shrink_0()
+            .rounded(px(t::BORDER_RADIUS))
+            .border_1()
+            .border_color(theme.border)
+            .bg(theme.surface_raised)
+            .overflow_hidden();
         own.text_size(px(t::TEXT_SIZE_2)).children(lines).into_any_element()
     }
 

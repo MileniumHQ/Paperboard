@@ -25,6 +25,7 @@ fn sets(server: &Server) -> Vec<String> {
     let crossplay = set_up.is_some_and(|own| own.crossplay(software).is_some());
     let updates = runs.is_some_and(|own| own.updates());
     let roster = runs.is_some_and(|own| own.players().plain().is_some());
+    let kicks = roster && runs.is_some_and(|own| own.players().kicks());
     let saves = runs.and_then(|own| own.worlds()).is_some_and(|own| own.ending().is_some());
     let map = set_up.is_some_and(|own| own.map(&server.facts.version).is_some());
     let more = [
@@ -34,6 +35,7 @@ fn sets(server: &Server) -> Vec<String> {
         (crossplay, "crossplay"),
         (map, "map"),
         (updates, "updates"),
+        (kicks, "kicks"),
         (roster, "roster"),
         (saves, "saves"),
     ]
@@ -59,6 +61,7 @@ pub fn offer(projects: &[Project], lang: &str) -> Offer {
     alike(&mut all);
     factorio(&mut all, lang);
     terraria(&mut all, lang);
+    valheim(&mut all);
     all.say(lang, &WORDS)
 }
 
@@ -368,12 +371,12 @@ fn minecraft(all: &mut Offer) {
 
 /// What several games have in the same way.
 fn alike(all: &mut Offer) {
+    all.add("players", "group", "kicks", [command("kick-player").icon("person_remove").with([own("player")])]);
     all.add(
         "players",
         "group",
         "roster",
         [
-            command("kick-player").icon("person_remove").with([own("player")]),
             command("ban-player").icon("gavel").with([own("player")]),
             command("unban-player").icon("undo").with([own("player")]),
             value("banned-players", "list<player>").icon("block"),
@@ -448,6 +451,23 @@ fn terraria(all: &mut Offer, lang: &str) {
     all.add("server", "dns", "terraria", [install_software("terraria")]);
     all.add("worlds", "public", "terraria", [command("create-world").icon("add_location_alt").with(new_world("terraria", lang))]);
     all.add("chat", "chat", "terraria", [command("set-message-of-the-day").icon("campaign").with([text("message").maybe()])]);
+}
+
+fn valheim(all: &mut Offer) {
+    all.add(
+        "players",
+        "group",
+        "valheim",
+        [
+            command("make-admin").icon("shield_person").with([own("player")]),
+            command("remove-admin").icon("remove_moderator").with([own("player")]),
+            command("permit-player").icon("how_to_reg").with([own("player")]),
+            command("unpermit-player").icon("person_off").with([own("player")]),
+            value("admins", "list<player>").icon("shield_person"),
+            value("permitted-players", "list<player>").icon("how_to_reg"),
+        ],
+    );
+    all.add("server", "dns", "valheim", [value("join-code", "text").icon("key").maybe()]);
 }
 
 #[cfg(test)]

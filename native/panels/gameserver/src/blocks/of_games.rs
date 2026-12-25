@@ -101,6 +101,7 @@ impl OnServer {
             "kill-player" => Some(Order::Kill(who())),
             "op-player" | "deop-player" => Some(Order::Operator { who: who(), on: id == "op-player" }),
             "whitelist-player" | "unwhitelist-player" => Some(Order::Allow { who: who(), on: id == "whitelist-player" }),
+            "permit-player" | "unpermit-player" => Some(Order::Allow { who: who(), on: id == "permit-player" }),
             "delete-player-data" => Some(Order::Forget(who())),
             _ => None,
         };
@@ -242,7 +243,7 @@ impl OnServer {
         let names =
             |is: fn(&Player) -> bool| async move { Ok::<_, String>(self.players().await?.into_iter().filter(is).map(|own| own.who.name).collect::<Value>()) };
         Ok(match id {
-            "whitelisted-players" => names(|own| own.whitelisted).await?,
+            "whitelisted-players" | "permitted-players" => names(|own| own.whitelisted).await?,
             "operators" | "admins" => names(|own| own.operator).await?,
             "banned-players" => names(|own| own.banned.is_some()).await?,
             "player-by-uuid" => {
@@ -277,12 +278,17 @@ impl OnServer {
                 self.file_at(&self.with_files(move |place| place.at(&path)).await?)?
             }
             "update" => {
-                let (has, latest) = (self.server()?.facts.version, self.newest().await?);
+                let (own, latest) = (self.server()?, self.newest().await?);
+                let has = if self.game()?.1.steam().is_some() { own.facts.build } else { own.facts.version };
                 let mut all = json!({ "latest": latest, "available": !has.is_empty() && has != latest });
                 if !has.is_empty() {
                     all["installed"] = has.into();
                 }
                 all
+            }
+            "join-code" => {
+                let own = self.server()?;
+                self.game()?.1.code(&own.live).filter(|_| own.live.status == Status::Online).into()
             }
             "server-icon" => {
                 let file = self.icon()?.1;
@@ -359,6 +365,12 @@ impl OnServer {
     /// The newest there is of its software.
     async fn newest(&self) -> Went<String> {
         let (own, name) = (self.server()?, self.game()?.0.name);
+        if self.game()?.1.steam().is_some() {
+            return match self.see(Look::Steam { server: own.id, lang: self.lang.clone() }).await? {
+                Seen::Steam { newest: Some(newest), .. } => newest.map(|own| own.build),
+                _ => Err(self.no_version(name, "")),
+            };
+        }
         let Answer::Versions(all) = self.find(Query::Versions { game: own.game, software: own.choice.software }).await? else {
             return Err(removed(&self.lang));
         };

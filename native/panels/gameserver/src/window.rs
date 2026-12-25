@@ -202,6 +202,8 @@ pub enum Dialog {
         server: String,
         message: Option<String>,
     },
+    /// Getting it the first time, from Steam.
+    Download(String),
     Change {
         server: String,
         choice: Choice,
@@ -566,10 +568,15 @@ impl Window {
         if self.dialog == Some(Dialog::FromBackup) {
             return vec![self.looks_for_servers()];
         }
-        let Some((computer, server)) = self.shown(computers).filter(|(_, own)| own.is_set_up) else { return Vec::new() };
+        let Some((computer, server)) = self.shown(computers) else { return Vec::new() };
+        if !server.is_set_up {
+            let asks = Self::steam_of(server).is_some() && server.setup.is_none() && !server.arriving && self.refuses(computer, server).is_none();
+            return asks.then(|| (computer.info.id.clone(), self.look_at_steam(server))).into_iter().collect();
+        }
         let looks = match &self.tab {
             Tab::Overview | Tab::Automation | Tab::Files => Vec::new(),
             Tab::Versions if Self::has_releases(server) => Vec::new(),
+            Tab::Versions if Self::steam_of(server).is_some() => vec![self.look_at_steam(server)],
             Tab::Versions => vec![self.look_at_addons(server)],
             Tab::Logs => vec![Self::looks_at_logs(server)],
             Tab::Chat => Self::looks_at_chat(server),
@@ -590,7 +597,7 @@ impl Window {
     /// What has to be looked up for someone to choose from.
     pub fn queries(&self, computers: &[Computer]) -> Vec<Query> {
         let Some((_, server)) = self.shown(computers) else { return Vec::new() };
-        let chooses = !server.is_set_up && !server.arriving || self.tab == Tab::Versions;
+        let chooses = (!server.is_set_up && !server.arriving || self.tab == Tab::Versions) && Self::steam_of(server).is_none();
         if self.tab == Tab::Modpacks && Self::packs_of(server).is_some() {
             return self.looks_for_packs(server);
         }
@@ -618,6 +625,7 @@ impl Window {
             Tab::Map => Self::map_of(server).is_some(),
             Tab::GameRules => Self::game(server).and_then(|game| game.runs?.rules()).is_some(),
             Tab::Worlds => Self::game(server).and_then(|game| game.runs?.worlds()).is_some(),
+            Tab::Chat => Self::has_commands(server),
             _ => true,
         });
         if !has_tab {
@@ -627,6 +635,7 @@ impl Window {
             self.dialog = None;
         }
         self.follow(computers);
+        self.offer_steam(computers);
         self.adopted(computers);
         self.dialog.take_if(|dialog| {
             let is = |server: &str, status: Status| find(computers, server).is_some_and(|(_, server)| server.live.status == status);
@@ -636,6 +645,7 @@ impl Window {
                 Dialog::World { server, name } => Self::world_of(computers, server, name).is_none(),
                 Dialog::DeleteWorld { server, name } => Self::world_of(computers, server, name).is_none() || !is(server, Status::Offline),
                 Dialog::Stop(server) => !is(server, Status::Online),
+                Dialog::Download(server) => find(computers, server).is_none_or(|(_, own)| own.is_set_up || own.setup.is_some()),
                 Dialog::Rename { server, .. }
                 | Dialog::NameFile { server, .. }
                 | Dialog::Remove(server)
@@ -731,14 +741,26 @@ impl Window {
         games::find(&server.game)
     }
 
-    fn subtitle(server: &Server) -> String {
-        let name = Self::game(server).map_or(server.game.as_str(), |game| game.name);
+    pub fn has_commands(server: &Server) -> bool {
+        Self::game(server).and_then(|game| game.runs).is_none_or(|runs| runs.has_commands())
+    }
+
+    fn subtitle(&self, server: &Server) -> String {
+        let game = Self::game(server);
+        let name = game.map_or(server.game.as_str(), |game| game.name);
         // Its game isn't known before its backup is here
         if !server.is_set_up {
             return name.into();
         }
-        let software = [server.facts.software.as_str(), &server.facts.version].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" ");
-        if software.is_empty() { name.into() } else { format!("{name} · {software}") }
+        let version = self.version(server);
+        // One that has only its own software is named once
+        let is_only = game.and_then(|game| game.runs).is_some_and(|runs| runs.software().len() == 1);
+        let has = [if is_only { name } else { &server.facts.software }, &version].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" ");
+        match has.as_str() {
+            "" => name.into(),
+            _ if is_only => has,
+            _ => format!("{name} · {has}"),
+        }
     }
 
     fn badge(&self, computer: &Computer, server: &Server) -> PaperBadge {
@@ -811,7 +833,7 @@ impl Window {
             overline: if several { computer.info.name.clone() } else { String::new() },
             overline_icon: if several { computer.info.icon.clone() } else { String::new() },
             title: server.name.clone(),
-            subtitle: Self::subtitle(server),
+            subtitle: self.subtitle(server),
             description: match &server.setup {
                 Some(Setup::Going { step, .. }) => self.step(server, *step),
                 Some(Setup::Failed { why, .. }) => why.clone(),
@@ -844,11 +866,15 @@ impl Window {
         let has_more = choosing::fields(server).iter().any(|field| field.page == games::options::Page::Advanced);
         let more = has_more.then_some((Tab::Advanced, "settings"));
         let ours = [(Tab::Options, "tune"), (Tab::Files, "folder"), (Tab::Logs, "description"), (Tab::Backups, "backup"), (Tab::Automation, "schedule")];
+        let (is_steam, chat) = (Self::steam_of(server).is_some(), Self::has_commands(server).then_some((Tab::Chat, "chat")));
         let groups: [(&str, Vec<(Tab, &str)>); 5] = [
             ("", vec![(Tab::Overview, "dashboard")]),
-            ("play", [(Tab::Chat, "chat"), (Tab::Players, "group")].into_iter().chain(map).chain(crossplay).collect()),
+            ("play", chat.into_iter().chain([(Tab::Players, "group")]).chain(map).chain(crossplay).collect()),
             ("world", worlds.into_iter().chain(rules).chain(kinds(true)).collect()),
-            ("software", [(Tab::Versions, "deployed_code")].into_iter().chain(loader).chain(kinds(false)).chain(packs).collect()),
+            (
+                "software",
+                [(Tab::Versions, if is_steam { "update" } else { "deployed_code" })].into_iter().chain(loader).chain(kinds(false)).chain(packs).collect(),
+            ),
             ("server", ours.into_iter().chain(more).collect()),
         ];
         let mut children = Vec::new();
@@ -860,6 +886,7 @@ impl Window {
                 let value = tab.name();
                 let words = match tab {
                     Tab::Addons(kind) => format!("addons.kinds.{kind}"),
+                    Tab::Versions if is_steam => "tabs.updates".into(),
                     _ => format!("tabs.{value}"),
                 };
                 children.extend(nodes![PaperListItem { value, icon: symbol.into(), children: self.say(&words), ..Default::default() }]);
@@ -883,7 +910,7 @@ impl Window {
             Tab::GameRules => self.rules_page(&id, computer, server),
             Tab::Addons(kind) => self.addons_page(&id, computer, server, kind),
             Tab::Modpacks => self.packs_page(&id, computer, server, art, catalog),
-            Tab::Versions => self.versions_page(computer, server, catalog),
+            Tab::Versions => self.versions_page(&id, computer, server, catalog),
             Tab::Loader => self.loader_page(&id, computer, server),
             Tab::Crossplay => self.crossplay_page(&id, computer, server),
             Tab::Backups => self.backups_page(&id, computer, server),
@@ -921,6 +948,10 @@ impl Window {
                 ..Default::default()
             }]);
         }
+        let runs = Self::game(server).and_then(|game| game.runs);
+        if let Some(own) = runs.filter(|_| is_online(computer, server)).and_then(|runs| runs.notice(&server.facts, &server.live, &self.lang)) {
+            above.extend(nodes![PaperQuote { icon: own.icon.into(), title: own.title, children: nodes![own.body], ..Default::default() }]);
+        }
         let stopped = server.live.status == Status::Offline;
         let empty = PaperEmptyState {
             icon: "terminal".into(),
@@ -931,8 +962,8 @@ impl Window {
         let console = PaperConsole {
             key: format!("console {id}"),
             file: key(&computer.info.id, &format!("{}/{}", console::FILE, server.id)),
-            show_input: true,
-            placeholder: self.say(Self::game(server).and_then(|game| game.runs).map_or("server.command", |runs| runs.placeholder())),
+            show_input: Self::has_commands(server),
+            placeholder: self.say(runs.filter(|runs| runs.has_commands()).map_or("server.command", |runs| runs.placeholder())),
             prompt: "chevron_right".into(),
             on_command: Action::new(Act::Command(id.into())),
             empty: nodes![empty],
@@ -1022,12 +1053,17 @@ impl Window {
         let mut words = nodes![place];
         words.extend(self.message(id, server, computer.away.is_some()).map(Node::from));
         if words.len() < 2 && !server.facts.message.is_empty() {
-            words.extend(nodes![PaperText {
-                size: Some(4),
-                color: Some(PaperColor::TextSubtle),
-                children: server.facts.message.clone(),
-                ..Default::default()
-            }]);
+            let quiet = |size, children| PaperText { size, color: Some(PaperColor::TextSubtle), children, ..Default::default() };
+            let code = Self::game(server).and_then(|game| game.runs?.code(&server.live)).filter(|_| server.live.status == Status::Online);
+            words.push(match code {
+                None => quiet(Some(4), server.facts.message.clone()).into(),
+                Some(code) => {
+                    let own = quiet(Some(4), WORDS.get(&self.lang, "server.joinCode", &[("code", &code)]));
+                    let copy = PaperCopyButton { text: code, title: self.say("server.copyJoinCode"), ..Default::default() };
+                    let all = nodes![quiet(Some(4), server.facts.message.clone()), row(PaperSpacing::Onefourth, nodes![own, copy])];
+                    PaperFlex { wrap: true, ..row(PaperSpacing::Half, all) }.into()
+                }
+            });
         }
         let listed = Self::game(server).and_then(|game| game.runs?.listing()?.icon).is_some_and(|_| server.is_set_up && computer.away.is_none());
         let avatar = PaperAvatar {
@@ -1097,14 +1133,14 @@ impl Window {
                 children: nodes![icon(symbol)],
                 ..Default::default()
             };
-            buttons.extend(nodes![
-                tool("restart_alt", "common.restart", PaperButtonVariant::Warning, false, To::Restart),
-                tool("save", "common.save", PaperButtonVariant::Primary, server.saving, To::Save)
-            ]);
+            buttons.extend(nodes![tool("restart_alt", "common.restart", PaperButtonVariant::Warning, false, To::Restart)]);
+            if Self::has_commands(server) {
+                buttons.extend(nodes![tool("save", "common.save", PaperButtonVariant::Primary, server.saving, To::Save)]);
+            }
         }
         let mut badges = nodes![self.badge(computer, server)];
         let own = Self::game(server).and_then(|game| game.runs?.badge(&server.facts)).map(|words| self.say(words));
-        for words in [server.facts.version.clone(), own.unwrap_or_else(|| server.facts.software.clone())] {
+        for words in [self.version(server), own.unwrap_or_else(|| server.facts.software.clone())] {
             if !words.is_empty() {
                 badges.extend(nodes![PaperBadge { children: words, ..Default::default() }]);
             }
@@ -1115,6 +1151,13 @@ impl Window {
             wrap: true,
             ..row(PaperSpacing::Half, nodes![group(PaperSpacing::Half, buttons), group(PaperSpacing::Onefourth, badges)])
         }
+    }
+
+    /// Which one it has. Steam only knows the build, and the game says its version once it runs.
+    fn version(&self, server: &Server) -> String {
+        let facts = &server.facts;
+        let is_build = facts.version.is_empty() && !facts.build.is_empty() && Self::steam_of(server).is_some();
+        if is_build { WORDS.get(&self.lang, "steam.build", &[("build", &facts.build)]) } else { facts.version.clone() }
     }
 
     fn stats(&self, server: &Server) -> PaperGrid {
@@ -1221,6 +1264,7 @@ impl Window {
         let (title, children, words, variant, act) = match self.dialog.as_ref()? {
             Dialog::NewGame | Dialog::NewServer => return None,
             Dialog::FromBackup => return Some(self.backup_dialog(computers)),
+            Dialog::Download(server) => return find(computers, server).and_then(|(computer, own)| self.download_dialog(server, computer, own)),
             Dialog::Change { server, choice } => return Some(self.change_dialog(server, find(computers, server)?.1, choice, catalog)),
             Dialog::Switching { server, choice, .. } => return Some(self.switching_dialog(server, find(computers, server)?.1, choice, catalog)),
             Dialog::Switched { server, choice, had } => return Some(self.switched_dialog(server, find(computers, server)?.1, choice, *had)),

@@ -87,8 +87,9 @@ impl Saved {
                 kept: serde_json::from_value(own["kept"].clone()).unwrap_or_default(),
             }
         });
-        // v0.5 didn't always write it down
-        let unsaid = || crate::games::find(&self.game).and_then(|game| game.runs).map(|runs| runs.unsaid()).filter(|_| self.is_set_up());
+        // v0.5 didn't always write it down, and a new one of some games has nothing to choose
+        let runs = crate::games::find(&self.game).and_then(|game| game.runs);
+        let unsaid = || runs.filter(|runs| self.is_set_up() || runs.software().len() == 1).map(|runs| runs.unsaid());
         let software = Some(self.text("software")).filter(|own| !own.is_empty()).or_else(unsaid).unwrap_or_default();
         Choice { software: software.into(), version: self.text("version").into(), pack }
     }
@@ -210,7 +211,8 @@ impl List {
 pub fn settings_of(Choice { software, version, pack }: Choice) -> Map<String, Value> {
     let pack = pack.map(|own| json!({"projectId": own.project, "versionId": own.release, "title": own.name, "versionNumber": own.version}));
     let pack = pack.map(|own| (PACK.to_string(), own));
-    [("software".into(), software.into()), ("version".into(), version.into())].into_iter().chain(pack).collect()
+    let own = [("software", software), ("version", version)].into_iter().filter(|(_, own)| !own.is_empty());
+    own.map(|(name, own)| (name.into(), own.into())).chain(pack).collect()
 }
 
 /// Six random bytes, for the name of something new.

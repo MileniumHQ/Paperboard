@@ -390,6 +390,24 @@ As with Factorio (finding 40), a backup throws everyone out. A server counts as 
 - **Rewrite:** `save` and then `port` are typed, and the answer to the second only comes once the world is on the disk, so the copy is made while it runs. Online is `Server started`. The menu ends the start and says why.
 - **Fix on `main`:** worth it.
 
+### 50. A second Valheim player with the same name shifts everyone's account by one
+`panels/dev.paperboard.gameserver/src/games/valheim/log.ts:69-76`
+
+Valheim logs an account when someone connects, and a name once their character is there. v0.5 pairs a name with the oldest account that has none yet. A name that is on already is ignored, because someone who died logs theirs again. When it's another person with that name, their account stays in the queue, and the next player who joins gets it.
+
+- **Causes:** Players then shows the next player with someone else's account, and so does everyone after. Ban, Admin and Permitted write down the wrong person.
+- **Rewrite:** the number before the colon in the logged ZDOID is the same for a player's whole visit, so it tells a return from a second person. Two who share a name are shown with their account.
+- **Fix on `main`:** yes. It's a small change, and it bans the wrong person.
+
+### 51. A Steam update that changes nothing here is offered forever
+`panels/dev.paperboard.gameserver/src/games/steam/steamcmd.ts:204-208`, `src/games/steam/installAction.ts:70`, `src/service/automation.ts:222`, `:259`
+
+What's installed is the manifest's `buildid`. When a new build has the same files for this system, SteamCMD says "already up to date" and leaves `buildid` as it was; only `TargetBuildID` has the new one. Tried with SteamCMD and Valheim's server, whose manifest was given an older `buildid`.
+
+- **Causes:** Updates goes on saying "Update available" after every update. With automatic updates, which are on by default, the server restarts for it at every hourly check, until Steam has a build that changes something.
+- **Rewrite:** with everything installed and nothing newer known (`StateFlags` 4), the build is the one it aims at.
+- **Fix on `main`:** yes, one line in `installedBuild`. It concerns every game from Steam.
+
 ## PaperUI
 
 The whole review, big and small, is in `native/docs/paperui-review.md`; its bigger points were read again in the code and hold. The three most worth fixing on `main`:

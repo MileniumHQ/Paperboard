@@ -4,7 +4,7 @@ v0.6-exp, unreleased. Last checked 2026-12-24, mostly on Linux. How it's built i
 [docs/design.md](docs/design.md).
 
 **In short:** Home, the Terminal and pairing computers work from end to end, in a native window and in
-a browser. Game Server sets up and runs Minecraft and Factorio servers with most of v0.5's pages, Drive has the files of every computer, and
+a browser. Game Server sets up and runs Minecraft, Factorio and Valheim servers with most of v0.5's pages, Drive has the files of every computer, and
 Bot Creator has all of its pages. The Blocks panel and Cloud aren't started, but every panel does what v0.5's blocks did with it.
 
 ## Try it
@@ -49,6 +49,11 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   (Paper and NeoForge 26.3, the others 26.4.1).
 - **Factorio**: set up with one press, with its maps, options, players, chat, console, backups while it runs, and
   releases that it installs by itself. Tried with the real server 2.1.25, but no player joined it and it wasn't listed publicly.
+- **Valheim**, and what any game from Steam needs: SteamCMD, a server's download and updates with how far they are,
+  and the page for them. Valheim has its options, join code, players with their Steam pictures, admins, permitted and banned players, backups
+  (it stops for one, as it takes no commands), automation and blocks. Tried with the real Steam and server 1.0.32: setting one up, an update from an older build, removing one
+  while it downloads, crossplay, a backup and its restore, and going on after the daemon was restarted. No player joined it and it wasn't
+  listed publicly: players were only tried with a stand-in that prints what the real one does.
 - **Its players**: who's on, who was, and what they did, with their faces. Whitelist, operators, kick,
   ban, pardon, kill, and deleting someone's data, on a server that runs or is stopped, on any computer.
   A new Minecraft 26.3 server lets nobody in until someone is on its whitelist, and its page says so.
@@ -130,7 +135,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 
 - **Terminal**: missing against v0.5 are saved commands and their blocks,
   the widget, jumping between prompts and Copy Last Output. Box-drawing lines come from the font, so they can have gaps.
-- **Game Server**: missing are Terraria, Valheim, Palworld, Rust, Team Fortress 2, Counter-Strike 2 and Garry's Mod (they're listed, and say so). Factorio's server only exists for Linux with an x86 processor. A change of software
+- **Game Server**: missing are Terraria, Palworld, Rust, Team Fortress 2, Counter-Strike 2 and Garry's Mod (they're listed, and say so). Factorio's server only exists for Linux with an x86 processor, and Valheim's for x86 too. Of Steam, signing in with an account is missing, and downloads from the Workshop were only tried with a stand-in. A change of software
   warns that plugins and mods may not survive, but only the Add-ons page says which, afterwards. A plugin that needs a newer
   Java isn't noticed before the server says so. After a restart
   of the panel, the console and the chat have what the server printed, but not the panel's own lines. The chat keeps the last 300 lines, where v0.5 keeps 1000. Players from
@@ -140,8 +145,8 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   fonts, 3D models and archives open with the computer's own programs instead. What's behind isn't blurred.
 - **Drive**: missing are finding people, pets and things in photos, disks on macOS and Windows, and widgets. Emptying the trash is offered when it's empty too. Closing the app during a transfer
   ends it without a question, which a browser asks.
-- **Packages**: v0.5 made some of them on the computer, from a recipe. Those can't be got yet, nor can any
-  be updated or removed. Zip files, which Windows gets, were only tried in tests.
+- **Packages**: v0.5 made some of them on the computer, from a recipe. Of those, only what's put together from `.tar.gz` and `.zip` files
+  can be got, such as SteamCMD. None can be updated or removed yet. Zip files, which Windows gets, were only tried in tests.
 - **Settings**: only its Computers and Backups pages. Against v0.5, the first is missing choosing an
   icon, what a computer is and which ports it uses, and setting one up over SSH.
 - **Bot Creator**: its widgets are missing, and what it says about Blocks when that isn't there or a bot is deleted: these

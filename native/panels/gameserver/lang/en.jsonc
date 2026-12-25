@@ -46,6 +46,8 @@
     },
     "server": {
         "copyAddress": "Copy address",
+        "joinCode": "· Join code {code}",
+        "copyJoinCode": "Copy join code",
         "stopping": "Stopping",
         "players": "Players",
         "world": "World",
@@ -145,7 +147,8 @@
         "taglines": {
             "minecraft": "Create! Explore! Survive!",
             "factorio": "Use your imagination to design your factory.",
-            "terraria": "Dig, fight, explore, build!"
+            "terraria": "Dig, fight, explore, build!",
+            "valheim": "Battle, build, and conquer your way to a saga worthy of Odin's patronage!"
         },
         "softwareTitle": "Server Software",
         "softwareBody": "Pick a server software depending on your needs. You can change this later.",
@@ -193,6 +196,7 @@
         "now": "Back Up Now",
         "routine": "Routine Backups",
         "aboutRoutine": "Backs up the server on a schedule, even with Paperboard closed. A running server keeps going; saving pauses during the copy.",
+        "aboutRoutineStops": "Backs up the server on a schedule, even with Paperboard closed. A running server is saved, stopped for the copy and started again.",
         "next": "Next routine backup: {date}",
         // {place} is a disk or another computer
         "waits": "Next routine backup: once {location} is plugged in",
@@ -329,12 +333,19 @@
         },
         "noIcon": "Couldn't remove the server icon",
         "message": "Couldn't save the message",
+        "askSteam": "Couldn't ask Steam",
+        "noSave": "{game} saves its world on its own, every few minutes and as it stops; it can't be asked to save while it runs",
+        "noCommands": "{game}'s server reads no console commands; manage admins and bans in Players",
         "free": "Couldn't repair the server",
         "factorio": {
             "managed": "Installed Factorio files are managed by Versions",
             "secretFile": "This file holds the join password while the server runs; change it in Options",
             "secretWhileRunning": "Factorio keeps the join password and token in this file while it runs; open it once the server is stopped",
             "stopFirst": "Stop Factorio before editing its files"
+        },
+        "valheim": {
+            "managed": "Installed Valheim files are managed by Updates",
+            "stopFirst": "Stop Valheim before editing its files"
         }
     },
     "launch": {
@@ -354,6 +365,7 @@
         "leftOver": "[Server] Some files of the previous software couldn't be deleted: {error}",
         "failed": "[Server] Failed to launch: {error}",
         "stopped": "[Server] Process stopped.",
+        "savesAsItQuits": "Stopping: {game} saves its world as it quits",
         "forced": "[Server] Graceful stop timed out; force-killing. World save not confirmed.",
         "restarting": "[Server] Stopping for restart...",
         "crashed": "[Server] The server crashed. Logs has what it printed.",
@@ -471,6 +483,12 @@
         },
         "headFailed": "Couldn't look up the head",
         "headUnknown": "{player}'s head could not be loaded: {reason}",
+        "facesLost": "Profile pictures unavailable",
+        "facesWhy": "Couldn't load profile pictures from Steam Community: {error}",
+        "facesMissing": {
+            "one": "One picture is missing. Players still work without them.",
+            "other": "{count} pictures are missing. Players still work without them."
+        },
         "lastSeenAt": "Last seen {date}",
         "details": "Details",
         "lastSeen": "Last seen",
@@ -510,7 +528,26 @@
             "alreadyBanned": "{name}'s address is already banned",
             "notBanned": "{name} is not banned"
         },
-        "notOnline": "{name} is not online"
+        "notOnline": "{name} is not online",
+        "valheim": {
+            "playing": "Playing",
+            "choose": "Players appear here once they join, with everyone on the server's admin, banned and permitted lists. Pick one to ban them or make them an admin.",
+            "admin": "Admin",
+            "banNote": "Valheim bans the player's account, wherever they join from.",
+            "removal": "An online player is removed within about 15 seconds.",
+            "noId": "Valheim lists admins and permitted players by their platform id, which this ban holds only the name of.",
+            "id": "Platform id",
+            "operator": "Admin",
+            "aboutOperator": "Valheim's admin console in the game: kick, ban, and the rest of its commands.",
+            "allowed": "Permitted",
+            "allowOff": "Once anyone is permitted, only permitted players can join.",
+            "notOperator": "{name} was not made an admin",
+            "stillOperator": "{name} was not removed as an admin",
+            "notAllowed": "{name} was not permitted",
+            "stillAllowed": "{name} was not taken off the permitted list",
+            "badName": "A list entry is one player's id or name",
+            "noAccount": "Valheim lists admins and permitted players by their platform id, which this player's connection never named"
+        }
     },
     "packs": {
         "gone": "This modpack isn't there anymore.",
@@ -1343,6 +1380,130 @@
                     "about": "Who may use each power in a Journey world. The host is a player joining from the computer the server runs on."
                 }
             }
+        },
+        "valheim": {
+            "name": {
+                "name": "Server name",
+                "about": "Shown in Valheim's server list."
+            },
+            "world": {
+                "name": "World",
+                "about": "The world the server runs. A name the server has no world of makes a new one at the next start; the others stay in the server folder."
+            },
+            "password": {
+                "name": "Join password",
+                "about": "At least 5 characters, and not part of the world's name. A public server needs one.",
+                "set": "Password set",
+                "placeholder": "No password"
+            },
+            "port": {
+                "name": "Port",
+                "about": "The UDP port players join on. The server uses the next port too, so both are kept free."
+            },
+            "public": {
+                "name": "Public",
+                "about": "Lists the server in Valheim's server list. A public server needs a join password."
+            },
+            "crossplay": {
+                "name": "Crossplay",
+                "about": "Players on Xbox, PC Game Pass and Steam join together through Valheim's relay, with the join code the Overview shows or the server's public address. It can't be joined at a local address."
+            },
+            "preset": {
+                "name": "Preset",
+                "about": "Valheim's difficulty presets, from its world menu.",
+                "normal": "Normal",
+                "casual": "Casual",
+                "easy": "Easy",
+                "hard": "Hard",
+                "hardcore": "Hardcore",
+                "immersive": "Immersive",
+                "hammer": "Hammer"
+            },
+            "combat": {
+                "name": "Combat",
+                "about": "How much damage players give and take, and how dangerous enemies are.",
+                "default": "Normal",
+                "veryeasy": "Very easy",
+                "easy": "Easy",
+                "hard": "Hard",
+                "veryhard": "Very hard"
+            },
+            "deathpenalty": {
+                "name": "Death penalty",
+                "about": "What a player loses when they die.",
+                "default": "Normal",
+                "casual": "Casual",
+                "veryeasy": "Very easy",
+                "easy": "Easy",
+                "hard": "Hard",
+                "hardcore": "Hardcore"
+            },
+            "resources": {
+                "name": "Resource rate",
+                "about": "What players gain from the world and from enemies.",
+                "default": "Normal",
+                "muchless": "Much less",
+                "less": "Less",
+                "more": "More",
+                "muchmore": "Much more",
+                "most": "Most"
+            },
+            "raids": {
+                "name": "Raid rate",
+                "about": "How often enemies raid bases.",
+                "default": "Normal",
+                "none": "None",
+                "muchless": "Much less",
+                "less": "Less",
+                "more": "More",
+                "muchmore": "Much more"
+            },
+            "portals": {
+                "name": "Portals",
+                "about": "How portals work.",
+                "default": "Normal",
+                "casual": "Portal items",
+                "hard": "No boss portals",
+                "veryhard": "No portals"
+            },
+            "nobuildcost": {
+                "name": "No build cost",
+                "about": "Building takes no materials."
+            },
+            "playerevents": {
+                "name": "Player based raids",
+                "about": "Raids follow each player's own progress, not the bosses killed on the server."
+            },
+            "passivemobs": {
+                "name": "Passive enemies",
+                "about": "Enemies won't attack until provoked."
+            },
+            "nomap": {
+                "name": "No map",
+                "about": "Players have no map or minimap."
+            },
+            "saveinterval": {
+                "name": "Autosave minutes",
+                "about": "How often the world saves itself while players are on. It also saves as the server stops."
+            },
+            "backups": {
+                "name": "World backups",
+                "about": "How many of its own copies of the world Valheim keeps beside it."
+            },
+            "backupshort": {
+                "name": "First backup minutes",
+                "about": "How old Valheim's first copy of the world is."
+            },
+            "backuplong": {
+                "name": "Later backup minutes",
+                "about": "How far apart Valheim's other copies are."
+            },
+            "sections": {
+                "modifiers": {
+                    "title": "World modifiers",
+                    "about": "Set at every start, as the game's own world menu sets them. The preset comes first; a modifier set here changes it."
+                }
+            }
         }
     },
     "loader": {
@@ -1624,6 +1785,7 @@
         "worlds": "Worlds",
         "gamerules": "Game Rules",
         "versions": "Versions",
+        "updates": "Updates",
         "options": "Options",
         "files": "Files",
         "logs": "Logs",
@@ -2510,13 +2672,17 @@
                 }
             }
         },
-        "roster": {
+        "kicks": {
             "command": {
                 "kick-player": {
                     "name": "Kick Player",
                     "description": "Disconnects a player from the server",
                     "text": "Kick player {player}"
-                },
+                }
+            }
+        },
+        "roster": {
+            "command": {
                 "ban-player": {
                     "name": "Ban Player",
                     "description": "Bans a player from the server, and disconnects them if they're on it",
@@ -2647,6 +2813,44 @@
                     "text": "Set the message of the day to {message}"
                 }
             }
+        },
+        "valheim": {
+            "command": {
+                "make-admin": {
+                    "name": "Make Admin",
+                    "description": "Lets a player use Valheim's admin console: kick, ban and the rest",
+                    "text": "Make {player} an admin"
+                },
+                "remove-admin": {
+                    "name": "Remove Admin",
+                    "description": "Takes a player's admin console away",
+                    "text": "Remove {player} as an admin"
+                },
+                "permit-player": {
+                    "name": "Permit Player",
+                    "description": "Adds a player to the permitted list. Once the list has anyone on it, only they can join",
+                    "text": "Permit player {player}"
+                },
+                "unpermit-player": {
+                    "name": "Stop Permitting Player",
+                    "description": "Takes a player off the permitted list; with nobody left on it, anyone can join",
+                    "text": "Stop permitting player {player}"
+                }
+            },
+            "value": {
+                "join-code": {
+                    "name": "Join Code",
+                    "description": "The code players join the running server with, while crossplay is on; none while it's offline, before Valheim gives it one, or with crossplay off"
+                },
+                "admins": {
+                    "name": "Admins",
+                    "description": "The players on Valheim's admin list"
+                },
+                "permitted-players": {
+                    "name": "Permitted Players",
+                    "description": "The players on Valheim's permitted list; when it has anyone, only they can join"
+                }
+            }
         }
     },
     "chat": {
@@ -2772,5 +2976,65 @@
         "on": "On",
         "off": "Off",
         "activeWorld": "Active world"
+    },
+    "valheim": {
+        "server": "Valheim dedicated server",
+        "notWindows": "Paperboard can't stop the Windows Valheim server so that it saves its world yet. Run it on a Linux computer.",
+        "starting": "Starting Valheim {version} with {world}…",
+        "startingFirst": "Starting Valheim with {world}…",
+        "nameRule": "Server name must be one line with no quotes",
+        "worldRule": "World must be 1 to 40 letters, digits, spaces, - and _, starting with a letter or digit",
+        "publicNeedsPassword": "A public Valheim server needs a join password; set one in Options or turn Public off",
+        "passwordLeast": "The join password must be at least {min} characters",
+        "passwordInWorld": "The join password can't be part of the world's name",
+        "nameShared": "{count} players are named {name}; use the Players tab to pick one",
+        "list": "Server list",
+        "listed": "Listed",
+        "notListed": "Not listed",
+        "crossplay": {
+            "title": "Crossplay joins through Valheim's relay",
+            "registering": "The server is registering with the relay; its join code shows above once it has one.",
+            "body": "Players join with the join code above. A crossplay server can't be joined at a local address.",
+            "bodyAddress": "Players join with the join code above, or at {address}. A crossplay server can't be joined at a local address."
+        }
+    },
+    "steam": {
+        "build": "Build {build}",
+        "notDownloaded": "{name} isn't downloaded yet",
+        "serverSize": "Its server is {size} from Steam.",
+        "sizeFailed": "Couldn't read {name}'s download size",
+        "checkingSize": "Checking {name}'s download size",
+        "downloadTitle": "Download {name}?",
+        "downloadSize": "Download {size}",
+        "downloadBody": "{name}'s server is a {size} download from Steam. Setup goes on once it's here.",
+        "stopFirst": "Stop the server to update it.",
+        "checkFailed": "Couldn't check {name} for updates",
+        "about": "Steam serves the newest release. Updating downloads only what changed and keeps your options and saved data.",
+        "version": "Version",
+        "shownAfterStart": "Shown after the first start",
+        "steamBuild": "Steam build",
+        "notInstalled": "Not installed",
+        "latestBuild": "Latest build",
+        "checkingSteam": "Checking Steam",
+        "notChecked": "Not checked",
+        "status": "Status",
+        "upToDate": "Up to date",
+        "updateAvailable": "Update available",
+        "checking": "Checking…",
+        "checkForUpdates": "Check for updates",
+        "updateFailed": "Couldn't update {name}",
+        "serverTitle": "{name} dedicated server",
+        "update": "Update {name}",
+        "checkingFiles": "Checking the downloaded files",
+        "checkedFiles": "Checked the downloaded files",
+        "keepsChanging": "SteamCMD updated itself three times in a row without settling; try again",
+        "tooLong": "SteamCMD took too long, so it was stopped; try again",
+        "needsNamed": "SteamCMD needs 32-bit system libraries that the server's computer doesn't have. Install {package} with your system's package manager, then try again.",
+        "needs": "SteamCMD needs 32-bit system libraries that the server's computer doesn't have. Install the 32-bit glibc package with your system's package manager, then try again.",
+        "noInfo": "Steam lists no {branch} build for app {app}",
+        "failed": "Steam's download of {name} failed: {reason}",
+        "notConfirmed": "SteamCMD did not confirm the install",
+        "noProgram": "SteamCMD finished, but the install has no {program}",
+        "itemsFailed": "Steam Workshop download failed. {problems}"
     }
 }

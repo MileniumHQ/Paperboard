@@ -6,8 +6,10 @@ mod minecraft;
 pub mod options;
 pub mod release;
 mod seen;
+pub mod steam;
 pub mod swap;
 mod terraria;
+mod valheim;
 
 use std::{
     collections::{BTreeMap, HashSet},
@@ -29,7 +31,7 @@ use self::{options::Field, release::Releases};
 use crate::{
     WORDS,
     list::Saved,
-    words::{Choice, Facts, Known, Land, Moved, Naming, Offer, Order, Plan, Player, Project, Rule, Runtime, Setup, Step, Wanted, Who, World},
+    words::{Choice, Facts, Known, Land, Live, Moved, Naming, Offer, Order, Plan, Player, Project, Rule, Runtime, Setup, Step, Wanted, Who, World},
     world_files::Upload,
 };
 
@@ -148,6 +150,14 @@ pub struct Tile {
     pub value: String,
 }
 
+/// Something that whoever looks at a running server is told.
+pub struct Notice {
+    /// A Material Symbol.
+    pub icon: &'static str,
+    pub title: String,
+    pub body: String,
+}
+
 /// Of a game, as its software names them.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Version {
@@ -242,6 +252,15 @@ pub struct Its<'a> {
 
 pub type Secrets = BTreeMap<&'static str, String>;
 
+/// One that's on, as its game follows it.
+pub struct Run<'a> {
+    pub its: Its<'a>,
+    /// `own` in it is the game's to change.
+    pub live: &'a mut Live,
+    /// It said this while nobody listened, or even before.
+    pub past: bool,
+}
+
 /// How to start a server.
 pub struct Launch {
     pub command: Command,
@@ -298,6 +317,8 @@ pub enum Said {
     },
     /// One of its lists of players may be different.
     Lists,
+    /// This is so from now on, as its settings are to say.
+    Settled(&'static str, Value),
 }
 
 /// Where someone is: in which part of the world, or where in that.
@@ -321,6 +342,10 @@ pub trait Players: Sync {
     fn plain(&self) -> Option<Plain> {
         None
     }
+    /// Whether someone can be sent away who may come back.
+    fn kicks(&self) -> bool {
+        true
+    }
     /// Whether this can be a player's name, so that it's safe in a command.
     fn is_name(&self, name: &str) -> bool;
     /// Whether an account can have it. With `naming`, players of another edition have names here too.
@@ -341,6 +366,10 @@ pub trait Players: Sync {
     }
     /// Whoever has this name.
     fn find(&self, folder: PathBuf, name: String, naming: Option<Naming>, endpoints: Endpoints, lang: String) -> Pending<Who>;
+    /// The key of why this can't be done to this one, who was found.
+    fn refuses(&self, _order: &Order) -> Option<&'static str> {
+        None
+    }
     /// What whoever has this ID is called now, when it's someone who can change that. `None` when they're gone.
     fn name(&self, _id: &str, _naming: Option<&Naming>, _endpoints: &Endpoints) -> Option<Pending<Option<String>>> {
         None
@@ -593,6 +622,10 @@ pub trait Runs: Sync {
     fn releases(&self) -> &'static [&'static dyn Releases] {
         &[]
     }
+    /// What Steam has of it, for one that comes from there. It has one version, which is changed where it is.
+    fn steam(&self) -> Option<&'static steam::App> {
+        None
+    }
     /// Those that can be installed, the newest first.
     fn versions(&self, software: &str, endpoints: &Endpoints) -> Pending<Vec<Version>> {
         match self.releases().iter().find(|own| own.software() == software) {
@@ -602,7 +635,7 @@ pub trait Runs: Sync {
     }
     /// A server can get the newest of them by itself.
     fn updates(&self) -> bool {
-        false
+        self.steam().is_some()
     }
     fn hosts(&self) -> Option<Hosts> {
         None
@@ -610,6 +643,10 @@ pub trait Runs: Sync {
     /// There's nothing to choose for a new server, which has the newest there is.
     fn has_one_choice(&self) -> bool {
         self.updates() && self.software().len() == 1
+    }
+    /// Why it doesn't run on a computer with these, if it doesn't.
+    fn refuses(&self, system: &str, processor: &str, lang: &str) -> Option<String> {
+        self.hosts()?.refuse(system, processor, lang)
     }
     /// Makes the software beside the server's files. Returns what's different in the settings of a
     /// server that has it.
@@ -640,6 +677,14 @@ pub trait Runs: Sync {
         None
     }
     fn tiles(&self, facts: &Facts, lang: &str) -> [Tile; 2];
+    /// What players can type to join one that's on, instead of its address.
+    fn code(&self, _live: &Live) -> Option<String> {
+        None
+    }
+    /// Said above its console while it's on.
+    fn notice(&self, _facts: &Facts, _live: &Live, _lang: &str) -> Option<Notice> {
+        None
+    }
     fn listing(&self) -> Option<Listing> {
         None
     }
@@ -654,12 +699,20 @@ pub trait Runs: Sync {
     fn put_icon(&self, _folder: &Path, _icon: Option<&[u8]>) -> Result<()> {
         bail!("this game shows none")
     }
+    /// How many ports in a row it listens on, of which its own is the first.
+    fn ports(&self) -> u16 {
+        1
+    }
     /// Its port is one for UDP instead of TCP.
     fn is_udp(&self) -> bool {
         false
     }
     /// `moved` is the port to use when its own is taken. Fails with `Lacks` until that's here.
     fn launch(&self, its: &Its, facts: &Facts, moved: Option<u16>) -> Result<Launch>;
+    /// What it keeps in mind of a run from before that starts, as `own` in how it's going.
+    fn begins(&self, _its: &Its, _facts: &Facts) -> Map<String, Value> {
+        Map::new()
+    }
     /// The run is over, however that came. It may have written down the port it moved to, or something secret.
     fn over(&self, folder: &Path, moved: Option<Moved>) -> Result<()>;
     /// What the program that it runs in is called.
@@ -673,26 +726,51 @@ pub trait Runs: Sync {
         None
     }
     fn read(&self, line: &str) -> Said;
+    /// The same for one whose lines only mean something together.
+    fn hear(&self, line: &str, _run: &mut Run) -> Said {
+        self.read(line)
+    }
     fn kind(&self, line: &str) -> ConsoleLineType;
     /// How it reads this line.
     fn bytes(&self, line: &str) -> Vec<u8> {
         format!("{line}\n").into_bytes()
     }
+    /// Whether it reads commands. One that doesn't saves its world once its program is told to end, and has none of
+    /// what follows.
+    fn has_commands(&self) -> bool {
+        true
+    }
+    /// How long it may take to write its world before it's made to end, in seconds.
+    fn stopping(&self) -> u32 {
+        60
+    }
     /// The commands that stop it, save its world, and ask who's on.
-    fn stop(&self) -> &'static str;
-    fn save(&self) -> &'static str;
-    fn who(&self) -> &'static str;
+    fn stop(&self) -> &'static str {
+        ""
+    }
+    fn save(&self) -> &'static str {
+        ""
+    }
+    fn who(&self) -> &'static str {
+        ""
+    }
     /// The command that says this to everyone who's on. Fails with the key of the words that say why it can't.
-    fn tell(&self, words: &str) -> Result<String, &'static str>;
+    fn tell(&self, _words: &str) -> Result<String, &'static str> {
+        Err("errors.noCommands")
+    }
     /// What to write to it when someone types this in its console. Fails the same way.
     fn typed(&self, typed: &str) -> Result<String, &'static str> {
         Ok(typed.strip_prefix('/').unwrap_or(typed).into())
     }
     /// The key of what's said where someone can type that.
-    fn placeholder(&self) -> &'static str;
+    fn placeholder(&self) -> &'static str {
+        ""
+    }
     /// Those that have it write its world to the disk, and then nothing more until `unpause`, so that it can be
     /// copied. It says `Paused` and `Saved`.
-    fn pause(&self) -> &'static [&'static str];
+    fn pause(&self) -> &'static [&'static str] {
+        &[]
+    }
     fn unpause(&self) -> Option<&'static str> {
         None
     }
@@ -738,6 +816,10 @@ pub trait Runs: Sync {
     fn sets_while_running(&self) -> bool {
         true
     }
+    /// Fails with why it can't be set like this. A secret in `all` is its new value, or whether it has one.
+    fn check(&self, _its: &Its, _all: &Map<String, Value>) -> Result<()> {
+        Ok(())
+    }
     /// How they're set, by their ID. One that can't be what it is comes as the text that's there.
     /// `moved` is the port this run uses instead.
     fn options(&self, saved: &Saved, _folder: &Path, _moved: Option<Moved>) -> Result<Map<String, Value>> {
@@ -776,7 +858,7 @@ macro_rules! game {
 static GAMES: [Game; 9] = [
     game!("minecraft", "Minecraft", "grass", Some(&minecraft::Minecraft)),
     game!("terraria", "Terraria", "landscape", Some(&terraria::Terraria)),
-    game!("valheim", "Valheim", "forest", None),
+    game!("valheim", "Valheim", "forest", Some(&valheim::Valheim)),
     game!("factorio", "Factorio", "factory", Some(&factorio::Factorio)),
     game!("palworld", "Palworld", "pets", None),
     game!("rust", "Rust", "forest", None),

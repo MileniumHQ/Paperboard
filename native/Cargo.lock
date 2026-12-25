@@ -2442,6 +2442,7 @@ dependencies = [
  "getrandom 0.4.4",
  "image",
  "jiff",
+ "libc",
  "lzma-rust2",
  "md-5",
  "paper",
