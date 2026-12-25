@@ -53,7 +53,8 @@ its own that does nothing else: `papercrane keep`. It holds the program's termin
   have chosen another address.
 - **Packages** are what several panels run, such as Java. A panel asks for one by name, and the daemon
   gets it once, however many ask (`daemon/src/packages.rs`). It has to be signed for its name, version
-  and system by Paperboard's key, and nothing in it may lead out of its folder.
+  and system by Paperboard's key, and nothing in it may lead out of its folder. One that only its maker may
+  hand out, such as SteamCMD, comes from there. The signature then also covers which of its files go where.
 - **What isn't finished isn't there.** A package or a server is made in a folder of its own and moved in
   at the end, so stopping it, or losing power, leaves nothing that looks ready.
 
