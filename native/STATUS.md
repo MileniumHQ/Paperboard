@@ -224,7 +224,8 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 ## Missing
 
 - The Blocks panel: its canvas, and what runs flows
-- Telling v0.5 computers which panels are here
+- Offering this computer's panels to v0.5 ones is left out on purpose: they know from the shared list which there are, and
+  couldn't open the pages
 - From the CLI: the screen it opened in a terminal, `--start-pairing`, `--no-auth` and `status --json` are left out on purpose
 - Panels in the real registry, which the first release puts there
 
