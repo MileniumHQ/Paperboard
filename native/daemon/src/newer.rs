@@ -49,7 +49,7 @@ pub struct Own {
 
 impl Own {
     pub fn new() -> Result<Self> {
-        let program = folders::real(&env::current_exe()?)?;
+        let program = env::current_exe().and_then(|own| folders::real(&own)).context("can't tell where this program is")?;
         Ok(Self { folder: with(&program, ".update"), program })
     }
 

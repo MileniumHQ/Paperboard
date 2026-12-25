@@ -8,7 +8,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
     process::{Child, Command},
-    sync::OnceLock,
+    sync::{LazyLock, OnceLock},
     time::Duration,
 };
 
@@ -430,8 +430,10 @@ pub async fn pair(at_a: &mut Window, at_b: &mut Window, b: &Computer) {
 }
 
 /// Builds papercrane. It's another package's, so testing a panel alone wouldn't.
+/// Only once, as Cargo puts it in its place again each time on macOS, and one that starts just then misses its own file.
 fn build() {
-    assert!(Command::new(env!("CARGO")).args(["build", "-q", "-p", "daemon"]).status().unwrap().success());
+    static BUILT: LazyLock<bool> = LazyLock::new(|| Command::new(env!("CARGO")).args(["build", "-q", "-p", "daemon"]).status().unwrap().success());
+    assert!(*BUILT);
 }
 
 /// Ends the programs with keepers in this folder, which would go on after the test.
