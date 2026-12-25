@@ -215,6 +215,19 @@ async fn files_are_found_starred_and_opened_on_every_computer() {
     finds(&mut at_a, "recent", [&[], &["drive/Far/beach two.txt"]]).await;
     show(&at_a, "starred");
     finds(&mut at_a, "starred", [&[], &["drive/Far/beach two.txt"]]).await;
+    // A search there is in these, unless someone wants all files
+    at_a.act("PaperButton", |own| own["key"] == json!("find"), "onClick", Value::Null);
+    at_a.until(|own| !own.all("PaperInput").is_empty()).await;
+    at_a.act("PaperInput", |_| true, "onInput", json!("one"));
+    at_a.until(|own| list(own).ends_with("/starred/one")).await;
+    finds(&mut at_a, "starred", [&[], &[]]).await;
+    at_a.act("PaperInput", |_| true, "onInput", json!("TWO beach"));
+    at_a.until(|own| list(own).ends_with("/starred/TWO beach")).await;
+    finds(&mut at_a, "starred", [&[], &["drive/Far/beach two.txt"]]).await;
+    at_a.act("PaperInput", |_| true, "onInput", json!("beach"));
+    at_a.act("PaperButton", |own| own["key"] == json!("everywhere"), "onClick", Value::Null);
+    finds(&mut at_a, "search", [&["drive/Trip/Beach one.txt"], &["drive/Far/beach two.txt"]]).await;
+    show(&at_a, "starred");
     // It follows its file, also when that's changed on its own computer
     at_b.open();
     go_to(&mut at_b, 0).await;

@@ -113,10 +113,21 @@ fn plain(text: &str) -> String {
     text.nfc().collect::<String>().to_lowercase()
 }
 
+/// What's searched for, as `has` wants it.
+pub fn words(text: &str) -> Vec<String> {
+    plain(text).split_whitespace().map(String::from).collect()
+}
+
+/// Whether all of these are in a name.
+pub fn has(name: &str, words: &[String]) -> bool {
+    let name = plain(name);
+    words.iter().all(|word| name.contains(word))
+}
+
 /// Every place is looked through from the top down, so what's nearest to it is first. `tell` is false
 /// once nobody wants to know. Returns whether there's more than it told.
 pub fn look(all: &Found, search: &Search, mut tell: impl FnMut(Option<FileRow>) -> bool) -> bool {
-    let words: Vec<String> = plain(&search.words).split_whitespace().map(String::from).collect();
+    let words = words(&search.words);
     if words.is_empty() {
         return false;
     }
@@ -141,11 +152,9 @@ pub fn look(all: &Found, search: &Search, mut tell: impl FnMut(Option<FileRow>) 
                     return false;
                 }
                 for (path, inside) in folder.names(&at) {
-                    let is_match = {
-                        let name = plain(split(&path).1);
-                        words.iter().all(|word| name.contains(word))
-                    };
-                    if is_match && let Some(row) = all.row(&place, &path) {
+                    if has(split(&path).1, &words)
+                        && let Some(row) = all.row(&place, &path)
+                    {
                         if found == MOST {
                             return true;
                         }

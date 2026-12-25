@@ -540,11 +540,16 @@ impl Window {
             BACKUPS => BACKUPS,
             PHOTOS => PHOTOS,
             TRASH => TRASH,
-            RECENT => RECENT,
-            STARRED => STARRED,
+            RECENT if !self.is_searching_everywhere() => RECENT,
+            STARRED if !self.is_searching_everywhere() => STARRED,
             _ if self.is_searching() => SEARCH,
             _ => LIST,
         }
+    }
+
+    /// It's at files of all places, and not in a folder.
+    pub fn gathers(&self) -> bool {
+        [RECENT, STARRED].contains(&self.liking.place.as_str())
     }
 
     /// The same with the window that shows a folder as it was.
@@ -554,6 +559,10 @@ impl Window {
 
     pub fn is_searching(&self) -> bool {
         self.finding.as_ref().is_some_and(|own| !own.words.trim().is_empty())
+    }
+
+    fn is_searching_everywhere(&self) -> bool {
+        self.is_searching() && self.finding.as_ref().is_some_and(|own| own.everywhere)
     }
 
     pub fn sort(&self, shows: &str) -> FileSort {
@@ -615,7 +624,7 @@ impl Window {
             (BACKUPS, _) => (Vec::new(), self.backups(computers)),
             (PHOTOS, _) => self.photos(computers),
             (TRASH, _) => (Vec::new(), self.trash(computers)),
-            (RECENT | STARRED, _) => (Vec::new(), self.gathered(computers)),
+            _ if self.gathers() => (Vec::new(), self.gathered(computers)),
             (_, Some((computer, place))) => (self.steps(), self.files(computers, computer, &place)),
             (_, None) => {
                 let computer = computers.iter().find(|own| own.info.id == place_of(&self.liking.place).0);

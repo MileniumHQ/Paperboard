@@ -460,7 +460,7 @@ impl Drive {
                 window.sort_by(FileSort { by, down: if was == by { down } else { matches!(by, FileSortKey::Modified | FileSortKey::Size) } });
             }
             Act::SortDown(down) => window.sort_by(FileSort { down, ..window.sort(window.in_front()) }),
-            Act::Find => window.finding = Some(Finding { words: String::new(), everywhere: true }),
+            Act::Find => window.finding = Some(Finding { words: String::new(), everywhere: !window.gathers() }),
             Act::StopFinding => window.finding = None,
             Act::Words | Act::Idea(_) | Act::Everywhere(_) => {
                 let Some(finding) = &mut window.finding else { return };
