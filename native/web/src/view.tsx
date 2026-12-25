@@ -279,11 +279,11 @@ function Step(props: { place: { title: string; onBack: unknown } }) {
 function Covering(props: { node: Node }) {
     const view = useView();
     const [open, setOpen] = createSignal(false);
-    // It slides in
+    // It slides in, and is closed once it has slid away
     onMount(() => setOpen(true));
     view.place({ open: () => true, title: () => props.node.page, canBack: () => true });
     return (
-        <PaperSlidePage enabled open={open()} title={props.node.page} onBack={() => view.act(props.node.onClose)}>
+        <PaperSlidePage enabled open={open()} title={props.node.page} onBack={() => setOpen(false)} onClosed={() => view.act(props.node.onClose)}>
             <PaperFlex direction="column" padding="full" scrollable="y" fullHeight>
                 <Children of={props.node.children} />
             </PaperFlex>

@@ -163,9 +163,14 @@ impl Pen<'_, '_> {
             .child(view.clone());
         let viewer = self.viewer(&view, at);
         let open = view.read(self.cx).open.is_some();
-        if open {
+        let slid = self.slid(at, open, open, narrow);
+        if open && !slid.leaves {
             let told = view.clone();
-            let back = narrow.then(|| Rc::new(move |_: &mut Window, cx: &mut App| told.update(cx, |own, cx| own.leave_file(cx))) as Back);
+            let back = narrow.then(|| {
+                let closed = told.clone();
+                let leaves = slid.back(move |cx| closed.update(cx, |own, cx| own.close_file(cx)));
+                Rc::new(move |cx: &mut App| told.update(cx, |own, cx| own.leave(leaves.clone(), cx))) as Back
+            });
             self.stands.push(Stand { title: view.read(self.cx).name().to_string().into(), back });
         }
         let menus = self.menus_of_files(&view, at);
@@ -175,7 +180,7 @@ impl Pen<'_, '_> {
             return root.child(tree.flex_none().w(px(t::SIZE_SPLIT_SIDE))).child(viewer).children(menus).into_any_element();
         }
         if open {
-            self.over = Some(Over(viewer.children(menus)));
+            self.over = Some(Over(viewer.children(menus), slid));
             return root.items_start().child(tree.w_full().max_h_full()).into_any_element();
         }
         root.items_start().child(tree.w_full().max_h_full()).children(menus).into_any_element()

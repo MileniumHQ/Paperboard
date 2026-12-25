@@ -1,6 +1,9 @@
 //! Something to choose from, and beside it what's chosen. Where there's no room for both, what's
 //! chosen covers the rest, with a way back.
-use std::rc::Rc;
+use std::{
+    rc::Rc,
+    time::{Duration, Instant},
+};
 
 use super::{Place as At, *};
 use crate::files::{NARROW, photos_edge};
@@ -11,7 +14,7 @@ pub(super) const SPLIT: f32 = 680.;
 /// And tabs down their side: a phone's width and a half.
 const SIDE: f32 = PANEL * 1.5;
 
-pub(super) type Back = Rc<dyn Fn(&mut Window, &mut App)>;
+pub(super) type Back = Rc<dyn Fn(&mut App)>;
 
 /// Where someone is in what's drawn: the bar over it names these.
 #[derive(Clone)]
@@ -21,8 +24,48 @@ pub struct Place {
     pub back: Option<Back>,
 }
 
+/// How long a page takes to come over another, or to leave it.
+const SLIDES: Duration = Duration::from_millis(300);
+
+/// Whether something that covers a page is there, and since when it comes or leaves.
+struct Slide {
+    is_open: bool,
+    leaves: bool,
+    since: Option<Instant>,
+}
+
+/// How far that is by now.
+pub(super) struct Slid {
+    slide: Entity<Slide>,
+    /// 1 where it covers all of the page, and 0 while it isn't there.
+    share: f32,
+    pub leaves: bool,
+}
+
+impl Slid {
+    /// What takes it away: it leaves first, so that it shows the same until it's gone.
+    pub fn back(&self, then: impl Fn(&mut App) + 'static) -> Back {
+        let (slide, then) = (self.slide.clone(), Rc::new(then));
+        Rc::new(move |cx| {
+            if is_still(cx) {
+                return then(cx);
+            }
+            slide.update(cx, |slide, cx| {
+                (slide.leaves, slide.since) = (true, Some(Instant::now()));
+                cx.notify();
+            });
+            let then = then.clone();
+            cx.spawn(async move |cx| {
+                cx.background_executor().timer(SLIDES).await;
+                cx.update(|cx| then(cx));
+            })
+            .detach();
+        })
+    }
+}
+
 /// What covers the page that it's in.
-pub(super) struct Over(pub Div);
+pub(super) struct Over(pub Div, pub Slid);
 
 impl Pen<'_, '_> {
     pub(super) fn panel(&mut self, own: &PaperPanel, at: At) -> AnyElement {
@@ -44,25 +87,33 @@ impl Pen<'_, '_> {
             open.update(self.cx, |open, _| *open = true);
         }
         let root = div().id(at.id()).relative().flex().flex_1().min_w_0().min_h_0().child(measure);
-        if narrow && !*open.read(self.cx) {
-            let before = self.pages.replace(open);
-            let menu = self.nodes(&own.menu, at.child("menu"));
-            self.pages = before;
-            return root.flex_col().children(menu).into_any_element();
-        }
+        let is_open = *open.read(self.cx);
+        let slid = self.slid(at, is_open, is_open, narrow);
         let title = chosen(&own.menu);
         if narrow {
-            let back: Back = Rc::new(move |_, cx| {
-                open.update(cx, |open, cx| {
-                    *open = false;
-                    cx.notify();
-                })
+            let menu = (slid.share < 1.).then(|| {
+                let before = self.pages.replace(open.clone());
+                let menu = self.nodes(&own.menu, at.child("menu"));
+                self.pages = before;
+                div().flex().flex_col().children(menu)
             });
-            self.stands.push(Place { title: title.clone().into(), back: Some(back) });
+            if !is_open {
+                return root.flex_col().children(menu.map(|own| own.flex_1().min_h_0())).into_any_element();
+            }
+            if !slid.leaves {
+                let back = slid.back(move |cx| {
+                    open.update(cx, |open, cx| {
+                        *open = false;
+                        cx.notify();
+                    })
+                });
+                self.stands.push(Place { title: title.clone().into(), back: Some(back) });
+            }
             let before = std::mem::replace(&mut self.named, title);
             let page = self.roomy(&own.children, at);
             self.named = before;
-            return root.child(self.whole(page)).into_any_element();
+            let page = self.whole(page);
+            return root.child(self.cover(menu.unwrap_or_else(div), page, slid.share)).into_any_element();
         }
         let menu = self.nodes(&own.menu, at.child("menu"));
         self.stands.push(Place { title: title.into(), back: None });
@@ -146,9 +197,10 @@ impl Pen<'_, '_> {
         let (narrow, measure) = self.is_narrow(SPLIT, at);
         let root = div().id(at.id()).relative().flex().flex_1().min_w_0().min_h_0().gap(px(t::UIGAP)).child(measure);
         let side = column().children(self.nodes(&own.side, at.child("side")));
-        if own.detail_active {
+        let slid = self.slid(at, own.detail_active, own.detail_active, narrow);
+        if own.detail_active && !slid.leaves {
             let (act, on) = (self.act.clone(), own.on_detail_close.clone());
-            let back = narrow.then(|| Rc::new(move |_: &mut Window, cx: &mut App| act.send(&on, Value::Null, cx)) as Back);
+            let back = narrow.then(|| slid.back(move |cx| act.send(&on, Value::Null, cx)));
             self.stands.push(Place { title: own.detail_title.clone().into(), back });
         }
         if narrow {
@@ -156,7 +208,7 @@ impl Pen<'_, '_> {
                 let before = std::mem::replace(&mut self.named, own.detail_title.clone());
                 let page = column().children(self.nodes(&own.children, at));
                 self.named = before;
-                self.over = Some(Over(page));
+                self.over = Some(Over(page, slid));
             }
             return root.child(side).into_any_element();
         }
@@ -194,10 +246,43 @@ impl Pen<'_, '_> {
 
     /// A page, with what covers it if something in it does.
     pub(super) fn whole(&mut self, page: Div) -> Div {
-        let Some(Over(over)) = self.over.take() else { return column().child(page) };
+        let Some(Over(over, slid)) = self.over.take() else { return column().child(page) };
+        self.cover(page, over, slid.share)
+    }
+
+    /// A page, and another that's this far over it.
+    fn cover(&self, page: Div, over: Div, share: f32) -> Div {
         // It's still laid out, as that tells whether there's room for both by now
-        let page = page.absolute().inset_0().invisible();
-        column().relative().child(page).child(over)
+        let (page, over) = (page.absolute().inset_0(), over.bg(self.theme.surface));
+        if share >= 1. {
+            return column().relative().child(page.invisible()).child(over);
+        }
+        let over = column().relative().left(relative(1. - share)).occlude().shadow(vec![element_shadow()]).child(over);
+        column().relative().overflow_hidden().child(page).child(over)
+    }
+
+    /// How far something is that covers a page while it's `open`. It comes and leaves only where it covers it: a window
+    /// that's made narrow has it there at once. `was` is how it is before it's drawn for the first time.
+    pub(super) fn slid(&mut self, at: At, was: bool, open: bool, covers: bool) -> Slid {
+        let slide = self.window.use_keyed_state(at.child("slide").id(), self.cx, |_, _| Slide { is_open: was, leaves: false, since: None });
+        let moves = covers && open && !is_still(self.cx);
+        let (since, leaves) = slide.update(self.cx, |own, _| {
+            if own.is_open != open {
+                *own = Slide { is_open: open, leaves: false, since: moves.then(Instant::now) };
+            }
+            (own.since, own.leaves)
+        });
+        let along = since.map_or(1., |since| (since.elapsed().as_secs_f32() / SLIDES.as_secs_f32()).min(1.));
+        if along < 1. {
+            self.window.request_animation_frame();
+        }
+        let along = ease_out_quint()(along);
+        let share = match (open, leaves) {
+            (false, _) => 0.,
+            (_, true) => 1. - along,
+            _ => along,
+        };
+        Slid { slide, share, leaves }
     }
 
     /// Whether a dialog is a page of its own, as on a phone.
@@ -207,20 +292,25 @@ impl Pen<'_, '_> {
     }
 
     pub(super) fn covering(&mut self, own: &PaperModal, at: At) -> AnyElement {
-        let (act, on) = (self.act.clone(), own.on_close.clone());
-        let back: Back = Rc::new(move |_: &mut Window, cx: &mut App| act.send(&on, Value::Null, cx));
-        self.stands.push(Place { title: own.page.clone().into(), back: Some(back) });
+        let slid = self.slid(at, false, true, true);
+        if !slid.leaves {
+            let (act, on) = (self.act.clone(), own.on_close.clone());
+            let back = slid.back(move |cx| act.send(&on, Value::Null, cx));
+            self.stands.push(Place { title: own.page.clone().into(), back: Some(back) });
+        }
         let scroll = self.scroll(at);
         let children = self.within(Some(&scroll), |pen| pen.nodes(&own.children, at));
         let inside = div().flex().flex_col().flex_none().p(px(t::UIGAP)).children(children);
-        let page = div().id(at.id()).absolute().inset_0().occlude().flex().flex_col().bg(self.theme.surface);
+        let away = relative(1. - slid.share);
+        let page = div().id(at.id()).absolute().top_0().bottom_0().left(away).w_full().occlude().flex().flex_col().bg(self.theme.surface);
+        let page = page.when(slid.share < 1., |own| own.shadow(vec![element_shadow()]));
         page.track_scroll(&scroll).overflow_y_scroll().child(inside).into_any_element()
     }
 
     pub(super) fn places(&mut self, own: &PaperPlaces, at: At) -> AnyElement {
         for place in &own.places {
             let (act, on) = (self.act.clone(), place.on_back.clone());
-            let back: Option<Back> = (!on.is_none()).then(|| Rc::new(move |_: &mut Window, cx: &mut App| act.send(&on, Value::Null, cx)) as Back);
+            let back: Option<Back> = (!on.is_none()).then(|| Rc::new(move |cx: &mut App| act.send(&on, Value::Null, cx)) as Back);
             self.stands.push(Place { title: place.title.clone().into(), back });
         }
         let (narrow, measure) = self.is_narrow(PANEL, at);

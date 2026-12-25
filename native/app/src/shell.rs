@@ -756,7 +756,7 @@ impl Shell {
         // Out of where someone is in the panel first
         let places = self.open.as_ref().filter(|open| !open.lost).map(|open| open.paper.read(cx).places());
         if let Some(back) = places.and_then(|places| places.iter().rev().find_map(|place| place.back.clone())) {
-            return back(window, cx);
+            return back(cx);
         }
         self.once_saved(Self::go_home, window, cx);
     }
@@ -1003,7 +1003,7 @@ impl Shell {
             let words = words.when_some(back.filter(|_| at < last), |own, back| {
                 let own =
                     own.role(Role::Button).cursor_pointer().tab_index(0).occlude().on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default());
-                own.focus_visible(move |style| style.bg(tint(theme.primary, 0.14))).hover(|style| style.underline()).on_click(move |_, window, cx| back(window, cx))
+                own.focus_visible(move |style| style.bg(tint(theme.primary, 0.14))).hover(|style| style.underline()).on_click(move |_, _, cx| back(cx))
             });
             let step = div().flex().items_center().gap(px(ui::UIGAP_SIXTH)).min_w_0();
             let step = if at == last && at > 0 { step.flex_none().max_w(relative(0.65)) } else { step.flex_shrink(if at == 0 { 1. } else { 2. }) };
