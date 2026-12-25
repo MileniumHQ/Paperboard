@@ -209,7 +209,9 @@ impl Pen<'_, '_> {
                 false => vec![raised(theme.border_strong)],
             })
             // A symbol doesn't make it any higher
-            .child(div().flex_none().flex().items_center().text_color(theme.primary_ink).when(plain, |own| own.h_0()).children(icons))
+            .when(!icons.is_empty(), |own| {
+                own.child(div().flex_none().flex().items_center().text_color(theme.primary_ink).when(plain, |own| own.h_0()).children(icons))
+            })
             .child(
                 div()
                     .flex()
