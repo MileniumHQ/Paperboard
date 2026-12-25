@@ -75,14 +75,6 @@ async fn terraria(settings: Value) -> Host {
     host
 }
 
-async fn run(app: &mut Window, command: &str, inputs: Value) -> Result<Value, String> {
-    app.run(&format!("one/command.{command}"), inputs).await
-}
-
-async fn read(app: &mut Window, value: &str) -> Value {
-    app.read(&format!("one/value.{value}"), json!({})).await.unwrap()
-}
-
 async fn until(app: &mut Window, value: &str, is: Value) {
     while read(app, value).await != is {
         tokio::time::sleep(Duration::from_millis(20)).await;
