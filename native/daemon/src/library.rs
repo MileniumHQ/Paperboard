@@ -131,6 +131,18 @@ pub enum Ask {
     Changed,
 }
 
+/// Keeps the packages that panels use at the newest version too.
+async fn renew(home: PathBuf) {
+    let packages = home.join("packages");
+    let went = async {
+        packages::renew(&packages, &endpoints::registry(&home)?, &packages::key()).await?;
+        packages::settle(&packages, &home.join("keep")).await
+    };
+    if let Err(error) = went.await {
+        eprintln!("papercrane: packages can't be updated: {error:#}");
+    }
+}
+
 /// What looking for newer versions came to.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Outcome {
@@ -241,6 +253,7 @@ pub fn keep(home: &Path, here: &Here, peers: Peers, events: mpsc::UnboundedSende
                 () = sleep_until(again) => {
                     if Instant::now() >= look {
                         library.look().await;
+                        spawn_local(renew(library.home.clone()));
                         look = Instant::now() + LOOK;
                     }
                 }

@@ -23,6 +23,8 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use tokio::task::spawn_blocking;
 
+use crate::keep;
+
 static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
 
 /// What Paperboard's releases are signed with.
@@ -203,6 +205,9 @@ pub fn clear(packages: &Path) -> io::Result<()> {
 }
 
 const GETTING: &str = ".getting-";
+/// Newer versions, each with what `index.json` is to say of it.
+const READY: &str = ".ready-";
+const NOTE: &str = "note.json";
 
 /// Gets a package that isn't here, and returns the folder that its `bin` is in. `registry` says
 /// where to get it, and `key` what it has to be signed with.
@@ -236,6 +241,10 @@ impl Offer {
         let offer = Self { name: own, version, build };
         offer.verify(key)?;
         Ok(offer)
+    }
+
+    fn note(&self) -> Result<Value> {
+        Ok(json!({"name": self.name, "version": self.version, "sha256": self.build.sha256, "installedAt": now()?}))
     }
 
     /// Only what Paperboard signed for this system is ever run.
@@ -403,11 +412,83 @@ fn put(packages: &Path, ready: &Path, offer: &Offer) -> Result<()> {
         fs::remove_dir_all(&to)?;
     }
     fs::rename(ready, &to)?;
-    // v0.5 looks here for what it has
-    let path = packages.join("index.json");
-    let mut index: Map<String, Value> = store::load(&path).context("index.json is damaged")?.unwrap_or_default();
-    index.insert(offer.name.clone(), json!({"name": offer.name, "version": offer.version, "sha256": offer.build.sha256, "installedAt": now()?}));
-    Ok(store::save(&path, &index)?)
+    note(packages, &offer.name, offer.note()?)
+}
+
+/// v0.5 looks there for what it has, too.
+fn index(packages: &Path) -> Result<Map<String, Value>> {
+    Ok(store::load(&packages.join("index.json")).context("index.json is damaged")?.unwrap_or_default())
+}
+
+fn note(packages: &Path, name: &str, note: Value) -> Result<()> {
+    let mut index = index(packages)?;
+    index.insert(name.into(), note);
+    Ok(store::save(&packages.join("index.json"), &index)?)
+}
+
+/// Gets the newest version of each one that's here, and leaves it beside that until `settle`.
+pub async fn renew(packages: &Path, registry: &str, key: &str) -> Result<()> {
+    for (name, has) in index(packages)? {
+        let ready = packages.join(format!("{READY}{name}"));
+        let noted: Option<Value> = store::load(&ready.join(NOTE))?;
+        if !is_name(&name) || place::package(packages, &name).is_none() {
+            continue;
+        }
+        let went = async {
+            let offer = Offer::find(registry, key, &name).await?;
+            // They aren't all numbered the same way, so what the registry has is the newest
+            if [Some(&has), noted.as_ref()].into_iter().flatten().any(|own| own["version"] == offer.version) {
+                return Ok(());
+            }
+            let own = packages.join(format!("{GETTING}{name}"));
+            let got = offer.bring(&own, |_| {}).await?;
+            // Its folder is all that's kept, so it goes in there first
+            store::save(&own.join(NOTE), &offer.note()?)?;
+            fs::rename(got, own.join("package"))?;
+            if ready.exists() {
+                fs::remove_dir_all(&ready)?;
+            }
+            Ok::<_, anyhow::Error>(fs::rename(own, &ready)?)
+        };
+        if let Err(error) = went.await {
+            eprintln!("papercrane: {name} can't be updated: {error:#}");
+        }
+    }
+    Ok(())
+}
+
+/// Puts new versions in their places, but for those of panels that have something running: that may be running from it.
+/// `keepers` is where each panel has a folder with its own.
+pub async fn settle(packages: &Path, keepers: &Path) -> Result<()> {
+    let users: BTreeMap<String, Vec<String>> = store::load(&packages.join("users.json")).context("users.json is damaged")?.unwrap_or_default();
+    for name in index(packages)?.keys().filter(|name| is_name(name)) {
+        let ready = packages.join(format!("{READY}{name}"));
+        let Some(has) = store::load::<Value>(&ready.join(NOTE))? else { continue };
+        let mut running = 0;
+        for panel in users.get(name).into_iter().flatten() {
+            running += keep::running_in(&keepers.join(panel)).await?;
+        }
+        if running > 0 {
+            continue;
+        }
+        // This may have been begun before, by one that ended at any point of it
+        let (new, here, old) = (ready.join("package"), packages.join(name), ready.join("old"));
+        if new.exists() {
+            if here.exists() {
+                if old.exists() {
+                    fs::remove_dir_all(&old)?;
+                }
+                fs::rename(&here, &old)?;
+            }
+            if let Err(error) = fs::rename(new, &here) {
+                fs::rename(old, here)?;
+                return Err(error.into());
+            }
+        }
+        note(packages, name, has)?;
+        fs::remove_dir_all(ready)?;
+    }
+    Ok(())
 }
 
 /// As JavaScript writes it.
@@ -514,6 +595,29 @@ mod tests {
         let (registry, key) = self::registry(zipped(&[("tool-1.2/bin/tool", "run"), ("tool-1.2/lib/a", "a")]), |_| {}).await;
         let got = get(&packages, &registry, &key, "tool-1", |_| {}).await.unwrap();
         assert_eq!((fs::read_to_string(got.join("bin/tool")).unwrap().as_str(), fs::read_to_string(got.join("lib/a")).unwrap().as_str()), ("run", "a"));
+    }
+
+    #[tokio::test]
+    async fn a_newer_one_comes_when_nothing_runs_from_the_one_before() {
+        let folder = tempfile::tempdir().unwrap();
+        let (packages, keepers) = (folder.path().join("packages"), folder.path().join("keep"));
+        let (registry, key) = self::registry(archive(&[("bin/tool", FILE, "new")]), |_| {}).await;
+        get(&packages, &registry, &key, "tool-1", |_| {}).await.unwrap();
+        let tool = packages.join("tool-1/bin/tool");
+        let version = || index(&packages).unwrap()["tool-1"]["version"].clone();
+        let left = || fs::read_dir(&packages).unwrap().filter(|own| own.as_ref().unwrap().file_name().to_string_lossy().starts_with('.')).count();
+        // Up to date
+        renew(&packages, &registry, &key).await.unwrap();
+        assert_eq!(left(), 0);
+        note(&packages, "tool-1", json!({ "version": "1.1" })).unwrap();
+        fs::write(&tool, "old").unwrap();
+        renew(&packages, &registry, &key).await.unwrap();
+        assert_eq!((fs::read_to_string(&tool).unwrap().as_str(), left()), ("old", 1));
+
+        // One that ended halfway is taken further
+        fs::rename(packages.join("tool-1"), packages.join(".ready-tool-1/old")).unwrap();
+        settle(&packages, &keepers).await.unwrap();
+        assert_eq!((fs::read_to_string(&tool).unwrap().as_str(), version(), left()), ("new", json!("1.2"), 0));
     }
 
     #[tokio::test]

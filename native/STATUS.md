@@ -190,7 +190,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - **Drive**: missing are finding people, pets and things in photos, and disks on macOS and Windows. Emptying the trash is offered when it's empty too. Closing the app during a transfer
   ends it without a question, which a browser asks.
 - **Packages**: v0.5 made some of them on the computer, from a recipe. Of those, only what's put together from `.tar.gz` and `.zip` files
-  can be got, such as SteamCMD. None can be updated or removed yet. Zip files, which Windows gets, were only tried in tests.
+  can be got, such as SteamCMD, or a single file. They update when nothing of the panels that use them runs. Zip files, which Windows gets, were only tried in tests.
 - **Settings**: Disable blur only changes browsers, since the window has none, and
   both of those switches start off on a computer without a graphics card, where v0.5 turned them on.
 - **Bot Creator**: missing is what it says about Blocks when that isn't there or a bot is deleted: this

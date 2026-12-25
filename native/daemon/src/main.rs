@@ -129,6 +129,9 @@ async fn serve(home: PathBuf, how: &cli::Serve, is_usual: bool) -> Result<ExitCo
         _ => {}
     }
     packages::clear(&home.join("packages")).context("can't clear away unfinished packages")?;
+    if let Err(error) = packages::settle(&home.join("packages"), &home.join("keep")).await {
+        eprintln!("papercrane: packages can't be updated: {error:#}");
+    }
     let mut listener = Listener::bind(&socket).with_context(|| format!("can't listen on {}", socket.display()))?;
 
     let network = Chosen { port: how.listen.port, host: how.listen.host };
