@@ -17,7 +17,12 @@ use paper::{
 use serde_json::{Value, json};
 use sysinfo::System;
 
-use crate::meter::Meter;
+use crate::{
+    keep,
+    library::{self, Listed},
+    meter::Meter,
+    packages,
+};
 
 static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
 
@@ -62,6 +67,13 @@ impl OwnBlocks {
         }
     }
 
+    /// A panel is gone, and what was wrong in it.
+    pub fn forget(&mut self, panel: &str) {
+        if self.problems.remove(panel).is_some_and(|own| !own.is_empty()) {
+            self.blocks.changed("", "problems");
+        }
+    }
+
     /// The latest first.
     fn problems(&self, lang: &str) -> Value {
         let mut all: Vec<_> = self.problems.iter().flat_map(|(panel, own)| own.iter().rev().map(move |own| (panel, own))).collect();
@@ -72,8 +84,24 @@ impl OwnBlocks {
             .collect()
     }
 
-    /// `computers` begins with this one. The panels are with whether they run. Returns the ID of one that's
-    /// to start again, and who's told when it does.
+    /// What's here changed.
+    pub fn panels_changed(&mut self, before: &[PanelInfo], panels: &[PanelInfo]) {
+        let old = |id: &str| before.iter().find(|own| own.id == id);
+        for own in panels {
+            match old(&own.id) {
+                None => self.blocks.happened("", "panel-added", &json!({ "panel": own.id })),
+                Some(was) if was.version != own.version => self.blocks.happened("", "panel-updated", &json!({ "panel": own.id, "from": was.version })),
+                Some(_) => {}
+            }
+        }
+        for own in before.iter().filter(|own| panels.iter().all(|new| new.id != own.id)) {
+            self.blocks.happened("", "panel-removed", &json!({ "id": own.id, "name": own.name }));
+        }
+        self.blocks.changed_offer(|lang| Offer { panels: panels.to_vec(), ..offer().say(lang, &WORDS) });
+    }
+
+    /// `computers` begins with this one. The panels are with whether they run. Returns what's to be done to one of
+    /// them, by its ID, and who's told once it is.
     pub fn hear(
         &mut self,
         said: Said,
@@ -81,7 +109,7 @@ impl OwnBlocks {
         panels: &[(PanelInfo, bool)],
         home: &Path,
         programs: impl FnOnce() -> HashMap<PathBuf, String>,
-    ) -> Option<(String, Reply)> {
+    ) -> Option<(Wish, String, Reply)> {
         let offer = |lang: &str| Offer { panels: panels.iter().map(|(info, _)| info.clone()).collect(), ..offer().say(lang, &WORDS) };
         let call = self.blocks.hear(said, offer)?;
         let answer = match (&call.does, call.id.as_str()) {
@@ -102,15 +130,98 @@ impl OwnBlocks {
                 self.report(of("panel"), of("key"), None);
                 Ok(Value::Null)
             }
-            (Does::Run, "restart-panel") => match call.inputs.text("panel") {
-                panel if panels.iter().any(|(own, _)| own.id == panel) => return Some((panel.into(), call.reply)),
+            (Does::Run, "add-panel") => {
+                let panel = call.inputs.text("panel");
+                match panels.iter().find(|(own, _)| own.id == panel) {
+                    Some((own, _)) => Err(gone(&call.lang, "alreadyInstalled", &own.name)),
+                    None => return Some((Wish::Add, panel.into(), call.reply)),
+                }
+            }
+            (Does::Run, does) if let Some(wish) = Wish::of(does) => match call.inputs.text("panel") {
+                panel if panels.iter().any(|(own, _)| own.id == panel) => return Some((wish, panel.into(), call.reply)),
                 panel => Err(gone(&call.lang, "panel", panel)),
             },
+            (Does::Field(field, id), "panel") if field == "update" => {
+                let (home, own, lang) = (home.to_path_buf(), panels.iter().find(|(own, _)| *id == *own.id).map(|(own, _)| own.clone()), call.lang.clone());
+                call.reply.with(async move {
+                    let own = own.ok_or_else(|| gone(&lang, "panel", ""))?;
+                    let newer = library::newer(&home, &own).await.map_err(|error| packages::problem(&error).say(&lang))?;
+                    Ok(json!(newer.map(|version| version.to_string())))
+                });
+                return None;
+            }
+            (Does::Field(field, id), "panel") if field == "programs" => {
+                let kept = home.join("keep").join(id.as_str().filter(|id| panels.iter().any(|(own, _)| own.id == *id)).unwrap_or("none"));
+                call.reply.with(async move { Ok(json!(keep::running_in(&kept).await.map_err(|error| format!("{error:#}"))?)) });
+                return None;
+            }
+            (Does::Read, "available-updates") => {
+                let (home, panels, lang) = (home.to_path_buf(), panels.iter().map(|(own, _)| own.clone()).collect::<Vec<_>>(), call.lang.clone());
+                call.reply.with(async move {
+                    let mut all = Vec::new();
+                    for own in panels {
+                        if library::newer(&home, &own).await.map_err(|error| packages::problem(&error).say(&lang))?.is_some() {
+                            all.push(own.id);
+                        }
+                    }
+                    Ok(json!(all))
+                });
+                return None;
+            }
+            (_, "store-panel" | "store-panels") => {
+                let (home, lang, does) = (home.to_path_buf(), call.lang.clone(), call.does.clone());
+                let here: Vec<String> = panels.iter().map(|(own, _)| own.id.clone()).collect();
+                call.reply.with(async move {
+                    let all = library::store(&home).await.map_err(|error| packages::problem(&error).say(&lang))?;
+                    of_store(&does, &all, &here, &lang)
+                });
+                return None;
+            }
             _ => answer(&call, computers, panels),
         };
         call.reply.answer(answer);
         None
     }
+}
+
+/// What a block has done to a panel.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Wish {
+    Add,
+    Remove,
+    Update,
+    Enable,
+    Disable,
+    Restart,
+}
+
+impl Wish {
+    fn of(command: &str) -> Option<Self> {
+        Some(match command {
+            "remove-panel" => Self::Remove,
+            "update-panel" => Self::Update,
+            "enable-panel" => Self::Enable,
+            "disable-panel" => Self::Disable,
+            "restart-panel" => Self::Restart,
+            _ => return None,
+        })
+    }
+}
+
+fn of_store(does: &Does, all: &[Listed], here: &[String], lang: &str) -> Result<Value, String> {
+    Ok(match does {
+        Does::Values => all.iter().map(|own| json!(Choice { label: own.name.clone(), value: json!(own.id) })).collect(),
+        Does::Field(field, id) => {
+            let own = all.iter().find(|own| *id == *own.id).ok_or_else(|| gone(lang, "store", id.as_str().unwrap_or_default()))?;
+            match field.as_str() {
+                "name" => json!(own.name),
+                "description" => json!(own.description),
+                "version" => json!(own.version),
+                _ => json!(here.contains(&own.id)),
+            }
+        }
+        _ => all.iter().map(|own| own.id.clone()).collect(),
+    })
 }
 
 fn offer() -> Offer {
@@ -151,11 +262,30 @@ fn offer() -> Offer {
             blocks::command("dismiss-problem").icon("close").with([own("problem")]),
         ],
     );
-    let fields = [text("name").asked(), text("version").asked(), flag("running").asked()];
+    let fields = [
+        text("name").asked(),
+        text("version").asked(),
+        flag("enabled").asked(),
+        flag("running").asked(),
+        number("programs").asked(),
+        text("update").maybe().asked(),
+    ];
+    let listed = [text("name").asked(), text("description").asked(), text("version").asked(), flag("installed").asked()];
     let panels = [
         blocks::kind("panel", "text").icon("widgets").listed().with(fields),
         blocks::value("installed-panels", "list<panel>").icon("widgets"),
+        blocks::kind("store-panel", "text").icon("storefront").listed().with(listed),
+        blocks::value("available-updates", "list<panel>").icon("update"),
+        blocks::value("store-panels", "list<store-panel>").icon("storefront"),
+        blocks::command("add-panel").icon("add_circle").with([field("panel", "store-panel")]).gives("panel"),
+        blocks::command("remove-panel").icon("delete").with([own("panel")]).dangerous(),
+        blocks::command("update-panel").icon("update").with([own("panel")]).gives("panel"),
+        blocks::command("enable-panel").icon("play_circle").with([own("panel")]),
+        blocks::command("disable-panel").icon("block").with([own("panel")]),
         blocks::command("restart-panel").icon("restart_alt").with([own("panel")]),
+        blocks::event("panel-added").icon("add_circle").tells([own("panel")]),
+        blocks::event("panel-removed").icon("delete").tells([text("id"), text("name")]),
+        blocks::event("panel-updated").icon("update").tells([own("panel"), text("from")]),
     ];
     all.add("panels", "widgets", "", panels);
     all
@@ -193,6 +323,7 @@ fn answer(call: &Call, computers: &[ComputerInfo], panels: &[(PanelInfo, bool)])
             match field.as_str() {
                 "name" => json!(own.name),
                 "version" => json!(own.version),
+                "enabled" => json!(!own.disabled),
                 _ => json!(runs),
             }
         }

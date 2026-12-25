@@ -572,6 +572,7 @@ impl Shell {
                 });
                 let (key, detail) = match why {
                     Loss::NoPanel => ("lost.noPanel", String::new()),
+                    Loss::Disabled => ("lost.disabled", String::new()),
                     Loss::Failed { detail } => ("lost.failed", detail),
                     Loss::Slow => ("lost.slow", String::new()),
                     // The last two are for panels' own lines

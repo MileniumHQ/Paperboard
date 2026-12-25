@@ -31,11 +31,12 @@ use tokio::{
 use tokio_rustls::TlsAcceptor;
 
 use super::{
-    admission::{HOME, Handed, LOCATION},
+    admission::{HOME, Handed, LOCATION, PANEL, RUNS},
     door::{Cert, random},
     files::{Way, wants_file},
-    group::{Computer, Group, Place, id_of},
+    group::{Computer, Group, Place, id_of, version_in},
     here::{address, here, name},
+    look::Version,
     nearby::{Announced, Looking},
     pairing::{Code, Guess, Paired, SHOWN, Typed},
     setup::{self, Answer, Answers, Impostor},
@@ -605,11 +606,8 @@ impl Peers {
 
     /// Adds one, or changes it, for all of them.
     pub fn put_location(&self, location: &impl Serialize) -> Result<()> {
-        let changed = self.0.group.borrow_mut().put_location(serde_json::to_value(location)?)?;
-        if changed {
-            self.settle();
-        }
-        Ok(())
+        let location = serde_json::to_value(location)?;
+        self.edit(|group| group.put_location(location))
     }
 
     /// How Home is arranged, on a window and on a phone: the same on all of them.
@@ -620,15 +618,41 @@ impl Peers {
     }
 
     pub fn put_home(&self, layout: &str, value: Value) -> Result<()> {
-        if self.0.group.borrow_mut().put_home(layout, value)? {
-            self.settle();
-        }
-        Ok(())
+        self.edit(|group| group.put_home(layout, value))
     }
 
     pub fn forget_location(&self, id: &str) -> Result<()> {
-        let changed = self.0.group.borrow_mut().forget_location(id)?;
-        if changed {
+        self.edit(|group| group.forget_location(id))
+    }
+
+    // Which panels there are
+
+    /// The panels that all of them have, and with false those that were removed.
+    pub fn panels(&self) -> BTreeMap<String, bool> {
+        let group = self.0.group.borrow();
+        group.lines().values().filter_map(|line| Some((line.key.strip_prefix(PANEL)?.into(), !line.gone))).collect()
+    }
+
+    /// The newest version of each that runs anywhere.
+    pub fn runs(&self) -> BTreeMap<String, Version> {
+        let group = self.0.group.borrow();
+        group.lines().values().filter(|line| !line.gone).filter_map(|line| Some((line.key.strip_prefix(RUNS)?.into(), version_in(line)?))).collect()
+    }
+
+    pub fn name_panel(&self, id: &str, again: bool) -> Result<()> {
+        self.edit(|group| group.name_panel(id, again))
+    }
+
+    pub fn end_panel(&self, id: &str) -> Result<()> {
+        self.edit(|group| group.end_panel(id))
+    }
+
+    pub fn raise(&self, id: &str, version: Version) -> Result<()> {
+        self.edit(|group| group.raise(id, version))
+    }
+
+    fn edit(&self, change: impl FnOnce(&mut Group) -> Result<bool>) -> Result<()> {
+        if change(&mut self.0.group.borrow_mut())? {
             self.settle();
         }
         Ok(())
@@ -645,6 +669,11 @@ impl Peers {
             self.call_soon();
         }
         Ok(())
+    }
+
+    /// Nothing of what it shares is kept here anymore.
+    pub fn forget_values(&self, panel: &str) -> Result<()> {
+        self.0.shared.borrow_mut().forget(panel)
     }
 
     fn take_values(&self, panel: &str, theirs: Value) -> Result<()> {

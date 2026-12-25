@@ -11,9 +11,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::{
-    admission::{CLOUD, COMPUTER, HOME, Handed, LOCATION, PANEL, VOUCH, Vouch, cert_of, print_of},
+    admission::{CLOUD, COMPUTER, HOME, Handed, LOCATION, PANEL, RUNS, VOUCH, Vouch, cert_of, is_panel_id, print_of},
     door::{Cert, Identity, Tokens, same},
     list::{Draft, Line, Lines, List},
+    look::Version,
     pairing::Paired,
 };
 
@@ -395,6 +396,41 @@ impl Group {
         })
     }
 
+    /// Has all of them have this panel, also after it was removed if that's `again`. v0.5 fills in which version.
+    pub fn name_panel(&mut self, id: &str, again: bool) -> Result<bool> {
+        ensure!(is_panel_id(id), "{id:?} isn't a panel's ID");
+        let key = format!("{PANEL}{id}");
+        self.edit(|list| {
+            if list.get(&key).is_none_or(|line| line.gone && again) {
+                list.start(&key, true.into(), 0);
+            }
+            Ok(())
+        })
+    }
+
+    pub fn end_panel(&mut self, id: &str) -> Result<bool> {
+        self.edit(|list| {
+            // One that was never there would come with the next computer that has it
+            if list.get(&format!("{PANEL}{id}")).is_none() {
+                list.start(&format!("{PANEL}{id}"), true.into(), 0);
+            }
+            list.end(&format!("{PANEL}{id}"), None);
+            list.end(&format!("{RUNS}{id}"), None);
+            Ok(())
+        })
+    }
+
+    /// This version of a panel runs here, which is news when none runs a newer one.
+    pub fn raise(&mut self, id: &str, version: Version) -> Result<bool> {
+        let key = format!("{RUNS}{id}");
+        self.edit(|list| {
+            if list.present(&key).and_then(version_in).is_none_or(|known| known < version) {
+                list.start(&key, json!({ "version": version.to_string() }), 0);
+            }
+            Ok(())
+        })
+    }
+
     pub fn put_home(&mut self, layout: &str, value: Value) -> Result<bool> {
         ensure!(["window", "phone"].contains(&layout) && value.is_object(), "that isn't how Home is arranged");
         self.edit(|list| {
@@ -504,6 +540,10 @@ impl Group {
         }
         Ok(())
     }
+}
+
+pub fn version_in(line: &Line) -> Option<Version> {
+    Version::read(line.value["version"].as_str()?)
 }
 
 fn key_of(print: &str) -> String {

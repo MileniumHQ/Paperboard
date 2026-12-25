@@ -73,7 +73,22 @@
                 "name": "Panel",
                 "description": "A panel installed on this computer",
                 "with": {
-                    "running": "Is Running"
+                    "running": "Is Running",
+                    "enabled": "Is Enabled",
+                    "programs": "Programs It Runs",
+                    "update": "Newer Version"
+                },
+                "about": {
+                    "programs": "How many game servers, bots or terminals it keeps going; they stop when it is disabled",
+                    "update": "The store's newer version; nothing when it's up to date"
+                }
+            },
+            "store-panel": {
+                "name": "Store Panel",
+                "description": "A panel in the store, installed or not",
+                "with": {
+                    "description": "Description",
+                    "installed": "Is Installed"
                 }
             }
         },
@@ -87,6 +102,31 @@
                 "name": "Restart Panel",
                 "description": "Restarts a panel on this computer",
                 "text": "Restart panel {panel}"
+            },
+            "add-panel": {
+                "name": "Add Panel",
+                "description": "Installs a panel from the store on every paired computer",
+                "text": "Add panel {panel}"
+            },
+            "remove-panel": {
+                "name": "Remove Panel",
+                "description": "Uninstalls a panel from every paired computer; its settings and files are kept",
+                "text": "Remove panel {panel}"
+            },
+            "update-panel": {
+                "name": "Update Panel",
+                "description": "Updates a panel to the store's newest version on every paired computer; does nothing when it's up to date, and fails while a window has it open",
+                "text": "Update panel {panel}"
+            },
+            "enable-panel": {
+                "name": "Enable Panel",
+                "description": "Lets this computer run a panel again",
+                "text": "Enable panel {panel}"
+            },
+            "disable-panel": {
+                "name": "Disable Panel",
+                "description": "Stops a panel and everything it runs on this computer, and keeps it from starting; its settings and files are kept",
+                "text": "Disable panel {panel}"
             }
         },
         "value": {
@@ -129,11 +169,51 @@
                 "name": "Installed Panels",
                 "description": "The panels installed on this computer, by name",
                 "text": "installed panels"
+            },
+            "available-updates": {
+                "name": "Panels With Updates",
+                "description": "The installed panels the store has a newer version of",
+                "text": "panels with updates"
+            },
+            "store-panels": {
+                "name": "Store Panels",
+                "description": "Every panel in the store, by name",
+                "text": "store panels"
             }
         },
         "gone": {
             "computer": "That computer isn't paired with this one.",
-            "panel": "This computer doesn't have the panel {panel}."
+            "panel": "This computer doesn't have the panel {panel}.",
+            "alreadyInstalled": "{panel} is already installed.",
+            "store": "The store has no panel {panel}."
+        },
+        "event": {
+            "panel-added": {
+                "name": "When a Panel Is Added",
+                "description": "Fires when a panel is installed on this computer",
+                "text": "When a panel is added",
+                "with": {
+                    "panel": "Added Panel"
+                }
+            },
+            "panel-removed": {
+                "name": "When a Panel Is Removed",
+                "description": "Fires when a panel is uninstalled from this computer",
+                "text": "When a panel is removed",
+                "with": {
+                    "id": "Removed Panel ID",
+                    "name": "Removed Panel Name"
+                }
+            },
+            "panel-updated": {
+                "name": "When a Panel Updates",
+                "description": "Fires when a panel on this computer changes to another version",
+                "text": "When a panel updates",
+                "with": {
+                    "panel": "Updated Panel",
+                    "from": "Old Version"
+                }
+            }
         }
     },
     "errors": {
@@ -170,6 +250,20 @@
             "secure": "The URL must start with https://.",
             "signIn": "Leave sign-in details out of the URL.",
             "query": "The URL must end at its path, without ? or #."
+        },
+        // a panel or a program that comes from Paperboard's registry
+        "noBuild": "There's no {name} for this computer's system ({system}).",
+        "unsigned": "{name} isn't signed by Paperboard, so it wasn't used.",
+        // {name} is a panel's
+        "library": {
+            "notAdded": "Couldn't add {name}",
+            "notUpdated": "Couldn't update {name}",
+            "notRemoved": "Couldn't remove {name}",
+            "notYet": "There's no version of it for this Paperboard yet.",
+            "needsNewer": "It needs Paperboard {needed} or newer, and this computer has {running}. It updates once Paperboard here does.",
+            "held": "A window shows it. It updates once that's closed.",
+            "didNotStart": "Version {version} didn't start, so it isn't used.",
+            "linked": "It runs from the folder that someone works on, so it can't be removed here."
         },
         "said": "{text}",
         "connection": {

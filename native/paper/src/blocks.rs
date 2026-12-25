@@ -878,6 +878,11 @@ pub struct Reply {
 }
 
 impl Reply {
+    /// The language of whoever asked.
+    pub fn lang(&self) -> &str {
+        &self.lang
+    }
+
     pub fn done(self, value: impl Into<Value>) {
         self.answer(Ok(value.into()));
     }

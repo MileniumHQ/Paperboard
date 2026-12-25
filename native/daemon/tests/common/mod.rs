@@ -95,7 +95,11 @@ impl Daemon {
 
     /// The panel, once the daemon has started it.
     pub async fn panel(&self) -> Peer {
-        let token = self.data().join("token");
+        self.panel_named(ID).await
+    }
+
+    pub async fn panel_named(&self, id: &str) -> Peer {
+        let token = self.dir.path().join("files").join(id).join("token");
         until(|| fs::read_to_string(&token).is_ok_and(|text| text.ends_with('\n'))).await;
         let mut panel = self.connect().await;
         panel.say(&Control::HelloPanel { protocol: PROTOCOL, token: fs::read_to_string(&token).unwrap().trim().into() });

@@ -26,6 +26,8 @@
         "outdated": "{computer} a une autre version de {panel}",
         "outdatedHint": "Mettez à jour {panel} sur les deux ordinateurs.",
         "missing": "{computer} n’a pas {panel}",
+        "disabled": "{panel} est désactivé sur {computer}",
+        "disabledHint": "Rien ne s’exécute là-bas tant que vous ne l’activez pas. Ses paramètres et ses fichiers restent comme vous les avez laissés.",
         "failed": "{panel} ne répond pas sur {computer}",
         "failedHint": "Paperboard continue d’essayer."
     },

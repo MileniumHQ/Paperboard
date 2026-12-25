@@ -21,7 +21,8 @@
         "stopped": "{panel} stopped",
         "failed": "{panel} couldn't start",
         "slow": "{panel} took too long to start",
-        "noPanel": "This computer doesn't have {panel}"
+        "noPanel": "This computer doesn't have {panel}",
+        "disabled": "{panel} is disabled"
     },
     "files": {
         "saving": "Saving “{name}”",
@@ -74,6 +75,5 @@
         }
     },
     "startupNotSet": "Couldn't apply Run on startup",
-    "tryAgain": "Try again",
-    "noPanels": "No panels"
+    "tryAgain": "Try again"
 }

@@ -26,7 +26,7 @@ export interface ComputerInfo {
 }
 
 /** Why a panel shows nothing anymore. */
-export type Loss = { is: "noPanel" | "slow" | "stopped" } | { is: "failed"; detail: string };
+export type Loss = { is: "noPanel" | "disabled" | "slow" | "stopped" } | { is: "failed"; detail: string };
 
 /** How Paperboard looks on this computer. */
 export interface Preferences {

@@ -17,6 +17,8 @@ use super::{
 
 pub const COMPUTER: &str = "computer/";
 pub const PANEL: &str = "panel/";
+/// Which version of a panel runs somewhere. v0.5 hands these on without knowing them.
+pub const RUNS: &str = "runs/";
 pub const LOCATION: &str = "location/";
 pub const HOME: &str = "home/";
 pub const CLOUD: &str = "cloud/";
@@ -165,6 +167,9 @@ fn makes_sense(line: &Line) -> bool {
     if let Some(id) = line.key.strip_prefix(PANEL) {
         // `true` is from v0.4, which names no version
         return is_panel_id(id) && (*value == true || text(&value["version"], 32));
+    }
+    if let Some(id) = line.key.strip_prefix(RUNS) {
+        return is_panel_id(id) && text(&value["version"], 32);
     }
     if let Some(id) = line.key.strip_prefix(LOCATION) {
         return value["id"] == id && !id.is_empty();

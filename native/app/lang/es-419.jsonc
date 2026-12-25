@@ -21,7 +21,8 @@
         "stopped": "{panel} se detuvo",
         "failed": "{panel} no se pudo iniciar",
         "slow": "{panel} tardó demasiado en iniciar",
-        "noPanel": "Esta computadora no tiene {panel}"
+        "noPanel": "Esta computadora no tiene {panel}",
+        "disabled": "{panel} está desactivado"
     },
     "files": {
         "saving": "Guardando “{name}”",
@@ -75,6 +76,5 @@
         }
     },
     "startupNotSet": "No se pudo aplicar “Ejecutar al iniciar”",
-    "tryAgain": "Intentar de nuevo",
-    "noPanels": "No hay paneles"
+    "tryAgain": "Intentar de nuevo"
 }

@@ -22,7 +22,7 @@ const OLDEST: Version = Version(0, 5, 0);
 const BANNER: Duration = Duration::from_secs(3);
 
 /// What comes after the last number doesn't count.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Version(u64, u64, u64);
 
 impl std::fmt::Display for Version {

@@ -73,7 +73,22 @@
                 "name": "Panneau",
                 "description": "Un panneau installé sur cet ordinateur",
                 "with": {
-                    "running": "Est en cours d’exécution"
+                    "running": "Est en cours d’exécution",
+                    "enabled": "Est activé",
+                    "programs": "Programmes qu’il exécute",
+                    "update": "Version plus récente"
+                },
+                "about": {
+                    "programs": "Combien de serveurs de jeu, de bots ou de terminaux il maintient en marche; ils s’arrêtent quand on le désactive",
+                    "update": "La version plus récente de la boutique; rien s’il est à jour"
+                }
+            },
+            "store-panel": {
+                "name": "Panneau de la boutique",
+                "description": "Un panneau de la boutique, installé ou non",
+                "with": {
+                    "description": "Description",
+                    "installed": "Est installé"
                 }
             }
         },
@@ -87,6 +102,31 @@
                 "name": "Redémarrer un panneau",
                 "description": "Redémarre un panneau sur cet ordinateur",
                 "text": "Redémarrer le panneau {panel}"
+            },
+            "add-panel": {
+                "name": "Ajouter un panneau",
+                "description": "Installe un panneau de la boutique sur tous les ordinateurs jumelés",
+                "text": "Ajouter le panneau {panel}"
+            },
+            "remove-panel": {
+                "name": "Retirer un panneau",
+                "description": "Désinstalle un panneau de tous les ordinateurs jumelés; ses paramètres et ses fichiers sont conservés",
+                "text": "Retirer le panneau {panel}"
+            },
+            "update-panel": {
+                "name": "Mettre à jour un panneau",
+                "description": "Met à jour un panneau vers la version la plus récente du magasin sur tous les ordinateurs jumelés; ne fait rien s’il est à jour et échoue tant qu’une fenêtre l’affiche",
+                "text": "Mettre à jour le panneau {panel}"
+            },
+            "enable-panel": {
+                "name": "Activer un panneau",
+                "description": "Permet à cet ordinateur d’exécuter de nouveau un panneau",
+                "text": "Activer le panneau {panel}"
+            },
+            "disable-panel": {
+                "name": "Désactiver un panneau",
+                "description": "Arrête un panneau et tout ce qu’il exécute sur cet ordinateur, et l’empêche de démarrer; ses paramètres et ses fichiers sont conservés",
+                "text": "Désactiver le panneau {panel}"
             }
         },
         "value": {
@@ -129,11 +169,51 @@
                 "name": "Panneaux installés",
                 "description": "Les panneaux installés sur cet ordinateur, par nom",
                 "text": "panneaux installés"
+            },
+            "available-updates": {
+                "name": "Panneaux avec mises à jour",
+                "description": "Les panneaux installés dont la boutique a une version plus récente",
+                "text": "panneaux avec mises à jour"
+            },
+            "store-panels": {
+                "name": "Panneaux de la boutique",
+                "description": "Tous les panneaux de la boutique, par nom",
+                "text": "panneaux de la boutique"
             }
         },
         "gone": {
             "computer": "Cet ordinateur n’est pas jumelé avec celui-ci.",
-            "panel": "Cet ordinateur n’a pas le panneau {panel}."
+            "panel": "Cet ordinateur n’a pas le panneau {panel}.",
+            "alreadyInstalled": "{panel} est déjà installé.",
+            "store": "La boutique n’a pas de panneau {panel}."
+        },
+        "event": {
+            "panel-added": {
+                "name": "Quand un panneau est ajouté",
+                "description": "Se déclenche quand un panneau est installé sur cet ordinateur",
+                "text": "Quand un panneau est ajouté",
+                "with": {
+                    "panel": "Panneau ajouté"
+                }
+            },
+            "panel-removed": {
+                "name": "Quand un panneau est retiré",
+                "description": "Se déclenche quand un panneau est désinstallé de cet ordinateur",
+                "text": "Quand un panneau est retiré",
+                "with": {
+                    "id": "ID du panneau retiré",
+                    "name": "Nom du panneau retiré"
+                }
+            },
+            "panel-updated": {
+                "name": "Quand un panneau est mis à jour",
+                "description": "Se déclenche quand un panneau de cet ordinateur passe à une autre version",
+                "text": "Quand un panneau est mis à jour",
+                "with": {
+                    "panel": "Panneau mis à jour",
+                    "from": "Ancienne version"
+                }
+            }
         }
     },
     "errors": {
@@ -169,6 +249,20 @@
             "secure": "L’URL doit commencer par https://.",
             "signIn": "N’incluez pas d’informations de connexion dans l’URL.",
             "query": "L’URL doit se terminer par son chemin, sans ? ni #."
+        },
+        // a panel or a program that comes from Paperboard's registry
+        "noBuild": "Il n’y a pas de {name} pour le système de cet ordinateur ({system}).",
+        "unsigned": "{name} n’est pas signé par Paperboard et n’a donc pas été utilisé.",
+        // {name} is a panel's
+        "library": {
+            "notAdded": "Impossible d’ajouter {name}",
+            "notUpdated": "Impossible de mettre à jour {name}",
+            "notRemoved": "Impossible de retirer {name}",
+            "notYet": "Il n’y en a pas encore de version pour ce Paperboard.",
+            "needsNewer": "Il lui faut Paperboard {needed} ou une version plus récente, et cet ordinateur a la version {running}. Il se met à jour dès que Paperboard l’est ici.",
+            "held": "Une fenêtre l’affiche. Il se met à jour dès qu’elle est fermée.",
+            "didNotStart": "La version {version} n’a pas démarré et n’est donc pas utilisée.",
+            "linked": "Il s’exécute à partir du dossier où quelqu’un y travaille et ne peut donc pas être retiré ici."
         },
         "said": "{text}",
         "connection": {

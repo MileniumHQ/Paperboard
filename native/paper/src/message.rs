@@ -283,6 +283,42 @@ pub enum Control {
         #[serde(default)]
         movable: bool,
     },
+    /// From Settings: gets a panel from Paperboard's registry, for all of the computers. It's answered with `Adding`
+    /// while it comes, and with `Added`.
+    AddPanel {
+        id: String,
+    },
+    Adding {
+        id: String,
+        percent: u8,
+    },
+    Added {
+        id: String,
+        /// Why it can't be.
+        why: Option<Words>,
+    },
+    /// From Settings: takes a panel off all of the computers, with what it runs. It's answered with `Removed`.
+    RemovePanel {
+        id: String,
+        /// Also what it kept here, but for its backups.
+        data: bool,
+    },
+    Removed {
+        id: String,
+        why: Option<Words>,
+    },
+    /// From Settings: gets the newest version of every panel now. It's answered with `Updates`.
+    Update,
+    Updates {
+        updated: u32,
+        /// They wait until no window shows them.
+        held: u32,
+        /// Those that someone works on are left alone.
+        linked: u32,
+        failed: u32,
+        /// Why the first of those failed.
+        why: Option<Words>,
+    },
     /// From Settings: another address for an online service, or its own without one.
     ChooseEndpoint {
         /// The ID of what uses it.
@@ -1106,6 +1142,8 @@ impl std::error::Error for Trouble {}
 pub enum Loss {
     /// The computer doesn't have it.
     NoPanel,
+    /// Someone has it not run there.
+    Disabled,
     /// It couldn't be started, in the words of the system.
     Failed {
         detail: String,
@@ -1131,6 +1169,7 @@ impl Loss {
             Self::Away { why: Trouble::OtherVersion } => (say("outdated"), say("outdatedHint")),
             Self::Away { why } => (say("failed"), why.say(lang)),
             Self::NoPanel => (say("missing"), String::new()),
+            Self::Disabled => (say("disabled"), say("disabledHint")),
             Self::Failed { detail } => (say("failed"), detail.clone()),
             Self::Slow | Self::Stopped | Self::Closed => (say("failed"), say("failedHint")),
         }
@@ -1148,6 +1187,8 @@ pub struct PanelInfo {
     pub icon: String,
     /// It answers on lines to its blocks.
     pub blocks: bool,
+    /// Someone has it not run on this computer.
+    pub disabled: bool,
 }
 
 /// Between a panel and the window showing its view.

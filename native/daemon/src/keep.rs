@@ -250,40 +250,57 @@ pub fn as_word(text: &str) -> String {
 pub async fn running(kept: &Path) -> Result<Vec<String>> {
     let mut all = Vec::new();
     for panel in folders(kept)? {
-        for folder in folders(&panel)? {
-            if link::connect(&place::reachable(&folder.join(SOCKET))).await.is_ok() {
-                all.extend(panel.file_name().map(|own| own.to_string_lossy().into_owned()));
-                break;
-            }
+        if running_in(&panel).await? > 0 {
+            all.extend(panel.file_name().map(|own| own.to_string_lossy().into_owned()));
         }
     }
     Ok(all)
 }
 
+/// How many programs of one panel run, by its folder.
+pub async fn running_in(panel: &Path) -> Result<usize> {
+    let mut count = 0;
+    for folder in folders(panel)? {
+        count += usize::from(link::connect(&place::reachable(&folder.join(SOCKET))).await.is_ok());
+    }
+    Ok(count)
+}
+
 /// Ends every program that's kept in this folder, `<panel>/<name>`, and waits until they have.
 pub async fn end_all(kept: &Path) -> Result<usize> {
-    let mut ending = JoinSet::new();
+    let mut all = Vec::new();
     for panel in folders(kept)? {
-        for folder in folders(&panel)? {
-            ending.spawn(async move {
-                let (keeper, mut heard) = match link::connect(&place::reachable(&folder.join(SOCKET))).await {
-                    Ok(link) => link,
-                    // It was lost when the computer went down, which its panel is still to hear
-                    Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::ConnectionRefused) => return Ok(0),
-                    Err(error) => return Err(error).with_context(|| format!("can't reach what runs in {}", folder.display())),
-                };
-                keeper.send(Frame::json(FrameKind::Control, 0, &Ask::End { within: END }));
-                let ended = async {
-                    while let Some(frame) = heard.next().await? {
-                        if frame.kind == FrameKind::Control && matches!(frame.read_json()?, Tell::Ended { .. }) {
-                            break;
-                        }
+        all.extend(folders(&panel)?);
+    }
+    end(all).await
+}
+
+/// The same for one panel's folder.
+pub async fn end_of(panel: &Path) -> Result<usize> {
+    end(folders(panel)?).await
+}
+
+async fn end(kept: Vec<PathBuf>) -> Result<usize> {
+    let mut ending = JoinSet::new();
+    for folder in kept {
+        ending.spawn(async move {
+            let (keeper, mut heard) = match link::connect(&place::reachable(&folder.join(SOCKET))).await {
+                Ok(link) => link,
+                // It was lost when the computer went down, which its panel is still to hear
+                Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::ConnectionRefused) => return Ok(0),
+                Err(error) => return Err(error).with_context(|| format!("can't reach what runs in {}", folder.display())),
+            };
+            keeper.send(Frame::json(FrameKind::Control, 0, &Ask::End { within: END }));
+            let ended = async {
+                while let Some(frame) = heard.next().await? {
+                    if frame.kind == FrameKind::Control && matches!(frame.read_json()?, Tell::Ended { .. }) {
+                        break;
                     }
-                    Ok::<_, anyhow::Error>(1)
-                };
-                timeout(Duration::from_secs((END + 10).into()), ended).await.with_context(|| format!("what runs in {} doesn't end", folder.display()))?
-            });
-        }
+                }
+                Ok::<_, anyhow::Error>(1)
+            };
+            timeout(Duration::from_secs((END + 10).into()), ended).await.with_context(|| format!("what runs in {} doesn't end", folder.display()))?
+        });
     }
     let mut count = 0;
     while let Some(ended) = ending.join_next().await {

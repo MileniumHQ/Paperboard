@@ -197,6 +197,16 @@ impl Shared {
         Ok(true)
     }
 
+    pub fn forget(&mut self, panel: &str) -> Result<()> {
+        ensure!(is_panel(panel), "{panel:?} isn't a panel's ID");
+        match fs::remove_file(self.file(panel)) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error.into()),
+            _ => {}
+        }
+        self.panels.remove(panel);
+        Ok(())
+    }
+
     /// Another computer's values of a panel. Says whether any is something else here now.
     pub fn take(&mut self, panel: &str, theirs: &Values) -> Result<bool> {
         let was = self.of(panel)?;

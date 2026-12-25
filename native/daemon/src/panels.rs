@@ -6,7 +6,7 @@ use std::{
     fs::{self, File},
     hash::{DefaultHasher, Hash, Hasher},
     io,
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
     process::{ExitCode, Stdio},
     time::Duration,
 };
@@ -16,7 +16,10 @@ use paper::{Endpoint, HOME, PanelInfo, SETTINGS, place};
 use serde::Deserialize;
 use tokio::{net::TcpStream, process::Command, sync::oneshot, time::timeout};
 
-use crate::older;
+use crate::{
+    group::{Version, is_panel_id},
+    older,
+};
 
 /// How long a panel that was told to stop has to do it.
 const STOP: Duration = Duration::from_secs(3);
@@ -43,8 +46,19 @@ pub fn run_own(id: Option<&OsStr>) -> ExitCode {
     }
 }
 
+pub enum Found {
+    Panel(Box<Panel>),
+    /// One from before v0.6, which nothing here can run.
+    Older {
+        id: String,
+        name: String,
+    },
+}
+
 pub struct Panel {
     pub info: PanelInfo,
+    /// The first version of Paperboard that can run it.
+    pub needs: Option<Version>,
     /// A PNG picture.
     pub icon: Vec<u8>,
     /// The online services it uses.
@@ -56,6 +70,7 @@ pub struct Panel {
 
 /// What `manifest.json` says that the daemon needs.
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Manifest {
     id: String,
     name: String,
@@ -64,7 +79,10 @@ struct Manifest {
     description: String,
     #[serde(default)]
     icon: String,
-    program: String,
+    /// v0.5's have none.
+    program: Option<String>,
+    #[serde(default)]
+    min_paperboard: String,
     /// Whether it has blocks.
     #[serde(default)]
     blocks: bool,
@@ -81,6 +99,7 @@ struct Service {
 pub fn own() -> impl Iterator<Item = Panel> {
     OWN.iter().map(|own| Panel {
         info: PanelInfo { id: own.id.into(), name: own.name.into(), version: env!("CARGO_PKG_VERSION").into(), ..Default::default() },
+        needs: None,
         icon: Vec::new(),
         endpoints: Vec::new(),
         folder: PathBuf::new(),
@@ -89,26 +108,29 @@ pub fn own() -> impl Iterator<Item = Panel> {
 }
 
 /// Reads the panels in `folder`. One that can't be read is said aloud and left out.
-pub fn find(folder: &Path) -> Result<Vec<Panel>> {
+pub fn find(folder: &Path) -> Result<Vec<Found>> {
     let mut found = Vec::new();
     for entry in fs::read_dir(folder).with_context(|| format!("can't read the panels in {}", folder.display()))? {
         let folder = entry?.path();
-        match read(&folder) {
+        match read(&folder, None) {
             Ok(panel) => found.push(panel),
             Err(error) => eprintln!("papercrane: {} isn't a panel: {error:#}", folder.display()),
         }
     }
-    found.sort_by(|a, b| a.info.name.cmp(&b.info.name));
     Ok(found)
 }
 
-fn read(folder: &Path) -> Result<Panel> {
+/// Its folder is named by its ID, unless that's given.
+pub fn read(folder: &Path, id: Option<&str>) -> Result<Found> {
     let manifest: Manifest = serde_json::from_slice(&fs::read(folder.join("manifest.json")).context("no manifest.json")?)?;
-    ensure!(folder.file_name().is_some_and(|name| name == manifest.id.as_str()), "its folder isn't named {}", manifest.id);
+    let named = id.or_else(|| folder.file_name()?.to_str());
+    ensure!(named == Some(&manifest.id) && is_panel_id(&manifest.id), "it's {} in a folder for another", manifest.id);
+    let Some(program) = manifest.program else { return Ok(Found::Older { id: manifest.id, name: manifest.name }) };
+    ensure!(Path::new(&program).components().all(|part| matches!(part, Component::Normal(_))), "its program isn't in it");
     let icon = if manifest.icon.is_empty() { Vec::new() } else { fs::read(folder.join(&manifest.icon)).with_context(|| format!("no {}", manifest.icon))? };
     let mut name = DefaultHasher::new();
     icon.hash(&mut name);
-    Ok(Panel {
+    Ok(Found::Panel(Box::new(Panel {
         info: PanelInfo {
             id: manifest.id,
             name: manifest.name,
@@ -116,12 +138,14 @@ fn read(folder: &Path) -> Result<Panel> {
             version: manifest.version,
             icon: if icon.is_empty() { String::new() } else { format!("{:016x}", name.finish()) },
             blocks: manifest.blocks,
+            disabled: false,
         },
+        needs: Version::read(&manifest.min_paperboard),
         icon,
         endpoints: manifest.endpoints.into_iter().map(|(id, Service { name, url })| Endpoint { id, name, url: url.clone(), default: url }).collect(),
-        program: Some(folder.join(manifest.program)),
+        program: Some(folder.join(program)),
         folder: folder.into(),
-    })
+    })))
 }
 
 /// Windows gives an accepted connection to every panel that's started later. It would stay open

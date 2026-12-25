@@ -5,6 +5,7 @@ use std::{
     fs::{self, File},
     io,
     path::{Component, Path, PathBuf},
+    sync::LazyLock,
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -16,10 +17,12 @@ use aws_lc_rs::{
 use base64::{Engine, prelude::BASE64_STANDARD as BASE64};
 use fetch::Check;
 use flate2::read::GzDecoder;
-use paper::{PackageState, place, store};
+use paper::{PackageState, lang::Strings, place, problem::Problem, store, strings};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use tokio::task::spawn_blocking;
+
+static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
 
 /// What Paperboard's releases are signed with.
 const KEY: &str = "nPZxRUXmI+YzHGY7gJrpx4R+6+Q0nWQxQ9crtJjdxF8=";
@@ -37,6 +40,13 @@ struct Release {
     name: String,
     version: String,
     platforms: BTreeMap<String, Build>,
+}
+
+/// What the registry has under a name for this computer's system, signed by Paperboard.
+pub struct Offer {
+    name: String,
+    pub version: String,
+    build: Build,
 }
 
 #[derive(Deserialize)]
@@ -113,7 +123,7 @@ enum Layout {
     Bin,
 }
 
-fn system() -> &'static str {
+pub fn system() -> &'static str {
     match (env::consts::OS, env::consts::ARCH) {
         ("linux", "x86_64") => "linux-x64",
         ("linux", "aarch64") => "linux-arm64",
@@ -143,6 +153,49 @@ pub fn note_user(packages: &Path, name: &str, panel: &str) -> Result<()> {
     Ok(())
 }
 
+/// This panel is gone, and with it what only it used.
+pub fn let_go(packages: &Path, panel: &str) -> Result<()> {
+    let path = packages.join("users.json");
+    let mut users: BTreeMap<String, Vec<String>> = store::load(&path).context("users.json is damaged")?.unwrap_or_default();
+    let mut unused = Vec::new();
+    for (name, own) in &mut users {
+        let had = own.len();
+        own.retain(|own| own != panel);
+        if own.is_empty() && had > 0 && is_name(name) {
+            unused.push(name.clone());
+        }
+    }
+    let file = packages.join("index.json");
+    let mut index: Map<String, Value> = store::load(&file).context("index.json is damaged")?.unwrap_or_default();
+    for name in unused {
+        match fs::remove_dir_all(packages.join(&name)) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error).with_context(|| format!("can't remove {name}")),
+            _ => {}
+        }
+        users.remove(&name);
+        index.remove(&name);
+        store::save(&file, &index)?;
+    }
+    if path.exists() {
+        store::save(&path, &users)?;
+    }
+    Ok(())
+}
+
+/// What went wrong with getting one, for people.
+pub fn problem(error: &anyhow::Error) -> Problem {
+    if let Some(trouble) = error.downcast_ref::<fetch::Trouble>() {
+        return trouble.into();
+    }
+    if let Some(own) = error.downcast_ref::<Problem>() {
+        return own.clone();
+    }
+    match error.downcast_ref::<io::Error>().and_then(io::Error::raw_os_error) {
+        Some(code) => io::Error::from_raw_os_error(code).into(),
+        None => Problem::system(format!("{error:#}")),
+    }
+}
+
 /// Clears away what a daemon that ended was still getting.
 pub fn clear(packages: &Path) -> io::Result<()> {
     let found = match fs::read_dir(packages) {
@@ -168,53 +221,63 @@ pub async fn get(packages: &Path, registry: &str, key: &str, name: &str, mut new
         return Ok(folder);
     }
     news(PackageState::Getting { bytes: 0, of: None });
-    let release: Release = fetch::json(&format!("{registry}/package/{name}.json")).await?;
-    ensure!(release.name == name, "the registry answered with {} instead", release.name);
-    let build = release.platforms.get(system()).with_context(|| format!("there's no {name} for this computer's system ({})", system()))?;
-    let known = build.recipe.as_ref().is_none_or(|own| UNPACKS.contains(&own.unpack.as_str()));
-    ensure!(known, "this version of Paperboard can't unpack {name}");
-    verify(&release, build, key)?;
-
-    fs::create_dir_all(packages)?;
+    let offer = Offer::find(registry, key, name).await?;
     let own = packages.join(format!("{GETTING}{name}"));
-    if own.exists() {
-        fs::remove_dir_all(&own)?;
-    }
-    fs::create_dir(&own)?;
     let went = async {
-        let archive = own.join("archive");
-        fetch::file(&build.url, &archive, &Check::Sha256(build.sha256.clone()), |now| news(PackageState::Getting { bytes: now.bytes, of: now.of })).await?;
-        news(PackageState::Unpacking);
-        let (to, layout) = (own.join("files"), build.layout);
-        let ready = match &build.recipe {
-            None => spawn_blocking(move || unpack(&archive, &to, layout)).await??,
-            Some(recipe) => {
-                let from = own.join("all");
-                spawn_blocking({
-                    let from = from.clone();
-                    move || open(&archive, &from)
-                })
-                .await??;
-                recipe.follow(&from, &to)?;
-                to
-            }
-        };
-        put(packages, &ready, &release, build)?;
+        let ready = offer.bring(&own, news).await?;
+        put(packages, &ready, &offer)?;
         place::package(packages, name).context("it has no programs")
     }
     .await;
-    fs::remove_dir_all(&own)?;
+    if own.exists() {
+        fs::remove_dir_all(&own)?;
+    }
     went
 }
 
-/// Only what Paperboard signed for this system is ever run.
-fn verify(release: &Release, build: &Build, key: &str) -> Result<()> {
-    let sum = build.sha256.to_lowercase();
-    let mut parts = vec!["paperboard-release-v1", "package", &release.name, &release.version, system(), &sum];
-    let recipe = build.recipe.as_ref().map(|own| own.check().and_then(|()| own.sum())).transpose()?;
-    parts.extend(recipe.as_deref());
-    ensure!(is_signed(&parts, &build.signature, key), "it isn't signed by Paperboard");
-    Ok(())
+impl Offer {
+    pub async fn find(registry: &str, key: &str, name: &str) -> Result<Self> {
+        let Release { name: own, version, mut platforms } = fetch::json(&format!("{registry}/package/{name}.json")).await?;
+        ensure!(own == name, "the registry answered with {own} instead");
+        let build = platforms.remove(system()).ok_or_else(|| Problem::new(&WORDS, "noBuild").with("name", name).with("system", system()))?;
+        let known = build.recipe.as_ref().is_none_or(|own| UNPACKS.contains(&own.unpack.as_str()));
+        ensure!(known, "this version of Paperboard can't unpack {name}");
+        let offer = Self { name: own, version, build };
+        offer.verify(key)?;
+        Ok(offer)
+    }
+
+    /// Only what Paperboard signed for this system is ever run.
+    fn verify(&self, key: &str) -> Result<()> {
+        let sum = self.build.sha256.to_lowercase();
+        let mut parts = vec!["paperboard-release-v1", "package", &self.name, &self.version, system(), &sum];
+        let recipe = self.build.recipe.as_ref().map(|own| own.check().and_then(|()| own.sum())).transpose()?;
+        parts.extend(recipe.as_deref());
+        ensure!(is_signed(&parts, &self.build.signature, key), Problem::new(&WORDS, "unsigned").with("name", &self.name));
+        Ok(())
+    }
+
+    /// Gets it into this folder, which is made anew, and returns the one in it that it's in.
+    pub async fn bring(&self, own: &Path, mut news: impl FnMut(PackageState)) -> Result<PathBuf> {
+        if own.exists() {
+            fs::remove_dir_all(own)?;
+        }
+        fs::create_dir_all(own)?;
+        let archive = own.join("archive");
+        let check = Check::Sha256(self.build.sha256.clone());
+        fetch::file(&self.build.url, &archive, &check, |now| news(PackageState::Getting { bytes: now.bytes, of: now.of })).await?;
+        news(PackageState::Unpacking);
+        let (to, layout) = (own.join("files"), self.build.layout);
+        let Some(recipe) = &self.build.recipe else { return spawn_blocking(move || unpack(&archive, &to, layout)).await? };
+        let from = own.join("all");
+        spawn_blocking({
+            let from = from.clone();
+            move || open(&archive, &from)
+        })
+        .await??;
+        recipe.follow(&from, &to)?;
+        Ok(to)
+    }
 }
 
 /// Whether this key signed a release with these parts.
@@ -335,8 +398,8 @@ fn check_links(root: &Path, folder: &Path) -> Result<()> {
 }
 
 /// It's all there, so it takes its place.
-fn put(packages: &Path, ready: &Path, release: &Release, build: &Build) -> Result<()> {
-    let to = packages.join(&release.name);
+fn put(packages: &Path, ready: &Path, offer: &Offer) -> Result<()> {
+    let to = packages.join(&offer.name);
     if to.exists() {
         // Without programs, or it would have been used
         fs::remove_dir_all(&to)?;
@@ -345,7 +408,7 @@ fn put(packages: &Path, ready: &Path, release: &Release, build: &Build) -> Resul
     // v0.5 looks here for what it has
     let path = packages.join("index.json");
     let mut index: Map<String, Value> = store::load(&path).context("index.json is damaged")?.unwrap_or_default();
-    index.insert(release.name.clone(), json!({"name": release.name, "version": release.version, "sha256": build.sha256, "installedAt": now()?}));
+    index.insert(offer.name.clone(), json!({"name": offer.name, "version": offer.version, "sha256": offer.build.sha256, "installedAt": now()?}));
     Ok(store::save(&path, &index)?)
 }
 

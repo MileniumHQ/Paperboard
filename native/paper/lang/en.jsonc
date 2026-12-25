@@ -26,6 +26,8 @@
         "outdated": "{computer} has another version of {panel}",
         "outdatedHint": "Update {panel} on both computers.",
         "missing": "{computer} doesn't have {panel}",
+        "disabled": "{panel} is disabled on {computer}",
+        "disabledHint": "Nothing of it runs there until you enable it. Its settings and files are as you left them.",
         "failed": "{panel} on {computer} isn't answering",
         "failedHint": "Paperboard keeps trying."
     },

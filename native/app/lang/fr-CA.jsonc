@@ -21,7 +21,8 @@
         "stopped": "{panel} s’est arrêté",
         "failed": "{panel} n’a pas pu démarrer",
         "slow": "{panel} a mis trop de temps à démarrer",
-        "noPanel": "Cet ordinateur n’a pas {panel}"
+        "noPanel": "Cet ordinateur n’a pas {panel}",
+        "disabled": "{panel} est désactivé"
     },
     "files": {
         "saving": "Enregistrement de « {name} »",
@@ -75,6 +76,5 @@
         }
     },
     "startupNotSet": "Impossible d’appliquer « Lancer au démarrage »",
-    "tryAgain": "Réessayer",
-    "noPanels": "Aucun panneau"
+    "tryAgain": "Réessayer"
 }

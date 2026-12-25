@@ -10,16 +10,17 @@ use std::{
 use anyhow::{Context, Result};
 use base64::{Engine, prelude::BASE64_STANDARD as BASE64};
 use paper::{
-    BackupPlace, Control, Frame, FrameKind, HOME, Installed, Loss, Opening, PAPERBOARD_ITSELF, PROTOCOL, PackageState, PanelInfo, Preferences, Refusal,
+    BackupPlace, Control, Frame, FrameKind, HOME, Installed, Loss, Opening, PAPERBOARD_ITSELF, PROTOCOL, PackageState, PanelInfo, Preferences, Refusal, Report,
     SETTINGS, Trouble, Words,
     blocks::{PAPERBOARD, Reply, Said},
     is_own,
     link::{self, Reader, Sender},
     local::Listener,
     place,
-    problem::Problem,
+    problem::{self, Problem},
     store,
 };
+use serde::{Deserialize, Serialize};
 use tokio::{
     sync::{mpsc, oneshot},
     task::{JoinSet, spawn_local},
@@ -30,8 +31,10 @@ use crate::{
     backups::{Asker, Service},
     endpoints,
     group::{Answer, Chosen, Peers, look_at, random, same, trouble},
+    keep,
+    library::{self, Here},
     moving,
-    own_blocks::OwnBlocks,
+    own_blocks::{OwnBlocks, Wish},
     packages,
     panels::{self, Panel},
     ports, preferences, web,
@@ -49,6 +52,8 @@ const OTHER_VERSION: &str = "The two have different versions of Paperboard.";
 const AGAIN: Duration = Duration::from_secs(10);
 /// Which ones do, in Paperboard's folder.
 const STAY: &str = "local/running.json";
+/// Which ones don't run on this computer at all. The same as v0.5's.
+const DISABLED: &str = "local/disabled-panels.json";
 /// How long the views of an app are kept for it after its connection broke.
 const AWAY: Duration = Duration::from_secs(60);
 /// How long anyone elsewhere may say nothing, and how often who called says something.
@@ -56,6 +61,9 @@ const SILENCE: Duration = Duration::from_secs(45);
 const PING: Duration = Duration::from_secs(15);
 /// The longest between two tries to bring back a line to another computer.
 const LINE: Duration = Duration::from_secs(30);
+
+/// What went wrong with having a panel here is one problem of it.
+const LIBRARY: &str = "library";
 
 type ConnId = u64;
 type AppId = u64;
@@ -102,6 +110,19 @@ pub enum Event {
     CallAgain(String),
     /// It's time to open this line again.
     OpenAgain(u64),
+    /// A panel is about to change on the disk: it ends, and doesn't start again before `Put` or `Back`. False when a
+    /// window shows it, unless that's to count for nothing.
+    Hold(String, bool, oneshot::Sender<bool>),
+    /// It's there, in this version, and starts. Whether it does is told.
+    Put(Box<Panel>, oneshot::Sender<bool>),
+    /// It's as it was.
+    Back(String),
+    /// It isn't there anymore. With `true` neither is what it kept.
+    Gone(String, bool, oneshot::Sender<problem::Result<()>>),
+    /// How much of one is here, in percent.
+    Adding(String, u8),
+    /// What's wrong with having it here, or nothing anymore.
+    PanelTrouble(String, Option<Report>),
     /// It's time to start this panel, unless it runs or has nothing to do anymore.
     Start(usize),
 }
@@ -150,6 +171,44 @@ struct Running {
     stop: Option<oneshot::Sender<()>>,
     /// Who wants it to start again as soon as its program has ended.
     restart: Vec<Reply>,
+    /// How many of its programs haven't ended.
+    programs: u32,
+    held: Held,
+    /// Who waits for whether it starts.
+    trial: Option<oneshot::Sender<bool>>,
+    /// It was removed. Its place stays, since others are told by theirs.
+    gone: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Disabled {
+    panels: BTreeSet<String>,
+}
+
+/// Whether its files are being changed.
+enum Held {
+    No,
+    /// Once its programs have ended. Whoever does it is told.
+    Ending(oneshot::Sender<bool>),
+    Yes,
+}
+
+impl Running {
+    fn new(panel: Panel) -> Self {
+        Self {
+            panel,
+            state: State::Stopped,
+            start: 0,
+            opener: 0,
+            waiting: Vec::new(),
+            stop: None,
+            restart: Vec::new(),
+            programs: 0,
+            held: Held::No,
+            trial: None,
+            gone: false,
+        }
+    }
 }
 
 struct App {
@@ -224,8 +283,13 @@ pub struct Hub {
     backups: Service,
     getting: HashMap<String, Getting>,
     own_blocks: OwnBlocks,
+    library: mpsc::UnboundedSender<library::Ask>,
     /// The IDs of the panels that run without a window too.
     stay: BTreeSet<String>,
+    /// The IDs of those that someone has not run here.
+    disabled: BTreeSet<String>,
+    /// The panels that were told of last.
+    told: Vec<PanelInfo>,
     /// Who wants to know which computers are nearby.
     lookers: HashSet<ConnId>,
     next_conn: ConnId,
@@ -252,7 +316,7 @@ pub struct Hub {
 /// Runs until `stop` resolves, or the last app is gone when `with_app`.
 pub async fn serve(
     home: PathBuf,
-    panels: Vec<Panel>,
+    here: Here,
     with_app: bool,
     is_usual: bool,
     network: Chosen,
@@ -266,14 +330,13 @@ pub async fn serve(
         eprintln!("papercrane: which panels run without a window can't be read: {error}");
         None
     });
+    let disabled = store::load(&home.join(DISABLED)).with_context(|| format!("{DISABLED} is damaged"))?.map(|Disabled { panels }| panels).unwrap_or_default();
     let preferences = preferences_in(&home);
+    let library = library::keep(&home, &here, peers.clone(), events.clone());
     let mut hub = Hub {
         home,
         own: env::current_exe()?,
-        panels: panels
-            .into_iter()
-            .map(|panel| Running { panel, state: State::Stopped, start: 0, opener: 0, waiting: Vec::new(), stop: None, restart: Vec::new() })
-            .collect(),
+        panels: here.panels.into_iter().map(Running::new).collect(),
         conns: HashMap::new(),
         apps: HashMap::new(),
         views: HashMap::new(),
@@ -283,7 +346,10 @@ pub async fn serve(
         backups,
         getting: HashMap::new(),
         own_blocks: OwnBlocks::default(),
+        library,
         stay: stay.clone().unwrap_or_default(),
+        disabled,
+        told: Vec::new(),
         lookers: HashSet::new(),
         next_conn: 1,
         next_app: 1,
@@ -297,10 +363,12 @@ pub async fn serve(
         events,
         programs: JoinSet::new(),
     };
+    hub.told = hub.infos();
     hub.apps_changed();
     for panel in 0..hub.panels.len() {
         // While that isn't known, any that was used may have to. They say so once they run
-        if stay.is_none() && hub.home.join("files").join(&hub.panels[panel].panel.info.id).is_dir() {
+        let is_disabled = hub.disabled.contains(&hub.panels[panel].panel.info.id);
+        if stay.is_none() && !is_disabled && hub.home.join("files").join(&hub.panels[panel].panel.info.id).is_dir() {
             hub.start(panel).unwrap_or_else(|error| eprintln!("papercrane: a panel can't start: {error:#}"));
         }
         hub.keep_up(panel);
@@ -335,6 +403,10 @@ pub async fn serve(
     Ok(())
 }
 
+fn words(went: problem::Result<()>) -> Option<Words> {
+    went.err().as_ref().map(Words::from)
+}
+
 fn control(message: &Control) -> Frame {
     Frame::json(FrameKind::Control, 0, message)
 }
@@ -356,12 +428,14 @@ impl Hub {
             },
             Event::Closed(id) => self.on_closed(id),
             Event::Ended(panel, start) => {
+                self.panels[panel].programs -= 1;
                 if self.panels[panel].start == start && !matches!(self.panels[panel].state, State::Stopped) {
                     self.lose_panel(panel, &Loss::Stopped);
                 }
                 for reply in std::mem::take(&mut self.panels[panel].restart) {
                     self.restart(panel, reply);
                 }
+                self.let_change(panel);
             }
             Event::TooSlow(panel, start) => {
                 if self.panels[panel].start == start && matches!(self.panels[panel].state, State::Starting { .. }) {
@@ -369,6 +443,19 @@ impl Hub {
                 }
             }
             Event::Start(panel) => self.keep_up(panel),
+            Event::Hold(id, in_any_case, told) => self.hold(&id, in_any_case, told),
+            Event::Put(panel, told) => self.put(*panel, told),
+            Event::Back(id) => {
+                if let Some(panel) = self.place_of(&id) {
+                    self.go_on(panel);
+                }
+            }
+            Event::Gone(id, data, told) => {
+                // quiet: whoever asked may have gone
+                let _ = told.send(self.take_out(&id, data).map_err(|error| packages::problem(&error)));
+            }
+            Event::Adding(id, percent) => self.tell_settings(&Control::Adding { id, percent }),
+            Event::PanelTrouble(id, report) => self.own_blocks.report(&id, LIBRARY, report),
             Event::Alone(changes) => return changes == self.app_changes,
             Event::Forgotten(app, away) => {
                 if self.apps.get(&app).is_some_and(|app| app.conn.is_none() && app.away == away) {
@@ -462,10 +549,14 @@ impl Hub {
                 }
             }
             (Who::Unknown, Control::HelloPanel { protocol: PROTOCOL, token }) if from == Place::Here => {
-                let starting = self.panels.iter().position(|p| matches!(&p.state, State::Starting { token: own } if *own == token));
+                let starting = self.panels.iter().position(|p| matches!(&p.state, State::Starting { token: own } if *own == token && !token.is_empty()));
                 let Some(panel) = starting else { return self.refuse(id, Refusal::Mistake, "That panel isn't being started.") };
                 self.know(id, Who::Panel(panel));
                 self.panels[panel].state = State::Running { conn: id };
+                if let Some(told) = self.panels[panel].trial.take() {
+                    // quiet: the daemon is ending
+                    let _ = told.send(true);
+                }
                 self.greet(id, self.panels[panel].opener, String::new());
                 self.say(id, &self.computers());
                 if let Err(error) = self.tell_endpoints(id, panel) {
@@ -549,7 +640,7 @@ impl Hub {
                 Err(error) => self.refuse(id, Refusal::Mistake, &format!("{error:#}")),
             },
             (Who::App(_) | Who::Panel(_), Control::AskIcon { panel }) => {
-                if let Some(found) = self.panels.iter().find(|p| p.panel.info.id == panel) {
+                if let Some(found) = self.here().find(|p| p.panel.info.id == panel) {
                     self.say(id, &Control::Icon { panel, data: BASE64.encode(&found.panel.icon) });
                 }
             }
@@ -590,7 +681,7 @@ impl Hub {
         self.greet(id, app, key);
         if from.is_none() {
             self.say(id, &self.liked());
-            self.say(id, &Control::Panels { panels: self.panels.iter().map(|p| p.panel.info.clone()).collect() });
+            self.say(id, &self.all_panels());
             self.say(id, &self.computers());
             if self.may_change_group(id) {
                 self.say(id, &self.peers.pairing());
@@ -712,7 +803,13 @@ impl Hub {
     /// The panel with this ID, which runs or is being started.
     fn started(&mut self, id: &str) -> Result<usize, Loss> {
         let panel = self.place_of(id).ok_or(Loss::NoPanel)?;
-        if matches!(self.panels[panel].state, State::Stopped) {
+        if self.disabled.contains(id) {
+            return Err(Loss::Disabled);
+        }
+        if !matches!(self.panels[panel].held, Held::No) {
+            // It starts once it's in place, and hears then what was said
+            self.panels[panel].state = State::Starting { token: String::new() };
+        } else if matches!(self.panels[panel].state, State::Stopped) {
             self.start(panel).map_err(|error| {
                 eprintln!("papercrane: {id} can't start: {error:#}");
                 Loss::Failed { detail: format!("{error:#}") }
@@ -723,6 +820,7 @@ impl Hub {
 
     fn close_view(&mut self, id: u64) {
         let Some(view) = self.views.remove(&id) else { return };
+        self.look_again();
         match view.at {
             At::Panel(panel) => {
                 if let Some(conn) = self.conn_of(panel) {
@@ -822,8 +920,7 @@ impl Hub {
                 Ok(folder) => PackageState::Here { folder: folder.display().to_string() },
                 Err(error) => {
                     eprintln!("papercrane: can't get {name}: {error:#}");
-                    let why = error.downcast_ref::<fetch::Trouble>().map(|trouble| trouble.say(&lang));
-                    PackageState::Failed { why: why.unwrap_or_else(|| format!("{error:#}")) }
+                    PackageState::Failed { why: packages::problem(&error).say(&lang) }
                 }
             });
         });
@@ -837,6 +934,160 @@ impl Hub {
         if matches!(state, PackageState::Getting { .. } | PackageState::Unpacking) {
             getting.state = state;
             self.getting.insert(name.into(), getting);
+        }
+    }
+
+    // Panels that come, change and go
+
+    /// By name.
+    fn infos(&self) -> Vec<PanelInfo> {
+        let info = |own: &Running| PanelInfo { disabled: self.disabled.contains(&own.panel.info.id), ..own.panel.info.clone() };
+        let mut panels: Vec<PanelInfo> = self.here().map(info).collect();
+        panels.sort_by(|a, b| a.name.cmp(&b.name));
+        panels
+    }
+
+    fn all_panels(&self) -> Control {
+        Control::Panels { panels: self.infos() }
+    }
+
+    fn panels_changed(&mut self) {
+        let now = self.infos();
+        let before = std::mem::replace(&mut self.told, now);
+        let real = |all: &[PanelInfo]| all.iter().filter(|own| !is_own(&own.id)).cloned().collect::<Vec<_>>();
+        self.own_blocks.panels_changed(&real(&before), &real(&self.told));
+        let (apps, told) = (self.apps.values().filter(|app| app.from.is_none()).filter_map(|app| app.conn), self.all_panels());
+        apps.for_each(|conn| self.say(conn, &told));
+        self.tell_settings(&self.installed());
+    }
+
+    /// Has the library see whether something it left alone can be done now.
+    fn look_again(&self) {
+        // quiet: the daemon is ending
+        let _ = self.library.send(library::Ask::Changed);
+    }
+
+    /// Has a panel run on this computer, or end with all it runs here.
+    fn enable(&mut self, id: &str, on: bool, reply: Reply) {
+        let changed = if on { self.disabled.remove(id) } else { self.disabled.insert(id.into()) };
+        if changed {
+            if let Err(error) = store::save(&self.home.join(DISABLED), &Disabled { panels: self.disabled.clone() }) {
+                if on {
+                    self.disabled.insert(id.into())
+                } else {
+                    self.disabled.remove(id)
+                };
+                return reply.answer(Err(error.to_string()));
+            }
+            self.panels_changed();
+        }
+        let Some(panel) = self.place_of(id) else { return reply.answer(Ok(serde_json::Value::Null)) };
+        if on {
+            self.keep_up(panel);
+            return reply.answer(Ok(serde_json::Value::Null));
+        }
+        if !matches!(self.panels[panel].state, State::Stopped) {
+            self.lose_panel(panel, &Loss::Disabled);
+        }
+        let kept = self.home.join("keep").join(id);
+        reply.with(async move { keep::end_of(&kept).await.map(|_| serde_json::Value::Null).map_err(|error| format!("{error:#}")) });
+    }
+
+    fn ask_library<T: 'static>(&self, by: ConnId, ask: impl FnOnce(oneshot::Sender<T>) -> library::Ask, say: impl FnOnce(T) -> Control + 'static) {
+        let (told, went) = oneshot::channel();
+        let sender = self.conns[&by].sender.clone();
+        // quiet: the daemon is ending
+        let _ = self.library.send(ask(told));
+        spawn_local(async move {
+            if let Ok(went) = went.await {
+                sender.send(control(&say(went)));
+            }
+        });
+    }
+
+    fn hold(&mut self, id: &str, in_any_case: bool, told: oneshot::Sender<bool>) {
+        let panel = self.place_of(id);
+        let shows = |view: &View, panel| view.at == At::Panel(panel) && view.ask.by.is_empty() && self.is_window(view.opener);
+        let is_shown = panel.is_some_and(|panel| self.views.values().any(|view| shows(view, panel)));
+        let Some(panel) = panel.filter(|_| in_any_case || !is_shown) else {
+            // quiet: whoever asked may have gone
+            let _ = told.send(!is_shown);
+            return;
+        };
+        self.panels[panel].held = Held::Ending(told);
+        if !matches!(self.panels[panel].state, State::Stopped) {
+            self.lose_panel(panel, &Loss::Stopped);
+        }
+        self.let_change(panel);
+    }
+
+    /// Says that a panel can be changed, once nothing of it runs.
+    fn let_change(&mut self, panel: usize) {
+        let own = &mut self.panels[panel];
+        if own.programs == 0 {
+            match std::mem::replace(&mut own.held, Held::Yes) {
+                // quiet: whoever asked may have gone
+                Held::Ending(told) => drop(told.send(true)),
+                was => own.held = was,
+            }
+        }
+    }
+
+    fn put(&mut self, panel: Panel, told: oneshot::Sender<bool>) {
+        let known = self.panels.iter().position(|own| own.panel.info.id == panel.info.id);
+        let place = known.unwrap_or(self.panels.len());
+        match known {
+            Some(place) => (self.panels[place].panel, self.panels[place].gone) = (panel, false),
+            None => self.panels.push(Running::new(panel)),
+        }
+        self.panels[place].trial = Some(told);
+        self.panels[place].held = Held::No;
+        if let Err(error) = self.start(place) {
+            eprintln!("papercrane: {} can't start: {error:#}", self.panels[place].panel.info.id);
+            self.lose_panel(place, &Loss::Failed { detail: format!("{error:#}") });
+        }
+        for reply in std::mem::take(&mut self.panels[place].restart) {
+            reply.answer(Ok(serde_json::Value::Null));
+        }
+        self.panels_changed();
+    }
+
+    /// Its files are as they were, so it runs again if someone waits for it.
+    fn go_on(&mut self, panel: usize) {
+        self.panels[panel].held = Held::No;
+        if matches!(self.panels[panel].state, State::Starting { .. })
+            && let Err(error) = self.start(panel)
+        {
+            self.lose_panel(panel, &Loss::Failed { detail: format!("{error:#}") });
+        }
+        self.keep_up(panel);
+    }
+
+    fn take_out(&mut self, id: &str, data: bool) -> Result<()> {
+        if let Some(panel) = self.place_of(id) {
+            self.lose_panel(panel, &Loss::NoPanel);
+            (self.panels[panel].gone, self.panels[panel].held) = (true, Held::No);
+            self.panels_changed();
+        }
+        if self.stay.remove(id) {
+            store::save(&self.home.join(STAY), &self.stay)?;
+        }
+        // One that's added again runs
+        if self.disabled.remove(id) {
+            store::save(&self.home.join(DISABLED), &Disabled { panels: self.disabled.clone() })?;
+        }
+        self.own_blocks.forget(id);
+        if data {
+            let names = self.backups.vault().all(id)?.into_keys();
+            self.backups.vault().set(id, names.map(|name| (name, None)))?;
+            self.peers.forget_values(id)?;
+        }
+        Ok(())
+    }
+
+    fn tell_settings(&self, news: &Control) {
+        if let Some(settings) = self.settings() {
+            self.say(settings, news);
         }
     }
 
@@ -921,7 +1172,7 @@ impl Hub {
             Installed { info, endpoints }
         };
         let mut parts = vec![part(paperboard, endpoints::paperboard())];
-        parts.extend(self.panels.iter().map(|own| part(own.panel.info.clone(), own.panel.endpoints.clone())));
+        parts.extend(self.here().map(|own| part(own.panel.info.clone(), own.panel.endpoints.clone())));
         Control::Installed { parts, why, movable: self.is_movable }
     }
 
@@ -953,9 +1204,24 @@ impl Hub {
                     sender.send(control(&peers.about(&computer).await));
                 });
             }
+            Control::AddPanel { id: panel } => {
+                let (own, panel) = (panel.clone(), panel.clone());
+                self.ask_library(id, |told| library::Ask::Add(own, told), |went| Control::Added { id: panel, why: words(went) });
+            }
+            Control::RemovePanel { id: panel, data } => {
+                let (own, panel) = (panel.clone(), panel.clone());
+                self.ask_library(id, |told| library::Ask::Remove(own, *data, told), |went| Control::Removed { id: panel, why: words(went) });
+            }
+            Control::Update => self.ask_library(id, library::Ask::Look, |own| Control::Updates {
+                updated: own.updated,
+                held: own.held,
+                linked: own.linked,
+                failed: own.failed,
+                why: own.why.as_ref().map(Words::from),
+            }),
             Control::MoveHome { to, along, .. } => {
                 let (home, to, along, events) = (self.home.clone(), PathBuf::from(to), *along, self.events.clone());
-                let names = self.panels.iter().map(|own| (own.panel.info.id.clone(), own.panel.info.name.clone())).collect();
+                let names = self.here().map(|own| (own.panel.info.id.clone(), own.panel.info.name.clone())).collect();
                 let (ask, movable) = (change.clone(), self.is_movable);
                 tokio::spawn(async move {
                     let why = if movable { moving::refusal(home, to, along, names).await } else { Some(moving::not_here()) };
@@ -1011,9 +1277,7 @@ impl Hub {
         if let Some((panel, conn)) = panel.and_then(|panel| Some((panel, self.conn_of(panel)?))) {
             self.tell_endpoints(conn, panel).map_err(|error| Problem::system(format!("{error:#}")))?;
         }
-        if let Some(settings) = self.settings() {
-            self.say(settings, &self.installed());
-        }
+        self.tell_settings(&self.installed());
         Ok(())
     }
 
@@ -1062,6 +1326,7 @@ impl Hub {
             self.tell_shared(own, None);
         }
         self.tell_nearby();
+        self.look_again();
         // Places are named after computers, and shared by them
         self.backups.look();
     }
@@ -1123,17 +1388,33 @@ impl Hub {
     /// What's said to Paperboard's own blocks.
     fn use_own(&mut self, from: ConnId, frame: &Frame) {
         let (Some(conn), Ok(ask)) = (self.conns.get(&from), frame.read_json()) else { return };
-        let real = self.panels.iter().filter(|own| !is_own(&own.panel.info.id));
-        let panels: Vec<_> = real.map(|own| (own.panel.info.clone(), !matches!(own.state, State::Stopped))).collect();
+        let runs = |id: &str| self.place_of(id).is_some_and(|own| !matches!(self.panels[own].state, State::Stopped));
+        let real = self.infos().into_iter().filter(|own| !is_own(&own.id));
+        let panels: Vec<_> = real.map(|own| (own.clone(), runs(&own.id))).collect();
         let computers: Vec<_> = [self.peers.own()].into_iter().chain(self.peers.others()).collect();
         let said = Said::Asked(frame.view, conn.sender.clone(), ask);
         let programs = || self.panels.iter().filter_map(|own| Some((own.panel.program.clone()?, own.panel.info.id.clone()))).collect();
-        let restart = self.own_blocks.hear(said, &computers, &panels, &self.home, programs);
-        if let Some((id, reply)) = restart
-            && let Some(panel) = self.place_of(&id)
-        {
-            self.restart(panel, reply);
-        }
+        let Some((wish, id, reply)) = self.own_blocks.hear(said, &computers, &panels, &self.home, programs) else { return };
+        let ask = match wish {
+            Wish::Restart => {
+                return if let Some(panel) = self.place_of(&id) {
+                    self.restart(panel, reply)
+                };
+            }
+            Wish::Enable | Wish::Disable => return self.enable(&id, wish == Wish::Enable, reply),
+            Wish::Add => library::Ask::Add,
+            Wish::Update => library::Ask::Update,
+            Wish::Remove => |id, told| library::Ask::Remove(id, false, told),
+        };
+        let (told, went) = oneshot::channel();
+        // quiet: the daemon is ending
+        let _ = self.library.send(ask(id.clone(), told));
+        let lang = reply.lang().to_string();
+        reply.with(async move {
+            // quiet: the same
+            let went = went.await.unwrap_or(Ok(()));
+            went.map(|()| if wish == Wish::Remove { serde_json::Value::Null } else { id.into() }).map_err(|why| why.say(&lang))
+        });
     }
 
     /// Calls another computer, unless that's under way or done.
@@ -1270,6 +1551,7 @@ impl Hub {
             // quiet: fails only when the daemon itself is ending
             let _ = events.send(Event::Ended(index, start));
         });
+        running.programs += 1;
         running.stop = Some(stop);
         running.start = start;
         running.state = State::Starting { token };
@@ -1279,10 +1561,12 @@ impl Hub {
 
     /// Has a panel start again. What it holds is saved first, since its program gets to end.
     fn restart(&mut self, panel: usize, reply: Reply) {
-        if matches!(self.panels[panel].state, State::Stopped) {
+        if matches!(self.panels[panel].state, State::Stopped) && matches!(self.panels[panel].held, Held::No) {
             return reply.answer(self.start(panel).map(|()| serde_json::Value::Null).map_err(|error| format!("{error:#}")));
         }
-        self.lose_panel(panel, &Loss::Stopped);
+        if matches!(self.panels[panel].held, Held::No) {
+            self.lose_panel(panel, &Loss::Stopped);
+        }
         self.panels[panel].restart.push(reply);
     }
 
@@ -1290,7 +1574,9 @@ impl Hub {
     fn keep_up(&mut self, panel: usize) {
         let own = &self.panels[panel];
         if self.stay.contains(&own.panel.info.id)
-            && matches!(own.state, State::Stopped)
+            && matches!((&own.state, &own.held), (State::Stopped, Held::No))
+            && !own.gone
+            && !self.disabled.contains(&own.panel.info.id)
             && let Err(error) = self.start(panel)
         {
             eprintln!("papercrane: {} can't start: {error:#}", self.panels[panel].panel.info.id);
@@ -1303,6 +1589,10 @@ impl Hub {
         let running = &mut self.panels[panel];
         running.stop = None;
         running.waiting.clear();
+        if let Some(told) = running.trial.take() {
+            // quiet: the daemon is ending
+            let _ = told.send(false);
+        }
         let state = std::mem::replace(&mut running.state, State::Stopped);
         eprintln!("papercrane: {} {}", running.panel.info.id, if *why == Loss::Slow { "took too long to start" } else { "stopped" });
         if let State::Running { conn } = state {
@@ -1379,8 +1669,12 @@ impl Hub {
         });
     }
 
+    fn here(&self) -> impl Iterator<Item = &Running> {
+        self.panels.iter().filter(|own| !own.gone)
+    }
+
     fn place_of(&self, id: &str) -> Option<usize> {
-        self.panels.iter().position(|own| own.panel.info.id == id)
+        self.panels.iter().position(|own| own.panel.info.id == id && !own.gone)
     }
 
     fn conn_of(&self, panel: usize) -> Option<ConnId> {

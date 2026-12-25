@@ -1,0 +1,596 @@
+//! The panels that all of the computers have: got from Paperboard's registry, kept at the newest version, and taken
+//! away with the last mention of them. One that's linked, from a folder that someone works on, is left as it is.
+//!
+//! The group's list says which there are (`panel/<id>`), so adding one here adds it everywhere, and so does removing
+//! it. It also says which version runs somewhere (`runs/<id>`), and whoever hears of a newer one looks for it.
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs, io,
+    path::{Path, PathBuf},
+    sync::LazyLock,
+    time::Duration,
+};
+
+use anyhow::{Context, Result};
+use paper::{
+    PackageState, PanelInfo, Report, Words, is_own,
+    lang::Strings,
+    problem::{self, Problem},
+    strings,
+};
+use serde_json::Value;
+use tokio::{
+    select,
+    sync::{mpsc, oneshot},
+    task::spawn_local,
+    time::{Instant, sleep_until},
+};
+
+use crate::{
+    endpoints,
+    group::{Peers, Version, is_panel_id},
+    hub::Event,
+    keep,
+    packages::{self, Offer},
+    panels::{self, Found, Panel},
+    ports,
+};
+
+static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
+
+/// How long after the start newer versions are looked for, and then how often.
+const FIRST_LOOK: Duration = Duration::from_secs(20);
+const LOOK: Duration = Duration::from_secs(6 * 60 * 60);
+/// How long until what failed is tried again. Each time takes twice as long as the one before.
+const AGAIN: Duration = Duration::from_secs(60);
+const MOST: Duration = Duration::from_secs(60 * 60);
+
+/// Beside the panels: one on its way here, and what a new version replaces until it has started.
+const GETTING: &str = ".getting-";
+const OLD: &str = ".old-";
+
+fn problem(key: &'static str) -> Problem {
+    Problem::new(&WORDS, key)
+}
+
+/// What the panels here are told apart by.
+pub struct Here {
+    pub panels: Vec<Panel>,
+    /// The folder that panels are put in.
+    folder: PathBuf,
+    /// The IDs of those that someone works on.
+    linked: BTreeSet<String>,
+    /// Those from before v0.6, by what they're called. They need another program to run.
+    older: BTreeMap<String, String>,
+}
+
+/// All panels: Paperboard's own, those in `linked`, and those that were installed.
+pub fn here(home: &Path, linked: Option<&Path>) -> Result<Here> {
+    let folder = home.join("panels");
+    let mut here = Here { panels: panels::own().collect(), folder: folder.clone(), linked: BTreeSet::new(), older: BTreeMap::new() };
+    let mut add = |found: Found, is_linked: bool| match found {
+        Found::Older { id, name } if !is_linked => drop(here.older.insert(id, name)),
+        Found::Older { id, .. } => eprintln!("papercrane: {id} is linked, and is made for an older version of Paperboard"),
+        Found::Panel(panel) => {
+            if here.panels.iter().all(|own| own.info.id != panel.info.id) {
+                if is_linked {
+                    here.linked.insert(panel.info.id.clone());
+                }
+                here.panels.push(*panel);
+            }
+        }
+    };
+    for found in linked.map(panels::find).transpose()?.unwrap_or_default() {
+        add(found, true);
+    }
+    let is_same = linked.is_some_and(|linked| same_file::is_same_file(linked, &folder).unwrap_or(false));
+    if folder.is_dir() && !is_same {
+        tidy(&folder).with_context(|| format!("can't clear up {}", folder.display()))?;
+        for found in panels::find(&folder)? {
+            let id = match &found {
+                Found::Panel(panel) => &panel.info.id,
+                Found::Older { id, .. } => id,
+            };
+            let is_linked = folder.join(id).is_symlink();
+            add(found, is_linked);
+        }
+    }
+    here.older.retain(|id, _| !here.linked.contains(id));
+    Ok(here)
+}
+
+/// Undoes what a papercrane that ended was in the middle of.
+fn tidy(folder: &Path) -> io::Result<()> {
+    for entry in fs::read_dir(folder)? {
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with(GETTING) {
+            fs::remove_dir_all(entry.path())?;
+        } else if let Some(id) = name.strip_prefix(OLD) {
+            if folder.join(id).exists() { fs::remove_dir_all(entry.path())? } else { fs::rename(entry.path(), folder.join(id))? }
+        }
+    }
+    Ok(())
+}
+
+pub enum Ask {
+    Add(String, oneshot::Sender<problem::Result<()>>),
+    /// With all it keeps on this computer, if that's true.
+    Remove(String, bool, oneshot::Sender<problem::Result<()>>),
+    /// The newest version of this one.
+    Update(String, oneshot::Sender<problem::Result<()>>),
+    /// Someone wants the newest of everything now.
+    Look(oneshot::Sender<Outcome>),
+    /// Something about the group changed, or a window closed a panel.
+    Changed,
+}
+
+/// What looking for newer versions came to.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Outcome {
+    pub updated: u32,
+    /// They wait until no window shows them.
+    pub held: u32,
+    pub linked: u32,
+    pub failed: u32,
+    /// The first that failed, and why.
+    pub why: Option<Problem>,
+}
+
+enum Went {
+    Updated,
+    UpToDate,
+    Held,
+}
+
+/// Something that failed, or found nothing.
+struct Waiting {
+    until: Instant,
+    times: u32,
+    /// Nothing went wrong when there's none.
+    why: Option<Problem>,
+}
+
+/// A new version, unpacked.
+struct Ready {
+    folder: PathBuf,
+    version: Version,
+}
+
+struct Library {
+    home: PathBuf,
+    folder: PathBuf,
+    peers: Peers,
+    events: mpsc::UnboundedSender<Event>,
+    /// Those that were installed, by ID, with their names.
+    installed: BTreeMap<String, (Version, String)>,
+    linked: BTreeSet<String>,
+    older: BTreeMap<String, String>,
+    held: BTreeMap<String, Ready>,
+    /// Versions that didn't start, or need a newer Paperboard, which this one won't become.
+    refused: BTreeMap<String, (Version, Problem)>,
+    waiting: BTreeMap<String, Waiting>,
+}
+
+/// Keeps them for as long as the daemon runs.
+pub fn keep(home: &Path, here: &Here, peers: Peers, events: mpsc::UnboundedSender<Event>) -> mpsc::UnboundedSender<Ask> {
+    let (asks, mut asked) = mpsc::unbounded_channel();
+    let was_installed = |panel: &&Panel| !is_own(&panel.info.id) && !here.linked.contains(&panel.info.id);
+    let mut library = Library {
+        home: home.into(),
+        folder: here.folder.clone(),
+        peers,
+        events,
+        installed: here.panels.iter().filter(was_installed).map(|own| (own.info.id.clone(), known(own))).collect(),
+        linked: here.linked.clone(),
+        older: here.older.clone(),
+        held: BTreeMap::new(),
+        refused: BTreeMap::new(),
+        waiting: BTreeMap::new(),
+    };
+    spawn_local(async move {
+        let mut look = Instant::now() + FIRST_LOOK;
+        loop {
+            library.settle().await;
+            let again = library.waiting.values().map(|own| own.until).min().map_or(look, |until| until.min(look));
+            select! {
+                ask = asked.recv() => match ask {
+                    None => return,
+                    // quiet: whoever asked may have gone
+                    Some(Ask::Add(id, told)) => drop(told.send(library.add(&id).await)),
+                    Some(Ask::Remove(id, data, told)) => drop(told.send(library.remove_everywhere(&id, data).await)),
+                    Some(Ask::Update(id, told)) => drop(told.send(library.update(&id).await)),
+                    Some(Ask::Look(told)) => drop(told.send(library.look().await)),
+                    Some(Ask::Changed) => library.waiting.retain(|id, own| own.why.is_some() || !library.held.contains_key(id)),
+                },
+                () = sleep_until(again) => {
+                    if Instant::now() >= look {
+                        library.look().await;
+                        look = Instant::now() + LOOK;
+                    }
+                }
+            }
+        }
+    });
+    asks
+}
+
+fn known(panel: &Panel) -> (Version, String) {
+    (Version::read(&panel.info.version).unwrap_or_default(), panel.info.name.clone())
+}
+
+enum Due {
+    Get(String),
+    Place(String),
+    Remove(String),
+}
+
+impl Library {
+    /// Does what the group's list says, one panel after the other. What fails waits.
+    async fn settle(&mut self) {
+        loop {
+            let due = match self.due() {
+                Ok(Some(due)) => due,
+                Ok(None) => return,
+                Err(error) => return eprintln!("papercrane: which panels there are isn't written down: {error:#}"),
+            };
+            let (id, went) = match due {
+                Due::Get(id) => (id.clone(), self.get(&id).await),
+                Due::Place(id) => (id.clone(), self.place(&id).await),
+                Due::Remove(id) => (id.clone(), self.remove(&id, false).await.map(|()| Went::Updated)),
+            };
+            match went {
+                Ok(Went::Updated) => self.done(&id),
+                // Another computer runs one that the registry doesn't have for this one yet
+                Ok(Went::UpToDate) => self.wait(&id, None),
+                Ok(Went::Held) => self.hold(&id),
+                Err(why) => self.wait(&id, Some(why)),
+            }
+        }
+    }
+
+    /// Nothing is done to it until `Ask::Changed`.
+    fn hold(&mut self, id: &str) {
+        self.done(id);
+        self.waiting.insert(id.into(), Waiting { until: Instant::now() + LOOK, times: 0, why: None });
+    }
+
+    fn due(&mut self) -> Result<Option<Due>> {
+        let has = |id: &String| self.installed.contains_key(id) || self.linked.contains(id);
+        // Those from before there was such a list, and versions that are news to it
+        for id in self.installed.keys().chain(self.older.keys()) {
+            self.peers.name_panel(id, false)?;
+        }
+        for (id, (version, _)) in &self.installed {
+            self.peers.raise(id, *version)?;
+        }
+        let (panels, runs) = (self.peers.panels(), self.peers.runs());
+        let now = Instant::now();
+        let is_free = |id: &String| self.waiting.get(id).is_none_or(|own| own.until <= now);
+        for (id, is_there) in panels.iter().filter(|(id, _)| is_free(id)) {
+            if !is_there && (self.installed.contains_key(id) || self.older.contains_key(id)) {
+                return Ok(Some(Due::Remove(id.clone())));
+            }
+            if *is_there && !has(id) {
+                return Ok(Some(Due::Get(id.clone())));
+            }
+        }
+        if let Some(id) = self.held.keys().find(|id| is_free(id)) {
+            return Ok(Some(Due::Place(id.clone())));
+        }
+        let is_behind = |id: &String, own: Version| {
+            let newest = self.held.get(id).map(|own| own.version).into_iter().chain(self.refused.get(id).map(|own| own.0)).fold(own, Version::max);
+            runs.get(id).is_some_and(|there| *there > newest)
+        };
+        let behind = self.installed.iter().find(|(id, (own, _))| is_free(id) && is_behind(id, *own));
+        Ok(behind.map(|(id, _)| Due::Get(id.clone())))
+    }
+
+    fn done(&mut self, id: &str) {
+        if self.waiting.remove(id).is_some_and(|own| own.why.is_some()) {
+            self.tell(Event::PanelTrouble(id.into(), None));
+        }
+    }
+
+    fn wait(&mut self, id: &str, why: Option<Problem>) {
+        let before = self.waiting.remove(id);
+        let times = before.as_ref().map_or(0, |own| own.times);
+        if let Some(why) = &why
+            && before.and_then(|own| own.why).as_ref() != Some(why)
+        {
+            eprintln!("papercrane: {id} isn't as it should be: {why}");
+            self.tell(Event::PanelTrouble(id.into(), Some(self.report(id, why))));
+        }
+        self.waiting.insert(id.into(), Waiting { until: Instant::now() + MOST.min(AGAIN * 2u32.pow(times.min(6))), times: times + 1, why });
+    }
+
+    fn report(&self, id: &str, why: &Problem) -> Report {
+        let name = self.installed.get(id).map(|own| &own.1).or_else(|| self.older.get(id));
+        let key = if self.peers.panels().get(id) == Some(&false) {
+            "library.notRemoved"
+        } else if self.installed.contains_key(id) {
+            "library.notUpdated"
+        } else {
+            "library.notAdded"
+        };
+        let title: Words = (&problem(key).with("name", name.map_or(id, String::as_str))).into();
+        Report { title, why: why.into() }
+    }
+
+    /// Looks for newer versions of all that were installed.
+    async fn look(&mut self) -> Outcome {
+        let mut all = Outcome { linked: self.linked.len() as u32, ..Default::default() };
+        for id in self.installed.keys().cloned().collect::<Vec<_>>() {
+            match self.get(&id).await {
+                Ok(Went::Updated) => {
+                    all.updated += 1;
+                    self.done(&id);
+                }
+                Ok(Went::Held) => {
+                    all.held += 1;
+                    self.hold(&id);
+                }
+                Ok(Went::UpToDate) => self.done(&id),
+                Err(why) => {
+                    all.failed += 1;
+                    self.wait(&id, Some(why.clone()));
+                    all.why.get_or_insert(why);
+                }
+            }
+        }
+        all
+    }
+
+    async fn update(&mut self, id: &str) -> problem::Result<()> {
+        if !self.installed.contains_key(id) {
+            return Ok(());
+        }
+        match self.get(id).await? {
+            Went::Held => {
+                self.hold(id);
+                Err(problem("library.held"))
+            }
+            Went::Updated | Went::UpToDate => {
+                self.done(id);
+                Ok(())
+            }
+        }
+    }
+
+    async fn add(&mut self, id: &str) -> problem::Result<()> {
+        if !is_panel_id(id) {
+            return Err(problem("library.notYet"));
+        }
+        if !self.installed.contains_key(id) && !self.linked.contains(id) {
+            self.get(id).await?;
+            self.done(id);
+        }
+        // Once it's here, so that one that can't be got isn't asked of every computer
+        self.peers.name_panel(id, true).map_err(|error| Problem::system(format!("{error:#}")))
+    }
+
+    async fn remove_everywhere(&mut self, id: &str, data: bool) -> problem::Result<()> {
+        if self.linked.contains(id) {
+            return Err(problem("library.linked"));
+        }
+        self.peers.end_panel(id).map_err(|error| Problem::system(format!("{error:#}")))?;
+        let went = self.remove(id, data).await;
+        match &went {
+            Ok(()) => self.done(id),
+            Err(why) => self.wait(id, Some(why.clone())),
+        }
+        went
+    }
+
+    /// Gets the newest version of one, if there's a newer one than what's here, and puts it in its place.
+    async fn get(&mut self, id: &str) -> problem::Result<Went> {
+        let own = self.installed.get(id).map(|own| own.0);
+        let ready = self.bring(id, own).await.map_err(|error| packages::problem(&error))?;
+        if let Some(ready) = ready {
+            self.held.insert(id.into(), ready);
+        }
+        if self.held.contains_key(id) { self.place(id).await } else { Ok(Went::UpToDate) }
+    }
+
+    async fn bring(&mut self, id: &str, own: Option<Version>) -> Result<Option<Ready>> {
+        let registry = endpoints::registry(&self.home)?;
+        let offer = Offer::find(&registry, &packages::key(), id).await.map_err(|error| match error.downcast_ref() {
+            Some(fetch::Trouble::Refused { status: 404, .. }) => problem("library.notYet").into(),
+            _ => error,
+        })?;
+        let version = Version::read(&offer.version).with_context(|| format!("{} isn't a version", offer.version))?;
+        if let Some((refused, why)) = self.refused.get(id)
+            && *refused >= version
+        {
+            return Err(why.clone().into());
+        }
+        if own.max(self.held.get(id).map(|own| own.version)).is_some_and(|own| own >= version) {
+            return Ok(None);
+        }
+        let getting = self.folder.join(format!("{GETTING}{id}"));
+        let went = async {
+            let folder = offer
+                .bring(&getting, |news| {
+                    if let PackageState::Getting { bytes, of: Some(of @ 1..) } = news {
+                        self.tell(Event::Adding(id.into(), (bytes.min(of) * 100 / of) as u8));
+                    }
+                })
+                .await?;
+            let Found::Panel(panel) = panels::read(&folder, Some(id))? else { return Err(problem("library.notYet").into()) };
+            anyhow::ensure!(panel.info.version == offer.version, "it says it's version {}, and was signed as {}", panel.info.version, offer.version);
+            Ok((folder, panel.needs))
+        };
+        let (folder, needs) = match went.await {
+            Ok(went) => went,
+            Err(error) => {
+                clear(&getting)?;
+                return Err(error);
+            }
+        };
+        if let Some(needs) = needs.filter(|needs| *needs > Version::own()) {
+            clear(&getting)?;
+            let why = problem("library.needsNewer").with("needed", needs).with("running", Version::own());
+            self.refused.insert(id.into(), (version, why.clone()));
+            return Err(why.into());
+        }
+        Ok(Some(Ready { folder, version }))
+    }
+
+    /// Puts one that's ready in its place, unless a window shows the one that's there. One that doesn't start is
+    /// taken back out.
+    async fn place(&mut self, id: &str) -> problem::Result<Went> {
+        if !self.ask(|told| Event::Hold(id.into(), false, told)).await {
+            return Ok(Went::Held);
+        }
+        let Some(ready) = self.held.remove(id) else { return Ok(Went::UpToDate) };
+        let (to, old) = (self.folder.join(id), self.folder.join(format!("{OLD}{id}")));
+        let put = || {
+            clear(&old)?;
+            if to.exists() {
+                fs::rename(&to, &old)?;
+            }
+            fs::rename(&ready.folder, &to).or_else(|error| {
+                if old.exists() {
+                    fs::rename(&old, &to)?;
+                }
+                Err(error)
+            })?;
+            clear(&self.folder.join(format!("{GETTING}{id}")))
+        };
+        let put: io::Result<()> = put();
+        if let Err(error) = put {
+            self.tell(Event::Back(id.into()));
+            return Err(error.into());
+        }
+        let started = match read(&to, id) {
+            Ok(panel) => {
+                let known = known(&panel);
+                self.ask(|told| Event::Put(Box::new(panel), told)).await.then_some(known)
+            }
+            Err(why) => {
+                eprintln!("papercrane: {id} can't be used: {why:#}");
+                None
+            }
+        };
+        if let Some(known) = started {
+            // quiet: it's cleared away at the next start, if not now
+            let _ = clear(&old);
+            self.installed.insert(id.into(), known);
+            self.older.remove(id);
+            return Ok(Went::Updated);
+        }
+        let why = problem("library.didNotStart").with("version", ready.version);
+        self.refused.insert(id.into(), (ready.version, why.clone()));
+        self.ask(|told| Event::Hold(id.into(), true, told)).await;
+        clear(&to)?;
+        if !self.installed.contains_key(id) {
+            if old.exists() {
+                fs::rename(&old, &to)?;
+            }
+            self.ask(|told| Event::Gone(id.into(), false, told)).await?;
+            return Err(why);
+        }
+        fs::rename(&old, &to)?;
+        let panel = read(&to, id).map_err(|error| Problem::system(format!("{error:#}")))?;
+        self.ask(|told| Event::Put(Box::new(panel), told)).await;
+        Err(why)
+    }
+
+    /// Takes one away with what it runs, and with `data` all that it kept here too. Its backups stay.
+    async fn remove(&mut self, id: &str, data: bool) -> problem::Result<()> {
+        self.held.remove(id);
+        self.ask(|told| Event::Hold(id.into(), true, told)).await;
+        let went = self.clear_away(id, data).await;
+        if went.is_ok() || !self.folder.join(id).exists() {
+            self.installed.remove(id);
+            self.older.remove(id);
+            self.ask(|told| Event::Gone(id.into(), data, told)).await?;
+        } else {
+            self.tell(Event::Back(id.into()));
+        }
+        went.map_err(|error| packages::problem(&error))
+    }
+
+    async fn clear_away(&self, id: &str, data: bool) -> Result<()> {
+        keep::end_of(&self.home.join("keep").join(id)).await?;
+        clear(&self.folder.join(format!("{GETTING}{id}")))?;
+        clear(&self.folder.join(id))?;
+        ports::hold(&self.home, id, Vec::new())?;
+        packages::let_go(&self.home.join("packages"), id)?;
+        if data {
+            clear(&self.home.join("keep").join(id))?;
+            clear(&self.home.join("files").join(id))?;
+            match fs::remove_file(self.home.join("configs").join(format!("{id}.json"))) {
+                Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error.into()),
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    fn tell(&self, event: Event) {
+        // quiet: fails only when the daemon itself is ending
+        let _ = self.events.send(event);
+    }
+
+    /// Has the hub do something, and waits for what comes of it.
+    async fn ask<T>(&self, what: impl FnOnce(oneshot::Sender<T>) -> Event) -> T {
+        let (told, answer) = oneshot::channel();
+        self.tell(what(told));
+        match answer.await {
+            Ok(answer) => answer,
+            // The daemon is ending, and this with it
+            Err(_) => std::future::pending().await,
+        }
+    }
+}
+
+/// One that the registry has for this computer.
+pub struct Listed {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub version: String,
+}
+
+/// All that there are to add, by name.
+pub async fn store(home: &Path) -> Result<Vec<Listed>> {
+    let registry = endpoints::registry(home)?;
+    let (panels, packages) = (format!("{registry}/panels/index.json"), format!("{registry}/package/index.json"));
+    let (panels, packages) = tokio::try_join!(fetch::json::<BTreeMap<String, Value>>(&panels), fetch::json::<BTreeMap<String, Value>>(&packages))?;
+    let text = |own: &Value, key: &str| own[key].as_str().unwrap_or_default().to_string();
+    let mut all: Vec<Listed> = panels
+        .into_iter()
+        .filter_map(|(id, own)| {
+            let package = packages.get(&id).filter(|package| package["platforms"][packages::system()].is_object())?;
+            Some(Listed { name: text(&own, "name"), description: text(&own, "description"), version: text(package, "version"), id })
+        })
+        .collect();
+    all.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(all)
+}
+
+/// The version of a panel that could take the place of this one.
+pub async fn newer(home: &Path, own: &PanelInfo) -> Result<Option<Version>> {
+    let offer = Offer::find(&endpoints::registry(home)?, &packages::key(), &own.id).await;
+    let offer = match offer {
+        // One that someone works on may be nowhere else
+        Err(error) if matches!(error.downcast_ref(), Some(fetch::Trouble::Refused { status: 404, .. })) => return Ok(None),
+        offer => offer?,
+    };
+    Ok(Version::read(&offer.version).filter(|new| Version::read(&own.version).is_none_or(|own| *new > own)))
+}
+
+fn read(folder: &Path, id: &str) -> Result<Panel> {
+    match panels::read(folder, Some(id))? {
+        Found::Panel(panel) => Ok(*panel),
+        Found::Older { .. } => Err(problem("library.notYet").into()),
+    }
+}
+
+fn clear(folder: &Path) -> io::Result<()> {
+    match fs::remove_dir_all(folder) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}

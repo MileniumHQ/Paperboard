@@ -6,6 +6,7 @@ mod group;
 mod hub;
 mod identity;
 mod keep;
+mod library;
 mod mcp;
 mod meter;
 mod moving;
@@ -102,11 +103,8 @@ async fn serve(home: PathBuf, how: &cli::Serve, is_usual: bool) -> Result<()> {
     if how.log {
         service::log_to_file(&home)?;
     }
-    // Beside the program once installed, or wherever a test puts them
-    let folder = match env::var_os("PAPERBOARD_PANELS") {
-        Some(folder) => PathBuf::from(folder),
-        None => env::current_exe()?.parent().context("this program has no folder")?.join("panels"),
-    };
+    // Where someone works on them, or a test puts them
+    let linked = env::var_os("PAPERBOARD_PANELS").map(PathBuf::from);
     let _lock = lock(&home)?;
     if older::is_running(&home).await {
         return Err(OlderRuns(home.display().to_string()).into());
@@ -126,7 +124,8 @@ async fn serve(home: PathBuf, how: &cli::Serve, is_usual: bool) -> Result<()> {
     let stop = async move {
         tokio::select! { () = asked => {}, () = parent => {} }
     };
-    let ended = hub::serve(home, panels::own().chain(panels::find(&folder)?).collect(), how.with_app, is_usual, network, &mut listener, stop).await;
+    let here = library::here(&home, linked.as_deref())?;
+    let ended = hub::serve(home, here, how.with_app, is_usual, network, &mut listener, stop).await;
     listener.close()?;
     ended
 }

@@ -73,7 +73,22 @@
                 "name": "Panel",
                 "description": "Un panel instalado en esta computadora",
                 "with": {
-                    "running": "Se está ejecutando"
+                    "running": "Se está ejecutando",
+                    "enabled": "Está habilitado",
+                    "programs": "Programas que ejecuta",
+                    "update": "Versión más reciente"
+                },
+                "about": {
+                    "programs": "Cuántos servidores de juego, bots o terminales mantiene en marcha; se detienen al deshabilitarlo",
+                    "update": "La versión más reciente de la tienda; nada si está al día"
+                }
+            },
+            "store-panel": {
+                "name": "Panel de la tienda",
+                "description": "Un panel de la tienda, esté instalado o no",
+                "with": {
+                    "description": "Descripción",
+                    "installed": "Está instalado"
                 }
             }
         },
@@ -87,6 +102,31 @@
                 "name": "Reiniciar panel",
                 "description": "Reinicia un panel en esta computadora",
                 "text": "Reiniciar el panel {panel}"
+            },
+            "add-panel": {
+                "name": "Agregar panel",
+                "description": "Instala un panel de la tienda en todas las computadoras vinculadas",
+                "text": "Agregar el panel {panel}"
+            },
+            "remove-panel": {
+                "name": "Quitar panel",
+                "description": "Desinstala un panel de todas las computadoras vinculadas; se conservan su configuración y sus archivos",
+                "text": "Quitar el panel {panel}"
+            },
+            "update-panel": {
+                "name": "Actualizar panel",
+                "description": "Actualiza un panel a la versión más reciente de la tienda en todas las computadoras vinculadas; no hace nada si está al día y falla mientras una ventana lo tenga abierto",
+                "text": "Actualizar el panel {panel}"
+            },
+            "enable-panel": {
+                "name": "Habilitar panel",
+                "description": "Permite que esta computadora vuelva a ejecutar un panel",
+                "text": "Habilitar el panel {panel}"
+            },
+            "disable-panel": {
+                "name": "Deshabilitar panel",
+                "description": "Detiene un panel y todo lo que ejecuta en esta computadora, e impide que se inicie; se conservan su configuración y sus archivos",
+                "text": "Deshabilitar el panel {panel}"
             }
         },
         "value": {
@@ -129,11 +169,51 @@
                 "name": "Paneles instalados",
                 "description": "Los paneles instalados en esta computadora, por nombre",
                 "text": "paneles instalados"
+            },
+            "available-updates": {
+                "name": "Paneles con actualizaciones",
+                "description": "Los paneles instalados de los que la tienda tiene una versión más reciente",
+                "text": "paneles con actualizaciones"
+            },
+            "store-panels": {
+                "name": "Paneles de la tienda",
+                "description": "Todos los paneles de la tienda, por nombre",
+                "text": "paneles de la tienda"
             }
         },
         "gone": {
             "computer": "Esa computadora no está vinculada con esta.",
-            "panel": "Esta computadora no tiene el panel {panel}."
+            "panel": "Esta computadora no tiene el panel {panel}.",
+            "alreadyInstalled": "{panel} ya está instalado.",
+            "store": "La tienda no tiene el panel {panel}."
+        },
+        "event": {
+            "panel-added": {
+                "name": "Cuando se agrega un panel",
+                "description": "Se activa cuando se instala un panel en esta computadora",
+                "text": "Cuando se agrega un panel",
+                "with": {
+                    "panel": "Panel agregado"
+                }
+            },
+            "panel-removed": {
+                "name": "Cuando se quita un panel",
+                "description": "Se activa cuando se desinstala un panel de esta computadora",
+                "text": "Cuando se quita un panel",
+                "with": {
+                    "id": "ID del panel quitado",
+                    "name": "Nombre del panel quitado"
+                }
+            },
+            "panel-updated": {
+                "name": "Cuando se actualiza un panel",
+                "description": "Se activa cuando un panel de esta computadora cambia a otra versión",
+                "text": "Cuando se actualiza un panel",
+                "with": {
+                    "panel": "Panel actualizado",
+                    "from": "Versión anterior"
+                }
+            }
         }
     },
     "errors": {
@@ -169,6 +249,20 @@
             "secure": "La URL debe empezar con https://.",
             "signIn": "No incluyas datos de inicio de sesión en la URL.",
             "query": "La URL debe terminar en su ruta, sin ? ni #."
+        },
+        // a panel or a program that comes from Paperboard's registry
+        "noBuild": "No hay {name} para el sistema de esta computadora ({system}).",
+        "unsigned": "{name} no tiene la firma de Paperboard, así que no se usó.",
+        // {name} is a panel's
+        "library": {
+            "notAdded": "No se pudo agregar {name}",
+            "notUpdated": "No se pudo actualizar {name}",
+            "notRemoved": "No se pudo quitar {name}",
+            "notYet": "Todavía no hay una versión para este Paperboard.",
+            "needsNewer": "Necesita Paperboard {needed} o posterior, y esta computadora tiene {running}. Se actualiza cuando Paperboard se actualice aquí.",
+            "held": "Una ventana lo muestra. Se actualiza cuando se cierre.",
+            "didNotStart": "La versión {version} no inició, así que no se usa.",
+            "linked": "Se ejecuta desde la carpeta donde alguien trabaja en él, así que no se puede quitar aquí."
         },
         "said": "{text}",
         "connection": {
