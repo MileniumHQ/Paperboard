@@ -9,7 +9,7 @@ mod system;
 
 use std::{
     env, fs,
-    io::{ErrorKind, Read, Write},
+    io::{self, ErrorKind, Read, Write},
     path::{Path, PathBuf},
     pin::pin,
     sync::{Arc, Condvar, Mutex, PoisonError, mpsc as threads},
@@ -163,7 +163,8 @@ pub async fn run() -> Result<()> {
             return Err(error);
         }
     };
-    println!("{READY}");
+    // quiet: whoever started it may have ended meanwhile, and comes back to it
+    let _ = writeln!(io::stdout(), "{READY}");
     // The folder it was started in is the program's, and can be on a disk that's to be removed
     env::set_current_dir(if cfg!(windows) { env::var_os("SystemRoot").context("SystemRoot isn't set")? } else { "/".into() })?;
     if let Some(daemon) = own.with {
