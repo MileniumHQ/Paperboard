@@ -178,6 +178,7 @@ async fn a_browser_needs_the_pass_and_comes_back_to_its_views() {
 /// Two daemons of different versions would overwrite each other's files.
 #[tokio::test]
 async fn it_stays_out_of_a_folder_that_v05_has_open() {
+    testkit::older::code();
     let mut older = Command::new("bun").arg(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/older.ts")).stdout(Stdio::piped()).spawn().unwrap();
     let mut port = String::new();
     BufReader::new(older.stdout.take().unwrap()).read_line(&mut port).unwrap();

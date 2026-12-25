@@ -2,14 +2,25 @@
 use std::{
     fs,
     io::Write,
-    path::Path,
+    path::{Path, PathBuf},
     process::{Child, Command, Stdio},
+    sync::LazyLock,
     thread,
     time::Duration,
 };
 
 use serde_json::{Value, json};
 use tokio::time::{sleep, timeout};
+
+/// Where v0.5's own code is, for a test that runs some of it.
+pub fn code() -> &'static Path {
+    static CODE: LazyLock<PathBuf> = LazyLock::new(|| {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).unwrap();
+        assert!(Command::new("bun").arg(root.join("scripts/dev/v05.ts")).status().expect("these tests need bun").success());
+        root.join("target/v0.5")
+    });
+    &CODE
+}
 
 /// Ends with the test, if it hasn't by then.
 pub struct Supervisor(Child);
@@ -38,7 +49,7 @@ impl Drop for Supervisor {
 pub fn program(home: &Path, owner: &str, id: &str, config: Value) -> Supervisor {
     let supervisor = home.join("supervisor");
     if !supervisor.exists() {
-        let source = concat!(env!("CARGO_MANIFEST_DIR"), "/../../apps/daemon/supervisor");
+        let source = code().join("apps/daemon/supervisor");
         assert!(Command::new("go").args(["build", "-buildvcs=false", "-o"]).arg(&supervisor).arg(".").current_dir(source).status().unwrap().success());
     }
     let owners = home.join("local/process-owners.json");

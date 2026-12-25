@@ -267,6 +267,7 @@ impl Old {
     }
 
     fn at(folder: Folder) -> Self {
+        testkit::older::code();
         let script = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/v05.ts");
         let mut child = Command::new("bun").arg(script).arg(&folder.0).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().expect("these tests need bun");
         let said = BufReader::new(child.stdout.take().unwrap()).lines();

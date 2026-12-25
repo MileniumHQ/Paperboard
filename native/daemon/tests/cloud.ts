@@ -8,7 +8,7 @@ import {
     type Member, type Session, Verified, type VerifiedComputer,
 } from "../../../packages/paperapi/src/cloud/trust";
 import { base64UrlEncode, sha256 } from "../../../packages/paperapi/src/cloud";
-import { accountState } from "../../../apps/paperboard/src/shared/cloudAnswer";
+import { accountState } from "../../../target/v0.5/apps/paperboard/src/shared/cloudAnswer";
 import { installPasskeys, VirtualPasskey } from "../../../packages/testkit/src/lyingCloud";
 
 type Json = Record<string, any>;

@@ -27,6 +27,7 @@ struct Cloud {
 
 impl Cloud {
     async fn start(passkey: &str) -> Self {
+        testkit::older::code();
         let script = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/cloud.ts");
         let mut command = Command::new("bun");
         command.args([script, passkey]).stdin(Stdio::piped()).stdout(Stdio::piped()).kill_on_drop(true);

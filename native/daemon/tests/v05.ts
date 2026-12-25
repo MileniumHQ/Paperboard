@@ -2,14 +2,14 @@
 // a time, so the tests of `group` have the real thing at the other end.
 import * as path from "node:path";
 import { createInterface } from "node:readline";
-import { proveCode, ShownCode } from "../../../apps/daemon/src/security/pairingCode";
-import { certFingerprint } from "../../../apps/daemon/src/security/pinnedTls";
-import { PaperCraneAuth } from "../../../apps/daemon/src/security/auth";
-import { loadOrCreateTlsIdentity } from "../../../apps/daemon/src/security/tlsIdentity";
-import type { NetworkPort } from "../../../apps/daemon/src/peers/networkPort";
-import { peerTokens } from "../../../apps/daemon/src/peers/peerToken";
-import { Peers } from "../../../apps/daemon/src/peers/peers";
-import { PanelSync } from "../../../apps/daemon/src/peers/panelSync";
+import { proveCode, ShownCode } from "../../../target/v0.5/apps/daemon/src/security/pairingCode";
+import { certFingerprint } from "../../../target/v0.5/apps/daemon/src/security/pinnedTls";
+import { PaperCraneAuth } from "../../../target/v0.5/apps/daemon/src/security/auth";
+import { loadOrCreateTlsIdentity } from "../../../target/v0.5/apps/daemon/src/security/tlsIdentity";
+import type { NetworkPort } from "../../../target/v0.5/apps/daemon/src/peers/networkPort";
+import { peerTokens } from "../../../target/v0.5/apps/daemon/src/peers/peerToken";
+import { Peers } from "../../../target/v0.5/apps/daemon/src/peers/peers";
+import { PanelSync } from "../../../target/v0.5/apps/daemon/src/peers/panelSync";
 
 const dir = process.argv[2]!;
 const identity = loadOrCreateTlsIdentity(dir);
