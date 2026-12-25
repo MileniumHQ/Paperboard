@@ -496,10 +496,17 @@ async fn a_new_server_is_made_on_another_computer_once_all_it_needs_is_there() {
     let before = names();
     choose(&at_a, "pages", "versions");
     at_a.until(|own| has(own, "Installed: Paper 1.21.4") && version(own) == Some("1.21.4".into())).await;
-    assert!(!is_ready(&at_a, "change"), "it has that already");
+    // The same again keeps what's there
+    fs::write(folder.join("server.jar"), "broken").unwrap();
+    press_soon(&mut at_a, "Reinstall Paper 1.21.4").await;
+    at_a.until(|own| has(own, "Worlds, plugins, mods and settings are kept.")).await;
+    press(&at_a, "Reinstall");
+    soon(|| fs::read_to_string(folder.join("server.jar")).is_ok_and(|own| own == "a server")).await;
+    at_a.until(|own| own.all("PaperModal").is_empty()).await;
+    assert_eq!(names(), before);
     choose(&at_a, "version", "1.21.3");
     press_soon(&mut at_a, "Switch to Paper 1.21.3").await;
-    at_a.until(|own| has(own, "Switch version?")).await;
+    at_a.until(|own| has(own, "Switch version?") && has(own, "1.21.3 is older than 1.21.4")).await;
     press(&at_a, "Switch anyway");
     at_a.until(|own| has(own, "Couldn't switch versions")).await;
     assert_eq!((names(), &settings()["servers"][0]["settings"]["version"]), (before.clone(), &"1.21.4".into()));

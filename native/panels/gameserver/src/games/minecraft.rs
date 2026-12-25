@@ -71,6 +71,10 @@ impl Runs for Minecraft {
         Box::pin(install::install(job))
     }
 
+    fn is_older(&self, version: &str, than: &str) -> bool {
+        launch::numbers(version).zip(launch::numbers(than)).is_some_and(|(version, than)| version < than)
+    }
+
     fn first(&self, folder: &Path, taken: &HashSet<u16>) -> Result<Map<String, Value>> {
         // The game writes the rest of it at its first start
         let mut own = Properties::load(&folder.join("server.properties"))?;

@@ -633,7 +633,7 @@ impl Window {
         }
         let Some(Dialog::Switching { server: id, choice, had, begun }) = &mut self.dialog else { return };
         let Some((_, server)) = crate::window::find(computers, id) else { return };
-        let is_only = Self::has_releases(server) || Self::steam_of(server).is_some();
+        let is_only = Self::has_releases(server) || Self::steam_of(server).is_some() || had.is_none();
         match &server.setup {
             Some(Setup::Going { .. }) => *begun = true,
             Some(Setup::Failed { .. }) => {}
@@ -643,7 +643,7 @@ impl Window {
             }
             None if is_only => {}
             None if server.choice.is(choice) => {
-                self.dialog = Some(Dialog::Switched { server: id.clone(), choice: choice.clone(), had: *had });
+                self.dialog = Some(Dialog::Switched { server: id.clone(), choice: choice.clone(), had: had.unwrap_or_default() });
                 self.draft = self.draft_of_shown(computers).unwrap_or_default();
             }
             // Someone called it off

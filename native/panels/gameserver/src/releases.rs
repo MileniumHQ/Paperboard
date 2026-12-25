@@ -7,6 +7,7 @@ use crate::{
     games::release::Releases,
     server::explain,
     setup::software_of,
+    versions::is_same,
     window::{Act, Computer, Window, icon, row},
     words::{Choice, Server, Setup, Status, To},
 };
@@ -220,8 +221,10 @@ impl Window {
 
     /// What's chosen on the page with what it runs.
     pub fn chosen(&self, computers: &[Computer], catalog: &Catalog) -> Option<Choice> {
-        let release = self.shown(computers).filter(|(_, server)| Self::has_releases(server)).and_then(|(_, server)| self.release(server, catalog));
-        release.or_else(|| self.draft.chosen(catalog))
+        let (_, server) = self.shown(computers)?;
+        let own = if Self::has_releases(server) { self.release(server, catalog) } else { self.draft.chosen(catalog) }?;
+        // The same again comes with its modpack
+        Some(if is_same(&own, &server.choice) { server.choice.clone() } else { own })
     }
 
     pub fn has_one_choice(&self, computers: &[Computer]) -> bool {

@@ -897,6 +897,10 @@ pub trait Runs: Sync {
     fn refuses(&self, system: &str, processor: &str, lang: &str) -> Option<String> {
         self.hosts()?.refuse(system, processor, lang)
     }
+    /// Whether this version of the game came before that one, whose worlds it may not open.
+    fn is_older(&self, _version: &str, _than: &str) -> bool {
+        false
+    }
     /// Makes the software beside the server's files. Returns what's different in the settings of a
     /// server that has it.
     fn install(&self, job: Job) -> Pending<Map<String, Value>> {

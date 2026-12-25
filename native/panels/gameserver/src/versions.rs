@@ -10,7 +10,7 @@ use crate::{
 };
 
 /// Whether both come down to the same version of the same software.
-fn is_same(own: &Choice, other: &Choice) -> bool {
+pub fn is_same(own: &Choice, other: &Choice) -> bool {
     (&own.software, &own.version) == (&other.software, &other.version)
 }
 
@@ -60,11 +60,14 @@ impl Window {
         let chosen = self.draft.chosen(catalog);
         let switching = matches!(server.setup, Some(Setup::Going { .. }));
         let is_here = chosen.as_ref().is_none_or(|own| is_same(own, &server.choice));
+        // One from a file can't be got again, and its mods would go
+        let again = chosen.is_some() && is_here && server.choice.pack.as_ref().is_none_or(|own| !own.project.is_empty());
         let words = match &chosen {
             _ if switching => self.say("versions.switching"),
-            Some(choice) if !is_here => {
+            Some(choice) if !is_here || again => {
                 let (software, version) = called(server, choice);
-                WORDS.get(&self.lang, "versions.switchTo", &[("software", &software), ("version", &version)])
+                let words = if again { "release.reinstall.button" } else { "versions.switchTo" };
+                WORDS.get(&self.lang, words, &[("software", &software), ("name", &software), ("version", &version)])
             }
             Some(_) => self.say("versions.installed"),
             None => {
@@ -72,13 +75,19 @@ impl Window {
                 WORDS.get(&self.lang, "versions.switchTo", &[("software", &software), ("version", &"")])
             }
         };
+        let symbol = match chosen {
+            _ if switching => "swap_vert",
+            _ if again => "build",
+            Some(_) if is_here => "check",
+            _ => "swap_vert",
+        };
         let ready = computer.away.is_none() && server.live.status == Status::Offline && !switching && server.backing.is_none();
         PaperButton {
             key: "change".into(),
-            variant: PaperButtonVariant::Success,
-            disabled: !ready || is_here,
+            variant: if again { PaperButtonVariant::Primary } else { PaperButtonVariant::Success },
+            disabled: !ready || is_here && !again,
             on_click: Action::new(Act::Change),
-            children: nodes![icon(if chosen.is_some() && is_here && !switching { "check" } else { "swap_vert" }), words],
+            children: nodes![icon(symbol), words],
             ..Default::default()
         }
     }
@@ -88,30 +97,31 @@ impl Window {
         if Self::has_releases(server) {
             return self.change_release_dialog(id, server, choice, catalog);
         }
-        let ((software, version), (pack, _)) = (called(server, choice), called(server, &server.choice));
-        let say = |words: &str| WORDS.get(&self.lang, words, &[("software", &software), ("version", &version), ("pack", &pack)]);
+        let (again, had) = (is_same(choice, &server.choice), &server.facts.version);
+        let software = software_of(server, &choice.software).map_or("", |own| own.name);
+        let (version, (pack, _)) = (&choice.version, called(server, &server.choice));
+        let say =
+            |words: &str| WORDS.get(&self.lang, words, &[("software", &software), ("name", &software), ("version", version), ("pack", &pack), ("from", had)]);
         let text = |words: &str| Node::from(PaperText { preset: PaperTextPreset::Body, children: say(words), ..Default::default() });
-        let mut children = vec![text("versions.confirmBody")];
+        let mut children = vec![text(if again { "versions.reinstallBody" } else { "versions.confirmBody" })];
         if server.choice.pack.is_some() {
-            children.push(text("versions.leavesPack"));
+            children.push(text(if again { "packs.keepsYours" } else { "versions.leavesPack" }));
         }
-        children.extend(nodes![PaperQuote {
-            variant: Some(PaperRole::Warning),
-            icon: "warning".into(),
-            title: say("versions.backUpTitle"),
-            children: nodes![say("versions.backUpBody")],
-            ..Default::default()
-        }]);
+        if !again {
+            let is_older = Self::game(server).and_then(|game| game.runs).is_some_and(|runs| runs.is_older(version, had));
+            let (title, words) = if is_older { ("versions.olderTitle", "versions.olderBody") } else { ("versions.backUpTitle", "versions.backUpBody") };
+            children.push(self.warning(say(title), say(words)));
+        }
         let cancel = PaperButton { on_click: Action::new(Act::CloseDialog), children: nodes![self.say("common.cancel")], ..Default::default() };
         let sure = PaperButton {
             key: "sure".into(),
-            variant: PaperButtonVariant::Danger,
+            variant: if again { PaperButtonVariant::Success } else { PaperButtonVariant::Danger },
             on_click: Action::new(Act::Switch(id.into(), choice.clone())),
-            children: nodes![say("versions.switchAnyway")],
+            children: nodes![say(if again { "release.reinstall.confirm" } else { "versions.switchAnyway" })],
             ..Default::default()
         };
         let children = nodes![PaperFlex { gap: PaperSpacing::Half, children, ..Default::default() }];
-        Self::modal(say("versions.confirmTitle"), ModalSize::Small, children, nodes![cancel, sure])
+        Self::modal(say(if again { "release.reinstall.title" } else { "versions.confirmTitle" }), ModalSize::Small, children, nodes![cancel, sure])
     }
 
     /// How that goes. Only its failure lets one out of this.
@@ -180,7 +190,7 @@ impl Window {
     /// What someone says to that begins with this.
     pub fn switch(&mut self, computers: &[Computer], server: String, choice: Choice) -> Option<To> {
         let (computer, own) = find(computers, &server)?;
-        let had = self.mods_there(computer, own);
+        let had = (!is_same(&choice, &own.choice)).then(|| self.mods_there(computer, own));
         self.dialog = Some(Dialog::Switching { server, choice: choice.clone(), had, begun: false });
         Some(To::Change(choice))
     }

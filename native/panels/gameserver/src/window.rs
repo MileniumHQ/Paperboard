@@ -255,11 +255,12 @@ pub enum Dialog {
         server: String,
         choice: Choice,
     },
-    /// It's getting this. `begun` says that was seen, and `had` how many plugins and mods it had before.
+    /// It's getting this. `begun` says that was seen, and `had` how many plugins and mods it had before, unless it only
+    /// gets the same again.
     Switching {
         server: String,
         choice: Choice,
-        had: usize,
+        had: Option<usize>,
         begun: bool,
     },
     Switched {
