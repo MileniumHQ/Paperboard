@@ -1084,10 +1084,13 @@ const PARTS: Record<string, Part> = {
                 rows={some(props.node.rows)}
                 // The panel says what's wrong with a number, not the browser
                 step={props.node.type === "number" ? "any" : undefined}
-                fullWidth={props.node.fullWidth || !!setting()}
+                fullWidth={props.node.fullWidth || (!!setting() && props.node.type !== "symbol")}
                 disabled={props.node.disabled}
                 error={some(props.node.error)}
                 invalid={props.node.invalid || undefined}
+                action={props.node.action.length ? <Children of={props.node.action} /> : undefined}
+                // Picked, which is all that's done with it
+                onChange={() => props.node.type === "symbol" && done()}
                 onInput={(event) => {
                     setText(event.currentTarget.value);
                     tell(props.node.onInput, event.currentTarget.value);
@@ -1122,7 +1125,7 @@ const PARTS: Record<string, Part> = {
             <Setting.Provider value={() => props.node.title}>
                 <For each={props.node.children as Node[]}>
                     {(child) =>
-                        child.is === "PaperInput" || child.is === "PaperRange" ? (
+                        (child.is === "PaperInput" && child.type !== "symbol") || child.is === "PaperRange" ? (
                             <PaperFlex width="field-wide">
                                 <Paint node={child} />
                             </PaperFlex>

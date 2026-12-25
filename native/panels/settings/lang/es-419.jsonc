@@ -22,12 +22,42 @@
     "info": {
         "changeName": "Cambiar nombre",
         "unreachable": "No se puede acceder a {name}",
+        "checking": "Comprobando…",
+        "icon": "Ícono",
+        "iconHint": "Se muestra junto a esta computadora en Paperboard",
+        "resetIcon": "Restablecer",
+        "resetIconHint": "Restablecer al ícono detectado",
+        "iconFailed": "No se pudo cambiar el ícono",
+        "failed": "No se pudo leer más información sobre esta computadora",
+        "system": "Sistema",
+        "operatedBy": "Operada por",
+        "os": "Sistema operativo",
+        "unknownOs": "SO desconocido",
+        "runsIn": "Se ejecuta en",
+        "motherboard": "Placa madre",
+        "architecture": "Arquitectura",
+        "server": "Paperboard Server",
+        "hostname": "Nombre de la computadora",
+        "runsAs": "Se ejecuta como",
         "address": "Dirección",
         "ip": "Dirección IP",
         "networkName": "Nombre en la red",
         "port": "Puerto",
         "copy": "Copiar {what}",
         "remove": "Quitar computadora"
+    },
+    // on a computer's own page: those that its panels use
+    "ports": {
+        "title": "Puertos",
+        "failed": "No se pudieron cargar los puertos",
+        "refuse": "Rechazar puertos ocupados",
+        "refuseHint": "Cuando un puerto que pide un panel está en uso, muestra un error en lugar de darle el siguiente libre.",
+        "notSaved": "No se guardó el ajuste",
+        "none": "Ningún panel está usando un puerto en esta computadora.",
+        "loading": "Cargando puertos…",
+        "tcp": "TCP",
+        "udp": "UDP",
+        "both": "TCP y UDP"
     },
     // before the first computer is added
     "open": {

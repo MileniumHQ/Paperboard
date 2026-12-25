@@ -1,6 +1,6 @@
 //! The computers that act as one: adding, naming and removing them.
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fmt::Display,
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -9,9 +9,9 @@ use paper::{panel::Panel, *};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::{Window, bold, icon};
+use crate::{Page, Window, bold, computer::Pages, icon};
 
-fn on(act: Act) -> Action {
+pub fn on(act: Act) -> Action {
     Action::new(crate::Act::Computers(act))
 }
 
@@ -27,6 +27,11 @@ const STEPS: u8 = 3;
 pub enum Act {
     /// To the page of this one.
     Info(String),
+    /// What it says of itself, once more.
+    Ask(String),
+    ChooseIcon(String),
+    ResetIcon(String),
+    RefusePorts(String),
     ShowCode,
     Add,
     /// Others may reach this one from now on.
@@ -120,6 +125,7 @@ impl Draft {
 /// How adding one goes, which is the same in every window.
 #[derive(Default)]
 pub struct Computers {
+    pub pages: Pages,
     code: Option<ShownCode>,
     adding: Option<Adding>,
     looks: bool,
@@ -127,6 +133,8 @@ pub struct Computers {
     nearby: Option<Nearby>,
     /// The window that last asked for something that can fail, and what that's called then.
     asked: Option<(u64, &'static str)>,
+    /// The one that last chose what happens with ports that are taken.
+    refused: Option<u64>,
 }
 
 struct Nearby {
@@ -147,7 +155,7 @@ fn grouped(digits: &str) -> String {
 }
 
 /// An address and its port, when it says one.
-fn parts(address: &str) -> (&str, Option<&str>) {
+pub fn parts(address: &str) -> (&str, Option<&str>) {
     let is_port = |port: &str| (1..=5).contains(&port.len()) && port.bytes().all(|own| own.is_ascii_digit());
     match address.rsplit_once(':') {
         Some((host, port)) if is_port(port) && (host.ends_with(']') || !host.contains(':')) => (host, Some(port)),
@@ -176,6 +184,13 @@ impl Computers {
         };
         match (act, &mut window.computers) {
             (Act::Info(id), _) => window.computer = id,
+            (Act::Ask(id), _) => self.pages.ask(panel, &id),
+            (Act::ChooseIcon(id), _) => self.choose_icon(panel, view, id, Some(typed.into())),
+            (Act::ResetIcon(id), _) => self.choose_icon(panel, view, id, None),
+            (Act::RefusePorts(id), _) => {
+                self.refused = Some(view);
+                self.pages.refuse_ports(panel, &id, value == true);
+            }
             (Act::ShowCode, dialog) => {
                 *dialog = Dialog::Code { until: None };
                 self.asked = Some((view, "code.failed"));
@@ -259,6 +274,11 @@ impl Computers {
         }
     }
 
+    fn choose_icon(&mut self, panel: &Panel, view: u64, id: String, icon: Option<String>) {
+        self.asked = Some((view, "info.iconFailed"));
+        panel.control(&Control::ChooseIcon { id, icon });
+    }
+
     fn is_adding(&self) -> bool {
         matches!(self.adding, Some(Adding::Asking { .. } | Adding::Confirm { .. }))
     }
@@ -276,6 +296,8 @@ impl Computers {
 
     /// A code ends with the last window that shows it, and looking with the last that chooses.
     pub fn settle(&mut self, panel: &Panel, windows: &HashMap<u64, Window>) {
+        let open: HashSet<&str> = windows.values().filter(|window| window.page == Page::Computers).map(|window| window.computer.as_str()).collect();
+        self.pages.settle(panel, &all(panel).collect::<Vec<_>>(), &open);
         let looks = windows.values().any(|window| matches!(&window.computers, Dialog::Add(draft) if draft.at == Step::Choose));
         if looks != self.looks {
             self.looks = looks;
@@ -303,7 +325,18 @@ impl Computers {
                 }
                 return;
             }
+            Control::Computer { id, about, ports, why } => return self.pages.on_answer(&id, about, ports, why),
+            Control::PortsNotKept { id, why } => {
+                self.pages.ports_not_kept(&id);
+                if let Some((view, window)) = self.refused.take().and_then(|view| Some((view, windows.get(&view)?))) {
+                    window.toast(panel, view, ToastVariant::Danger, window.say("ports.notSaved"), why.say(&window.lang));
+                }
+                return;
+            }
             Control::GroupTrouble { why } => {
+                if self.asked.is_some_and(|(_, what)| what == "info.iconFailed") {
+                    self.pages.icon_not_kept();
+                }
                 if let Some((view, what)) = self.asked.take()
                     && let Some(window) = windows.get_mut(&view)
                 {
@@ -365,57 +398,6 @@ impl Computers {
         let rows = all(panel).map(|computer| row(window, computer, computer.id == panel.own().id));
         let list = PaperList { key: "computers".into(), standalone: true, full_width: true, children: rows.collect(), ..Default::default() };
         nodes![header, list]
-    }
-
-    /// The page of one computer.
-    pub fn info(&self, panel: &Panel, window: &Window, computer: &ComputerInfo) -> Vec<Node> {
-        let own = computer.id == panel.own().id;
-        let rename =
-            PaperButton { on_click: on(Act::Rename(computer.id.clone())), children: nodes![icon("edit"), window.say("info.changeName")], ..Default::default() };
-        let (status, state) = state(window, computer, own);
-        let header =
-            PaperPageHeader { icon: computer.icon.clone(), title: computer.name.clone(), subtitle: state, status: Some(status), children: nodes![rename] };
-        let mut children = Vec::new();
-        if let Some(why) = computer.trouble.as_ref().filter(|_| !own) {
-            let title = window.say_with("info.unreachable", &[("name", &computer.name)]);
-            children.extend(nodes![PaperError { title, error: why.say(&window.lang), ..Default::default() }]);
-        }
-        let (host, port) = parts(&computer.address);
-        let is_name = !host.contains(':') && host.contains(|own: char| own.is_ascii_alphabetic());
-        let of_host = (if is_name { "info.networkName" } else { "info.ip" }, host);
-        let rows = [Some(of_host).filter(|own| !own.1.is_empty()), port.filter(|_| !own).map(|port| ("info.port", port))];
-        let rows: Vec<Node> = rows
-            .into_iter()
-            .flatten()
-            .map(|(key, value)| {
-                let title = window.say(key);
-                let words = PaperText { preset: PaperTextPreset::Label, children: value.into(), ..Default::default() };
-                let copy = PaperCopyButton { text: value.into(), title: window.say_with("info.copy", &[("what", &title)]), ..Default::default() };
-                let line = PaperFlex {
-                    direction: FlexDirection::Row,
-                    align: Align::Center,
-                    gap: PaperSpacing::Half,
-                    children: nodes![words, copy],
-                    ..Default::default()
-                };
-                PaperSettingItem { key: key.into(), title, children: nodes![line], ..Default::default() }.into()
-            })
-            .collect();
-        if !rows.is_empty() {
-            let header = PaperSectionHeader { icon: "lan".into(), title: window.say("info.address"), ..Default::default() };
-            let list = PaperSettingList { children: rows, ..Default::default() };
-            children.extend(nodes![PaperFlex { gap: PaperSpacing::Half, children: nodes![header, list], ..Default::default() }]);
-        }
-        if !own {
-            let remove = PaperButton {
-                variant: PaperButtonVariant::Danger,
-                on_click: on(Act::Remove(computer.id.clone())),
-                children: nodes![window.say("info.remove")],
-                ..Default::default()
-            };
-            children.extend(nodes![PaperFlex { direction: FlexDirection::Row, children: nodes![remove], ..Default::default() }]);
-        }
-        nodes![header, PaperFlex { gap: PaperSpacing::Double, children, ..Default::default() }]
     }
 
     pub fn dialog(&self, panel: &Panel, window: &Window) -> Option<Node> {
@@ -624,7 +606,7 @@ fn name_of(panel: &Panel, id: &str) -> Option<String> {
 }
 
 /// How it is, and where it's reached.
-fn state(window: &Window, computer: &ComputerInfo, own: bool) -> (PaperRole, String) {
+pub fn state(window: &Window, computer: &ComputerInfo, own: bool) -> (PaperRole, String) {
     let (status, state) = match &computer.trouble {
         Some(_) if !own => (PaperRole::Danger, "state.unavailable"),
         None if !own && !computer.online => (PaperRole::Warning, "state.connecting"),

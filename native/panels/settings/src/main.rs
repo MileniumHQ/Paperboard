@@ -1,4 +1,5 @@
 //! Paperboard's settings, for all of the computers that act as one.
+mod computer;
 mod computers;
 mod help;
 mod own;
@@ -112,7 +113,7 @@ fn draw(panel: &Panel, window: &Window, computers: &Computers, places: &Places, 
     };
     let computer = computers::all(panel).find(|own| window.page == Page::Computers && own.id == window.computer);
     let (children, dialog) = match (window.page, computer) {
-        (Page::Computers, Some(own)) => (computers.info(panel, window, own), computers.dialog(panel, window)),
+        (Page::Computers, Some(own)) => (computers.pages.draw(panel, window, own), computers.dialog(panel, window)),
         (Page::Computers, None) => (computers.list(panel, window), computers.dialog(panel, window)),
         (Page::Backups, _) => (places.list(panel, window), places.dialog(panel, window)),
         (Page::General, _) => (own.general(window), Own::folder_dialog(window)),

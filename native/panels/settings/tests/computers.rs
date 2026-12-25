@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use paper::Control;
 use serde_json::{Value, json};
-use testkit::{Computer, Window};
+use testkit::{Computer, Window, pair};
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_settings");
 
@@ -139,6 +139,44 @@ async fn computers_are_added_named_and_removed() {
     let mut at_b = b.window().await;
     open(&mut at_b).await;
     at_b.until(|own| rows(own).len() == 1).await;
+}
+
+/// The page of another, which says what it is and changes what's its own.
+#[tokio::test]
+async fn another_computer_has_a_page() {
+    let (a, mut b) = (Computer::start("a", PROGRAM), Computer::start("b", PROGRAM));
+    let (mut at_a, mut at_b) = (a.window().await, b.window().await);
+    pair(&mut at_a, &mut at_b, &b).await;
+    open(&mut at_a).await;
+    at_a.until(|own| rows(own).len() == 2 && rows(own)[1].1.starts_with("Connected")).await;
+    let id = at_a.all("PaperListItem").iter().filter(|row| !row["status"].is_null()).nth(1).unwrap()["value"].as_str().unwrap().to_string();
+    at_a.act("PaperButton", |button| button["key"] == format!("list.info {id}"), "onClick", Value::Null);
+    at_a.until(|own| shows(own, "Architecture") && shows(own, "Refuse taken ports") && shows(own, "Remove Computer")).await;
+
+    let icon = |window: &Window| window.all("PaperPageHeader")[0]["icon"].clone();
+    let detected = icon(&at_a);
+    at_a.act("PaperInput", |input| input["type"] == "symbol", "onChange", "emoji:🦊".into());
+    at_a.until(|own| icon(own) == "emoji:🦊").await;
+    at_b.until(|own| own.news.iter().any(|news| matches!(news, Control::Computers { own, .. } if own.icon == "emoji:🦊"))).await;
+    press(&at_a, "Reset to the detected icon");
+    at_a.until(|own| icon(own) == detected).await;
+
+    at_a.act("PaperToggle", |_| true, "onChange", true.into());
+    let refuses = |window: &Window| window.all("PaperToggle").iter().any(|toggle| toggle["checked"] == true);
+    let kept = b.home().with_file_name("ports.json");
+    at_a.until(refuses).await;
+    while !std::fs::read_to_string(&kept).is_ok_and(|text| text.contains("refuse")) {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+
+    b.stop();
+    at_a.act("PaperToggle", |_| true, "onChange", false.into());
+    at_a.until(|own| shows(own, "can't be reached") && shows(own, "Try again") && own.toasts.iter().any(|toast| toast.contains("not saved"))).await;
+    b.again();
+    b.window().await;
+    at_a.act("PaperError", |_| true, "onAction", Value::Null);
+    // It was kept there
+    at_a.until(|own| !shows(own, "can't be reached") && refuses(own)).await;
 }
 
 /// It's for whoever sees it, so it ends when nobody does.

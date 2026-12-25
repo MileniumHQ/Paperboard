@@ -22,12 +22,42 @@
     "info": {
         "changeName": "Changer le nom",
         "unreachable": "{name} est injoignable",
+        "checking": "Vérification…",
+        "icon": "Icône",
+        "iconHint": "Affichée à côté de cet ordinateur dans Paperboard",
+        "resetIcon": "Réinitialiser",
+        "resetIconHint": "Réinitialiser à l’icône détectée",
+        "iconFailed": "Impossible de changer l’icône",
+        "failed": "Impossible de lire plus d’information sur cet ordinateur",
+        "system": "Système",
+        "operatedBy": "Exploité par",
+        "os": "Système d’exploitation",
+        "unknownOs": "SE inconnu",
+        "runsIn": "S’exécute dans",
+        "motherboard": "Carte mère",
+        "architecture": "Architecture",
+        "server": "Paperboard Server",
+        "hostname": "Nom de l’ordinateur",
+        "runsAs": "S’exécute en tant que",
         "address": "Adresse",
         "ip": "Adresse IP",
         "networkName": "Nom sur le réseau",
         "port": "Port",
         "copy": "Copier {what}",
         "remove": "Retirer l’ordinateur"
+    },
+    // on a computer's own page: those that its panels use
+    "ports": {
+        "title": "Ports",
+        "failed": "Impossible de charger les ports",
+        "refuse": "Refuser les ports occupés",
+        "refuseHint": "Quand un port demandé par un panneau est utilisé, afficher une erreur au lieu de lui donner le suivant de libre.",
+        "notSaved": "Le paramètre n’a pas été enregistré",
+        "none": "Aucun panneau n’utilise de port sur cet ordinateur.",
+        "loading": "Chargement des ports…",
+        "tcp": "TCP",
+        "udp": "UDP",
+        "both": "TCP et UDP"
     },
     // before the first computer is added
     "open": {

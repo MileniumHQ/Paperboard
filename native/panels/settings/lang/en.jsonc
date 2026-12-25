@@ -24,12 +24,42 @@
     "info": {
         "changeName": "Change Name",
         "unreachable": "{name} can't be reached",
+        "checking": "Checking…",
+        "icon": "Icon",
+        "iconHint": "Shown next to this computer across Paperboard",
+        "resetIcon": "Reset",
+        "resetIconHint": "Reset to the detected icon",
+        "iconFailed": "Couldn't change the icon",
+        "failed": "Couldn't read more about this computer",
+        "system": "System",
+        "operatedBy": "Operated by",
+        "os": "Operating system",
+        "unknownOs": "Unknown OS",
+        "runsIn": "Runs in",
+        "motherboard": "Motherboard",
+        "architecture": "Architecture",
+        "server": "Paperboard Server",
+        "hostname": "Computer name",
+        "runsAs": "Runs as",
         "address": "Address",
         "ip": "IP address",
         "networkName": "Name on the network",
         "port": "Port",
         "copy": "Copy {what}",
         "remove": "Remove Computer"
+    },
+    // on a computer's own page: those that its panels use
+    "ports": {
+        "title": "Ports",
+        "failed": "Couldn't load ports",
+        "refuse": "Refuse taken ports",
+        "refuseHint": "When a port a panel asks for is in use, show an error instead of giving it the next free one.",
+        "notSaved": "The setting was not saved",
+        "none": "No panel is using a port on this computer.",
+        "loading": "Loading ports…",
+        "tcp": "TCP",
+        "udp": "UDP",
+        "both": "TCP and UDP"
     },
     // before the first computer is added
     "open": {
