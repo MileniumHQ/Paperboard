@@ -63,6 +63,7 @@ impl Window {
             BackingStep::Uploading if world.is_empty() => self.say("files.going"),
             BackingStep::Uploading => WORDS.get(&self.lang, "worlds.going.uploading", &[("name", world)]),
             BackingStep::Unpacking => WORDS.get(&self.lang, "worlds.going.unpacking", &[("name", world)]),
+            BackingStep::Making => return None,
             _ if !world.is_empty() => WORDS.get(&self.lang, "worlds.going.packing", &[("name", world)]),
             _ => self.doing(server)?,
         };
@@ -91,6 +92,8 @@ impl Window {
             BackingStep::Unpacking => "backups.steps.unpacking",
             BackingStep::Replacing => "backups.steps.restoring",
             BackingStep::Uploading => "files.going",
+            // The dialog that it was asked for in waits for it
+            BackingStep::Making => return None,
         });
         Some(percent.map_or_else(|| format!("{step}…"), |percent| format!("{step} {percent}%")))
     }

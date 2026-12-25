@@ -19,6 +19,9 @@ pub struct State {
     pub address: String,
     /// Such as `America/Los_Angeles`.
     pub time_zone: String,
+    /// As Rust names what it is.
+    pub system: String,
+    pub processor: String,
     /// Where backups can be kept, and where they are: a place's ID, by that of the server.
     pub keeps: Vec<BackupPlace>,
     pub kept_at: BTreeMap<String, String>,
@@ -110,6 +113,8 @@ pub enum BackingStep {
     /// A world, or what goes into a folder, is on its way.
     Uploading,
     Unpacking,
+    /// The game makes a new world.
+    Making,
 }
 
 impl BackingStep {
@@ -250,6 +255,10 @@ pub struct Facts {
     pub agreed: bool,
     /// Those it lets in have to be on a list, and nobody is.
     pub shut: Option<Shut>,
+    /// How many players it takes, when it doesn't say so itself.
+    pub most: Option<u32>,
+    /// What only its game knows how to say.
+    pub own: Map<String, Value>,
 }
 
 /// Whom a server with an empty list of who may join turns away.
@@ -315,6 +324,8 @@ pub struct Player {
     pub crosses: bool,
     /// `None` for one who hasn't played in this world.
     pub record: Option<Record>,
+    /// When they were last on, in milliseconds since 1970, where only the panel knows that.
+    pub seen: Option<u64>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

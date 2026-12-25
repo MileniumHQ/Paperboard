@@ -140,19 +140,13 @@ impl Window {
         PaperPage { key: "worlds".into(), children, ..Default::default() }.into()
     }
 
-    /// The parts of it that are there, such as "Overworld · Nether".
-    fn parts(&self, server: &Server, world: &World) -> String {
-        if world.trouble.is_some() {
-            return self.say("worlds.damaged");
+    fn summary(&self, server: &Server, world: &World) -> String {
+        match Self::worlds_of(server) {
+            _ if world.trouble.is_some() => self.say("worlds.damaged"),
+            _ if !world.made => self.say("worlds.unmade"),
+            Some((_, worlds)) => worlds.summary(world, &self.lang),
+            None => String::new(),
         }
-        if !world.made {
-            return self.say("worlds.unmade");
-        }
-        world.parts.iter().map(|part| self.part(server, part)).collect::<Vec<_>>().join(" · ")
-    }
-
-    fn part(&self, server: &Server, part: &str) -> String {
-        self.say(&format!("worlds.{}.{part}", server.game))
     }
 
     fn tile(world: &World) -> PaperAvatar {
@@ -171,7 +165,7 @@ impl Window {
             key: format!("world {}", world.name),
             icon: nodes![Self::tile(world)],
             title: world.name.clone(),
-            subtitle: self.parts(server, world),
+            subtitle: self.summary(server, world),
             badge: if world.active { nodes![active] } else { Vec::new() },
             on_click: Action::new(Act::Ask(Dialog::World { server: id.into(), name: world.name.clone() })),
             ..Default::default()
@@ -254,13 +248,12 @@ impl Window {
             true => PaperBadge { variant: PaperBadgeVariant::Success, children: say("worlds.activeWorld"), ..Default::default() }.into(),
             false => PaperText { color: Some(PaperColor::TextSubtle), ..text(say("worlds.inactive")) }.into(),
         };
-        let beside = PaperFlex { gap: PaperSpacing::Onefourth, children: nodes![how, text(self.parts(server, world))], ..Default::default() };
+        let beside = PaperFlex { gap: PaperSpacing::Onefourth, children: nodes![how, text(self.summary(server, world))], ..Default::default() };
         let mut children = nodes![row(PaperSpacing::Full, nodes![Self::tile(world), beside])];
         if let Some(why) = &world.trouble {
             children.extend(nodes![PaperError { title: say("worlds.damaged"), error: why.clone(), ..Default::default() }]);
         } else {
-            let is = |part: &str| say(if world.parts.iter().any(|own| own == part) { "worlds.made" } else { "worlds.unmade" });
-            children.extend(nodes![PaperTable { rows: worlds.parts().iter().map(|part| [self.part(server, part), is(part)]).collect() }]);
+            children.extend(nodes![PaperTable { rows: worlds.rows(world, &self.lang) }]);
         }
         let mut footer = nodes![PaperButton { on_click: Action::new(Act::CloseDialog), children: nodes![say("common.close")], ..Default::default() }];
         if world.made {
@@ -297,17 +290,16 @@ impl Window {
 
     /// What deleting a world takes along.
     pub fn delete_world_words(&self, server: &Server, world: &World) -> Option<String> {
-        let words = format!("worlds.{}.deleteNote.{}", server.game, Self::worlds_of(server)?.1.leaving(&world.parts));
-        let words = WORDS.get(&self.lang, &words, &[("name", &world.name)]);
-        Some(if world.active { format!("{words} {}", self.say("worlds.deleteActive")) } else { words })
+        Some(Self::worlds_of(server)?.1.delete_note(world, &self.lang))
     }
 
     /// Why a new one can't be called this.
     fn wrong_name(&self, computers: &[Computer], server: &str, name: &str) -> Option<String> {
         let (computer, server) = find(computers, server)?;
         let name = name.trim();
-        if !Self::worlds_of(server)?.1.is_name(name) {
-            return Some(if name.is_empty() { String::new() } else { self.say("worlds.badName") });
+        let worlds = Self::worlds_of(server)?.1;
+        if !worlds.is_name(name) {
+            return Some(if name.is_empty() { String::new() } else { self.say(worlds.rule()) });
         }
         (free_name(Self::all_worlds(computer, server), name) != name).then(|| self.say("worlds.taken"))
     }
@@ -330,16 +322,24 @@ impl Window {
         let (computer, server) = find(computers, &draft.server)?;
         let worlds = Self::worlds_of(server)?.1;
         let wrong = self.wrong_name(computers, &draft.server, &draft.name);
-        let mut children = nodes![self.name_field(&draft.name, wrong.as_ref(), Act::MakeWorld)];
+        let mut name = nodes![self.name_field(&draft.name, wrong.as_ref(), Act::MakeWorld)];
+        name.extend(worlds.notes()[1].map(|note| {
+            let note = PaperText { size: Some(2), color: Some(PaperColor::TextSubtle), children: self.say(note), ..Default::default() };
+            Node::from(note)
+        }));
+        let mut children = nodes![PaperFlex { gap: PaperSpacing::Half, children: name, ..Default::default() }];
+        let last = self.last_made(computer, server);
+        let known = last.is_some() || !worlds.remembers();
         let rows = fields(server).into_iter().filter(|field| field.page == Page::NewWorld && field.id != worlds.option()).map(|field| {
-            let value = draft.how.get(field.id).cloned().unwrap_or_else(|| field.kind.usual());
+            let own = draft.how.get(field.id).or_else(|| last?.get(field.id));
+            let value = own.cloned().unwrap_or_else(|| field.kind.usual());
             self.setting(computer, self.row_of(server, &field, value, Act::NewWorldIs(field.id.into())))
         });
         children.extend(nodes![PaperSettingList { key: "how".into(), children: rows.collect() }]);
         let sure = PaperButton {
             key: "sure".into(),
             variant: PaperButtonVariant::Success,
-            disabled: wrong.is_some() || computer.away.is_some() || server.live.status != Status::Offline,
+            disabled: wrong.is_some() || !known || computer.away.is_some() || server.live.status != Status::Offline,
             busy: self.waits,
             on_click: Action::new(Act::MakeWorld),
             children: nodes![self.say("worlds.create")],
@@ -347,6 +347,25 @@ impl Window {
         };
         let children = nodes![PaperFlex { gap: PaperSpacing::Full, children, ..Default::default() }];
         Some(Self::modal(self.say("worlds.new"), ModalSize::Medium, children, nodes![self.cancel(), sure]))
+    }
+
+    /// How the last new one was made, where the next is made the same way.
+    fn last_made<'a>(&self, computer: &'a Computer, server: &Server) -> Option<&'a Map<String, Value>> {
+        let remembers = Self::worlds_of(server).is_some_and(|(_, worlds)| worlds.remembers());
+        match computer.seen(&Look::Options { server: server.id.clone() }).filter(|_| remembers) {
+            Some(Seen::Options { all, .. }) => Some(all),
+            _ => None,
+        }
+    }
+
+    /// What a page of worlds has to know.
+    pub fn looks_at_worlds(&self, server: &Server) -> Vec<Look> {
+        let mut looks = vec![Look::Worlds { server: server.id.clone() }];
+        let remembers = Self::worlds_of(server).is_some_and(|(_, worlds)| worlds.remembers());
+        if remembers && matches!(self.dialog, Some(Dialog::NewWorld(_))) {
+            looks.push(Look::Options { server: server.id.clone() });
+        }
+        looks
     }
 
     /// What was chosen for the new one.
@@ -359,7 +378,7 @@ impl Window {
     }
 
     pub fn upload_dialog(&self, computers: &[Computer], server: &str, name: &str) -> Option<Node> {
-        let (computer, _) = find(computers, server)?;
+        let (computer, own) = find(computers, server)?;
         let wrong = self.wrong_name(computers, server, name);
         let sure = PaperButton {
             key: "sure".into(),
@@ -369,7 +388,9 @@ impl Window {
             children: nodes![self.say("worlds.add")],
             ..Default::default()
         };
-        let note = PaperText { size: Some(3), children: self.say("worlds.uploadNote"), ..Default::default() };
+        let first = Self::worlds_of(own)?.1.notes()[0].map(|note| self.say(note));
+        let note = first.into_iter().chain([self.say("worlds.uploadNote")]).collect::<Vec<_>>().join(" ");
+        let note = PaperText { size: Some(3), children: note, ..Default::default() };
         let children = nodes![note, self.name_field(name, wrong.as_ref(), Act::AddWorld)];
         let children = nodes![PaperFlex { gap: PaperSpacing::Half, children, ..Default::default() }];
         Some(Self::modal(self.say("worlds.addTitle"), ModalSize::Small, children, nodes![self.cancel(), sure]))

@@ -1,7 +1,10 @@
 //! The games, and what a server of each needs.
 pub mod config;
+mod factorio;
 mod minecraft;
 pub mod options;
+pub mod release;
+mod seen;
 pub mod swap;
 
 use std::{
@@ -19,7 +22,7 @@ use serde_json::{Map, Value};
 
 #[cfg(test)]
 pub use self::minecraft::make_world as minecraft_world;
-use self::options::Field;
+use self::{options::Field, release::Releases};
 use crate::{
     WORDS,
     list::Saved,
@@ -81,6 +84,60 @@ pub enum Icon {
     Picture(&'static [u8]),
     /// A picture in one color, which is that of the text around it.
     Shape(&'static [u8]),
+}
+
+/// The computers that a server runs on, when that's not all of them.
+pub struct Hosts {
+    /// The key of what the server is called there.
+    pub server: &'static str,
+    /// As Rust names them, and as people do.
+    pub systems: &'static [(&'static str, &'static str)],
+    pub processors: &'static [&'static str],
+    /// The key of what's said about another processor.
+    pub processor: &'static str,
+}
+
+impl Hosts {
+    /// Why it doesn't run on a computer with these, if it doesn't.
+    pub fn refuse(&self, system: &str, processor: &str, lang: &str) -> Option<String> {
+        let server = WORDS.get(lang, self.server, &[]);
+        // The computer hasn't said yet
+        if system.is_empty() || processor.is_empty() {
+            return None;
+        }
+        if !self.systems.iter().any(|(own, _)| *own == system) {
+            let systems = self.systems.iter().map(|(_, name)| *name).collect::<Vec<_>>().join(", ");
+            let system = [("linux", "Linux"), ("macos", "macOS"), ("windows", "Windows")].iter().find(|(own, _)| *own == system).map_or(system, |own| own.1);
+            return Some(WORDS.get(lang, "hosts.system", &[("server", &server), ("systems", &systems), ("system", &system)]));
+        }
+        (!self.processors.contains(&processor)).then(|| WORDS.get(lang, self.processor, &[]))
+    }
+}
+
+/// What a plain page of players has, which says who they are and lets people in or out.
+pub struct Plain {
+    /// Besides kicking and banning, what can be given to one. Its words are under `players.<game>`.
+    pub gives: &'static [Gift],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Gift {
+    /// `operator`, with `aboutOperator`.
+    Operator,
+    /// `allowed`, with `allowOn` or `allowOff`, as the fact `whitelist` is.
+    Allow,
+}
+
+/// Something in a server's folder that stays as it is: where, whether nobody sees what it holds, and the key of
+/// why, under `errors`.
+pub type Keep = (&'static str, bool, &'static str);
+
+/// What an overview has beside a server's players and how long it's up.
+pub struct Tile {
+    /// A Material Symbol.
+    pub icon: &'static str,
+    pub label: String,
+    pub value: String,
 }
 
 /// Of a game, as its software names them.
@@ -236,18 +293,29 @@ pub enum Vital {
 
 /// What a game knows of its players, and lets one do about them.
 pub trait Players: Sync {
+    /// How their page is, unless it's the one with what they did in the game.
+    fn plain(&self) -> Option<Plain> {
+        None
+    }
     /// Whether this can be a player's name, so that it's safe in a command.
     fn is_name(&self, name: &str) -> bool;
     /// Whether an account can have it. With `naming`, players of another edition have names here too.
     fn is_account(&self, name: &str, naming: Option<&Naming>) -> bool;
     /// Everyone the server's files know, and those who are on now.
     fn read(&self, folder: &Path, online: &[String], naming: Option<&Naming>) -> Result<Vec<Player>>;
+    /// This one is on, or was just now.
+    fn see(&self, _folder: &Path, _name: &str) -> Result<()> {
+        Ok(())
+    }
     /// Whoever has this name.
     fn find(&self, folder: PathBuf, name: String, naming: Option<Naming>, endpoints: Endpoints, lang: String) -> Pending<Who>;
     /// What whoever has this ID is called now, when it's someone who can change that. `None` when they're gone.
-    fn name(&self, id: &str, naming: Option<&Naming>, endpoints: &Endpoints) -> Option<Pending<Option<String>>>;
+    fn name(&self, _id: &str, _naming: Option<&Naming>, _endpoints: &Endpoints) -> Option<Pending<Option<String>>> {
+        None
+    }
     /// The command that has a running server do it, or why it can't. For `Forget`, the one that sends them away.
-    fn command(&self, folder: &Path, order: &Order, naming: Option<&Naming>, lang: &str) -> Result<String>;
+    /// `None` when it's done to the files all the same.
+    fn command(&self, its: &Its, order: &Order, naming: Option<&Naming>) -> Result<Option<String>>;
     /// What a line says about whether that was done, or why not.
     fn answer(&self, order: &Order, line: &str) -> Option<Result<(), String>>;
     /// Whether the server's files say that it was.
@@ -256,9 +324,13 @@ pub trait Players: Sync {
     /// Everyone in `order` has an ID.
     fn apply(&self, folder: &Path, order: &Order) -> Result<()>;
     /// The commands that ask how someone is.
-    fn ask(&self, name: &str) -> Vec<String>;
+    fn ask(&self, _name: &str) -> Vec<String> {
+        Vec::new()
+    }
     /// Their face, when they have one of their own. `None` for whom there's nothing to look up.
-    fn face(&self, id: &str, endpoints: &Endpoints) -> Option<Pending<Option<Vec<u8>>>>;
+    fn face(&self, _id: &str, _endpoints: &Endpoints) -> Option<Pending<Option<Vec<u8>>>> {
+        None
+    }
 }
 
 /// Rules that a game has for its worlds.
@@ -275,23 +347,53 @@ pub trait Rules: Sync {
 pub trait Worlds: Sync {
     /// The option that says which one that is.
     fn option(&self) -> &'static str;
+    /// Each is one file that ends with this, and comes and goes as that.
+    fn ending(&self) -> Option<&'static str> {
+        None
+    }
+    /// A new one is made the way that the last was, unless someone says otherwise.
+    fn remembers(&self) -> bool {
+        false
+    }
     /// All in this folder, which can also be one that deleted ones are in.
     fn names(&self, folder: &Path) -> Result<Vec<String>>;
     /// What there is to know of one but how large it is. `None` when there's no such world.
     fn about(&self, folder: &Path, name: &str) -> Result<Option<World>>;
-    /// What one is made of, once a player was there. `worlds.<game>.<part>` says what that's called.
-    fn parts(&self) -> &'static [&'static str];
-    /// Which of the words under `worlds.<game>.deleteNote` say what goes away with one that has these.
-    fn leaving(&self, parts: &[String]) -> &'static str;
+    /// What's under the name of one that's fine, in someone's language.
+    fn summary(&self, world: &World, lang: &str) -> String;
+    /// The rest that there is to know of it: what each is about, and what that is.
+    fn rows(&self, world: &World, lang: &str) -> Vec<[String; 2]>;
+    /// What goes away with it.
+    fn delete_note(&self, world: &World, lang: &str) -> String;
+    /// The key of what a name has to be.
+    fn rule(&self) -> &'static str {
+        "worlds.badName"
+    }
+    /// The keys of what's said to someone who uploads one, and who makes one.
+    fn notes(&self) -> [Option<&'static str>; 2] {
+        [None, None]
+    }
     /// What one can have in that folder. The first is always there.
     fn places(&self, name: &str) -> Vec<String>;
     /// Whether a new one can be called this, on every kind of computer.
     fn is_name(&self, name: &str) -> bool;
     /// Where each of these files goes in the server's folder, to be a world with this name. `None` for one that
     /// isn't of the world in them. Fails with the key of the words that say why there's none.
-    fn sort(&self, files: &[String], name: &str) -> Result<Vec<Option<PathBuf>>, &'static str>;
+    fn sort(&self, _files: &[String], _name: &str) -> Result<Vec<Option<PathBuf>>, &'static str> {
+        Err("worlds.notOne")
+    }
+    /// Fails for a file that isn't one, where each is a file.
+    fn check(&self, _file: &Path, _lang: &str) -> Result<()> {
+        Ok(())
+    }
     /// A file that's only good while the server runs, by its name.
-    fn is_left_out(&self, file: &str) -> bool;
+    fn is_left_out(&self, _file: &str) -> bool {
+        false
+    }
+    /// Makes one, where the server doesn't do that when it starts.
+    fn make(&self, _its: &Its, _name: &str, _how: &Map<String, Value>) -> Option<Pending<()>> {
+        None
+    }
 }
 
 /// A server's world seen from above, in square pictures. They're made while someone looks at them.
@@ -437,8 +539,23 @@ pub struct PackRelease {
 /// What's particular to one game's servers. `folder` is the server's own.
 pub trait Runs: Sync {
     fn software(&self) -> &'static [Software];
+    /// All that there is of a game with one software, when that's known beforehand.
+    fn releases(&self) -> Option<&'static Releases> {
+        None
+    }
     /// Those that can be installed, the newest first.
-    fn versions(&self, software: &str, endpoints: &Endpoints) -> Pending<Vec<Version>>;
+    fn versions(&self, _software: &str, _endpoints: &Endpoints) -> Pending<Vec<Version>> {
+        let all = self.releases().map(Releases::versions).unwrap_or_default();
+        Box::pin(async move { Ok(all) })
+    }
+    fn hosts(&self) -> Option<Hosts> {
+        None
+    }
+    /// What a new server has when there's nothing to choose.
+    fn only(&self) -> Option<Choice> {
+        let own = self.releases().filter(|own| own.all.len() == 1 && self.software().len() == 1)?;
+        Some(Choice { software: own.software.into(), version: own.all[0].version.into(), pack: None })
+    }
     /// Makes the software beside the server's files. Returns what's different in the settings of a
     /// server that has it.
     fn install(&self, job: Job) -> Pending<Map<String, Value>>;
@@ -458,6 +575,11 @@ pub trait Runs: Sync {
     }
     /// The icon comes as the picture itself.
     fn facts(&self, its: &Its) -> Result<(Facts, Option<Vec<u8>>)>;
+    /// The key of what the overview says it is, where that's more than its software.
+    fn badge(&self, _facts: &Facts) -> Option<&'static str> {
+        None
+    }
+    fn tiles(&self, facts: &Facts, lang: &str) -> [Tile; 2];
     fn listing(&self) -> Option<Listing> {
         None
     }
@@ -494,6 +616,8 @@ pub trait Runs: Sync {
     fn typed(&self, typed: &str) -> Result<String, &'static str> {
         Ok(typed.strip_prefix('/').unwrap_or(typed).into())
     }
+    /// The key of what's said where someone can type that.
+    fn placeholder(&self) -> &'static str;
     /// Those that have it write its world to the disk, and then nothing more until `unpause`, so that it can be
     /// copied. It says `Paused` and `Saved`.
     fn pause(&self) -> &'static [&'static str];
@@ -504,6 +628,10 @@ pub trait Runs: Sync {
     fn logs(&self) -> Option<(&'static str, &'static str)>;
     /// The names of files that aren't put into backups.
     fn not_backed_up(&self) -> &'static [&'static str];
+    /// What in its folder nobody changes by hand, and what they can't see, while it runs or not.
+    fn kept(&self, _runs: bool) -> Vec<Keep> {
+        Vec::new()
+    }
     fn players(&self) -> &'static dyn Players;
     fn rules(&self) -> Option<&'static dyn Rules> {
         None
@@ -536,9 +664,15 @@ pub trait Runs: Sync {
     }
     /// How they're set, by their ID. One that can't be what it is comes as the text that's there.
     /// `moved` is the port this run uses instead.
-    fn options(&self, saved: &Saved, folder: &Path, moved: Option<Moved>) -> Result<Map<String, Value>>;
+    fn options(&self, saved: &Saved, _folder: &Path, _moved: Option<Moved>) -> Result<Map<String, Value>> {
+        Ok(self.fields(saved.text("version")).iter().map(|field| (field.id.into(), field.value(&saved.settings))).collect())
+    }
     /// Sets some of a server that doesn't run, in its files or in `saved`.
-    fn set(&self, saved: &mut Saved, folder: &Path, changes: &Map<String, Value>) -> Result<()>;
+    fn set(&self, saved: &mut Saved, _folder: &Path, changes: &Map<String, Value>) -> Result<()> {
+        let fields = self.fields(saved.text("version"));
+        saved.settings.extend(changes.iter().filter_map(|(id, value)| Some((id.clone(), fields.iter().find(|own| own.id == id)?.kind.fit(value)?))));
+        Ok(())
+    }
     /// What makes this one so at once in a running server, when there's such a thing. `all` is how
     /// everything is set.
     fn commands(&self, _id: &str, _all: &Map<String, Value>) -> Vec<String> {
@@ -567,7 +701,7 @@ static GAMES: [Game; 9] = [
     game!("minecraft", "Minecraft", "grass", Some(&minecraft::Minecraft)),
     game!("terraria", "Terraria", "landscape", None),
     game!("valheim", "Valheim", "forest", None),
-    game!("factorio", "Factorio", "factory", None),
+    game!("factorio", "Factorio", "factory", Some(&factorio::Factorio)),
     game!("palworld", "Palworld", "pets", None),
     game!("rust", "Rust", "forest", None),
     game!("counter-strike-2", "Counter-Strike 2", "sports_esports", None),

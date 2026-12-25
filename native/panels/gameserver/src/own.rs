@@ -190,6 +190,8 @@ impl Own {
             unreadable: self.unreadable.clone(),
             address: panel.own().address.clone(),
             time_zone: jiff::tz::TimeZone::system().iana_name().unwrap_or("UTC").into(),
+            system: std::env::consts::OS.into(),
+            processor: std::env::consts::ARCH.into(),
             keeps: panel.backup_places().into(),
             kept_at: panel.backups_at().clone(),
         }

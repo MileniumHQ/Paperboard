@@ -53,7 +53,20 @@ impl Row {
     /// One that nothing is said of yet.
     pub fn new(id: &str, kind: Kind, value: Value, act: Act) -> Self {
         let (title, about, warning) = Default::default();
-        Self { id: id.into(), title, about, warning, kind, value, format: String::new(), placeholder: String::new(), picks: Vec::new(), act, section: "", locked: false }
+        Self {
+            id: id.into(),
+            title,
+            about,
+            warning,
+            kind,
+            value,
+            format: String::new(),
+            placeholder: String::new(),
+            picks: Vec::new(),
+            act,
+            section: "",
+            locked: false,
+        }
     }
 }
 
@@ -227,18 +240,26 @@ impl Window {
 
     /// It can't be done while the server runs.
     pub fn not_now(&self, title: &str, words: &str) -> Node {
-        PaperQuote { variant: Some(PaperRole::Warning), icon: "warning".into(), title: self.say(title), children: nodes![self.say(words)], ..Default::default() }
-            .into()
+        PaperQuote {
+            variant: Some(PaperRole::Warning),
+            icon: "warning".into(),
+            title: self.say(title),
+            children: nodes![self.say(words)],
+            ..Default::default()
+        }
+        .into()
     }
 
     /// An option, that's set to this.
     pub fn row_of(&self, server: &Server, field: &Field, value: Value, act: Act) -> Row {
+        // What was set is told to nobody, only that it was
+        let is_set = matches!(field.kind, Kind::Secret { .. }) && self.choosing.sent(field.id).unwrap_or(&value).as_bool() == Some(true);
         let named = |own: &&'static str| (*own, self.of_option(server, field.id, own).unwrap_or_else(|| (*own).into()));
         Row {
             title: self.name_of(server, field),
             about: self.of_option(server, field.id, "about").unwrap_or_default(),
             format: self.of_option(server, field.id, "format").unwrap_or_else(|| "{value}".into()),
-            placeholder: self.of_option(server, field.id, "placeholder").unwrap_or_default(),
+            placeholder: self.of_option(server, field.id, if is_set { "set" } else { "placeholder" }).unwrap_or_default(),
             picks: if let Kind::Pick { of, .. } = field.kind { of.iter().map(named).collect() } else { Vec::new() },
             section: field.section,
             ..Row::new(field.id, field.kind, value, act)

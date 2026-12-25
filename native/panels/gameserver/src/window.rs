@@ -1,6 +1,7 @@
 //! What a window shows of the servers: all of them, or one with its console.
 use std::{
     collections::HashMap,
+    iter,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
@@ -19,7 +20,7 @@ use crate::{
     choosing::Choosing,
     console,
     files::{After, FilesAct, Named},
-    games::{self, Game, Icon},
+    games::{self, Game, Icon, Tile},
     map::Looking,
     modpacks::{self, Packed, Packing},
     roster::{Filter, Roster},
@@ -560,13 +561,14 @@ impl Window {
         let Some((computer, server)) = self.shown(computers).filter(|(_, own)| own.is_set_up) else { return Vec::new() };
         let looks = match &self.tab {
             Tab::Overview | Tab::Automation | Tab::Files => Vec::new(),
+            Tab::Versions if Self::releases_of(server).is_some() => Vec::new(),
             Tab::Versions => vec![self.look_at_addons(server)],
             Tab::Logs => vec![Self::looks_at_logs(server)],
             Tab::Chat => Self::looks_at_chat(server),
             Tab::Map => Self::looks_at_map(server),
             Tab::Players => self.looks_at(server, computer.seen(&Look::Players { server: server.id.clone() })),
             Tab::Backups => vec![self.looks_at_backups(server)],
-            Tab::Worlds => vec![Look::Worlds { server: server.id.clone() }],
+            Tab::Worlds => self.looks_at_worlds(server),
             Tab::GameRules => vec![self.looks_at_rules(server)],
             Tab::Addons(kind) => self.looks_at_addons(computer, server, kind),
             Tab::Modpacks => vec![self.look_at_addons(server)],
@@ -580,7 +582,7 @@ impl Window {
     /// What has to be looked up for someone to choose from.
     pub fn queries(&self, computers: &[Computer]) -> Vec<Query> {
         let Some((_, server)) = self.shown(computers) else { return Vec::new() };
-        let chooses = !server.is_set_up && !server.arriving || self.tab == Tab::Versions;
+        let chooses = (!server.is_set_up && !server.arriving || self.tab == Tab::Versions) && Self::releases_of(server).is_none();
         if self.tab == Tab::Modpacks && Self::packs_of(server).is_some() {
             return self.looks_for_packs(server);
         }
@@ -606,6 +608,8 @@ impl Window {
             Tab::Loader => Self::loader_of(server).is_some(),
             Tab::Crossplay => Self::crossplay_of(server).is_some(),
             Tab::Map => Self::map_of(server).is_some(),
+            Tab::GameRules => Self::game(server).and_then(|game| game.runs?.rules()).is_some(),
+            Tab::Worlds => Self::game(server).and_then(|game| game.runs?.worlds()).is_some(),
             _ => true,
         });
         if !has_tab {
@@ -747,7 +751,7 @@ impl Window {
 
     fn players(&self, server: &Server) -> String {
         let count = server.live.players.len();
-        match server.live.max_players {
+        match server.live.max_players.or(server.facts.most) {
             Some(max) => WORDS.get(&self.lang, "servers.playersOfMax", &[("count", &count), ("max", &max)]),
             None => WORDS.get(&self.lang, "servers.players", &[("count", &count)]),
         }
@@ -826,10 +830,13 @@ impl Window {
         let map = Self::map_of(server).map(|_| (Tab::Map, "map"));
         let crossplay = Self::crossplay_of(server).map(|_| (Tab::Crossplay, "devices"));
         let packs = Self::packs_of(server).map(|_| (Tab::Modpacks, modpacks::SYMBOL));
-        let groups = [
+        let runs = Self::game(server).and_then(|game| game.runs);
+        let worlds = runs.and_then(|runs| runs.worlds()).map(|_| (Tab::Worlds, "public"));
+        let rules = runs.and_then(|runs| runs.rules()).map(|_| (Tab::GameRules, "list_alt_check"));
+        let groups: [(&str, Vec<(Tab, &str)>); 5] = [
             ("", vec![(Tab::Overview, "dashboard")]),
             ("play", [(Tab::Chat, "chat"), (Tab::Players, "group")].into_iter().chain(map).chain(crossplay).collect()),
-            ("world", [(Tab::Worlds, "public"), (Tab::GameRules, "list_alt_check")].into_iter().chain(kinds(true)).collect()),
+            ("world", worlds.into_iter().chain(rules).chain(kinds(true)).collect()),
             ("software", [(Tab::Versions, "deployed_code")].into_iter().chain(loader).chain(kinds(false)).chain(packs).collect()),
             (
                 "server",
@@ -844,7 +851,7 @@ impl Window {
             ),
         ];
         let mut children = Vec::new();
-        for (group, tabs) in groups {
+        for (group, tabs) in groups.into_iter().filter(|(_, tabs)| !tabs.is_empty()) {
             if !group.is_empty() {
                 children.extend(nodes![PaperListLabel { children: self.say(&format!("tabGroups.{group}")) }]);
             }
@@ -923,7 +930,7 @@ impl Window {
             key: format!("console {id}"),
             file: key(&computer.info.id, &format!("{}/{}", console::FILE, server.id)),
             show_input: true,
-            placeholder: self.say("server.command"),
+            placeholder: self.say(Self::game(server).and_then(|game| game.runs).map_or("server.command", |runs| runs.placeholder())),
             prompt: "chevron_right".into(),
             on_command: Action::new(Act::Command(id.into())),
             empty: nodes![empty],
@@ -1012,6 +1019,9 @@ impl Window {
         );
         let mut words = nodes![place];
         words.extend(self.message(id, server, computer.away.is_some()).map(Node::from));
+        if words.len() < 2 && !server.facts.message.is_empty() {
+            words.extend(nodes![PaperText { color: Some(PaperColor::TextSubtle), children: server.facts.message.clone(), ..Default::default() }]);
+        }
         let listed = Self::game(server).and_then(|game| game.runs?.listing()).is_some_and(|_| server.is_set_up && computer.away.is_none());
         let avatar = PaperAvatar {
             key: "icon".into(),
@@ -1019,7 +1029,7 @@ impl Window {
             alt: self.say("listing.icon"),
             size: AvatarSize::Xlarge,
             shape: AvatarShape::Square,
-            fallback_icon: "image".into(),
+            fallback_icon: if listed { "image" } else { Self::game(server).map_or("dns", |game| game.symbol) }.into(),
             accent: None,
             picks: Some(FileKind::File),
             edit_label: self.say("listing.changeIcon"),
@@ -1086,9 +1096,10 @@ impl Window {
             ]);
         }
         let mut badges = nodes![self.badge(computer, server)];
-        for words in [&server.facts.version, &server.facts.software] {
+        let own = Self::game(server).and_then(|game| game.runs?.badge(&server.facts)).map(|words| self.say(words));
+        for words in [server.facts.version.clone(), own.unwrap_or_else(|| server.facts.software.clone())] {
             if !words.is_empty() {
-                badges.extend(nodes![PaperBadge { children: words.clone(), ..Default::default() }]);
+                badges.extend(nodes![PaperBadge { children: words, ..Default::default() }]);
             }
         }
         let group = |gap, children| PaperFlex { wrap: true, ..row(gap, children) };
@@ -1101,7 +1112,7 @@ impl Window {
 
     fn stats(&self, server: &Server) -> PaperGrid {
         let live = &server.live;
-        let players = match live.max_players {
+        let players = match live.max_players.or(server.facts.most) {
             Some(max) => format!("{} / {max}", live.players.len()),
             None => live.players.len().to_string(),
         };
@@ -1117,9 +1128,12 @@ impl Window {
             |symbol: &str, words: &str, value: String| Node::from(PaperStatTile { icon: symbol.into(), label: self.say(words), value, ..Default::default() });
         // Two pairs: side by side when all four fit, or else one over the other, never three and one
         let pair = |children| PaperGrid { columns: Some(2), children, ..Default::default() };
-        let memory = WORDS.get(&self.lang, "server.gb", &[("amount", &server.facts.memory)]);
-        let first = pair(vec![tile("group", "server.players", players), tile("public", "server.world", server.facts.world.clone())]);
-        let second = pair(vec![tile("memory", "server.memory", memory), tile("schedule", "server.uptime", up)]);
+        let own = Self::game(server).and_then(|game| game.runs).map(|runs| runs.tiles(&server.facts, &self.lang));
+        let own =
+            own.into_iter().flatten().map(|Tile { icon, label, value }| Node::from(PaperStatTile { icon: icon.into(), label, value, ..Default::default() }));
+        let mut all: Vec<Node> = iter::once(tile("group", "server.players", players)).chain(own).chain([tile("schedule", "server.uptime", up)]).collect();
+        let second = pair(all.split_off(all.len() / 2));
+        let first = pair(all);
         PaperGrid { min: Some(PaperSize::CardMin), fit: true, children: nodes![first, second], ..Default::default() }
     }
 
@@ -1299,6 +1313,10 @@ impl Window {
                 }
                 let children = nodes![PaperFlex { gap: PaperSpacing::Full, children, ..Default::default() }];
                 (self.say("players.allowTitle"), children, "players.add", PaperButtonVariant::Primary, Act::Allow)
+            }
+            Dialog::Send { server, who, .. } if find(computers, server).is_some_and(|(_, own)| Self::plain_of(own).is_some()) => {
+                let (title, body) = self.plain_ban_dialog(find(computers, server)?.1, who);
+                (title, vec![body], "players.ban", PaperButtonVariant::Danger, Act::Send)
             }
             Dialog::Send { who, ban, why, .. } => {
                 let input = PaperInput {

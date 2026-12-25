@@ -137,7 +137,8 @@
         "newOf": "Nuevo servidor de {game}",
         "continue": "Continuar con la configuración",
         "taglines": {
-            "minecraft": "¡Crea! ¡Explora! ¡Sobrevive!"
+            "minecraft": "¡Crea! ¡Explora! ¡Sobrevive!",
+            "factorio": "Usa tu imaginación para diseñar tu fábrica."
         },
         "softwareTitle": "Software del servidor",
         "softwareBody": "Elige un software de servidor según lo que necesites. Puedes cambiarlo después.",
@@ -310,7 +311,13 @@
         },
         "noIcon": "No se pudo quitar el ícono del servidor",
         "message": "No se pudo guardar el mensaje",
-        "free": "No se pudo reparar el servidor"
+        "free": "No se pudo reparar el servidor",
+        "factorio": {
+            "managed": "Los archivos instalados de Factorio los administra Versiones",
+            "secretFile": "Este archivo contiene la contraseña de acceso mientras el servidor se ejecuta; cámbiala en Opciones",
+            "secretWhileRunning": "Factorio guarda la contraseña de acceso y el token en este archivo mientras se ejecuta; ábrelo cuando el servidor esté detenido",
+            "stopFirst": "Detén Factorio antes de editar sus archivos"
+        }
     },
     "launch": {
         "notSetUp": "{name} aún no está configurado. Termina su configuración en el Servidor de juego, o instala su juego con sus propios bloques, y luego inícialo.",
@@ -440,7 +447,35 @@
             "other": "No se pudieron buscar los nombres de {count} jugadores: {error}"
         },
         "headFailed": "No se pudo buscar la cabeza",
-        "headUnknown": "No se pudo cargar la cabeza de {player}: {reason}"
+        "headUnknown": "No se pudo cargar la cabeza de {player}: {reason}",
+        "lastSeenAt": "Visto por última vez {date}",
+        "details": "Detalles",
+        "lastSeen": "Visto por última vez",
+        "onlineNow": "En línea ahora",
+        "unban": "Quitar veto",
+        "removedAtOnce": "Un jugador en línea es expulsado de inmediato.",
+        "failed": {
+            "ban": "No se pudo vetar a {name}",
+            "kick": "No se pudo expulsar a {name}",
+            "unban": "No se pudo quitar el veto a {name}"
+        },
+        "factorio": {
+            "playing": "Jugando",
+            "choose": "Los jugadores aparecen aquí cuando entran, junto con todos los de la lista de administradores, la lista de vetados y la lista blanca del servidor. Elige uno para expulsarlo, vetarlo o hacerlo administrador.",
+            "admin": "Administrador",
+            "banNote": "Factorio veta el nombre de usuario del jugador, entre desde donde entre.",
+            "operator": "Administrador",
+            "aboutOperator": "Expulsa, veta, pausa y ejecuta los comandos del servidor en el juego.",
+            "allowed": "En la lista blanca",
+            "allowOn": "Solo pueden entrar los jugadores de la lista blanca.",
+            "allowOff": "La lista blanca está desactivada en Opciones, así que cualquiera puede entrar.",
+            "banReason": "Motivo del veto",
+            "notOperator": "{name} no se hizo administrador",
+            "stillOperator": "{name} no se quitó como administrador",
+            "notAllowed": "{name} no se agregó a la lista blanca",
+            "stillAllowed": "{name} no se quitó de la lista blanca",
+            "badName": "Elige un jugador por su nombre de usuario de Factorio: letras, dígitos, _, . y -."
+        }
     },
     "packs": {
         "gone": "Este modpack ya no existe.",
@@ -774,6 +809,17 @@
                 "overworldEnd": "Esto mueve a la papelera los directorios del Overworld y del End de “{name}”, con todas las construcciones y objetos que contienen.",
                 "all": "Esto mueve a la papelera los directorios del Overworld, del Nether y del End de “{name}”, con todas las construcciones y objetos que contienen."
             }
+        },
+        "factorio": {
+            "summary": "{size} · Guardado {date}",
+            "file": "Archivo",
+            "fileAndSize": "{file} · {size}",
+            "lastSaved": "Último guardado",
+            "nameHint": "Solo letras, números, espacios, _, . y -, y debe empezar con una letra o un número.",
+            "uploadNote": "Cada inicio activa los mods que usa el guardado; pon antes en la carpeta de mods, en Archivos, los que necesite además de Space Age.",
+            "generatedNow": "Factorio crea el mundo ahora, y el servidor lo juega desde su próximo inicio.",
+            "deleteNote": "Esto mueve “{name}” a la papelera de la carpeta del servidor, con todo lo construido en él. Los autoguardados del servidor se quedan en la carpeta de guardados.",
+            "deleteNoteActive": "Esto mueve “{name}” a la papelera de la carpeta del servidor, con todo lo construido en él. Los autoguardados del servidor se quedan en la carpeta de guardados. Es el mundo activo, así que elige otro antes del próximo inicio; si no queda ningún mundo, el próximo inicio crea uno nuevo."
         }
     },
     "files": {
@@ -982,7 +1028,124 @@
             }
         },
         "when": "Cuándo se aplican los cambios",
-        "loading": "Cargando configuración…"
+        "loading": "Cargando configuración…",
+        "factorio": {
+            "name": {
+                "name": "Nombre del servidor",
+                "about": "Se muestra en la lista de servidores del juego."
+            },
+            "description": {
+                "name": "Descripción",
+                "about": "Se muestra junto con el nombre en la lista de servidores."
+            },
+            "password": {
+                "name": "Contraseña de acceso",
+                "set": "Con contraseña",
+                "placeholder": "Sin contraseña"
+            },
+            "port": {
+                "name": "Puerto",
+                "about": "El puerto UDP por el que entran los jugadores."
+            },
+            "maxPlayers": {
+                "name": "Máximo de jugadores",
+                "about": "0 para sin límite. Los administradores pueden entrar a un servidor lleno."
+            },
+            "verifyUsers": {
+                "name": "Verificar jugadores",
+                "about": "Solo pueden entrar los jugadores que hayan iniciado sesión con una cuenta de factorio.com, como lo define el juego."
+            },
+            "whitelist": {
+                "name": "Lista blanca",
+                "about": "Solo pueden entrar los jugadores de la lista blanca. Agrégalos en Jugadores."
+            },
+            "lan": {
+                "name": "Mostrar en la red local"
+            },
+            "public": {
+                "name": "Listar públicamente",
+                "about": "Muestra el servidor en la lista pública de servidores del juego. Para eso se necesitan el nombre de usuario y el token de una cuenta de factorio.com."
+            },
+            "username": {
+                "name": "Nombre de usuario de factorio.com"
+            },
+            "token": {
+                "name": "Token de factorio.com",
+                "about": "De tu perfil en factorio.com. Se guarda en la bóveda de Paperboard.",
+                "set": "Con token",
+                "placeholder": "Sin token"
+            },
+            "allowCommands": {
+                "name": "Comandos Lua",
+                "about": "Quién puede ejecutar Lua en la consola del juego. Al hacerlo se desactivan los logros del mapa.",
+                "admins-only": "Administradores",
+                "true": "Todos",
+                "false": "Nadie"
+            },
+            "autoPause": {
+                "name": "Pausar cuando esté vacío",
+                "about": "El mapa se detiene mientras no haya nadie."
+            },
+            "autoPauseConnect": {
+                "name": "Pausar mientras alguien entra"
+            },
+            "onlyAdminsPause": {
+                "name": "Solo los administradores pueden pausar"
+            },
+            "afkKick": {
+                "name": "Expulsar jugadores inactivos",
+                "about": "Minutos que un jugador puede estar sin hacer nada antes de ser expulsado; 0 nunca expulsa."
+            },
+            "autosaveInterval": {
+                "name": "Minutos de autoguardado",
+                "about": "Cada cuánto se guarda el mapa solo; 0 desactiva el autoguardado. También se guarda cuando el servidor se detiene."
+            },
+            "autosaveSlots": {
+                "name": "Autoguardados conservados",
+                "about": "Los autoguardados se turnan en esta cantidad de archivos junto a los mapas."
+            },
+            "returningPlayers": {
+                "name": "Los jugadores que regresan entran a un servidor lleno"
+            },
+            "uploadSlots": {
+                "name": "Espacios de subida",
+                "about": "Cuántos jugadores pueden descargar el mapa a la vez; 0 para sin límite."
+            },
+            "uploadSpeed": {
+                "name": "Límite de velocidad de subida",
+                "about": "Kilobytes por segundo para las descargas del mapa; 0 para sin límite."
+            },
+            "preset": {
+                "name": "Preajuste del mapa",
+                "about": "Los preajustes del propio juego, como los ofrece su menú de nueva partida.",
+                "default": "Predeterminado",
+                "rich-resources": "Recursos abundantes",
+                "marathon": "Maratón",
+                "death-world": "Mundo mortal",
+                "death-world-marathon": "Maratón de mundo mortal",
+                "rail-world": "Mundo ferroviario",
+                "ribbon-world": "Mundo en cinta",
+                "lakes": "Lagos",
+                "island": "Isla"
+            },
+            "seed": {
+                "name": "Semilla",
+                "about": "Déjala vacía para un mapa aleatorio."
+            },
+            "spaceAge": {
+                "name": "Space Age",
+                "about": "Crea el mapa con la expansión Space Age, que entonces necesita cada jugador para entrar. El mapa la conserva."
+            },
+            "sections": {
+                "listing": {
+                    "title": "Lista de servidores",
+                    "about": "Dónde encuentran el servidor los jugadores en el menú multijugador del juego. Una conexión directa a su dirección siempre funciona."
+                },
+                "gameplay": {
+                    "title": "Jugabilidad"
+                }
+            }
+        }
     },
     "loader": {
         "title": "Cargador",
@@ -2153,5 +2316,71 @@
         "unexploredTitle": "Por ahora solo el terreno alrededor del punto de aparición",
         "unexplored": "Nadie ha jugado aún en este mundo, así que el servidor solo guardó la zona donde empiezan los jugadores. El mapa se va llenando a medida que los jugadores exploran, cada vez que el servidor guarda el mundo.",
         "noTerrain": "Aún no hay terreno generado para mapear. Inicia el servidor una vez."
+    },
+    "release": {
+        "notVerified": "{name} {version} no está en el catálogo de versiones verificadas",
+        "damaged": "La descarga de {name} está dañada",
+        "latest": "La más reciente.",
+        "checking": "Comprobando {game}",
+        "settingUp": "Configurando el servidor",
+        "setUp": "Servidor configurado",
+        "version": "Versión de {name}",
+        "installed": "Instalada: {release}",
+        "installedNone": "Instalada: ninguna",
+        "install": {
+            "button": "Instalar {name} {version}",
+            "title": "¿Instalar {name} {version}?",
+            "confirm": "Instalar",
+            "failed": "Falló la instalación"
+        },
+        "reinstall": {
+            "button": "Reinstalar {name} {version}",
+            "title": "¿Reinstalar {name} {version}?",
+            "confirm": "Reinstalar",
+            "failed": "Falló la reinstalación"
+        },
+        "update": {
+            "button": "Actualizar a {name} {version}",
+            "title": "¿Actualizar a {name} {version}?",
+            "confirm": "Actualizar",
+            "failed": "Falló la actualización"
+        },
+        "switch": {
+            "button": "Cambiar a {name} {version}",
+            "title": "¿Cambiar a {name} {version}?",
+            "confirm": "Cambiar de todos modos",
+            "failed": "Falló el cambio"
+        },
+        "reinstallBody": "Esto descarga {name} {version} otra vez y reemplaza los archivos del programa del servidor. {keeps} se conservan.",
+        "changeBody": "Esto reemplaza los archivos del programa del servidor por {name} {version}. {keeps} se conservan, y si la instalación falla, el servidor queda como estaba.",
+        "stopFirst": "Detén el servidor para reinstalarlo o cambiar su versión.",
+        "backUpFirst": "Haz una copia de seguridad primero"
+    },
+    "hosts": {
+        "unsupported": "{computer} aún no puede ejecutar {game}",
+        "processor": "El {server} solo se ejecuta en computadoras {architectures}.",
+        "system": "El {server} se ejecuta en {systems}, no en {system}."
+    },
+    "factorio": {
+        "server": "Servidor headless de Factorio",
+        "notArm": "Paperboard aún no se ha probado con el servidor de Factorio para computadoras ARM. Ejecútalo en una computadora Linux x64.",
+        "command": "/comando, o un mensaje para todos",
+        "spaceAge": "Space Age",
+        "baseGame": "Juego base",
+        "password": "Contraseña de acceso",
+        "on": "Sí",
+        "off": "No",
+        "needsAccount": "Listar el servidor públicamente necesita un nombre de usuario y un token de factorio.com. Agrégalos en Opciones, o desactiva Listar públicamente",
+        "seedRule": "La semilla debe ser un número entero de 0 a 4294967295, o estar vacía para un mapa aleatorio",
+        "chooseWorld": "Elige el mundo en el que jugar en Mundos",
+        "starting": "Iniciando Factorio {version} con {world}…",
+        "noSlash": "Un mensaje de chat no puede empezar con /",
+        "reserved": "Paperboard detiene el servidor y conserva su contraseña de acceso; usa Detener y Opciones",
+        "notASave": "Este zip no es un guardado de Factorio: un guardado contiene una carpeta con su mapa",
+        "noMap": "Este zip no es un guardado de Factorio: no tiene ningún mapa",
+        "release": "Servidor headless de factorio.com.",
+        "keeps": "Mundos, mods y opciones",
+        "backUp": "Una versión anterior de Factorio no puede abrir un mundo guardado por una más reciente. Haz primero una copia de seguridad de tus mundos.",
+        "notMade": "Factorio no pudo crear el mundo {name}: {error}"
     }
 }

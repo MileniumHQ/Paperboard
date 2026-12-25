@@ -137,7 +137,8 @@
         "newOf": "New {game} server",
         "continue": "Continue to setup",
         "taglines": {
-            "minecraft": "Create! Explore! Survive!"
+            "minecraft": "Create! Explore! Survive!",
+            "factorio": "Use your imagination to design your factory."
         },
         "softwareTitle": "Server Software",
         "softwareBody": "Pick a server software depending on your needs. You can change this later.",
@@ -314,7 +315,13 @@
         },
         "noIcon": "Couldn't remove the server icon",
         "message": "Couldn't save the message",
-        "free": "Couldn't repair the server"
+        "free": "Couldn't repair the server",
+        "factorio": {
+            "managed": "Installed Factorio files are managed by Versions",
+            "secretFile": "This file holds the join password while the server runs; change it in Options",
+            "secretWhileRunning": "Factorio keeps the join password and token in this file while it runs; open it once the server is stopped",
+            "stopFirst": "Stop Factorio before editing its files"
+        }
     },
     "launch": {
         "notSetUp": "{name} isn't set up yet. Finish its setup in Game Server, or install its game with its own blocks, then start it.",
@@ -443,7 +450,35 @@
             "other": "{count} players' names couldn't be looked up: {error}"
         },
         "headFailed": "Couldn't look up the head",
-        "headUnknown": "{player}'s head could not be loaded: {reason}"
+        "headUnknown": "{player}'s head could not be loaded: {reason}",
+        "lastSeenAt": "Last seen {date}",
+        "details": "Details",
+        "lastSeen": "Last seen",
+        "onlineNow": "Online now",
+        "unban": "Unban",
+        "removedAtOnce": "An online player is removed at once.",
+        "failed": {
+            "ban": "Couldn't ban {name}",
+            "kick": "Couldn't kick {name}",
+            "unban": "Couldn't unban {name}"
+        },
+        "factorio": {
+            "playing": "Playing",
+            "choose": "Players appear here once they join, with everyone on the server's admin list, ban list and whitelist. Pick one to kick or ban them, or make them an admin.",
+            "admin": "Admin",
+            "banNote": "Factorio bans the player's username, wherever they join from.",
+            "operator": "Admin",
+            "aboutOperator": "Kicks, bans, pauses and runs the server's commands in the game.",
+            "allowed": "Whitelisted",
+            "allowOn": "Only whitelisted players can join.",
+            "allowOff": "Whitelist is off in Options, so anyone can join.",
+            "banReason": "Ban reason",
+            "notOperator": "{name} was not made an admin",
+            "stillOperator": "{name} was not removed as an admin",
+            "notAllowed": "{name} was not whitelisted",
+            "stillAllowed": "{name} was not taken off the whitelist",
+            "badName": "Choose a player by their Factorio username: letters, digits, _, . and -."
+        }
     },
     "packs": {
         "gone": "This modpack isn't there anymore.",
@@ -772,6 +807,17 @@
                 "overworldEnd": "This moves the overworld and end directories of \"{name}\" to trash, including all builds and items in them.",
                 "all": "This moves the overworld, nether and end directories of \"{name}\" to trash, including all builds and items in them."
             }
+        },
+        "factorio": {
+            "summary": "{size} · Saved {date}",
+            "file": "File",
+            "fileAndSize": "{file} · {size}",
+            "lastSaved": "Last saved",
+            "nameHint": "Letters, numbers, spaces, _, . and - only, starting with a letter or number.",
+            "uploadNote": "Each start turns on the mods the save uses; put any it needs besides Space Age in the mods folder in Files first.",
+            "generatedNow": "Factorio makes the world now, and the server plays it from its next start.",
+            "deleteNote": "This moves \"{name}\" to the server folder's trash, with everything built in it. The server's autosaves stay in the saves folder.",
+            "deleteNoteActive": "This moves \"{name}\" to the server folder's trash, with everything built in it. The server's autosaves stay in the saves folder. This is the active world, so choose another before the next start; with no worlds left, the next start makes a new one."
         }
     },
     "files": {
@@ -982,7 +1028,124 @@
             }
         },
         "when": "When changes apply",
-        "loading": "Loading settings…"
+        "loading": "Loading settings…",
+        "factorio": {
+            "name": {
+                "name": "Server name",
+                "about": "Shown in the game's server list."
+            },
+            "description": {
+                "name": "Description",
+                "about": "Shown with the name in the server list."
+            },
+            "password": {
+                "name": "Join password",
+                "set": "Password set",
+                "placeholder": "No password"
+            },
+            "port": {
+                "name": "Port",
+                "about": "The UDP port players join on."
+            },
+            "maxPlayers": {
+                "name": "Maximum players",
+                "about": "0 for no limit. Admins can join a full server."
+            },
+            "verifyUsers": {
+                "name": "Verify players",
+                "about": "Only players signed in to a factorio.com account can join, as the game sets it."
+            },
+            "whitelist": {
+                "name": "Whitelist",
+                "about": "Only players on the whitelist can join. Add them in Players."
+            },
+            "lan": {
+                "name": "Show on the local network"
+            },
+            "public": {
+                "name": "List publicly",
+                "about": "Lists the server in the game's public server list. That takes a factorio.com account's username and token."
+            },
+            "username": {
+                "name": "factorio.com username"
+            },
+            "token": {
+                "name": "factorio.com token",
+                "about": "From your profile on factorio.com. It is kept in Paperboard's vault.",
+                "set": "Token set",
+                "placeholder": "No token"
+            },
+            "allowCommands": {
+                "name": "Lua commands",
+                "about": "Who can run Lua in the game's console. Running it turns achievements off for the map.",
+                "admins-only": "Admins",
+                "true": "Everyone",
+                "false": "No one"
+            },
+            "autoPause": {
+                "name": "Pause when empty",
+                "about": "The map stops while no one is on."
+            },
+            "autoPauseConnect": {
+                "name": "Pause while someone joins"
+            },
+            "onlyAdminsPause": {
+                "name": "Only admins can pause"
+            },
+            "afkKick": {
+                "name": "Kick idle players",
+                "about": "Minutes a player can do nothing before they are kicked; 0 never kicks."
+            },
+            "autosaveInterval": {
+                "name": "Autosave minutes",
+                "about": "How often the map saves itself; 0 turns autosaves off. It also saves as the server stops."
+            },
+            "autosaveSlots": {
+                "name": "Autosaves kept",
+                "about": "Autosaves take turns in this many files beside the maps."
+            },
+            "returningPlayers": {
+                "name": "Returning players join a full server"
+            },
+            "uploadSlots": {
+                "name": "Upload slots",
+                "about": "How many players can download the map at once; 0 for no limit."
+            },
+            "uploadSpeed": {
+                "name": "Upload speed limit",
+                "about": "Kilobytes a second for map downloads; 0 for no limit."
+            },
+            "preset": {
+                "name": "Map preset",
+                "about": "The game's own presets, as its new game menu offers them.",
+                "default": "Default",
+                "rich-resources": "Rich resources",
+                "marathon": "Marathon",
+                "death-world": "Death world",
+                "death-world-marathon": "Death world marathon",
+                "rail-world": "Rail world",
+                "ribbon-world": "Ribbon world",
+                "lakes": "Lakes",
+                "island": "Island"
+            },
+            "seed": {
+                "name": "Seed",
+                "about": "Leave empty for a random map."
+            },
+            "spaceAge": {
+                "name": "Space Age",
+                "about": "Makes the map with the Space Age expansion, which every player then needs to join. The map keeps it."
+            },
+            "sections": {
+                "listing": {
+                    "title": "Server list",
+                    "about": "Where players find the server in the game's multiplayer menu. A direct connection to its address always works."
+                },
+                "gameplay": {
+                    "title": "Gameplay"
+                }
+            }
+        }
     },
     "loader": {
         "title": "Loader",
@@ -2154,5 +2317,71 @@
         "unexploredTitle": "Only the land around spawn so far",
         "unexplored": "Nobody has played on this world yet, so the server has saved only the area where players start. The map fills in as players explore, each time the server saves the world.",
         "noTerrain": "No generated terrain to map yet. Start the server once."
+    },
+    "release": {
+        "notVerified": "{name} {version} is not in the verified release catalog",
+        "damaged": "{name}'s download is damaged",
+        "latest": "Latest.",
+        "checking": "Checking {game}",
+        "settingUp": "Setting up the server",
+        "setUp": "Set up the server",
+        "version": "{name} version",
+        "installed": "Installed: {release}",
+        "installedNone": "Installed: none",
+        "install": {
+            "button": "Install {name} {version}",
+            "title": "Install {name} {version}?",
+            "confirm": "Install",
+            "failed": "Install failed"
+        },
+        "reinstall": {
+            "button": "Reinstall {name} {version}",
+            "title": "Reinstall {name} {version}?",
+            "confirm": "Reinstall",
+            "failed": "Reinstall failed"
+        },
+        "update": {
+            "button": "Update to {name} {version}",
+            "title": "Update to {name} {version}?",
+            "confirm": "Update",
+            "failed": "Update failed"
+        },
+        "switch": {
+            "button": "Switch to {name} {version}",
+            "title": "Switch to {name} {version}?",
+            "confirm": "Switch anyway",
+            "failed": "Switch failed"
+        },
+        "reinstallBody": "This downloads {name} {version} again and replaces the server's program files. {keeps} are kept.",
+        "changeBody": "This replaces the server's program files with {name} {version}. {keeps} are kept, and if the install fails the server stays as it was.",
+        "stopFirst": "Stop the server to reinstall or change its version.",
+        "backUpFirst": "Back up first"
+    },
+    "hosts": {
+        "unsupported": "{computer} can't run {game} yet",
+        "processor": "The {server} only runs on {architectures} computers.",
+        "system": "The {server} runs on {systems}, not {system}."
+    },
+    "factorio": {
+        "server": "Factorio headless server",
+        "notArm": "Paperboard hasn't been tested with Factorio's server for ARM computers yet. Run it on an x64 Linux computer.",
+        "command": "/command, or a message to everyone",
+        "spaceAge": "Space Age",
+        "baseGame": "Base game",
+        "password": "Join password",
+        "on": "On",
+        "off": "Off",
+        "needsAccount": "Listing the server publicly needs a factorio.com username and token. Add them in Options, or turn List publicly off",
+        "seedRule": "Seed must be a whole number from 0 to 4294967295, or empty for a random map",
+        "chooseWorld": "Choose the world to play in Worlds",
+        "starting": "Starting Factorio {version} with {world}…",
+        "noSlash": "A chat message can't start with /",
+        "reserved": "Paperboard stops the server and keeps its join password; use Stop and Options",
+        "notASave": "This zip isn't a Factorio save: a save holds one folder with its map",
+        "noMap": "This zip isn't a Factorio save: it has no map in it",
+        "release": "Headless server from factorio.com.",
+        "keeps": "Worlds, mods and options",
+        "backUp": "A world saved by a newer Factorio can't be opened by an older one. Back up your worlds first.",
+        "notMade": "Factorio couldn't make the world {name}: {error}"
     }
 }

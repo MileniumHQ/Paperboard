@@ -87,7 +87,13 @@ impl Saved {
                 kept: serde_json::from_value(own["kept"].clone()).unwrap_or_default(),
             }
         });
-        Choice { software: self.text("software").into(), version: self.text("version").into(), pack }
+        // Some games have only one, which v0.5 doesn't write down
+        let only = || match crate::games::find(&self.game).and_then(|game| game.runs).map(|runs| runs.software()) {
+            Some([own]) => own.id,
+            _ => "",
+        };
+        let software = Some(self.text("software")).filter(|own| !own.is_empty()).unwrap_or_else(only);
+        Choice { software: software.into(), version: self.text("version").into(), pack }
     }
 
     /// What an option is to be once the server has stopped.

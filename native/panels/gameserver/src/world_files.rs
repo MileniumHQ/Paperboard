@@ -6,7 +6,6 @@
 //!   panel starts or ends. A new world only moves to the server once it's whole.
 use std::{
     cmp::Reverse,
-    collections::HashSet,
     fs::{self, File, Metadata},
     io::{self, BufReader, BufWriter, Read},
     path::{Component, Path, PathBuf},
@@ -132,10 +131,17 @@ pub fn read(worlds: &dyn Worlds, folder: &Path, active: &str) -> Result<Vec<Worl
 /// Whether nothing in the server's folder is in the way of a world with this name, also where big and small letters
 /// are the same.
 pub fn is_free(worlds: &dyn Worlds, folder: &Path, name: &str) -> Result<bool> {
-    let places: HashSet<String> = worlds.places(name).iter().map(|place| place.to_lowercase()).collect();
-    for entry in fs::read_dir(folder)? {
-        if places.contains(&entry?.file_name().to_string_lossy().to_lowercase()) {
-            return Ok(false);
+    for place in worlds.places(name) {
+        let place = folder.join(place);
+        let (Some(within), Some(own)) = (place.parent(), place.file_name()) else { continue };
+        let entries = match fs::read_dir(within) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            entries => entries?,
+        };
+        for entry in entries {
+            if entry?.file_name().to_string_lossy().to_lowercase() == own.to_string_lossy().to_lowercase() {
+                return Ok(false);
+            }
         }
     }
     Ok(true)
@@ -148,7 +154,8 @@ fn move_world(worlds: &dyn Worlds, name: &str, from: &Path, to: &Path) -> Result
     let mut moved: Vec<&String> = Vec::new();
     for place in &places {
         let new = to.join(place);
-        let went = if is_there(&new) { Err(io::ErrorKind::AlreadyExists.into()) } else { fs::rename(from.join(place), &new) };
+        let within = new.parent().map_or(Ok(()), fs::create_dir_all);
+        let went = if is_there(&new) { Err(io::ErrorKind::AlreadyExists.into()) } else { within.and_then(|()| fs::rename(from.join(place), &new)) };
         if let Err(error) = went {
             for place in moved {
                 fs::rename(to.join(place), from.join(place)).with_context(|| format!("{place} is still in {}", to.display()))?;
@@ -184,14 +191,18 @@ pub fn delete(worlds: &dyn Worlds, folder: &Path, name: &str) -> Result<()> {
     let trash = new_trash(folder);
     fs::create_dir(&trash)?;
     let went = move_world(worlds, name, folder, &trash);
-    leave(&trash);
+    leave(worlds, &trash, name);
     went
 }
 
-/// Takes away a trash folder that has nothing in it anymore.
-fn leave(trash: &Path) {
-    // quiet: one that has other things in it stays
-    let _ = fs::remove_dir(trash);
+/// Takes away a trash folder that has nothing in it anymore, now that this world has left it.
+fn leave(worlds: &dyn Worlds, trash: &Path, name: &str) {
+    for place in worlds.places(name) {
+        for within in Path::new(&place).ancestors().skip(1) {
+            // quiet: one that has other things in it stays
+            let _ = fs::remove_dir(trash.join(within));
+        }
+    }
 }
 
 /// `trash` is the name of the folder it's in. That its name is free was found out before.
@@ -199,7 +210,7 @@ pub fn put_back(worlds: &dyn Worlds, folder: &Path, trash: &str, name: &str) -> 
     ensure!(is_trash(trash), "no trash {trash}");
     let trash = folder.join(trash);
     move_world(worlds, name, &trash, folder)?;
-    leave(&trash);
+    leave(worlds, &trash, name);
     Ok(())
 }
 
@@ -209,9 +220,10 @@ pub fn remove(worlds: &dyn Worlds, folder: &Path, trash: &str, name: &str) -> Re
     let trash = folder.join(trash);
     ensure!(worlds.names(&trash)?.iter().any(|own| own == name), "there's no world {name}");
     for place in worlds.places(name).iter().map(|place| trash.join(place)).filter(|place| is_there(place)) {
-        fs::remove_dir_all(&place).with_context(|| place.display().to_string())?;
+        let went = if place.is_dir() { fs::remove_dir_all(&place) } else { fs::remove_file(&place) };
+        went.with_context(|| place.display().to_string())?;
     }
-    leave(&trash);
+    leave(worlds, &trash, name);
     Ok(())
 }
 
@@ -239,6 +251,10 @@ pub fn pack(worlds: &dyn Worlds, (folder, server): (&Path, &str), name: &str, la
     has_room(&folder_of(server), total, lang)?;
     let mut done = 0;
     let mut write = || -> Result<()> {
+        if let (Some(_), [(path, _)]) = (worlds.ending(), &files[..]) {
+            fs::copy(folder.join(path), &part)?;
+            return Ok(fs::rename(&part, &to)?);
+        }
         let mut zip = ZipWriter::new(BufWriter::new(File::create(&part)?));
         for (path, size) in &files {
             let file = match File::open(folder.join(path)) {
@@ -307,7 +323,13 @@ pub async fn bring(
         let new = hidden.join("new");
         // A block's is always one, whatever it's called
         let is_zip = matches!(own.given, Given::File(_)) || matches!(&all[..], [file] if file.path.to_lowercase().ends_with(".zip"));
-        if is_zip {
+        if worlds.ending().is_some() {
+            let place = new.join(worlds.places(&own.name).swap_remove(0));
+            fetch(&fetcher, &own, vec![(0, place.clone())], &going).await?;
+            unpacks();
+            let lang = own.lang.clone();
+            spawn_blocking(move || worlds.check(&place, &lang)).await??;
+        } else if is_zip {
             let zip = hidden.join("upload.zip");
             fetch(&fetcher, &own, vec![(0, zip.clone())], &going).await?;
             unpacks();

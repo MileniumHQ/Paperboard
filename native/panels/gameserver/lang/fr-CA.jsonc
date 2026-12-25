@@ -137,7 +137,8 @@
         "newOf": "Nouveau serveur {game}",
         "continue": "Passer à la configuration",
         "taglines": {
-            "minecraft": "Créez! Explorez! Survivez!"
+            "minecraft": "Créez! Explorez! Survivez!",
+            "factorio": "Utilisez votre imagination pour concevoir votre usine."
         },
         "softwareTitle": "Logiciel du serveur",
         "softwareBody": "Choisissez un logiciel de serveur selon vos besoins. Vous pourrez le changer plus tard.",
@@ -310,7 +311,13 @@
         },
         "noIcon": "Impossible de retirer l’icône du serveur",
         "message": "Impossible d’enregistrer le message",
-        "free": "Impossible de réparer le serveur"
+        "free": "Impossible de réparer le serveur",
+        "factorio": {
+            "managed": "Les fichiers installés de Factorio sont gérés par Versions",
+            "secretFile": "Ce fichier contient le mot de passe d’accès pendant que le serveur fonctionne; modifiez-le dans Options",
+            "secretWhileRunning": "Factorio garde le mot de passe d’accès et le jeton dans ce fichier pendant son exécution; ouvrez-le une fois le serveur arrêté",
+            "stopFirst": "Arrêtez Factorio avant de modifier ses fichiers"
+        }
     },
     "launch": {
         "notSetUp": "{name} n’est pas encore configuré. Terminez sa configuration dans le Serveur de jeu, ou installez son jeu avec ses propres blocs, puis démarrez-le.",
@@ -440,7 +447,35 @@
             "other": "Impossible de rechercher les noms de {count} joueurs : {error}"
         },
         "headFailed": "Impossible de chercher la tête",
-        "headUnknown": "Impossible de charger la tête de {player} : {reason}"
+        "headUnknown": "Impossible de charger la tête de {player} : {reason}",
+        "lastSeenAt": "Vu pour la dernière fois {date}",
+        "details": "Détails",
+        "lastSeen": "Dernière présence",
+        "onlineNow": "En ligne maintenant",
+        "unban": "Débannir",
+        "removedAtOnce": "Un joueur en ligne est retiré immédiatement.",
+        "failed": {
+            "ban": "Impossible de bannir {name}",
+            "kick": "Impossible d’expulser {name}",
+            "unban": "Impossible de débannir {name}"
+        },
+        "factorio": {
+            "playing": "En jeu",
+            "choose": "Les joueurs apparaissent ici dès qu’ils se connectent, avec tous ceux de la liste des administrateurs, de la liste des bannis et de la liste blanche du serveur. Choisissez-en un pour l’expulser, le bannir ou le nommer administrateur.",
+            "admin": "Administrateur",
+            "banNote": "Factorio bannit le nom d’utilisateur du joueur, peu importe d’où il se connecte.",
+            "operator": "Administrateur",
+            "aboutOperator": "Expulse, bannit, met en pause et exécute les commandes du serveur en jeu.",
+            "allowed": "Sur la liste blanche",
+            "allowOn": "Seuls les joueurs de la liste blanche peuvent se connecter.",
+            "allowOff": "La liste blanche est désactivée dans Options, tout le monde peut donc se connecter.",
+            "banReason": "Raison du bannissement",
+            "notOperator": "{name} n’a pas été nommé administrateur",
+            "stillOperator": "{name} n’a pas perdu son statut d’administrateur",
+            "notAllowed": "{name} n’a pas été ajouté à la liste blanche",
+            "stillAllowed": "{name} n’a pas été retiré de la liste blanche",
+            "badName": "Choisissez un joueur par son nom d’utilisateur Factorio : lettres, chiffres, _, . et -."
+        }
     },
     "packs": {
         "gone": "Ce modpack n’existe plus.",
@@ -774,6 +809,17 @@
                 "overworldEnd": "Cela déplace dans la corbeille les dossiers de l’Overworld et de l’End de « {name} », avec toutes les constructions et tous les objets qu’ils contiennent.",
                 "all": "Cela déplace dans la corbeille les dossiers de l’Overworld, du Nether et de l’End de « {name} », avec toutes les constructions et tous les objets qu’ils contiennent."
             }
+        },
+        "factorio": {
+            "summary": "{size} · Enregistré {date}",
+            "file": "Fichier",
+            "fileAndSize": "{file} · {size}",
+            "lastSaved": "Dernier enregistrement",
+            "nameHint": "Lettres, chiffres, espaces, _, . et - seulement, en commençant par une lettre ou un chiffre.",
+            "uploadNote": "Chaque démarrage active les mods qu’utilise la sauvegarde; placez d’abord dans le dossier des mods, dans Fichiers, ceux dont elle a besoin en plus de Space Age.",
+            "generatedNow": "Factorio crée le monde maintenant, et le serveur le joue dès son prochain démarrage.",
+            "deleteNote": "Cela déplace « {name} » dans la corbeille du dossier du serveur, avec tout ce qui y a été construit. Les sauvegardes automatiques du serveur restent dans le dossier des sauvegardes.",
+            "deleteNoteActive": "Cela déplace « {name} » dans la corbeille du dossier du serveur, avec tout ce qui y a été construit. Les sauvegardes automatiques du serveur restent dans le dossier des sauvegardes. C’est le monde actif; choisissez-en donc un autre avant le prochain démarrage. S’il ne reste aucun monde, le prochain démarrage en crée un nouveau."
         }
     },
     "files": {
@@ -982,7 +1028,124 @@
             }
         },
         "when": "Quand les changements s’appliquent",
-        "loading": "Chargement des paramètres…"
+        "loading": "Chargement des paramètres…",
+        "factorio": {
+            "name": {
+                "name": "Nom du serveur",
+                "about": "Affiché dans la liste de serveurs du jeu."
+            },
+            "description": {
+                "name": "Description",
+                "about": "Affichée avec le nom dans la liste de serveurs."
+            },
+            "password": {
+                "name": "Mot de passe d’accès",
+                "set": "Mot de passe défini",
+                "placeholder": "Aucun mot de passe"
+            },
+            "port": {
+                "name": "Port",
+                "about": "Le port UDP par lequel les joueurs se connectent."
+            },
+            "maxPlayers": {
+                "name": "Nombre maximal de joueurs",
+                "about": "0 pour aucune limite. Les administrateurs peuvent se connecter à un serveur plein."
+            },
+            "verifyUsers": {
+                "name": "Vérifier les joueurs",
+                "about": "Seuls les joueurs connectés à un compte factorio.com peuvent se connecter, comme le définit le jeu."
+            },
+            "whitelist": {
+                "name": "Liste blanche",
+                "about": "Seuls les joueurs de la liste blanche peuvent se connecter. Ajoutez-les dans Joueurs."
+            },
+            "lan": {
+                "name": "Afficher sur le réseau local"
+            },
+            "public": {
+                "name": "Répertorier publiquement",
+                "about": "Affiche le serveur dans la liste publique de serveurs du jeu. Cela exige le nom d’utilisateur et le jeton d’un compte factorio.com."
+            },
+            "username": {
+                "name": "Nom d’utilisateur factorio.com"
+            },
+            "token": {
+                "name": "Jeton factorio.com",
+                "about": "Tiré de votre profil sur factorio.com. Il est conservé dans le coffre-fort de Paperboard.",
+                "set": "Jeton défini",
+                "placeholder": "Aucun jeton"
+            },
+            "allowCommands": {
+                "name": "Commandes Lua",
+                "about": "Qui peut exécuter du Lua dans la console du jeu. Le faire désactive les succès pour la carte.",
+                "admins-only": "Administrateurs",
+                "true": "Tout le monde",
+                "false": "Personne"
+            },
+            "autoPause": {
+                "name": "Mettre en pause quand vide",
+                "about": "La carte s’arrête tant que personne n’est connecté."
+            },
+            "autoPauseConnect": {
+                "name": "Mettre en pause pendant l’arrivée d’un joueur"
+            },
+            "onlyAdminsPause": {
+                "name": "Seuls les administrateurs peuvent mettre en pause"
+            },
+            "afkKick": {
+                "name": "Expulser les joueurs inactifs",
+                "about": "Minutes pendant lesquelles un joueur peut ne rien faire avant d’être expulsé; 0 n’expulse jamais."
+            },
+            "autosaveInterval": {
+                "name": "Minutes entre les sauvegardes automatiques",
+                "about": "À quelle fréquence la carte s’enregistre toute seule; 0 désactive les sauvegardes automatiques. Elle s’enregistre aussi à l’arrêt du serveur."
+            },
+            "autosaveSlots": {
+                "name": "Sauvegardes automatiques conservées",
+                "about": "Les sauvegardes automatiques se relaient dans ce nombre de fichiers à côté des cartes."
+            },
+            "returningPlayers": {
+                "name": "Les joueurs de retour se connectent à un serveur plein"
+            },
+            "uploadSlots": {
+                "name": "Places de téléversement",
+                "about": "Combien de joueurs peuvent télécharger la carte en même temps; 0 pour aucune limite."
+            },
+            "uploadSpeed": {
+                "name": "Limite de vitesse de téléversement",
+                "about": "Kilo-octets par seconde pour les téléchargements de la carte; 0 pour aucune limite."
+            },
+            "preset": {
+                "name": "Préréglage de carte",
+                "about": "Les préréglages du jeu, tels que son menu de nouvelle partie les propose.",
+                "default": "Par défaut",
+                "rich-resources": "Ressources abondantes",
+                "marathon": "Marathon",
+                "death-world": "Monde mortel",
+                "death-world-marathon": "Marathon en monde mortel",
+                "rail-world": "Monde ferroviaire",
+                "ribbon-world": "Monde en ruban",
+                "lakes": "Lacs",
+                "island": "Île"
+            },
+            "seed": {
+                "name": "Graine",
+                "about": "Laissez vide pour une carte aléatoire."
+            },
+            "spaceAge": {
+                "name": "Space Age",
+                "about": "Crée la carte avec l’extension Space Age, dont chaque joueur a alors besoin pour se connecter. La carte la conserve."
+            },
+            "sections": {
+                "listing": {
+                    "title": "Liste de serveurs",
+                    "about": "Où les joueurs trouvent le serveur dans le menu multijoueur du jeu. Une connexion directe à son adresse fonctionne toujours."
+                },
+                "gameplay": {
+                    "title": "Jouabilité"
+                }
+            }
+        }
     },
     "loader": {
         "title": "Chargeur",
@@ -2153,5 +2316,71 @@
         "unexploredTitle": "Seulement le terrain autour du point d’apparition pour l’instant",
         "unexplored": "Personne n’a encore joué dans ce monde : le serveur n’a donc enregistré que la zone où les joueurs commencent. La carte se remplit à mesure que les joueurs explorent, chaque fois que le serveur enregistre le monde.",
         "noTerrain": "Aucun terrain généré à cartographier pour l’instant. Démarrez le serveur une fois."
+    },
+    "release": {
+        "notVerified": "{name} {version} ne figure pas dans le catalogue des versions vérifiées",
+        "damaged": "Le téléchargement de {name} est endommagé",
+        "latest": "La plus récente.",
+        "checking": "Vérification de {game}",
+        "settingUp": "Configuration du serveur",
+        "setUp": "Serveur configuré",
+        "version": "Version de {name}",
+        "installed": "Installée : {release}",
+        "installedNone": "Installée : aucune",
+        "install": {
+            "button": "Installer {name} {version}",
+            "title": "Installer {name} {version}?",
+            "confirm": "Installer",
+            "failed": "Échec de l’installation"
+        },
+        "reinstall": {
+            "button": "Réinstaller {name} {version}",
+            "title": "Réinstaller {name} {version}?",
+            "confirm": "Réinstaller",
+            "failed": "Échec de la réinstallation"
+        },
+        "update": {
+            "button": "Passer à {name} {version}",
+            "title": "Passer à {name} {version}?",
+            "confirm": "Mettre à jour",
+            "failed": "Échec de la mise à jour"
+        },
+        "switch": {
+            "button": "Passer à {name} {version}",
+            "title": "Passer à {name} {version}?",
+            "confirm": "Changer quand même",
+            "failed": "Échec du changement"
+        },
+        "reinstallBody": "Cela télécharge de nouveau {name} {version} et remplace les fichiers du programme du serveur. {keeps} sont conservés.",
+        "changeBody": "Cela remplace les fichiers du programme du serveur par {name} {version}. {keeps} sont conservés, et si l’installation échoue, le serveur reste tel qu’il était.",
+        "stopFirst": "Arrêtez le serveur pour le réinstaller ou changer sa version.",
+        "backUpFirst": "Sauvegardez d’abord"
+    },
+    "hosts": {
+        "unsupported": "{computer} ne peut pas encore exécuter {game}",
+        "processor": "Le {server} ne fonctionne que sur les ordinateurs {architectures}.",
+        "system": "Le {server} fonctionne sur {systems}, pas sur {system}."
+    },
+    "factorio": {
+        "server": "Serveur headless de Factorio",
+        "notArm": "Paperboard n’a pas encore été testé avec le serveur de Factorio pour les ordinateurs ARM. Exécutez-le sur un ordinateur Linux x64.",
+        "command": "/commande, ou un message à tout le monde",
+        "spaceAge": "Space Age",
+        "baseGame": "Jeu de base",
+        "password": "Mot de passe d’accès",
+        "on": "Oui",
+        "off": "Non",
+        "needsAccount": "Répertorier le serveur publiquement exige un nom d’utilisateur et un jeton factorio.com. Ajoutez-les dans Options, ou désactivez Répertorier publiquement",
+        "seedRule": "La graine doit être un nombre entier de 0 à 4294967295, ou vide pour une carte aléatoire",
+        "chooseWorld": "Choisissez le monde où jouer dans Mondes",
+        "starting": "Démarrage de Factorio {version} avec {world}…",
+        "noSlash": "Un message de clavardage ne peut pas commencer par /",
+        "reserved": "Paperboard arrête le serveur et garde son mot de passe d’accès; utilisez Arrêter et Options",
+        "notASave": "Ce zip n’est pas une sauvegarde de Factorio : une sauvegarde contient un dossier avec sa carte",
+        "noMap": "Ce zip n’est pas une sauvegarde de Factorio : il ne contient aucune carte",
+        "release": "Serveur headless de factorio.com.",
+        "keeps": "Mondes, mods et options",
+        "backUp": "Une version plus ancienne de Factorio ne peut pas ouvrir un monde enregistré par une version plus récente. Sauvegardez d’abord vos mondes.",
+        "notMade": "Factorio n’a pas pu créer le monde {name} : {error}"
     }
 }

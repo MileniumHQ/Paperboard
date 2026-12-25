@@ -27,7 +27,7 @@ use super::{
 };
 use crate::{
     WORDS,
-    games::{Endpoints, Pending, Players},
+    games::{Endpoints, Its, Pending, Players},
     list::new_name,
     words::{Naming, Order, Player, Record, Shut, Who},
 };
@@ -314,9 +314,9 @@ impl Players for Minecraft {
         Some(Box::pin(async move { Ok(profile(&id, &endpoints).await?.and_then(|own| Some(own["name"].as_str()?.into()))) }))
     }
 
-    fn command(&self, folder: &Path, order: &Order, naming: Option<&Naming>, lang: &str) -> Result<String> {
+    fn command(&self, &Its { folder, lang, .. }: &Its, order: &Order, naming: Option<&Naming>) -> Result<Option<String>> {
         let gamertag = |who: &Who| naming.and_then(|own| own.gamertag(&who.name));
-        Ok(match order {
+        Ok(Some(match order {
             // The game's own command only finds accounts of Java
             Order::Allow { who, on } if let Some(gamertag) = gamertag(who) => {
                 let id = if who.id.is_empty() { names(folder)?.into_iter().find(|(_, own)| who.is(own)).map(|(id, _)| id) } else { Some(who.id.clone()) };
@@ -340,7 +340,7 @@ impl Players for Minecraft {
             Order::Pardon(who) => format!("pardon {}", who.name),
             Order::Kill(who) => format!("kill {}", who.name),
             Order::Forget(who) => format!("kick {}", who.name),
-        })
+        }))
     }
 
     fn answer(&self, order: &Order, line: &str) -> Option<Result<(), String>> {

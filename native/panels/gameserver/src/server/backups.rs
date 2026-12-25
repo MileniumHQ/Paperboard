@@ -55,6 +55,11 @@ enum Doing {
     Add(String),
     /// Files are.
     Bring,
+    /// The game makes this world, and is to run it.
+    Create {
+        name: String,
+        how: Map<String, Value>,
+    },
 }
 
 /// What a server's files are copied for.
@@ -122,7 +127,7 @@ impl Server {
     pub fn is_held(&self) -> bool {
         self.under.as_ref().is_some_and(|own| match own.step {
             BackingStep::Copying => matches!(own.what, Doing::Make { runs: false, .. }),
-            step => step == BackingStep::Replacing,
+            step => matches!(step, BackingStep::Replacing | BackingStep::Making),
         })
     }
 
@@ -167,6 +172,10 @@ impl Server {
 
     pub(super) fn begin_adding(&mut self, name: String, ticket: u64) {
         self.begin_under(BackingStep::Uploading, Doing::Add(name), Some(ticket));
+    }
+
+    pub(super) fn begin_making(&mut self, name: String, how: Map<String, Value>, ticket: u64) {
+        self.begin_under(BackingStep::Making, Doing::Create { name, how }, Some(ticket));
     }
 
     pub(super) fn begin_bringing(&mut self, ticket: u64) {
@@ -345,7 +354,12 @@ impl Server {
             }
             Backed::Share(percent) => under.percent = percent,
             Backed::Step(step) => (under.step, under.percent) = (step, None),
-            Backed::Passed(went) => {
+            Backed::Passed(mut went) => {
+                if let (Doing::Create { name, how }, Ok(_)) = (&mut under.what, &went) {
+                    let (name, how) = (std::mem::take(name), std::mem::take(how));
+                    let chosen = self.worlds().and_then(|worlds| self.choose_world(worlds, name, Some(how)));
+                    went = chosen.map(|()| Value::Null).map_err(|error| format!("{error:#}"));
+                }
                 self.changed();
                 self.end_under(went);
             }

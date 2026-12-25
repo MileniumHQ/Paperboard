@@ -3,7 +3,10 @@ use paper::files::Fetcher;
 
 use super::*;
 use crate::{
-    games::{Worlds, options::Page},
+    games::{
+        Worlds,
+        options::{Field, Page},
+    },
     words::{BackingStep, Deed, Seen, World},
     world_files::{self, Upload},
 };
@@ -42,7 +45,7 @@ pub enum Charted {
 }
 
 impl Server {
-    fn worlds(&self) -> Result<&'static dyn Worlds> {
+    pub(super) fn worlds(&self) -> Result<&'static dyn Worlds> {
         self.runs().filter(|_| self.saved.is_set_up()).and_then(|runs| runs.worlds()).context("it has no worlds")
     }
 
@@ -72,6 +75,16 @@ impl Server {
                     Some(_) => self.check_name(worlds, &name)?,
                     None if worlds.about(&self.folder, &name)?.is_none() => bail!(self.word("worlds.gone", &[])),
                     None => {}
+                }
+                let new = new.map(|new| self.how(worlds, &new)).transpose()?;
+                if let Some(making) = new.as_ref().and_then(|new| worlds.make(&self.its(), &name, new)) {
+                    self.begin_making(name, new.unwrap_or_default(), ticket);
+                    let lang = self.lang.clone();
+                    self.work(|tell| async move {
+                        // quiet: nobody wants it anymore
+                        let _ = tell.send(Backed::Passed(making.await.map(|()| Value::Null).map_err(|error| explain(&error, &lang))));
+                    });
+                    return Ok(false);
                 }
                 self.choose_world(worlds, name, new)?;
             }
@@ -117,15 +130,21 @@ impl Server {
         Ok(true)
     }
 
-    /// It runs this one from now on.
-    fn choose_world(&mut self, worlds: &dyn Worlds, name: String, new: Option<Map<String, Value>>) -> Result<()> {
+    /// All that there is to say about how a new world is made, of which `new` says some.
+    fn how(&self, worlds: &dyn Worlds, new: &Map<String, Value>) -> Result<Map<String, Value>> {
         let runs = self.runs().context("no such game")?;
-        let mut all = Map::from_iter([(worlds.option().into(), name.clone().into())]);
-        if let Some(new) = new {
-            let fields = runs.fields(self.saved.text("version")).into_iter().filter(|field| field.page == Page::NewWorld && field.id != worlds.option());
-            // Whatever isn't said is as usual, and not as the last new world was
-            all.extend(fields.map(|field| (field.id.into(), new.get(field.id).and_then(|own| field.kind.fit(own)).unwrap_or_else(|| field.kind.usual()))));
-        }
+        // It's as usual, and mostly not as the last new world was
+        let last = if worlds.remembers() { self.options(runs)? } else { Map::new() };
+        let fields = runs.fields(self.saved.text("version")).into_iter().filter(|field| field.page == Page::NewWorld && field.id != worlds.option());
+        let own = |field: Field| [new, &last].iter().find_map(|own| field.kind.fit(own.get(field.id)?)).unwrap_or_else(|| field.kind.usual());
+        Ok(fields.map(|field| (field.id.into(), own(field))).collect())
+    }
+
+    /// It runs this one from now on, which is made the way that `new` says if it's new.
+    pub(super) fn choose_world(&mut self, worlds: &dyn Worlds, name: String, new: Option<Map<String, Value>>) -> Result<()> {
+        let runs = self.runs().context("no such game")?;
+        let mut all = new.unwrap_or_default();
+        all.insert(worlds.option().into(), name.clone().into());
         runs.set(&mut self.saved, &self.folder, &all)?;
         // What was set about the world before isn't for this one
         let settings = &mut self.saved.settings;

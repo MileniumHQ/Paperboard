@@ -1,7 +1,7 @@
 //! The files of a server, for whoever does something about them by hand.
 use std::sync::atomic::Ordering::Relaxed;
 
-use folders::{Bring, Folder, From, Going};
+use folders::{Bring, Folder, From, Going, Kept};
 use paper::{
     FilesOffered, WRITTEN_MOST,
     everywhere::offered,
@@ -22,7 +22,9 @@ impl Server {
     pub fn files(&self) -> Result<Arc<Folder>, Problem> {
         let data = Panel::data();
         let place = Folder::open(&self.folder, data.ancestors().nth(2).unwrap_or(&data))?.without_trash();
-        Ok(Arc::new(place.without(self.not_its_own())))
+        let kept = self.runs().map(|runs| runs.kept(!self.is_offline())).unwrap_or_default();
+        let kept = kept.into_iter().map(|(path, hides, why)| Kept { path, hides, why: Problem::new(&WORDS, why) }).collect();
+        Ok(Arc::new(place.without(self.not_its_own()).keeping(kept)))
     }
 
     /// Does this. `answers` has the ticket once it's done.

@@ -439,6 +439,9 @@ impl Server {
         }
         self.settle()?;
         let runs = self.runs().context("no such game")?;
+        if let Some(why) = runs.hosts().and_then(|own| own.refuse(std::env::consts::OS, std::env::consts::ARCH, &self.lang)) {
+            bail!(why);
+        }
         self.wanted = Some(choice.clone());
         let (was, folder, lang) = (self.saved.clone(), self.folder.clone(), self.lang.clone());
         let (endpoints, packages, given) = (panel.endpoints().clone(), panel.packages(), given.map(|own| (own, panel.fetcher())));
@@ -822,6 +825,11 @@ impl Server {
         self.answered(runs, line, &said);
         self.hear_rule(line);
         self.known.news |= self.chat.hear(&said);
+        if let (false, Said::Joined(name) | Said::Left(name) | Said::Player(name)) = (past, &said)
+            && let Err(error) = runs.players().see(&self.folder, name)
+        {
+            eprintln!("that {name} was on {} isn't written down: {error:#}", self.saved.id);
+        }
         let mut greets = false;
         let live = &mut self.live;
         self.known.stale |= matches!(said, Said::Joined(_) | Said::Left(_) | Said::Players { names: Some(_), .. } | Said::Player(_) | Said::Lists);

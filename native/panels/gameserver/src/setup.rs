@@ -68,13 +68,14 @@ impl Draft {
 
     /// Of one that isn't set up, or to choose something else for one that is.
     pub fn of(game: &Game, server: &Server) -> Self {
+        let is_only = game.runs.is_some_and(|runs| runs.only().is_some());
         let first = game.runs.map(|runs| runs.software()).and_then(|all| all.iter().find(|own| own.recommended).or(all.first())).map(|own| own.id);
         let Choice { software, version, .. } = server.choice.clone();
         Self {
             game: game.id.into(),
             software: if software.is_empty() { first.unwrap_or_default().into() } else { software },
             version,
-            at: if !server.is_set_up && server.setup.is_some() { At::Install } else { At::default() },
+            at: if !server.is_set_up && (server.setup.is_some() || is_only) { At::Install } else { At::default() },
             ..Default::default()
         }
     }
@@ -249,7 +250,7 @@ impl Window {
                 self.draft.chosen(catalog).is_some()
             }
             At::Install => {
-                children.extend(self.installing(id, server, away));
+                children.extend(self.installing(id, computer, server));
                 server.is_set_up
             }
         };
@@ -392,8 +393,13 @@ impl Window {
     }
 
     /// The steps of getting what it needs, or why that didn't work.
-    fn installing(&self, id: &str, server: &Server, away: bool) -> Vec<Node> {
-        let mut children = Vec::new();
+    fn installing(&self, id: &str, computer: &Computer, server: &Server) -> Vec<Node> {
+        let away = computer.away.is_some();
+        let mut children: Vec<Node> = self.refuses(computer, server).into_iter().collect();
+        if !children.is_empty() {
+            return nodes![PaperFlex { gap: PaperSpacing::Full, align: Align::Center, children, ..Default::default() }];
+        }
+        let is_only = Self::game(server).and_then(|game| game.runs).is_some_and(|runs| runs.only().is_some());
         if let Some(Setup::Failed { why, .. }) = &server.setup {
             let error = PaperError {
                 title: self.say("setup.failed"),
@@ -410,7 +416,8 @@ impl Window {
                 children: nodes![self.say("setup.changeSoftware")],
                 ..Default::default()
             };
-            children.extend(nodes![error, other]);
+            children.push(error.into());
+            children.extend((!is_only).then(|| other.into()));
         }
         children.extend(self.steps(server, &server.choice, server.is_set_up));
         nodes![PaperFlex { gap: PaperSpacing::Full, align: Align::Center, children, ..Default::default() }]
@@ -419,6 +426,13 @@ impl Window {
     /// What it needs to have this, and how far that is.
     pub fn steps(&self, server: &Server, choice: &Choice, done: bool) -> Option<Node> {
         let software = software_of(server, &choice.software)?;
+        let is_release = Self::releases_of(server).is_some();
+        if is_release && !done && server.setup.is_none() && !server.is_set_up {
+            let label = WORDS.get(&self.lang, "release.checking", &[("game", &software.name)]);
+            let label = WORDS.get(&self.lang, "setup.steps.running", &[("label", &label)]);
+            let row = PaperLoader { loader_status: LoaderStatus::Indeterminate, percent: Some(0.), label, ..Default::default() };
+            return Some(PaperLoaderGroup { children: nodes![row] }.into());
+        }
         let far = match &server.setup {
             _ if done => Far::Done,
             Some(Setup::Going { step, share, of }) => Far::Going(*step, *share, *of),
@@ -427,6 +441,8 @@ impl Window {
             None => Far::Going(Step::Looking, None, None),
         };
         let place = |step: Step| match step {
+            Step::Installing if is_release => 1,
+            _ if is_release => 0,
             Step::Looking | Step::Java { here: false, .. } => 0,
             Step::Java { here: true, .. } => 1,
             Step::Pack | Step::Software => 2,
@@ -436,6 +452,11 @@ impl Window {
         rows.push(("setup.steps.downloading", "setup.steps.downloaded"));
         if software.installer {
             rows.push(("setup.steps.installing", "setup.steps.installed"));
+        }
+        let mut name = software.name.to_string();
+        if is_release {
+            rows = vec![("setup.steps.downloading", "setup.steps.downloaded"), ("release.settingUp", "release.setUp")];
+            name = format!("{name} {}", choice.version);
         }
         let rows = rows.into_iter().enumerate().map(|(row, (going, over))| {
             let (at, status, share, of) = match far {
@@ -449,7 +470,7 @@ impl Window {
                 std::cmp::Ordering::Equal => status,
                 std::cmp::Ordering::Greater => LoaderStatus::Waiting,
             };
-            let words = WORDS.get(&self.lang, if status == LoaderStatus::Success { over } else { going }, &[("name", &software.name)]);
+            let words = WORDS.get(&self.lang, if status == LoaderStatus::Success { over } else { going }, &[("name", &name)]);
             let subtitle = share.zip(of).filter(|(share, _)| row == at && *share > 0);
             Node::from(PaperLoader {
                 loader_status: status,
@@ -503,6 +524,13 @@ impl Window {
         })
     }
 
+    /// The dialog about it can close once that's over.
+    pub fn switches(&mut self) {
+        if let Some(Dialog::Switching { begun, .. }) = &mut self.dialog {
+            *begun = true;
+        }
+    }
+
     /// Goes on from a dialog about what a server was to get, once that's over.
     pub fn follow(&mut self, computers: &[Computer]) {
         if let Some((_, server)) = self.shown(computers)
@@ -516,6 +544,11 @@ impl Window {
         match &server.setup {
             Some(Setup::Going { .. }) => *begun = true,
             Some(Setup::Failed { .. }) => {}
+            None if Self::releases_of(server).is_some() && *begun => {
+                self.dialog = None;
+                self.draft = self.draft_of_shown(computers).unwrap_or_default();
+            }
+            None if Self::releases_of(server).is_some() => {}
             None if server.choice.is(choice) => {
                 self.dialog = Some(Dialog::Switched { server: id.clone(), choice: choice.clone(), had: *had });
                 self.draft = self.draft_of_shown(computers).unwrap_or_default();

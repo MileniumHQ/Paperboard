@@ -27,10 +27,11 @@ use serde_json::{Map, Value, json};
 
 use self::properties::Properties;
 use super::{
-    Addons, Agreement, Crossplay, Endpoints, Its, Job, Launch, Listing, Maps, Packs, Pending, Players, Rules, Runs, Said, Software, Version, Worlds, config::File,
-    options::Field,
+    Addons, Agreement, Crossplay, Endpoints, Its, Job, Launch, Listing, Maps, Packs, Pending, Players, Rules, Runs, Said, Software, Tile, Version, Worlds,
+    config::File, options::Field,
 };
 use crate::{
+    WORDS,
     list::Saved,
     words::{Facts, Moved, Order},
 };
@@ -107,8 +108,21 @@ impl Runs for Minecraft {
             icon: String::new(),
             agreed: Properties::load(&folder.join("eula.txt"))?.get("eula").is_some_and(|answer| answer.eq_ignore_ascii_case("true")),
             shut: players::shut(folder, launch::numbers(&launch::version(saved)))?,
+            ..Default::default()
         };
         Ok((facts, read(&folder.join(ICON))?))
+    }
+
+    fn tiles(&self, facts: &Facts, lang: &str) -> [Tile; 2] {
+        let gb = WORDS.get(lang, "server.gb", &[("amount", &facts.memory)]);
+        [
+            Tile { icon: "public", label: WORDS.get(lang, "server.world", &[]), value: facts.world.clone() },
+            Tile { icon: "memory", label: WORDS.get(lang, "server.memory", &[]), value: gb },
+        ]
+    }
+
+    fn placeholder(&self) -> &'static str {
+        "server.command"
     }
 
     fn listing(&self) -> Option<Listing> {

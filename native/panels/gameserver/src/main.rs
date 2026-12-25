@@ -18,6 +18,8 @@ mod map;
 mod modpacks;
 mod offer;
 mod own;
+mod plain;
+mod releases;
 mod restore;
 mod roster;
 mod server;
@@ -190,6 +192,10 @@ impl GameServer {
                 self.all.serve(&self.panel, by, source);
             }
             News::Event(Event::Blocks(said)) => self.on_blocks(said).await,
+            News::Event(Event::SecretNotKept { name, why }) => {
+                eprintln!("{name} isn't kept: {why}");
+                self.windows.keys().for_each(|view| self.all.toast(&self.panel, *view, "errors.option", why.clone()));
+            }
             News::Event(_) => {}
         }
     }
@@ -202,7 +208,7 @@ impl GameServer {
                 (Then::Spoken(words), Some(window)) if window.writing.words.is_empty() => window.writing.words = words,
                 (Then::Set(id, number), Some(window)) => window.choosing.over(&id, number),
                 (Then::CloseDialog | Then::Player(_) | Then::Show(_) | Then::Adopted | Then::StrandedGone(_), Some(window)) => window.waits = false,
-                (Then::SetUp, Some(window)) => window.draft.at = At::Version,
+                (Then::SetUp, Some(window)) if !window.has_one_choice(self.all.computers()) => window.draft.at = At::Version,
                 (Then::Switching, Some(window)) => drop(window.dialog.take_if(|own| matches!(own, Dialog::Switching { .. }))),
                 (Then::Packed(own), window) => {
                     window.into_iter().for_each(|window| window.not_packed(&why));
@@ -259,7 +265,7 @@ impl GameServer {
         match act {
             Act::Show(server) => {
                 self.catalog.forget_failures();
-                window.open(self.all.computers(), server);
+                self.open(view, server);
             }
             Act::Back => window.page = Page::All,
             Act::New => window.dialog = Some(Dialog::NewGame),
@@ -288,7 +294,7 @@ impl GameServer {
                     }
                     At::Install => {
                         let server = server.clone();
-                        window.open(self.all.computers(), server);
+                        self.open(view, server);
                     }
                 }
             }
@@ -317,7 +323,7 @@ impl GameServer {
             Act::Uncover => window.roster.covers = false,
             Act::Order(server, order) => {
                 window.dialog = None;
-                self.change(view, &server, order_failed(&order), To::Order(order), Then::Nothing);
+                self.order(view, &server, order);
             }
             Act::Log => window.log.name = text(),
             Act::FindInLog => window.log.find = text(),
@@ -451,11 +457,11 @@ impl GameServer {
             Act::Send => {
                 if let Some(Dialog::Send { server, who, ban, why }) = window.dialog.take() {
                     let order = if ban { Order::Ban { who, why } } else { Order::Kick { who, why } };
-                    self.change(view, &server, order_failed(&order), To::Order(order), Then::Nothing);
+                    self.order(view, &server, order);
                 }
             }
             Act::Change => {
-                if let (Page::Server(server), Some(choice)) = (&window.page, window.draft.chosen(&self.catalog)) {
+                if let (Page::Server(server), Some(choice)) = (&window.page, window.chosen(self.all.computers(), &self.catalog)) {
                     window.dialog = Some(Dialog::Change { server: server.clone(), choice });
                 }
             }
@@ -651,8 +657,33 @@ impl GameServer {
         }
     }
 
+    /// Shows a server. One there's nothing to choose for is set up right away.
+    fn open(&mut self, view: u64, server: String) {
+        let Some(window) = self.windows.get_mut(&view) else { return };
+        window.open(self.all.computers(), server);
+        if let Some((server, to)) = window.sets_up(self.all.computers()) {
+            self.change(view, &server, "errors.setUp", to, Then::SetUp);
+        }
+    }
+
+    fn order(&mut self, view: u64, server: &str, order: Order) {
+        let Some(window) = self.windows.get(&view) else { return };
+        let named = window::find(self.all.computers(), server).and_then(|(_, own)| window.order_failed(own, &order));
+        let title = named.unwrap_or_else(|| window.say(order_failed(&order)));
+        self.change_or_say(view, server, title, To::Order(order), Then::Nothing);
+    }
+
     /// Has something done to a server, on its own computer.
     fn change(&mut self, view: u64, server: &str, title: &'static str, to: To, then: Then) {
+        let title = match self.windows.get(&view) {
+            Some(window) if !title.is_empty() => window.say(title),
+            _ => String::new(),
+        };
+        self.change_or_say(view, server, title, to, then);
+    }
+
+    /// `title` is what it says when that didn't work.
+    fn change_or_say(&mut self, view: u64, server: &str, title: String, to: To, then: Then) {
         let (computer, id) = place_of(server);
         let Some(place) = self.all.place_of(computer) else { return };
         if let Some(window) = self.windows.get_mut(&view).filter(|_| then.closes()) {
@@ -661,10 +692,6 @@ impl GameServer {
             }
             window.waits = true;
         }
-        let title = match self.windows.get(&view) {
-            Some(window) if !title.is_empty() => window.say(title),
-            _ => String::new(),
-        };
         let change = Change { server: id.into(), to };
         if let Some((asker, change)) = self.all.ask(&self.panel, place, change, Asked { view, title, then }) {
             self.carry_out(asker, change);
@@ -742,9 +769,11 @@ impl GameServer {
                 window.browsing.doing = None;
                 window.notice = Some(notice);
             }
-            (Then::Show(server), Some(window)) if window.is_new() => window.open(self.all.computers(), server),
+            (Then::Show(server), Some(window)) if window.is_new() => self.open(view, server),
             (Then::Adopted, Some(window)) => window.waits = false,
-            (Then::Nothing | Then::CloseDialog | Then::Spoken(_) | Then::Show(_) | Then::SetUp | Then::Switching, _) | (_, None) => {}
+            // It may be over before anyone heard that it began
+            (Then::Switching, Some(window)) => window.switches(),
+            (Then::Nothing | Then::CloseDialog | Then::Spoken(_) | Then::Show(_) | Then::SetUp, _) | (_, None) => {}
         }
     }
 }

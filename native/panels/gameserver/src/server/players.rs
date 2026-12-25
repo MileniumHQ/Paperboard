@@ -108,7 +108,8 @@ impl Server {
         if let Some(who) = order.who() {
             who.name = who.name.trim().into();
             if !players.is_name(&who.name) {
-                bail!(self.word("players.badName", &[]));
+                let own = WORDS.find(&self.lang, &format!("players.{}.badName", self.saved.game), &[]);
+                bail!(own.unwrap_or_else(|| self.word("players.badName", &[])));
             }
             if gives && !players.is_account(&who.name, naming.as_ref()) {
                 bail!(match &naming {
@@ -135,8 +136,10 @@ impl Server {
             // It has nothing of them in mind that it could write again
             (Order::Forget(who), Status::Online) if !is_on(who) => {}
             (_, Status::Online) => {
-                self.pass(players, order, naming.as_ref(), ticket)?;
-                return Ok(false);
+                if let Some(command) = players.command(&self.its(), &order, naming.as_ref())? {
+                    self.pass(players, order, &command, ticket);
+                    return Ok(false);
+                }
             }
             _ => {}
         }
@@ -146,10 +149,8 @@ impl Server {
         Ok(true)
     }
 
-    fn pass(&mut self, players: &'static dyn Players, order: Order, naming: Option<&Naming>, ticket: u64) -> Result<()> {
-        let command = players.command(&self.folder, &order, naming, &self.lang)?;
-        self.console.add(ConsoleLineType::Command, &command);
-        self.write(&command);
+    fn pass(&mut self, players: &'static dyn Players, order: Order, command: &str, ticket: u64) {
+        self.say_to_it(command);
         // A plugin may say it in words of its own, so its files count too
         let (folder, asked) = (self.folder.clone(), order.clone());
         let late = self.word("players.noAnswer", &[]);
@@ -175,7 +176,6 @@ impl Server {
             let _ = news.send(News { server, run, what: What::Did { ticket, went } }).await;
         });
         self.known.waiting.push(Waiting { ticket, order, left: false, _watch: watch });
-        Ok(())
     }
 
     pub(super) fn found(&mut self, panel: &mut Panel, ticket: u64, mut order: Order, found: Result<Who>) {

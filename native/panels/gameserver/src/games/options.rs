@@ -1,5 +1,5 @@
 //! What can be set about a server.
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 /// `options.<game>.<id>` has its `name`, and what it's `about` where that needs saying.
 #[derive(Clone, Copy, Debug)]
@@ -67,6 +67,13 @@ pub enum Kind {
     },
     /// What it says in the game's list. That's set where it's shown.
     Message,
+}
+
+impl Field {
+    /// How it's set in these, where it's kept by its ID.
+    pub fn value(&self, settings: &Map<String, Value>) -> Value {
+        settings.get(self.id).map_or_else(|| self.kind.usual(), |own| self.kind.fit(own).unwrap_or_else(|| own.clone()))
+    }
 }
 
 impl Kind {

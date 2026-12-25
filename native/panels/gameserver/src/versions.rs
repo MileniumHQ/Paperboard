@@ -16,6 +16,9 @@ fn is_same(own: &Choice, other: &Choice) -> bool {
 
 impl Window {
     pub fn versions_page(&self, computer: &Computer, server: &Server, catalog: &Catalog) -> Node {
+        if let Some(all) = Self::releases_of(server) {
+            return self.releases_page(computer, server, all);
+        }
         let mut children = nodes![PaperPageHeader { icon: "deployed_code".into(), title: self.say("versions.title"), ..Default::default() }];
         children.extend(self.away(computer));
         if let Some(title) = server.trouble.clone() {
@@ -79,6 +82,9 @@ impl Window {
 
     /// Whether to give it this.
     pub fn change_dialog(&self, id: &str, server: &Server, choice: &Choice) -> Node {
+        if Self::releases_of(server).is_some() {
+            return self.change_release_dialog(id, server, choice);
+        }
         let ((software, version), (pack, _)) = (called(server, choice), called(server, &server.choice));
         let say = |words: &str| WORDS.get(&self.lang, words, &[("software", &software), ("version", &version), ("pack", &pack)]);
         let text = |words: &str| Node::from(PaperText { preset: PaperTextPreset::Body, children: say(words), ..Default::default() });
@@ -110,7 +116,7 @@ impl Window {
         let mut children: Vec<Node> = self.steps(server, choice, false).into_iter().collect();
         let mut footer = Vec::new();
         if let Some(Setup::Failed { installing: true, why, .. }) = &server.setup {
-            children.extend(nodes![PaperError { title: self.say("versions.switchFailedTitle"), error: why.clone(), ..Default::default() }]);
+            children.extend(nodes![PaperError { title: self.change_failed(server, choice), error: why.clone(), ..Default::default() }]);
             footer.extend(nodes![PaperButton {
                 key: "dismiss".into(),
                 on_click: Action::new(Act::Do(id.into(), To::Stop)),

@@ -52,7 +52,7 @@ impl Window {
         Query::Packs { game: server.game.clone(), software: server.choice.software.clone(), typed: self.browsing.typed.trim().into() }
     }
 
-    fn releases_of(server: &Server, project: &str) -> Query {
+    fn pack_versions(server: &Server, project: &str) -> Query {
         Query::Releases { game: server.game.clone(), project: project.into() }
     }
 
@@ -61,12 +61,12 @@ impl Window {
         let own = server.choice.pack.as_ref().map(|own| own.project.as_str());
         let dialog = if let Some(Dialog::Pack(own)) = &self.dialog { Some(own.project.as_str()) } else { None };
         let all = own.into_iter().chain(dialog).filter(|project| !project.is_empty());
-        [self.packs_found(server)].into_iter().chain(all.map(|project| Self::releases_of(server, project))).collect()
+        [self.packs_found(server)].into_iter().chain(all.map(|project| Self::pack_versions(server, project))).collect()
     }
 
     /// The versions of a pack that this server's software can run, the newest first.
     fn fitting<'a>(server: &Server, catalog: &'a Catalog, project: &str) -> Option<Result<(&'a Offer, Vec<&'a PackRelease>), &'a anyhow::Error>> {
-        Some(match catalog.of(&Self::releases_of(server, project))? {
+        Some(match catalog.of(&Self::pack_versions(server, project))? {
             Ok(Answer::Releases(offer, all)) => Ok((offer, all.iter().filter(|own| own.choice.software == server.choice.software).collect())),
             Ok(_) => return None,
             Err(error) => Err(error),

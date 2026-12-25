@@ -8,7 +8,7 @@ use paper::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    WORDS,
+    WORDS, plain,
     window::{Act, Computer, Dialog, Window, icon, row},
     words::{Look, Order, Player, Record, Seen, Server, Status, Vitals, Who},
 };
@@ -21,6 +21,7 @@ pub enum Filter {
     Online,
     Whitelisted,
     Operators,
+    Banned,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -85,12 +86,12 @@ pub fn face(player: &Player, size: AvatarSize) -> Node {
     PaperAvatar { src, alt, size, shape: AvatarShape::Sharp, fallback_icon: icon.into(), accent, ..Default::default() }.into()
 }
 
-fn is_on(server: &Server, player: &Player) -> bool {
+pub fn is_on(server: &Server, player: &Player) -> bool {
     server.live.status == Status::Online && server.live.players.iter().any(|name| player.who.is(name))
 }
 
 /// Whether its lists can be changed. While it starts or stops, it would write over them.
-fn is_steady(server: &Server) -> bool {
+pub fn is_steady(server: &Server) -> bool {
     matches!(server.live.status, Status::Online | Status::Offline)
 }
 
@@ -144,6 +145,7 @@ impl Window {
                 ..Default::default()
             },
         ];
+        let above = if Self::plain_of(server).is_some() { Vec::new() } else { above };
         let mut children = nodes![PaperPageHeader { icon: "group".into(), title: self.say("players.title"), children: above, ..Default::default() }];
         children.extend(self.away(computer));
         match computer.seen(&look) {
@@ -161,9 +163,10 @@ impl Window {
     /// The list, and beside it whoever is chosen in it.
     fn beside(&self, id: &str, computer: &Computer, server: &Server, all: &[Player]) -> Node {
         let open = all.iter().find(|player| self.roster.is_open(&player.who));
-        let shown = match open {
-            Some(player) => self.player(id, computer, server, player),
-            None => self.nobody(),
+        let shown = match (open, Self::plain_of(server)) {
+            (Some(player), Some(page)) => self.plain_player(id, computer, server, player, &page),
+            (Some(player), None) => self.player(id, computer, server, player),
+            (None, page) => self.nobody(&page.map_or_else(|| "players.chooseDescription".into(), |_| format!("players.{}.choose", server.game))),
         };
         PaperSplit {
             key: "beside".into(),
@@ -176,8 +179,8 @@ impl Window {
         .into()
     }
 
-    fn nobody(&self) -> Node {
-        let (title, description) = (self.say("players.choose"), self.say("players.chooseDescription"));
+    fn nobody(&self, words: &str) -> Node {
+        let (title, description) = (self.say("players.choose"), self.say(words));
         let words = PaperEmptyState { icon: "group".into(), title, description, ..Default::default() };
         let padding = PaperSpacing::Full;
         PaperFlex { key: "nobody".into(), grow: true, padding, justify: Justify::Center, children: nodes![words], ..Default::default() }.into()
@@ -188,8 +191,12 @@ impl Window {
             Filter::Online => is_on(server, player),
             Filter::Whitelisted => player.whitelisted,
             Filter::Operators => player.operator,
+            Filter::Banned => player.banned.is_some(),
         };
-        let chips = FILTERS.into_iter().map(|(filter, words)| {
+        let is_plain = Self::plain_of(server).is_some();
+        let filters = if is_plain { &plain::FILTERS[..] } else { &FILTERS };
+        let sort = if is_plain { Sort::Name } else { self.roster.sort };
+        let chips = filters.iter().map(|&(filter, words)| {
             Node::from(PaperChip {
                 selected: !self.roster.hidden.contains(&filter),
                 count: Some(all.iter().filter(|player| is(player, filter)).count() as u32),
@@ -212,7 +219,7 @@ impl Window {
         let wanted = self.roster.search.trim().to_lowercase();
         // Whoever is none of these is always there
         let passes = |player: &Player| {
-            let mut own = FILTERS.iter().filter(|(filter, _)| is(player, *filter)).peekable();
+            let mut own = filters.iter().filter(|(filter, _)| is(player, *filter)).peekable();
             own.peek().is_none() || own.any(|(filter, _)| !self.roster.hidden.contains(filter))
         };
         let mut found: Vec<&Player> = all.iter().filter(|player| passes(player) && player.who.name.to_lowercase().contains(&wanted)).collect();
@@ -225,8 +232,8 @@ impl Window {
         }
         found.sort_by(|a, b| {
             let on = |player: &Player| Reverse(is_on(server, player));
-            let much = |player: &Player| Reverse(player.record.map(|own| amount(&own, self.roster.sort)));
-            let most = if self.roster.sort == Sort::Name { Ordering::Equal } else { much(a).cmp(&much(b)) };
+            let much = |player: &Player| Reverse(player.record.map(|own| amount(&own, sort)));
+            let most = if sort == Sort::Name { Ordering::Equal } else { much(a).cmp(&much(b)) };
             on(a).cmp(&on(b)).then(most).then_with(|| a.who.name.to_lowercase().cmp(&b.who.name.to_lowercase()))
         });
         let mut rows = Vec::new();
@@ -262,6 +269,7 @@ impl Window {
 
     fn item(&self, server: &Server, player: &Player) -> Node {
         let on = is_on(server, player);
+        let is_plain = Self::plain_of(server).is_some();
         let description = match (&player.record, on) {
             (Some(record), true) => WORDS.get(&self.lang, "players.playingFor", &[("time", &self.time(record.played))]),
             (Some(record), false) => WORDS.get(&self.lang, "players.playedFor", &[("time", &self.time(record.played))]),
@@ -272,6 +280,7 @@ impl Window {
         actions.extend(player.operator.then(|| self.mark("players.op", PaperBadgeVariant::Primary)));
         actions.extend(player.whitelisted.then(|| self.mark("players.wl", PaperBadgeVariant::Monochrome)));
         actions.extend(player.banned.is_some().then(|| self.mark("players.banned", PaperBadgeVariant::Danger)));
+        let (description, mut actions) = if is_plain { self.plain_item(server, player) } else { (description, actions) };
         let color = match (player.banned.is_some(), on) {
             (true, _) => PaperColor::Danger,
             (_, true) => PaperColor::Success,

@@ -19,6 +19,7 @@
         "geysermc-api": { "name": "GeyserMC accounts", "url": "https://api.geysermc.org/v2" },
         "mojang-accounts": { "name": "Mojang accounts", "url": "https://api.mojang.com" },
         "mojang-sessions": { "name": "Mojang sessions", "url": "https://sessionserver.mojang.com" },
-        "minecraft-textures": { "name": "Minecraft skins", "url": "https://textures.minecraft.net" }
+        "minecraft-textures": { "name": "Minecraft skins", "url": "https://textures.minecraft.net" },
+        "factorio": { "name": "Factorio", "url": "https://factorio.com" }
     }
 }

@@ -9,6 +9,7 @@ use anyhow::{Context, Result};
 
 use super::nbt::{self, Tag};
 use crate::{
+    WORDS,
     games::{Worlds, is_device},
     words::World,
 };
@@ -20,6 +21,10 @@ const BESIDE: [&str; 2] = ["_nether", "_the_end"];
 const INSIDE: [[&str; 2]; 2] = [["DIM-1", "dimensions/minecraft/the_nether"], ["DIM1", "dimensions/minecraft/the_end"]];
 
 pub struct Minecraft;
+
+fn called(part: &str, lang: &str) -> String {
+    WORDS.get(lang, &format!("worlds.minecraft.{part}"), &[])
+}
 
 fn is_beside(name: &str) -> bool {
     BESIDE.iter().any(|end| name.to_ascii_lowercase().ends_with(end))
@@ -63,17 +68,25 @@ impl Worlds for Minecraft {
         }))
     }
 
-    fn parts(&self) -> &'static [&'static str] {
-        &PARTS
+    /// What there is of it by now, such as "Overworld · Nether".
+    fn summary(&self, world: &World, lang: &str) -> String {
+        world.parts.iter().map(|part| called(part, lang)).collect::<Vec<_>>().join(" · ")
     }
 
-    fn leaving(&self, parts: &[String]) -> &'static str {
-        match PARTS.map(|part| parts.iter().any(|own| own == part)) {
+    fn rows(&self, world: &World, lang: &str) -> Vec<[String; 2]> {
+        let is = |part: &str| if world.parts.iter().any(|own| own == part) { "worlds.made" } else { "worlds.unmade" };
+        PARTS.iter().map(|part| [called(part, lang), WORDS.get(lang, is(part), &[])]).collect()
+    }
+
+    fn delete_note(&self, world: &World, lang: &str) -> String {
+        let leaves = match PARTS.map(|part| world.parts.iter().any(|own| own == part)) {
             [_, true, true] => "all",
             [_, true, _] => "overworldNether",
             [_, _, true] => "overworldEnd",
             _ => "overworld",
-        }
+        };
+        let words = WORDS.get(lang, &format!("worlds.minecraft.deleteNote.{leaves}"), &[("name", &world.name)]);
+        if world.active { format!("{words} {}", WORDS.get(lang, "worlds.deleteActive", &[])) } else { words }
     }
 
     fn places(&self, name: &str) -> Vec<String> {
@@ -147,8 +160,8 @@ mod tests {
         let own = Minecraft.about(folder.path(), "world").unwrap().unwrap();
         assert_eq!((own.played, own.parts), (Some(1000), PARTS.map(String::from).into()));
         fs::create_dir_all(folder.path().join("My World/dimensions/minecraft/the_nether/region")).unwrap();
-        let parts = Minecraft.about(folder.path(), "My World").unwrap().unwrap().parts;
-        assert_eq!((Minecraft.leaving(&parts), parts), ("overworldNether", vec!["overworld".into(), "nether".into()]));
+        let own = Minecraft.about(folder.path(), "My World").unwrap().unwrap();
+        assert_eq!((Minecraft.summary(&own, "en"), own.parts), ("Overworld · Nether".into(), vec!["overworld".into(), "nether".into()]));
         assert_eq!(Minecraft.about(folder.path(), "plugins").unwrap(), None);
         // One of another edition
         fs::write(folder.path().join("plugins").join(LEVEL), [10, 0, 0, 0, 1]).unwrap();
