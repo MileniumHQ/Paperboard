@@ -4,7 +4,7 @@ v0.6-exp, unreleased. Last checked 2026-12-24, mostly on Linux. How it's built i
 [docs/design.md](docs/design.md).
 
 **In short:** Home, the Terminal and pairing computers work from end to end, in a native window and in
-a browser. Game Server sets up and runs Minecraft servers with most of v0.5's pages, Drive has the files of every computer, and
+a browser. Game Server sets up and runs Minecraft and Factorio servers with most of v0.5's pages, Drive has the files of every computer, and
 Bot Creator has all of its pages. The Blocks panel and Cloud aren't started, but every panel does what v0.5's blocks did with it.
 
 ## Try it
@@ -47,6 +47,8 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   when its own is taken, starts again after a crash, offers to end an old copy that keeps its world locked, and goes on when the panel or the daemon ends.
   Tried with real servers: all five kinds were downloaded, installed with their Java, and ran at once
   (Paper and NeoForge 26.3, the others 26.4.1).
+- **Factorio**: set up with one press, with its maps, options, players, chat, console, backups while it runs, and
+  releases that it installs by itself. Tried with the real server 2.1.25, but no player joined it and it wasn't listed publicly.
 - **Its players**: who's on, who was, and what they did, with their faces. Whitelist, operators, kick,
   ban, pardon, kill, and deleting someone's data, on a server that runs or is stopped, on any computer.
   A new Minecraft 26.3 server lets nobody in until someone is on its whitelist, and its page says so.
@@ -128,7 +130,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 
 - **Terminal**: missing against v0.5 are saved commands and their blocks,
   the widget, jumping between prompts and Copy Last Output. Box-drawing lines come from the font, so they can have gaps.
-- **Game Server**: missing are every game but Minecraft (they're listed, and say so), with their updates by themselves. A change of software
+- **Game Server**: missing are Terraria, Valheim, Palworld, Rust, Team Fortress 2, Counter-Strike 2 and Garry's Mod (they're listed, and say so). Factorio's server only exists for Linux with an x86 processor. A change of software
   warns that plugins and mods may not survive, but only the Add-ons page says which, afterwards. A plugin that needs a newer
   Java isn't noticed before the server says so. After a restart
   of the panel, the console and the chat have what the server printed, but not the panel's own lines. The chat keeps the last 300 lines, where v0.5 keeps 1000. Players from

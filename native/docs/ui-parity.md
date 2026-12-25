@@ -30,7 +30,7 @@ Seen in the browser at 1200px and 390px, light and dark, and in the window in bo
 | Page | Same? | What differs, and why |
 | --- | --- | --- |
 | Servers | Yes | A card names its computer when there are several. |
-| New server | Mostly | Only Minecraft can be chosen. No Configure button and no upload of a `.mrpack`. |
+| New server | Mostly | Only Minecraft and Factorio can be chosen. No Configure button and no upload of a `.mrpack`. |
 | Overview | Yes | "Port Conflict Detected" never comes up, as a server whose port is taken starts on a free one. |
 | Players | Mostly | At most 200 rows, with a line that says how many more. |
 | Worlds | Mostly | Deleted worlds are listed with Put Back. A copy shows how far it is and can be stopped. |
@@ -54,6 +54,20 @@ Seen in the browser at 1200px and 390px, light and dark, and in the window in bo
 - **Browser:** every page at 1200px in light and dark, and at 390px in light. Dialogs mostly at 1200px in light.
 - **Window:** every page in both themes. At phone width: Home, Servers and Files, in dark.
 - **Not looked at:** the dialog for uploading a world, a phone in dark, and what pages show while they load.
+
+### Factorio
+
+| Page | Same? | What differs, and why |
+| --- | --- | --- |
+| Setup | Yes | |
+| Overview | Yes | The only world is named before the first start. A stop shows `/quit`. |
+| Players, Chat | Yes | |
+| Worlds | Mostly | Deleted worlds are listed with Put Back, but not those deleted with v0.5. |
+| Versions, Options, Files, Logs, Automation, Advanced | Yes | |
+| Backups | Yes | The server isn't stopped for one. |
+
+- **Browser:** every page at 1200px in light, half of them in dark, and most with their dialogs at 390px in light. Players, Worlds, Options and Automation in Spanish and French.
+- **Window:** Overview, Chat, Players, Worlds, Versions, Options and Automation in light, Versions and Players in dark.
 
 ## Drive
 

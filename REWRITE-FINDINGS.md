@@ -354,6 +354,15 @@ Every line a running server prints is searched for words like "Address already i
 - **Rewrite:** a server whose port is taken starts on a free one, so there is no such dialog. A locked world is only looked for while the server starts, and the button ends the Java that runs in that server's folder. It has 30 seconds to save first.
 - **Fix on `main`:** worth it. Looking only while the server starts is one condition.
 
+### 40. A Factorio server is stopped for every backup
+`panels/dev.paperboard.gameserver/src/games/factorio/service.ts:479`, `:67-88`, `src/games/factorio/index.ts:76`
+
+A backup stops the server, copies its files and starts it again, so everyone is thrown out. With hourly backups that's every hour. Commands go through a second port with a password of its own (RCON).
+
+- **Causes:** players lose their connection for a copy that doesn't need it. The second port has to be free and its password kept.
+- **Rewrite:** Factorio writes a new save beside the old one and then swaps them, so the server saves and the copy is made while it runs. Commands are typed into the program itself, which answers all of them. There is no second port and no password.
+- **Fix on `main`:** worth it for the backups. The server has `/server-save` already.
+
 ## PaperUI
 
 The whole review, big and small, is in `native/docs/paperui-review.md`; its bigger points were read again in the code and hold. The three most worth fixing on `main`:
