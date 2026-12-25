@@ -586,7 +586,9 @@ impl Computers {
                 variant: Some(PaperRole::Warning),
                 icon: "wifi_find".into(),
                 title: window.say("adding.cantLook"),
-                children: nodes![window.say_with("adding.cantLookBody", &[("reason", &why.trim_end_matches('.'))])], ..Default::default() }]);
+                children: nodes![window.say_with("adding.cantLookBody", &[("reason", &why.trim_end_matches('.'))])],
+                ..Default::default()
+            }]);
         }
         let item = |value: &str, symbol: &str, description: String, children: String| {
             Node::from(PaperSelectorItem { value: value.into(), icon: nodes![icon(symbol)], description, disabled: false, children })

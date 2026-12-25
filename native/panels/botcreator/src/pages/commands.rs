@@ -148,7 +148,9 @@ impl Window {
                 variant: Some(PaperRole::Warning),
                 icon: "cloud_off".into(),
                 title: self.say("commands.offline.title"),
-                children: nodes![self.say("commands.offline.body")], ..Default::default() }]);
+                children: nodes![self.say("commands.offline.body")],
+                ..Default::default()
+            }]);
         }
         if let Some(why) = bot.commands_trouble.as_ref().filter(|_| online) {
             children.extend(nodes![PaperError {
@@ -184,8 +186,14 @@ impl Window {
         };
         let body = WORDS.get(&self.lang, "commands.slack.body", &[]);
         let (before, after) = body.split_once("{link}").unwrap_or((&body, ""));
-        PaperQuote { variant: Some(PaperRole::Primary), icon: "info".into(), title: self.say("commands.slack.title"), children: nodes![before, link, after], ..Default::default() }
-            .into()
+        PaperQuote {
+            variant: Some(PaperRole::Primary),
+            icon: "info".into(),
+            title: self.say("commands.slack.title"),
+            children: nodes![before, link, after],
+            ..Default::default()
+        }
+        .into()
     }
 
     fn command(&self, id: &str, computer: &Computer, bot: &Shown, own: &Command) -> Node {
@@ -315,7 +323,9 @@ impl Window {
                 variant: Some(PaperRole::Warning),
                 icon: "schedule".into(),
                 title: self.say("commands.form.propagation.title"),
-                children: nodes![self.say("commands.form.propagation.body")], ..Default::default() },
+                children: nodes![self.say("commands.form.propagation.body")],
+                ..Default::default()
+            },
             PaperCheckbox {
                 key: "user install".into(),
                 checked: own.user_install,

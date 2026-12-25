@@ -75,7 +75,9 @@ impl Window {
                 variant: Some(PaperRole::Warning),
                 icon: "cloud_off".into(),
                 title: self.platform_words("deleteBot.keptTitle", bot.platform),
-                children: nodes![self.platform_words("deleteBot.keptBody", bot.platform)], ..Default::default() }]);
+                children: nodes![self.platform_words("deleteBot.keptBody", bot.platform)],
+                ..Default::default()
+            }]);
         }
         let delete = PaperButton {
             key: "delete".into(),
