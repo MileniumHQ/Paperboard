@@ -204,7 +204,9 @@ impl Pen<'_, '_> {
         let value = value.when_some(own.tone, |own, role| own.text_color(ink(&theme, role))).child(SharedString::from(&own.value));
         let caption = fit.caption.then(|| {
             let line = div().flex().items_center().gap(self.z(t::UIGAP_ONEFOURTH)).min_w_0().text_color(theme.text_subtle);
-            line.child(div().min_w_0().truncate().child(SharedString::from(&own.caption))).children(own.dot.map(|role| self.state_dot(Some(role))))
+            line.child(div().min_w_0().truncate().child(SharedString::from(&own.caption)))
+                .children(own.dot.map(|role| self.state_dot(Some(role))))
+                .when(!own.dot_label.is_empty(), |line| line.child(div().flex_none().child(SharedString::from(&own.dot_label))))
         });
         let meter = own.meter.filter(|_| fit.meter).map(|share| {
             let round = self.z(METER / 2.);

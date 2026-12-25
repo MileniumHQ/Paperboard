@@ -1108,8 +1108,9 @@ props! {
     PaperWidgetStat {
         value: String,
         caption: String,
-        /// A dot after the caption.
+        /// A dot after the caption, and words after that.
         dot: Option<PaperRole>,
+        dot_label: String,
         tone: Option<PaperRole>,
         /// How much of a bar under it is filled, from 0 to 1, and in which color.
         meter: Option<f32>,
