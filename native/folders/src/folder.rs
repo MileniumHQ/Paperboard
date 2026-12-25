@@ -188,7 +188,16 @@ struct Note {
     deleted: u64,
 }
 
-#[derive(Debug)]
+/// Something in a folder that stays as it is, with all that's in it.
+#[derive(Clone)]
+pub struct Kept {
+    /// Empty for the whole folder.
+    pub path: &'static str,
+    /// Nobody sees what it holds, either.
+    pub hides: bool,
+    pub why: Problem,
+}
+
 pub struct Folder {
     root: PathBuf,
     real: PathBuf,
@@ -197,6 +206,7 @@ pub struct Folder {
     has_trash: bool,
     /// What's at the top that isn't of this folder, by name.
     apart: Vec<String>,
+    kept: Vec<Kept>,
 }
 
 impl Folder {
@@ -208,7 +218,7 @@ impl Folder {
         }
         // One in Paperboard's folder, which is Drive's own, isn't kept out of itself
         let paperboard = home.canonicalize().ok().filter(|home| home.starts_with(&real) && *home != real);
-        Ok(Self { root: root.into(), real, paperboard, has_trash: true, apart: Vec::new() })
+        Ok(Self { root: root.into(), real, paperboard, has_trash: true, apart: Vec::new(), kept: Vec::new() })
     }
 
     /// What's deleted or replaced here is gone.
@@ -219,6 +229,29 @@ impl Folder {
     /// These at its top are something else's. They aren't there for anyone who looks here.
     pub fn without(self, apart: Vec<String>) -> Self {
         Self { apart, ..self }
+    }
+
+    pub fn keeping(self, kept: Vec<Kept>) -> Self {
+        Self { kept, ..self }
+    }
+
+    /// What's really at this path is hidden, for this reason.
+    fn hides(&self, real: &Path) -> Option<&Problem> {
+        self.kept.iter().find(|own| own.hides && real.starts_with(self.real.join(own.path))).map(|own| &own.why)
+    }
+
+    /// Fails where nothing may come or go.
+    fn may_enter(&self, folder: &Path) -> Result<()> {
+        let real = folder.canonicalize()?;
+        self.kept.iter().find(|own| real.starts_with(self.real.join(own.path))).map_or(Ok(()), |own| Err(own.why.clone()))
+    }
+
+    /// Fails for one that stays, or has something in it that does. A link counts as itself.
+    fn may_change(&self, full: &Path) -> Result<()> {
+        let real = full.parent().zip(full.file_name()).map(|(folder, name)| Ok::<_, io::Error>(folder.canonicalize()?.join(name))).transpose()?;
+        let stays = |real: &PathBuf, own: &Path| real.starts_with(own) || own.starts_with(real);
+        let kept = real.and_then(|real| self.kept.iter().find(|own| stays(&real, &self.real.join(own.path))));
+        kept.map_or(Ok(()), |own| Err(own.why.clone()))
     }
 
     fn is_apart(&self, folder: &str, name: &str) -> bool {
@@ -243,7 +276,7 @@ impl Folder {
         if self.paperboard.as_ref().is_some_and(|own| real.starts_with(own)) {
             return Err(problem("paperboard"));
         }
-        Ok(full)
+        self.hides(&real).map_or(Ok(full), |why| Err(why.clone()))
     }
 
     fn folder(&self, path: &str) -> Result<PathBuf> {
@@ -339,7 +372,7 @@ impl Folder {
             // A socket or a device can't be copied
             _ => return Ok(()),
         };
-        if kind == PieceKind::Folder && self.is_paperboard(full) {
+        if kind == PieceKind::Folder && self.is_paperboard(full) || full.canonicalize().is_ok_and(|real| self.hides(&real).is_some()) {
             return Ok(());
         }
         let size = if kind == PieceKind::File { about.len() } else { 0 };
@@ -363,6 +396,7 @@ impl Folder {
     pub fn make(&self, path: &str, name: &str) -> Result<String> {
         check_name(name)?;
         let folder = self.folder(path)?;
+        self.may_enter(&folder)?;
         let _naming = naming();
         let name = free_name(&folder, name)?;
         fs::create_dir(folder.join(&name))?;
@@ -374,6 +408,7 @@ impl Folder {
         let full = self.item(path)?;
         let (folder, was) = split(path);
         if name != was {
+            self.may_change(&full)?;
             self.leaves_paperboard(&full)?;
             let to = full.with_file_name(name);
             let _naming = naming();
@@ -391,6 +426,7 @@ impl Folder {
         let mut items = Vec::new();
         for path in outermost(paths) {
             let full = self.item(path)?;
+            self.may_change(&full)?;
             self.leaves_paperboard(&full)?;
             self.holds_nothing_hidden(&full)?;
             items.push((path, full));
@@ -568,6 +604,7 @@ impl Folder {
     pub fn delete(&self, paths: &[String]) -> Result<()> {
         for path in outermost(paths) {
             let full = self.item(path)?;
+            self.may_change(&full)?;
             self.leaves_paperboard(&full)?;
             self.holds_nothing_hidden(&full)?;
             remove(&full)?;
@@ -583,6 +620,7 @@ impl Folder {
             full.push(part);
             done = join(&done, part);
             if !is_taken(&full) {
+                self.may_enter(full.parent().unwrap_or(&self.root))?;
                 fs::create_dir(&full)?;
             }
             // Never through a link that leads out
@@ -599,7 +637,9 @@ impl Folder {
 
     /// Fails for one that has to stay where it is.
     pub fn movable(&self, path: &str) -> Result<()> {
-        self.leaves_paperboard(&self.item(path)?)
+        let full = self.item(path)?;
+        self.may_change(&full)?;
+        self.leaves_paperboard(&full)
     }
 
     /// Paperboard would lose its data.
@@ -634,6 +674,7 @@ impl Folder {
     /// Makes a hidden folder here for what's on its way.
     pub fn receive(&self, path: &str) -> Result<Arrival> {
         let into = self.folder(path)?;
+        self.may_enter(&into)?;
         let hidden = into.join(format!("{}{}{}", PART.0, random(12)?, PART.1));
         fs::create_dir(&hidden)?;
         let real = hidden.canonicalize()?;
@@ -685,6 +726,7 @@ impl Arrival {
         // What just came is never replaced by what comes with it
         let replaces = taken == Taken::Replace && is_taken(&to) && !self.landed.contains(&wanted.to_lowercase());
         if replaces {
+            place.may_change(&to)?;
             place.leaves_paperboard(&to)?;
             place.holds_nothing_hidden(&to)?;
         }
@@ -905,6 +947,37 @@ mod tests {
         sweep_all(place.root());
         assert_eq!(names(&place, "a"), ["a/b", "a/old.txt", "a/one.txt"]);
         assert!(!hidden.exists());
+    }
+
+    #[test]
+    fn what_stays_is_not_changed_and_a_hidden_file_is_not_read() {
+        let (dir, place) = place();
+        let kept = |path, hides| Kept { path, hides, why: problem("notFile") };
+        fs::write(dir.path().join("drive/a/b/two.txt"), "2").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink("a/one.txt", dir.path().join("drive/link")).unwrap();
+        let place = place.keeping(vec![kept("a/one.txt", true), kept("a/b", false)]);
+        for path in ["a/one.txt", if cfg!(unix) { "link" } else { "a/one.txt" }] {
+            assert_eq!(place.at(path).unwrap_err().key, "notFile");
+        }
+        let mut seen = Vec::new();
+        let mut see = |own: Piece| {
+            seen.push(own.path);
+            Ok(())
+        };
+        place.pieces("a", &mut see).unwrap();
+        seen.sort();
+        assert_eq!(seen, ["a", "a/b", "a/b/two.txt"]);
+        // Nor what they're in
+        for path in ["a/one.txt", "a/b", "a/b/two.txt", "a"] {
+            assert!(place.delete(&[path.into()]).is_err() && place.rename(path, "c").is_err() && place.movable(path).is_err(), "{path}");
+        }
+        assert!(place.make("a/b", "c").is_err() && place.save("a/b/three.txt").is_err() && place.write("a/b/two.txt", b"3", b"2").is_err());
+        place.make("a", "c").unwrap();
+        place.rename("a/c", "d").unwrap();
+        let place = place.keeping(vec![kept("", false)]);
+        assert!(place.make("", "c").is_err() && place.delete(&["a/d".into()]).is_err());
+        assert!(place.at("a/one.txt").is_ok());
     }
 
     #[test]
