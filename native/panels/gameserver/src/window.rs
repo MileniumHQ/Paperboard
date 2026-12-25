@@ -421,7 +421,7 @@ pub enum Then {
 impl Then {
     /// The dialog stays until it's done.
     pub fn closes(&self) -> bool {
-        matches!(self, Self::CloseDialog | Self::Player(_) | Self::Show(_) | Self::Adopted | Self::StrandedGone(_))
+        matches!(self, Self::CloseDialog | Self::Player(_) | Self::Show(_) | Self::Adopted | Self::StrandedGone(_) | Self::MessageGone)
     }
 }
 

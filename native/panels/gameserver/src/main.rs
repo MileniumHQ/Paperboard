@@ -225,7 +225,9 @@ impl GameServer {
                 // Unless something else is being written by now
                 (Then::Spoken(words), Some(window)) if window.writing.words.is_empty() => window.writing.words = words,
                 (Then::Set(id, number), Some(window)) => window.choosing.over(&id, number),
-                (Then::CloseDialog | Then::Player(_) | Then::Show(_) | Then::Adopted | Then::StrandedGone(_), Some(window)) => window.waits = false,
+                (Then::CloseDialog | Then::Player(_) | Then::Show(_) | Then::Adopted | Then::StrandedGone(_) | Then::MessageGone, Some(window)) => {
+                    window.waits = false
+                }
                 (Then::SetUp, Some(window)) if !window.has_one_choice(self.all.computers()) => window.draft.at = At::Version,
                 (Then::Switching, Some(window)) => drop(window.dialog.take_if(|own| matches!(own, Dialog::Switching { .. }))),
                 (Then::Packed(own), window) => {

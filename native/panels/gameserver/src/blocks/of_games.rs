@@ -161,8 +161,13 @@ impl OnServer {
                 self.have(To::World(Deed::Add { name, given })).await
             }
             "update-server" => {
-                let choice = self.server()?.choice;
-                self.install(Software { version: self.newest().await?, pack: None, ..choice }).await
+                let (choice, newest) = (self.server()?.choice, self.newest().await?);
+                if self.game()?.1.steam().is_none() {
+                    return self.install(Software { version: newest, pack: None, ..choice }).await;
+                }
+                // Steam only has one, and what version that is isn't known before it ran
+                self.install(choice).await?;
+                if self.server()?.facts.build == newest { Ok(Value::Null) } else { Err(self.say("calledOff", &[])) }
             }
             "set-automatic-updates" => self.have(To::UpdateItself(own.flag("update"))).await,
             "install-software" => {

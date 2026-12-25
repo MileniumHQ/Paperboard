@@ -233,7 +233,7 @@ impl Window {
             let words = self.say(if all.is_empty() { "players.none" } else { "players.noMatches" });
             let words = PaperText { size: Some(3), children: words, ..Default::default() };
             let words = PaperFlex { align: Align::Center, padding: PaperSpacing::Full, children: nodes![words], ..Default::default() };
-            side.extend(nodes![PaperCard { key: "none".into(), children: nodes![words], ..Default::default() }]);
+            side.extend(nodes![PaperCard { key: "none".into(), padding: Some(PaperSpacing::None), children: nodes![words], ..Default::default() }]);
             return side;
         }
         found.sort_by(|a, b| {
