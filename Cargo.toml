@@ -12,7 +12,12 @@ members = [
     "packages/paperui-native",
     "packages/pictures",
     "packages/testkit",
-    "panels/*",
+    "panels/botcreator",
+    "panels/drive",
+    "panels/gameserver",
+    "panels/home",
+    "panels/settings",
+    "panels/terminal",
 ]
 
 [workspace.package]
