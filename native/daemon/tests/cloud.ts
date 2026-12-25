@@ -80,6 +80,11 @@ function change(route: string, body: Json | null): Response {
     const device = /^(PATCH|DELETE) \/v1\/account\/sessions\/(.+)$/.exec(route);
     if (route === "GET /v1/account") return json(state());
     if (route === "POST /v1/billing/payment-portal") return json({ url: `${origin}/billing/payment-method` });
+    if (route === "POST /v1/billing/quote") {
+        const price = (id: string | null) => account.plans.find((own: Json) => own.id === id)?.priceCents ?? 0;
+        const [recurringCents, now] = [price(body!.planId), price(plan.planId)];
+        return json({ targetPlanId: body!.planId, currentPlanId: plan.planId, revision: plan.revision, immediateChargeCents: Math.max(0, Math.round((recurringCents - now) / 2)), recurringCents, currency: "USD", effectiveAt: recurringCents < now ? "period_end" : "now", reEnablesRenewal: false });
+    }
     if (route === "POST /v1/billing/subscribe") {
         // a first plan is theirs once someone was on the page to pay on
         if (!plan.planId && !body!.paid) return json({ state: state(), pay: `${origin}/billing/payment-method?plan=${body!.planId}` });

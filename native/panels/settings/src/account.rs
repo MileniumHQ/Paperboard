@@ -48,6 +48,8 @@ pub enum Act {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Sure {
     CancelPlan,
+    /// To the plan with this ID, for that much.
+    Upgrade(String, Quote),
     Unlink,
     /// By its ID, and called this.
     RemovePasskey(String, String),
@@ -108,6 +110,7 @@ enum What {
     SignIn,
     SignOut,
     Read,
+    Quote(String),
     Choose(String),
     Resume,
     CancelPlan,
@@ -126,7 +129,7 @@ impl What {
             Self::SignIn => "signInFailed",
             Self::SignOut => "signOutFailed",
             Self::Read => "loadFailed",
-            Self::Choose(_) => "subscribeFailed",
+            Self::Quote(_) | Self::Choose(_) => "subscribeFailed",
             Self::Resume => "resumeFailed",
             Self::CancelPlan => "cancelFailed",
             Self::Payment => "portalFailed",
@@ -263,6 +266,22 @@ pub struct Account {
     paying: Option<Paying>,
 }
 
+/// What a bigger plan costs, now and every month.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Quote {
+    revision: u64,
+    immediate_charge_cents: i64,
+    recurring_cents: i64,
+}
+
+impl State {
+    fn is_upgrade(&self, plan: &str) -> bool {
+        let price = |id: &str| self.plans.iter().find(|own| own.id == id).map(|own| own.price_cents);
+        self.subscription.plan().and_then(price).zip(price(plan)).is_some_and(|(now, next)| next > now)
+    }
+}
+
 impl Subscription {
     /// The plan that's someone's now: paid for, also when it ends after that.
     fn plan(&self) -> Option<&str> {
@@ -395,6 +414,11 @@ impl Account {
             }
             Act::Again => self.read(panel, view),
             Act::Reveal => place.shown = !place.shown,
+            // The saved card pays for a bigger plan at once, so it's said how much that is
+            Act::Choose(plan) if self.state.as_ref().is_some_and(|own| own.is_upgrade(&plan)) => {
+                let body = json!({ "planId": plan });
+                self.ask(panel, view, What::Quote(plan), "POST", "/v1/billing/quote", Some(body));
+            }
             Act::Choose(plan) => {
                 let body = json!({ "planId": plan, "revision": revision });
                 self.ask(panel, view, What::Choose(plan), "POST", "/v1/billing/subscribe", Some(body));
@@ -429,6 +453,10 @@ impl Account {
             Act::Sure(sure) => place.sure = Some(sure),
             Act::Do => match place.sure.clone() {
                 Some(Sure::CancelPlan) => self.ask(panel, view, What::CancelPlan, "POST", "/v1/billing/cancel", Some(json!({ "revision": revision }))),
+                Some(Sure::Upgrade(plan, quote)) => {
+                    let body = json!({ "planId": plan, "revision": quote.revision });
+                    self.ask(panel, view, What::Choose(plan), "POST", "/v1/billing/subscribe", Some(body));
+                }
                 Some(Sure::Unlink) => self.want(panel, view, What::Unlink, CloudWant::Unlink),
                 Some(Sure::RemovePasskey(id, _)) => self.want(panel, view, What::RemovePasskey, CloudWant::RemovePasskey { id }),
                 None => {}
@@ -492,6 +520,17 @@ impl Account {
                     self.pay(panel, view, window, body["url"].as_str().unwrap_or_default());
                 }
             }
+            (What::Quote(plan), CloudNews::Done { body }) => match serde_json::from_value(body) {
+                Ok(quote) => {
+                    if let Some(window) = window {
+                        window.account.sure = Some(Sure::Upgrade(plan, quote));
+                    }
+                }
+                Err(error) => {
+                    eprintln!("what Paperboard Cloud says a plan costs can't be read: {error}");
+                    failed(window, "subscribeFailed", &Words::from(&Problem::new(&WORDS, "account")));
+                }
+            },
             (What::Unlink | What::RemovePasskey, CloudNews::Done { .. }) => {
                 if let Some(window) = window {
                     window.account.sure = None;
@@ -522,7 +561,7 @@ impl Account {
                         // A first plan is theirs once it's paid
                         What::Choose(_) if let Some(address) = pay.as_str() => self.pay(panel, view, window, address),
                         What::Name => window.account.naming = None,
-                        What::CancelPlan => window.account.sure = None,
+                        What::CancelPlan | What::Choose(_) => window.account.sure = None,
                         _ => {}
                     }
                 }
@@ -704,15 +743,28 @@ impl Account {
             Sure::CancelPlan => {
                 let end = self.state.as_ref().and_then(|own| own.subscription.current_period_end);
                 let body = end.map_or_else(|| say("cancelBodyNoDate"), |end| say_with(window, "cancelBody", &[("date", &lang::day_of(end))]));
-                (say("cancelTitle"), body, say("keepIt"), "cancelPlan", What::CancelPlan)
+                (say("cancelTitle"), body, say("keepIt"), say("cancelPlan"), What::CancelPlan)
             }
-            Sure::Unlink => (say("unlinkLocal"), say("unlinkBody"), window.say("cancel"), "unlink", What::Unlink),
+            Sure::Unlink => (say("unlinkLocal"), say("unlinkBody"), window.say("cancel"), say("unlink"), What::Unlink),
             Sure::RemovePasskey(_, name) => {
                 let title = say_with(window, "removePasskeyTitle", &[("name", name)]);
-                (title, say("removeLocalPasskeyBody"), window.say("cancel"), "removePasskey", What::RemovePasskey)
+                (title, say("removeLocalPasskeyBody"), window.say("cancel"), say("removePasskey"), What::RemovePasskey)
+            }
+            Sure::Upgrade(id, quote) => {
+                let plan = plan_name(window, id);
+                let (now, price) = (money(window, quote.immediate_charge_cents), money(window, quote.recurring_cents));
+                let body = say_with(window, "upgradeBody", &[("amount", &now), ("plan", &plan), ("price", &price)]);
+                (
+                    say_with(window, "upgradeTitle", &[("plan", &plan)]),
+                    body,
+                    window.say("cancel"),
+                    say_with(window, "pay", &[("amount", &now)]),
+                    What::Choose(id.clone()),
+                )
             }
         };
         let busy = self.waits(&what);
+        let variant = if matches!(what, What::Choose(_)) { PaperButtonVariant::Primary } else { PaperButtonVariant::Danger };
         let button = |key: &str, variant, disabled, busy, on, words| PaperButton {
             key: key.into(),
             variant,
@@ -728,10 +780,7 @@ impl Account {
             size: ModalSize::Small,
             on_close: act(Act::Close),
             children: nodes![PaperText { preset: PaperTextPreset::Text, children: body, ..Default::default() }],
-            footer: nodes![
-                button("keep", PaperButtonVariant::Text, busy, false, Act::Close, keep),
-                button("do", PaperButtonVariant::Danger, false, busy, Act::Do, say(go))
-            ],
+            footer: nodes![button("keep", PaperButtonVariant::Text, busy, false, Act::Close, keep), button("do", variant, false, busy, Act::Do, go)],
             ..Default::default()
         };
         Some(modal.into())
@@ -892,7 +941,7 @@ impl Account {
             effect: !is_own,
             full_width: true,
             disabled: is_own,
-            busy: self.waits(&What::Choose(plan.id.clone())),
+            busy: self.waits(&What::Quote(plan.id.clone())) || self.waits(&What::Choose(plan.id.clone())),
             on_click: act(Act::Choose(plan.id.clone())),
             children: nodes![words],
             ..Default::default()

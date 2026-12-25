@@ -334,6 +334,8 @@ async fn whoever_links_here_can_stay_signed_in() {
     assert_eq!(body["account"]["email"], "someone@example.com");
     // Only what's of the account can be asked
     assert_eq!(failed(want(&mut app, ask("GET", "/v1/../x", None)).await), "");
+    let (_, CloudNews::Done { body }) = want(&mut app, ask("POST", "/v1/billing/quote", Some(json!({ "planId": "plus" })))).await else { panic!("no quote") };
+    assert!(body["immediateChargeCents"].is_u64() && body["recurringCents"].is_u64() && body["revision"].is_u64(), "{body}");
     let old = json!({ "planId": "plus", "revision": 7 });
     assert_eq!(failed(want(&mut app, ask("POST", "/v1/billing/subscribe", Some(old))).await), "stale_revision");
 
