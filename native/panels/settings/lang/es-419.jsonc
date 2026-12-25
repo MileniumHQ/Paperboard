@@ -118,6 +118,7 @@
         "newKey": "¿Es esta {name}?",
         "newKeyBody": "Esta computadora nunca se conectó antes a {host} por SSH. Muestra una clave {kind} con esta huella digital. Confía en ella solo si la computadora tiene la misma.",
         "setupFailed": "No se pudo configurar {name}",
+        "tryAgain": "Intentar de nuevo",
         "useCode": "Conectar con un código de vinculación",
         "noAnswer": "Paperboard Server no respondió en {address}. En esa computadora, ejecuta npx @mileniumhq/paperboard pair para obtener el código, y antes npx @mileniumhq/paperboard install-service si aún no está configurada.",
         "pairingTitle": "Vincular tus computadoras",

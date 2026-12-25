@@ -427,7 +427,13 @@ impl Asked {
             }
             let between = |start: &str, end: &str| Some(plain(prompt.split_once(start)?.1.split_once(end)?.0));
             let kind = between("\n", " key fingerprint is").unwrap_or_default();
-            self.new = Some(HostKey { host: between("'", "'").unwrap_or_default(), kind, fingerprint });
+            // `far (192.0.2.7)`, but one that was given by its address has that twice
+            let host = between("'", "'").unwrap_or_default();
+            let host = match host.strip_suffix(')').and_then(|own| own.split_once(" (")) {
+                Some((name, address)) if name == address => name.to_string(),
+                _ => host,
+            };
+            self.new = Some(HostKey { host, kind, fingerprint });
             return None;
         }
         if self.given || !self.is_for_target(prompt) {

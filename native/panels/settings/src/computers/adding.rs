@@ -457,7 +457,7 @@ impl Computers {
             children.extend(nodes![PaperError {
                 title: window.say_with("adding.setupFailed", name),
                 error: in_words(why, &window.lang),
-                action: window.say("preferences.tryAgain"),
+                action: window.say("adding.tryAgain"),
                 on_action: on(Act::SetUpAgain),
                 ..Default::default()
             }]);

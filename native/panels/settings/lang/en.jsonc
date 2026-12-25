@@ -119,6 +119,7 @@
         "newKey": "Is this {name}?",
         "newKeyBody": "This computer never connected to {host} over SSH before. It shows an {kind} key with this fingerprint. Trust it only if the computer has the same one.",
         "setupFailed": "Couldn't set up {name}",
+        "tryAgain": "Try Again",
         "useCode": "Connect with pairing code",
         "noAnswer": "Paperboard Server didn't answer at {address}. On that computer, run npx @mileniumhq/paperboard pair for the code, and npx @mileniumhq/paperboard install-service first if it isn't set up there.",
         "pairingTitle": "Pairing Your Computers",

@@ -118,6 +118,7 @@
         "newKey": "Est-ce bien {name}?",
         "newKeyBody": "Cet ordinateur ne s’est jamais connecté à {host} par SSH. Il présente une clé {kind} avec cette empreinte. Faites-lui confiance seulement si l’ordinateur a la même.",
         "setupFailed": "Impossible de configurer {name}",
+        "tryAgain": "Réessayer",
         "useCode": "Se connecter avec un code de jumelage",
         "noAnswer": "Paperboard Server n’a pas répondu à {address}. Sur cet ordinateur, exécutez npx @mileniumhq/paperboard pair pour obtenir le code, et d’abord npx @mileniumhq/paperboard install-service s’il n’y est pas configuré.",
         "pairingTitle": "Jumelage de vos ordinateurs",
