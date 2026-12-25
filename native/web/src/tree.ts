@@ -10,7 +10,7 @@ export interface Node {
     [prop: string]: any;
 }
 
-const HOLDERS = ["children", "footer", "actions", "menu", "side", "front", "icon", "badge", "footerLeft", "footerRight", "back", "empty", "fileMenu", "folderMenu", "severalMenu", "spaceMenu", "fileTools", "aside", "tabs", "tools", "notes"];
+const HOLDERS = ["children", "footer", "actions", "menu", "side", "front", "icon", "instead", "badge", "footerLeft", "footerRight", "back", "empty", "fileMenu", "folderMenu", "severalMenu", "spaceMenu", "fileTools", "aside", "tabs", "tools", "notes"];
 
 /** What's shown once the part at this place is another. The place is a JSON pointer, as in RFC 6901. */
 export function changed(shown: any, at: string, to: unknown): any {

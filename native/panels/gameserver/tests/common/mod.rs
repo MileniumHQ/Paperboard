@@ -158,7 +158,7 @@ while :; do
 done
 "##;
 
-/// Has `newest` beside it as the newest build of any server, and in `server` what that has.
+/// Has `newest` beside it as the newest build of any server, and what's in one in the folder that has the app's number.
 const STEAMCMD: &str = r##"#!/bin/bash
 newest=$(cat "$(dirname "$0")/newest")
 while [ $# -gt 0 ]; do
@@ -167,12 +167,12 @@ while [ $# -gt 0 ]; do
         +app_info_print)
             echo "\"$2\""; echo "{ \"depots\" {"
             echo "\"1\" { \"config\" { \"oslist\" \"linux\" } \"manifests\" { \"public\" { \"size\" \"2187879577\" } } }"
-            echo "\"branches\" { \"public\" { \"buildid\" \"$newest\" } }"; echo "} }" ;;
+            echo "\"branches\" { \"public\" { \"buildid\" \"$newest\" } \"x86-64\" { \"buildid\" \"$newest\" } }"; echo "} }" ;;
         +app_update)
             [ "$newest" = none ] && { echo "Error! App '$2' state is 0x602 after update job."; exit 8; }
             echo "Update state (0x61) downloading, progress: 50.00 (1093939788 / 2187879577)"
             mkdir -p "$into/steamapps"
-            cp -r "$(dirname "$0")/server/." "$into"
+            cp -r "$(dirname "$0")/$2/." "$into"
             printf '"AppState"\n{\n"appid" "%s"\n"StateFlags" "4"\n"buildid" "%s"\n}\n' "$2" "$newest" > "$into/steamapps/appmanifest_$2.acf"
             echo "Success! App '$2' fully installed." ;;
         +workshop_download_item)
@@ -188,24 +188,28 @@ done
 
 /// Lets a computer get Valheim's servers from Steam, whose newest build is this, and what players made from `workshop` in its folder.
 pub fn put_steam(home: &Path, newest: &str) {
-    put_steam_with(home, newest, &[("valheim_server.x86_64", VALHEIM)]);
+    put_steam_with(home, newest, 896_660, &[("valheim_server.x86_64", VALHEIM)]);
 }
 
-/// The same with servers that have these files.
-pub fn put_steam_with(home: &Path, newest: &str, files: &[(&str, &str)]) {
+/// The same with servers of this app, which have these files.
+pub fn put_steam_with(home: &Path, newest: &str, app: u32, files: &[(&str, &str)]) {
     let bin = home.join("packages/steamcmd/bin");
     let items = home.join("workshop");
-    put_programs(&bin, &[("steamcmd.sh", STEAMCMD), ("newest", newest), ("items", items.to_str().unwrap()), ("linux32/steamcmd", "")]);
-    put_programs(&bin.join("server"), files);
+    let own = [("steamcmd.sh", STEAMCMD), ("newest", newest), ("items", items.to_str().unwrap()), ("linux32/steamcmd", ""), ("linux64/steamclient.so", "")];
+    put_programs(&bin, &own);
+    put_programs(&bin.join(app.to_string()), files);
 }
 
 fn put_programs(folder: &Path, files: &[(&str, &str)]) {
     for (file, text) in files {
-        let file = folder.join(file);
-        fs::create_dir_all(file.parent().unwrap()).unwrap();
-        fs::write(&file, text).unwrap();
-        fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
+        put_program(&folder.join(file), text);
     }
+}
+
+pub fn put_program(file: &Path, text: &str) {
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(file, text).unwrap();
+    fs::set_permissions(file, fs::Permissions::from_mode(0o755)).unwrap();
 }
 
 /// A computer with one server of this game that Steam got as build 26 with these files, where build 27 is out.
@@ -216,7 +220,7 @@ pub fn steam_host(game: &str, app: u32, files: &[(&str, &str)], settings: Value)
     put_programs(&install, files);
     let manifest = "\"AppState\"\n{\n\"StateFlags\" \"4\"\n\"buildid\" \"26\"\n}\n";
     put_programs(&install, &[(&format!("steamapps/appmanifest_{app}.acf"), manifest)]);
-    put_steam_with(host.computer.dir.path(), "27", files);
+    put_steam_with(host.computer.dir.path(), "27", app, files);
     let file = host.computer.dir.path().join("configs").join(format!("{ID}.json"));
     let mut all: Value = store::load(&file).unwrap().unwrap();
     let mut own = json!({"configured": true, "build": "26", "port": host.port, "automation": {"autoUpdate": false}});

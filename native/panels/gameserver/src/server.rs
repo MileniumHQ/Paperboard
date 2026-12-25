@@ -8,8 +8,10 @@ mod daily;
 mod files;
 mod ground;
 mod leftover;
+mod levels;
 mod logs;
 mod map;
+mod mods;
 mod options;
 mod players;
 mod rules;
@@ -20,7 +22,7 @@ mod worlds;
 
 use std::{
     cmp::Reverse,
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet, VecDeque},
     fmt::Display,
     fs, io,
     net::{Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, UdpSocket},
@@ -48,10 +50,10 @@ use tokio::{
 use crate::{
     WORDS,
     console::Console,
-    games::{self, Game, Its, Job, Lacks, Pending, Run, Runs, Said, Secrets, Told, options::Kind, swap, talks::Word},
+    games::{self, Game, Its, Job, Lacks, Pending, Run, Runs, Said, Secrets, Stock, Told, options::Kind, swap, talks::Word},
     list::Saved,
     restore::{Journal, Restoring},
-    words::{self, Choice, Facts, Land, Live, Lock, Look, Moved, Naming, NewPack, Newest, Order, Player, Setup, Status, Step, Who},
+    words::{self, Choice, Facts, Land, Level, Live, Lock, Look, Moved, Naming, NewPack, Newest, Order, Player, Setup, Shop, Staging, Status, Step, Who},
     world_files::Upload,
 };
 use addons::{Shelf, Shelved};
@@ -62,10 +64,12 @@ use configs::Configs;
 use daily::Daily;
 pub use files::text_in;
 use ground::Drawn;
+use levels::Stage;
 use logs::Logs;
 pub use logs::{FILE as LOG, text_of};
 use map::Charts;
 pub use map::FILE as MAP;
+use mods::Rack;
 pub use options::HELD;
 use options::Options;
 use players::{Known, is_named};
@@ -86,6 +90,8 @@ const CRASHES_WITHIN: Duration = Duration::from_secs(600);
 const AGAIN: Duration = Duration::from_secs(5);
 /// How long a keeper may take to say what it has.
 const ANSWER: Duration = Duration::from_secs(5);
+/// So many lines that were typed in a terminal are waited for.
+const TYPED: usize = 50;
 /// The longest line that's waited for.
 const LONGEST: usize = 64 * 1024;
 
@@ -113,8 +119,19 @@ enum What {
     Named(Vec<(String, Result<Option<String>>)>),
     Rules(Learned),
     Worlds(Charted),
+    Levels(Result<Stock>),
+    /// What people call them.
+    Titled(BTreeMap<String, String>),
+    /// Those that someone looked for.
+    Shop(Look, Result<Shop, String>),
+    /// What's known of the one that's to be added, by the ticket of that.
+    Item(u64, Staging, Result<Value>),
     /// The parts of its world.
     Lands(Result<Vec<Land>>),
+    /// What it loads beside its game is here, or these plugins of that, by the ticket.
+    Mods(u64, Result<Option<Vec<String>>>),
+    /// It should have loaded some by now.
+    Unloaded(u64),
     Addons(Shelved),
     Steam(Result<Newest>),
     /// What there is instead of its software, if that's something else.
@@ -217,6 +234,8 @@ pub struct Server {
     steam: Latest,
     /// It said that it crashed. Its exit code may still be a good one.
     crashed: bool,
+    /// What was typed in its terminal, which that shows.
+    typed: VecDeque<String>,
     /// What it was busy with in the line before.
     progress: Option<String>,
     crashes: Vec<Instant>,
@@ -229,6 +248,8 @@ pub struct Server {
     crossing: Configs,
     book: Book,
     atlas: Atlas,
+    stage: Stage,
+    rack: Rack,
     shelf: Shelf,
     logs: Logs,
     charts: Charts,
@@ -277,6 +298,7 @@ impl Server {
             updates: Updates::default(),
             steam: Latest::default(),
             crashed: false,
+            typed: VecDeque::new(),
             progress: None,
             crashes: Vec::new(),
             unread: false,
@@ -286,6 +308,8 @@ impl Server {
             crossing: Configs::default(),
             book: Book::default(),
             atlas: Atlas::default(),
+            stage: Stage::default(),
+            rack: Rack::default(),
             shelf: Shelf::default(),
             logs: Logs::default(),
             charts: Charts::default(),
@@ -341,6 +365,8 @@ impl Server {
         self.crossing.stale();
         self.book.stale();
         self.atlas.stale();
+        self.stage.stale();
+        self.rack.stale();
         self.shelf.stale();
         self.ground.stale();
     }
@@ -572,6 +598,8 @@ impl Server {
             }
             Look::Rules { .. } => self.book.stale(),
             Look::Worlds { .. } => self.atlas.stale(),
+            Look::Levels { .. } => self.stage.stale(),
+            Look::Mods { .. } => self.rack.stale(),
             Look::Logs { .. } => self.logs.stale(),
             Look::Addons { .. } => self.shelf.stale(),
             Look::Steam { .. } => self.steam.stale(),
@@ -586,6 +614,7 @@ impl Server {
             Look::Players { .. } => self.known.is_fresh(),
             Look::Rules { .. } => self.book.is_fresh(),
             Look::Worlds { .. } => self.atlas.is_fresh(),
+            Look::Levels { .. } => self.stage.is_fresh(),
             Look::Addons { .. } => self.shelf.is_fresh(),
             Look::Crossplay { .. } => self.shelf.is_read(),
             Look::Steam { .. } => self.steam.is_known(),
@@ -656,7 +685,7 @@ impl Server {
         let launch = runs.launch(&self.its(), &facts, moved.map(|moved| moved.to))?;
         let mut own = runs.begins(&self.its(), &facts);
         own.extend(beside.iter().map(|(own, port, _)| (own.id.into(), (*port).into())));
-        self.have(Kept::start(&self.saved.id, &launch.command, None)?);
+        self.have(Kept::start(&self.saved.id, &launch.command, runs.terminal())?);
         launch.says.iter().for_each(|(kind, text)| self.console.add(*kind, text));
         if let Some(moved) = moved {
             self.say(ConsoleLineType::Warn, "console.portMoved", &[("from", &moved.from), ("to", &moved.to)]);
@@ -720,8 +749,9 @@ impl Server {
 
     /// It ran until the computer shut down, or lost power.
     fn lost(&mut self, note: &str) -> Result<()> {
-        let was = noted(note);
+        let mut was = noted(note);
         if let Some(runs) = self.runs() {
+            runs.ends(&self.its(), &mut was)?;
             runs.over(&self.folder, was.moved)?;
         }
         self.set_held()?;
@@ -739,6 +769,7 @@ impl Server {
         self.run += 1;
         self.program = Some(kept);
         (self.quiet, self.saving) = (0, false);
+        self.typed.clear();
         let (news, server, run) = (self.news.clone(), self.saved.id.clone(), self.run);
         tokio::spawn(async move {
             while let Some(heard) = hearing.next().await {
@@ -768,6 +799,22 @@ impl Server {
                 self.charted(charted);
                 return Next::Nothing;
             }
+            What::Levels(went) => {
+                self.staged(went);
+                return Next::Nothing;
+            }
+            What::Titled(titles) => {
+                self.titled(titles);
+                return Next::Nothing;
+            }
+            What::Shop(look, went) => {
+                self.found_levels(&look, went);
+                return Next::Nothing;
+            }
+            What::Item(ticket, staging, went) => {
+                self.looked_up(panel, ticket, &staging, went);
+                return Next::Nothing;
+            }
             What::Lands(went) => {
                 self.surveyed(went);
                 return Next::Nothing;
@@ -778,6 +825,10 @@ impl Server {
             }
             What::Steam(went) => {
                 self.newest_on_steam(went);
+                return Next::Nothing;
+            }
+            What::Mods(ticket, went) => {
+                self.brought(panel, ticket, went);
                 return Next::Nothing;
             }
             What::Files(ticket, went) => {
@@ -853,11 +904,16 @@ impl Server {
                 Next::Nothing
             }
             What::Freed(ticket, went) => self.freed(ticket, went),
+            What::Unloaded(ticket) => {
+                self.not_loaded(ticket);
+                Next::Nothing
+            }
             What::Did { ticket, went } => {
                 self.did(ticket, went);
                 Next::Nothing
             }
-            What::Read(..) | What::Named(_) | What::Rules(_) | What::Worlds(_) | What::Lands(_) => Next::Nothing,
+            What::Read(..) | What::Named(_) | What::Rules(_) | What::Worlds(_) | What::Levels(_) | What::Lands(_) => Next::Nothing,
+            What::Titled(_) | What::Shop(..) | What::Item(..) | What::Mods(..) => Next::Nothing,
             What::Addons(_) | What::Steam(_) | What::Files(..) | What::Found { .. } => Next::Nothing,
             What::Again if self.is_offline() => Next::Start,
             What::Again => Next::Nothing,
@@ -903,14 +959,28 @@ impl Server {
         let said = runs.hear(line, &mut Run { its, live: &mut self.live, past });
         self.answered(runs, line, &said);
         self.hear_rule(line);
+        self.loaded(line);
         self.known.news |= self.chat.hear(&said);
         if let (false, Said::Joined(name) | Said::Left(name) | Said::Player(name)) = (past, &said)
             && let Err(error) = runs.players().see(&self.folder, name, line)
         {
             eprintln!("that {name} was on {} isn't written down: {error:#}", self.saved.id);
         }
+        let joined = if let (false, Said::Joined(name)) = (past, &said) { Some(name.clone()) } else { None };
+        // Its terminal shows what was typed, which its console does already
+        if self.typed.front().is_some_and(|own| own == line) {
+            self.typed.pop_front();
+            return;
+        }
         if let Some(then) = self.understand(runs, said, past) {
-            self.console.add(runs.kind(line), &own.to_string());
+            match runs.shown(line) {
+                Some(own) if own.is_empty() => {}
+                Some(own) => self.console.add(runs.kind(line), &own),
+                None => self.console.add(runs.kind(line), &own.to_string()),
+            }
+            if let Some(name) = joined {
+                self.turn_away(runs, &name);
+            }
             self.follow(then);
         }
     }
@@ -924,10 +994,10 @@ impl Server {
     /// Takes in what it said. Returns whether it's to be greeted or asked who's on, or `None` for what nobody has to see.
     fn understand(&mut self, runs: &'static dyn Runs, said: Said, past: bool) -> Option<(bool, bool)> {
         // Only what follows such an answer belongs to it
-        self.is_quiet &= matches!(said, Said::Player(_));
+        self.is_quiet &= matches!(said, Said::Player(_) | Said::More | Said::Settled(..));
         let (mut greets, mut asks) = (false, false);
         let live = &mut self.live;
-        self.known.stale |= matches!(said, Said::Joined(_) | Said::Left(_) | Said::Players { names: Some(_), .. } | Said::Player(_) | Said::Lists);
+        self.known.stale |= matches!(said, Said::Joined(_) | Said::Left(_) | Said::Players { names: Some(_), .. } | Said::Player(_) | Said::More | Said::Lists);
         match said {
             Said::Ready if live.status == Status::Starting => {
                 live.status = Status::Online;
@@ -990,10 +1060,15 @@ impl Server {
                 return None;
             }
             Said::Locked if !past && self.live.status == Status::Starting => self.lock = Lock::Held,
+            Said::More if past || self.is_quiet => return None,
+            Said::Others => asks = self.live.status == Status::Online,
             Said::Lists => self.unread = true,
             Said::Settled(id, value) => {
                 self.saved.settings.insert(id.into(), value);
                 self.unread = true;
+                if self.is_quiet {
+                    return None;
+                }
             }
             // Only this panel asks for it with these numbers
             Said::Vital { whose, what, value } => {
@@ -1004,7 +1079,7 @@ impl Server {
             Said::Place { .. } if past => return None,
             Said::Place { whose, at } if self.is_at(&whose, at.clone()) => return None,
             Said::Unsaid => return None,
-            Said::Ready | Said::Stopping | Said::Locked | Said::Place { .. } | Said::Stuck(_) | Said::Server(_) | Said::Nothing => {}
+            Said::Ready | Said::More | Said::Stopping | Said::Locked | Said::Place { .. } | Said::Stuck(_) | Said::Server(_) | Said::Nothing => {}
         }
         Some((greets, asks))
     }
@@ -1030,12 +1105,25 @@ impl Server {
         self.heard_paused(true);
     }
 
-    fn write(&self, line: &str) {
+    fn write(&mut self, line: &str) {
         if let Some(talk) = &self.talk {
             // quiet: it ends just before the run does
             let _ = talk.tells.send(line.into());
-        } else if let (Some(program), Some(runs)) = (&self.program, self.runs()) {
-            program.write(&runs.bytes(line));
+            return;
+        }
+        let (Some(program), Some(runs)) = (&self.program, self.runs()) else { return };
+        match runs.pass(&self.folder, line) {
+            Ok(line) => {
+                if runs.terminal().is_some() {
+                    self.typed.push_back(self.redacted(&line));
+                    // One that it never showed isn't waited for
+                    while self.typed.len() > TYPED {
+                        self.typed.pop_front();
+                    }
+                }
+                program.write(&runs.bytes(&line));
+            }
+            Err(error) => self.console.add(ConsoleLineType::Error, &format!("{error:#}")),
         }
     }
 
@@ -1127,6 +1215,9 @@ impl Server {
     /// `answers` has the ticket once it's written.
     pub fn save(&mut self, ticket: u64) -> Result<()> {
         self.needs_commands("errors.noSave")?;
+        if let Some(game) = self.game.filter(|game| game.runs.is_some_and(|runs| runs.save().is_empty())) {
+            bail!(self.word("errors.nothingToSave", &[("game", &game.name)]));
+        }
         let Some(runs) = self.runs().filter(|_| self.live.status == Status::Online) else { bail!(self.word("errors.commandOffline", &[])) };
         self.savers.push(ticket);
         if !self.saving {
@@ -1175,13 +1266,13 @@ impl Server {
         let last = std::mem::take(&mut self.rest);
         self.line(&String::from_utf8_lossy(&last), false);
         self.end_talk(panel);
-        let was = std::mem::take(&mut self.live);
+        let mut was = std::mem::take(&mut self.live);
         self.noted = Live::default();
         self.run += 1;
         (self.program, self.saving) = (None, false);
         self.give_up();
         if let Some(runs) = self.runs()
-            && let Err(error) = runs.over(&self.folder, was.moved)
+            && let Err(error) = runs.ends(&self.its(), &mut was).and_then(|()| runs.over(&self.folder, was.moved))
         {
             self.console.add(ConsoleLineType::Error, &format!("{error:#}"));
         }

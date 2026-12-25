@@ -105,13 +105,18 @@ impl Server {
                 _ => false,
             };
         let listed = matches!(order, Order::Allow { .. } | Order::Operator { .. });
+        if let Some(why) = players.holds_back(&self.facts).filter(|_| listed) {
+            bail!(self.word(why, &[]));
+        }
         let gives = matches!(order, Order::Allow { on: true, .. } | Order::Operator { on: true, .. });
         let allows = matches!(order, Order::Allow { on: true, .. });
+        // Its lists only have accounts
+        let writes = writes || players.goes_by_ids() && matches!(order, Order::Ban { .. } | Order::Pardon(_) | Order::Operator { .. });
         let naming = if listed { self.naming()()? } else { None };
         if let Some(who) = order.who() {
             who.name = who.name.trim().into();
             if !players.is_name(&who.name) {
-                let own = WORDS.find(&self.lang, &format!("players.{}.badName", self.saved.game), &[]);
+                let own = games::words(&self.lang, "players", &self.saved.game, "badName", &[]);
                 bail!(own.unwrap_or_else(|| self.word("players.badName", &[])));
             }
             if gives && !players.is_account(&who.name, naming.as_ref()) {
@@ -139,6 +144,9 @@ impl Server {
         if status == Status::Offline && players.needs_server() && matches!(order, Order::Ban { .. } | Order::Pardon(_)) {
             bail!(self.word(&format!("players.{}.needsServer", self.saved.game), &[]));
         }
+        if status == Status::Online {
+            players.point(&self.live, &mut order);
+        }
         let is_on = |who: &Who| self.live.players.iter().any(|name| who.is(name));
         let finds_all = !players.finds_only_those_on();
         match (&order, status) {
@@ -156,9 +164,25 @@ impl Server {
             _ => {}
         }
         players.apply(&self.folder, &order, &self.lang)?;
+        if status == Status::Online {
+            players.tells(&order, &self.live).iter().for_each(|command| self.say_to_it(command));
+        }
         self.known.stale = true;
         self.look(panel);
         Ok(true)
+    }
+
+    /// Has it send this one away who just joined, if they're banned and the game doesn't see to that.
+    pub(super) fn turn_away(&mut self, runs: &'static dyn Runs, name: &str) {
+        let its = Its { saved: &self.saved, folder: &self.folder, secrets: &self.secrets, lang: &self.lang };
+        match runs.players().turns_away(&its, &self.live, name) {
+            Ok(Some((command, says))) => {
+                self.say_to_it(&command);
+                self.console.add(ConsoleLineType::Warn, &says);
+            }
+            Ok(None) => {}
+            Err(error) => self.console.add(ConsoleLineType::Error, &format!("{error:#}")),
+        }
     }
 
     fn pass(&mut self, players: &'static dyn Players, order: Order, command: &str, ticket: u64) {
@@ -399,7 +423,8 @@ impl Server {
             Look::Players { .. } => {
                 self.known.read?;
                 let faced = |own: &Player| Player { face: images.of(&own.who.id), faceless: images.lost(&own.who.id).map(String::from), ..own.clone() };
-                let all = self.known.all.iter().map(faced).collect();
+                let bots = self.runs().map(|runs| runs.players().bots(&self.live)).unwrap_or_default();
+                let all = self.known.all.iter().map(faced).chain(bots).collect();
                 Some(Seen::Players { all, trouble: self.known.trouble.clone(), naming: self.known.naming.clone() })
             }
             Look::Chat { .. } => Some(self.chat.seen()),
@@ -411,6 +436,9 @@ impl Server {
             Look::Config { .. } => self.seen_configs(),
             Look::Crossplay { .. } => self.seen_crossplay(),
             Look::Worlds { .. } => self.seen_worlds(),
+            Look::Levels { .. } => self.seen_levels(images),
+            Look::Mods { .. } => self.seen_mods(),
+            Look::Shop { .. } => self.seen_shop(look, images),
             Look::Logs { .. } => self.seen_logs(),
             Look::Map { .. } => self.seen_map(),
             Look::Places { .. } => Some(self.seen_places()),
@@ -433,7 +461,8 @@ impl Server {
         let (done, lost): (Vec<_>, Vec<_>) = self.known.waiting.drain(..).partition(|own| is_done(&own.order));
         self.answers.extend(done.into_iter().map(|own| (own.ticket, Ok(Value::Null))));
         let undrawn = self.undrawn();
-        let tickets = lost.into_iter().map(|own| own.ticket).chain(self.book.over()).chain(self.savers.drain(..)).chain(undrawn);
+        let asked = self.book.over().into_iter().chain(self.rack.over()).chain(undrawn);
+        let tickets = lost.into_iter().map(|own| own.ticket).chain(asked).chain(self.savers.drain(..));
         self.answers.extend(tickets.map(|ticket| (ticket, Err(why.clone()))));
         self.known.stale = true;
     }

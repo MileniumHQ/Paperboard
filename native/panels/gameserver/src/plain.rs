@@ -4,7 +4,7 @@ use serde_json::Value;
 
 use crate::{
     WORDS,
-    games::{Gift, Plain},
+    games::{self, About, Fact, Gift, Plain},
     roster::{Filter, face, is_on, is_steady},
     window::{Act, Computer, Dialog, Window, icon, row},
     words::{Order, Player, Server, Status, To, Who},
@@ -23,11 +23,18 @@ fn to_copy(text: String) -> PaperFlex {
 
 impl Window {
     pub fn plain_of(server: &Server) -> Option<Plain> {
-        Self::game(server)?.runs?.players().plain()
+        let players = Self::game(server)?.runs?.players();
+        let own = players.plain()?;
+        Some(if players.holds_back(&server.facts).is_some() { Plain { gives: &[] } } else { own })
     }
 
-    fn of_players(&self, server: &Server, words: &str) -> String {
-        self.say(&format!("players.{}.{words}", server.game))
+    pub fn of_players(&self, server: &Server, words: &str) -> String {
+        self.of_game(server, words).unwrap_or_else(|| words.into())
+    }
+
+    /// What this game says about its players, if anything.
+    fn of_game(&self, server: &Server, words: &str) -> Option<String> {
+        games::words(&self.lang, "players", &server.game, words, &[])
     }
 
     /// Why some of their pictures are missing.
@@ -59,17 +66,23 @@ impl Window {
         server.live.status != Status::Online && Self::game(server).and_then(|game| game.runs).is_some_and(|runs| runs.players().needs_server())
     }
 
+    /// What only their game knows how to say of them.
+    fn about(&self, server: &Server, player: &Player) -> Option<About> {
+        Self::game(server)?.runs?.players().about(player, &server.live, &self.lang)
+    }
+
     pub fn plain_item(&self, server: &Server, player: &Player, now: &Value) -> (String, Vec<Node>) {
         let playing = || match Self::game(server).and_then(|game| game.runs?.measures()) {
             Some(own) => own.playing(player, now, &self.lang),
-            None => self.of_players(server, "playing"),
+            None => self.about(server, player).map_or_else(|| self.of_players(server, "playing"), |own| own.playing),
         };
         let words = if is_on(server, player) { playing() } else { self.last_seen(player, "players.lastSeenAt") };
         let badge = |variant, children| Node::from(PaperBadge { variant, children, ..Default::default() });
         let banned = player.banned.as_ref().map(|_| badge(PaperBadgeVariant::Danger, self.say("players.banned")));
         let gives = Self::plain_of(server).map_or(&[] as &[_], |own| own.gives);
+        let marks = Self::game(server).and_then(|own| own.runs).map(|own| own.players().marks()).unwrap_or_default();
         let operator = player.operator && gives.contains(&Gift::Operator);
-        (words, banned.into_iter().chain(operator.then(|| badge(PaperBadgeVariant::Monochrome, self.of_players(server, "admin")))).collect())
+        (words, banned.into_iter().chain(operator.then(|| badge(marks, self.of_players(server, "admin")))).collect())
     }
 
     pub fn plain_player(&self, id: &str, computer: &Computer, server: &Server, player: &Player, page: &Plain) -> Node {
@@ -84,9 +97,11 @@ impl Window {
             _ => ("players.offline", PaperBadgeVariant::Monochrome),
         };
         let status = PaperBadge { variant, children: self.say(words), ..Default::default() };
+        let about = self.about(server, player);
+        let badges = about.iter().flat_map(|own| &own.badges).map(|own| Node::from(PaperBadge { children: own.clone(), ..Default::default() }));
         let names = nodes![
             PaperText { size: Some(7), weight: Some(700), children: who.name.clone(), ..Default::default() },
-            PaperFlex { wrap: true, ..row(PaperSpacing::Onefourth, nodes![status]) }
+            PaperFlex { wrap: true, ..row(PaperSpacing::Onefourth, [status.into()].into_iter().chain(badges).collect()) }
         ];
         let names = PaperFlex { gap: PaperSpacing::Onefourth, share: Some(1), children: names, ..Default::default() };
         let kick = PaperButton {
@@ -130,19 +145,35 @@ impl Window {
         let mut children = nodes![
             PaperFlex { wrap: true, ..row(PaperSpacing::Full, vec![face(server, player, AvatarSize::Xlarge), names.into()]) },
             PaperSeparator::default(),
-            PaperFlex { wrap: true, ..row(PaperSpacing::Half, if kicks { nodes![kick, ban] } else { nodes![ban] }) }
+            PaperFlex {
+                wrap: true,
+                ..row(
+                    PaperSpacing::Half,
+                    match (kicks, player.bot) {
+                        (true, true) => nodes![kick],
+                        (true, false) => nodes![kick, ban],
+                        (false, _) => nodes![ban],
+                    }
+                )
+            }
         ];
         if needs {
             let why = self.of_players(server, "needsServer");
             children.extend(nodes![PaperText { size: Some(2), color: Some(PaperColor::TextSubtle), children: why, ..Default::default() }]);
         }
+        if let Some(About { title, facts, .. }) = about {
+            let title = PaperText { size: Some(2), weight: Some(700), color: Some(PaperColor::TextSubtle), children: title, ..Default::default() };
+            let tile = |own: Fact| Node::from(PaperStatTile { icon: own.icon.into(), label: own.label, value: own.value, tone: own.tone, meter: None });
+            let tiles = PaperGrid { min: Some(PaperSize::Field), children: facts.into_iter().map(tile).collect(), ..Default::default() };
+            children.extend(nodes![PaperSeparator::default(), title, tiles]);
+        }
         // Some games know a few only by what someone wrote down
-        let own = |words: &str| WORDS.find(&self.lang, &format!("players.{}.{words}", server.game), &[]);
+        let own = |words: &str| self.of_game(server, words);
         let unknown = if who.id.is_empty() { own("noId") } else { None };
         if let Some(why) = &unknown {
             let why = PaperText { size: Some(2), color: Some(PaperColor::TextSubtle), children: why.clone(), ..Default::default() };
             children.extend(nodes![PaperSeparator::default(), heading("players.permissions"), why]);
-        } else if !page.gives.is_empty() {
+        } else if !page.gives.is_empty() && !player.bot {
             let gifts = PaperSettingList { key: format!("rights {}", who.key()), children: page.gives.iter().map(gift).collect() };
             children.extend(nodes![PaperSeparator::default(), heading("players.permissions"), gifts]);
         }
@@ -154,7 +185,7 @@ impl Window {
             rows.push([self.of_players(server, "banReason"), why.clone()]);
         }
         let ids = own("id").map(|label| Node::from(PaperTableRow { label, children: nodes![to_copy(who.id.clone())] }));
-        if unknown.is_none() {
+        if unknown.is_none() && !player.bot {
             let table = PaperTable { rows, children: ids.into_iter().chain(self.address_of(server, player)).collect() };
             children.extend(nodes![PaperSeparator::default(), heading("players.details"), table]);
         }
@@ -164,14 +195,14 @@ impl Window {
 
     /// Where they joined from, for games that ban that.
     fn address_of(&self, server: &Server, player: &Player) -> Option<Node> {
-        let label = WORDS.find(&self.lang, &format!("players.{}.address", server.game), &[])?;
+        let label = self.of_game(server, "address")?;
         let children = if player.address.is_empty() { nodes![self.say("players.notSeen")] } else { nodes![to_copy(player.address.clone())] };
         Some(PaperTableRow { label, children }.into())
     }
 
     /// Whether to ban someone, which says what that takes. No reason is asked for.
     pub fn plain_ban_dialog(&self, server: &Server, who: &Who) -> (String, Node) {
-        let removal = WORDS.find(&self.lang, &format!("players.{}.removal", server.game), &[]);
+        let removal = self.of_game(server, "removal");
         let words = [self.of_players(server, "banNote"), removal.unwrap_or_else(|| self.say("players.removedAtOnce"))].join(" ");
         let title = WORDS.get(&self.lang, "players.banTitle", &[("name", &who.name)]);
         (title, PaperText { preset: PaperTextPreset::Body, children: words, ..Default::default() }.into())
@@ -180,15 +211,15 @@ impl Window {
     /// What it says when this couldn't be done about one of them, where that has their name in it.
     pub fn order_failed(&self, server: &Server, order: &Order) -> Option<String> {
         Self::plain_of(server)?;
-        let own = |words: &str| format!("players.{}.{words}", server.game);
-        let (words, who) = match order {
-            Order::Kick { who, .. } => ("players.failed.kick".into(), who),
-            Order::Ban { who, .. } => ("players.failed.ban".into(), who),
-            Order::Pardon(who) => ("players.failed.unban".into(), who),
-            Order::Operator { who, on } => (own(if *on { "notOperator" } else { "stillOperator" }), who),
-            Order::Allow { who, on } => (own(if *on { "notAllowed" } else { "stillAllowed" }), who),
-            Order::Whitelist(_) | Order::Kill(_) | Order::Forget(_) => return None,
-        };
-        Some(WORDS.get(&self.lang, &words, &[("name", &who.name)]))
+        let all = |words: &str, who: &Who| Some(WORDS.get(&self.lang, words, &[("name", &who.name)]));
+        let own = |words: &str, who: &Who| games::words(&self.lang, "players", &server.game, words, &[("name", &who.name)]);
+        match order {
+            Order::Kick { who, .. } => all("players.failed.kick", who),
+            Order::Ban { who, .. } => all("players.failed.ban", who),
+            Order::Pardon(who) => all("players.failed.unban", who),
+            Order::Operator { who, on } => own(if *on { "notOperator" } else { "stillOperator" }, who),
+            Order::Allow { who, on } => own(if *on { "notAllowed" } else { "stillAllowed" }, who),
+            Order::Whitelist(_) | Order::Kill(_) | Order::Forget(_) => None,
+        }
     }
 }

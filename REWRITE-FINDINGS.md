@@ -444,6 +444,24 @@ As with Factorio and Terraria (findings 40 and 43), a backup throws everyone out
 - **Rewrite:** the server is told to save, and is copied while it runs. When a file of the world was written to meanwhile, it's copied again. Tried with both real servers: what came back from a copy started, and Rust's databases were whole.
 - **Fix on `main`:** worth it.
 
+### 70. A Garry's Mod server is stopped for every backup
+`panels/dev.paperboard.gameserver/src/games/gmod/index.ts:48`, `src/games/source/service.ts:164`
+
+As with Factorio (finding 40). It's stopped because of `sv.db`, a database that a copy can catch half written.
+
+- **Causes:** players lose their connection for a copy of a file that's mostly not being written.
+- **Rewrite:** it copies while the server runs. When `sv.db`, its journal or something in `data` changed meanwhile, it copies again.
+- **Fix on `main`:** worth it.
+
+### 71. Maps from the Workshop are only found in English
+`panels/dev.paperboard.gameserver/src/games/source/workshop.ts:70`, `src/games/source/mapPictures.ts`
+
+Whether something in Team Fortress 2's Workshop is a map is decided by comparing its tags, such as "Control Point", with the names of the game modes in the panel's language. In Spanish and French those differ, so a map is refused as not one. Names of maps from the wiki keep their "(Payload)" for the same reason.
+
+- **Causes:** no map can be found in or added from the Workshop in those languages.
+- **Rewrite:** what another service says is compared with the English words, whatever the panel's language is.
+- **Fix on `main`:** yes, it's small.
+
 ## PaperUI
 
 The whole review, big and small, is in `native/docs/paperui-review.md`; its bigger points were read again in the code and hold. The three most worth fixing on `main`:

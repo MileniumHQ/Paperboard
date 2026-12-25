@@ -330,6 +330,15 @@ impl Window {
         all
     }
 
+    /// The first of these, and how many more there are.
+    pub fn listed(&self, names: &[String]) -> String {
+        let said = names.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
+        match names.len().checked_sub(3).filter(|more| *more > 0) {
+            Some(more) => WORDS.get(&self.lang, "addons.andMore", &[("names", &said), ("count", &more)]),
+            None => said,
+        }
+    }
+
     /// What came of something that was done on the page of these.
     fn happened(&self, server: &Server, kind: &str, notice: &Notice) -> Option<Node> {
         let quote = |title: &str, words: String| PaperQuote {
@@ -339,13 +348,6 @@ impl Window {
             children: nodes![words],
             ..Default::default()
         };
-        let listed = |names: &[String]| {
-            let said = names.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
-            match names.len().checked_sub(3).filter(|more| *more > 0) {
-                Some(more) => WORDS.get(&self.lang, "addons.andMore", &[("names", &said), ("count", &more)]),
-                None => said,
-            }
-        };
         // Some say when the server has it too
         let since = |words: String, running: bool| {
             let when = if running { "restart" } else { "nextStart" };
@@ -353,7 +355,7 @@ impl Window {
         };
         let quote = match notice {
             Notice::Added { kind: of, names, installed, running } if of == kind => {
-                let words = self.of_kind(server, kind, "{kind}.added", &[("names", &listed(names)), ("count", &names.len())]);
+                let words = self.of_kind(server, kind, "{kind}.added", &[("names", &self.listed(names)), ("count", &names.len())]);
                 quote(if *installed { "addons.installed" } else { "addons.added" }, since(words, *running))
             }
             Notice::Updated { kind: of, all, done, running } if of == kind => {
@@ -362,7 +364,7 @@ impl Window {
                     (_, 0) => "updates.upToDate",
                     _ => "updates.updated",
                 };
-                let body = self.of_kind(server, kind, &format!("{words}Body"), &[("count", &done.len()), ("names", &listed(done))]);
+                let body = self.of_kind(server, kind, &format!("{words}Body"), &[("count", &done.len()), ("names", &self.listed(done))]);
                 let body = if done.is_empty() { body } else { since(body, *running) };
                 let quote = PaperQuote { title: self.of_kind(server, kind, &format!("{words}Title"), &[]), ..quote("addons.added", body) };
                 PaperQuote { on_dismiss: Action::new(Act::Dismiss), ..quote }
@@ -470,12 +472,16 @@ impl Window {
 
     /// Small words with a link where they say `place`.
     pub fn linking(words: &str, place: &str, name: &str, href: &str) -> Node {
+        Self::linked(2, words, place, name, href)
+    }
+
+    pub fn linked(size: u8, words: &str, place: &str, name: &str, href: &str) -> Node {
         let (before, after) = words.split_once(place).unwrap_or((words, ""));
-        let text = |words: String| PaperText { size: Some(2), color: Some(PaperColor::TextSubtle), children: words, ..Default::default() };
+        let text = |words: String| PaperText { size: Some(size), color: Some(PaperColor::TextSubtle), children: words, ..Default::default() };
         // Those that are at its edge would be lost
         let before = if before.ends_with(' ') { before.trim_end().to_string() + "\u{a0}" } else { before.into() };
         let after = if after.starts_with(' ') { format!("\u{a0}{}", after.trim_start()) } else { after.into() };
-        let link = PaperLink { href: href.into(), size: Some(2), children: name.into() };
+        let link = PaperLink { href: href.into(), size: Some(size), children: name.into() };
         PaperFlex { wrap: true, ..row(PaperSpacing::None, nodes![text(before), link, text(after)]) }.into()
     }
 

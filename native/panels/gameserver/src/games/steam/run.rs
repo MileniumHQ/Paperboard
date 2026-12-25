@@ -58,6 +58,11 @@ impl Ended {
     }
 }
 
+/// What games load to be on Steam. SteamCMD puts it there whenever it runs.
+pub fn client() -> PathBuf {
+    Panel::data().join(OWN).join("steamcmd/linux64/steamclient.so")
+}
+
 /// Ends it, and all that it started, when nobody wants what it does anymore.
 struct Running(Child);
 

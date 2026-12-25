@@ -12,7 +12,8 @@
         "delete": "Supprimer",
         "download": "Télécharger",
         "close": "Fermer",
-        "tryAgain": "Réessayer"
+        "tryAgain": "Réessayer",
+        "done": "Terminé"
     },
     "servers": {
         "title": "Serveurs",
@@ -154,7 +155,10 @@
             "terraria": "Creusez, combattez, explorez, bâtissez!",
             "valheim": "Combattez, bâtissez et conquérez votre chemin vers une saga digne de la protection d’Odin!",
             "palworld": "Pas d’inquiétude; les Pals n’ont pas de lois du travail.",
-            "rust": "Faites tout pour tenir une nuit de plus."
+            "rust": "Faites tout pour tenir une nuit de plus.",
+            "garrys-mod": "On vous donne les outils et on vous laisse jouer.",
+            "team-fortress-2": "Ce qu’on peut faire de plus amusant en ligne.",
+            "counter-strike-2": "Une expérience compétitive d’élite."
         },
         "softwareTitle": "Logiciel du serveur",
         "softwareBody": "Choisissez un logiciel de serveur selon vos besoins. Vous pourrez le changer plus tard.",
@@ -176,7 +180,8 @@
             "installing": "Installation de {name}",
             "installed": "{name} installé",
             "running": "{label}..."
-        }
+        },
+        "back": "Retour"
     },
     "automation": {
         "title": "Automatisation",
@@ -264,7 +269,8 @@
             "downloading": "Téléchargement",
             "unpacking": "Décompression",
             "restoring": "Restauration des fichiers"
-        }
+        },
+        "willBeBack": "Le serveur s'arrête pour une sauvegarde et sera bientôt de retour."
     },
     "fromBackup": {
         "title": "Nouveau serveur à partir d’une sauvegarde",
@@ -376,7 +382,9 @@
         "rust": {
             "managed": "Les fichiers installés de Rust sont gérés par Mises à jour",
             "stopFirst": "Arrêtez Rust avant de modifier ses fichiers"
-        }
+        },
+        "nothingToSave": "{game} ne garde aucun monde à enregistrer",
+        "wikiChanged": "{page} ne répertorie aucune image de carte; sa mise en page a peut-être changé"
     },
     "launch": {
         "notSetUp": "{name} n’est pas encore configuré. Terminez sa configuration dans le Serveur de jeu, ou installez son jeu avec ses propres blocs, puis démarrez-le.",
@@ -605,6 +613,32 @@
             "banReason": "Raison du bannissement",
             "id": "Identifiant Steam",
             "badName": "Choisissez un joueur par son identifiant Steam"
+        },
+        "source": {
+            "choose": "Les joueurs apparaissent ici dès qu’ils se connectent. Choisissez-en un pour voir ses statistiques, ou pour l’expulser ou le bannir.",
+            "banNote": "Le bannissement vise son compte Steam, peu importe d’où il se connecte.",
+            "id": "Identifiant Steam",
+            "bot": "Bot",
+            "playingFor": "En jeu depuis {duration}",
+            "stats": "Statistiques",
+            "sinceJoining": "Depuis son arrivée",
+            "kills": "Éliminations",
+            "deaths": "Morts",
+            "assists": "Assistances",
+            "dominations": "Dominations",
+            "totalPlaytime": "Temps de jeu total",
+            "badId": "Choisissez un joueur par son identifiant Steam",
+            "badName": "Choisissez un joueur par son nom ou son identifiant Steam",
+            "hoursMinutes": "{hours} h {minutes} min",
+            "minutes": "{minutes} min",
+            "roles": {
+                "heavyweapons": "Heavy"
+            },
+            "admin": "Administrateur",
+            "operator": "Administrateur SourceMod",
+            "aboutOperator": "Toutes les commandes d’administration SourceMod, dans le clavardage ou la console, et l’immunité face aux autres administrateurs.",
+            "notOperator": "{name} n’a pas été nommé administrateur",
+            "stillOperator": "{name} n’a pas perdu son statut d’administrateur"
         }
     },
     "packs": {
@@ -1866,6 +1900,154 @@
                     "about": "Une nouvelle taille ou une nouvelle graine crée une nouvelle carte vide. L’ancienne carte et ce que les joueurs y ont construit restent dans le dossier du serveur."
                 }
             }
+        },
+        "source": {
+            "hostname": {
+                "name": "Nom du serveur"
+            },
+            "password": {
+                "name": "Mot de passe d’accès",
+                "set": "Mot de passe défini",
+                "placeholder": "Aucun mot de passe"
+            },
+            "maxplayers": {
+                "name": "Nombre maximal de joueurs"
+            },
+            "port": {
+                "name": "Port",
+                "about": "Le port UDP par lequel les joueurs se connectent. RCON écoute sur le même port TCP."
+            },
+            "internet": {
+                "name": "Serveur Internet",
+                "about": "Désactivé, le serveur reste réservé aux joueurs de son propre réseau."
+            },
+            "map": {
+                "name": "Carte"
+            },
+            "gamemode": {
+                "name": "Mode de jeu"
+            },
+            "rconPassword": {
+                "name": "Mot de passe RCON",
+                "about": "Permet aux outils RCON de gérer le serveur.",
+                "set": "Mot de passe défini",
+                "placeholder": "Aucun mot de passe"
+            },
+            "token": {
+                "name": "Jeton de connexion du serveur de jeu",
+                "set": "Jeton défini",
+                "placeholder": "Aucun jeton"
+            }
+        },
+        "garrys-mod": {
+            "gamemode": {
+                "name": "Mode de jeu",
+                "about": "Le nom du dossier d’un mode de jeu, comme sandbox ou terrortown. Un mode de la collection du Workshop fonctionne une fois que le serveur l’a téléchargé."
+            },
+            "workshopCollection": {
+                "name": "Collection du Workshop",
+                "about": "Le lien ou l’identifiant d’une collection du Steam Workshop. Le serveur télécharge ses extensions à chaque démarrage. Vide pour aucune."
+            },
+            "sbox_noclip": {
+                "name": "Noclip",
+                "about": "Les joueurs peuvent voler à travers les murs."
+            },
+            "sbox_godmode": {
+                "name": "Mode dieu",
+                "about": "Rien ne blesse les joueurs."
+            },
+            "sbox_playershurtplayers": {
+                "name": "Dégâts entre joueurs",
+                "about": "Les joueurs se blessent entre eux."
+            },
+            "sbox_weapons": {
+                "name": "Armes de départ",
+                "about": "Les joueurs apparaissent avec les armes de Half-Life 2."
+            },
+            "sbox_maxprops": {
+                "name": "Props par joueur"
+            },
+            "token": {
+                "about": "Fait fonctionner le serveur avec un compte Steam persistant, créé pour l’appli 4000 à steamcommunity.com/dev/managegameservers. Sans compte, Steam lui attribue un nouveau compte anonyme à chaque démarrage et le classe plus bas dans le navigateur de serveurs."
+            },
+            "sections": {
+                "sandbox": {
+                    "title": "Sandbox",
+                    "about": "Règles du mode de jeu Sandbox. Les autres modes de jeu les ignorent."
+                }
+            }
+        },
+        "team-fortress-2": {
+            "mp_timelimit": {
+                "name": "Limite de temps",
+                "about": "Minutes sur une carte avant la suivante. 0 joue jusqu’à la limite de victoires."
+            },
+            "mp_winlimit": {
+                "name": "Limite de victoires",
+                "about": "Manches qu’une équipe gagne avant le changement de carte. 0 n’impose aucune limite."
+            },
+            "tf_bot_quota": {
+                "name": "Bots",
+                "about": "Les bots remplissent le serveur jusqu’à ce nombre de joueurs et partent à mesure que des gens arrivent. Ils attendent la première personne."
+            },
+            "mp_autoteambalance": {
+                "name": "Équilibrage des équipes",
+                "about": "Déplace des joueurs pour garder les équipes équilibrées."
+            },
+            "tf_weapon_criticals": {
+                "name": "Coups critiques aléatoires"
+            },
+            "mp_friendlyfire": {
+                "name": "Tir ami",
+                "about": "Les coéquipiers se blessent entre eux."
+            },
+            "sv_alltalk": {
+                "name": "Voix ouverte à tous",
+                "about": "Les deux équipes s’entendent dans le clavardage vocal."
+            },
+            "token": {
+                "about": "Fait fonctionner le serveur avec un compte Steam persistant, créé pour l’appli 440 à steamcommunity.com/dev/managegameservers. Sans compte, Steam lui attribue un nouveau compte anonyme à chaque démarrage."
+            },
+            "sections": {
+                "gameplay": {
+                    "title": "Jouabilité"
+                }
+            }
+        },
+        "counter-strike-2": {
+            "gamemode": {
+                "competitive": "Compétitif",
+                "casual": "Occasionnel",
+                "wingman": "Wingman",
+                "deathmatch": "Match à mort",
+                "armsrace": "Course aux armements"
+            },
+            "port": {
+                "about": "Le port UDP par lequel les joueurs se connectent."
+            },
+            "bot_quota": {
+                "name": "Bots",
+                "about": "Les bots remplissent les équipes jusqu’à ce nombre de joueurs."
+            },
+            "bot_difficulty": {
+                "name": "Difficulté des bots",
+                "0": "Facile",
+                "1": "Normale",
+                "2": "Difficile",
+                "3": "Expert"
+            },
+            "mp_autoteambalance": {
+                "name": "Équilibrage des équipes",
+                "about": "Déplace des joueurs pour garder les équipes équilibrées."
+            },
+            "token": {
+                "about": "Fait fonctionner le serveur avec un compte Steam persistant, créé pour l’appli 730 à steamcommunity.com/dev/managegameservers. Counter-Strike 2 n’affiche un serveur dans son navigateur que s’il en a un."
+            },
+            "sections": {
+                "gameplay": {
+                    "title": "Jouabilité"
+                }
+            }
         }
     },
     "loader": {
@@ -2142,6 +2324,7 @@
         "overview": "Aperçu",
         "chat": "Clavardage",
         "players": "Joueurs",
+        "maps": "Cartes",
         "map": "Carte",
         "crossplay": "Jeu multiplateforme",
         "worlds": "Mondes",
@@ -2155,7 +2338,8 @@
         "automation": "Automatisation",
         "advanced": "Avancé",
         "modpacks": "Modpacks",
-        "loader": "Chargeur"
+        "loader": "Chargeur",
+        "mods": "Mods"
     },
     "tabGroups": {
         "play": "Jouer",
@@ -2205,7 +2389,12 @@
                 "other": "Le Steam Workshop ne répertorie plus {mods}; désinstallez-les ou téléversez un fichier manuellement",
                 "many": "Le Steam Workshop ne répertorie plus {mods}; désinstallez-les ou téléversez un fichier manuellement"
             },
-            "noMeasures": "{game} n’est pas en ligne, il n’y a donc aucun chiffre à lire"
+            "noMeasures": "{game} n’est pas en ligne, il n’y a donc aucun chiffre à lire",
+            "noMapOffline": "Le serveur n’est pas en ligne, il ne joue donc aucune carte",
+            "noMapYet": "Le serveur n’a pas encore indiqué quelle carte il joue",
+            "noMap": "« {map} » n’est pas un nom de carte",
+            "notAnItem": "« {item} » n’est ni un identifiant ni un lien Steam Workshop",
+            "notAMap": "{map} n’est pas une carte du Steam Workshop"
         },
         "categories": {
             "servers": "Serveurs",
@@ -2292,7 +2481,8 @@
             "x": "X",
             "z": "Z",
             "update": "Mettre à jour automatiquement",
-            "blueprints": "Plans"
+            "blueprints": "Plans",
+            "map": "Carte"
         },
         "choices": {
             "restart": {
@@ -3316,6 +3506,139 @@
                     "description": "La carte vue du dessus, telle que l’affiche l’onglet Carte; aucune tant que le serveur ne l’a pas dessinée"
                 }
             }
+        },
+        "levels": {
+            "value": {
+                "maps": {
+                    "name": "Cartes",
+                    "description": "Les cartes que le serveur peut jouer : celles installées et les cartes du Steam Workshop qui lui ont été ajoutées"
+                },
+                "current-map": {
+                    "name": "Carte actuelle",
+                    "description": "La carte que joue actuellement le serveur en cours d’exécution"
+                },
+                "map-picture": {
+                    "name": "Image de la carte",
+                    "description": "L’image d’une carte, telle que l’affiche Aperçu; aucune pour une carte dont le jeu n’a pas d’image",
+                    "text": "Image de la carte {map}"
+                }
+            },
+            "command": {
+                "change-map": {
+                    "name": "Changer de carte",
+                    "description": "Change la carte que joue le serveur, immédiatement sur un serveur en cours d’exécution, et en fait la carte de démarrage",
+                    "text": "Changer la carte pour {map}"
+                }
+            }
+        },
+        "source": {
+            "value": {
+                "bots": {
+                    "name": "Nombre de bots",
+                    "description": "Combien de bots se trouvent sur le serveur en cours d’exécution, tels que les compte Aperçu; l’option Bots définit jusqu’à combien il en ajoute"
+                }
+            }
+        },
+        "cycles": {
+            "value": {
+                "map-rotation": {
+                    "name": "Rotation des cartes",
+                    "description": "Les cartes que le serveur joue dans l’ordre, avant de recommencer, telles que les répertorie l’onglet Cartes"
+                },
+                "workshop-maps": {
+                    "name": "Cartes du Workshop",
+                    "description": "Les cartes du Steam Workshop ajoutées au serveur, sous les noms avec lesquels le serveur les joue"
+                }
+            },
+            "command": {
+                "set-map-rotation": {
+                    "name": "Définir la rotation des cartes",
+                    "description": "Fait de ces cartes celles que le serveur joue dans l’ordre, comme le fait l’onglet Cartes; un serveur en cours d’exécution les prend en compte à sa prochaine carte",
+                    "text": "Définir la rotation des cartes à {maps}",
+                    "with": {
+                        "maps": "Cartes"
+                    }
+                },
+                "reset-map-rotation": {
+                    "name": "Réinitialiser la rotation des cartes",
+                    "description": "Rend la rotation au cycle de cartes propre au jeu, comme le fait la réinitialisation de l’onglet Cartes"
+                },
+                "add-workshop-map": {
+                    "name": "Ajouter une carte du Workshop",
+                    "description": "Ajoute une carte du Steam Workshop, comme le fait l’onglet Cartes, pour que le serveur puisse y passer et la parcourir dans le cycle; donne le nom de la carte",
+                    "text": "Ajouter la carte du Workshop {item}",
+                    "with": {
+                        "item": "Élément du Workshop"
+                    },
+                    "about": {
+                        "item": "Son identifiant ou son lien Steam Workshop"
+                    },
+                    "gives": "Carte ajoutée"
+                },
+                "remove-workshop-map": {
+                    "name": "Retirer une carte du Workshop",
+                    "description": "Retire une carte du Steam Workshop du serveur, comme le fait l’onglet Cartes; refusé tant que le serveur démarre dessus, la parcourt dans le cycle ou la joue",
+                    "text": "Retirer la carte du Workshop {map}"
+                }
+            }
+        },
+        "sourcemod": {
+            "value": {
+                "sourcemod": {
+                    "name": "SourceMod activé",
+                    "description": "Si SourceMod se charge au prochain démarrage du serveur"
+                },
+                "plugins": {
+                    "name": "Plugins",
+                    "description": "Les fichiers des plugins de SourceMod, activés ou désactivés, tels que les répertorie Mods; aucun tant que les fichiers de SourceMod sont absents"
+                },
+                "admins": {
+                    "name": "Administrateurs",
+                    "description": "Les administrateurs de SourceMod, par nom là où le serveur les a vus et par identifiant Steam autrement"
+                }
+            },
+            "command": {
+                "set-sourcemod": {
+                    "name": "Activer ou désactiver SourceMod",
+                    "description": "Active SourceMod, en le téléchargeant la première fois, ou le désactive, comme le fait Mods; un serveur en cours d’exécution le prend en compte à son prochain démarrage",
+                    "text": "SourceMod : {on}"
+                },
+                "set-plugin": {
+                    "name": "Activer ou désactiver un plugin",
+                    "description": "Active ou désactive un plugin SourceMod, comme le fait Mods; un serveur en cours d’exécution où SourceMod est chargé le prend en compte immédiatement",
+                    "text": "Plugin {plugin} : {on}",
+                    "with": {
+                        "plugin": "Plugin"
+                    }
+                },
+                "remove-plugin": {
+                    "name": "Retirer un plugin",
+                    "description": "Supprime un plugin ajouté à SourceMod; un plugin fourni avec SourceMod ne peut qu’être désactivé. Un serveur en cours d’exécution où SourceMod est chargé le prend en compte immédiatement",
+                    "text": "Retirer le plugin {plugin}",
+                    "with": {
+                        "plugin": "Plugin"
+                    }
+                },
+                "add-plugin-file": {
+                    "name": "Ajouter un fichier de plugin",
+                    "description": "Ajoute un plugin SourceMod compilé (.smx), comme le téléversement d’un fichier dans Mods; SourceMod doit être activé. Un serveur en cours d’exécution où SourceMod est chargé le prend en compte immédiatement",
+                    "text": "Ajouter le fichier de plugin {file}",
+                    "with": {
+                        "file": "Fichier de plugin"
+                    },
+                    "gives": "Plugins ajoutés"
+                },
+                "make-admin": {
+                    "name": "Nommer administrateur",
+                    "description": "Fait d’un joueur un administrateur SourceMod avec tous les droits, comme le fait l’onglet Joueurs",
+                    "text": "Nommer {player} administrateur"
+                },
+                "remove-admin": {
+                    "name": "Retirer le statut d’administrateur",
+                    "description": "Retire à un joueur ses droits d’administrateur SourceMod",
+                    "text": "Retirer le statut d’administrateur à {player}"
+                }
+            }
         }
     },
     "chat": {
@@ -3605,5 +3928,256 @@
             "noReason": "il n’a donné aucune raison"
         },
         "teamSays": "(Équipe) {text}"
+    },
+    "source": {
+        "garrysMod": "Serveur dédié de Garry's Mod",
+        "bots": "Bots",
+        "gameMode": "Mode de jeu",
+        "starting": "Démarrage de {game}…",
+        "startingBuild": "Démarrage de {game}, version {build}…",
+        "mapNotInstalled": "La carte de départ {map} n’est pas installée; choisissez-en une autre dans Aperçu",
+        "notInstalled": "{map} n’est pas installée",
+        "noMaps": "Aucun dossier de cartes; installez d’abord le jeu dans Mises à jour",
+        "mapName": "Choisissez une carte par son nom, comme ctf_2fort",
+        "gameModeInvalid": "Le mode de jeu doit être le nom du dossier d’un mode de jeu, comme sandbox ou terrortown",
+        "noGameMode": "Garry’s Mod n’a pas de mode de jeu « {mode} ». Choisissez-en un dans Options, ou placez son extension dans le dossier addons.",
+        "collectionInvalid": "La collection du Workshop doit être un lien du Steam Workshop ou le numéro qu’il contient",
+        "noQuotes": "{label} ne peut contenir ni guillemets ni points-virgules",
+        "chatNoQuotes": "Un message de clavardage ne peut contenir ni guillemets, ni points-virgules, ni sauts de ligne",
+        "rconLength": "Le serveur de {game} reçoit un mot de passe RCON d’exactement {length} caractères comme requête Web et l’abandonne. Rallongez-le ou raccourcissez-le.",
+        "teamSays": "(Équipe) {text}",
+        "nameShared": "{count} joueurs se nomment {name}; utilisez l’onglet Joueurs pour en choisir un",
+        "neverJoined": "{name} ne s’est jamais connecté à ce serveur",
+        "notBanned": "{id} n’est pas banni",
+        "passwordsFile": "Ce fichier contient les mots de passe de {game} pendant son démarrage",
+        "managed": "Les fichiers installés de {game} sont gérés par Mises à jour. Placez vos propres paramètres dans server.cfg, dans le dossier du serveur.",
+        "links": {
+            "inBoth": "{entry} se trouve à la fois dans {link}, dans le dossier du jeu, et dans {target}; déplacez l’un des deux dans Fichiers",
+            "inBothFolders": "{link} se trouve à la fois dans le dossier du jeu et dans le dossier du serveur; déplacez l’un des deux dans Fichiers",
+            "isFile": "{link} dans le dossier du jeu est un fichier; supprimez-le dans Fichiers",
+            "isFolder": "{link} dans le dossier du jeu est un dossier; supprimez-le dans Fichiers"
+        },
+        "teamFortress2": "Serveur dédié de Team Fortress 2",
+        "libraries": {
+            "missing": {
+                "one": "Le serveur de {game} a besoin de {libraries}, que l’ordinateur du serveur n’a pas. Installez-le avec le gestionnaire de paquets de votre système, puis redémarrez.",
+                "other": "Le serveur de {game} a besoin de {libraries}, que l’ordinateur du serveur n’a pas. Installez-les avec le gestionnaire de paquets de votre système, puis redémarrez.",
+                "many": "Le serveur de {game} a besoin de {libraries}, que l’ordinateur du serveur n’a pas. Installez-les avec le gestionnaire de paquets de votre système, puis redémarrez."
+            },
+            "unknown": "Impossible de vérifier les bibliothèques de {game} : ldd s’est terminé avec {code}"
+        },
+        "cycle": {
+            "changedElsewhere": "La rotation a été modifiée dans une autre fenêtre. Vérifiez-la et réessayez.",
+            "chooseOne": "Choisissez au moins une carte pour la rotation",
+            "twice": "{map} figure deux fois dans la rotation",
+            "notModeMap": "{map} n’est pas une carte {mode}",
+            "noWorkshopMap": "{game} n’a pas la carte {id} du Steam Workshop d’ajoutée",
+            "notRemoved": "{title} n’a pas été retirée. {reason}",
+            "damaged": "Les cartes enregistrées du Steam Workshop sont endommagées",
+            "noItem": "Le Steam Workshop n’a aucun élément public {id}",
+            "notAMap": "{title} n’est pas une carte : le Steam Workshop n’indique aucun mode de jeu pour elle, et {game} ne peut jouer que des cartes",
+            "notAMapTagged": "{title} n’est pas une carte : le Steam Workshop n’indique aucun mode de jeu pour elle (ses étiquettes sont {tags}), et {game} ne peut jouer que des cartes"
+        },
+        "counterStrike2": "Serveur dédié de Counter-Strike 2",
+        "bannedOnJoin": "[Paperboard] {player} est banni et a été expulsé à son arrivée."
+    },
+    "levels": {
+        "change": "Changer de carte",
+        "changing": "Changement...",
+        "changeNow": "Tout le monde passe maintenant à la nouvelle carte, et le serveur démarrera dessus la prochaine fois.",
+        "changeNext": "Le serveur démarre sur cette carte.",
+        "changeFailed": "Impossible de changer de carte",
+        "unreadable": "Impossible de charger les cartes",
+        "map": "Carte",
+        "allModes": "Tous les modes",
+        "otherMode": "Autre",
+        "count": {
+            "one": "{count} carte",
+            "other": "{count} cartes",
+            "many": "{count} de cartes"
+        },
+        "noMatch": "Aucune carte ne correspond",
+        "noMatchBody": "Essayez un autre nom ou un autre mode.",
+        "loadingPicture": "Chargement de l’image de la carte",
+        "noPicture": "Aucune image",
+        "pictureLost": "L’image ne s’est pas chargée",
+        "picturesLost": "Images de cartes indisponibles",
+        "worksWithout": "Les cartes fonctionnent quand même sans elles.",
+        "source": {
+            "modes": {
+                "arena": "Arène",
+                "controlPoint": "Points de contrôle",
+                "controlPointPayload": "Points de contrôle et chariot",
+                "captureTheFlag": "Capture du drapeau",
+                "kingOfTheHill": "Roi de la colline",
+                "mannVsMachine": "Mann contre Machine",
+                "passTime": "PASS Time",
+                "playerDestruction": "Destruction de joueurs",
+                "payload": "Chariot",
+                "payloadRace": "Course de chariots",
+                "robotDestruction": "Destruction de robots",
+                "specialDelivery": "Livraison spéciale",
+                "territorialControl": "Contrôle territorial",
+                "tugOfWar": "Bras de fer",
+                "training": "Entraînement",
+                "versusSaxtonHale": "Versus Saxton Hale",
+                "zombieInfection": "Infection zombie",
+                "bombDefusal": "Désamorçage de bombe",
+                "hostageRescue": "Sauvetage d’otages",
+                "armsRace": "Course aux armements",
+                "workshop": "Steam Workshop",
+                "custom": "Personnalisé"
+            }
+        },
+        "team-fortress-2": {
+            "credit": "Wiki officiel de Team Fortress"
+        },
+        "heldStart": "Le serveur démarre dessus. Choisissez d’abord une autre carte dans Aperçu.",
+        "heldCycle": "Elle fait partie de la rotation des cartes. Retirez-la d’abord de là.",
+        "heldPlaying": "Le serveur la joue actuellement. Changez d’abord de carte.",
+        "overriddenTitle": "server.cfg choisit le cycle de cartes",
+        "overriddenBody": "Le server.cfg du dossier du serveur définit mapcyclefile à {file}, et le serveur le suit plutôt que cette page. Retirez cette ligne pour définir la rotation ici.",
+        "inRotationAlready": "Elle fait déjà partie de la rotation.",
+        "addFailed": "Impossible d’ajouter {map}",
+        "removeFailed": "Impossible de retirer {map}",
+        "lastMap": "Une rotation exige au moins une carte. Utilisez plutôt le cycle de cartes du jeu pour ne plus choisir.",
+        "addToRotationFailed": "Impossible d’ajouter {map} à la rotation",
+        "joined": "{map} a été ajoutée à la fin de la rotation.",
+        "moveFailed": "Impossible de déplacer {map}",
+        "leftOutMissing": {
+            "one": "{maps} n’est pas installée, elle a donc été écartée.",
+            "other": "{maps} ne sont pas installées, elles ont donc été écartées.",
+            "many": "{maps} ne sont pas installées, elles ont donc été écartées."
+        },
+        "leftOutRepeated": {
+            "one": "Une carte figurait plus d’une fois et n’est jouée qu’une fois.",
+            "other": "{count} cartes figuraient plus d’une fois et ne sont jouées qu’une fois.",
+            "many": "{count} de cartes figuraient plus d’une fois et ne sont jouées qu’une fois."
+        },
+        "resetFailed": "Impossible de réinitialiser la rotation",
+        "useGameCycle": "Utiliser le cycle de cartes du jeu",
+        "addMaps": "Ajouter des cartes",
+        "editRotation": "Modifier la rotation",
+        "loadFailed": "Impossible de charger la rotation des cartes",
+        "fromFileTitle": "Rotation créée à partir du fichier",
+        "emptyTitle": "Aucune carte dans la rotation",
+        "listsNoMaps": "{file} ne répertorie aucune carte.",
+        "editAfterInstall": "Modifiez la rotation une fois le jeu installé.",
+        "reorderFailed": "Impossible de réorganiser la rotation",
+        "notInstalled": "Non installée",
+        "playingNow": "En cours",
+        "moveUp": "Monter {map}",
+        "moveDown": "Descendre {map}",
+        "removeMap": "Retirer {map}",
+        "workshopMaps": "Cartes du Steam Workshop",
+        "onThisServer": "Sur ce serveur",
+        "addHint": "Chaque carte que vous choisissez est ajoutée à la fin de la rotation.",
+        "allInRotation": "Toutes les cartes du serveur font partie de la rotation.",
+        "resetTitle": "Revenir au cycle de cartes du jeu",
+        "resetBody": "Cela supprime la rotation créée ici. Le serveur recommence à lire son propre fichier de cycle de cartes.",
+        "removeWorkshopBody": "{map} est retirée de ce serveur, et vous pouvez la rajouter depuis le Steam Workshop en tout temps.",
+        "changeCycleFailed": "Impossible de modifier la rotation",
+        "credit": "Images de cartes provenant de {source}.",
+        "shop": {
+            "inRotation": "Dans la rotation",
+            "placeholder": "Carte ou lien du Workshop",
+            "searching": "Recherche...",
+            "search": "Rechercher",
+            "failed": "Impossible de faire la recherche dans le Steam Workshop",
+            "pasted": "Un lien du Workshop ou un identifiant d’élément collé ci-dessus est cherché séparément, et peut quand même fonctionner.",
+            "onlyOthers": "Le Workshop ne contient que des éléments qui ne sont pas des cartes pour cette recherche.",
+            "noMatch": "Aucune carte du Workshop ne correspond.",
+            "leftOut": {
+                "one": "{count} résultat n’est pas une carte et a été écarté.",
+                "other": "{count} résultats ne sont pas des cartes et ont été écartés.",
+                "many": "{count} de résultats ne sont pas des cartes et ont été écartés."
+            }
+        },
+        "finishFailed": "Impossible de terminer la configuration",
+        "setup": {
+            "mode": "Mode de jeu",
+            "modeBody": "Choisissez un mode de jeu et le serveur jouera ses cartes à tour de rôle, ou laissez-le mixte. Vous pouvez le changer en tout temps dans l’onglet Cartes.",
+            "failed": "Impossible de charger les cartes de {game}",
+            "modeShownBy": "{mode}, représenté par {map}",
+            "mixed": "Mixte",
+            "mixedDescription": "Le cycle de cartes propre au jeu",
+            "mixedShownBy": "Mixte, représenté par {maps}",
+            "map": "Carte de départ",
+            "mapBody": "Le serveur démarre sur cette carte, puis joue à tour de rôle les autres cartes {mode}. Changez la rotation en tout temps dans l’onglet Cartes.",
+            "mapBodyMixed": "Le serveur démarre sur cette carte, puis suit le cycle de cartes propre au jeu."
+        }
+    },
+    "mods": {
+        "source": {
+            "changeInProgress": "Attendez la fin du changement de SourceMod en cours",
+            "loadFailed": "SourceMod n’a pas chargé {file} : {reply}",
+            "turnOnBeforeAdding": "Activez SourceMod avant d’ajouter des plugins",
+            "turnOnFirst": "Activez d’abord SourceMod dans Mods",
+            "uploadPlugins": "Téléverser des plugins",
+            "turnOnFailed": "Impossible d’activer {what}",
+            "turnOffFailed": "Impossible de désactiver {what}",
+            "removeFailed": "Impossible de retirer {plugin}",
+            "addedOn": {
+                "one": "{plugins} est activé.",
+                "other": "{plugins} sont activés.",
+                "many": "{plugins} sont activés."
+            },
+            "addFailed": "Impossible d’ajouter les plugins",
+            "downloading": "Téléchargement et activation…",
+            "turningOff": "Désactivation…",
+            "loadWithServer": "Metamod:Source et SourceMod se chargent avec le serveur.",
+            "adminCommands": "Commandes d’administration, votes de cartes et plugins, par AlliedModders.",
+            "pageLoadFailed": "Impossible de charger SourceMod",
+            "addedTitle": "Plugins ajoutés",
+            "runningNow": "Ils sont en cours d’exécution.",
+            "restartTitle": "S’applique après un redémarrage",
+            "restartLoad": "Redémarrez le serveur pour charger SourceMod et ses plugins.",
+            "restartRuns": "SourceMod fonctionne jusqu’au redémarrage du serveur.",
+            "missingTitle": "Les fichiers de SourceMod sont absents",
+            "missingBody": "Le serveur ne démarrera pas avec SourceMod activé. Désactivez-le puis réactivez-le pour le réinstaller.",
+            "plugins": "Plugins",
+            "pluginOn": "{plugin} activé",
+            "removeTitle": "Retirer {plugin}",
+            "removeBody": "{file} est supprimé du serveur. Ses paramètres dans cfg/sourcemod sont conservés.",
+            "changesLive": "Les changements s’appliquent immédiatement sur le serveur en cours d’exécution. Trouvez d’autres plugins sur les forums d’AlliedModders et téléversez leurs fichiers .smx compilés.",
+            "changesNextStart": "Les changements s’appliquent au démarrage du serveur. Trouvez d’autres plugins sur les forums d’AlliedModders et téléversez leurs fichiers .smx compilés.",
+            "missing": "SourceMod est activé, mais ses fichiers sont absents du dossier du serveur. Désactivez-le puis réactivez-le dans Mods pour le réinstaller.",
+            "choosePlugin": "Choisissez un plugin par le nom de son fichier .smx",
+            "noFolder": "Le paquet n’a pas de dossier {folder}",
+            "incomplete": "SourceMod ne s’est pas installé complètement; installez-le de nouveau",
+            "uploadedByYou": "Téléversé par vous",
+            "notInstalled": "{file} n’est pas installé",
+            "comesWith": "{file} est fourni avec SourceMod; désactivez-le plutôt",
+            "nothingUploaded": "Rien n’a été téléversé. Choisissez de nouveau les fichiers.",
+            "notPlugin": "{file} n’est pas un plugin SourceMod. Téléversez le .smx compilé, pas la source .sp.",
+            "bundledName": "{file} porte le nom d’un plugin fourni avec SourceMod; renommez-le",
+            "notCompiled": "{file} n’est pas un plugin SourceMod compilé",
+            "about": {
+                "admin-flatfile": "Lit les administrateurs depuis configs/admins_simple.ini et admins.cfg. Les administrateurs créés dans Joueurs y sont conservés.",
+                "adminhelp": "Liste les commandes d’administration qu’un joueur peut utiliser, avec sm_help.",
+                "adminmenu": "Le menu d’administration en jeu, qui s’ouvre avec sm_admin.",
+                "antiflood": "Empêche les joueurs d’inonder le clavardage de pourriels.",
+                "basebans": "sm_ban, sm_unban et sm_addban pour les administrateurs.",
+                "basechat": "Clavardage des administrateurs et messages à tout le serveur : sm_say, sm_csay, sm_psay.",
+                "basecomm": "Rend les joueurs muets à l’écrit et à l’oral : sm_mute, sm_gag, sm_silence.",
+                "basecommands": "sm_kick, sm_map, sm_rcon, sm_cvar et d’autres commandes d’administration de base.",
+                "basetriggers": "Répond à des mots du clavardage comme timeleft, nextmap et ff.",
+                "basevotes": "Votes d’administrateur sur les cartes, les expulsions et les bannissements.",
+                "clientprefs": "Permet aux plugins de mémoriser les paramètres de chaque joueur.",
+                "funcommands": "Commandes d’administration comme sm_slap, sm_burn et sm_beacon.",
+                "funvotes": "Votes d’administrateur pour la gravité, le feu et d’autres amusements.",
+                "nextmap": "Affiche et définit la prochaine carte : sm_nextmap.",
+                "playercommands": "sm_slay et sm_rename pour les administrateurs.",
+                "reservedslots": "Garde des places libres pour les administrateurs sur un serveur plein.",
+                "sounds": "sm_play pour les administrateurs.",
+                "mapchooser": "Lance un vote pour la prochaine carte vers la fin de la carte en cours.",
+                "nominations": "Permet aux joueurs de proposer des cartes pour le vote. Nécessite Map Chooser.",
+                "randomcycle": "Choisit la prochaine carte au hasard dans le cycle de cartes.",
+                "rockthevote": "Les joueurs saisissent rtv pour lancer un vote de changement de carte. Nécessite Map Chooser.",
+                "admin-sql-prefetch": "Lit les administrateurs depuis une base de données au début de la carte.",
+                "admin-sql-threaded": "Lit les administrateurs depuis une base de données à leur connexion.",
+                "sql-admin-manager": "Commandes d’administration pour une base de données d’administrateurs."
+            }
+        }
     }
 }

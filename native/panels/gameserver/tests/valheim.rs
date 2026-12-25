@@ -141,6 +141,7 @@ async fn steam_gets_a_new_server_and_the_newest_build() {
     let why = app.run(&format!("{new}/command.update-server"), json!({})).await.unwrap_err();
     assert!(!why.is_empty());
     fs::write(&newest, "28").unwrap();
+    run(app, "update-server", json!({})).await.unwrap();
     app.run(&format!("{new}/command.update-server"), json!({})).await.unwrap();
     app.run(&format!("{new}/command.start-server"), json!({})).await.unwrap();
     assert_eq!(app.read(&format!("{new}/value.update"), json!({})).await.unwrap()["installed"], "28");

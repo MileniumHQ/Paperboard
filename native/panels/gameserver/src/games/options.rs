@@ -22,6 +22,8 @@ pub enum Page {
     NewWorld,
     /// They're about something that's among the add-ons.
     Addons,
+    /// It's chosen where the server is shown.
+    Overview,
 }
 
 /// `usual` is what the game takes when nothing is set.

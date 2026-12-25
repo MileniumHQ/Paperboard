@@ -85,12 +85,16 @@ fn amount(record: &Record, sort: Sort) -> u64 {
 pub fn face(server: &Server, player: &Player, size: AvatarSize) -> Node {
     let shape = if Window::plain_of(server).is_some() { AvatarShape::Square } else { AvatarShape::Sharp };
     let (src, alt) = (player.face.clone(), player.who.name.clone());
-    let (icon, accent) = if player.faceless.is_some() { ("error", Some(PaperRole::Danger)) } else { ("person", None) };
+    let (icon, accent) = match player.faceless {
+        Some(_) => ("error", Some(PaperRole::Danger)),
+        None => (if player.bot { "smart_toy" } else { "person" }, None),
+    };
     PaperAvatar { src, alt, size, shape, fallback_icon: icon.into(), accent, ..Default::default() }.into()
 }
 
 pub fn is_on(server: &Server, player: &Player) -> bool {
-    server.live.status == Status::Online && server.live.players.iter().any(|name| player.who.is(name))
+    // Only those who are on have bots among them
+    server.live.status == Status::Online && (player.bot || server.live.players.iter().any(|name| player.who.is(name)))
 }
 
 /// Whether its lists can be changed. While it starts or stops, it would write over them.
@@ -170,7 +174,7 @@ impl Window {
         let shown = match (open, Self::plain_of(server)) {
             (Some(player), Some(page)) => self.plain_player(id, computer, server, player, &page),
             (Some(player), None) => self.player(id, computer, server, player),
-            (None, page) => self.nobody(&page.map_or_else(|| "players.chooseDescription".into(), |_| format!("players.{}.choose", server.game))),
+            (None, page) => self.nobody(page.map_or_else(|| self.say("players.chooseDescription"), |_| self.of_players(server, "choose"))),
         };
         PaperSplit {
             key: "beside".into(),
@@ -183,8 +187,8 @@ impl Window {
         .into()
     }
 
-    fn nobody(&self, words: &str) -> Node {
-        let (title, description) = (self.say("players.choose"), self.say(words));
+    fn nobody(&self, description: String) -> Node {
+        let title = self.say("players.choose");
         let words = PaperEmptyState { icon: "group".into(), title, description, ..Default::default() };
         let padding = PaperSpacing::Full;
         PaperFlex { key: "nobody".into(), grow: true, padding, justify: Justify::Center, children: nodes![words], ..Default::default() }.into()

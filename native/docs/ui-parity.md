@@ -30,7 +30,7 @@ Seen in the browser at 1200px and 390px, light and dark, and in the window in bo
 | Page | Same? | What differs, and why |
 | --- | --- | --- |
 | Servers | Yes | A card names its computer when there are several. |
-| New server | Mostly | Team Fortress 2, Counter-Strike 2 and Garry's Mod can't be chosen. No Configure button and no upload of a `.mrpack`. |
+| New server | Mostly | No Configure button and no upload of a `.mrpack`. |
 | Overview | Yes | "Port Conflict Detected" never comes up, as a server whose port is taken starts on a free one. |
 | Players | Mostly | At most 200 rows, with a line that says how many more. |
 | Worlds | Mostly | Deleted worlds are listed with Put Back. A copy shows how far it is and can be stopped. |
@@ -128,6 +128,46 @@ Seen in the browser at 1200px and 390px, light and dark, and in the window in bo
 
 - **Browser:** the pages with the real server at 1200px in light, and Map at 390px too. Map with the wipe and its notices, and Players with a ban.
 - **Window:** not looked at. Nor were Spanish and French.
+
+### Garry's Mod
+
+| Page | Same? | What differs, and why |
+| --- | --- | --- |
+| Overview | Yes | |
+| Change map | Yes | A map whose picture can't be read says so, where v0.5 has it as one without. |
+| Players | Yes | Two with the same name are told apart by their account. |
+| Options, Updates, Chat, Logs, Backups, Automation | Yes | |
+| Advanced | Mostly | v0.5 makes up an RCON password when there's none. Here there's none until someone sets one, as the panel doesn't need it. |
+
+- **Browser:** Overview, Players, Options, Advanced, Updates and Change map at 1200px in light, a player, a ban and Change map at 390px in dark, and all but Updates in Spanish and French.
+- **Window:** not looked at.
+
+### Team Fortress 2
+
+What isn't here is as with Garry's Mod.
+
+| Page | Same? | What differs, and why |
+| --- | --- | --- |
+| Setup | Yes | |
+| Maps | Yes | |
+| Add maps | Yes | A map of the Workshop that waits can still be clicked, which does nothing. PaperUI's card loses its text when it's disabled later. |
+| Mods | Yes | When the plugins can't be read there's no Try again: they're read again by themselves every 3 seconds. |
+
+- **Browser:** all of these at 1200px in light, and setup, Maps and Mods at 390px too.
+- **Window:** not looked at.
+
+### Counter-Strike 2
+
+What isn't here is as with Garry's Mod.
+
+| Page | Same? | What differs, and why |
+| --- | --- | --- |
+| Overview, Players | Yes | Teams are there at once. v0.5 misses the line that says who joined which. |
+| Change map | Yes | Without the previews of maps from the Workshop, which can't be played. |
+| Updates | Mostly | Shows the version, where v0.5 says "Shown after the first start" for good. |
+
+- **Browser:** Overview, Players, Options, Advanced, Updates, Change map and setup at 1200px in light.
+- **Window:** not looked at.
 
 ## Drive
 

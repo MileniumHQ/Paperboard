@@ -177,6 +177,22 @@ fn holds(root: &Node, wanted: impl Fn(&Node) -> bool) -> bool {
     found
 }
 
+/// The corners of up to four pictures that are the top of something together.
+fn rounds(count: usize, corner: Pixels) -> impl Iterator<Item = Corners<Pixels>> {
+    let round = move |own| if own { corner } else { px(0.) };
+    (0..count).map(move |place| Corners { top_left: round(place == 0), top_right: round(place == 1 || count == 1), ..Default::default() })
+}
+
+/// Fills its box with these: one, or up to four in two columns.
+fn mosaic(all: Vec<AnyElement>) -> AnyElement {
+    let mut all = all.into_iter().map(|own| div().flex_1().min_w_0().child(own));
+    let mut rows = Vec::new();
+    while let Some(first) = all.next() {
+        rows.push(div().flex_1().min_h_0().flex().gap(px(t::BORDER_WIDTH)).child(first).children(all.next()));
+    }
+    div().size_full().flex().flex_col().gap(px(t::BORDER_WIDTH)).children(rows).into_any_element()
+}
+
 /// Words in a row, as the web has them wherever a text isn't laid out by its own line breaks.
 fn flowing(text: &str) -> SharedString {
     if text.contains('\n') { text.split_whitespace().collect::<Vec<_>>().join(" ").into() } else { text.to_string().into() }
@@ -709,6 +725,7 @@ impl Pen<'_, '_> {
             .when_some(flex.up_to.filter(|_| !self.slim), |own, width| own.flex_basis(length(width)).flex_shrink(1.).min_w_0())
             .when_some(flex.share, |own, share| own.flex_grow(f32::from(share)).flex_shrink(1.).min_w_0())
             .when_some(flex.min_width, |own, width| own.min_w(length(width)))
+            .when_some(flex.min_height, |own, height| own.min_h(length(height)))
             .when_some(scroll, |own, scroll| match flex.direction {
                 // What it's in goes on scrolling under it
                 FlexDirection::Row => own.track_scroll(&scroll).overflow_x_scroll().restrict_scroll_to_axis(),
@@ -894,17 +911,10 @@ impl Pen<'_, '_> {
             .into_any_element()
     }
 
-    /// Small pictures of files that fill their box together: one, or up to four in two columns.
+    /// Small pictures of files that fill their box together.
     fn tiles(&mut self, names: &[String], corner: Pixels) -> AnyElement {
-        let names = &names[..names.len().min(4)];
-        let (count, edge) = (names.len(), px(t::BORDER_WIDTH));
-        let tile = |(place, name): (usize, &String)| {
+        let tile = |(name, round): (&String, Corners<Pixels>)| {
             let (view, name) = (self.cx.entity(), name.clone());
-            let round = Corners {
-                top_left: if place == 0 { corner } else { px(0.) },
-                top_right: if place == 1 || count == 1 { corner } else { px(0.) },
-                ..Default::default()
-            };
             let picture = canvas(
                 move |bounds, window, cx| {
                     let is_seen = bounds.intersects(&window.content_mask().bounds);
@@ -917,14 +927,10 @@ impl Pen<'_, '_> {
                     }
                 },
             );
-            div().flex_1().min_w_0().child(picture.size_full()).into_any_element()
+            picture.size_full().into_any_element()
         };
-        let mut all = names.iter().enumerate().map(tile);
-        let mut rows = Vec::new();
-        while let Some(first) = all.next() {
-            rows.push(div().flex_1().min_h_0().flex().gap(edge).child(first).children(all.next()));
-        }
-        div().size_full().flex().flex_col().gap(edge).children(rows).into_any_element()
+        let names = &names[..names.len().min(4)];
+        mosaic(names.iter().zip(rounds(names.len(), corner)).map(tile).collect())
     }
 
     fn media_card(&mut self, card: &PaperMediaCard, at: Place) -> AnyElement {
@@ -932,12 +938,22 @@ impl Pen<'_, '_> {
         const ICON: f32 = t::CONTROL_SIZE_LARGE;
         let theme = self.theme;
         let corner = px(t::BORDER_RADIUS - t::BORDER_WIDTH);
+        let several: Vec<_> = card.banners.iter().filter_map(|own| self.view.picture_of(own, self.cx)).take(3).collect();
         let banner = match self.view.picture_of(&card.banner, self.cx) {
+            Some(own) if !several.is_empty() => {
+                let all: Vec<_> = [own].into_iter().chain(several).collect();
+                let rounds = rounds(all.len(), corner);
+                Some(mosaic(all.into_iter().zip(rounds).map(|(own, round)| own.cover(round).into_any_element()).collect()))
+            }
             Some(own) => Some(own.cover(Corners { top_left: corner, top_right: corner, ..Default::default() }).into_any_element()),
-            None => (!card.tiles.is_empty()).then(|| self.tiles(&card.tiles, corner)),
+            None if !card.tiles.is_empty() => Some(self.tiles(&card.tiles, corner)),
+            None => (!card.instead.is_empty()).then(|| {
+                let instead = self.nodes(&card.instead, at.child("instead"));
+                div().size_full().flex().flex_col().items_center().justify_center().children(instead).into_any_element()
+            }),
         };
         // Its icon lies over the edge of that, or comes first without one
-        let has_banner = !card.banner.is_empty() || !card.tiles.is_empty();
+        let has_banner = !card.banner.is_empty() || !card.tiles.is_empty() || !card.instead.is_empty();
         let icon_in = ICON - t::THICK_BORDER_WIDTH * 2.;
         let icon_of: Vec<AnyElement> = card
             .icon
@@ -963,7 +979,9 @@ impl Pen<'_, '_> {
         });
         let size = if card.tiles.is_empty() { t::TEXT_SIZE_4 } else { t::TEXT_SIZE_3 };
         let title = div().text_size(px(size)).font_weight(FontWeight::BOLD).line_height(relative(1.25)).child(SharedString::from(&card.title));
+        let title = title.when(card.truncate, |own| own.truncate());
         let subtitle = div().text_size(px(t::TEXT_SIZE_1)).text_color(theme.text_subtle).child(SharedString::from(&card.subtitle));
+        let subtitle = subtitle.when(card.truncate, |own| own.truncate());
         let words = div().flex_1().min_w_0().flex().flex_col().gap(px(t::UIGAP_ONEFOURTH)).children(overline).child(title);
         let words = words.when(!card.subtitle.is_empty(), |own| own.child(subtitle));
         let description = div().text_size(px(t::TEXT_SIZE_2)).line_height(relative(1.45)).line_clamp(3).text_color(theme.text_subtle);
@@ -996,6 +1014,7 @@ impl Pen<'_, '_> {
             .bg(theme.surface_raised)
             .shadow(vec![shadow(0., 0., t::BORDER_WIDTH, theme.border)]);
         let (act, on, stop) = (self.act.clone(), card.on_click.clone(), self.stop(at));
+        let chosen = card.selected == Some(true);
         div()
             .id(at.id())
             .role(Role::Button)
@@ -1006,8 +1025,9 @@ impl Pen<'_, '_> {
             .flex_grow(1.)
             .rounded(px(t::BORDER_RADIUS))
             .border_1()
-            .border_color(theme.border)
+            .border_color(if chosen { theme.primary } else { theme.border })
             .bg(theme.surface_raised)
+            .when_some(card.selected, |own, on| own.aria_toggled(if on { Toggled::True } else { Toggled::False }))
             .when(has_banner, |own| own.child(picture))
             .child(body)
             .when(!over.is_empty(), |own| own.child(badge_of.children(over)))
@@ -1524,6 +1544,7 @@ impl Pen<'_, '_> {
             ControlSize::Medium => t::ICON_SIZE_MEDIUM,
             ControlSize::Large => t::ICON_SIZE_LARGE,
         });
+        let size = own.text_size.map_or(size, |step| TEXT_SIZES[usize::from(step).min(TEXT_SIZES.len() - 1)]);
         if !own.src.is_empty() {
             let picture = self.shape(own, at);
             return div().flex_none().size(px(size)).children(picture.map(|own| own.cover(Corners::default()))).into_any_element();

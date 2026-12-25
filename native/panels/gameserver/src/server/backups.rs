@@ -13,7 +13,7 @@ use crate::{
 
 /// The answer to whoever wanted something that someone stopped.
 pub const CALLED_OFF: Value = Value::Bool(false);
-/// How many times it saves while its files are copied before it's stopped for that instead.
+/// How often a server's files are copied that it writes meanwhile, before it's stopped for that.
 const TRIES: u32 = 3;
 /// What tells those that were due from those that someone made, which stay. v0.5's own.
 pub const ROUTINE: &str = "Routine backup";
@@ -31,7 +31,7 @@ pub struct Under {
     what: Doing,
     /// Once it has stopped for this, it starts again.
     starts: bool,
-    /// How many times it saved while its files were copied.
+    /// How often its files were written while they were copied.
     tries: u32,
 }
 
@@ -219,6 +219,7 @@ impl Server {
     pub fn advance(&mut self) {
         let (status, busy) = (self.live.status, self.is_busy() && (self.starts.is_none() || self.wanted.is_some()));
         let has_commands = self.runs().is_none_or(|runs| runs.has_commands());
+        let pauses = self.runs().is_none_or(|runs| !runs.pause().is_empty());
         let Some(under) = &mut self.under else { return };
         match (under.step, &mut under.what) {
             // It stopped in the middle, so what was copied can be half of something
@@ -231,6 +232,9 @@ impl Server {
             (BackingStep::Waiting, Doing::Make { quiet, .. }) if status == Status::Online && (!has_commands || under.tries >= TRIES) => {
                 // One that's told to stop writes everything first, and one that isn't says so
                 (under.step, *quiet) = (BackingStep::Halting, has_commands);
+                if let Some(Ok(line)) = self.runs().filter(|_| has_commands).map(|runs| runs.tell(&self.word("backups.willBeBack", &[]))) {
+                    self.say_to_it(&line);
+                }
                 self.stop(false);
                 self.under.iter_mut().for_each(|own| own.starts = true);
             }
@@ -244,6 +248,8 @@ impl Server {
             }
             // Someone started it again meanwhile
             (BackingStep::Halting, _) if matches!(status, Status::Starting | Status::Online) => under.step = BackingStep::Waiting,
+            // Its files are whole at any time
+            (BackingStep::Waiting, Doing::Make { .. }) if status == Status::Online && !pauses => self.copy(true),
             (BackingStep::Waiting, Doing::Make { quiet, .. }) if status == Status::Online && !self.saving => {
                 (under.step, *quiet) = (BackingStep::Pausing, false);
                 let number = under.number;

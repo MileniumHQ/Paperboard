@@ -29,6 +29,10 @@ fn sets(server: &Server) -> Vec<String> {
     let kicks = roster && runs.is_some_and(|own| own.players().kicks());
     let saves = runs.and_then(|own| own.worlds()).is_some_and(|own| own.ending().is_some());
     let map = set_up.is_some_and(|own| own.map(&server.facts.version).is_some());
+    let levels = runs.is_some_and(|own| own.levels().is_some());
+    let cycles = runs.and_then(|own| own.levels()?.cycles()).is_some();
+    let beside = runs.and_then(|own| own.mods()).map(|own| own.setting());
+    let family = runs.and_then(|own| own.family());
     let more = [
         (takes, "plugins"),
         (mods, "mods"),
@@ -40,11 +44,13 @@ fn sets(server: &Server) -> Vec<String> {
         (kicks, "kicks"),
         (roster, "roster"),
         (saves, "saves"),
+        (levels, "levels"),
+        (cycles, "cycles"),
     ]
     .into_iter()
     .filter(|(has, _)| *has)
     .map(|(_, set)| set.to_string());
-    ["server".into(), server.game.clone()].into_iter().chain(more).collect()
+    ["server".into(), server.game.clone()].into_iter().chain(family.into_iter().chain(beside).map(String::from)).chain(more).collect()
 }
 
 /// What blocks see of these servers. One that isn't here yet can't be used.
@@ -66,6 +72,7 @@ pub fn offer(projects: &[Project], lang: &str) -> Offer {
     valheim(&mut all);
     palworld(&mut all);
     rust(&mut all);
+    source(&mut all);
     all.say(lang, &WORDS)
 }
 
@@ -399,6 +406,31 @@ fn alike(all: &mut Offer) {
             value("world-file", "file").icon("download").with([text("world").asks()]),
         ],
     );
+    let map = || text("map").asks().any_value();
+    all.add(
+        "maps",
+        "map",
+        "levels",
+        [
+            value("maps", "list<text>").icon("map"),
+            value("current-map", "text").icon("map"),
+            value("map-picture", "image").icon("image").with([map()]).maybe(),
+            command("change-map").icon("map").with([map()]),
+        ],
+    );
+    all.add(
+        "maps",
+        "map",
+        "cycles",
+        [
+            value("map-rotation", "list<text>").icon("repeat"),
+            value("workshop-maps", "list<text>").icon("travel_explore"),
+            command("set-map-rotation").icon("repeat").with([field("maps", "list<text>")]),
+            command("reset-map-rotation").icon("restart_alt"),
+            command("add-workshop-map").icon("add_location_alt").with([text("item").asks().any_value()]).gives("text"),
+            command("remove-workshop-map").icon("wrong_location").with([text("map").asks()]),
+        ],
+    );
     all.add("server", "dns", "updates", [command("update-server").icon("system_update_alt"), value("update", "update").icon("update")]);
     all.add("automation", "autorenew", "updates", [command("set-automatic-updates").icon("update").with([flag("update").one_of([true, false])])]);
 }
@@ -412,7 +444,7 @@ pub fn key_of(option: &str) -> String {
 fn new_world(game: &str, lang: &str) -> Vec<Field> {
     let Some(runs) = games::find(game).and_then(|own| own.runs) else { return Vec::new() };
     let Some(worlds) = runs.worlds() else { return Vec::new() };
-    let say = |id: &str, part: &str| WORDS.find(lang, &format!("options.{game}.{id}.{part}"), &[]);
+    let say = |id: &str, part: &str| games::words(lang, "options", game, &format!("{id}.{part}"), &[]);
     let one = |own: Setting| {
         let key = key_of(own.id);
         let field = match own.kind {
@@ -508,6 +540,34 @@ fn rust(all: &mut Offer) {
     );
 }
 
+fn source(all: &mut Offer) {
+    all.add("players", "group", "source", [value("bots", "number").icon("smart_toy")]);
+    all.add(
+        "players",
+        "group",
+        "sourcemod",
+        [
+            value("admins", "list<text>").icon("shield_person"),
+            command("make-admin").icon("shield_person").with([own("player")]),
+            command("remove-admin").icon("remove_moderator").with([own("player")]),
+        ],
+    );
+    let (plugin, on) = (|| text("plugin").asks(), || flag("on").one_of([true, false]));
+    all.add(
+        "plugins",
+        "extension",
+        "sourcemod",
+        [
+            value("sourcemod", "boolean").icon("extension"),
+            value("plugins", "list<text>").icon("extension"),
+            command("set-sourcemod").icon("toggle_on").with([on()]),
+            command("set-plugin").icon("toggle_on").with([plugin(), on()]),
+            command("remove-plugin").icon("delete").with([plugin()]),
+            command("add-plugin-file").icon("upload").with([own("file")]).gives("list<text>"),
+        ],
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -533,9 +593,9 @@ mod tests {
             for field in ["", "1.12.2", "1.21.4", "26.1"]
                 .into_iter()
                 .flat_map(|version| runs.fields(version))
-                .filter(|own| matches!(own.page, Page::Options | Page::Advanced))
+                .filter(|own| matches!(own.page, Page::Options | Page::Advanced | Page::Overview))
             {
-                assert!(WORDS.find("en", &format!("options.{game}.{}.name", field.id), &[]).is_some(), "{game} {}", field.id);
+                assert!(games::words("en", "options", game, &format!("{}.name", field.id), &[]).is_some(), "{game} {}", field.id);
             }
         }
     }

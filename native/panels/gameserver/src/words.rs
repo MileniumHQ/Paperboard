@@ -136,6 +136,8 @@ pub enum Runtime {
     /// Microsoft's, for games on Windows.
     Xna,
     VisualCpp,
+    /// A library of Debian's, for games on other Linux.
+    CurlGnutls,
 }
 
 impl Runtime {
@@ -145,6 +147,7 @@ impl Runtime {
             Self::Dotnet(version) => format!("dotnet-{version}"),
             Self::Xna => "xna-framework".into(),
             Self::VisualCpp => "vc-runtime".into(),
+            Self::CurlGnutls => "libcurl-gnutls".into(),
         }
     }
 }
@@ -156,6 +159,7 @@ impl std::fmt::Display for Runtime {
             Self::Dotnet(version) => write!(f, ".NET {version}"),
             Self::Xna => write!(f, "XNA Framework"),
             Self::VisualCpp => write!(f, "Visual C++"),
+            Self::CurlGnutls => write!(f, "libcurl-gnutls"),
         }
     }
 }
@@ -390,8 +394,85 @@ pub struct Player {
     pub record: Option<Record>,
     /// When they were last on, in milliseconds since 1970, where only the panel knows that.
     pub seen: Option<u64>,
+    /// Nobody plays this one.
+    pub bot: bool,
     /// What only its game knows how to say.
     pub own: Map<String, Value>,
+}
+
+/// A map that a server can play.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Level {
+    /// What the server calls it.
+    pub name: String,
+    /// What people do. Empty when nobody said, and so is the way it's played, which is by its name among the words.
+    pub title: String,
+    pub mode: String,
+    /// How many have it, where that's counted.
+    pub used: Option<u64>,
+    /// Players made it, so what the server calls it says nothing.
+    pub shared: bool,
+    /// Where its picture is, for one that isn't the game's.
+    #[serde(skip)]
+    pub web: String,
+    /// Its picture, by its name.
+    pub picture: String,
+    /// It's still being looked up, or why it couldn't be.
+    pub waits: bool,
+    pub lost: Option<String>,
+}
+
+/// The maps that a server goes through, one after the other.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Cycle {
+    pub maps: Vec<String>,
+    /// Someone chose these here. Otherwise a file of the game's or its owner's has them.
+    pub custom: bool,
+    /// That file, when there is one.
+    pub file: String,
+    /// Its owner's own settings have it read this file instead, whatever is chosen here.
+    pub overridden: Option<String>,
+}
+
+/// Maps that players made, as they're found.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Shop {
+    pub all: Vec<Level>,
+    /// How many were found that aren't maps.
+    pub others: usize,
+    pub terms: Terms,
+}
+
+/// Which of a server's maps someone sees the pictures of.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum Pictured {
+    #[default]
+    Nothing,
+    /// Those it goes through, and those that players made.
+    Cycle,
+    All,
+}
+
+/// What's done about the maps that a server plays.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Staging {
+    /// Goes through these, or what the game has for that again. Fails when it isn't `from` anymore, if that's known.
+    Cycle {
+        maps: Option<Vec<String>>,
+        from: Option<Vec<String>>,
+    },
+    /// Starts on this map, and goes through the others that are played this way, or what the game has for that.
+    Play {
+        mode: Option<String>,
+        map: String,
+    },
+    /// Gets one that players made, and it `joins` those that it goes through.
+    Add {
+        item: String,
+        joins: bool,
+    },
+    Remove(String),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -496,6 +577,10 @@ pub enum Look {
     Measures {
         server: String,
     },
+    /// The plugins of what it loads beside its game.
+    Mods {
+        server: String,
+    },
     /// The rules of its world.
     Rules {
         server: String,
@@ -507,6 +592,17 @@ pub enum Look {
     },
     Worlds {
         server: String,
+    },
+    /// The maps that it can play.
+    Levels {
+        server: String,
+        pictures: Pictured,
+    },
+    /// Those that players made, by these words. What's wrong is said in `lang`.
+    Shop {
+        server: String,
+        typed: String,
+        lang: String,
     },
     /// Its world from above.
     Map {
@@ -579,7 +675,10 @@ impl Look {
             | Self::Options { server }
             | Self::Config { server }
             | Self::Crossplay { server }
+            | Self::Mods { server }
             | Self::Worlds { server }
+            | Self::Levels { server, .. }
+            | Self::Shop { server, .. }
             | Self::Map { server }
             | Self::Places { server }
             | Self::Logs { server }
@@ -620,6 +719,13 @@ pub enum Seen {
     Crossplay(Crossplay),
     /// What was found last, or why nothing was.
     Measures(Result<Value, String>),
+    Mods {
+        /// All of it is there.
+        here: bool,
+        all: Vec<Plugin>,
+        /// Why they couldn't be read.
+        trouble: Option<String>,
+    },
     Rules {
         all: Vec<Rule>,
         /// Why they couldn't be read.
@@ -631,6 +737,14 @@ pub enum Seen {
         /// Why they couldn't be read.
         trouble: Option<String>,
     },
+    Levels {
+        all: Vec<Level>,
+        /// Why they couldn't be read. Those that were read before are still there.
+        trouble: Option<String>,
+        /// For a game that goes from one to the next.
+        cycle: Option<Cycle>,
+    },
+    Shop(Result<Shop, String>),
     Logs {
         /// The newest first.
         all: Vec<Log>,
@@ -685,6 +799,30 @@ pub struct ConfigFile {
     pub all: Map<String, Value>,
     /// Why it couldn't be read.
     pub trouble: Option<String>,
+}
+
+/// Of what a server loads beside its game.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Plugin {
+    pub file: String,
+    pub title: String,
+    pub on: bool,
+    /// Someone added it.
+    pub own: bool,
+}
+
+/// What's done about those.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Modding {
+    /// All of it.
+    Switch(bool),
+    Turn {
+        file: String,
+        on: bool,
+    },
+    Remove(String),
+    /// Answers with what these files are called.
+    Add(Given),
 }
 
 /// Whether players of another edition of the game can join.
@@ -1087,7 +1225,9 @@ pub enum To {
         value: Value,
     },
     World(Deed),
+    Levels(Staging),
     Addon(Errand),
+    Mods(Modding),
     Files(Filing),
     Rename(String),
     /// How it looks in the game's list of servers. Without a message that stays.

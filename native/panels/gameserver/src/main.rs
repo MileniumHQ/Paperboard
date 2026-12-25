@@ -12,17 +12,21 @@ mod files;
 mod games;
 mod ground;
 mod keeping;
+mod levels;
 mod list;
 mod listing;
 mod logs;
 mod map;
 mod modpacks;
+mod mods;
 mod offer;
 mod own;
 mod plain;
+mod playing;
 mod releases;
 mod restore;
 mod roster;
+mod rotation;
 mod server;
 mod setup;
 mod steam;
@@ -59,7 +63,7 @@ use crate::{
     server::CALLED_OFF,
     setup::{At, Draft},
     window::{Act, Art, Dialog, Notice, Page, Tab, Then, Window},
-    words::{Change, Deed, Errand, Given, NewIcon, Order, State, To, Updated, Who, World},
+    words::{Change, Deed, Errand, Given, NewIcon, Order, Staging, State, To, Updated, Who, World},
 };
 
 static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
@@ -229,6 +233,7 @@ impl GameServer {
                 (Then::Spoken(words), Some(window)) if window.writing.words.is_empty() => window.writing.words = words,
                 (Then::Set(id, number), Some(window)) => window.choosing.over(&id, number),
                 (own, Some(window)) if own.closes() => window.waits = false,
+                (Then::Joined(_), Some(window)) => window.waits = false,
                 (Then::SetUp, Some(window)) if !window.has_one_choice(self.all.computers()) => window.draft.at = At::Version,
                 (Then::Switching, Some(window)) => drop(window.dialog.take_if(|own| matches!(own, Dialog::Switching { .. }))),
                 (Then::Packed(own), window) => {
@@ -313,9 +318,16 @@ impl GameServer {
                         let server = server.clone();
                         self.change(view, &server, "errors.setUp", To::SetUp(choice), Then::SetUp);
                     }
+                    At::Install if window.asks_what_to_play(self.all.computers()) => window.draft.at = At::Mode,
                     At::Install => {
                         let server = server.clone();
                         self.open(view, server);
+                    }
+                    At::Mode => (window.draft.at, window.draft.finding) = (At::Level, Default::default()),
+                    At::Level => {
+                        let (server, map) = (server.clone(), window.draft.map.clone());
+                        let staging = Staging::Play { mode: window.draft.mode.clone().filter(|own| !own.is_empty()), map };
+                        self.change(view, &server, "levels.finishFailed", To::Levels(staging), Then::Ready);
                     }
                 }
             }
@@ -324,6 +336,7 @@ impl GameServer {
                 self.change(view, &server, "errors.setUp", To::SetUp(choice), Then::Nothing);
             }
             Act::OtherSetup => window.draft.at = At::Software,
+            Act::Before => window.draft.at = At::Mode,
             Act::Switch(server, choice) => {
                 let Some(to) = window.switch(self.all.computers(), server.clone(), choice) else { return };
                 self.change(view, &server, "errors.change", to, Then::Switching);
@@ -366,6 +379,27 @@ impl GameServer {
             Act::FindInLog => window.log.find = text(),
             Act::ReadLogAgain => window.log_reads += 1,
             Act::Find => window.choosing.search = text(),
+            Act::PickLevel(_) if window.waits => {}
+            Act::PickLevel(picked) => {
+                if let Some(Dialog::Level { name, .. }) = &mut window.dialog {
+                    *name = picked;
+                } else {
+                    window.draft.map = picked;
+                }
+            }
+            Act::FindLevel => window.finding().words = text(),
+            Act::LevelMode => window.finding().mode = text(),
+            Act::Levels(act) => {
+                let Some((server, title, staging, then)) = window.arrange(self.all.computers(), act, value) else { return };
+                self.change_or_say(view, &server, title, To::Levels(staging), then);
+            }
+            Act::PlayMode(mode) => window.plays(self.all.computers(), mode),
+            Act::ChangeLevel => {
+                let Some(Dialog::Level { server, name, .. }) = &window.dialog else { return };
+                let levels = window::find(self.all.computers(), server).and_then(|(_, own)| Window::levels_of(own));
+                let (Some(levels), server, value) = (levels, server.clone(), name.as_str().into()) else { return };
+                self.change(view, &server, "levels.changeFailed", To::Set { option: levels.option().into(), value }, Then::CloseDialog);
+            }
             Act::Set(server, id) => {
                 if let Some((to, then)) = window.set(self.all.computers(), &server, id, value) {
                     self.change(view, &server, "errors.option", to, then);
@@ -375,6 +409,10 @@ impl GameServer {
                 if let Some((to, then)) = window.configure(self.all.computers(), &server, id, &value) {
                     self.change(view, &server, "errors.setting", to, then);
                 }
+            }
+            Act::Mods(server, act) => {
+                let Some((title, to, then)) = window.modify(self.all.computers(), view, &server, act, value) else { return };
+                self.change_or_say(view, &server, title, to, then);
             }
             Act::Crossplay(server) => {
                 if let Some((to, then)) = window.let_in(&value) {
@@ -582,7 +620,9 @@ impl GameServer {
                     To::Order(ref order) => order_failed(order),
                     To::Set { .. } => "errors.option",
                     To::World(ref deed) => worlds::failed(deed),
+                    To::Levels(_) => "levels.changeCycleFailed",
                     To::Addon(_) => "",
+                    To::Mods(_) => "errors.option",
                     To::Files(ref filing) => files::failed(filing),
                     To::Configure { .. } => "errors.setting",
                     To::Rule { .. } => "errors.rule",
@@ -598,7 +638,8 @@ impl GameServer {
                     (To::RemoveBackup(_), _) => Then::Say(Notice::Deleted),
                     _ => Then::Nothing,
                 };
-                window.dialog = None;
+                // Pictures are looked up again right where they're missing
+                window.dialog.take_if(|_| to != To::AskFaces);
                 self.change(view, &server, title, to, then);
             }
             Act::BackUp(server) => {
@@ -867,6 +908,11 @@ impl GameServer {
                 window.tab = Tab::Players;
             }
             (Then::Set(id, number), Some(window)) => window.choosing.over(&id, number),
+            (Then::Joined(title), Some(window)) => window.joined(title),
+            (Then::Ready, Some(Window { page: Page::Server(server), .. })) => {
+                let server = server.clone();
+                self.open(view, server);
+            }
             (Then::Say(notice), Some(window)) => {
                 window.browsing.doing = None;
                 window.notice = Some(notice);
@@ -875,7 +921,7 @@ impl GameServer {
             (Then::Adopted, Some(window)) => window.waits = false,
             // It may be over before anyone heard that it began
             (Then::Switching, Some(window)) => window.switches(),
-            (Then::Nothing | Then::CloseDialog | Then::Spoken(_) | Then::Show(_) | Then::SetUp, _) | (_, None) => {}
+            (Then::Nothing | Then::CloseDialog | Then::Spoken(_) | Then::Show(_) | Then::SetUp | Then::Ready, _) | (_, None) => {}
         }
     }
 }

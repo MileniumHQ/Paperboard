@@ -262,6 +262,9 @@ Game Server:
 - In a player's page Delete works while the server is off and the buttons beside it don't.
 - Crossplay's switch says "Bedrock players can join." also while it's off.
 - Update plugins failed on the test stage with "Refusing unsafe trash directory". That may be the stage. I didn't try a real install.
+- A `PaperMediaCard` that goes disabled and comes back has nothing in it anymore, such as the cards of Change Map after that failed, or of Add Maps
+  after one joined.
+- "A map was listed more than once and play once." should say "plays once", or "is in it once".
 
 Drive:
 

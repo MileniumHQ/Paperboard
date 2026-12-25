@@ -42,6 +42,13 @@ impl Server {
         Ok(all)
     }
 
+    /// The same for a running server, with what its secrets are.
+    fn as_told(&self, runs: &dyn Runs) -> Result<Map<String, Value>> {
+        let mut all = self.options(runs)?;
+        all.extend(self.secrets.iter().map(|(id, own)| (id.to_string(), own.clone().into())));
+        Ok(all)
+    }
+
     /// Returns whether that's done by now. If it isn't, `answers` has this ticket once it is.
     pub fn set(&mut self, panel: &mut Panel, id: &str, value: &Value, ticket: u64) -> Result<bool> {
         let runs = self.runs().filter(|_| self.saved.is_set_up()).context("it isn't set up")?;
@@ -67,11 +74,16 @@ impl Server {
             self.hold(HELD, id, value.clone());
             self.look(panel);
         }
-        let commands = runs.commands(id, &self.options(runs)?);
+        let commands = runs.commands(id, &self.as_told(runs)?);
         if self.live.status == Status::Online {
             commands.iter().for_each(|command| self.say_to_it(command));
         } else if !commands.is_empty() {
+            // Only which one it is matters, and what a secret is stays one
+            let value = if matches!(field.kind, Kind::Secret { .. }) { Value::Null } else { value };
             self.hold(UNTOLD, id, value);
+        }
+        if !self.is_offline() {
+            runs.rewrite(&self.its(), &self.options(runs)?)?;
         }
         Ok(true)
     }
@@ -88,7 +100,7 @@ impl Server {
     }
 
     pub(super) fn say_to_it(&mut self, command: &str) {
-        self.console.add(ConsoleLineType::Command, command);
+        self.console.add(ConsoleLineType::Command, &self.redacted(command));
         self.write(command);
     }
 
@@ -107,7 +119,7 @@ impl Server {
     pub(super) fn tell_untold(&mut self) {
         let Some(runs) = self.runs() else { return };
         let Some(Value::Object(untold)) = self.saved.settings.remove(UNTOLD) else { return };
-        match self.options(runs) {
+        match self.as_told(runs) {
             Ok(all) => untold.keys().flat_map(|id| runs.commands(id, &all)).for_each(|command| self.say_to_it(&command)),
             Err(error) => self.console.add(ConsoleLineType::Error, &format!("{error:#}")),
         }

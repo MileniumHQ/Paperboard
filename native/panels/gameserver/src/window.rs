@@ -22,11 +22,14 @@ use crate::{
     console,
     files::{After, FilesAct, Named},
     games::{self, Game, Icon, Tile},
+    levels::Finding,
     map::Looking,
     modpacks::{self, Packed, Packing},
+    mods::ModsAct,
     roster::{Filter, Roster},
+    rotation::{Adding, LevelsAct},
     setup::{At, Draft},
-    words::{Choice, Deed, Filing, Lock, Look, Naming, NewIcon, Order, Seen, Server, Setup, Shut, State, Status, To, Updated, WantedLog, Who},
+    words::{Choice, Deed, Filing, Lock, Look, Naming, NewIcon, Order, Pictured, Seen, Server, Setup, Shut, State, Status, To, Updated, WantedLog, Who},
     worlds,
 };
 
@@ -90,8 +93,21 @@ pub enum Act {
     Find,
     /// An option of a server, by its ID.
     Set(String, String),
+    /// The map that's chosen in the dialog, what's looked for among them, and that it's to be that one.
+    PickLevel(String),
+    FindLevel,
+    LevelMode,
+    ChangeLevel,
+    /// The maps that the server that's shown goes through.
+    Levels(LevelsAct),
+    /// How a new server is to be played. Nothing is any way.
+    PlayMode(String),
+    /// Back to that from the map that it starts on.
+    Before,
     /// One of its software, in a file of that.
     Configure(String, String),
+    /// What a server loads beside its game.
+    Mods(String, ModsAct),
     /// Lets players of another edition join this server, or not.
     Crossplay(String),
     /// A rule of its world.
@@ -208,6 +224,28 @@ pub enum Dialog {
         server: String,
         message: Option<String>,
     },
+    /// Which map it plays.
+    Level {
+        server: String,
+        name: String,
+        finding: Finding,
+    },
+    /// More of them that it goes through: those that it has, or that players made.
+    AddLevels(Adding),
+    /// Takes away one that players made, by its item and what it's called.
+    RemoveLevel {
+        server: String,
+        item: String,
+        title: String,
+    },
+    /// Of what it loads beside its game. It's one that someone added.
+    RemovePlugin {
+        server: String,
+        file: String,
+        title: String,
+    },
+    /// It goes through what the game has for that again.
+    ResetCycle(String),
     /// Getting it the first time, from Steam.
     Download(String),
     Change {
@@ -328,11 +366,15 @@ pub enum Tab {
     Overview,
     Chat,
     Players,
+    /// Those it can play.
+    Maps,
     Map,
     Worlds,
     GameRules,
     Versions,
     Loader,
+    /// What it loads beside its game.
+    Mods,
     Crossplay,
     Modpacks,
     /// Those of this kind.
@@ -390,6 +432,11 @@ pub enum Notice {
     Wiped {
         trashed: bool,
     },
+    /// It goes through the maps of a file, but for these that it doesn't have, and those that came so many times more.
+    LeftOut {
+        missing: Vec<String>,
+        repeated: usize,
+    },
     Pack {
         name: String,
         version: String,
@@ -417,6 +464,10 @@ pub enum Then {
     Switching,
     /// Whoever was added, by name.
     Player(String),
+    /// This map is one of those that it goes through.
+    Joined(String),
+    /// What a new server is to play is said, which was the last question.
+    Ready,
     /// An option isn't on its way anymore, by its ID and the number of what was chosen.
     Set(String, u32),
     /// What was offered with this isn't needed anymore.
@@ -583,7 +634,7 @@ fn uptime(server: &Server) -> Option<Duration> {
     Some(now.saturating_sub(since))
 }
 
-fn is_online(computer: &Computer, server: &Server) -> bool {
+pub fn is_online(computer: &Computer, server: &Server) -> bool {
     computer.away.is_none() && server.live.status == Status::Online
 }
 
@@ -628,7 +679,9 @@ impl Window {
             return asks.then(|| (computer.info.id.clone(), self.look_at_steam(server))).into_iter().collect();
         }
         let looks = match &self.tab {
-            Tab::Overview => Self::looks_at_measures(server),
+            _ if matches!(self.draft.at, At::Mode | At::Level) => vec![Self::looks_at_levels(server, Pictured::All)],
+            Tab::Overview => Self::looks_at_measures(server).into_iter().chain(self.looks_at_level(server)).collect(),
+            Tab::Maps => self.looks_at_cycle(server),
             Tab::Automation | Tab::Files => Vec::new(),
             Tab::Versions if Self::has_releases(server) => Vec::new(),
             Tab::Versions if Self::steam_of(server).is_some() => vec![self.look_at_steam(server)],
@@ -647,6 +700,7 @@ impl Window {
             Tab::Addons(kind) => self.looks_at_addons(computer, server, kind),
             Tab::Modpacks => vec![self.look_at_addons(server)],
             Tab::Loader => vec![Self::looks_at_configs(server)],
+            Tab::Mods => vec![Self::looks_at_mods(server)],
             Tab::Crossplay => vec![Self::looks_at_crossplay(server)],
             Tab::Options | Tab::Advanced => vec![Look::Options { server: server.id.clone() }],
         };
@@ -680,8 +734,10 @@ impl Window {
             Tab::Addons(kind) => Self::addons_of(server).is_some_and(|(_, kinds)| kinds.iter().any(|own| own.id == kind)),
             Tab::Modpacks => Self::packs_of(server).is_some(),
             Tab::Loader => Self::loader_of(server).is_some(),
+            Tab::Mods => Self::modded_of(server).is_some(),
             Tab::Crossplay => Self::crossplay_of(server).is_some(),
             Tab::Map => Self::map_of(server).is_some() || Self::terrain_of(server).is_some(),
+            Tab::Maps => Self::levels_of(server).is_some_and(|own| own.cycles().is_some()),
             Tab::GameRules => Self::game(server).and_then(|game| game.runs?.rules()).is_some(),
             Tab::Worlds => Self::game(server).and_then(|game| game.runs?.worlds()).is_some(),
             Tab::Chat => Self::has_commands(server),
@@ -709,6 +765,11 @@ impl Window {
                 | Dialog::NameFile { server, .. }
                 | Dialog::Remove(server)
                 | Dialog::Message { server, .. }
+                | Dialog::Level { server, .. }
+                | Dialog::AddLevels(Adding { server, .. })
+                | Dialog::RemoveLevel { server, .. }
+                | Dialog::RemovePlugin { server, .. }
+                | Dialog::ResetCycle(server)
                 | Dialog::Switching { server, .. }
                 | Dialog::Switched { server, .. }
                 | Dialog::Allow { server, .. }
@@ -917,6 +978,8 @@ impl Window {
         let kinds = |of_world: bool| kinds.iter().filter(move |kind| kind.of_world == of_world).map(|kind| (Tab::Addons(kind.id.into()), kind.symbol));
         let loader = Self::loader_of(server).map(|_| (Tab::Loader, "settings_applications"));
         let map = (Self::map_of(server).is_some() || Self::terrain_of(server).is_some()).then_some((Tab::Map, "map"));
+        let mods = Self::modded_of(server).map(|_| (Tab::Mods, "extension"));
+        let levels = Self::levels_of(server).and_then(|own| own.cycles()).map(|_| (Tab::Maps, "map"));
         let crossplay = Self::crossplay_of(server).map(|_| (Tab::Crossplay, "devices"));
         let packs = Self::packs_of(server).map(|_| (Tab::Modpacks, modpacks::SYMBOL));
         let runs = Self::game(server).and_then(|game| game.runs);
@@ -928,11 +991,17 @@ impl Window {
         let (is_steam, chat) = (Self::steam_of(server).is_some(), Self::has_commands(server).then_some((Tab::Chat, "chat")));
         let groups: [(&str, Vec<(Tab, &str)>); 5] = [
             ("", vec![(Tab::Overview, "dashboard")]),
-            ("play", chat.into_iter().chain([(Tab::Players, "group")]).chain(map).chain(crossplay).collect()),
+            ("play", chat.into_iter().chain([(Tab::Players, "group")]).chain(levels).chain(map).chain(crossplay).collect()),
             ("world", worlds.into_iter().chain(rules).chain(kinds(true)).collect()),
             (
                 "software",
-                [(Tab::Versions, if is_steam { "update" } else { "deployed_code" })].into_iter().chain(loader).chain(kinds(false)).chain(packs).collect(),
+                [(Tab::Versions, if is_steam { "update" } else { "deployed_code" })]
+                    .into_iter()
+                    .chain(loader)
+                    .chain(mods)
+                    .chain(kinds(false))
+                    .chain(packs)
+                    .collect(),
             ),
             ("server", ours.into_iter().chain(more).collect()),
         ];
@@ -964,6 +1033,7 @@ impl Window {
             Tab::Overview => self.overview(&id, computer, server, art),
             Tab::Chat => self.chat_page(&id, computer, server),
             Tab::Players => self.players_page(&id, computer, server),
+            Tab::Maps => self.cycle_page(&id, computer, server),
             Tab::Map if Self::terrain_of(server).is_some() => self.ground_page(&id, computer, server),
             Tab::Map => self.map_page(&id, computer, server),
             Tab::Worlds => self.worlds_page(&id, computer, server),
@@ -972,6 +1042,7 @@ impl Window {
             Tab::Modpacks => self.packs_page(&id, computer, server, art, catalog),
             Tab::Versions => self.versions_page(&id, computer, server, catalog),
             Tab::Loader => self.loader_page(&id, computer, server),
+            Tab::Mods => self.mods_page(&id, computer, server),
             Tab::Crossplay => self.crossplay_page(&id, computer, server),
             Tab::Backups => self.backups_page(&id, computer, server),
             Tab::Automation => self.automation_page(&id, computer, server),
@@ -1124,6 +1195,7 @@ impl Window {
         );
         let mut words = nodes![place];
         words.extend(self.message(id, server, computer.away.is_some()).map(Node::from));
+        words.extend(self.level(id, computer, server));
         let quiet = |size, children| PaperText { size, color: Some(PaperColor::TextSubtle), children, ..Default::default() };
         if server.facts.message.is_empty()
             && let Some(none) = Self::game(server).and_then(|game| game.runs?.no_message())
@@ -1211,7 +1283,7 @@ impl Window {
                 ..Default::default()
             };
             buttons.extend(nodes![tool("restart_alt", "common.restart", PaperButtonVariant::Warning, false, To::Restart)]);
-            if Self::has_commands(server) {
+            if Self::game(server).and_then(|game| game.runs).is_some_and(|runs| !runs.save().is_empty()) {
                 buttons.extend(nodes![tool("save", "common.save", PaperButtonVariant::Primary, server.saving, To::Save)]);
             }
         }
@@ -1263,7 +1335,7 @@ impl Window {
         let pair = |children| PaperGrid { columns: Some(2), children, ..Default::default() };
         let Some(runs) = Self::game(server).and_then(|game| game.runs) else { return Vec::new() };
         let own = match runs.measures().map(|own| (own, Self::measured(computer, server))) {
-            None => runs.tiles(&server.facts, &self.lang).map(|tile| (tile, None)),
+            None => runs.tiles_now(&server.facts, live, &self.lang).map(|tile| (tile, None)),
             Some((own, Some(Ok(now)))) => own.tiles(&now, &self.lang),
             // Nobody knows yet
             Some((_, None)) => return Vec::new(),
@@ -1492,6 +1564,26 @@ impl Window {
                 };
                 let say = |words: &str| WORDS.get(&self.lang, words, &[("date", &lang::date(*made)), ("location", &place)]);
                 (say(title), vec![text(say(body))], sure, PaperButtonVariant::Danger, Act::Do(server.clone(), to))
+            }
+            Dialog::Level { server, name, finding } => return self.level_dialog(computers, server, name, finding),
+            Dialog::AddLevels(own) => return self.add_levels_dialog(computers, own),
+            Dialog::RemoveLevel { title, .. } => {
+                let say = |words: &str| WORDS.get(&self.lang, words, &[("map", title)]);
+                (
+                    say("levels.removeMap"),
+                    vec![text(say("levels.removeWorkshopBody"))],
+                    "common.remove",
+                    PaperButtonVariant::Danger,
+                    Act::Levels(LevelsAct::Remove),
+                )
+            }
+            Dialog::RemovePlugin { server, file, title } => {
+                let [title, body] = self.remove_plugin_dialog(find(computers, server)?.1, file, title);
+                (title, vec![text(body)], "common.remove", PaperButtonVariant::Danger, Act::Mods(server.clone(), ModsAct::Remove))
+            }
+            Dialog::ResetCycle(_) => {
+                let body = vec![text(self.say("levels.resetBody"))];
+                (self.say("levels.resetTitle"), body, "levels.useGameCycle", PaperButtonVariant::Danger, Act::Levels(LevelsAct::Reset))
             }
             Dialog::Message { server, message } => {
                 let input = self.message_input(find(computers, server)?.1, message.clone())?;

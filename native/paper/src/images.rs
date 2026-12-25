@@ -56,6 +56,11 @@ impl Images {
         self.known.get(id).filter(|own| own.picture.is_empty())?.lost.as_deref()
     }
 
+    /// Whether it's still being looked up for the first time.
+    pub fn waits(&self, id: &str) -> bool {
+        self.known.get(id).is_some_and(|own| own.again.is_none() && own.picture.is_empty())
+    }
+
     /// Has those looked up again that couldn't be had, once someone wants them.
     pub fn again(&mut self) {
         for own in self.known.values_mut().filter(|own| own.lost.is_some() && own.again.is_some()) {

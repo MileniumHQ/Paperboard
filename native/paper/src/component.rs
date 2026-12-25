@@ -173,6 +173,8 @@ props! {
         /// It grows from what's in it, this many times as much as a sibling with one, and has at least `min_width`.
         share: Option<u8>,
         min_width: Option<PaperSize>,
+        /// It's at least so tall, whatever is in it.
+        min_height: Option<PaperSize>,
         /// Down, or across when it's a row.
         scrollable: bool,
         /// It's shown from its end, and stays there when something comes after that, unless someone scrolled away. It goes
@@ -303,10 +305,14 @@ props! {
         key: String,
         /// A picture, by its name (`ViewMessage::AskPicture`).
         banner: String,
+        /// Pictures beside that one, by their names too. Up to four are shown.
+        banners: Vec<String>,
         /// Or small pictures that make it up together, by what's fetched. Up to four are shown.
         tiles: Vec<String>,
         /// What the banner shows.
         banner_alt: String,
+        /// In the banner's place, until there's a picture.
+        instead: Vec<Node>,
         icon: Vec<Node>,
         /// Instead of that, a picture by its name, or a symbol until there's one.
         picture: String,
@@ -316,11 +322,15 @@ props! {
         overline_icon: String,
         title: String,
         subtitle: String,
+        /// Each of those is on one line, ending in an ellipsis.
+        truncate: bool,
         description: String,
         badge: Vec<Node>,
         footer_left: Vec<Node>,
         footer_right: Vec<Node>,
         disabled: bool,
+        /// Of cards to choose from, whether it's the chosen one.
+        selected: Option<bool>,
         /// It stands out from the page unless this says otherwise.
         effect: Option<bool>,
         on_click: Action,
@@ -393,6 +403,8 @@ props! {
         color: Option<PaperColor>,
         /// Instead of the one that what it's in gives it.
         size: Option<ControlSize>,
+        /// Or as large as a step of `text-size-*`.
+        text_size: Option<u8>,
         /// What it means, when nothing beside it says so.
         label: String,
     }

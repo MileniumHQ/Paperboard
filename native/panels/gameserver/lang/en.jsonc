@@ -12,7 +12,8 @@
         "delete": "Delete",
         "download": "Download",
         "close": "Close",
-        "tryAgain": "Try again"
+        "tryAgain": "Try again",
+        "done": "Done"
     },
     "servers": {
         "title": "Servers",
@@ -154,7 +155,10 @@
             "terraria": "Dig, fight, explore, build!",
             "valheim": "Battle, build, and conquer your way to a saga worthy of Odin's patronage!",
             "palworld": "Don't worry; there are no labor laws for Pals.",
-            "rust": "Do whatever it takes to last another night."
+            "rust": "Do whatever it takes to last another night.",
+            "garrys-mod": "We give you the tools and leave you to play.",
+            "team-fortress-2": "The most fun you can have online.",
+            "counter-strike-2": "An elite competitive experience."
         },
         "softwareTitle": "Server Software",
         "softwareBody": "Pick a server software depending on your needs. You can change this later.",
@@ -176,7 +180,8 @@
             "installing": "Installing {name}",
             "installed": "Installed {name}",
             "running": "{label}..."
-        }
+        },
+        "back": "Back"
     },
     "automation": {
         "title": "Automation",
@@ -267,7 +272,8 @@
             "downloading": "Downloading",
             "unpacking": "Unpacking",
             "restoring": "Restoring files"
-        }
+        },
+        "willBeBack": "The server is stopping for a backup and will be back shortly."
     },
     "fromBackup": {
         "title": "New server from a backup",
@@ -377,7 +383,9 @@
         "rust": {
             "managed": "Installed Rust files are managed by Updates",
             "stopFirst": "Stop Rust before editing its files"
-        }
+        },
+        "nothingToSave": "{game} keeps no world to save",
+        "wikiChanged": "{page} lists no map pictures; its layout may have changed"
     },
     "launch": {
         "notSetUp": "{name} isn't set up yet. Finish its setup in Game Server, or install its game with its own blocks, then start it.",
@@ -604,6 +612,32 @@
             "banReason": "Ban reason",
             "id": "Steam id",
             "badName": "Choose a player by their Steam id"
+        },
+        "source": {
+            "choose": "Players appear here once they join. Pick one to see their stats, or to kick or ban them.",
+            "banNote": "The ban is on their Steam account, wherever they join from.",
+            "id": "Steam id",
+            "bot": "Bot",
+            "playingFor": "Playing for {duration}",
+            "stats": "Stats",
+            "sinceJoining": "Since joining",
+            "kills": "Kills",
+            "deaths": "Deaths",
+            "assists": "Assists",
+            "dominations": "Dominations",
+            "totalPlaytime": "Total playtime",
+            "badId": "Choose a player by their Steam id",
+            "badName": "Choose a player by their name or Steam id",
+            "hoursMinutes": "{hours} h {minutes} min",
+            "minutes": "{minutes} min",
+            "roles": {
+                "heavyweapons": "Heavy"
+            },
+            "admin": "Admin",
+            "operator": "SourceMod admin",
+            "aboutOperator": "Every SourceMod admin command, in chat or the console, and immunity from other admins.",
+            "notOperator": "{name} was not made an admin",
+            "stillOperator": "{name} was not removed as an admin"
         }
     },
     "packs": {
@@ -1861,6 +1895,154 @@
                     "about": "A new size or seed makes a new, empty map. The old map and what players built on it stay in the server folder."
                 }
             }
+        },
+        "source": {
+            "hostname": {
+                "name": "Server name"
+            },
+            "password": {
+                "name": "Join password",
+                "set": "Password set",
+                "placeholder": "No password"
+            },
+            "maxplayers": {
+                "name": "Maximum players"
+            },
+            "port": {
+                "name": "Port",
+                "about": "The UDP port players join on. RCON listens on the same TCP port."
+            },
+            "internet": {
+                "name": "Internet server",
+                "about": "Off keeps the server to players on its own network."
+            },
+            "map": {
+                "name": "Map"
+            },
+            "gamemode": {
+                "name": "Game mode"
+            },
+            "rconPassword": {
+                "name": "RCON password",
+                "about": "Lets RCON tools manage the server.",
+                "set": "Password set",
+                "placeholder": "No password"
+            },
+            "token": {
+                "name": "Game server login token",
+                "set": "Token set",
+                "placeholder": "No token"
+            }
+        },
+        "garrys-mod": {
+            "gamemode": {
+                "name": "Game mode",
+                "about": "The folder name of a game mode, such as sandbox or terrortown. One from the Workshop collection works once the server has downloaded it."
+            },
+            "workshopCollection": {
+                "name": "Workshop collection",
+                "about": "A Steam Workshop collection's link or id. The server downloads its add-ons each time it starts. Empty for none."
+            },
+            "sbox_noclip": {
+                "name": "Noclip",
+                "about": "Players can fly through walls."
+            },
+            "sbox_godmode": {
+                "name": "God mode",
+                "about": "Nothing hurts players."
+            },
+            "sbox_playershurtplayers": {
+                "name": "Player damage",
+                "about": "Players hurt each other."
+            },
+            "sbox_weapons": {
+                "name": "Starting weapons",
+                "about": "Players spawn with the Half-Life 2 weapons."
+            },
+            "sbox_maxprops": {
+                "name": "Props per player"
+            },
+            "token": {
+                "about": "Runs the server under a persistent Steam account, made for app 4000 at steamcommunity.com/dev/managegameservers. Without one, Steam gives it a new anonymous account each start and ranks it lower in the server browser."
+            },
+            "sections": {
+                "sandbox": {
+                    "title": "Sandbox",
+                    "about": "Rules of the Sandbox game mode. Other game modes ignore them."
+                }
+            }
+        },
+        "team-fortress-2": {
+            "mp_timelimit": {
+                "name": "Time limit",
+                "about": "Minutes on a map before the next one. 0 plays until the win limit."
+            },
+            "mp_winlimit": {
+                "name": "Win limit",
+                "about": "Rounds a team wins before the map changes. 0 places no limit."
+            },
+            "tf_bot_quota": {
+                "name": "Bots",
+                "about": "Bots fill the server up to this many players, leaving as people join. They wait for the first person."
+            },
+            "mp_autoteambalance": {
+                "name": "Team balance",
+                "about": "Moves players to keep the teams even."
+            },
+            "tf_weapon_criticals": {
+                "name": "Random crits"
+            },
+            "mp_friendlyfire": {
+                "name": "Friendly fire",
+                "about": "Teammates hurt each other."
+            },
+            "sv_alltalk": {
+                "name": "All talk",
+                "about": "Both teams hear each other's voice chat."
+            },
+            "token": {
+                "about": "Runs the server under a persistent Steam account, made for app 440 at steamcommunity.com/dev/managegameservers. Without one, Steam gives it a new anonymous account each start."
+            },
+            "sections": {
+                "gameplay": {
+                    "title": "Gameplay"
+                }
+            }
+        },
+        "counter-strike-2": {
+            "gamemode": {
+                "competitive": "Competitive",
+                "casual": "Casual",
+                "wingman": "Wingman",
+                "deathmatch": "Deathmatch",
+                "armsrace": "Arms Race"
+            },
+            "port": {
+                "about": "The UDP port players join on."
+            },
+            "bot_quota": {
+                "name": "Bots",
+                "about": "Bots fill the teams up to this many players."
+            },
+            "bot_difficulty": {
+                "name": "Bot difficulty",
+                "0": "Easy",
+                "1": "Normal",
+                "2": "Hard",
+                "3": "Expert"
+            },
+            "mp_autoteambalance": {
+                "name": "Team balance",
+                "about": "Moves players to keep the teams even."
+            },
+            "token": {
+                "about": "Runs the server under a persistent Steam account, made for app 730 at steamcommunity.com/dev/managegameservers. Counter-Strike 2 lists a server in its browser only with one."
+            },
+            "sections": {
+                "gameplay": {
+                    "title": "Gameplay"
+                }
+            }
         }
     },
     "loader": {
@@ -2137,6 +2319,7 @@
         "overview": "Overview",
         "chat": "Chat",
         "players": "Players",
+        "maps": "Maps",
         "map": "Map",
         "crossplay": "Crossplay",
         "worlds": "Worlds",
@@ -2150,7 +2333,8 @@
         "automation": "Automation",
         "advanced": "Advanced",
         "modpacks": "Modpacks",
-        "loader": "Loader"
+        "loader": "Loader",
+        "mods": "Mods"
     },
     "tabGroups": {
         "play": "Play",
@@ -2200,7 +2384,12 @@
                 "one": "Steam Workshop no longer lists {mods}; uninstall it or upload a file by hand",
                 "other": "Steam Workshop no longer lists {mods}; uninstall them or upload a file by hand"
             },
-            "noMeasures": "{game} is not online, so it has no figures to read"
+            "noMeasures": "{game} is not online, so it has no figures to read",
+            "noMapOffline": "The server is not online, so it plays no map",
+            "noMapYet": "The server has not said which map it plays yet",
+            "noMap": "\"{map}\" is not a map name",
+            "notAnItem": "\"{item}\" is no Steam Workshop id or link",
+            "notAMap": "{map} is no Steam Workshop map"
         },
         "categories": {
             "servers": "Servers",
@@ -2287,7 +2476,8 @@
             "x": "X",
             "z": "Z",
             "update": "Update Automatically",
-            "blueprints": "Blueprints"
+            "blueprints": "Blueprints",
+            "map": "Map"
         },
         "choices": {
             "restart": {
@@ -3311,6 +3501,139 @@
                     "description": "The map from above, as the Map tab shows it; none until the server has drawn it"
                 }
             }
+        },
+        "levels": {
+            "value": {
+                "maps": {
+                    "name": "Maps",
+                    "description": "The maps the server can play: the ones installed, and the Steam Workshop maps added to it"
+                },
+                "current-map": {
+                    "name": "Current Map",
+                    "description": "The map the running server plays now"
+                },
+                "map-picture": {
+                    "name": "Map Picture",
+                    "description": "A map's picture, as the Overview shows it; none for a map the game has no picture of",
+                    "text": "Picture of map {map}"
+                }
+            },
+            "command": {
+                "change-map": {
+                    "name": "Change Map",
+                    "description": "Changes the map the server plays, at once on a running server, and makes it the one it starts on",
+                    "text": "Change the map to {map}"
+                }
+            }
+        },
+        "source": {
+            "value": {
+                "bots": {
+                    "name": "Bot Count",
+                    "description": "How many bots are on the running server, as the Overview counts them; the Bots option sets how many it fills up to"
+                }
+            }
+        },
+        "cycles": {
+            "value": {
+                "map-rotation": {
+                    "name": "Map Rotation",
+                    "description": "The maps the server plays through in order, then starts over, as the Maps tab lists them"
+                },
+                "workshop-maps": {
+                    "name": "Workshop Maps",
+                    "description": "The Steam Workshop maps added to the server, by the names the server plays them by"
+                }
+            },
+            "command": {
+                "set-map-rotation": {
+                    "name": "Set Map Rotation",
+                    "description": "Makes these maps the ones the server plays through, in order, as the Maps tab does; a running server takes them at its next map",
+                    "text": "Set the map rotation to {maps}",
+                    "with": {
+                        "maps": "Maps"
+                    }
+                },
+                "reset-map-rotation": {
+                    "name": "Reset Map Rotation",
+                    "description": "Hands the rotation back to the game's own map cycle, as the Maps tab's reset does"
+                },
+                "add-workshop-map": {
+                    "name": "Add Workshop Map",
+                    "description": "Adds a Steam Workshop map, as the Maps tab does, so the server can change to it and cycle through it; gives the map's name",
+                    "text": "Add Workshop map {item}",
+                    "with": {
+                        "item": "Workshop Item"
+                    },
+                    "about": {
+                        "item": "Its Steam Workshop id or link"
+                    },
+                    "gives": "Added Map"
+                },
+                "remove-workshop-map": {
+                    "name": "Remove Workshop Map",
+                    "description": "Takes a Steam Workshop map off the server, as the Maps tab does; refused while the server starts on it, cycles through it or plays it",
+                    "text": "Remove Workshop map {map}"
+                }
+            }
+        },
+        "sourcemod": {
+            "value": {
+                "sourcemod": {
+                    "name": "SourceMod Is On",
+                    "description": "Whether SourceMod loads when the server next starts"
+                },
+                "plugins": {
+                    "name": "Plugins",
+                    "description": "The files of SourceMod's plugins, on or off, as Mods lists them; none while SourceMod's files are missing"
+                },
+                "admins": {
+                    "name": "Admins",
+                    "description": "SourceMod's admins, by name where the server has seen them and by Steam id otherwise"
+                }
+            },
+            "command": {
+                "set-sourcemod": {
+                    "name": "Turn SourceMod On or Off",
+                    "description": "Turns SourceMod on, downloading it the first time, or off, as Mods does; a running server takes it at its next start",
+                    "text": "Turn SourceMod {on}"
+                },
+                "set-plugin": {
+                    "name": "Turn Plugin On or Off",
+                    "description": "Turns a SourceMod plugin on or off, as Mods does; a running server with SourceMod loaded takes it at once",
+                    "text": "Turn plugin {plugin} {on}",
+                    "with": {
+                        "plugin": "Plugin"
+                    }
+                },
+                "remove-plugin": {
+                    "name": "Remove Plugin",
+                    "description": "Deletes a plugin that was added to SourceMod; one SourceMod comes with can only be turned off. A running server with SourceMod loaded takes it at once",
+                    "text": "Remove plugin {plugin}",
+                    "with": {
+                        "plugin": "Plugin"
+                    }
+                },
+                "add-plugin-file": {
+                    "name": "Add Plugin File",
+                    "description": "Adds a compiled SourceMod plugin (.smx), as uploading one in Mods does; SourceMod must be on. A running server with SourceMod loaded takes it at once",
+                    "text": "Add plugin file {file}",
+                    "with": {
+                        "file": "Plugin File"
+                    },
+                    "gives": "Added Plugins"
+                },
+                "make-admin": {
+                    "name": "Make Admin",
+                    "description": "Makes a player a SourceMod admin with every right, as the Players tab does",
+                    "text": "Make {player} an admin"
+                },
+                "remove-admin": {
+                    "name": "Remove Admin",
+                    "description": "Takes a player's SourceMod admin rights away",
+                    "text": "Remove {player} as an admin"
+                }
+            }
         }
     },
     "chat": {
@@ -3600,5 +3923,250 @@
             "noReason": "it gave no reason"
         },
         "teamSays": "(Team) {text}"
+    },
+    "source": {
+        "garrysMod": "Garry's Mod dedicated server",
+        "bots": "Bots",
+        "gameMode": "Game mode",
+        "starting": "Starting {game}…",
+        "startingBuild": "Starting {game} build {build}…",
+        "mapNotInstalled": "The starting map {map} is not installed; choose another on the Overview",
+        "notInstalled": "{map} is not installed",
+        "noMaps": "No maps folder; install the game in Updates first",
+        "mapName": "Choose a map by its name, such as ctf_2fort",
+        "gameModeInvalid": "Game mode must be a game mode's folder name, such as sandbox or terrortown",
+        "noGameMode": "Garry's Mod has no game mode \"{mode}\". Choose one in Options, or put its add-on in the addons folder.",
+        "collectionInvalid": "Workshop collection must be a Steam Workshop link or the number in it",
+        "noQuotes": "{label} can't hold quotes or semicolons",
+        "chatNoQuotes": "A chat message can't hold quotes, semicolons or line breaks",
+        "rconLength": "{game}'s server takes an RCON password of exactly {length} characters for a web request and drops it. Make it longer or shorter.",
+        "teamSays": "(Team) {text}",
+        "nameShared": "{count} players are named {name}; use the Players tab to pick one",
+        "neverJoined": "{name} has never joined this server",
+        "notBanned": "{id} is not banned",
+        "passwordsFile": "That file holds {game}'s passwords while it starts",
+        "managed": "Installed {game} files are managed by Updates. Put your own settings in server.cfg in the server folder.",
+        "links": {
+            "inBoth": "{entry} is in both {link} in the game's folder and {target}; move one aside in Files",
+            "inBothFolders": "{link} is in both the game's folder and the server folder; move one aside in Files",
+            "isFile": "{link} in the game's folder is a file; remove it in Files",
+            "isFolder": "{link} in the game's folder is a folder; remove it in Files"
+        },
+        "teamFortress2": "Team Fortress 2 dedicated server",
+        "libraries": {
+            "missing": {
+                "one": "{game}'s server needs {libraries}, which the server's computer doesn't have. Install it with your system's package manager, then start again.",
+                "other": "{game}'s server needs {libraries}, which the server's computer doesn't have. Install them with your system's package manager, then start again."
+            },
+            "unknown": "Could not check {game}'s libraries: ldd exited with {code}"
+        },
+        "cycle": {
+            "changedElsewhere": "The rotation was changed in another window. Look it over and try again.",
+            "chooseOne": "Choose at least one map for the rotation",
+            "twice": "{map} is in the rotation twice",
+            "notModeMap": "{map} is not a {mode} map",
+            "noWorkshopMap": "{game} has no Steam Workshop map {id} added",
+            "notRemoved": "{title} was not removed. {reason}",
+            "damaged": "The saved Steam Workshop maps are damaged",
+            "noItem": "Steam Workshop has no public item {id}",
+            "notAMap": "{title} is not a map: Steam Workshop lists no game mode for it, and {game} can only play maps",
+            "notAMapTagged": "{title} is not a map: Steam Workshop lists no game mode for it (its tags are {tags}), and {game} can only play maps"
+        },
+        "counterStrike2": "Counter-Strike 2 dedicated server",
+        "bannedOnJoin": "[Paperboard] {player} is banned and was put out as they joined."
+    },
+    "levels": {
+        "change": "Change map",
+        "changing": "Changing...",
+        "changeNow": "Everyone moves to the new map now, and the server starts on it next time.",
+        "changeNext": "The server starts on this map.",
+        "changeFailed": "Couldn't change the map",
+        "unreadable": "Couldn't load the maps",
+        "map": "Map",
+        "allModes": "All modes",
+        "otherMode": "Other",
+        "count": {
+            "one": "{count} map",
+            "other": "{count} maps"
+        },
+        "noMatch": "No maps match",
+        "noMatchBody": "Try another name or mode.",
+        "loadingPicture": "Loading the map's picture",
+        "noPicture": "No picture",
+        "pictureLost": "Picture didn't load",
+        "picturesLost": "Map pictures unavailable",
+        "worksWithout": "Maps still work without them.",
+        "source": {
+            "modes": {
+                "arena": "Arena",
+                "controlPoint": "Control Point",
+                "controlPointPayload": "Control Point and Payload",
+                "captureTheFlag": "Capture the Flag",
+                "kingOfTheHill": "King of the Hill",
+                "mannVsMachine": "Mann vs. Machine",
+                "passTime": "PASS Time",
+                "playerDestruction": "Player Destruction",
+                "payload": "Payload",
+                "payloadRace": "Payload Race",
+                "robotDestruction": "Robot Destruction",
+                "specialDelivery": "Special Delivery",
+                "territorialControl": "Territorial Control",
+                "tugOfWar": "Tug of War",
+                "training": "Training",
+                "versusSaxtonHale": "Versus Saxton Hale",
+                "zombieInfection": "Zombie Infection",
+                "bombDefusal": "Bomb Defusal",
+                "hostageRescue": "Hostage Rescue",
+                "armsRace": "Arms Race",
+                "workshop": "Steam Workshop",
+                "custom": "Custom"
+            }
+        },
+        "team-fortress-2": {
+            "credit": "Official Team Fortress Wiki"
+        },
+        "heldStart": "The server starts on it. Choose another map on the Overview first.",
+        "heldCycle": "It is in the map rotation. Remove it there first.",
+        "heldPlaying": "The server is playing it now. Change the map first.",
+        "overriddenTitle": "server.cfg picks the map cycle",
+        "overriddenBody": "The server.cfg in the server folder sets mapcyclefile to {file}, which the server follows over this page. Remove that line to set the rotation here.",
+        "inRotationAlready": "It is in the rotation already.",
+        "addFailed": "Couldn't add {map}",
+        "removeFailed": "Couldn't remove {map}",
+        "lastMap": "A rotation needs at least one map. Use the game's map cycle instead to stop choosing.",
+        "addToRotationFailed": "Couldn't add {map} to the rotation",
+        "joined": "{map} joined the end of the rotation.",
+        "moveFailed": "Couldn't move {map}",
+        "leftOutMissing": {
+            "one": "{maps} isn't installed, so it was left out.",
+            "other": "{maps} aren't installed, so they were left out."
+        },
+        "leftOutRepeated": {
+            "one": "A map was listed more than once and play once.",
+            "other": "{count} maps were listed more than once and play once."
+        },
+        "resetFailed": "Couldn't reset the rotation",
+        "useGameCycle": "Use the game's map cycle",
+        "addMaps": "Add maps",
+        "editRotation": "Edit rotation",
+        "loadFailed": "Couldn't load the map rotation",
+        "fromFileTitle": "Rotation made from the file",
+        "emptyTitle": "No maps in the rotation",
+        "listsNoMaps": "{file} lists no maps.",
+        "editAfterInstall": "Edit the rotation after the game is installed.",
+        "reorderFailed": "Couldn't reorder the rotation",
+        "notInstalled": "Not installed",
+        "playingNow": "Playing now",
+        "moveUp": "Move {map} up",
+        "moveDown": "Move {map} down",
+        "removeMap": "Remove {map}",
+        "workshopMaps": "Steam Workshop maps",
+        "onThisServer": "On this server",
+        "addHint": "Each map you choose joins the end of the rotation.",
+        "allInRotation": "Every map the server has is in the rotation.",
+        "resetTitle": "Go back to the game's map cycle",
+        "resetBody": "This deletes the rotation made here. The server goes back to reading its own map cycle file.",
+        "removeWorkshopBody": "{map} is taken off this server, and you can add it again from the Steam Workshop any time.",
+        "changeCycleFailed": "Couldn't change the rotation",
+        "credit": "Map pictures from {source}.",
+        "shop": {
+            "inRotation": "In the rotation",
+            "placeholder": "Map or Workshop link",
+            "searching": "Searching...",
+            "search": "Search",
+            "failed": "Couldn't search the Steam Workshop",
+            "pasted": "A Workshop link or item id pasted above is looked up on its own, and may still work.",
+            "onlyOthers": "The Workshop has nothing but items that are not maps for that.",
+            "noMatch": "No Workshop maps matched.",
+            "leftOut": {
+                "one": "{count} result is not a map and left out.",
+                "other": "{count} results are not maps and left out."
+            }
+        },
+        "finishFailed": "Couldn't finish setup",
+        "setup": {
+            "mode": "Game Mode",
+            "modeBody": "Pick a game mode and the server plays its maps in turn, or leave it mixed. You can change this any time on the Maps tab.",
+            "failed": "Couldn't load {game}'s maps",
+            "modeShownBy": "{mode}, shown by {map}",
+            "mixed": "Mixed",
+            "mixedDescription": "The game's own map cycle",
+            "mixedShownBy": "Mixed, shown by {maps}",
+            "map": "Starting Map",
+            "mapBody": "The server starts on this map, then plays the other {mode} maps in turn. Change the rotation any time on the Maps tab.",
+            "mapBodyMixed": "The server starts on this map, then follows the game's own map cycle."
+        }
+    },
+    "mods": {
+        "source": {
+            "changeInProgress": "Wait for the current SourceMod change to finish",
+            "loadFailed": "SourceMod did not load {file}: {reply}",
+            "turnOnBeforeAdding": "Turn SourceMod on before adding plugins",
+            "turnOnFirst": "Turn SourceMod on in Mods first",
+            "uploadPlugins": "Upload plugins",
+            "turnOnFailed": "Couldn't turn {what} on",
+            "turnOffFailed": "Couldn't turn {what} off",
+            "removeFailed": "Couldn't remove {plugin}",
+            "addedOn": {
+                "one": "{plugins} is on.",
+                "other": "{plugins} are on."
+            },
+            "addFailed": "Couldn't add the plugins",
+            "downloading": "Downloading and turning on…",
+            "turningOff": "Turning off…",
+            "loadWithServer": "Metamod:Source and SourceMod load with the server.",
+            "adminCommands": "Admin commands, map votes and plugins, by AlliedModders.",
+            "pageLoadFailed": "Couldn't load SourceMod",
+            "addedTitle": "Plugins added",
+            "runningNow": "They are running now.",
+            "restartTitle": "Applies after a restart",
+            "restartLoad": "Restart the server to load SourceMod and its plugins.",
+            "restartRuns": "SourceMod runs until the server restarts.",
+            "missingTitle": "SourceMod's files are missing",
+            "missingBody": "The server won't start with SourceMod on. Turn it off and on again to reinstall it.",
+            "plugins": "Plugins",
+            "pluginOn": "{plugin} on",
+            "removeTitle": "Remove {plugin}",
+            "removeBody": "{file} is deleted from the server. Its settings in cfg/sourcemod stay.",
+            "changesLive": "Changes apply on the running server at once. Find more plugins on the AlliedModders forums and upload their compiled .smx files.",
+            "changesNextStart": "Changes apply when the server starts. Find more plugins on the AlliedModders forums and upload their compiled .smx files.",
+            "missing": "SourceMod is on, but its files are missing from the server folder. Turn it off and on again in Mods to reinstall it.",
+            "choosePlugin": "Choose a plugin by its .smx file name",
+            "noFolder": "The package has no {folder} folder",
+            "incomplete": "SourceMod did not install completely; install it again",
+            "uploadedByYou": "Uploaded by you",
+            "notInstalled": "{file} is not installed",
+            "comesWith": "{file} comes with SourceMod; turn it off instead",
+            "nothingUploaded": "Nothing was uploaded. Choose the files again.",
+            "notPlugin": "{file} is not a SourceMod plugin. Upload the compiled .smx, not the .sp source.",
+            "bundledName": "{file} has the name of a plugin SourceMod comes with; rename it",
+            "notCompiled": "{file} is not a compiled SourceMod plugin",
+            "about": {
+                "admin-flatfile": "Reads admins from configs/admins_simple.ini and admins.cfg. Admins made on Players are kept there.",
+                "adminhelp": "Lists the admin commands a player may use, with sm_help.",
+                "adminmenu": "The in-game admin menu, opened with sm_admin.",
+                "antiflood": "Stops players from spamming chat.",
+                "basebans": "sm_ban, sm_unban and sm_addban for admins.",
+                "basechat": "Admin chat and server-wide messages: sm_say, sm_csay, sm_psay.",
+                "basecomm": "Mutes and gags players: sm_mute, sm_gag, sm_silence.",
+                "basecommands": "sm_kick, sm_map, sm_rcon, sm_cvar and other core admin commands.",
+                "basetriggers": "Answers chat words like timeleft, nextmap and ff.",
+                "basevotes": "Admin votes on maps, kicks and bans.",
+                "clientprefs": "Lets plugins remember each player's settings.",
+                "funcommands": "Admin commands such as sm_slap, sm_burn and sm_beacon.",
+                "funvotes": "Admin votes for gravity, burning and other fun.",
+                "nextmap": "Shows and sets the next map: sm_nextmap.",
+                "playercommands": "sm_slay and sm_rename for admins.",
+                "reservedslots": "Keeps slots free for admins on a full server.",
+                "sounds": "sm_play for admins.",
+                "mapchooser": "Holds a vote for the next map near the end of the current one.",
+                "nominations": "Lets players nominate maps for the map vote. Needs Map Chooser.",
+                "randomcycle": "Picks the next map at random from the map cycle.",
+                "rockthevote": "Players type rtv to start a vote to change the map. Needs Map Chooser.",
+                "admin-sql-prefetch": "Reads admins from a database when the map starts.",
+                "admin-sql-threaded": "Reads admins from a database as they join.",
+                "sql-admin-manager": "Admin commands for a database of admins."
+            }
+        }
     }
 }

@@ -103,7 +103,7 @@ impl Server {
     }
 
     /// Finds out at once how it is.
-    pub fn measure(&self) {
+    pub fn measure(&mut self) {
         if self.talk.is_some() {
             self.write("");
         }

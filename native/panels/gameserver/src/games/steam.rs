@@ -17,6 +17,7 @@ use paper::panel::Packages;
 use serde_json::{Map, Value, json};
 
 use self::run::Program;
+pub use self::run::client;
 use super::{Endpoints, Job, Pending, release::FOLDER};
 use crate::{
     WORDS,
@@ -197,8 +198,20 @@ pub fn lead(link: &Path, target: &Path, lang: &str) -> Result<()> {
     folders::link(link, if cfg!(windows) { target } else { &back }).with_context(|| link.display().to_string())
 }
 
-/// The number of someone's account, from what a game calls them, such as `Steam_76561198000000001`.
+/// The number of someone's account, from what a game calls them, such as `Steam_76561198000000001`, `STEAM_0:1:7` or
+/// `[U:1:15]`.
 fn account(id: &str) -> Option<u64> {
+    let small = |own: &str| own.parse::<u32>().ok().filter(|_| own.bytes().all(|byte| byte.is_ascii_digit()));
+    let which = if let Some(own) = id.strip_prefix("[U:1:").and_then(|own| own.strip_suffix(']')) {
+        small(own).map(u64::from)
+    } else {
+        // Which half it's in, and where in that
+        let parts = id.strip_prefix("STEAM_").and_then(|own| own.split_once(':')).and_then(|(_, own)| own.split_once(':'));
+        parts.and_then(|(half, own)| Some(u64::from(small(own)?) * 2 + u64::from(small(half).filter(|half| *half < 2)?)))
+    };
+    if let Some(which) = which {
+        return (1..1 << 32).contains(&which).then_some(FIRST_ACCOUNT + which);
+    }
     let own = if id.get(..6).is_some_and(|own| own.eq_ignore_ascii_case("steam_")) { &id[6..] } else { id };
     let number = own.parse().ok().filter(|_| own.len() == 17 && own.bytes().all(|byte| byte.is_ascii_digit()))?;
     (FIRST_ACCOUNT + 1..FIRST_ACCOUNT + (1 << 32)).contains(&number).then_some(number)
@@ -258,7 +271,20 @@ mod tests {
     fn only_people_on_steam_have_an_account_there() {
         assert_eq!(account("Steam_76561198000000001"), Some(76_561_198_000_000_001));
         assert_eq!(account("76561198000000001"), Some(76_561_198_000_000_001));
-        for own in ["Xbox_76561198000000001", "Steam_1", "Steam_76561197960265728", "Steam_99999999999999999", "Steam_+6561198000000001", "Éric_x"] {
+        assert_eq!((account("STEAM_0:1:7"), account("[U:1:15]")), (Some(76_561_197_960_265_743), Some(76_561_197_960_265_743)));
+        for own in [
+            "STEAM_0:2:7",
+            "STEAM_0:0:0",
+            "STEAM_0:1:4294967295",
+            "[U:1:x]",
+            "BOT",
+            "Xbox_76561198000000001",
+            "Steam_1",
+            "Steam_76561197960265728",
+            "Steam_99999999999999999",
+            "Steam_+6561198000000001",
+            "Éric_x",
+        ] {
             assert_eq!(account(own), None, "{own}");
         }
     }

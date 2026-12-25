@@ -388,8 +388,11 @@ impl Own {
             let options = if own.iter().any(|look| matches!(look, Look::Options { .. })) { server.watch_options() } else { None };
             let configs = if own.iter().any(|look| matches!(look, Look::Config { .. })) { server.watch_configs() } else { None };
             let crossplay = if own.iter().any(|look| matches!(look, Look::Crossplay { .. })) { server.watch_crossplay() } else { None };
+            let mods = if own.iter().any(|look| matches!(look, Look::Mods { .. })) { server.watch_mods() } else { None };
             let rules = if own.iter().any(|look| matches!(look, Look::Rules { .. })) { server.watch_rules() } else { None };
             let worlds = if own.iter().any(|look| matches!(look, Look::Worlds { .. })) { server.watch_worlds() } else { None };
+            let levels = own.iter().copied().filter(|look| matches!(look, Look::Levels { .. } | Look::Shop { .. })).collect::<Vec<_>>();
+            let levels = server.watch_levels(&levels, panel.endpoints());
             let shelf: Vec<&Look> = own
                 .iter()
                 .copied()
@@ -414,8 +417,10 @@ impl Own {
                 .chain(options)
                 .chain(configs)
                 .chain(crossplay)
+                .chain(mods)
                 .chain(rules)
                 .chain(worlds)
+                .chain(levels)
                 .chain(logs)
                 .chain(map)
                 .chain(places)
@@ -432,6 +437,7 @@ impl Own {
                 if let Some((name, file)) = server.drawing() {
                     self.images.want(name, || Some(say(Box::pin(async move { Ok(Some(tokio::fs::read(file).await?)) }))));
                 }
+                server.stills(endpoints).for_each(|(own, look)| self.images.want(&own, || look().map(say)));
             }
         }
         let of_backups = looks.iter().filter_map(Look::of_backups).collect();
@@ -461,6 +467,7 @@ impl Own {
             .iter()
             .flat_map(|own| own.first(FACES).chain(own.icons()).chain(own.pictures()).chain(own.drawing().map(|own| own.0)))
             .map(String::from)
+            .chain(self.servers.iter().flat_map(|own| own.stills_named()))
             .chain(used.map(String::from))
             .collect();
         self.images.tidy(panel, &used);
@@ -581,7 +588,10 @@ impl Own {
                 return Ok(false);
             }
             To::Measure => server.measure(),
-            To::AskFaces => self.images.again(),
+            To::AskFaces => {
+                server.find_levels_again();
+                self.images.again();
+            }
             To::AskSteam => server.stale(&Look::Steam { server: id, lang: String::new() }),
             To::Save => {
                 server.save(ticket)?;
@@ -608,7 +618,17 @@ impl Own {
                 self.keep(&id);
                 return done;
             }
+            To::Levels(staging) => {
+                let done = server.arrange(panel, staging, ticket);
+                self.keep(&id);
+                return done;
+            }
             To::Addon(errand) => return server.shelve(panel, errand, ticket),
+            To::Mods(modding) => {
+                let done = server.modify(panel, modding, ticket);
+                self.keep(&id);
+                return done;
+            }
             To::Files(filing) => {
                 server.file(panel, filing, ticket)?;
                 return Ok(false);

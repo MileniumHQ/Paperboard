@@ -5,6 +5,7 @@ use crate::{
     WORDS,
     catalog::{Answer, Catalog, Query},
     games::{self, Game, Software, Version, release::Releases},
+    levels::Finding,
     list::new_name,
     server::explain,
     window::{Act, Art, Computer, Dialog, Window, icon, row},
@@ -18,6 +19,10 @@ pub enum At {
     Software,
     Version,
     Install,
+    /// How it's played, for a game with many ways to.
+    Mode,
+    /// The map that it starts on.
+    Level,
 }
 
 /// What someone has chosen so far.
@@ -42,6 +47,11 @@ pub struct Draft {
     /// The server whose backup it's made from, and which of them. The last one until someone picks one.
     pub of: String,
     pub backup: String,
+    /// How it's to be played, once someone said so. Nothing is any way.
+    pub mode: Option<String>,
+    /// Where it starts, and what's typed to find that.
+    pub map: String,
+    pub finding: Finding,
 }
 
 impl Default for Draft {
@@ -62,6 +72,9 @@ impl Default for Draft {
             offered: false,
             of: empty(),
             backup: empty(),
+            mode: None,
+            map: empty(),
+            finding: Finding::default(),
         }
     }
 }
@@ -270,8 +283,15 @@ impl Window {
                 children.extend(self.installing(id, computer, server, catalog));
                 server.is_set_up
             }
+            At::Mode | At::Level => {
+                let (parts, is_ready) = self.play_step(id, computer, server);
+                children.extend(parts);
+                is_ready && !self.waits
+            }
         };
-        let is_last = self.draft.at == At::Install;
+        let installs = self.draft.at == At::Install;
+        let asks = Self::levels_of(server).is_some_and(|own| own.cycles().is_some());
+        let is_last = self.draft.at == At::Level || installs && !asks;
         let (words, symbol) = if is_last { ("setup.finish", "check_circle") } else { ("setup.next", "arrow_forward") };
         let on = PaperButton {
             key: "next".into(),
@@ -282,14 +302,23 @@ impl Window {
             children: nodes![self.say(words), icon(symbol)],
             ..Default::default()
         };
+        let before = (self.draft.at == At::Level).then(|| {
+            Node::from(PaperButton {
+                key: "before".into(),
+                disabled: self.waits,
+                on_click: Action::new(Act::Before),
+                children: nodes![icon("arrow_back"), self.say("setup.back")],
+                ..Default::default()
+            })
+        });
         // There's no way on while it's on its way
-        let waits = is_last && !server.is_set_up && !matches!(server.setup, Some(Setup::Failed { .. }));
+        let waits = installs && !server.is_set_up && !matches!(server.setup, Some(Setup::Failed { .. }));
         PaperWizardStep {
             key: format!("{:?}", self.draft.at),
-            width: if is_last { PaperSize::Panel } else { PaperSize::PanelLarge },
-            fill: self.draft.at == At::Version && !Self::has_releases(server),
+            width: if installs { PaperSize::Panel } else { PaperSize::PanelLarge },
+            fill: self.draft.at == At::Version && !Self::has_releases(server) || matches!(self.draft.at, At::Mode | At::Level),
             children,
-            footer: if waits { Vec::new() } else { nodes![on] },
+            footer: if waits { Vec::new() } else { before.into_iter().chain(nodes![on]).collect() },
             ..Default::default()
         }
         .into()
@@ -301,6 +330,8 @@ impl Window {
             At::Software => "setup.softwareTitle",
             At::Version => "setup.chooseVersion",
             At::Install => "setup.stepInstall",
+            At::Mode => "levels.setup.mode",
+            At::Level => "levels.setup.map",
         })
     }
 
@@ -546,6 +577,7 @@ impl Window {
                 Step::Looking => "steam.checkingSteam",
                 Step::Checking => "steam.checkingFiles",
                 Step::Installing => "release.settingUp",
+                Step::Runtime { own, .. } => return WORDS.get(&self.lang, "setup.going.runtime", &[("name", &own)]),
                 _ => "setup.steps.downloading",
             };
             return WORDS.get(&self.lang, words, &[("name", &app.name)]);

@@ -67,7 +67,7 @@ impl Daily {
 
 impl Server {
     /// Says in the game's chat what happens in so many minutes.
-    pub fn tell_players(&self, words: &str, minutes: u64) {
+    pub fn tell_players(&mut self, words: &str, minutes: u64) {
         if let Some(Ok(line)) = self.runs().map(|runs| runs.tell(&self.word(words, &[("count", &minutes)]))) {
             self.write(&line);
         }

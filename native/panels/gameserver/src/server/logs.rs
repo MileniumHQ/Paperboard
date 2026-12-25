@@ -63,6 +63,11 @@ fn all(folder: &Path) -> Result<Vec<Log>> {
     Ok(all)
 }
 
+/// Where the newest one is.
+pub fn newest(folder: &Path) -> Result<Option<PathBuf>> {
+    Ok(all(folder)?.first().map(|own| folder.join(&own.name)))
+}
+
 impl Server {
     /// Someone looks at which there are. Returns when to do so again.
     pub fn watch_logs(&mut self) -> Option<Duration> {

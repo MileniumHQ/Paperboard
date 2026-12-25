@@ -9,6 +9,7 @@ mod palworld;
 pub mod release;
 mod rust;
 mod seen;
+mod source;
 pub mod steam;
 pub mod swap;
 pub mod talks;
@@ -26,7 +27,7 @@ use std::{
 
 use anyhow::{Result, anyhow, bail};
 use fetch::Check;
-use paper::{ConsoleLineType, PackageState, StyledColor, StyledFormat, files::Fetcher, panel::Packages, styled::Styled};
+use paper::{ConsoleLineType, PackageState, PaperBadgeVariant, PaperRole, StyledColor, StyledFormat, files::Fetcher, panel::Packages, styled::Styled};
 use serde_json::{Map, Value};
 
 #[cfg(test)]
@@ -40,7 +41,8 @@ use crate::{
     WORDS,
     list::Saved,
     words::{
-        Choice, Facts, Ground, Known, Land, Live, Moved, Naming, Offer, Order, Plan, Player, Project, Rule, Runtime, Setup, Step, Terms, Wanted, Who, World,
+        Choice, Cycle, Facts, Ground, Known, Land, Level, Live, Moved, Naming, Offer, Order, Plan, Player, Plugin, Project, Rule, Runtime, Setup, Shop,
+        Staging, Step, Terms, Wanted, Who, World,
     },
     world_files::Upload,
 };
@@ -177,6 +179,25 @@ pub struct Tile {
     pub icon: &'static str,
     pub label: String,
     pub value: String,
+}
+
+/// What a plain page of players has about one of them that only their game knows how to say.
+pub struct About {
+    /// What they do now, for the list. Empty unless they're on.
+    pub playing: String,
+    /// Shown after whether they're on.
+    pub badges: Vec<String>,
+    /// What `facts` are.
+    pub title: String,
+    pub facts: Vec<Fact>,
+}
+
+pub struct Fact {
+    /// A Material Symbol.
+    pub icon: &'static str,
+    pub label: String,
+    pub value: String,
+    pub tone: Option<PaperRole>,
 }
 
 /// Something that whoever looks at a running server is told.
@@ -346,6 +367,10 @@ pub enum Said {
         whose: String,
         at: Whereabouts,
     },
+    /// Another line of the answer to `Runs::who`, which isn't about one of them.
+    More,
+    /// Others may be on than it said, so it's asked again.
+    Others,
     /// One of its lists of players may be different.
     Lists,
     /// This is so from now on, as its settings are to say.
@@ -377,6 +402,14 @@ pub trait Players: Sync {
     fn needs_server(&self) -> bool {
         false
     }
+    /// The key of why nobody can be given any of what that page `gives` yet.
+    fn holds_back(&self, _facts: &Facts) -> Option<&'static str> {
+        None
+    }
+    /// How it's marked there who is an operator.
+    fn marks(&self) -> PaperBadgeVariant {
+        PaperBadgeVariant::Monochrome
+    }
     /// Whether someone can be sent away who may come back.
     fn kicks(&self) -> bool {
         true
@@ -398,6 +431,10 @@ pub trait Players: Sync {
     /// Its commands only find those who are on. The others are banned in its files, which it reads whenever someone joins.
     fn finds_only_those_on(&self) -> bool {
         false
+    }
+    /// What has a running server send away someone who just joined it and is banned, and what its console says of that.
+    fn turns_away(&self, _its: &Its, _live: &Live, _name: &str) -> Result<Option<(String, String)>> {
+        Ok(None)
     }
     /// Whoever has this name.
     fn find(&self, folder: PathBuf, name: String, naming: Option<Naming>, endpoints: Endpoints, lang: String) -> Pending<Who>;
@@ -423,6 +460,23 @@ pub trait Players: Sync {
     fn ask(&self, _name: &str) -> Vec<String> {
         Vec::new()
     }
+    /// Those on a running server whom nobody plays.
+    fn bots(&self, _live: &Live) -> Vec<Player> {
+        Vec::new()
+    }
+    fn about(&self, _player: &Player, _live: &Live, _lang: &str) -> Option<About> {
+        None
+    }
+    /// Its lists only have accounts, so whoever is banned by name has to be found first.
+    fn goes_by_ids(&self) -> bool {
+        false
+    }
+    /// Gives an order for a running server what that calls whom it's about, where only a run knows.
+    fn point(&self, _live: &Live, _order: &mut Order) {}
+    /// What a running server is told once `apply` changed its files.
+    fn tells(&self, _order: &Order, _live: &Live) -> Vec<String> {
+        Vec::new()
+    }
     /// Their face, when they have one of their own. `None` for whom there's nothing to look up.
     fn face(&self, _id: &str, _endpoints: &Endpoints) -> Option<Pending<Option<Vec<u8>>>> {
         None
@@ -437,6 +491,52 @@ pub trait Rules: Sync {
     fn commands(&self, saved: &Saved, folder: &Path, world: &str, id: &str, value: &Value) -> Vec<String>;
     /// The rule that a line says was set, and to what.
     fn heard(&self, line: &str) -> Option<(String, Value)>;
+}
+
+/// The maps that a server can play, of which it starts on one.
+pub trait Levels: Sync {
+    /// The option that says which one that is.
+    fn option(&self) -> &'static str;
+    /// The one that a running server plays.
+    fn playing(&self, live: &Live) -> Option<String>;
+    /// Whether one can be called this, so that it leads nowhere else.
+    fn is_name(&self, name: &str) -> bool;
+    /// All that it has, by their names, and those it goes through.
+    fn read(&self, its: &Its) -> Result<Stock>;
+    /// What people call them, by their names in lower case, where someone else knows that.
+    fn titles(&self, _endpoints: &Endpoints) -> Option<Pending<BTreeMap<String, String>>> {
+        None
+    }
+    /// Where that and their pictures are from, which `levels.<game>.credit` names.
+    fn credit(&self) -> Option<&'static str> {
+        None
+    }
+    fn cycles(&self) -> Option<&'static dyn Cycles> {
+        None
+    }
+    /// What there is to know of the one with this name, without looking for it.
+    fn about(&self, name: &str) -> Level;
+    /// Its picture, as a PNG. `None` where there's nothing to look up.
+    fn picture(&self, folder: &Path, name: &str, endpoints: &Endpoints) -> Option<Pending<Option<Vec<u8>>>>;
+}
+
+/// The maps that a server has.
+#[derive(Debug, Default, PartialEq)]
+pub struct Stock {
+    pub all: Vec<Level>,
+    pub cycle: Option<Cycle>,
+}
+
+/// How a game goes from one map to the next, some of which players made.
+pub trait Cycles: Sync {
+    /// The settings that are different once that's done. One to add is `found` by then.
+    fn plan(&self, its: &Its, live: &Live, staging: &Staging, found: Option<&Value>) -> Result<Map<String, Value>>;
+    /// What has a running server go through others.
+    fn tells(&self, saved: &Saved) -> String;
+    /// What's kept of one that players made, with its `title`. Fails when it isn't a map.
+    fn look_up(&self, item: String, endpoints: &Endpoints, lang: &str) -> Pending<Value>;
+    /// Those that go by these words, or are played most. A link to one is as good.
+    fn find(&self, typed: String, endpoints: &Endpoints) -> Pending<Shop>;
 }
 
 /// Which world a file is, by its start.
@@ -656,6 +756,39 @@ pub trait Addons: Sync {
     }
 }
 
+/// Something that a game loads beside itself, which has plugins of its own. Someone turns all of it on or off.
+pub trait Mods: Sync {
+    /// The setting that says which.
+    fn setting(&self) -> &'static str;
+    fn name(&self) -> &'static str;
+    fn is_on(&self, facts: &Facts) -> bool;
+    /// Whether a server loaded it when it started.
+    fn runs(&self, live: &Live) -> bool;
+    /// What it comes in.
+    fn packages(&self) -> &'static [&'static str];
+    /// Whether all of it is in a server's folder.
+    fn is_here(&self, folder: &Path) -> bool;
+    /// Puts what these packages have there, but for what is already.
+    fn install(&self, folder: &Path, packages: &[PathBuf], lang: &str) -> Result<()>;
+    /// Has the game find it at its next start, or not, as it's set.
+    fn place(&self, its: &Its) -> Result<()>;
+    fn plugins(&self, folder: &Path) -> Result<Vec<Plugin>>;
+    /// Returns whether that's different.
+    fn turn(&self, folder: &Path, file: &str, on: bool, lang: &str) -> Result<bool>;
+    /// For good.
+    fn remove(&self, folder: &Path, file: &str, lang: &str) -> Result<()>;
+    /// Fails for a name that a new one can't have.
+    fn accepts(&self, file: &str, lang: &str) -> Result<()>;
+    /// These are where each is now, by their names. None is added when one can't be.
+    fn add(&self, folder: &Path, new: &BTreeMap<String, PathBuf>, lang: &str) -> Result<()>;
+    /// What has a running server load one, or let go of it.
+    fn command(&self, file: &str, on: bool) -> String;
+    /// The IDs of those who may do everything with it.
+    fn admins(&self, folder: &Path) -> Result<Vec<String>>;
+    /// What a line says about whether this one was loaded, or why not.
+    fn answer(&self, file: &str, line: &str) -> Option<Result<(), String>>;
+}
+
 /// The numbers of a version, to tell which is newer. A 0 at its end says nothing.
 pub fn numbers(version: &str) -> Vec<u32> {
     let mut all: Vec<u32> = version.split('.').map_while(|own| own.parse().ok()).collect();
@@ -719,6 +852,10 @@ pub struct PackRelease {
 /// What's particular to one game's servers. `folder` is the server's own.
 pub trait Runs: Sync {
     fn software(&self) -> &'static [Software];
+    /// What the words are under that it has together with games like it, where a game's own are under its name.
+    fn family(&self) -> Option<&'static str> {
+        None
+    }
     /// The one that a server has whose settings don't say.
     fn unsaid(&self) -> &'static str {
         match self.software() {
@@ -788,6 +925,10 @@ pub trait Runs: Sync {
     fn tiles(&self, _facts: &Facts, _lang: &str) -> [Tile; 2] {
         ["", ""].map(|icon| Tile { icon, label: String::new(), value: String::new() })
     }
+    /// The same for one that's on, where that says more.
+    fn tiles_now(&self, facts: &Facts, _live: &Live, lang: &str) -> [Tile; 2] {
+        self.tiles(facts, lang)
+    }
     /// What players can type to join one that's on, instead of its address.
     fn code(&self, _live: &Live) -> Option<String> {
         None
@@ -840,6 +981,14 @@ pub trait Runs: Sync {
     fn ready(&self, _folder: &Path) -> Result<()> {
         Ok(())
     }
+    /// The columns and rows of the terminal that it needs to read commands.
+    fn terminal(&self) -> Option<(u16, u16)> {
+        None
+    }
+    /// The run is over, and `live` is how it went last.
+    fn ends(&self, _its: &Its, _live: &mut Live) -> Result<()> {
+        Ok(())
+    }
     /// The run is over, however that came. It may have written down the port it moved to, or something secret.
     fn over(&self, folder: &Path, moved: Option<Moved>) -> Result<()>;
     /// Speaks with a running server, for one that isn't told anything where it runs. It goes on until the run is over.
@@ -866,6 +1015,14 @@ pub trait Runs: Sync {
         self.read(line)
     }
     fn kind(&self, line: &str) -> ConsoleLineType;
+    /// How its console shows a line that it doesn't show as it came. Nothing for one that nobody has to see.
+    fn shown(&self, _line: &str) -> Option<String> {
+        None
+    }
+    /// What has a running server do what this line says, when it can't read all that's in one.
+    fn pass(&self, _folder: &Path, line: &str) -> Result<String> {
+        Ok(line.into())
+    }
     /// How it reads this line.
     fn bytes(&self, line: &str) -> Vec<u8> {
         format!("{line}\n").into_bytes()
@@ -932,10 +1089,16 @@ pub trait Runs: Sync {
     fn worlds(&self) -> Option<&'static dyn Worlds> {
         None
     }
+    fn levels(&self) -> Option<&'static dyn Levels> {
+        None
+    }
     fn addons(&self) -> Option<&'static dyn Addons> {
         None
     }
     fn packs(&self) -> Option<&'static dyn Packs> {
+        None
+    }
+    fn mods(&self) -> Option<&'static dyn Mods> {
         None
     }
     /// The files that this software keeps its own settings in, which can be none. `None` when there's nothing to it.
@@ -978,6 +1141,10 @@ pub trait Runs: Sync {
     fn commands(&self, _id: &str, _all: &Map<String, Value>) -> Vec<String> {
         Vec::new()
     }
+    /// It's set like this from now on, while it runs. For what it reads again before its next start.
+    fn rewrite(&self, _its: &Its, _all: &Map<String, Value>) -> Result<()> {
+        Ok(())
+    }
     /// What setting this comes down to, when it's about who may join.
     fn order(&self, _id: &str, _value: &Value) -> Option<Order> {
         None
@@ -1004,9 +1171,9 @@ static GAMES: [Game; 9] = [
     game!("factorio", "Factorio", "factory", Some(&factorio::Factorio)),
     game!("palworld", "Palworld", "pets", Some(&palworld::Palworld)),
     game!("rust", "Rust", "forest", Some(&rust::Rust)),
-    game!("counter-strike-2", "Counter-Strike 2", "sports_esports", None),
-    game!("team-fortress-2", "Team Fortress 2", "sports_esports", None),
-    game!("garrys-mod", "Garry's Mod", "construction", None),
+    game!("counter-strike-2", "Counter-Strike 2", "sports_esports", Some(&source::COUNTER_STRIKE_2)),
+    game!("team-fortress-2", "Team Fortress 2", "sports_esports", Some(&source::TEAM_FORTRESS_2)),
+    game!("garrys-mod", "Garry's Mod", "construction", Some(&source::GARRYS_MOD)),
 ];
 
 pub fn all() -> &'static [Game] {
@@ -1015,4 +1182,10 @@ pub fn all() -> &'static [Game] {
 
 pub fn find(id: &str) -> Option<&'static Game> {
     GAMES.iter().find(|game| game.id == id)
+}
+
+/// Words of this kind that a game has of its own, or else those that all of its family have.
+pub fn words(lang: &str, kind: &str, game: &str, words: &str, values: &[(&str, &dyn fmt::Display)]) -> Option<String> {
+    let of = |own: &str| WORDS.find(lang, &format!("{kind}.{own}.{words}"), values);
+    of(game).or_else(|| of(find(game)?.runs?.family()?))
 }
