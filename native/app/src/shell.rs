@@ -312,6 +312,11 @@ impl Shell {
                     cx.notify();
                 }
             }
+            ViewMessage::Change { at, to } => {
+                if let Err(error) = paper.update(cx, |paper, cx| paper.change(&at, to, cx)) {
+                    eprintln!("paperboard: a panel changed something else than what it shows: {error}");
+                }
+            }
             ViewMessage::Screen { stream, cols, rows, past } => paper.update(cx, |paper, cx| paper.screen(stream, cols, rows, past, cx)),
             ViewMessage::Picture { name, data } => match BASE64.decode(data) {
                 Ok(file) => paper.update(cx, |paper, cx| paper.picture(name, file, cx)),

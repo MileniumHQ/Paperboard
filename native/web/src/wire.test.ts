@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { changed } from "./tree";
 import { bytesOf, jsonOf, pack, packStream, streamOf, Unpacker, VIEW } from "./wire";
 
 test("frames come out whole however their bytes are cut", () => {
@@ -23,4 +24,13 @@ test("the end of a connection isn't a frame", () => {
 
 test("an impossible size is refused", () => {
     expect(() => [...new Unpacker().take(new Uint8Array([255, 255, 255, 255]))]).toThrow();
+});
+
+test("only the part that's different is another one", () => {
+    const shown = { PaperFlex: { "a/b": 1, children: [{ PaperInput: { value: null } }, { Text: "Say" }] } };
+    const next = changed(shown, "/PaperFlex/children/0/PaperInput/value", "h");
+    expect(next).toEqual({ PaperFlex: { "a/b": 1, children: [{ PaperInput: { value: "h" } }, { Text: "Say" }] } });
+    expect(next.PaperFlex.children[1]).toBe(shown.PaperFlex.children[1]);
+    expect(changed(shown, "/PaperFlex/a~1b", 2).PaperFlex["a/b"]).toBe(2);
+    expect(() => changed(shown, "/PaperFlex/children/2/Text", "x")).toThrow();
 });

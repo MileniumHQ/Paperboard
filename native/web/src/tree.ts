@@ -12,6 +12,16 @@ export interface Node {
 
 const HOLDERS = ["children", "footer", "actions", "menu", "side", "front", "icon", "badge", "footerLeft", "footerRight", "back", "empty", "fileMenu", "folderMenu", "severalMenu", "spaceMenu", "fileTools", "aside", "tabs", "tools"];
 
+/** What's shown once the part at this place is another. The place is a JSON pointer, as in RFC 6901. */
+export function changed(shown: any, at: string, to: unknown): any {
+    const [step, ...rest] = at.slice(1).split("/");
+    const key = step.replaceAll("~1", "/").replaceAll("~0", "~");
+    if (shown?.[key] === undefined) throw new Error(`nothing is at ${at}`);
+    const own = Array.isArray(shown) ? [...shown] : { ...shown };
+    own[key] = rest.length ? changed(shown[key], `/${rest.join("/")}`, to) : to;
+    return own;
+}
+
 /** They go by what they stand for. */
 const CHOICES = new Set(["PaperListItem", "PaperSelectorItem", "PaperSelectMenuItem"]);
 

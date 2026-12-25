@@ -706,6 +706,9 @@ pub struct PanelInfo {
 pub enum ViewMessage {
     /// Panel to window: the whole view as it is now.
     Show { root: Node },
+    /// Panel to window: only this part of what was shown last is different. `at` is a JSON pointer, as
+    /// in RFC 6901.
+    Change { at: String, to: Value },
     /// Panel to window: a passing note.
     Toast(Toast),
     /// Panel to window: opens a page in the person's browser, right after they asked for that.

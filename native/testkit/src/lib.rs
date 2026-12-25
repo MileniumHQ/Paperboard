@@ -257,6 +257,7 @@ impl Window {
                     FrameKind::View if frame.view != self.view => self.answers.push(frame.read_json().unwrap()),
                     FrameKind::View => match frame.read_json().unwrap() {
                         ViewMessage::Show { root } => self.shown = serde_json::to_value(root).unwrap(),
+                        ViewMessage::Change { at, to } => *self.shown.pointer_mut(&at).expect("what's different was shown before") = to,
                         ViewMessage::Screen { stream, past: true, .. } => drop(self.printed.remove(&stream)),
                         ViewMessage::File { stream, info } => self.files.insert(stream, Fetched { info: Some(info), ..Default::default() }).map_or((), drop),
                         ViewMessage::NoFile { stream, why } => self.files.entry(stream).or_default().ended = Some(Err(why)),

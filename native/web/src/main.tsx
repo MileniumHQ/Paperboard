@@ -25,7 +25,7 @@ import { render } from "solid-js/web";
 import logo from "../../app/assets/logo.svg?raw";
 import { connect, SETTINGS, type Control, type Loss, type PanelInfo } from "./link";
 import { followProblems, PanelProblems } from "./problems";
-import { tidy, type Node } from "./tree";
+import { changed, tidy, type Node, type Sent } from "./tree";
 import { View, ViewRoot } from "./view";
 import { bytesOf, CONTROL, pack, packStream, STREAM, streamOf, textOf, VIEW, type Frame } from "./wire";
 import { lang, readPanel, say } from "./words";
@@ -62,6 +62,8 @@ function Shell() {
     const [icons, setIcons] = createStore<Record<string, string>>({});
     const [open, setOpen] = createSignal<Open>();
     const [shown, setShown] = createStore<{ root?: Node }>({});
+    /** The same as it was sent. */
+    let sent: unknown;
     const [lost, setLost] = createSignal<Loss>();
     const [refused, setRefused] = createSignal<Extract<Control, { is: "refused" }>>();
     const [version, setVersion] = createSignal("");
@@ -109,7 +111,12 @@ function Shell() {
         if (frame.kind === STREAM) return view.stream(...streamOf(frame));
         const message = readPanel(textOf(frame));
         if (view.files.hear(message)) return letGo();
-        if (message.is === "show") leaving.has(frame.view) || setShown("root", reconcile(tidy(message.root), { key: "id" }));
+        if (message.is === "show" || message.is === "change") {
+            if (leaving.has(frame.view)) return;
+            sent = message.is === "show" ? message.root : changed(sent, message.at, message.to);
+            // The store writes in what it's given
+            setShown("root", reconcile(tidy(structuredClone(sent) as Sent), { key: "id" }));
+        }
         else if (message.is === "screen") view.screen(message.stream).size(message.cols, message.rows, message.past);
         else if (message.is === "toast" && message.variant === "danger" && message.message) showError(message.title, message.message);
         else if (message.is === "toast") showToast({

@@ -353,10 +353,13 @@ impl Panel {
 
     /// Makes a window show this. Nothing is sent when it already does.
     pub fn show(&mut self, view: u64, root: Node) {
-        if self.shown.get(&view) != Some(&root) {
-            self.say(view, &ViewMessage::Show { root: root.clone() });
-            self.shown.insert(view, root);
-        }
+        let message = match self.shown.get(&view) {
+            Some(shown) if *shown == root => return,
+            Some(shown) => shown.until(&root),
+            None => ViewMessage::Show { root: root.clone() },
+        };
+        self.say(view, &message);
+        self.shown.insert(view, root);
     }
 
     pub fn say(&self, view: u64, message: &ViewMessage) {

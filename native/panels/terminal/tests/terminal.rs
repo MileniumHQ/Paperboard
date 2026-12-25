@@ -166,6 +166,7 @@ impl Terminal {
                 } else {
                     match frame.read_json().unwrap() {
                         ViewMessage::Show { root } => drop(self.shown.insert(view, root)),
+                        ViewMessage::Change { at, to } => self.shown.get_mut(&view).unwrap().change(&at, to).unwrap(),
                         ViewMessage::Screen { stream, cols, rows, past } => {
                             if past && self.sizes.insert((view, stream), (cols, rows)).is_some() {
                                 self.printed.remove(&(view, stream));

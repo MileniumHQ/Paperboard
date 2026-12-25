@@ -174,6 +174,14 @@ impl PaperView {
         cx.notify();
     }
 
+    /// Shows the same but for the part at this place.
+    pub fn change(&mut self, at: &str, to: Value, cx: &mut Context<Self>) -> Result<(), String> {
+        let mut root = self.root.clone().ok_or("nothing is shown yet")?;
+        root.change(at, to)?;
+        self.show(root, cx);
+        Ok(())
+    }
+
     /// Something is written in it that isn't saved.
     pub fn has_changes(&self, cx: &App) -> bool {
         self.browsers.values().any(|own| own.read(cx).is_dirty(cx))

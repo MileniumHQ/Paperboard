@@ -148,8 +148,10 @@ is the normal case, and the one on the same computer is a fast version of it.
 
 - **Nothing of this computer's in a view.** A view never holds a path, a port or an address for the
   window to open. What it needs is sent: an icon is named by its hash and asked for once.
-- **Small and in one direction.** A window needs no answers to draw. The panel sends the whole tree
-  when its state changes, and typing, scrolling and dragging happen in the window.
+- **Small and in one direction.** A window needs no answers to draw. The panel says the whole
+  tree when its state changes, and the `paper` crate sends the smallest part that has everything
+  that's different (`Change`, with a JSON pointer). A panel without that can send all of it (`Show`).
+  Typing, scrolling and dragging happen in the window.
 - **A connection may break at any time.** The daemon keeps the views of a window that dropped for 60
   seconds. Coming back with the `key` from `Welcome` goes on with them, and each is shown again as
   it is now. An open dialog is still open, and nothing is replayed.
