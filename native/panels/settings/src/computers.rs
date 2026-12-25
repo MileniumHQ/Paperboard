@@ -1,32 +1,35 @@
 //! The computers that act as one: adding, naming and removing them.
+mod adding;
+
 use std::{
-    collections::HashMap,
-    fmt::Display,
+    collections::{HashMap, HashSet},
     time::{SystemTime, UNIX_EPOCH},
 };
 
 use paper::{panel::Panel, *};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use tokio::sync::mpsc::UnboundedSender;
 
-use crate::{Window, bold, icon};
+use crate::{Page, Window, bold, computer::Pages, icon};
+use adding::{Draft, Paused, Step};
 
-fn on(act: Act) -> Action {
+pub fn on(act: Act) -> Action {
     Action::new(crate::Act::Computers(act))
 }
 
 /// The longest name for a computer, as v0.5 has it.
 const NAME: usize = 64;
 
-/// Where a computer listens unless it's told otherwise.
-const PORT: &str = "45464";
-/// The steps of adding one: choosing it, typing its address, and typing its code.
-const STEPS: u8 = 3;
-
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Act {
     /// To the page of this one.
     Info(String),
+    /// What it says of itself, once more.
+    Ask(String),
+    ChooseIcon(String),
+    ResetIcon(String),
+    RefusePorts(String),
     ShowCode,
     Add,
     /// Others may reach this one from now on.
@@ -36,9 +39,13 @@ pub enum Act {
     AddressTyped,
     PortTyped,
     CodeTyped,
+    UserTyped,
+    PasswordTyped,
     Next,
     Back,
-    AddAll,
+    SetUpAgain,
+    /// It's added with its code instead.
+    UseCode,
     Rename(String),
     NameTyped,
     RenameNow,
@@ -59,7 +66,9 @@ pub enum Dialog {
     Code {
         until: Option<u64>,
     },
-    Add(Draft),
+    /// The other computer typed it, and they all get to know each other.
+    Pairing,
+    Add(Box<Draft>),
     Rename {
         id: String,
         was: String,
@@ -71,55 +80,10 @@ pub enum Dialog {
     },
 }
 
-/// Which computer to add.
-#[derive(Default)]
-pub struct Draft {
-    at: Step,
-    /// The address of the one that's chosen, `TYPED`, or nothing yet.
-    chosen: String,
-    /// Of the one that's chosen.
-    name: String,
-    host: String,
-    port: String,
-    code: String,
-    /// Whether adding it was tried from this window, which is where it says how that went.
-    asked: bool,
-}
-
-/// One that isn't listed.
-const TYPED: &str = "typed";
-
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-enum Step {
-    #[default]
-    Choose,
-    Address,
-    Code,
-}
-
-impl Draft {
-    fn address(&self) -> String {
-        if self.chosen != TYPED {
-            return self.chosen.clone();
-        }
-        let (host, port) = (self.host.trim(), self.port.trim());
-        let port = if port.is_empty() { PORT } else { port };
-        if host.contains(':') && !host.starts_with('[') { format!("[{host}]:{port}") } else { format!("{host}:{port}") }
-    }
-
-    /// Whether what's typed or chosen is enough to go on.
-    fn can_go_on(&self) -> bool {
-        match self.at {
-            Step::Choose => !self.chosen.is_empty(),
-            Step::Address => !self.host.trim().is_empty(),
-            Step::Code => digits(&self.code).len() == 6,
-        }
-    }
-}
-
 /// How adding one goes, which is the same in every window.
-#[derive(Default)]
 pub struct Computers {
+    pub pages: Pages,
+    news: UnboundedSender<Paused>,
     code: Option<ShownCode>,
     adding: Option<Adding>,
     looks: bool,
@@ -127,6 +91,8 @@ pub struct Computers {
     nearby: Option<Nearby>,
     /// The window that last asked for something that can fail, and what that's called then.
     asked: Option<(u64, &'static str)>,
+    /// The one that last chose what happens with ports that are taken.
+    refused: Option<u64>,
 }
 
 struct Nearby {
@@ -147,7 +113,7 @@ fn grouped(digits: &str) -> String {
 }
 
 /// An address and its port, when it says one.
-fn parts(address: &str) -> (&str, Option<&str>) {
+pub fn parts(address: &str) -> (&str, Option<&str>) {
     let is_port = |port: &str| (1..=5).contains(&port.len()) && port.bytes().all(|own| own.is_ascii_digit());
     match address.rsplit_once(':') {
         Some((host, port)) if is_port(port) && (host.ends_with(']') || !host.contains(':')) => (host, Some(port)),
@@ -155,15 +121,22 @@ fn parts(address: &str) -> (&str, Option<&str>) {
     }
 }
 
-fn is_about_code(why: &Trouble) -> bool {
-    matches!(why, Trouble::WrongCode { .. } | Trouble::Wait { .. } | Trouble::TooManyGuesses | Trouble::NoCode)
-}
-
 fn is_name(name: &str) -> bool {
     (1..=NAME).contains(&name.trim().chars().count())
 }
 
 impl Computers {
+    pub fn new(news: UnboundedSender<Paused>) -> Self {
+        Self { news, pages: Pages::default(), code: None, adding: None, looks: false, nearby: None, asked: None, refused: None }
+    }
+
+    /// Nobody types in this window anymore.
+    pub fn on_pause(&self, panel: &Panel, windows: &mut HashMap<u64, Window>, (view, change): Paused) {
+        if let Some(Dialog::Add(draft)) = windows.get_mut(&view).map(|window| &mut window.computers) {
+            draft.paused(panel, change);
+        }
+    }
+
     pub fn act(&mut self, panel: &Panel, view: u64, window: &mut Window, act: Act, value: &Value) {
         let typed = value.as_str().unwrap_or_default();
         let act = match (act, &mut window.computers) {
@@ -176,49 +149,35 @@ impl Computers {
         };
         match (act, &mut window.computers) {
             (Act::Info(id), _) => window.computer = id,
+            (Act::Ask(id), _) => self.pages.ask(panel, &id),
+            (Act::ChooseIcon(id), _) => self.choose_icon(panel, view, id, Some(typed.into())),
+            (Act::ResetIcon(id), _) => self.choose_icon(panel, view, id, None),
+            (Act::RefusePorts(id), _) => {
+                self.refused = Some(view);
+                self.pages.refuse_ports(panel, &id, value == true);
+            }
             (Act::ShowCode, dialog) => {
                 *dialog = Dialog::Code { until: None };
                 self.asked = Some((view, "code.failed"));
                 panel.control(&Control::ShowCode);
             }
             (Act::Add, dialog) => {
-                *dialog = Dialog::Add(Draft { port: PORT.into(), ..Draft::default() });
-                // How the last one went is old news. One that's still going on is shown.
-                if matches!(self.adding, Some(Adding::Added { .. } | Adding::Failed { .. })) {
+                *dialog = Dialog::Add(Box::new(Draft::new()));
+                // How the last one went is old news
+                if !matches!(self.adding, Some(Adding::Asking { .. })) {
                     self.end_add(panel);
                 }
             }
-            (Act::Choose, Dialog::Add(draft)) => self.choose(draft, typed),
-            (Act::AddressTyped, Dialog::Add(draft)) => {
-                let (host, port) = parts(typed);
-                draft.host = host.into();
-                if let Some(port) = port {
-                    draft.port = port.into();
-                }
-            }
-            (Act::PortTyped, Dialog::Add(draft)) => draft.port = typed.into(),
-            (Act::CodeTyped, Dialog::Add(draft)) => draft.code = grouped(&digits(typed)),
-            (Act::Next, Dialog::Add(draft)) if draft.can_go_on() && !self.is_adding() => {
-                if draft.at != Step::Code && self.adding.is_some() {
-                    self.end_add(panel);
-                }
-                draft.at = match draft.at {
-                    Step::Choose if draft.chosen == TYPED => Step::Address,
-                    Step::Choose | Step::Address => Step::Code,
-                    Step::Code => {
-                        let (address, code) = (draft.address(), digits(&draft.code));
-                        self.adding = Some(Adding::Asking { address: address.clone() });
-                        draft.asked = true;
-                        panel.control(&Control::AddComputer { address, code });
-                        Step::Code
-                    }
-                };
-            }
-            (Act::Back, Dialog::Add(draft)) if !self.is_adding() => {
-                draft.at = if draft.at == Step::Code && draft.chosen == TYPED { Step::Address } else { Step::Choose };
-                self.end_add(panel);
-            }
-            (Act::AddAll, _) => panel.control(&Control::ConfirmAdd),
+            (Act::Choose, Dialog::Add(draft)) => self.choose(panel, draft, typed),
+            (Act::AddressTyped, Dialog::Add(draft)) => draft.address_typed(typed, view, &self.news),
+            (Act::PortTyped, Dialog::Add(draft)) => draft.port_typed(typed, view, &self.news),
+            (Act::CodeTyped, Dialog::Add(draft)) => draft.code_typed(typed),
+            (Act::UserTyped, Dialog::Add(draft)) => draft.user_typed(typed),
+            (Act::PasswordTyped, Dialog::Add(draft)) => draft.password_typed(typed),
+            (Act::Next, Dialog::Add(draft)) => self.next(panel, draft),
+            (Act::Back, Dialog::Add(draft)) => self.back(panel, draft),
+            (Act::SetUpAgain, Dialog::Add(draft)) => self.set_up(panel, draft),
+            (Act::UseCode, Dialog::Add(draft)) => self.use_code(panel, draft),
             (Act::Rename(id), dialog) => {
                 if let Some(name) = name_of(panel, &id) {
                     *dialog = Dialog::Rename { id, was: name.clone(), name };
@@ -255,33 +214,46 @@ impl Computers {
                 *dialog = Dialog::None;
             }
             // Typed into a dialog that has closed since
-            (Act::Allow | Act::Choose | Act::AddressTyped | Act::PortTyped | Act::CodeTyped | Act::Next | Act::Back | Act::NameTyped, _) => {}
+            (
+                Act::Allow
+                | Act::Choose
+                | Act::AddressTyped
+                | Act::PortTyped
+                | Act::CodeTyped
+                | Act::UserTyped
+                | Act::PasswordTyped
+                | Act::Next
+                | Act::Back
+                | Act::SetUpAgain
+                | Act::UseCode
+                | Act::NameTyped,
+                _,
+            ) => {}
         }
     }
 
-    fn is_adding(&self) -> bool {
-        matches!(self.adding, Some(Adding::Asking { .. } | Adding::Confirm { .. }))
-    }
-
-    /// The computer at this address, which someone chose or which was found first.
-    fn choose(&self, draft: &mut Draft, address: &str) {
-        let found = self.nearby.iter().flat_map(|nearby| &nearby.computers).find(|found| found.address == address);
-        (draft.chosen, draft.name) = found.map_or((TYPED.into(), String::new()), |found| (found.address.clone(), found.name.clone()));
+    fn choose_icon(&mut self, panel: &Panel, view: u64, id: String, icon: Option<String>) {
+        self.asked = Some((view, "info.iconFailed"));
+        panel.control(&Control::ChooseIcon { id, icon });
     }
 
     fn end_add(&mut self, panel: &Panel) {
-        self.adding = None;
-        panel.control(&Control::EndAdd);
+        if self.adding.take().is_some() {
+            panel.control(&Control::EndAdd);
+        }
     }
 
     /// A code ends with the last window that shows it, and looking with the last that chooses.
     pub fn settle(&mut self, panel: &Panel, windows: &HashMap<u64, Window>) {
+        let open: HashSet<&str> = windows.values().filter(|window| window.page == Page::Computers).map(|window| window.computer.as_str()).collect();
+        self.pages.settle(panel, &all(panel).collect::<Vec<_>>(), &open);
         let looks = windows.values().any(|window| matches!(&window.computers, Dialog::Add(draft) if draft.at == Step::Choose));
         if looks != self.looks {
             self.looks = looks;
             self.nearby = None;
             panel.control(if looks { &Control::LookNearby } else { &Control::EndLookNearby });
         }
+        self.settle_adding(panel, windows);
         if self.code.is_some() && !windows.values().any(|window| matches!(window.computers, Dialog::Code { .. })) {
             self.code = None;
             panel.control(&Control::HideCode);
@@ -296,14 +268,26 @@ impl Computers {
                 let first = self.nearby.iter().flat_map(|nearby| &nearby.computers).next().map(|found| found.address.clone());
                 for window in windows.values_mut() {
                     if let (Dialog::Add(draft), Some(first)) = (&mut window.computers, &first)
-                        && draft.chosen.is_empty()
+                        && draft.is_open()
                     {
-                        self.choose(draft, first);
+                        self.choose(panel, draft, first);
                     }
                 }
                 return;
             }
+            Control::Address { address, found } => return adding::on_address(windows, &address, &found),
+            Control::Computer { id, about, ports, why } => return self.pages.on_answer(&id, about, ports, why),
+            Control::PortsNotKept { id, why } => {
+                self.pages.ports_not_kept(&id);
+                if let Some((view, window)) = self.refused.take().and_then(|view| Some((view, windows.get(&view)?))) {
+                    window.toast(panel, view, ToastVariant::Danger, window.say("ports.notSaved"), why.say(&window.lang));
+                }
+                return;
+            }
             Control::GroupTrouble { why } => {
+                if self.asked.is_some_and(|(_, what)| what == "info.iconFailed") {
+                    self.pages.icon_not_kept();
+                }
                 if let Some((view, what)) = self.asked.take()
                     && let Some(window) = windows.get_mut(&view)
                 {
@@ -319,22 +303,17 @@ impl Computers {
             if let (Dialog::Code { until }, Some(code)) = (&mut window.computers, &self.code) {
                 *until = Some(code.until);
             }
-            match (&mut window.computers, &self.adding) {
-                (Dialog::Code { .. }, Some(Adding::Added { name, one_way })) => {
+            if self.follow(panel, *view, window) {
+                window.computers = Dialog::None;
+            }
+            match (&window.computers, &self.adding) {
+                (Dialog::Code { .. }, Some(Adding::Added { .. })) if panel.others().len() > 1 => {
+                    window.computers = Dialog::Pairing;
+                    continue;
+                }
+                (Dialog::Code { .. }, Some(Adding::Added { name, one_way, .. })) => {
                     let (variant, message) = if *one_way { (ToastVariant::Warning, "adding.oneWay") } else { (ToastVariant::Success, "adding.bothWays") };
                     window.toast(panel, *view, variant, window.say("adding.done"), window.say_with(message, &[("name", name)]));
-                }
-                // The new one in the list says enough, unless something isn't right
-                (Dialog::Add(_), Some(Adding::Added { name, one_way })) => {
-                    if *one_way {
-                        let name: &[(&str, &dyn Display)] = &[("name", name)];
-                        window.toast(panel, *view, ToastVariant::Warning, window.say_with("adding.added", name), window.say_with("adding.oneWay", name));
-                    }
-                }
-                // It's said where it's typed
-                (Dialog::Add(draft), Some(Adding::Failed { why })) if draft.asked && !is_about_code(why) && draft.chosen == TYPED => {
-                    draft.at = Step::Address;
-                    continue;
                 }
                 (Dialog::Code { until: Some(until) }, _) if self.code.is_none() && *until <= now => {
                     window.toast(panel, *view, ToastVariant::Info, window.say("code.ended"), window.say("code.endedHint"));
@@ -367,64 +346,18 @@ impl Computers {
         nodes![header, list]
     }
 
-    /// The page of one computer.
-    pub fn info(&self, panel: &Panel, window: &Window, computer: &ComputerInfo) -> Vec<Node> {
-        let own = computer.id == panel.own().id;
-        let rename =
-            PaperButton { on_click: on(Act::Rename(computer.id.clone())), children: nodes![icon("edit"), window.say("info.changeName")], ..Default::default() };
-        let (status, state) = state(window, computer, own);
-        let header =
-            PaperPageHeader { icon: computer.icon.clone(), title: computer.name.clone(), subtitle: state, status: Some(status), children: nodes![rename] };
-        let mut children = Vec::new();
-        if let Some(why) = computer.trouble.as_ref().filter(|_| !own) {
-            let title = window.say_with("info.unreachable", &[("name", &computer.name)]);
-            children.extend(nodes![PaperError { title, error: why.say(&window.lang), ..Default::default() }]);
-        }
-        let (host, port) = parts(&computer.address);
-        let is_name = !host.contains(':') && host.contains(|own: char| own.is_ascii_alphabetic());
-        let of_host = (if is_name { "info.networkName" } else { "info.ip" }, host);
-        let rows = [Some(of_host).filter(|own| !own.1.is_empty()), port.filter(|_| !own).map(|port| ("info.port", port))];
-        let rows: Vec<Node> = rows
-            .into_iter()
-            .flatten()
-            .map(|(key, value)| {
-                let title = window.say(key);
-                let words = PaperText { preset: PaperTextPreset::Label, children: value.into(), ..Default::default() };
-                let copy = PaperCopyButton { text: value.into(), title: window.say_with("info.copy", &[("what", &title)]), ..Default::default() };
-                let line = PaperFlex {
-                    direction: FlexDirection::Row,
-                    align: Align::Center,
-                    gap: PaperSpacing::Half,
-                    children: nodes![words, copy],
-                    ..Default::default()
-                };
-                PaperSettingItem { key: key.into(), title, children: nodes![line], ..Default::default() }.into()
-            })
-            .collect();
-        if !rows.is_empty() {
-            let header = PaperSectionHeader { icon: "lan".into(), title: window.say("info.address"), ..Default::default() };
-            let list = PaperSettingList { children: rows, ..Default::default() };
-            children.extend(nodes![PaperFlex { gap: PaperSpacing::Half, children: nodes![header, list], ..Default::default() }]);
-        }
-        if !own {
-            let remove = PaperButton {
-                variant: PaperButtonVariant::Danger,
-                on_click: on(Act::Remove(computer.id.clone())),
-                children: nodes![window.say("info.remove")],
-                ..Default::default()
-            };
-            children.extend(nodes![PaperFlex { direction: FlexDirection::Row, children: nodes![remove], ..Default::default() }]);
-        }
-        nodes![header, PaperFlex { gap: PaperSpacing::Double, children, ..Default::default() }]
-    }
-
     pub fn dialog(&self, panel: &Panel, window: &Window) -> Option<Node> {
         let button =
             |variant, key: &str, disabled, act| PaperButton { variant, disabled, on_click: on(act), children: nodes![window.say(key)], ..Default::default() };
         let cancel = || Node::from(button(PaperButtonVariant::Text, "cancel", false, Act::Close));
         let (title, children, footer) = match &window.computers {
             Dialog::None => return None,
-            Dialog::Add(draft) => return Some(self.adding(window, draft)),
+            Dialog::Add(draft) => return Some(self.wizard(panel, window, draft)),
+            Dialog::Pairing => {
+                let children =
+                    PaperFlex { gap: PaperSpacing::Full, padding: PaperSpacing::Full, children: nodes![Self::progress(panel, window)], ..Default::default() };
+                (window.say("adding.pairingTitle"), nodes![children], nodes![button(PaperButtonVariant::Primary, "adding.finish", false, Act::Close)])
+            }
             Dialog::Open { .. } => {
                 let body = PaperText { preset: PaperTextPreset::Text, children: window.say("open.body"), ..Default::default() };
                 let allow = button(PaperButtonVariant::Primary, "open.allow", false, Act::Allow);
@@ -476,142 +409,6 @@ impl Computers {
         let modal = PaperModal { key: "dialog".into(), title, size: ModalSize::Small, on_close: on(Act::Close), children, footer, ..Default::default() };
         Some(modal.into())
     }
-
-    /// The steps to another computer.
-    fn adding(&self, window: &Window, draft: &Draft) -> Node {
-        let many = if let Some(Adding::Confirm { name, also }) = &self.adding { Some((name, also)) } else { None };
-        let head = |title: String, body: String| {
-            let title = PaperText { preset: PaperTextPreset::Title, children: title, ..Default::default() };
-            let body = PaperText { preset: PaperTextPreset::Text, children: body, ..Default::default() };
-            Node::from(PaperFlex { gap: PaperSpacing::Half, children: nodes![title, body], ..Default::default() })
-        };
-        let field = |key: &str, value: &str, symbol: &str, on_input| PaperInput {
-            key: key.into(),
-            value: value.into(),
-            label: window.say(key),
-            icon: symbol.into(),
-            full_width: true,
-            on_input: on(on_input),
-            on_submit: on(Act::Next),
-            ..Default::default()
-        };
-        // Why it didn't work, when that's about the code, and when it's about anything else
-        let (wrong_code, wrong) = match &self.adding {
-            Some(_) if !draft.asked => Default::default(),
-            Some(Adding::Failed { why }) if is_about_code(why) => (why.say(&window.lang), String::new()),
-            Some(Adding::Failed { why }) => (String::new(), why.say(&window.lang)),
-            _ => Default::default(),
-        };
-        let children = match (many, draft.at) {
-            (Some((name, also)), _) => {
-                let body = window.say_with("adding.manyBody", &[("name", name), ("count", &also.len())]);
-                let row = |(place, name): (usize, &String)| {
-                    Node::from(PaperListItem { value: place.to_string(), icon: "desktop_windows".into(), children: name.clone(), ..Default::default() })
-                };
-                let all = [name].into_iter().chain(also).enumerate().map(row).collect();
-                let cancel = PaperButton {
-                    variant: PaperButtonVariant::Text,
-                    size: ControlSize::Small,
-                    on_click: on(Act::Close),
-                    children: nodes![window.say("cancel")],
-                    ..Default::default()
-                };
-                nodes![
-                    head(window.say_with("adding.manyTitle", &[("count", &(also.len() + 1))]), body),
-                    PaperList { key: "all".into(), standalone: true, full_width: true, children: all, ..Default::default() },
-                    PaperFlex { direction: FlexDirection::Row, children: nodes![cancel], ..Default::default() },
-                ]
-            }
-            (None, Step::Choose) => self.choosing(window, draft, head(window.say("adding.chooseTitle"), window.say("adding.chooseBody"))),
-            (None, Step::Address) => {
-                let address = field("adding.address", &draft.host, "language", Act::AddressTyped);
-                let fields = nodes![PaperInput { error: wrong, ..address }, field("adding.port", &draft.port, "numbers", Act::PortTyped)];
-                let fields = PaperFlex { gap: PaperSpacing::Half, children: fields, ..Default::default() };
-                nodes![head(window.say("adding.detailsTitle"), window.say("adding.detailsBody")), fields]
-            }
-            (None, Step::Code) => {
-                let name = if draft.name.is_empty() { draft.host.trim() } else { &draft.name };
-                let code = field("adding.code", &draft.code, "lock", Act::CodeTyped);
-                let error = if wrong_code.is_empty() { wrong } else { wrong_code };
-                let code = PaperInput { auto_focus: true, disabled: self.is_adding(), error, ..code };
-                nodes![head(window.say("adding.codeTitle"), window.say_with("adding.codeBody", &[("name", &name)])), code]
-            }
-        };
-        let ends = many.is_some() || draft.at == Step::Code;
-        let (words, symbol, act) = match many {
-            Some(_) => ("adding.addAll", "check_circle", Act::AddAll),
-            None if ends => ("list.add", "check_circle", Act::Next),
-            None => ("adding.next", "arrow_forward", Act::Next),
-        };
-        let on_it = PaperButton {
-            key: "next".into(),
-            variant: if ends { PaperButtonVariant::Success } else { PaperButtonVariant::Primary },
-            effect: true,
-            disabled: many.is_none() && (self.is_adding() || !draft.can_go_on()),
-            on_click: on(act),
-            children: nodes![window.say(words), icon(symbol)],
-            ..Default::default()
-        };
-        let back = (many.is_none() && draft.at != Step::Choose).then(|| PaperButton {
-            key: "back".into(),
-            variant: PaperButtonVariant::Text,
-            disabled: self.is_adding(),
-            on_click: on(Act::Back),
-            children: nodes![icon("arrow_back"), window.say("adding.back")],
-            ..Default::default()
-        });
-        let step = PaperWizardStep {
-            key: format!("step {:?}{}", draft.at, many.is_some()),
-            width: PaperSize::PanelLarge,
-            step: draft.at as u8,
-            steps: STEPS,
-            children: nodes![PaperFlex {
-                direction: FlexDirection::Row,
-                justify: Justify::Center,
-                children: nodes![PaperFlex { gap: PaperSpacing::Full, up_to: Some(PaperSize::PanelSmall), children, ..Default::default() }],
-                ..Default::default()
-            }],
-            back: back.into_iter().map(Node::from).collect(),
-            footer: nodes![on_it],
-            ..Default::default()
-        };
-        PaperModal { key: "adding".into(), size: ModalSize::Large, fill: true, on_close: on(Act::Close), children: nodes![step], ..Default::default() }.into()
-    }
-
-    fn choosing(&self, window: &Window, draft: &Draft, head: Node) -> Vec<Node> {
-        let mut children = vec![head];
-        let nearby = self.nearby.as_ref();
-        if let Some(why) = nearby.and_then(|nearby| nearby.why.as_ref()) {
-            children.extend(nodes![PaperQuote {
-                variant: Some(PaperRole::Warning),
-                icon: "wifi_find".into(),
-                title: window.say("adding.cantLook"),
-                children: nodes![window.say_with("adding.cantLookBody", &[("reason", &why.trim_end_matches('.'))])],
-                ..Default::default()
-            }]);
-        }
-        let item = |value: &str, symbol: &str, description: String, children: String| {
-            Node::from(PaperSelectorItem { value: value.into(), icon: nodes![icon(symbol)], description, disabled: false, children })
-        };
-        let found: Vec<Node> = nearby
-            .iter()
-            .flat_map(|nearby| &nearby.computers)
-            .map(|found| item(&found.address, &found.icon, found.address.clone(), found.name.clone()))
-            .collect();
-        let none = found.is_empty();
-        let typed = item(TYPED, "router", window.say("adding.customHint"), window.say("adding.custom"));
-        children.extend(nodes![PaperSelector {
-            key: "nearby".into(),
-            direction: Direction::Vertical,
-            value: draft.chosen.clone(),
-            on_value_change: on(Act::Choose),
-            children: found.into_iter().chain([typed]).collect(),
-        }]);
-        if none && nearby.is_none_or(|nearby| nearby.looking) {
-            children.extend(nodes![PaperText { preset: PaperTextPreset::Hint, children: window.say("adding.looking"), ..Default::default() }]);
-        }
-        children
-    }
 }
 
 /// This computer, and then the others.
@@ -624,7 +421,7 @@ fn name_of(panel: &Panel, id: &str) -> Option<String> {
 }
 
 /// How it is, and where it's reached.
-fn state(window: &Window, computer: &ComputerInfo, own: bool) -> (PaperRole, String) {
+pub fn state(window: &Window, computer: &ComputerInfo, own: bool) -> (PaperRole, String) {
     let (status, state) = match &computer.trouble {
         Some(_) if !own => (PaperRole::Danger, "state.unavailable"),
         None if !own && !computer.online => (PaperRole::Warning, "state.connecting"),

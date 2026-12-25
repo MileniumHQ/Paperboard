@@ -136,7 +136,7 @@ choices! {
     ModalSize { Medium, Small, Large, Full }
     CardSurface { Front, Frontest, Back, Element, Transparent }
     TextFamily { Body, Code }
-    InputType { Text, Password, Search, Number, Url }
+    InputType { Text, Password, Search, Number, Url, Symbol }
     ListVariant { Separated, Menu }
     PageWidth { Normal, Wide, Full, Photos }
     MenuPlacement { Below, BelowRight }
@@ -608,7 +608,8 @@ props! {
         /// Sent with whether it's checked now.
         on_change: Action,
     }
-    /// Keeps what's typed itself: `value` replaces it only when it changes here.
+    /// Keeps what's typed itself: `value` replaces it only when it changes here. One for a symbol has it picked instead, among
+    /// icons, emoji and letters, and says so with `on_change`.
     PaperInput {
         key: String,
         value: String,
@@ -642,6 +643,8 @@ props! {
         /// It's a folder of the computer that the window is on, and a button with these words has someone pick it. A browser
         /// can't do that, and leaves it out.
         choose: String,
+        /// Buttons beside it.
+        action: Vec<Node>,
     }
     /// Words that look different in parts, with what gives them their looks above.
     PaperStyledInput {

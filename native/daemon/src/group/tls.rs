@@ -89,7 +89,7 @@ pub async fn call(places: &[(String, u16)], expected: Expected, frames: bool) ->
     Err(anyhow!(failed.join("; ")))
 }
 
-async fn one(host: &str, port: u16, expected: Expected, frames: bool) -> Result<Called> {
+pub(super) async fn one(host: &str, port: u16, expected: Expected, frames: bool) -> Result<Called> {
     let addresses: Vec<SocketAddr> = lookup_host((host, port)).await?.collect();
     let connection = TcpStream::connect(addresses.as_slice()).await?;
     connection.set_nodelay(true)?;

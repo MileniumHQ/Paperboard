@@ -16,7 +16,7 @@ use serde_json::Value;
 use tokio::sync::{mpsc, watch};
 
 use crate::{
-    BackupPlace, ComputerInfo, Control, Frame, FrameKind, Loss, Node, Opening, PROTOCOL, PackageState, Report, ViewMessage, WidgetAsk, Words,
+    BackupPlace, ComputerInfo, Control, Frame, FrameKind, HeldPort, Loss, Node, Opening, PROTOCOL, PackageState, Ports, Report, ViewMessage, WidgetAsk, Words,
     backups::Backups,
     blocks::Said,
     end_on_mistakes,
@@ -87,6 +87,8 @@ pub enum Event {
         name: String,
         why: String,
     },
+    /// `Panel::ports_taken` says something else.
+    Ports,
     /// Only for Settings, which has more to do with the daemon than others.
     Own(Control),
     /// `Panel::fetcher` is to get this. `Everywhere` sees to it.
@@ -109,6 +111,9 @@ pub struct Panel {
     shared: BTreeMap<String, Value>,
     secrets: Result<BTreeMap<String, String>, String>,
     endpoints: BTreeMap<String, String>,
+    ports: Ports,
+    /// Those of its own programs, once that was said.
+    holds: Option<Vec<HeldPort>>,
     packages: Packages,
     /// Whether it's to run without a window, once that was said.
     stays: Option<bool>,
@@ -163,6 +168,8 @@ impl Panel {
             backups_at: BTreeMap::new(),
             secrets: Ok(BTreeMap::new()),
             endpoints: BTreeMap::new(),
+            ports: Ports::default(),
+            holds: None,
             reports: Reports { sender: sender.clone(), fixed: Arc::default() },
             sender,
             frames,
@@ -249,6 +256,19 @@ impl Panel {
     /// Where the online services in this panel's manifest are now, by name.
     pub fn endpoints(&self) -> &BTreeMap<String, String> {
         &self.endpoints
+    }
+
+    /// The ports that programs of other panels have, and whether one that's taken is to be refused.
+    pub fn ports_taken(&self) -> &Ports {
+        &self.ports
+    }
+
+    /// Says which ports this panel's programs have now: all of them. Paperboard shows them, and tells other panels.
+    pub fn hold_ports(&mut self, ports: Vec<HeldPort>) {
+        if self.holds.as_ref() != Some(&ports) {
+            self.control(&Control::HoldPorts { ports: ports.clone() });
+            self.holds = Some(ports);
+        }
     }
 
     /// What this panel keeps secret on this computer, by name, or why that can't be read.
@@ -338,6 +358,10 @@ impl Panel {
                     return Ok(None);
                 }
                 Control::SecretNotKept { name, why } => Event::SecretNotKept { name, why },
+                Control::PortsTaken(ports) => {
+                    self.ports = ports;
+                    Event::Ports
+                }
                 Control::Endpoints { urls } => {
                     self.endpoints = urls;
                     return Ok(None);
@@ -360,13 +384,16 @@ impl Panel {
                 Control::NotShared { key, why } => Event::NotShared { key, why },
                 own @ (Control::Pairing { .. }
                 | Control::Nearby { .. }
+                | Control::Address { .. }
                 | Control::GroupTrouble { .. }
                 | Control::Preferences { .. }
                 | Control::NotPreferred { .. }
                 | Control::Installed { .. }
                 | Control::EndpointNotChosen { .. }
                 | Control::HomeStays { .. }
-                | Control::Icon { .. }) => Event::Own(own),
+                | Control::Icon { .. }
+                | Control::Computer { .. }
+                | Control::PortsNotKept { .. }) => Event::Own(own),
                 _ => return Ok(None),
             },
         }))

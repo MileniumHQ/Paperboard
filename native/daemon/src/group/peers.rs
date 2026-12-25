@@ -2,6 +2,7 @@
 use std::{
     cell::{Cell, RefCell},
     collections::{BTreeMap, HashMap},
+    env,
     net::{IpAddr, SocketAddr, TcpListener as StdListener},
     path::{Path, PathBuf},
     rc::Rc,
@@ -10,7 +11,7 @@ use std::{
 
 use anyhow::{Context, Result, ensure};
 use paper::{
-    Adding, ComputerInfo, Control, Frame, PROTOCOL, ShownCode, Trouble,
+    About, Adding, ComputerInfo, Control, Frame, Identity, PROTOCOL, Ports, ShownCode, Trouble,
     link::{self, Reader, Sender},
     store,
 };
@@ -20,7 +21,10 @@ use socket2::{Domain, Protocol, Socket, Type};
 use tokio::{
     io::{AsyncReadExt, split},
     net::{TcpListener, TcpStream},
-    sync::{Notify, mpsc::UnboundedSender, oneshot},
+    sync::{
+        Notify,
+        mpsc::{UnboundedSender, unbounded_channel},
+    },
     task::{AbortHandle, spawn_local},
     time::{interval, sleep, timeout},
 };
@@ -31,14 +35,20 @@ use super::{
     door::{Cert, random},
     files::{Way, wants_file},
     group::{Computer, Group, Place, id_of},
-    here::{address, here},
+    here::{address, here, name},
     nearby::{Announced, Looking},
     pairing::{Code, Guess, Paired, SHOWN, Typed},
+    setup::{self, Answer, Answers, Impostor},
     shared::{Shared, Values},
     tls::{self, ANSWER, Expected, Secure, call, has_frames},
     v05::{Asked, Asking, Refused, UNAUTHORIZED, trouble},
 };
-use crate::{hub::Event, panels::keep_from_panels};
+use crate::{
+    hub::Event,
+    identity::{OWN, arch},
+    panels::keep_from_panels,
+    ports,
+};
 
 const PORT: u16 = 45464;
 const ROUND: Duration = Duration::from_secs(60);
@@ -69,6 +79,8 @@ struct Inner {
     chosen: Chosen,
     /// `local/network.json`, which holds the port.
     file: PathBuf,
+    /// Paperboard's folder.
+    home: PathBuf,
     /// Where backups are kept, also those of other computers.
     backups: PathBuf,
     port: RefCell<Option<(u16, AbortHandle)>>,
@@ -78,8 +90,8 @@ struct Inner {
     /// While someone wants to know who's nearby, or why that didn't work.
     looking: RefCell<Option<Result<Looking, String>>>,
     adding: RefCell<Option<Adding>>,
-    /// Stops adding, while that's still possible, or answers `Adding::Confirm`.
-    add: RefCell<Option<(AbortHandle, Option<oneshot::Sender<()>>)>>,
+    /// Stops adding, while that's still possible, or answers what it asks.
+    add: RefCell<Option<(AbortHandle, UnboundedSender<Answer>)>>,
     /// Computers that are about to join, here or there.
     joining: Cell<usize>,
     strangers: Cell<usize>,
@@ -152,6 +164,7 @@ impl Peers {
             hub,
             chosen,
             file: local.join("network.json"),
+            home: home.into(),
             backups: home.join("backups"),
             port: RefCell::default(),
             code: RefCell::default(),
@@ -182,6 +195,7 @@ impl Peers {
             id: group.id(),
             name: group.name(),
             icon: group.icon(),
+            has_own_icon: group.own_icon().is_some(),
             address: self.0.chosen.address().unwrap_or_default(),
             online: true,
             trouble: None,
@@ -195,7 +209,15 @@ impl Peers {
             // One that answers, whatever it says, is there
             let online = went.is_some_and(|went| !matches!(went, Err(Trouble::Unreachable { .. })));
             let address = other.places.first().map(|(host, _)| host.clone()).unwrap_or_default();
-            ComputerInfo { id: other.id(), name: other.name, icon: other.icon, address, online, trouble: went.and_then(|went| went.clone().err()) }
+            ComputerInfo {
+                id: other.id(),
+                name: other.name,
+                icon: other.icon,
+                has_own_icon: other.has_own_icon,
+                address,
+                online,
+                trouble: went.and_then(|went| went.clone().err()),
+            }
         };
         let mut others: Vec<ComputerInfo> = self.0.group.borrow().others().into_iter().map(info).collect();
         others.sort_by(|a, b| (a.name.to_lowercase(), &a.id).cmp(&(b.name.to_lowercase(), &b.id)));
@@ -210,6 +232,9 @@ impl Peers {
             ShownCode {
                 digits: code.digits.clone(),
                 address: if port == PORT { address } else { format!("{address}:{port}") },
+                host: self.0.chosen.host.filter(|host| !host.is_unspecified()).map(|host| host.to_string()),
+                port,
+                fingerprint: self.0.group.borrow().identity().cert.fingerprint(),
                 until: until.as_millis() as u64,
             }
         };
@@ -338,28 +363,48 @@ impl Peers {
 
     /// Adds the computer at this address, which shows this code.
     pub fn add(&self, address: String, code: String) {
-        self.end_add();
-        self.set_adding(Some(Adding::Asking { address: address.clone() }));
         let own = self.clone();
-        let task = spawn_local(async move {
-            let _busy = Count::one(&own, |inner| &inner.joining);
-            let went = own.try_add(&address, &code).await;
-            own.set_adding(Some(match went {
-                Ok((name, one_way)) => Adding::Added { name, one_way },
+        self.begin_add(Adding::Asking { address: address.clone() }, async move |mut answers| {
+            Some(match own.try_add(&address, &code, None, &mut answers).await {
+                Ok((name, one_way)) => Adding::Added { name, one_way, notice: None },
                 Err(error) => {
                     eprintln!("papercrane: {address} wasn't added: {error:#}");
                     Adding::Failed { why: trouble(&error) }
                 }
-            }));
+            })
         });
-        *self.0.add.borrow_mut() = Some((task.abort_handle(), None));
     }
 
-    pub fn confirm_add(&self) {
-        if let Some(confirm) = self.0.add.borrow_mut().as_mut().and_then(|(_, confirm)| confirm.take()) {
-            // quiet: fails only when it was stopped meanwhile
-            let _ = confirm.send(());
+    /// Adds the computer at this address over SSH.
+    pub fn set_up(&self, address: String) {
+        let own = self.clone();
+        self.begin_add(Adding::SettingUp(Box::new(setup::at_first(&address))), async move |answers| setup::set_up(&own, &address, answers).await);
+    }
+
+    fn begin_add(&self, first: Adding, job: impl AsyncFnOnce(Answers) -> Option<Adding> + 'static) {
+        self.end_add();
+        self.set_adding(Some(first));
+        let own = self.clone();
+        let (sender, answers) = unbounded_channel();
+        let task = spawn_local(async move {
+            let _busy = Count::one(&own, |inner| &inner.joining);
+            let went = job(answers).await;
+            own.set_adding(went);
+        });
+        *self.0.add.borrow_mut() = Some((task.abort_handle(), sender));
+    }
+
+    /// Answers what adding a computer asks.
+    pub fn answer_add(&self, answer: Answer) {
+        if let Some((_, answers)) = &*self.0.add.borrow() {
+            // quiet: fails only when it ended meanwhile
+            let _ = answers.send(answer);
         }
+    }
+
+    /// Paperboard's folder.
+    pub(super) fn home(&self) -> &Path {
+        &self.0.home
     }
 
     /// Stops adding, unless the two computers are joining right now.
@@ -371,7 +416,7 @@ impl Peers {
         self.set_adding(None);
     }
 
-    fn set_adding(&self, adding: Option<Adding>) {
+    pub(super) fn set_adding(&self, adding: Option<Adding>) {
         let changed = *self.0.adding.borrow() != adding;
         *self.0.adding.borrow_mut() = adding;
         if changed {
@@ -390,19 +435,76 @@ impl Peers {
     pub fn rename(&self, id: &str, name: &str) -> Result<()> {
         let name = name.trim();
         ensure!(!name.is_empty() && name.chars().count() <= 64 && !name.chars().any(char::is_control), "that isn't a name");
-        let own = id.is_empty() || id == self.0.group.borrow().id();
-        let print = if own { None } else { Some(self.print_of(id).ok_or(Trouble::Interrupted)?) };
+        let print = self.other(id)?;
         self.0.group.borrow_mut().rename(print.as_deref(), name)?;
         self.settle();
         Ok(())
     }
 
-    /// Returns its name, and whether it can't reach this computer.
-    async fn try_add(&self, address: &str, digits: &str) -> Result<(String, bool)> {
+    /// Gives a computer an icon, or that of what it is.
+    pub fn choose_icon(&self, id: &str, icon: Option<&str>) -> Result<()> {
+        ensure!(icon.is_none_or(is_symbol), "that isn't an icon");
+        let print = self.other(id)?;
+        self.0.group.borrow_mut().choose_icon(print.as_deref(), icon)?;
+        self.settle();
+        Ok(())
+    }
+
+    /// The print of the one with this ID, or `None` for this computer.
+    fn other(&self, id: &str) -> Result<Option<String>> {
+        let own = id.is_empty() || id == self.0.group.borrow().id();
+        if own { Ok(None) } else { Ok(Some(self.print_of(id).ok_or(Trouble::Interrupted)?)) }
+    }
+
+    // What they are
+
+    /// What a computer says of itself, and which ports it uses: a `Control::Computer`.
+    pub async fn about(&self, id: &str) -> Control {
+        let asked = async {
+            let Some(print) = self.other(id)? else { return Ok((self.about_here(), self.ports())) };
+            // Whether it can be reached is found out again too
+            self.call(print.clone());
+            let mut asking = self.reach(&self.listed(&print)?).await?;
+            let about = serde_json::from_value(asking.ask("system:info", json!({})).await?)?;
+            Ok::<_, anyhow::Error>((about, asking.ask("ports:all", json!({})).await.and_then(ports_in)))
+        };
+        let (about, ports) = asked.await.map_or_else(|error| (None, Err(error)), |(about, ports): (About, _)| (Some(Box::new(about)), ports));
+        let (ports, why) = ports.map_or_else(|error| (None, Some(trouble(&error))), |ports| (Some(ports), None));
+        Control::Computer { id: id.into(), about, ports, why }
+    }
+
+    fn about_here(&self) -> About {
+        // quiet: an account without a name is shown without
+        let username = ["USER", "USERNAME"].into_iter().find_map(|name| env::var(name).ok()).unwrap_or_default();
+        let identity = Identity { icon: self.0.group.borrow().icon(), ..OWN.clone() };
+        About { identity, arch: arch().into(), version: env!("CARGO_PKG_VERSION").into(), hostname: name(), username }
+    }
+
+    fn ports(&self) -> Result<Ports> {
+        ports::load(&self.0.home).map_err(|error| Trouble::Said { text: format!("{error:#}") }.into())
+    }
+
+    /// Whether a computer refuses a port that's taken.
+    pub async fn refuse_ports(&self, id: &str, on: bool) -> Result<()> {
+        match self.other(id)? {
+            Some(print) => drop(self.ask(&print, "ports:policy-set", json!({ "policy": policy(on) })).await?),
+            None => {
+                ports::refuse(&self.0.home, on).map_err(|error| Trouble::Said { text: format!("{error:#}") })?;
+                // quiet: fails only when the daemon itself is ending
+                let _ = self.0.hub.send(Event::Ports);
+            }
+        }
+        Ok(())
+    }
+
+    /// Returns its name, and whether it can't reach this computer. `print` is that of the only
+    /// certificate it may have, if that's known.
+    pub(super) async fn try_add(&self, address: &str, digits: &str, print: Option<&str>, answers: &mut Answers) -> Result<(String, bool)> {
         let (host, port) = place_in(address).ok_or(Trouble::NoAddress)?;
         self.open()?;
         let called = call(&[(host.clone(), port)], Expected::Anyone, false).await?;
         let cert = called.cert.clone();
+        ensure!(print.is_none_or(|print| cert.fingerprint().eq_ignore_ascii_case(print)), Impostor);
         ensure!(cert.print != self.0.group.borrow().identity().cert.print, Trouble::Itself);
         let mut other = Asking::open(called, "").await?;
 
@@ -425,11 +527,16 @@ impl Peers {
         if !also.is_empty() {
             let name = facts["hostname"].as_str().unwrap_or(&host).into();
             self.set_adding(Some(Adding::Confirm { name, also }));
-            let (confirm, confirmed) = oneshot::channel();
-            if let Some((_, waiting)) = self.0.add.borrow_mut().as_mut() {
-                *waiting = Some(confirm);
-            }
-            timeout(CONFIRM, confirmed).await.map_err(|_| Trouble::NoCode)?.map_err(|_| Trouble::NoCode)?;
+            let confirmed = async {
+                loop {
+                    match answers.recv().await {
+                        Some(Answer::Confirm) => return Ok(()),
+                        Some(_) => {}
+                        None => return Err(Trouble::NoCode),
+                    }
+                }
+            };
+            timeout(CONFIRM, confirmed).await.map_err(|_| Trouble::NoCode)??;
             self.set_adding(Some(Adding::Asking { address: address.into() }));
         }
 
@@ -506,7 +613,7 @@ impl Peers {
     }
 
     /// How Home is arranged, on a window and on a phone: the same on all of them.
-    pub fn home(&self) -> BTreeMap<String, Value> {
+    pub fn home_layout(&self) -> BTreeMap<String, Value> {
         let group = self.0.group.borrow();
         let own = group.lines().values().filter(|line| !line.gone).filter_map(|line| Some((line.key.strip_prefix(HOME)?.into(), line.value.clone())));
         own.collect()
@@ -910,7 +1017,7 @@ impl Peers {
                 let answer = self.0.group.borrow_mut().join(&cert, Handed::read(with["lines"].clone()), Some(from.to_canonical().to_string()), paired)?;
                 self.settle();
                 let name = self.find(|other| other.cert.print == cert.print).map_or_else(|| id_of(&cert.print), |other| other.name);
-                self.set_adding(Some(Adding::Added { name, one_way: false }));
+                self.set_adding(Some(Adding::Added { name, one_way: false, notice: None }));
                 let mut said = json!({ "lines": answer.lines });
                 if answer.fresh {
                     said["fresh"] = true.into();
@@ -933,6 +1040,20 @@ impl Peers {
                 Ok(_) => json!({ "reachable": true }),
                 Err(error) => json!({ "reachable": false, "error": format!("{error:#}") }),
             }),
+            ("system:info", Caller::Listed(_)) => {
+                let mut about = serde_json::to_value(self.about_here())?;
+                (about["service"], about["ip"]) = ("papercrane".into(), address().into());
+                Ok(about)
+            }
+            ("ports:all", Caller::Listed(_)) => {
+                let ports = self.ports()?;
+                Ok(json!({ "claims": ports.held, "policy": policy(ports.refuse) }))
+            }
+            ("ports:policy-set", Caller::Listed(_)) => {
+                let on = ["next-free", "refuse"].iter().position(|own| *own == text("policy")).context("that isn't a policy")? == 1;
+                self.refuse_ports("", on).await?;
+                Ok(json!({ "policy": policy(on) }))
+            }
             ("peer:panels", Caller::Listed(_)) => {
                 let theirs = serde_json::from_value(with["fingerprints"].clone())?;
                 Ok(json!({ "differ": self.0.shared.borrow_mut().differing(&theirs)? }))
@@ -943,7 +1064,7 @@ impl Peers {
                 Ok(json!({ "list": self.0.shared.borrow_mut().list(panel)? }))
             }
             ("backup:location-secrets", Caller::Listed(_)) => {
-                let (home, lines) = (self.0.backups.parent().unwrap_or(&self.0.backups).to_path_buf(), self.locations());
+                let (home, lines) = (self.0.home.clone(), self.locations());
                 let id = text("locationId").to_string();
                 tokio::task::spawn_blocking(move || crate::backups::lend(&home, lines, &id)).await?
             }
@@ -955,7 +1076,9 @@ impl Peers {
     fn facts(&self) -> Value {
         let (group, here) = (self.0.group.borrow(), here());
         let local = here.hosts.iter().find(|host| host.ends_with(".local"));
-        let mut facts = json!({ "success": true, "hostname": group.name(), "os": std::env::consts::OS, "arch": arch(), "icon": group.icon() });
+        let identity = Identity { icon: group.icon(), ..OWN.clone() };
+        let mut facts = serde_json::to_value(identity).unwrap_or_else(|_| json!({}));
+        (facts["success"], facts["hostname"], facts["arch"]) = (true.into(), group.name().into(), arch().into());
         if let Some(local) = local {
             facts["mdnsName"] = local.as_str().into();
         }
@@ -986,17 +1109,24 @@ pub(super) fn refused(code: &str, why: &str) -> anyhow::Error {
     Refused { code: code.into(), why: why.into() }.into()
 }
 
-/// As Node names it, which v0.5 goes by.
-fn arch() -> &'static str {
-    match std::env::consts::ARCH {
-        "x86_64" => "x64",
-        "aarch64" => "arm64",
-        other => other,
-    }
+fn policy(refuse: bool) -> &'static str {
+    if refuse { "refuse" } else { "next-free" }
+}
+
+/// As another computer says them.
+fn ports_in(said: Value) -> Result<Ports> {
+    Ok(Ports { refuse: said["policy"] == "refuse", held: serde_json::from_value(said["claims"].clone())? })
+}
+
+/// A Material Symbol, or v0.5's `emoji:` or `monogram:` with what to show.
+fn is_symbol(icon: &str) -> bool {
+    let is_name = |name: &str| !name.is_empty() && name.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_');
+    let shown = icon.strip_prefix("emoji:").or_else(|| icon.strip_prefix("monogram:"));
+    icon.len() <= 250 && shown.map_or_else(|| is_name(icon), |shown| !shown.is_empty() && !shown.contains(char::is_control))
 }
 
 /// `atlas.local`, `192.168.1.20:45465`, `[fe80::1]:45465` or `fe80::1`.
-fn place_in(address: &str) -> Option<(String, u16)> {
+pub(super) fn place_in(address: &str) -> Option<(String, u16)> {
     let address = address.trim();
     let (host, port) = if let Some(rest) = address.strip_prefix('[') {
         let (host, port) = rest.split_once(']')?;

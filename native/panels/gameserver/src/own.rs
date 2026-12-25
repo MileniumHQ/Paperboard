@@ -5,7 +5,7 @@ use anyhow::{Context, Error, Result, bail, ensure};
 use folders::{listing, split, zip};
 use jiff::{SignedDuration, Timestamp};
 use paper::{
-    BackupAt, BackupPlace, FileInfo, as_is,
+    BackupAt, BackupPlace, FileInfo, HeldPort, as_is,
     backups::{Backups, HOURS, Looked, MOST, NoBackup, Versions},
     files::{Source, Why},
     images::{Found as Pictured, Images, Looking},
@@ -200,6 +200,10 @@ impl Own {
     /// Whether there's anything to do without a window: a server that crashes is started again, too.
     pub fn has_work(&self) -> bool {
         self.unreadable.is_some() || self.servers.iter().any(|own| !own.is_offline() || own.backing().is_some() || own.saved.backup_schedule.is_some())
+    }
+
+    pub fn holds(&self) -> Vec<HeldPort> {
+        self.servers.iter().flat_map(Server::holds).cloned().collect()
     }
 
     // Backups

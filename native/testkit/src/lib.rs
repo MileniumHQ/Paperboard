@@ -405,6 +405,8 @@ fn run(papercrane: &Path, dir: &Path, name: &str) -> Child {
         .env(if cfg!(windows) { "USERPROFILE" } else { "HOME" }, dir.join(name))
         // None of those of whoever runs the tests
         .env("PAPERBOARD_DISKS", dir.join("disks"))
+        // It has no `ssh` until a test puts one there
+        .env("PAPERBOARD_SSH", dir.join("ssh"))
         .env("SHELL", "/bin/bash")
         .spawn()
         .unwrap()

@@ -192,8 +192,8 @@ What isn't here is as with Garry's Mod.
 | Page | Same? | What differs, and why |
 | --- | --- | --- |
 | Computers | Mostly | This computer shows its name instead of "This Computer". |
-| A computer | Mostly | No choice of icon, no facts about its system, no ports, no Try Again. |
-| Add a computer | Mostly | Three steps instead of four, as it can't install Paperboard over SSH. An address is checked with the code, not before. |
+| A computer | Yes | |
+| Add a computer | Mostly | A new host key is shown and agreed to, where v0.5 takes it without a word. A computer with v0.5 can be added with its code, also when it's older. |
 | Show Code | Yes | |
 | Backups | Mostly | Folders aren't shown. Disks are listed by themselves, so Add doesn't offer them. |
 | General | Yes | |
@@ -205,7 +205,8 @@ What isn't here is as with Garry's Mod.
 - **Browser:** every page at 1200px and 390px, in light and dark, and the dialogs but those below.
 - **Window:** in dark all pages, in light Computers, a computer and Add a Computer. At phone width: Computers, in dark.
 - **General, Appearance, Endpoints, Help and their dialogs:** beside v0.5 at 1200px in light, and in the window in light and dark. Their menus are wider than v0.5's.
-- **Not looked at:** the error after a wrong code, Reconnect, removing a location, and signing in to a service.
+- **A computer and Add a Computer over SSH:** each step beside v0.5 in the browser at 1200px in light, with a stand-in for what's set up.
+- **Not looked at:** in the window, picking an icon and setting up over SSH. Everywhere, the error after a wrong code, Reconnect, removing a location, and signing in to a service.
 - **Only the rewrite's seen, not v0.5's:** a computer that's away, removing one, and the choice when an address has several.
 
 ## Terminal

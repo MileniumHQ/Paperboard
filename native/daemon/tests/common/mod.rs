@@ -1,6 +1,7 @@
 //! Runs the daemon, with a program standing in for a panel and the test for the app.
 #![allow(dead_code, reason = "each test uses its own part")]
 use std::{
+    ffi::OsStr,
     fs,
     path::Path,
     process::{Child, Command, ExitStatus},
@@ -41,6 +42,10 @@ impl Daemon {
     }
 
     pub fn start_in(dir: TempDir, args: &[&str]) -> Self {
+        Self::start_with(dir, args, &[])
+    }
+
+    pub fn start_with(dir: TempDir, args: &[&str], vars: &[(&str, &OsStr)]) -> Self {
         let panel = dir.path().join("panels").join(ID);
         fs::create_dir_all(&panel).unwrap();
         let program = if cfg!(windows) { "run.cmd" } else { "run" };
@@ -53,7 +58,7 @@ impl Daemon {
         // Any that's free
         fs::create_dir_all(dir.path().join("local")).unwrap();
         fs::write(dir.path().join("local/network.json"), r#"{"port":0,"nearby":false}"#).unwrap();
-        let process = run(dir.path(), args);
+        let process = command(dir.path(), args).envs(vars.iter().copied()).spawn().unwrap();
         Self { dir, process }
     }
 
@@ -161,15 +166,18 @@ impl Peer {
 }
 
 pub fn run(home: &Path, args: &[&str]) -> Child {
+    command(home, args).spawn().unwrap()
+}
+
+fn command(home: &Path, args: &[&str]) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_papercrane"));
     command
         .args(args)
         .env("PAPERBOARD_DISKS", home.join("disks"))
         .env("PAPERBOARD_DIR", home)
         .env("PAPERBOARD_PANELS", home.join("panels"))
-        .env("PAPERBOARD_WEB", home.join("web"))
-        .spawn()
-        .unwrap()
+        .env("PAPERBOARD_WEB", home.join("web"));
+    command
 }
 
 pub fn hello(again: &str) -> Control {

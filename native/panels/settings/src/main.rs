@@ -1,4 +1,5 @@
 //! Paperboard's settings, for all of the computers that act as one.
+mod computer;
 mod computers;
 mod help;
 mod own;
@@ -112,7 +113,7 @@ fn draw(panel: &Panel, window: &Window, computers: &Computers, places: &Places, 
     };
     let computer = computers::all(panel).find(|own| window.page == Page::Computers && own.id == window.computer);
     let (children, dialog) = match (window.page, computer) {
-        (Page::Computers, Some(own)) => (computers.info(panel, window, own), computers.dialog(panel, window)),
+        (Page::Computers, Some(own)) => (computers.pages.draw(panel, window, own), computers.dialog(panel, window)),
         (Page::Computers, None) => (computers.list(panel, window), computers.dialog(panel, window)),
         (Page::Backups, _) => (places.list(panel, window), places.dialog(panel, window)),
         (Page::General, _) => (own.general(window), Own::folder_dialog(window)),
@@ -146,7 +147,8 @@ async fn main() -> ExitCode {
         }
     };
     let (news, mut heard) = mpsc::unbounded_channel();
-    let mut computers = Computers::default();
+    let (paused, mut pauses) = mpsc::unbounded_channel();
+    let mut computers = Computers::new(paused);
     let mut places = Places::new(&mut panel, news);
     let (news, mut helped) = mpsc::unbounded_channel();
     let (mut own, help) = (Own::new(&mut panel), Help { news });
@@ -156,6 +158,10 @@ async fn main() -> ExitCode {
             event = panel.next() => event,
             Some(news) = heard.recv() => {
                 places.on_news(&panel, &mut windows, news);
+                Some(Event::BackupPlaces)
+            }
+            Some(paused) = pauses.recv() => {
+                computers.on_pause(&panel, &mut windows, paused);
                 Some(Event::BackupPlaces)
             }
             Some((view, news)) = helped.recv() => {

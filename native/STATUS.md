@@ -30,7 +30,8 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   after it's gone, so quitting and opening again right away loses nothing.
 - **Beside v0.5**: it won't start while v0.5 runs on the same data folder, and says so. v0.5 doesn't
   notice v0.6 the same way.
-- **Without a window**: `papercrane` shows a code to pair another computer, says whether it runs and what it's paired
+- **Without a window**: `papercrane` shows a code to pair another computer (`pair`, with `--json` as v0.5's), says what the computer is
+  (`identify`), whether it runs and what it's paired
   with, ends everything, and installs itself as a service of systemd, launchd or Windows' Task Scheduler. It takes the
   flags that v0.5's services start it with. Tried for real with systemd and launchd for one's own account, also after a
   crash. `--system` and Windows' tasks were only checked as text.
@@ -38,9 +39,15 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - **Terminal**: tabs on top or at the side, reordering, renaming, splits, find, menus, copy and
   paste with a question before several lines, links, mouse reporting, a question before closing a
   shell that's busy, and v0.5's tabs and settings read from where they are.
-- **Other computers**: adding one that's nearby, or by its address, with a code, naming and removing them in Settings, and
+- **Other computers**: adding one that's nearby, or by its address, with a code, giving it a name and an icon, seeing what it is and
+  which ports its panels use, and removing it, all in Settings, and
   one Terminal with the tabs of all of them. It pairs with v0.5 computers, but their panels can't be
   used from here.
+- **Setting up another computer over SSH**, in v0.5's four steps, with the computer's own `ssh`: hosts of the SSH config, jumps, keys and
+  agents work as they do in a shell. A host key that's new is shown and agreed to, and a changed one is refused. Tried with a real `sshd`
+  and OpenSSH 10.6 on this computer, with keys, passwords, a jump and a changed key. **Installing can't have been tried for real**, as
+  there's no published build: a stand-in release is installed in the tests, and what's got is behind `daemon/src/group/release.rs`.
+  There a release is one signed program, as v0.5's is, but ours has its panels beside it, which the first real release has to settle.
 - **Game Server, for Minecraft**: one list with the servers of all computers, new ones on any of them
   with Paper, Vanilla, Fabric, NeoForge or Forge, and for each its address, start, stop, restart,
   save, console, players and uptime. It asks before players are disconnected, takes the next free port
@@ -174,8 +181,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   ends it without a question, which a browser asks.
 - **Packages**: v0.5 made some of them on the computer, from a recipe. Of those, only what's put together from `.tar.gz` and `.zip` files
   can be got, such as SteamCMD. None can be updated or removed yet. Zip files, which Windows gets, were only tried in tests.
-- **Settings**: Computers is missing choosing an icon, what a computer is and which ports it uses, and setting one up over SSH.
-  There's no Updates page. Disable blur only changes browsers, since the window has none, and
+- **Settings**: there's no Updates page. Disable blur only changes browsers, since the window has none, and
   both of those switches start off on a computer without a graphics card, where v0.5 turned them on.
 - **Bot Creator**: its widgets are missing, and what it says about Blocks when that isn't there or a bot is deleted: these
   wait for the Blocks panel.
@@ -195,7 +201,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - Going on with shells that v0.5 left running. Without it, they'd end up without a window
 - The library, installing and updating panels and Paperboard, widgets on Home
 - Backups of Blocks and Bot Creator
-- From the CLI: `identify` and `pair --json`, which setting a computer up over SSH needs, and `cloud link`. The screen it
+- From the CLI: `cloud link`. The screen it
   opened in a terminal, `--start-pairing`, `--no-auth` and `status --json` are left out on purpose
 - Packages, updates and CI
 
@@ -205,6 +211,8 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - macOS beyond a first look: Home, the Terminal with zsh and an empty Drive work in the native window on an
   Intel Mac. All tests of what has no window pass there, but for Game Server's, which weren't run, and
   those that start v0.5, which isn't on it. Apple silicon wasn't tried
+- Setting up a Windows computer or a Mac over SSH, or from one of them. The PowerShell that Windows gets was only read
+- Picking an icon in the native window was only tried in tests, without looking at it
 - Windows itself. It's built on Linux, and the tests of the daemon, Drive, Settings and Bot Creator pass
   under Wine. The Terminal's shells, Game Server and the native window weren't tried
 - Browsers other than Chrome, and real phones. Saving a file in Safari depends on its service workers

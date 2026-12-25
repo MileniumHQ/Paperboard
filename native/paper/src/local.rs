@@ -39,7 +39,8 @@ impl Listener {
     }
 }
 
-pub(crate) use system::connect;
+/// Reaches the program that listens there.
+pub use system::connect;
 
 #[cfg(unix)]
 mod unix {

@@ -270,7 +270,7 @@ impl Shelf for Far {
 /// A connection, with what was read of it already.
 pub type Line = Join<Chain<Cursor<Vec<u8>>, ReadHalf<Secure>>, WriteHalf<Secure>>;
 
-/// Whether it asks for a file, or wants to talk.
+/// Whether it asks for a file or what this is, or wants to talk.
 pub async fn wants_file(mut connection: Secure) -> anyhow::Result<(bool, Line)> {
     let mut said = Vec::new();
     let begins = b"GET /dav/".len();
@@ -284,7 +284,7 @@ pub async fn wants_file(mut connection: Secure) -> anyhow::Result<(bool, Line)> 
         Ok(())
     };
     timeout(ANSWER, read).await??;
-    let wants = matches!(&said[..], b"GET /dav/" | b"PUT /dav/");
+    let wants = matches!(&said[..], b"GET /dav/" | b"PUT /dav/" | b"GET /heal");
     let (read, write) = split(connection);
     Ok((wants, join(AsyncReadExt::chain(Cursor::new(said), read), write)))
 }
@@ -313,9 +313,14 @@ impl Peers {
         let service = service_fn(|request: Request<Incoming>| {
             let stranger = &stranger;
             async move {
+                if request.uri().path() == "/health" {
+                    // Anyone may know, before a computer is added
+                    let own = json!({ "status": "ok", "service": "papercrane", "version": env!("CARGO_PKG_VERSION") });
+                    return Ok::<_, Infallible>(answer(StatusCode::OK, own.to_string()));
+                }
                 let token = request.headers().get(AUTHORIZATION).and_then(|own| own.to_str().ok()).and_then(|own| own.strip_prefix("Bearer "));
                 if self.listed_with(token.unwrap_or_default()).await.is_none() {
-                    return Ok::<_, Infallible>(answer(StatusCode::UNAUTHORIZED, "Unauthorized. Authentication required.".into()));
+                    return Ok(answer(StatusCode::UNAUTHORIZED, "Unauthorized. Authentication required.".into()));
                 }
                 stranger.take();
                 Ok(self.keep_file(request).await.unwrap_or_else(|error| failed(&error)))

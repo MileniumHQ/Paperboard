@@ -4,6 +4,7 @@ mod cli;
 mod endpoints;
 mod group;
 mod hub;
+mod identity;
 mod keep;
 mod mcp;
 mod meter;
@@ -12,6 +13,7 @@ mod older;
 mod own_blocks;
 mod packages;
 mod panels;
+mod ports;
 mod preferences;
 mod running;
 mod service;
@@ -44,6 +46,13 @@ impl std::fmt::Display for OlderRuns {
 
 fn main() -> ExitCode {
     paper::end_on_mistakes();
+    if let Some(socket) = env::var_os(group::ssh::ASKS) {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("an event loop");
+        return runtime.block_on(group::ssh::help(&socket, env::args_os().nth(1))).unwrap_or_else(|error| {
+            eprintln!("papercrane: {error}");
+            ExitCode::FAILURE
+        });
+    }
     // It's started for every program that's kept, and what comes after is that program's
     let cli = (env::args_os().nth(1).as_deref() != Some("keep".as_ref())).then(Cli::parse);
     if let Some(folder) = cli.as_ref().and_then(|cli| cli.data_dir.as_ref()) {
@@ -73,7 +82,8 @@ async fn run(cli: Option<Cli>) -> Result<ExitCode> {
             ensure!(cli.data_dir.is_some() || !moving::is_going()?, "Paperboard's folder is being moved");
             serve(home()?, &how, cli.data_dir.is_none()).await.map(|()| ExitCode::SUCCESS)
         }
-        Command::Pair => running::pair(&home()?).await,
+        Command::Pair { json } => running::pair(&home()?, json).await,
+        Command::Identify { json } => identity::print(json),
         Command::Status => running::status(&home()?).await,
         Command::Web => running::page(&home()?).await,
         Command::Closeall => running::close_all(&home()?).await,

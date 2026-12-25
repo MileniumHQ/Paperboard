@@ -9,6 +9,7 @@ use std::{
 
 use common::{Daemon, run, until};
 use paper::{Adding, Control, keep};
+use serde_json::Value;
 
 fn papercrane(home: &Path, args: &[&str]) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_papercrane"));
@@ -72,6 +73,33 @@ async fn a_computer_without_a_window_shows_a_code() {
     assert!(matches!(added.await, Adding::Added { .. }));
     until(|| pair.try_wait().unwrap().is_some_and(|status| status.success())).await;
     assert!(words.last().unwrap().starts_with("Paired with "));
+}
+
+#[tokio::test]
+async fn a_program_can_ask_for_a_code_and_what_this_computer_is() {
+    let (own, other) = (Daemon::start(&[]), Daemon::start(&[]));
+    drop(own.app().await);
+    let start = || papercrane(own.dir.path(), &["pair", "--json"]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    let read = |pair: &mut Child| BufReader::new(pair.stdout.take().unwrap()).lines().map(|line| serde_json::from_str::<Value>(&line.unwrap()).unwrap());
+
+    let mut pair = start();
+    let mut lines = read(&mut pair);
+    let shown = lines.next().unwrap();
+    assert_eq!((shown["code"].as_str().unwrap().len(), shown["fingerprint"].as_str().unwrap().len()), (6, 95), "{shown}");
+    let (app, _) = other.app().await;
+    app.say(&Control::AddComputer { address: format!("127.0.0.1:{}", shown["listen"]["port"]), code: shown["code"].as_str().unwrap().into() });
+    until(|| pair.try_wait().unwrap().is_some_and(|status| status.success())).await;
+    assert!(lines.next().unwrap()["paired"].is_string());
+
+    // Nobody can use a code that nobody waits for anymore
+    let mut pair = start();
+    read(&mut pair).next().unwrap();
+    drop(pair.stdin.take());
+    until(|| pair.try_wait().unwrap().is_some_and(|status| status.code() == Some(130))).await;
+
+    let (code, about) = said(own.dir.path(), &["identify", "--json"]);
+    let about: Value = serde_json::from_str(&about).unwrap();
+    assert!(code == Some(0) && about["icon"].is_string(), "{about}");
 }
 
 #[tokio::test]

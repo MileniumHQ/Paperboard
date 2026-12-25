@@ -33,7 +33,7 @@ use std::{
 
 use anyhow::{Context, Error, Result, bail, ensure};
 use paper::{
-    BackupInfo, ConsoleLineType,
+    BackupInfo, ConsoleLineType, HeldPort, PortProtocol, Ports,
     backups::Backups,
     images::Images,
     keep::{Ask, Found, Heard, Hearing, Kept, Tell},
@@ -205,6 +205,8 @@ pub struct Server {
     /// What gets it ready. It ends when this goes.
     job: JoinSet<()>,
     live: Live,
+    /// The ports of the run that began last.
+    holds: Vec<HeldPort>,
     /// What its keeper holds.
     noted: Live,
     program: Option<Kept>,
@@ -278,6 +280,7 @@ impl Server {
             wanted: None,
             job: JoinSet::new(),
             live: Live::default(),
+            holds: Vec::new(),
             noted: Live::default(),
             program: None,
             console: Console::default(),
@@ -400,6 +403,11 @@ impl Server {
     pub fn ports(&self) -> impl Iterator<Item = u16> {
         let moved = self.live.moved.map(|moved| moved.to);
         [Some(self.facts.port), moved].into_iter().flatten().chain(self.live.also.iter().copied()).filter(|_| !self.is_offline())
+    }
+
+    /// The same, for Paperboard to show and other panels to stay off.
+    pub fn holds(&self) -> impl Iterator<Item = &HeldPort> {
+        self.holds.iter().filter(|_| !self.is_offline())
     }
 
     /// Reads its files again.
@@ -623,7 +631,7 @@ impl Server {
         }
     }
 
-    /// `taken` are the ports of others that may not have opened them yet.
+    /// `taken` are the ports of this panel's others, which may not have opened them yet.
     pub fn start(&mut self, panel: &mut Panel, agree: bool, taken: &HashSet<u16>) -> Result<()> {
         if !self.is_offline() || self.is_busy() {
             return Ok(());
@@ -670,6 +678,8 @@ impl Server {
         if let Some(agreement) = runs.agreement().filter(|_| !self.facts.agreed) {
             bail!(self.word("dialogs.agreementRequired", &[("holder", &agreement.holder)]));
         }
+        let Ports { refuse, held } = panel.ports_taken().clone();
+        let taken = &taken.iter().copied().chain(held.iter().flat_map(|own| own.port..=own.last())).collect();
         let also = self.listens(taken)?;
         let from = self.facts.port;
         let last = from.saturating_add(PORTS);
@@ -680,6 +690,16 @@ impl Server {
         let moved = (to != from).then_some(Moved { from, to });
         let mut also: Vec<u16> = (1..runs.ports()).map(|own| to + own).chain(also).collect();
         let beside = self.beside(runs, to, &mut also, taken)?;
+        if refuse {
+            let label = game.name.to_string();
+            let mut all = [(label, to, from)].into_iter().chain(beside.iter().map(|(own, to, from)| (self.word(own.label, &[]), *to, *from)));
+            if let Some((label, _, port)) = all.find(|(_, to, from)| to != from) {
+                bail!(match held.iter().find(|own| (own.port..=own.last()).contains(&port)) {
+                    Some(own) => self.word("launch.portHeld", &[("label", &label), ("port", &port), ("holder", &own.label)]),
+                    None => self.word("launch.portInUse", &[("label", &label), ("port", &port)]),
+                });
+            }
+        }
         let mut facts = self.facts.clone();
         facts.own.extend(beside.iter().map(|(own, port, _)| (own.id.into(), (*port).into())));
         let launch = runs.launch(&self.its(), &facts, moved.map(|moved| moved.to))?;

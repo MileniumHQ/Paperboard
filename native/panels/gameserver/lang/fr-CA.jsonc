@@ -398,6 +398,9 @@
         "unknownSoftware": "Les paramètres de ce serveur désignent le logiciel de serveur {software}, que Paperboard ne fait pas fonctionner",
         "noRuntime": "Impossible d’obtenir {name}. {error}",
         "noPort": "Le port {port} et les {count} suivants sont tous occupés sur cet ordinateur.",
+        // {holder} is what another panel calls it
+        "portHeld": "{label} ne peut pas utiliser le port {port} : {holder} l’occupe.",
+        "portInUse": "{label} ne peut pas utiliser le port {port} : un autre programme de cet ordinateur l’utilise.",
         "inBoth": "{entry} se trouve à la fois dans {link}, dans le dossier du jeu, et dans {target}; déplacez l’un des deux dans Fichiers",
         "isFile": "{link} dans le dossier du jeu est un fichier; supprimez-le dans Fichiers"
     },

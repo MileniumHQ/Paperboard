@@ -217,6 +217,28 @@ pub enum Control {
         address: String,
         code: String,
     },
+    /// Asks what's at this address: a `Control::Address`.
+    LookAt {
+        address: String,
+    },
+    /// The answer.
+    Address {
+        address: String,
+        found: Box<AtAddress>,
+    },
+    /// Signs in to the computer at this address over SSH, installs Paperboard there unless it has it,
+    /// and adds it.
+    SetUp {
+        address: String,
+    },
+    /// The answers to `SetupAsks`.
+    TrustHost {
+        fingerprint: String,
+    },
+    SignIn {
+        user: String,
+        password: Password,
+    },
     /// The answer to `Adding::Confirm`.
     ConfirmAdd,
     /// Stops adding, or has seen how it went.
@@ -292,6 +314,40 @@ pub enum Control {
         id: String,
         name: String,
     },
+    /// Another icon for a computer, or without one that of what it is.
+    ChooseIcon {
+        id: String,
+        icon: Option<String>,
+    },
+    /// From Settings: what a computer is, and which ports it uses.
+    AskComputer {
+        id: String,
+    },
+    /// The answer.
+    Computer {
+        id: String,
+        about: Option<Box<About>>,
+        ports: Option<Ports>,
+        /// What's missing, and why.
+        why: Option<Trouble>,
+    },
+    /// From Settings: whether a computer refuses a port that's taken, instead of giving the next free one. A `Computer` answers.
+    RefusePorts {
+        id: String,
+        on: bool,
+    },
+    /// The answer when that didn't work.
+    PortsNotKept {
+        id: String,
+        why: Trouble,
+    },
+    /// From a panel: all the ports that its programs have, until it says others. They're kept when it ends, since its
+    /// programs may not.
+    HoldPorts {
+        ports: Vec<HeldPort>,
+    },
+    /// To a panel, at first and whenever it changes: those that others have.
+    PortsTaken(Ports),
     /// The answer when changing the group didn't work.
     GroupTrouble {
         why: Trouble,
@@ -722,14 +778,120 @@ pub struct ComputerInfo {
     /// The same on every computer.
     pub id: String,
     pub name: String,
-    /// A Material Symbol.
+    /// A symbol, as `PaperIcon` has it.
     pub icon: String,
+    /// Someone chose that icon.
+    pub has_own_icon: bool,
     /// Where it's reached, or where others on this network reach it when it's this one. Empty when
     /// that isn't known.
     pub address: String,
     /// Whether it answered last time, or why not.
     pub online: bool,
     pub trouble: Option<Trouble>,
+}
+
+/// What a computer says of itself. v0.5's say the same.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct About {
+    #[serde(flatten)]
+    pub identity: Identity,
+    /// As Node names it, such as `x64`.
+    pub arch: String,
+    /// Paperboard's.
+    pub version: String,
+    /// Its own name, and that of the account that Paperboard runs as.
+    pub hostname: String,
+    pub username: String,
+}
+
+/// What a computer is.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Identity {
+    /// A Material Symbol.
+    pub icon: String,
+    /// `linux`, `macos` or `windows`.
+    pub os: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub os_version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub distro_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub distro_name: Option<String>,
+    /// What's built on its system, such as Proxmox VE.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub flavor: Option<Part>,
+    /// What it runs in: a cloud, a virtual machine, a container.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub machine: Option<Part>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub board: Option<String>,
+    /// The agent whose computer it is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub operator: Option<Part>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Part {
+    pub id: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+}
+
+impl fmt::Display for Part {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.name)?;
+        self.version.iter().try_for_each(|version| write!(f, " {version}"))
+    }
+}
+
+/// The ports that programs have on a computer.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Ports {
+    /// Whoever wants one that's taken is refused, rather than given the next free one.
+    pub refuse: bool,
+    pub held: Vec<HeldPort>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HeldPort {
+    /// A panel doesn't have to say its own.
+    #[serde(default)]
+    pub panel_id: String,
+    /// The panel's own name for it: up to 32 of `a-z0-9-`.
+    pub name: String,
+    /// For people.
+    pub label: String,
+    pub protocol: PortProtocol,
+    pub port: u16,
+    /// How many in a row, from that one.
+    #[serde(default = "one")]
+    pub count: u16,
+}
+
+fn one() -> u16 {
+    1
+}
+
+impl HeldPort {
+    /// The last of them.
+    pub fn last(&self) -> u16 {
+        self.port.saturating_add(self.count.saturating_sub(1))
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum PortProtocol {
+    #[serde(rename = "tcp")]
+    Tcp,
+    #[serde(rename = "udp")]
+    Udp,
+    #[serde(rename = "tcp+udp")]
+    Both,
 }
 
 /// One that says it's on this network, which nobody has checked.
@@ -750,6 +912,14 @@ pub struct ShownCode {
     pub digits: String,
     /// Where the other computer finds this one.
     pub address: String,
+    /// The only address it listens on, or none when it's all, and the port.
+    #[serde(default)]
+    pub host: Option<String>,
+    #[serde(default)]
+    pub port: u16,
+    /// Of this computer's certificate.
+    #[serde(default)]
+    pub fingerprint: String,
     /// Milliseconds since 1970.
     pub until: u64,
 }
@@ -765,14 +935,94 @@ pub enum Adding {
         name: String,
         also: Vec<String>,
     },
+    SettingUp(Box<SettingUp>),
+    /// It can't be set up over SSH, but it can be added with its code.
+    UseCode {
+        why: Words,
+    },
     /// `one_way` when it can't reach this computer.
     Added {
         name: String,
         one_way: bool,
+        /// What's left to do there.
+        #[serde(default)]
+        notice: Option<Words>,
     },
     Failed {
         why: Trouble,
     },
+}
+
+/// What answers at an address.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct AtAddress {
+    /// The version of its Paperboard, when that answers.
+    pub version: Option<String>,
+    /// It's from before computers were added with a code.
+    pub older: bool,
+    /// Why Paperboard doesn't answer.
+    pub why: Option<Words>,
+    /// Whether one can sign in over SSH.
+    pub ssh: bool,
+    /// Why that couldn't be found out.
+    pub no_ssh: Option<Words>,
+}
+
+/// How far setting up a computer over SSH is.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingUp {
+    pub host: String,
+    /// Those that began.
+    pub steps: Vec<SetupStep>,
+    /// What it waits for.
+    #[serde(default)]
+    pub asks: Option<SetupAsks>,
+    /// Why it stopped.
+    #[serde(default)]
+    pub failed: Option<Words>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetupStep {
+    pub label: Words,
+    pub state: StepState,
+    #[serde(default)]
+    pub percent: Option<u8>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum StepState {
+    Going,
+    Done,
+    Failed,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "is", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum SetupAsks {
+    /// Whether that's really the key of this computer, which was never seen before.
+    HostKey { host: String, kind: String, fingerprint: String },
+    SignIn {
+        user: String,
+        /// Why the last try didn't work.
+        #[serde(default)]
+        why: Option<Words>,
+    },
+}
+
+/// Never shown, not even by mistake in a log.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Password(pub String);
+
+impl fmt::Debug for Password {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("a password")
+    }
 }
 
 /// Why something with another computer didn't work.
@@ -809,6 +1059,12 @@ pub enum Trouble {
     Said {
         text: String,
     },
+}
+
+impl From<&Trouble> for Words {
+    fn from(trouble: &Trouble) -> Self {
+        WORDS.langs().map(|lang| (lang.into(), trouble.say(lang))).collect()
+    }
 }
 
 impl Trouble {
