@@ -231,6 +231,7 @@ impl OnServer {
                 found.ok_or_else(|| self.say("noStats", &[("player", &name)]))?
             }
             "player-head" => self.head(own.text("player")).await?,
+            "map-picture" => self.map_picture(own.number("x").unwrap_or_default(), own.number("z").unwrap_or_default(), own.text("dimension")).await?,
             "game-rule" => match self.rule(own.text("rule")).await?.value {
                 Value::String(text) => text.into(),
                 other => other.to_string().into(),
@@ -351,11 +352,29 @@ impl OnServer {
         let who = players.find(folder, name.into(), self.players_and_naming().await?.1, self.endpoints.clone(), self.lang.clone()).await.map_err(trouble)?;
         let Some(looking) = players.face(&who.id, &self.endpoints) else { return Ok(Value::Null) };
         let Some(face) = looking.await.map_err(trouble)? else { return Ok(Value::Null) };
-        let to = world_files::folder_of(&self.id).join("heads");
-        let path = to.join(format!("{}.png", who.name));
+        self.picture("heads", &who.name, face).await
+    }
+
+    /// The part of the map that has this place in it.
+    async fn map_picture(&self, x: f64, z: f64, land: &str) -> Went {
+        let maps = self.game()?.1.map(&self.server()?.facts.version).ok_or_else(|| Problem::gone().say(&self.lang))?;
+        let side = f64::from(maps.side());
+        let [x, z] = [x, z].map(|at| (at / side).floor() as i32);
+        let (folder, own, lang) = (self.with_files(|place| place.at("")).await?, land.to_string(), self.lang.clone());
+        let painted = spawn_blocking(move || maps.paint(&folder, &own, x, z, &lang)).await.map_err(|error| error.to_string())?;
+        match painted.map_err(|error| explain(&error, &self.lang))? {
+            Some(picture) => self.picture("map", &format!("{land} {x} {z}"), picture).await,
+            None => Ok(Value::Null),
+        }
+    }
+
+    /// A picture that was made here, as a value.
+    async fn picture(&self, folder: &str, name: &str, picture: Vec<u8>) -> Went {
+        let to = world_files::folder_of(&self.id).join(folder);
+        let path = to.join(format!("{name}.png"));
         let write = async {
             tokio::fs::create_dir_all(&to).await?;
-            tokio::fs::write(&path, face).await
+            tokio::fs::write(&path, picture).await
         };
         write.await.map_err(|error| Problem::from(error).say(&self.lang))?;
         self.file_at(&path)

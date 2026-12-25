@@ -3,6 +3,7 @@ mod bars;
 pub(crate) mod beside;
 mod choices;
 mod files;
+mod map;
 pub(crate) mod name;
 mod settings;
 mod stops;
@@ -556,6 +557,7 @@ impl Pen<'_, '_> {
             Node::PaperAside(own) => self.aside(own, at),
             Node::PaperFileView(own) => self.file_view(own, at),
             Node::PaperFileBrowser(own) => self.file_browser(own, at),
+            Node::PaperMap(own) => self.map(own, at),
         }
     }
 
@@ -1416,6 +1418,16 @@ impl Pen<'_, '_> {
 
     fn quote(&mut self, quote: &PaperQuote, at: Place) -> AnyElement {
         let children = self.nodes(&quote.children, at);
+        let dismiss = PaperButton {
+            size: ControlSize::Tiny,
+            variant: PaperButtonVariant::Text,
+            icon: true,
+            title: self.view.say("dismiss"),
+            on_click: quote.on_dismiss.clone(),
+            children: nodes![PaperIcon { symbol: "close".into(), ..Default::default() }],
+            ..Default::default()
+        };
+        let dismiss = (!quote.on_dismiss.is_none()).then(|| self.button(&dismiss, at.child("dismiss")));
         let theme = self.theme;
         let role = quote.variant.map(|variant| theme.role(variant));
         let accent = role.unwrap_or(theme.border_emphasis);
@@ -1435,7 +1447,8 @@ impl Pen<'_, '_> {
                 let lower = if quote.title.is_empty() { 0. } else { t::BORDER_WIDTH + t::ICON_SIZE_LARGE * 0.1 };
                 own.child(icon(quote.icon.clone(), t::ICON_SIZE_LARGE).mt(px(lower)).text_color(accent))
             })
-            .child(words.child(div().text_size(px(t::TEXT_SIZE_2)).font_weight(FontWeight::MEDIUM).children(children)));
+            .child(words.child(div().text_size(px(t::TEXT_SIZE_2)).font_weight(FontWeight::MEDIUM).children(children)))
+            .children(dismiss);
         // The accent is what's left of the shape that the background doesn't cover
         div().flex_none().rounded(px(t::BORDER_RADIUS)).bg(accent).child(div().ml(px(t::THICKEST_BORDER_WIDTH)).child(inside)).into_any_element()
     }
@@ -2439,6 +2452,7 @@ fn key_of(node: &Node) -> Option<&str> {
         Node::PaperPlaces(own) => &own.key,
         Node::PaperFileView(own) => &own.key,
         Node::PaperFileBrowser(own) => &own.key,
+        Node::PaperMap(own) => &own.key,
         _ => return None,
     };
     Some(key.as_str()).filter(|key| !key.is_empty())

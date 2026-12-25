@@ -83,14 +83,20 @@ impl Window {
         children.extend(self.away(computer));
         if server.live.status != Status::Offline {
             let (title, words) = (self.say("packs.runningTitle"), self.say("packs.runningBody"));
-            children.extend(nodes![PaperQuote { variant: None, icon: "info".into(), title, children: nodes![words] }]);
+            children.extend(nodes![PaperQuote { variant: None, icon: "info".into(), title, children: nodes![words], ..Default::default() }]);
         }
         if let Some(Notice::Pack { name, version, switched, trashed }) = &self.notice {
             let title = WORDS.get(&self.lang, "packs.installedTitle", &[("title", name), ("version", &versioned(version))]);
             let switched = switched.then(|| self.of_pack(server, "switchedServer", &[]));
             let words: Vec<String> = switched.into_iter().chain(trashed.then(|| self.say("packs.replacedInTrash"))).collect();
             let words = words.join(" ");
-            children.extend(nodes![PaperQuote { variant: Some(PaperRole::Success), icon: "check_circle".into(), title, children: nodes![words] }]);
+            children.extend(nodes![PaperQuote {
+                variant: Some(PaperRole::Success),
+                icon: "check_circle".into(),
+                title,
+                children: nodes![words],
+                ..Default::default()
+            }]);
         }
         children.extend(self.installed_pack(id, computer, server, art, catalog));
         let (source, page) = packs.library();
@@ -116,7 +122,7 @@ impl Window {
     }
 
     fn look_again(&self, title: String, error: &anyhow::Error) -> PaperError {
-        let action = self.say("addons.tryAgain");
+        let action = self.say("common.tryAgain");
         PaperError { title, error: explain(error, &self.lang), action, on_action: Action::new(Act::Again), ..Default::default() }
     }
 
@@ -190,7 +196,13 @@ impl Window {
             Some(Ok((_, all))) => {
                 let Some(release) = release else {
                     let (title, words) = (self.say("packs.noVersionTitle"), self.of_pack(server, "noVersion", &[]));
-                    children.extend(nodes![PaperQuote { variant: Some(PaperRole::Warning), icon: "warning".into(), title, children: nodes![words] }]);
+                    children.extend(nodes![PaperQuote {
+                        variant: Some(PaperRole::Warning),
+                        icon: "warning".into(),
+                        title,
+                        children: nodes![words],
+                        ..Default::default()
+                    }]);
                     return Some(self.packing(own, children, false));
                 };
                 let label = |other: &&PackRelease| {
@@ -206,7 +218,13 @@ impl Window {
                     words = format!("{words} {}", self.of_pack(server, "switchesVersion", &[("versions", &release.games.join(", "))]));
                 }
                 let title = self.say(if keeps { "packs.updatesTitle" } else { "packs.replacesTitle" });
-                children.extend(nodes![PaperQuote { variant: Some(PaperRole::Warning), icon: "warning".into(), title, children: nodes![words] }]);
+                children.extend(nodes![PaperQuote {
+                    variant: Some(PaperRole::Warning),
+                    icon: "warning".into(),
+                    title,
+                    children: nodes![words],
+                    ..Default::default()
+                }]);
                 children.extend(self.pack_step(server, own, "packs.installFailed"));
             }
         }

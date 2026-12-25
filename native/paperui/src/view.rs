@@ -18,6 +18,7 @@ use crate::{
     draw::beside::Place,
     files::{Fetches, FileBrowser, FileView, Handed},
     input::Input,
+    map::AreaMap,
     terminal::Terminal,
 };
 
@@ -79,6 +80,7 @@ pub struct PaperView {
     consoles: HashMap<String, Entity<Console>>,
     pub(crate) files: HashMap<ElementId, Entity<FileView>>,
     pub(crate) browsers: HashMap<ElementId, Entity<FileBrowser>>,
+    pub(crate) maps: HashMap<ElementId, Entity<AreaMap>>,
     /// The one of them that may have changes, which would be lost with what's shown.
     written: Rc<RefCell<Option<WeakEntity<FileBrowser>>>>,
     pub(crate) fetches: Fetches,
@@ -139,6 +141,7 @@ impl PaperView {
             consoles: HashMap::new(),
             files: HashMap::new(),
             browsers: HashMap::new(),
+            maps: HashMap::new(),
             written,
             pictures: HashMap::new(),
             tiles: HashMap::new(),
@@ -388,6 +391,7 @@ impl PaperView {
     pub(crate) fn keep(&mut self, seen: &HashSet<ElementId>, streams: &HashSet<u32>, window: &mut Window, cx: &mut Context<Self>) {
         self.scrolls.retain(|id, _| seen.contains(id));
         self.ends.retain(|id, _| seen.contains(id));
+        self.maps.retain(|id, _| seen.contains(id));
         let typed_in = |own: &Entity<Input>, cx: &App| own.focus_handle(cx).is_focused(window);
         let left = self.inputs.iter().any(|(id, own)| !seen.contains(id) && typed_in(own, cx));
         self.inputs.retain(|id, _| seen.contains(id));

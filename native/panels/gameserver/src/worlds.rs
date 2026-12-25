@@ -96,7 +96,13 @@ impl Window {
         children.extend(self.away(computer));
         if !offline {
             let (title, words) = (self.say("worlds.runningTitle"), self.say("worlds.runningBody"));
-            children.extend(nodes![PaperQuote { variant: Some(PaperRole::Warning), icon: "warning".into(), title, children: nodes![words] }]);
+            children.extend(nodes![PaperQuote {
+                variant: Some(PaperRole::Warning),
+                icon: "warning".into(),
+                title,
+                children: nodes![words],
+                ..Default::default()
+            }]);
         }
         children.extend(self.backing(id, server, away));
         match seen {

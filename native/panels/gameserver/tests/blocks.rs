@@ -222,6 +222,15 @@ async fn players_rules_worlds_and_files_are_changed_by_blocks() {
     fs::copy(concat!(env!("CARGO_MANIFEST_DIR"), "/icon.png"), home.join("a.png")).unwrap();
     assert!(run(app, "set-server-icon", json!({ "icon": picture("a.jpg", "image/jpeg") })).await.unwrap_err().contains("made from a PNG"));
     run(app, "set-server-icon", json!({ "icon": picture("a.png", "image/png") })).await.unwrap();
+
+    // The map is of the active world, whatever there is of that
+    let regions = a.server.join("New/region");
+    fs::create_dir_all(&regions).unwrap();
+    fs::write(regions.join("r.-1.0.mca"), "").unwrap();
+    let map = read(app, "map-picture", json!({ "x": -3, "z": 511 })).await.unwrap();
+    assert_eq!((&map["name"], &map["type"]), (&json!("overworld -1 0.png"), &json!("image/png")));
+    assert_eq!(read(app, "map-picture", json!({ "x": 0, "z": 0 })).await, Ok(NONE));
+    assert_eq!(read(app, "map-picture", json!({ "x": -3, "z": 0, "dimension": "the_nether" })).await, Ok(NONE));
     assert_eq!(read(app, "server-icon", none()).await.unwrap()["path"], json!(a.server.join("server-icon.png")));
     run(app, "remove-server-icon", none()).await.unwrap();
     assert_eq!(read(app, "server-icon", none()).await, Ok(NONE));

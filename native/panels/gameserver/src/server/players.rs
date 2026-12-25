@@ -77,6 +77,11 @@ impl Known {
     }
 }
 
+/// Whether the game calls the one with this name that, which can have more in it.
+pub fn is_named(whose: &str, name: &str) -> bool {
+    whose.split(|c: char| !c.is_ascii_alphanumeric() && !"_.+-".contains(c)).any(|part| part.eq_ignore_ascii_case(name))
+}
+
 impl Server {
     /// Does something about its players. Returns whether that's done by now. If it isn't, `answers`
     /// has this ticket once it is.
@@ -227,8 +232,7 @@ impl Server {
     }
 
     pub(super) fn vital(&mut self, whose: &str, what: Vital, value: f32) {
-        let named = |name: &str| whose.split(|c: char| !c.is_ascii_alphanumeric() && !"_.+-".contains(c)).any(|part| part.eq_ignore_ascii_case(name));
-        let Some((_, own)) = self.known.vitals.iter_mut().find(|(name, _)| named(name)) else { return };
+        let Some((_, own)) = self.known.vitals.iter_mut().find(|(name, _)| is_named(whose, name)) else { return };
         let place = match what {
             Vital::Health => &mut own.1.health,
             Vital::Food => &mut own.1.food,
@@ -387,6 +391,8 @@ impl Server {
             Look::Crossplay { .. } => self.seen_crossplay(),
             Look::Worlds { .. } => self.seen_worlds(),
             Look::Logs { .. } => self.seen_logs(),
+            Look::Map { .. } => self.seen_map(),
+            Look::Places { .. } => Some(self.seen_places()),
             Look::Rules { .. } => self.seen_rules(),
             Look::Addons { .. } | Look::Library { .. } | Look::Project { .. } | Look::Plan { .. } => self.seen_addons(look, |id| images.of(id)),
             // `Own` looks these up, as they aren't only of servers that are here

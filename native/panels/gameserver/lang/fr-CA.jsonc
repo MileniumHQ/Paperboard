@@ -11,7 +11,8 @@
         "open": "Ouvrir",
         "delete": "Supprimer",
         "download": "Télécharger",
-        "close": "Fermer"
+        "close": "Fermer",
+        "tryAgain": "Réessayer"
     },
     "servers": {
         "title": "Serveurs",
@@ -534,7 +535,6 @@
         "noFile": "{file} n’est pas une extension pour ce serveur.",
         "damagedFile": "{file} est endommagé.",
         "stranger": "{file} est pour un autre logiciel de serveur.",
-        "tryAgain": "Réessayer",
         "cards": {
             "provided": "{scope} fournis par {source}.",
             "searchFailedTitle": "Impossible de faire une recherche dans {source}"
@@ -1233,6 +1233,7 @@
         "overview": "Aperçu",
         "chat": "Clavardage",
         "players": "Joueurs",
+        "map": "Carte",
         "crossplay": "Jeu multiplateforme",
         "worlds": "Mondes",
         "gamerules": "Règles du jeu",
@@ -1261,7 +1262,6 @@
         "loading": "Chargement des versions...",
         "noMatches": "Aucune version ne correspond à vos filtres.",
         "loadFailedTitle": "Impossible de charger les versions",
-        "tryAgain": "Réessayer",
         "snapshot": "snapshot"
     },
     "blocks": {
@@ -1308,7 +1308,8 @@
             "modpack": "Modpack",
             "resource-pack": "Pack de ressources",
             "loader": "Chargeur",
-            "crossplay": "Jeu multiplateforme"
+            "crossplay": "Jeu multiplateforme",
+            "maps": "Cartes"
         },
         "names": {
             "accepted": "Est accepté",
@@ -1370,7 +1371,10 @@
             "version": "Version",
             "world": "Monde",
             "on": "Activé",
-            "setting": "Paramètre"
+            "setting": "Paramètre",
+            "dimension": "Dimension",
+            "x": "X",
+            "z": "Z"
         },
         "choices": {
             "restart": {
@@ -1414,6 +1418,11 @@
             "on": {
                 "true": "activé",
                 "false": "désactivé"
+            },
+            "dimension": {
+                "overworld": "Overworld",
+                "the_nether": "Nether",
+                "the_end": "L’End"
             }
         },
         "type": {
@@ -2076,6 +2085,15 @@
                     "description": "Si les joueurs Bedrock peuvent se connecter, comme l’indique l’interrupteur de l’onglet Jeu multiplateforme"
                 }
             }
+        },
+        "map": {
+            "value": {
+                "map-picture": {
+                    "name": "Image de la carte",
+                    "text": "Image de la carte autour de x {x} z {z} dans {dimension}",
+                    "description": "Une image du monde actif vu du dessus, de 512 par 512 blocs autour d’un point, telle que la dessine l’onglet Carte; aucune là où personne n’est allé"
+                }
+            }
         }
     },
     "chat": {
@@ -2087,5 +2105,20 @@
         "placeholder": "Message",
         "say": "Dire",
         "sendFailed": "Impossible d’envoyer le message"
+    },
+    "map": {
+        "tooMany": "Trop de régions à cartographier dans {land} ({count}); la carte est limitée à {max}",
+        "tooLarge": "Le fichier de région est trop volumineux pour être cartographié ({mb} Mo)",
+        "packed": "La région {region} utilise une compression de chunks non prise en charge (type {types})",
+        "broken": "La région {region} n’a pas pu être lue : {reason}",
+        "lands": {
+            "overworld": "Overworld",
+            "the_nether": "Nether",
+            "the_end": "L’End"
+        },
+        "unreadable": "Impossible de lire les fichiers de région du monde",
+        "unexploredTitle": "Seulement le terrain autour du point d’apparition pour l’instant",
+        "unexplored": "Personne n’a encore joué dans ce monde : le serveur n’a donc enregistré que la zone où les joueurs commencent. La carte se remplit à mesure que les joueurs explorent, chaque fois que le serveur enregistre le monde.",
+        "noTerrain": "Aucun terrain généré à cartographier pour l’instant. Démarrez le serveur une fois."
     }
 }

@@ -14,6 +14,7 @@ mod keeping;
 mod list;
 mod listing;
 mod logs;
+mod map;
 mod modpacks;
 mod offer;
 mod own;
@@ -48,6 +49,7 @@ use crate::{
     catalog::{Catalog, Found},
     choosing::Choosing,
     listing::{icon_of, without_codes},
+    map::Looking,
     own::{OfBackups, Own, looking},
     server::CALLED_OFF,
     setup::{At, Draft},
@@ -300,6 +302,9 @@ impl GameServer {
             Act::UninstallAll(server) => self.change(view, &server, "errors.addon.remove", To::Addon(Errand::RemoveAll), Then::CloseDialog),
             Act::Tab => self.go_to(view, Tab::named(&text())),
             Act::GoTo(tab) => self.go_to(view, tab),
+            Act::Land => window.show_land(text()),
+            Act::GoToPlayer => window.go_to_player(self.all.computers(), text()),
+            Act::Dismiss => (window.notice, window.map.explained) = (None, true),
             Act::Search => window.roster.search = text(),
             Act::Sort => window.roster.sort = serde_json::from_value(value).unwrap_or_default(),
             Act::Filter(filter) => {
@@ -513,6 +518,7 @@ impl GameServer {
             Act::Do(server, to) => {
                 let title = match to {
                     To::Save => "errors.save",
+                    To::Survey => "map.unreadable",
                     To::Command(_) => "errors.command",
                     To::Rename(_) => "errors.rename",
                     To::List { .. } => "errors.noIcon",
@@ -621,7 +627,7 @@ impl GameServer {
             window.draft = window.draft_of_shown(self.all.computers()).unwrap_or_default();
         }
         (window.tab, window.choosing) = (tab, Choosing::default());
-        (window.browsing, window.notice) = (Browsing::default(), None);
+        (window.browsing, window.notice, window.map) = (Browsing::default(), None, Looking::default());
     }
 
     /// Makes the icon here, where the window with the picture is.

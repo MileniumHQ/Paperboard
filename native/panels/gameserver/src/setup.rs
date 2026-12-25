@@ -315,6 +315,7 @@ impl Window {
             icon: "info".into(),
             title: self.say("versionPicker.compatibilityTitle"),
             children: nodes![self.say("versionPicker.compatibilityBody")],
+            ..Default::default()
         };
         let search = PaperInput {
             key: "find version".into(),
@@ -360,7 +361,7 @@ impl Window {
                 title: self.say("versionPicker.loadFailedTitle"),
                 error: explain(error, &self.lang),
                 fill: true,
-                action: self.say("versionPicker.tryAgain"),
+                action: self.say("common.tryAgain"),
                 on_action: Action::new(Act::Again),
                 ..Default::default()
             }

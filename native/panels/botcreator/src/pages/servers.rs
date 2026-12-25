@@ -134,7 +134,7 @@ impl Window {
             Standing::Offline => "servers.botOffline",
         };
         let children = nodes![self.say("servers.appearWhenConnected")];
-        Some(PaperQuote { variant: Some(PaperRole::Warning), icon: "cloud_off".into(), title: self.say(title), children }.into())
+        Some(PaperQuote { variant: Some(PaperRole::Warning), icon: "cloud_off".into(), title: self.say(title), children, ..Default::default() }.into())
     }
 
     fn server(&self, title: String, computer: &Computer, bot: &Shown, page: Option<&ServerPage>) -> Node {

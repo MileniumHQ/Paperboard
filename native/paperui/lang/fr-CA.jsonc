@@ -1,6 +1,7 @@
 {
     "close": "Fermer",
     "back": "Retour",
+    "dismiss": "Ignorer",
     "copied": "Copié",
     "terminal": {
         "copy": "Copier",
@@ -156,6 +157,12 @@
         "Delete": "Suppr",
         "Enter": "Entrée",
         "Shift": "Maj"
+    },
+    "map": {
+        // a small button after two fields for a place
+        "go": "Aller",
+        "numbersOnly": "Chiffres seulement",
+        "tileFailed": "Impossible de dessiner une tuile de la carte"
     },
     "shortcut": "Ctrl+Shift+{key}",
     "styled": {

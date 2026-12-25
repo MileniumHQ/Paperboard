@@ -60,7 +60,12 @@ impl Server {
         let start = if from > 0 { bytes.iter().position(|byte| *byte == b'\n').map_or(bytes.len(), |end| end + 1) } else { 0 };
         for line in String::from_utf8_lossy(&bytes[start..]).lines().filter(|line| !line.trim().is_empty()) {
             let own = Styled::read(line);
-            self.chat.hear(&runs.read(&own.text));
+            let said = runs.read(&own.text);
+            self.chat.hear(&said);
+            // Mostly it was this panel that asked
+            if matches!(said, Said::Vital { .. } | Said::Place { .. } | Said::Players { .. }) {
+                continue;
+            }
             self.console.add(runs.kind(&own.text), &own.to_string());
         }
         Ok(())

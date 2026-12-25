@@ -26,6 +26,93 @@
     display: flex;
 }
 
+/* The controls of a map are over its edges, and what's between them is dragged */
+.map {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--paper-surface-inset);
+}
+
+.map canvas {
+    display: block;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    cursor: grab;
+    touch-action: none;
+}
+
+.map canvas.grabbed {
+    cursor: grabbing;
+}
+
+.map .controls {
+    position: absolute;
+    top: var(--paper-uigap);
+    left: var(--paper-uigap);
+    right: var(--paper-uigap);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--paper-uigap-half);
+    pointer-events: none;
+}
+
+.map .controls > * {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--paper-uigap-half);
+    pointer-events: auto;
+}
+
+/* The map can be seen behind it. Where it's as wide as that, its fields get smaller */
+.map .controls > .coords {
+    flex-wrap: nowrap;
+    gap: var(--paper-uigap-onefourth);
+    min-width: 0;
+    max-width: 100%;
+    padding: var(--paper-uigap-half);
+    border-radius: var(--paper-border-radius);
+    border: var(--paper-border-width) solid var(--paper-border);
+    background: color-mix(in srgb, var(--paper-surface-raised) 72%, transparent);
+    backdrop-filter: var(--paper-blur-medium);
+}
+
+.map .corner-notes {
+    position: absolute;
+    bottom: var(--paper-uigap);
+    left: var(--paper-uigap);
+    display: flex;
+    flex-direction: column;
+    gap: var(--paper-uigap-half);
+    max-width: var(--paper-size-panel-small);
+}
+
+.map .corner-notes [data-paper-error] {
+    background: var(--paper-surface-raised);
+}
+
+.map .nothing {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--paper-uigap);
+    text-align: center;
+    pointer-events: none;
+}
+
+.map .nothing [data-paper-error] {
+    pointer-events: auto;
+}
+
 /* On a phone, a place in a panel is a page of its own */
 .page {
     background: var(--paper-surface);

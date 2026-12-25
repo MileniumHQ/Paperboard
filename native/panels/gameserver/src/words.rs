@@ -236,6 +236,26 @@ pub enum Shut {
     AllButOperators,
 }
 
+/// A part of a server's world that there's a map of.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Land {
+    pub id: String,
+    /// Which pictures there are of it, and when what each shows was last different.
+    pub tiles: Vec<(i32, i32, u64)>,
+    /// Where there's something: its left, top, right and bottom.
+    pub whole: [i32; 4],
+}
+
+/// Where someone is on a map.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Spot {
+    pub name: String,
+    /// The part of the world, by its ID.
+    pub land: String,
+    pub x: i32,
+    pub y: i32,
+}
+
 /// Something in a game's chat.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Talk {
@@ -377,6 +397,14 @@ pub enum Look {
     Worlds {
         server: String,
     },
+    /// Its world from above.
+    Map {
+        server: String,
+    },
+    /// Where everyone who plays is in that.
+    Places {
+        server: String,
+    },
     /// What it wrote down of its runs.
     Logs {
         server: String,
@@ -436,6 +464,8 @@ impl Look {
             | Self::Config { server }
             | Self::Crossplay { server }
             | Self::Worlds { server }
+            | Self::Map { server }
+            | Self::Places { server }
             | Self::Logs { server }
             | Self::Rules { server }
             | Self::Addons { server, .. }
@@ -486,6 +516,14 @@ pub enum Seen {
         /// Why they couldn't be read.
         trouble: Option<String>,
     },
+    Map {
+        /// How much of it a picture shows, in the measure of its places.
+        side: u32,
+        lands: Vec<Land>,
+        /// Why they couldn't be read. Those that were read before are still there.
+        trouble: Option<String>,
+    },
+    Places(Vec<Spot>),
     Addons(Shelf),
     Library {
         all: Vec<Offer>,
@@ -827,6 +865,8 @@ pub enum To {
     Stop,
     Restart,
     Save,
+    /// Sees at once which parts of its world there are.
+    Survey,
     Command(String),
     Order(Order),
     Set {

@@ -78,6 +78,7 @@ import { Files, isFile, whole } from "./files";
 import { FileBrowser } from "./browser";
 import { dropTarget, FileBar, FileView, shortcut } from "./fileview";
 import { Lines } from "./lines";
+import { AreaMap } from "./map";
 import { Screen, type Wire } from "./screen";
 import type { Ref } from "./listing";
 import type { Node } from "./tree";
@@ -588,11 +589,15 @@ const PARTS: Record<string, Part> = {
             </Show>
         </div>
     ),
-    PaperQuote: (props) => (
-        <PaperQuote variant={props.node.variant ?? undefined} icon={some(props.node.icon)} title={some(props.node.title)} role="status">
-            <Children of={props.node.children} />
-        </PaperQuote>
-    ),
+    PaperQuote: (props) => {
+        const view = useView();
+        const dismiss = () => (props.node.onDismiss === null ? undefined : () => view.act(props.node.onDismiss));
+        return (
+            <PaperQuote variant={props.node.variant ?? undefined} icon={some(props.node.icon)} title={some(props.node.title)} onDismiss={dismiss()} role="status">
+                <Children of={props.node.children} />
+            </PaperQuote>
+        );
+    },
     PaperError: (props) => {
         const view = useView();
         const action = () => (props.node.action ? { label: props.node.action, disabled: props.node.busy, onClick: () => view.act(props.node.onAction) } : undefined);
@@ -1224,6 +1229,7 @@ const PARTS: Record<string, Part> = {
             )}
         />
     ),
+    PaperMap: (props) => <AreaMap view={useView()} node={props.node} draw={(nodes) => <Children of={nodes} />} />,
     PaperFileBrowser: (props) => (
         <FileBrowser
             view={useView()}

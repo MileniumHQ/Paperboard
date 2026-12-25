@@ -139,6 +139,7 @@ impl Window {
                         icon: "info".into(),
                         title: self.say("rules.offlineTitle"),
                         children: nodes![self.say("rules.offline")],
+                        ..Default::default()
                     };
                     children.extend((!online && computer.away.is_none()).then(|| quote.into()));
                     children.push(self.rows(computer, all.iter().map(row).collect()));
@@ -212,7 +213,8 @@ impl Window {
                 WORDS.get(&self.lang, "options.liveMany", &[("names", &names)])
             }
         };
-        PaperQuote { variant: Some(PaperRole::Warning), icon: "info".into(), title: self.say("options.when"), children: nodes![words] }.into()
+        PaperQuote { variant: Some(PaperRole::Warning), icon: "info".into(), title: self.say("options.when"), children: nodes![words], ..Default::default() }
+            .into()
     }
 
     /// An option, that's set to this.

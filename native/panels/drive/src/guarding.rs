@@ -214,7 +214,7 @@ impl Window {
         let mut children = Vec::new();
         for (computer, error) in computers.iter().filter_map(|own| Some((own, own.state.unguarded.clone()?))) {
             let title = WORDS.get(&self.lang, "backups.unreadable", &[("computer", &computer.info.name)]);
-            let quote = PaperQuote { variant: Some(PaperRole::Danger), icon: "error".into(), title, children: nodes![error] };
+            let quote = PaperQuote { variant: Some(PaperRole::Danger), icon: "error".into(), title, children: nodes![error], ..Default::default() };
             children.push(PaperFlex { padding: PaperSpacing::Half, children: nodes![quote], ..Default::default() }.into());
         }
         let items = computers.iter().flat_map(|computer| computer.state.guarded.iter().map(move |own| item(computer, own))).collect();

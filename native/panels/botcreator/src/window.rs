@@ -345,7 +345,7 @@ impl Window {
         // It stays as it was last seen, and nothing in it can be used until its computer is back
         let mut children = Vec::new();
         if let Some((title, message)) = computer.why_not(&self.lang, NAME).filter(|_| away) {
-            let why = PaperQuote { variant: Some(PaperRole::Warning), icon: "cloud_off".into(), title, children: nodes![message] };
+            let why = PaperQuote { variant: Some(PaperRole::Warning), icon: "cloud_off".into(), title, children: nodes![message], ..Default::default() };
             children.extend(nodes![PaperFlex { key: "why".into(), padding: PaperSpacing::Half, children: nodes![why], ..Default::default() }]);
         }
         children.extend(nodes![PaperFlex { key: "bot".into(), grow: true, inert: away, children: nodes![panel], ..Default::default() }]);

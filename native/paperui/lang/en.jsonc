@@ -1,6 +1,7 @@
 {
     "close": "Close",
     "back": "Back",
+    "dismiss": "Dismiss",
     "copied": "Copied",
     "terminal": {
         "copy": "Copy",
@@ -171,6 +172,12 @@
         "Delete": "Delete",
         "Enter": "Enter",
         "Shift": "Shift"
+    },
+    "map": {
+        // a small button after two fields for a place
+        "go": "Go",
+        "numbersOnly": "Numbers only",
+        "tileFailed": "Couldn't draw a map tile"
     },
     "shortcut": "Ctrl+Shift+{key}",
     "styled": {

@@ -11,7 +11,8 @@
         "open": "Abrir",
         "delete": "Eliminar",
         "download": "Descargar",
-        "close": "Cerrar"
+        "close": "Cerrar",
+        "tryAgain": "Intentar de nuevo"
     },
     "servers": {
         "title": "Servidores",
@@ -534,7 +535,6 @@
         "noFile": "{file} no es un complemento para este servidor.",
         "damagedFile": "{file} está dañado.",
         "stranger": "{file} es para otro software de servidor.",
-        "tryAgain": "Intentar de nuevo",
         "cards": {
             "provided": "{scope} proporcionados por {source}.",
             "searchFailedTitle": "No se pudo buscar en {source}"
@@ -1233,6 +1233,7 @@
         "overview": "Resumen",
         "chat": "Chat",
         "players": "Jugadores",
+        "map": "Mapa",
         "crossplay": "Juego multiplataforma",
         "worlds": "Mundos",
         "gamerules": "Reglas del juego",
@@ -1261,7 +1262,6 @@
         "loading": "Cargando versiones...",
         "noMatches": "Ninguna versión coincide con tus filtros.",
         "loadFailedTitle": "No se pudieron cargar las versiones",
-        "tryAgain": "Intentar de nuevo",
         "snapshot": "snapshot"
     },
     "blocks": {
@@ -1308,7 +1308,8 @@
             "modpack": "Modpack",
             "resource-pack": "Paquete de recursos",
             "loader": "Cargador",
-            "crossplay": "Juego multiplataforma"
+            "crossplay": "Juego multiplataforma",
+            "maps": "Mapas"
         },
         "names": {
             "accepted": "Está aceptado",
@@ -1370,7 +1371,10 @@
             "version": "Versión",
             "world": "Mundo",
             "on": "Activado",
-            "setting": "Configuración"
+            "setting": "Configuración",
+            "dimension": "Dimensión",
+            "x": "X",
+            "z": "Z"
         },
         "choices": {
             "restart": {
@@ -1414,6 +1418,11 @@
             "on": {
                 "true": "activado",
                 "false": "desactivado"
+            },
+            "dimension": {
+                "overworld": "Overworld",
+                "the_nether": "Nether",
+                "the_end": "El End"
             }
         },
         "type": {
@@ -2076,6 +2085,15 @@
                     "description": "Si los jugadores de Bedrock pueden entrar, como lo muestra el interruptor de la pestaña Juego multiplataforma"
                 }
             }
+        },
+        "map": {
+            "value": {
+                "map-picture": {
+                    "name": "Imagen del mapa",
+                    "text": "Imagen del mapa alrededor de x {x} z {z} en {dimension}",
+                    "description": "Una imagen del mundo activo vista desde arriba, de 512 por 512 bloques alrededor de un punto, tal como la dibuja la pestaña Mapa; ninguna donde nadie ha estado"
+                }
+            }
         }
     },
     "chat": {
@@ -2087,5 +2105,20 @@
         "placeholder": "Mensaje",
         "say": "Decir",
         "sendFailed": "No se pudo enviar el mensaje"
+    },
+    "map": {
+        "tooMany": "Demasiadas regiones para mapear en {land} ({count}); el mapa se limita a {max}",
+        "tooLarge": "El archivo de región es demasiado grande para mapearlo ({mb} MB)",
+        "packed": "La región {region} usa una compresión de chunks no compatible (tipo {types})",
+        "broken": "No se pudo leer la región {region}: {reason}",
+        "lands": {
+            "overworld": "Overworld",
+            "the_nether": "Nether",
+            "the_end": "El End"
+        },
+        "unreadable": "No se pudieron leer los archivos de región del mundo",
+        "unexploredTitle": "Por ahora solo el terreno alrededor del punto de aparición",
+        "unexplored": "Nadie ha jugado aún en este mundo, así que el servidor solo guardó la zona donde empiezan los jugadores. El mapa se va llenando a medida que los jugadores exploran, cada vez que el servidor guarda el mundo.",
+        "noTerrain": "Aún no hay terreno generado para mapear. Inicia el servidor una vez."
     }
 }

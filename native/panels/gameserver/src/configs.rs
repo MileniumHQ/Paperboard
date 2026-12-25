@@ -25,8 +25,9 @@ impl Window {
     pub fn loader_page(&self, id: &str, computer: &Computer, server: &Server) -> Node {
         let software = &server.facts.software;
         let say = |words: &str| WORDS.get(&self.lang, words, &[("software", software)]);
-        let quote =
-            |variant, title: &str, words: &str| Node::from(PaperQuote { variant, icon: "info".into(), title: say(title), children: nodes![say(words)] });
+        let quote = |variant, title: &str, words: &str| {
+            Node::from(PaperQuote { variant, icon: "info".into(), title: say(title), children: nodes![say(words)], ..Default::default() })
+        };
         let mut children = nodes![PaperPageHeader { icon: "settings_applications".into(), title: say("loader.title"), ..Default::default() }];
         children.extend(self.away(computer));
         match computer.seen(&Self::looks_at_configs(server)) {

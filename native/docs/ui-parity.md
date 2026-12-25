@@ -49,7 +49,7 @@ Seen in the browser at 1200px and 390px, light and dark, and in the window in bo
 | Loader | Yes | Also when the server has no such files yet. |
 | Crossplay | Yes | |
 | Chat | Yes | It goes back 300 lines, not 1000. |
-| Map | Missing | |
+| Map | Yes | Names are written as players write them, not in lower case. The coordinates stay right while the map is dragged. When a face can't be had, Players says why instead of a notice here. In the window, what's behind the coordinates isn't blurred. |
 
 - **Browser:** every page at 1200px in light and dark, and at 390px in light. Dialogs mostly at 1200px in light.
 - **Window:** every page in both themes, but Modpacks only in light. At phone width: Home, Servers and Files, in dark.

@@ -90,7 +90,8 @@ impl Window {
             variant: Some(PaperRole::Warning),
             icon: "warning".into(),
             title: say("versions.backUpTitle"),
-            children: nodes![say("versions.backUpBody")]
+            children: nodes![say("versions.backUpBody")],
+            ..Default::default()
         }]);
         let cancel = PaperButton { on_click: Action::new(Act::CloseDialog), children: nodes![self.say("common.cancel")], ..Default::default() };
         let sure = PaperButton {
@@ -141,7 +142,13 @@ impl Window {
         if had > 0 {
             let title = self.say("versions.existingJarsTitle");
             let about = WORDS.get(&self.lang, "versions.existingJars", &[("count", &had)]);
-            children.extend(nodes![PaperQuote { variant: Some(PaperRole::Warning), icon: "warning".into(), title, children: nodes![about] }]);
+            children.extend(nodes![PaperQuote {
+                variant: Some(PaperRole::Warning),
+                icon: "warning".into(),
+                title,
+                children: nodes![about],
+                ..Default::default()
+            }]);
             footer.extend(nodes![PaperButton {
                 key: "uninstall".into(),
                 variant: PaperButtonVariant::Danger,

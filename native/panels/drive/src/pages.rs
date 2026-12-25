@@ -31,7 +31,7 @@ impl Window {
     pub fn warning(&self, words: &str, whys: Vec<String>) -> Option<Node> {
         let line = |children| Node::from(PaperText { preset: PaperTextPreset::Body, children, ..Default::default() });
         let children = whys.into_iter().map(line).collect::<Vec<_>>();
-        let quote = PaperQuote { variant: Some(PaperRole::Warning), icon: "cloud_off".into(), title: self.say(words), children };
+        let quote = PaperQuote { variant: Some(PaperRole::Warning), icon: "cloud_off".into(), title: self.say(words), children, ..Default::default() };
         let padding = PaperSpacing::Half;
         (!quote.children.is_empty()).then(|| PaperFlex { key: words.into(), padding, children: nodes![quote], ..Default::default() }.into())
     }
@@ -118,7 +118,7 @@ impl Window {
         let mut children = nodes![PaperFileBar { items: crumbs, on_navigate: Action::new(Act::Go), on_put: Action::new(Act::Put), list: list.clone(), ..bar }];
         if let Some(error) = computer.state.trouble.clone().filter(|_| place.kind == Kind::Own) {
             let title = self.say("places.unreadable");
-            children.push(PaperQuote { variant: Some(PaperRole::Danger), icon: "error".into(), title, children: nodes![error] }.into());
+            children.push(PaperQuote { variant: Some(PaperRole::Danger), icon: "error".into(), title, children: nodes![error], ..Default::default() }.into());
         }
         if searching {
             children.extend(self.found(computers, computer, place, &title));

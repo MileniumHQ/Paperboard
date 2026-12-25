@@ -216,7 +216,7 @@ impl Window {
             Some(("error", title, computer.state.unreadable.clone()?))
         });
         let notice = |(icon, title, message): (&str, String, String)| {
-            Node::from(PaperQuote { variant: Some(PaperRole::Warning), icon: icon.into(), title, children: nodes![message] })
+            Node::from(PaperQuote { variant: Some(PaperRole::Warning), icon: icon.into(), title, children: nodes![message], ..Default::default() })
         };
         let notices: Vec<Node> = away.into_iter().chain(unreadable).map(notice).collect();
         if notices.is_empty() {

@@ -1,6 +1,7 @@
 {
     "close": "Cerrar",
     "back": "Volver",
+    "dismiss": "Descartar",
     "copied": "Copiado",
     "terminal": {
         "copy": "Copiar",
@@ -156,6 +157,12 @@
         "Delete": "Supr",
         "Enter": "Intro",
         "Shift": "Mayús"
+    },
+    "map": {
+        // a small button after two fields for a place
+        "go": "Ir",
+        "numbersOnly": "Solo números",
+        "tileFailed": "No se pudo dibujar un mosaico del mapa"
     },
     "shortcut": "Ctrl+Shift+{key}",
     "styled": {

@@ -276,6 +276,55 @@ async fn the_chat_has_what_everyone_says_and_is_written_to() {
 }
 
 #[tokio::test]
+async fn a_map_of_another_computer_s_world_shows_who_is_where() {
+    let (a, b) = (host("a"), host("b"));
+    let (mut at_a, mut at_b) = (a.computer.window().await, b.computer.window().await);
+    pair(&mut at_a, &mut at_b, &b.computer).await;
+    at_a.open();
+    show_soon(&mut at_a, "Server b").await;
+    at_a.until(|own| !own.all("PaperList").is_empty()).await;
+    choose(&at_a, "pages", "map");
+    at_a.until(|own| has(own, "No generated terrain to map yet")).await;
+    let map = |own: &Window| own.all("PaperMap").remove(0);
+    assert_eq!((map(&at_a)["file"].as_str(), map(&at_a)["tiles"].as_array().unwrap().len()), (Some(""), 0));
+
+    // Whoever comes back to it sees what there is by then
+    let regions = b.server.join("world/region");
+    fs::create_dir_all(&regions).unwrap();
+    fs::write(regions.join("r.-1.0.mca"), "").unwrap();
+    choose(&at_a, "pages", "overview");
+    at_a.until(|own| !own.all("PaperConsole").is_empty()).await;
+    let stream = console(&mut at_a).await;
+    press(&at_a, "Start");
+    at_a.until(|own| has(own, "Mojang requires")).await;
+    press(&at_a, "Accept & Start");
+    at_a.until(|own| has(own, "0 / 20")).await;
+    type_in(&at_a, "Ash joined the game");
+    prints(&mut at_a, stream, "Ash joined the game").await;
+    choose(&at_a, "pages", "map");
+    at_a.until(|own| own.all("PaperMap").iter().any(|own| own["tiles"].as_array().unwrap().len() == 1 && own["markers"].as_array().unwrap().len() == 1)).await;
+    let own = map(&at_a);
+    let marker = &own["markers"][0];
+    assert_eq!((&own["whole"], &marker["name"], &marker["x"], &marker["y"]), (&json!([-512, 0, 0, 512]), &json!("Ash"), &json!(12), &json!(-4)));
+    at_a.act("PaperSelectMenu", |own| own["key"] == "player", "onValueChange", "Ash".into());
+    at_a.until(|own| map(own)["goes"]["number"] == 1).await;
+    assert_eq!((&map(&at_a)["goes"]["x"], &map(&at_a)["goes"]["y"]), (&json!(12), &json!(-4)));
+
+    // Its pictures come from there
+    let (file, version) = (own["file"].as_str().unwrap(), &own["tiles"][0][2]);
+    let [there, not] = [format!("{file}/-1.0/{version}"), format!("{file}/7.7/1")].map(|own| at_a.fetch(&own));
+    at_a.until(|own| own.files[&there].ended.is_some() && own.files[&not].ended.is_some()).await;
+    assert!(at_a.files[&there].bytes.starts_with(b"\x89PNG") && at_a.files[&not].ended.as_ref().unwrap().is_err());
+
+    // What it's asked for isn't said by anyone in the console
+    choose(&at_a, "pages", "overview");
+    at_a.until(|own| !own.all("PaperConsole").is_empty()).await;
+    let stream = console(&mut at_a).await;
+    prints(&mut at_a, stream, "Ash joined the game").await;
+    assert!(!printed(&at_a, stream).contains("entity data"));
+}
+
+#[tokio::test]
 async fn the_servers_of_every_computer_are_in_one_list() {
     let (mut a, mut b) = (host("a"), host("b"));
     let (mut at_a, mut at_b) = (a.computer.window().await, b.computer.window().await);

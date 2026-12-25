@@ -7,6 +7,7 @@ mod crossplay;
 mod daily;
 mod files;
 mod logs;
+mod map;
 mod options;
 mod players;
 mod rules;
@@ -14,7 +15,7 @@ mod worlds;
 
 use std::{
     cmp::Reverse,
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     fmt::Display,
     fs, io,
     net::{Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, UdpSocket},
@@ -45,7 +46,7 @@ use crate::{
     games::{self, Game, Job, Lacks, Pending, Runs, Said, Told},
     list::Saved,
     restore::{Journal, Restoring},
-    words::{self, Choice, Facts, Live, Look, Moved, Naming, Order, Player, Setup, Status, Step, Who},
+    words::{self, Choice, Facts, Land, Live, Look, Moved, Naming, Order, Player, Setup, Status, Step, Who},
 };
 use addons::{Shelf, Shelved};
 pub use addons::{icon, picture};
@@ -56,9 +57,11 @@ use daily::Daily;
 pub use files::text_in;
 use logs::Logs;
 pub use logs::{FILE as LOG, text_of};
+use map::Charts;
+pub use map::FILE as MAP;
 pub use options::HELD;
 use options::Options;
-use players::Known;
+use players::{Known, is_named};
 use rules::{Book, Learned};
 use worlds::{Atlas, Charted};
 
@@ -102,6 +105,8 @@ enum What {
     Named(Vec<(String, Result<Option<String>>)>),
     Rules(Learned),
     Worlds(Charted),
+    /// The parts of its world.
+    Lands(Result<Vec<Land>>),
     Addons(Shelved),
     /// How something that was done about its files went, by its ticket.
     Files(u64, Result<Value, String>),
@@ -199,6 +204,7 @@ pub struct Server {
     atlas: Atlas,
     shelf: Shelf,
     logs: Logs,
+    charts: Charts,
     /// Whoever waits until it has saved.
     savers: Vec<u64>,
     /// What flows may wait for, since the last time.
@@ -248,6 +254,7 @@ impl Server {
             atlas: Atlas::default(),
             shelf: Shelf::default(),
             logs: Logs::default(),
+            charts: Charts::default(),
             savers: Vec::new(),
             happened: Vec::new(),
             answers: Vec::new(),
@@ -630,6 +637,10 @@ impl Server {
                 self.charted(charted);
                 return Next::Nothing;
             }
+            What::Lands(went) => {
+                self.surveyed(went);
+                return Next::Nothing;
+            }
             What::Addons(shelved) => {
                 self.shelved(shelved);
                 return Next::Nothing;
@@ -697,7 +708,9 @@ impl Server {
                 self.did(ticket, went);
                 Next::Nothing
             }
-            What::Read(..) | What::Named(_) | What::Rules(_) | What::Worlds(_) | What::Addons(_) | What::Files(..) | What::Found { .. } => Next::Nothing,
+            What::Read(..) | What::Named(_) | What::Rules(_) | What::Worlds(_) | What::Lands(_) | What::Addons(_) | What::Files(..) | What::Found { .. } => {
+                Next::Nothing
+            }
             What::Again if self.is_offline() => Next::Start,
             What::Again => Next::Nothing,
         };
@@ -781,7 +794,10 @@ impl Server {
             Said::Lists => self.unread = true,
             // Only this panel asks for it with these numbers
             Said::Vital { whose, what, value } => return self.vital(&whose, what, value),
-            Said::Ready | Said::Stopping | Said::Server(_) | Said::Nothing => {}
+            // Nobody can tell anymore who asked for it
+            Said::Place { .. } if past => return,
+            Said::Place { whose, at } if self.is_at(&whose, at.clone()) => return,
+            Said::Ready | Said::Stopping | Said::Place { .. } | Said::Server(_) | Said::Nothing => {}
         }
         self.console.add(runs.kind(line), &own.to_string());
         if greets {

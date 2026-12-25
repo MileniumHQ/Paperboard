@@ -60,7 +60,7 @@ impl Window {
         let (title, message) = computer.why_not(&self.lang, NAME)?;
         Some(match why {
             Loss::Away { why: Trouble::Unreachable { .. } | Trouble::OtherVersion } => {
-                PaperQuote { variant: None, icon: "cloud_off".into(), title, children: nodes![message] }.into()
+                PaperQuote { variant: None, icon: "cloud_off".into(), title, children: nodes![message], ..Default::default() }.into()
             }
             _ => PaperError { title, error: message, ..Default::default() }.into(),
         })

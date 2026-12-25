@@ -46,7 +46,13 @@ impl Window {
                     PaperToggle { checked: on, disabled: computer.away.is_some(), on_change: Action::new(Act::Crossplay(id.into())), ..Default::default() };
                 children.push(list("switch", nodes![item(self.say("crossplay.title"), self.say(status), nodes![switch])]));
                 let quote = |title: &str, words: &str| {
-                    Node::from(PaperQuote { variant: Some(PaperRole::Warning), icon: "info".into(), title: self.say(title), children: nodes![self.say(words)] })
+                    Node::from(PaperQuote {
+                        variant: Some(PaperRole::Warning),
+                        icon: "info".into(),
+                        title: self.say(title),
+                        children: nodes![self.say(words)],
+                        ..Default::default()
+                    })
                 };
                 if own.half {
                     children.push(quote("crossplay.halfTitle", "crossplay.half"));

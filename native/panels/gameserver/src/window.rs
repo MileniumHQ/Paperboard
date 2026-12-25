@@ -20,6 +20,7 @@ use crate::{
     console,
     files::{After, FilesAct, Named},
     games::{self, Game, Icon},
+    map::Looking,
     modpacks::{self, Packing},
     roster::{Filter, Roster},
     setup::{At, Draft},
@@ -64,6 +65,11 @@ pub enum Act {
     /// What's written for the chat, and sending it.
     Write,
     Speak(String),
+    /// Shows this part of its world from above, or goes to this player there.
+    Land,
+    GoToPlayer,
+    /// What the page says was read.
+    Dismiss,
     /// These are about the players of the server that's shown.
     Search,
     Sort,
@@ -298,6 +304,7 @@ pub enum Tab {
     Overview,
     Chat,
     Players,
+    Map,
     Worlds,
     GameRules,
     Versions,
@@ -468,6 +475,7 @@ pub struct Window {
     pub waits: bool,
     pub browsing: addons::Browsing,
     pub writing: Writing,
+    pub map: Looking,
     /// No name is the last there is.
     pub log: WantedLog,
     /// How often it was asked to read it again.
@@ -521,7 +529,7 @@ impl Window {
         (self.page, self.tab, self.dialog) = (Page::Server(server), Tab::default(), None);
         (self.roster, self.choosing) = (Roster::default(), Choosing::default());
         (self.browsing, self.notice) = (addons::Browsing::default(), None);
-        self.writing = Writing::default();
+        (self.writing, self.map) = (Writing::default(), Looking::default());
         self.log = WantedLog::default();
         self.draft = self.draft_of_shown(computers).unwrap_or_default();
     }
@@ -543,6 +551,7 @@ impl Window {
             Tab::Versions => vec![self.look_at_addons(server)],
             Tab::Logs => vec![Self::looks_at_logs(server)],
             Tab::Chat => Self::looks_at_chat(server),
+            Tab::Map => Self::looks_at_map(server),
             Tab::Players => self.looks_at(server, computer.seen(&Look::Players { server: server.id.clone() })),
             Tab::Backups => vec![self.looks_at_backups(server)],
             Tab::Worlds => vec![Look::Worlds { server: server.id.clone() }],
@@ -584,6 +593,7 @@ impl Window {
             Tab::Modpacks => Self::packs_of(server).is_some(),
             Tab::Loader => Self::loader_of(server).is_some(),
             Tab::Crossplay => Self::crossplay_of(server).is_some(),
+            Tab::Map => Self::map_of(server).is_some(),
             _ => true,
         });
         if !has_tab {
@@ -661,7 +671,13 @@ impl Window {
             // Its servers would say it's away, but nobody knows them yet
             let unheard = computer.state == State::default() && !matches!(computer.away, None | Some(Away::Connecting | Away::Lost(Loss::NoPanel)));
             if let Some((title, message)) = computer.why_not(&self.lang, "Game Server").filter(|_| unheard) {
-                children.extend(nodes![PaperQuote { variant: Some(PaperRole::Warning), icon: "cloud_off".into(), title, children: nodes![message] }]);
+                children.extend(nodes![PaperQuote {
+                    variant: Some(PaperRole::Warning),
+                    icon: "cloud_off".into(),
+                    title,
+                    children: nodes![message],
+                    ..Default::default()
+                }]);
             }
             if let Some(why) = &computer.state.unreadable {
                 let title = WORDS.get(&self.lang, "errors.unreadableOn", &[("computer", &computer.info.name)]);
@@ -794,11 +810,12 @@ impl Window {
         let kinds = Self::addons_of(server).map(|(_, kinds)| kinds).unwrap_or_default();
         let kinds = |of_world: bool| kinds.iter().filter(move |kind| kind.of_world == of_world).map(|kind| (Tab::Addons(kind.id.into()), kind.symbol));
         let loader = Self::loader_of(server).map(|_| (Tab::Loader, "settings_applications"));
+        let map = Self::map_of(server).map(|_| (Tab::Map, "map"));
         let crossplay = Self::crossplay_of(server).map(|_| (Tab::Crossplay, "devices"));
         let packs = Self::packs_of(server).map(|_| (Tab::Modpacks, modpacks::SYMBOL));
         let groups = [
             ("", vec![(Tab::Overview, "dashboard")]),
-            ("play", [(Tab::Chat, "chat"), (Tab::Players, "group")].into_iter().chain(crossplay).collect()),
+            ("play", [(Tab::Chat, "chat"), (Tab::Players, "group")].into_iter().chain(map).chain(crossplay).collect()),
             ("world", [(Tab::Worlds, "public"), (Tab::GameRules, "list_alt_check")].into_iter().chain(kinds(true)).collect()),
             ("software", [(Tab::Versions, "deployed_code")].into_iter().chain(loader).chain(kinds(false)).chain(packs).collect()),
             (
@@ -840,6 +857,7 @@ impl Window {
             Tab::Overview => self.overview(&id, computer, server, art),
             Tab::Chat => self.chat_page(&id, computer, server),
             Tab::Players => self.players_page(&id, computer, server),
+            Tab::Map => self.map_page(&id, computer, server),
             Tab::Worlds => self.worlds_page(&id, computer, server),
             Tab::GameRules => self.rules_page(&id, computer, server),
             Tab::Addons(kind) => self.addons_page(&id, computer, server, kind),
@@ -877,7 +895,8 @@ impl Window {
                 variant: Some(PaperRole::Warning),
                 icon: "swap_horiz".into(),
                 title,
-                children: nodes![format!("{join} {next}")]
+                children: nodes![format!("{join} {next}")],
+                ..Default::default()
             }]);
         }
         let stopped = server.live.status == Status::Offline;
@@ -914,12 +933,12 @@ impl Window {
         let buttons = nodes![button("shut.add", Tab::Players), button("shut.options", Tab::Options)];
         let children = nodes![format!("{} {}", self.say(words), self.say("shut.advice")), PaperFlex { wrap: true, ..row(PaperSpacing::Half, buttons) }];
         let children = nodes![PaperFlex { gap: PaperSpacing::Half, children, ..Default::default() }];
-        Some(PaperQuote { variant: Some(PaperRole::Warning), icon: "lock".into(), title: self.say("shut.title"), children }.into())
+        Some(PaperQuote { variant: Some(PaperRole::Warning), icon: "lock".into(), title: self.say("shut.title"), children, ..Default::default() }.into())
     }
 
     pub fn away(&self, computer: &Computer) -> Option<Node> {
         let (title, message) = computer.why_not(&self.lang, "Game Server")?;
-        Some(PaperQuote { variant: Some(PaperRole::Warning), icon: "cloud_off".into(), title, children: nodes![message] }.into())
+        Some(PaperQuote { variant: Some(PaperRole::Warning), icon: "cloud_off".into(), title, children: nodes![message], ..Default::default() }.into())
     }
 
     /// One that's made from a backup, or couldn't be.

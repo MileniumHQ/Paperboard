@@ -55,7 +55,7 @@ components! {
     PaperChip, PaperSettingList, PaperSettingItem, PaperRange, PaperFileBar, PaperFileView,
     PaperPlaces, PaperCheckbox, PaperError, PaperLoaderGroup, PaperWizardStep,
     PaperMarkdown, PaperImage, PaperTable, PaperSwatch, PaperFileBrowser, PaperPageBar, PaperButtonGroup, PaperAside,
-    PaperTabs, PaperCode,
+    PaperTabs, PaperCode, PaperMap,
 }
 
 impl Node {
@@ -466,6 +466,8 @@ props! {
         variant: Option<PaperRole>,
         icon: String,
         title: String,
+        /// Its button that closes it, for one that outlives what it says.
+        on_dismiss: Action,
         children: Vec<Node>,
     }
     /// Something that went wrong, where it did. One that's over is a toast.
@@ -943,6 +945,30 @@ props! {
         /// What its menu has besides its own copy, paste and find.
         menu: Vec<Node>,
     }
+    /// Something large from above, made of square pictures. It's dragged and zoomed, it says which place is under the
+    /// pointer, and it goes to one that's typed. New in this version: v0.5's Game Server panel drew its own.
+    PaperMap {
+        key: String,
+        /// Its pictures are fetched as `<file>/<column>.<row>/<version>`. Another file is another map, which is shown
+        /// as a whole first. None is a map of nothing.
+        file: String,
+        /// How much of it one shows, in the measure of its places. The one at column 0 and row 0 begins at 0, 0.
+        side: u32,
+        tiles: Vec<MapTile>,
+        /// Where there's something: its left, top, right and bottom.
+        whole: [i32; 4],
+        /// Goes there, each time that the number is another one.
+        goes: Option<MapPlace>,
+        markers: Vec<MapMarker>,
+        /// What's said of a place across and down: "X" and "Z".
+        axes: [String; 2],
+        /// At its top left.
+        tools: Vec<Node>,
+        /// At its bottom left.
+        notes: Vec<Node>,
+        /// In its middle, when there's nothing to show.
+        empty: Vec<Node>,
+    }
     /// What a program says, a line at a time, and a field to answer it. The lines are in `file`, a
     /// `live` one if there may be more: each is a `ConsoleLine` as JSON, and ends in a line break. In
     /// v0.5 they were a prop.
@@ -1170,6 +1196,28 @@ pub struct StyledColor {
     /// What it's drawn as on the light theme and on the dark one. Without them it's drawn as it is.
     pub light: String,
     pub dark: String,
+}
+
+/// One picture of a `PaperMap`: its column, its row, and its version, which is another once it shows something else.
+/// The one before stays until that's there.
+pub type MapTile = (i32, i32, u64);
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct MapPlace {
+    pub number: u32,
+    pub x: i32,
+    pub y: i32,
+}
+
+/// Someone or something on a `PaperMap`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MapMarker {
+    pub name: String,
+    pub x: i32,
+    pub y: i32,
+    /// A picture's name. Without one it's a dot.
+    pub src: String,
 }
 
 /// One line for a `PaperConsole`.

@@ -114,7 +114,7 @@ impl Window {
     }
 
     fn success(&self, title: String, message: String) -> PaperQuote {
-        PaperQuote { variant: Some(PaperRole::Success), icon: "check".into(), title, children: nodes![message] }
+        PaperQuote { variant: Some(PaperRole::Success), icon: "check".into(), title, children: nodes![message], ..Default::default() }
     }
 
     /// All its files, and how much of them earlier ones didn't have.

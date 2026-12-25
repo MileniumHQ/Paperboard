@@ -5,6 +5,7 @@ mod crossplay;
 mod install;
 mod launch;
 mod loader;
+mod map;
 mod message;
 mod modrinth;
 mod nbt;
@@ -26,7 +27,7 @@ use serde_json::{Map, Value, json};
 
 use self::properties::Properties;
 use super::{
-    Addons, Agreement, Crossplay, Endpoints, Job, Launch, Listing, Packs, Pending, Players, Rules, Runs, Said, Software, Version, Worlds, config::File,
+    Addons, Agreement, Crossplay, Endpoints, Job, Launch, Listing, Maps, Packs, Pending, Players, Rules, Runs, Said, Software, Version, Worlds, config::File,
     options::Field, swap,
 };
 use crate::{
@@ -226,6 +227,10 @@ impl Runs for Minecraft {
 
     fn crossplay(&self, software: &str) -> Option<&'static dyn Crossplay> {
         crossplay::on(software)
+    }
+
+    fn map(&self, version: &str) -> Option<&'static dyn Maps> {
+        launch::numbers(version).is_some_and(|own| own >= [1, 18, 0]).then_some(&map::Minecraft)
     }
 
     fn fields(&self, version: &str) -> Vec<Field> {

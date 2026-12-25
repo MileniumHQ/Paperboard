@@ -43,6 +43,8 @@ while read -r line; do
         "ban "*) set -- $line; listed "$2" > banned-players.json; say "A plugin says that $2 is gone" ;;
         "kick "*) set -- $line; say "$2 left the game"; say "Kicked $2: Kicked by an operator" ;;
         "data get entity ash Health"*) say "Health on Ash after scale factor of 100.00 is 1350" ;;
+        "data get entity Ash Pos") say "Ash has the following entity data: [12.5d, 64.0d, -3.25d]" ;;
+        "data get entity Ash Dimension") say 'Ash has the following entity data: "minecraft:overworld"' ;;
         "gamerule "*) set -- $line; echo "$line" >> rules; say "Gamerule $2 is now set to: $3" ;;
         "execute in "*) echo "$line" >> rules ;;
         "say "*) say "[Not Secure] [Server] ${line#say }" ;;

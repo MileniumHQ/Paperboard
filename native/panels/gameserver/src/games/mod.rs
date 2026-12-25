@@ -23,7 +23,7 @@ use self::options::Field;
 use crate::{
     WORDS,
     list::Saved,
-    words::{Choice, Facts, Known, Moved, Naming, Offer, Order, Plan, Player, Project, Rule, Setup, Step, Wanted, Who, World},
+    words::{Choice, Facts, Known, Land, Moved, Naming, Offer, Order, Plan, Player, Project, Rule, Setup, Step, Wanted, Who, World},
 };
 
 pub type Pending<T> = Pin<Box<dyn Future<Output = Result<T>> + Send>>;
@@ -183,8 +183,21 @@ pub enum Said {
         what: Vital,
         value: f32,
     },
+    /// An answer to one of `Maps::ask`.
+    Place {
+        /// The same is true of this.
+        whose: String,
+        at: Whereabouts,
+    },
     /// One of its lists of players may be different.
     Lists,
+}
+
+/// Where someone is: in which part of the world, or where in that.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Whereabouts {
+    In(String),
+    At(i32, i32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -253,6 +266,18 @@ pub trait Worlds: Sync {
     fn sort(&self, files: &[String], name: &str) -> Result<Vec<Option<PathBuf>>, &'static str>;
     /// A file that's only good while the server runs, by its name.
     fn is_left_out(&self, file: &str) -> bool;
+}
+
+/// A server's world seen from above, in square pictures. They're made while someone looks at them.
+pub trait Maps: Sync {
+    /// How much of the world one shows, in the measure of its places.
+    fn side(&self) -> u32;
+    /// The parts of its world that there's anything of.
+    fn lands(&self, folder: &Path, lang: &str) -> Result<Vec<Land>>;
+    /// One picture, as a PNG. `None` when there's nothing there anymore.
+    fn paint(&self, folder: &Path, land: &str, x: i32, y: i32, lang: &str) -> Result<Option<Vec<u8>>>;
+    /// The commands that ask where someone is.
+    fn ask(&self, name: &str) -> Vec<String>;
 }
 
 /// A kind of add-on, such as a plugin.
@@ -437,6 +462,8 @@ pub trait Runs: Sync {
     /// The files that this software keeps its own settings in, which can be none. `None` when there's nothing to it.
     fn loader(&self, software: &str) -> Option<&'static [config::File]>;
     fn crossplay(&self, software: &str) -> Option<&'static dyn Crossplay>;
+    /// `None` when no map can be made of a world of this version.
+    fn map(&self, version: &str) -> Option<&'static dyn Maps>;
     /// What can be set about one of this version.
     fn fields(&self, version: &str) -> Vec<Field>;
     /// How they're set, by their ID. One that can't be what it is comes as the text that's there.

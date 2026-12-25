@@ -6,6 +6,7 @@ mod files;
 mod input;
 mod keys;
 mod lines;
+mod map;
 mod picture;
 mod styled;
 mod terminal;

@@ -1,11 +1,11 @@
 //! The servers of this computer.
 use std::{collections::HashSet, sync::Arc, time::Duration};
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Error, Result, bail, ensure};
 use folders::{listing, split, zip};
 use jiff::{SignedDuration, Timestamp};
 use paper::{
-    BackupAt, BackupPlace, as_is,
+    BackupAt, BackupPlace, FileInfo, as_is,
     backups::{Backups, HOURS, Looked, MOST, NoBackup, Versions},
     files::{Source, Why},
     images::{Found as Pictured, Images, Looking},
@@ -15,14 +15,18 @@ use paper::{
     styled::Styled,
 };
 use serde_json::{Map, Value};
-use tokio::sync::{mpsc, watch};
+use tokio::{
+    io::AsyncWriteExt,
+    sync::{Semaphore, mpsc, watch},
+    task::spawn_blocking,
+};
 
 use crate::{
     WORDS, console, files,
     games::{self, Pending},
     list::{Last, List, NAME_MAX, PACK, Saved, Schedule, settings_of},
     restore::{self, Journal, Restoring},
-    server::{self, Ended, LOG, News, Next, Routine, Server},
+    server::{self, Ended, LOG, MAP, News, Next, Routine, Server},
     words::{Change, Look, Seen, State, To},
     world_files, worlds,
 };
@@ -31,6 +35,7 @@ use crate::{
 const FACES: usize = 100;
 /// A backup that failed is made again this soon.
 const AGAIN: SignedDuration = SignedDuration::from_mins(15);
+const PAINTERS: usize = 2;
 /// How long to wait at most, as the clock can be set or the computer sleep meanwhile.
 const LONGEST: Duration = Duration::from_secs(3600);
 /// The server that all backups are looked up for, whichever they're of.
@@ -49,6 +54,8 @@ pub struct Own {
     /// How what was done with backups went, by the ticket.
     done: Vec<(u64, Result<Value, String>)>,
     places: Vec<BackupPlace>,
+    /// As many pictures of maps as this are made at once.
+    painters: Arc<Semaphore>,
     /// Those who list files hear of it when this changes.
     changed: watch::Sender<()>,
     pub lang: String,
@@ -79,6 +86,7 @@ impl Own {
             heard,
             done: Vec::new(),
             places: Vec::new(),
+            painters: Arc::new(Semaphore::new(PAINTERS)),
             changed: watch::Sender::new(()),
             lang: "en".into(),
         };
@@ -386,6 +394,13 @@ impl Own {
                 .filter(|look| matches!(look, Look::Addons { .. } | Look::Crossplay { .. } | Look::Library { .. } | Look::Project { .. } | Look::Plan { .. }))
                 .collect();
             let logs = if own.iter().any(|look| matches!(look, Look::Logs { .. })) { server.watch_logs() } else { None };
+            let map = if own.iter().any(|look| matches!(look, Look::Map { .. })) {
+                server.watch_map()
+            } else {
+                server.survey();
+                None
+            };
+            let places = if own.iter().any(|look| matches!(look, Look::Places { .. })) { server.watch_places() } else { None };
             let addons = server.watch_addons(panel, &shelf);
             let players: Vec<&Look> = own.iter().copied().filter(|look| matches!(look, Look::Players { .. } | Look::Player { .. })).collect();
             next = next
@@ -396,6 +411,8 @@ impl Own {
                 .chain(rules)
                 .chain(worlds)
                 .chain(logs)
+                .chain(map)
+                .chain(places)
                 .chain(addons)
                 .chain(server.watch(&players, panel.endpoints()))
                 .min();
@@ -530,6 +547,7 @@ impl Own {
             To::Change(choice) => server.change(panel, choice)?,
             To::Stop => server.stop(false),
             To::Restart => server.stop(true),
+            To::Survey => server.survey(),
             To::Save => {
                 server.save(ticket)?;
                 return Ok(false);
@@ -690,12 +708,22 @@ impl Own {
             _ => None,
         };
         let place = own.map_or(Err(Problem::gone()), Server::files);
+        let paints = own.filter(|_| what == MAP).and_then(|own| own.picture_of(&path, &lang));
+        let few = self.painters.clone();
         // Its folder says when it's different
         let changed = self.changed.subscribe();
         async move {
             let say = |why: Problem| why.say(&lang);
             if let Some(printed) = printed {
                 return printed.map_err(say);
+            }
+            if let Some(paint) = paints {
+                // quiet: it's never closed
+                let _one = few.acquire().await;
+                let went = spawn_blocking(paint).await.map_err(Error::from).flatten();
+                let own = went.map_err(|error| format!("{error:#}"))?.ok_or_else(|| say(Problem::gone()))?;
+                let info = FileInfo { size: Some(own.len() as u64), ..Default::default() };
+                return Ok(Source::made(info, |mut to| async move { to.write_all(&own).await.map_err(|error| error.to_string()) }));
             }
             let place = place.map_err(say)?;
             match what.as_str() {

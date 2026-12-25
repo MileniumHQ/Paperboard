@@ -40,10 +40,76 @@ fn read(file: &[u8]) -> Result<Tag> {
         GzDecoder::new(file).take(LARGEST).read_to_end(&mut unpacked)?;
     }
     let mut rest = if unpacked.is_empty() { file } else { &unpacked };
-    let kind = number::<1>(&mut rest)?[0];
-    ensure!(kind == 10, "it isn't a world's file");
-    text(&mut rest)?;
-    tag(&mut rest, kind, 0)
+    begin(&mut rest)?;
+    tag(&mut rest, GROUP, 0)
+}
+
+pub const BYTE: u8 = 1;
+pub const WHOLE: u8 = 3;
+pub const TEXT: u8 = 8;
+pub const LIST: u8 = 9;
+pub const GROUP: u8 = 10;
+pub const LONGS: u8 = 12;
+
+/// Up to what's in the group that a file is.
+pub fn begin(rest: &mut &[u8]) -> Result<()> {
+    ensure!(number::<1>(rest)?[0] == GROUP, "it isn't a world's file");
+    words(rest).map(drop)
+}
+
+/// Gets the name and kind of something, and returns whether it read that. It may not read a part of it.
+type Reads<'a, 'r> = dyn FnMut(&'a [u8], u8, &mut &'a [u8]) -> Result<bool> + 'r;
+
+/// Goes through what's in a group without keeping any of it, which is much quicker where little of it is wanted.
+pub fn each<'a>(rest: &mut &'a [u8], depth: u32, reads: &mut Reads<'a, '_>) -> Result<()> {
+    ensure!(depth <= DEEPEST, "it's too deep");
+    loop {
+        let kind = number::<1>(rest)?[0];
+        if kind == 0 {
+            return Ok(());
+        }
+        let name = words(rest)?;
+        if !reads(name, kind, rest)? {
+            skip(rest, kind, depth + 1)?;
+        }
+    }
+}
+
+/// `reads` gets the kind of each, and has to read it.
+pub fn list<'a>(rest: &mut &'a [u8], reads: &mut dyn FnMut(u8, &mut &'a [u8]) -> Result<()>) -> Result<()> {
+    let (kind, count) = (number::<1>(rest)?[0], count(rest)?);
+    ensure!(kind != 0 || count == 0, "a list of nothing");
+    (0..count).try_for_each(|_| reads(kind, rest))
+}
+
+pub fn skip(rest: &mut &[u8], kind: u8, depth: u32) -> Result<()> {
+    ensure!(depth <= DEEPEST, "it's too deep");
+    let long = match kind {
+        1 => 1,
+        2 => 2,
+        3 | 5 => 4,
+        4 | 6 => 8,
+        7 => count(rest)?,
+        8 => u16::from_be_bytes(number(rest)?).into(),
+        9 => return list(rest, &mut |kind, rest| skip(rest, kind, depth + 1)),
+        10 => return each(rest, depth, &mut |_, _, _| Ok(false)),
+        11 => count(rest)?.saturating_mul(4),
+        12 => count(rest)?.saturating_mul(8),
+        other => bail!("no kind {other}"),
+    };
+    bytes(rest, long).map(drop)
+}
+
+/// Text as it is in the file.
+pub fn words<'a>(rest: &mut &'a [u8]) -> Result<&'a [u8]> {
+    let count = u16::from_be_bytes(number(rest)?);
+    bytes(rest, count.into())
+}
+
+/// A list of whole numbers of 8 bytes, as they are in the file.
+pub fn longs<'a>(rest: &mut &'a [u8]) -> Result<&'a [u8]> {
+    let count = count(rest)?;
+    bytes(rest, count.saturating_mul(8))
 }
 
 fn bytes<'a>(rest: &mut &'a [u8], count: usize) -> Result<&'a [u8]> {
@@ -52,7 +118,7 @@ fn bytes<'a>(rest: &mut &'a [u8], count: usize) -> Result<&'a [u8]> {
     Ok(own)
 }
 
-fn number<const N: usize>(rest: &mut &[u8]) -> Result<[u8; N]> {
+pub fn number<const N: usize>(rest: &mut &[u8]) -> Result<[u8; N]> {
     Ok(bytes(rest, N)?.try_into()?)
 }
 
@@ -62,8 +128,7 @@ fn count(rest: &mut &[u8]) -> Result<usize> {
 
 /// Java writes some rare letters in its own way, which no name has that's looked for here.
 fn text(rest: &mut &[u8]) -> Result<String> {
-    let count = u16::from_be_bytes(number(rest)?);
-    Ok(String::from_utf8_lossy(bytes(rest, count.into())?).into())
+    Ok(String::from_utf8_lossy(words(rest)?).into())
 }
 
 fn tag(rest: &mut &[u8], kind: u8, depth: u32) -> Result<Tag> {

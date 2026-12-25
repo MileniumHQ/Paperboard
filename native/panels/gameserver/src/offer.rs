@@ -19,7 +19,8 @@ fn sets(server: &Server) -> Vec<String> {
     let set_up = runs.filter(|_| server.is_set_up);
     let loader = set_up.and_then(|own| own.loader(software)).is_some_and(|own| !own.is_empty());
     let crossplay = set_up.is_some_and(|own| own.crossplay(software).is_some());
-    let more = [(takes, "plugins"), (packs, "modpacks"), (loader, "loader"), (crossplay, "crossplay")]
+    let map = set_up.is_some_and(|own| own.map(&server.facts.version).is_some());
+    let more = [(takes, "plugins"), (packs, "modpacks"), (loader, "loader"), (crossplay, "crossplay"), (map, "map")]
         .into_iter()
         .filter(|(has, _)| *has)
         .map(|(_, set)| set.to_string());
@@ -316,6 +317,8 @@ fn minecraft(all: &mut Offer) {
             value("modpack", "modpack").icon("package_2").maybe(),
         ],
     );
+    let place = [number("x").whole(), number("z").whole(), text("dimension").one_of(["overworld", "the_nether", "the_end"]).default("overworld")];
+    all.add("maps", "map", "map", [value("map-picture", "image").icon("map").with(place).maybe()]);
     let setting = || [text("setting").asks(), text("value").follows(&["setting"]).any_value()];
     all.add(
         "loader",

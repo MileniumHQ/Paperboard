@@ -11,7 +11,8 @@
         "open": "Open",
         "delete": "Delete",
         "download": "Download",
-        "close": "Close"
+        "close": "Close",
+        "tryAgain": "Try again"
     },
     "servers": {
         "title": "Servers",
@@ -534,7 +535,6 @@
         "noFile": "{file} isn't an add-on for this server.",
         "damagedFile": "{file} is damaged.",
         "stranger": "{file} is for other server software.",
-        "tryAgain": "Try again",
         "cards": {
             "provided": "{scope} provided by {source}.",
             "searchFailedTitle": "Couldn't search {source}"
@@ -1233,6 +1233,7 @@
         "overview": "Overview",
         "chat": "Chat",
         "players": "Players",
+        "map": "Map",
         "crossplay": "Crossplay",
         "worlds": "Worlds",
         "gamerules": "Game Rules",
@@ -1261,7 +1262,6 @@
         "loading": "Loading versions...",
         "noMatches": "No versions matching your filters.",
         "loadFailedTitle": "Couldn't load the versions",
-        "tryAgain": "Try again",
         "snapshot": "snapshot"
     },
     // what flows and agents can do here. Each block has a name, what it says with its {gaps}, and names for what goes in those
@@ -1309,7 +1309,8 @@
             "modpack": "Modpack",
             "resource-pack": "Resource Pack",
             "loader": "Loader",
-            "crossplay": "Crossplay"
+            "crossplay": "Crossplay",
+            "maps": "Maps"
         },
         "names": {
             "accepted": "Is Accepted",
@@ -1371,7 +1372,10 @@
             "version": "Version",
             "world": "World",
             "on": "On",
-            "setting": "Setting"
+            "setting": "Setting",
+            "dimension": "Dimension",
+            "x": "X",
+            "z": "Z"
         },
         "choices": {
             "restart": {
@@ -1415,6 +1419,11 @@
             "on": {
                 "true": "on",
                 "false": "off"
+            },
+            "dimension": {
+                "overworld": "Overworld",
+                "the_nether": "Nether",
+                "the_end": "The End"
             }
         },
         "type": {
@@ -2077,6 +2086,15 @@
                     "description": "Whether Bedrock players can join, as the Crossplay tab's switch shows it"
                 }
             }
+        },
+        "map": {
+            "value": {
+                "map-picture": {
+                    "name": "Map Picture",
+                    "text": "Map picture around x {x} z {z} in {dimension}",
+                    "description": "A picture of the active world from above, the 512 by 512 blocks around a spot, as the Map tab draws it; none where nobody has been"
+                }
+            }
         }
     },
     "chat": {
@@ -2088,5 +2106,20 @@
         "placeholder": "Message",
         "say": "Say",
         "sendFailed": "Couldn't send the message"
+    },
+    "map": {
+        "tooMany": "Too many regions to map in {land} ({count}); the map is limited to {max}",
+        "tooLarge": "Region file too large to map ({mb} MB)",
+        "packed": "Region {region} uses unsupported chunk compression (type {types})",
+        "broken": "Region {region} could not be read: {reason}",
+        "lands": {
+            "overworld": "Overworld",
+            "the_nether": "Nether",
+            "the_end": "The End"
+        },
+        "unreadable": "Couldn't read the world's region files",
+        "unexploredTitle": "Only the land around spawn so far",
+        "unexplored": "Nobody has played on this world yet, so the server has saved only the area where players start. The map fills in as players explore, each time the server saves the world.",
+        "noTerrain": "No generated terrain to map yet. Start the server once."
     }
 }

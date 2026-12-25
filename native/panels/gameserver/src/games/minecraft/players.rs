@@ -97,7 +97,7 @@ fn is_of(entry: &Entry, who: &Who) -> bool {
 }
 
 /// The world's folder.
-fn world(folder: &Path) -> Result<PathBuf> {
+pub(super) fn world(folder: &Path) -> Result<PathBuf> {
     let name = Properties::load(&folder.join("server.properties"))?.get("level-name").map(|name| name.trim().to_string());
     let name = PathBuf::from(name.filter(|name| !name.is_empty()).unwrap_or_else(|| "world".into()));
     if !name.components().all(|part| matches!(part, Component::Normal(_) | Component::CurDir)) {

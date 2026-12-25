@@ -220,7 +220,13 @@ impl Window {
         children.extend(self.away(computer));
         if kind.linked {
             let (title, words) = (self.say("addons.restartTitle"), self.say("addons.restartBody"));
-            children.extend(nodes![PaperQuote { variant: Some(PaperRole::Warning), icon: "info".into(), title, children: nodes![words] }]);
+            children.extend(nodes![PaperQuote {
+                variant: Some(PaperRole::Warning),
+                icon: "info".into(),
+                title,
+                children: nodes![words],
+                ..Default::default()
+            }]);
         }
         children.extend(self.notice.iter().filter_map(|own| self.happened(server, kind.id, own)));
         if let Some(shelf) = shelf.filter(|_| kind.of_world && !kind.linked) {
@@ -262,7 +268,7 @@ impl Window {
     /// Something couldn't be looked up, or read.
     fn again(&self, id: &str, title: String, why: &str, busy: bool) -> PaperError {
         let on_action = Action::new(Act::Do(id.into(), To::Addon(Errand::Again)));
-        PaperError { title, error: why.into(), action: self.say("addons.tryAgain"), on_action, busy, ..Default::default() }
+        PaperError { title, error: why.into(), action: self.say("common.tryAgain"), on_action, busy, ..Default::default() }
     }
 
     fn addon_buttons(&self, page: Page) -> Vec<Node> {
@@ -313,6 +319,7 @@ impl Window {
             icon: "check_circle".into(),
             title: self.say(title),
             children: nodes![words],
+            ..Default::default()
         };
         let quote = match notice {
             Notice::Added(of, names) if of == kind => {
@@ -328,7 +335,8 @@ impl Window {
                     (_, 0) => "updates.upToDate",
                     _ => "updates.updated",
                 };
-                quote(&format!("addons.{words}Title"), self.of_kind(server, kind, &format!("{words}Body"), &[("count", done)]))
+                let quote = quote(&format!("addons.{words}Title"), self.of_kind(server, kind, &format!("{words}Body"), &[("count", done)]));
+                PaperQuote { on_dismiss: Action::new(Act::Dismiss), ..quote }
             }
             Notice::Reloading(of) if of == kind => {
                 PaperQuote { variant: None, icon: "info".into(), ..quote("addons.reloadingTitle", self.say("addons.reloadingBody")) }
@@ -634,7 +642,13 @@ impl Window {
             Some(Ok(project)) if project.releases.is_empty() => {
                 let title = self.say("addons.noCompatibleBuild");
                 let words = say("{kind}.noBuild");
-                children.extend(nodes![PaperQuote { variant: Some(PaperRole::Warning), icon: "warning".into(), title, children: nodes![words] }]);
+                children.extend(nodes![PaperQuote {
+                    variant: Some(PaperRole::Warning),
+                    icon: "warning".into(),
+                    title,
+                    children: nodes![words],
+                    ..Default::default()
+                }]);
             }
             Some(Ok(project)) => {
                 let label = |place: usize, version: &str| match kind.of_world {
@@ -722,7 +736,13 @@ impl Window {
     fn what_comes(&self, plan: &Plan, chosen: &Chosen) -> Vec<Node> {
         let title = |words: &str| Node::from(PaperText { size: Some(3), weight: Some(700), children: self.say(words), ..Default::default() });
         let warning = |title: &str, words: String| {
-            Node::from(PaperQuote { variant: Some(PaperRole::Warning), icon: "warning".into(), title: self.say(title), children: nodes![words] })
+            Node::from(PaperQuote {
+                variant: Some(PaperRole::Warning),
+                icon: "warning".into(),
+                title: self.say(title),
+                children: nodes![words],
+                ..Default::default()
+            })
         };
         let mut children: Vec<Node> = plan.trouble.iter().map(|why| warning("addons.plan.cantInstallTitle", why.clone())).collect();
         if !plan.needs.is_empty() {
