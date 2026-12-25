@@ -1006,6 +1006,11 @@ impl FileView {
         self.show_menu(Vec::new(), cx);
         match out {
             Out::Say(ViewMessage::Act { on, .. }) => match on.read() {
+                // It does what a press on it does
+                Ok(Own::Theirs(on)) if on == self.own.on_open && self.aimed_at().len() == 1 => {
+                    let key = self.aimed_at()[0].key.clone();
+                    self.open(&key, cx);
+                }
                 Ok(Own::Theirs(on)) => {
                     let refs: Vec<_> = self.aimed_at().into_iter().map(|item| self.ref_of(item)).collect();
                     self.act.send(&on, json!(refs), cx);
