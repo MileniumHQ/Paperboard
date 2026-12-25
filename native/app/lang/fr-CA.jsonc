@@ -101,14 +101,18 @@
         "download": "Télécharger la mise à jour",
         "downloadManually": "Télécharger manuellement",
         "retryCheck": "Réessayer la vérification",
-        "retryUpdate": "Réessayer la mise à jour",
-        "noPermission": "La mise à jour n’a pas été installée : vous n’avez pas donné la permission de l’installer.",
-        "noAgent": "La mise à jour n’a pas été installée : cet ordinateur n’a pas pu vous demander la permission (aucun agent d’authentification n’est en marche).",
-        "toolStopped": "La mise à jour n’a pas été installée : {tool} s’est arrêté avec le code {code}.",
-        "changed": "La mise à jour n’a pas été installée : le fichier {file} téléchargé a changé depuis sa vérification (attendue : {expected}, obtenue : {actual}). Il sera téléchargé de nouveau.",
-        "runFailed": "La mise à jour n’a pas été installée : impossible d’exécuter {tool} ({reason})",
-        "didNotStart": "La version {version} n’a pas démarré et n’est donc pas utilisée.",
-        "noTool": "La mise à jour n’a pas été installée : cet ordinateur ne peut pas installer lui-même un paquet."
+        "retryUpdate": "Réessayer la mise à jour"
+    },
+    "errors": {
+        "update": {
+            "noPermission": "La mise à jour n’a pas été installée : vous n’avez pas donné la permission de l’installer.",
+            "noAgent": "La mise à jour n’a pas été installée : cet ordinateur n’a pas pu vous demander la permission (aucun agent d’authentification n’est en marche).",
+            "toolStopped": "La mise à jour n’a pas été installée : {tool} s’est arrêté avec le code {code}.",
+            "changed": "La mise à jour n’a pas été installée : le fichier {file} téléchargé a changé depuis sa vérification (attendue : {expected}, obtenue : {actual}). Il sera téléchargé de nouveau.",
+            "runFailed": "La mise à jour n’a pas été installée : impossible d’exécuter {tool} ({reason})",
+            "didNotStart": "La version {version} n’a pas démarré et n’est donc pas utilisée.",
+            "noTool": "La mise à jour n’a pas été installée : cet ordinateur ne peut pas installer lui-même un paquet."
+        }
     },
     "tryAgain": "Réessayer"
 }

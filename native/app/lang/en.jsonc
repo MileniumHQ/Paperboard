@@ -102,14 +102,18 @@
         "download": "Download update",
         "downloadManually": "Download manually",
         "retryCheck": "Retry check",
-        "retryUpdate": "Retry update",
-        "noPermission": "The update wasn't installed: you didn't give permission to install it.",
-        "noAgent": "The update wasn't installed: this computer couldn't ask you for permission (no authentication agent is running).",
-        "toolStopped": "The update wasn't installed: {tool} stopped with code {code}.",
-        "changed": "The update wasn't installed: the downloaded {file} changed since it was checked (expected {expected}, got {actual}). It will download again.",
-        "runFailed": "The update wasn't installed: couldn't run {tool} ({reason})",
-        "didNotStart": "Version {version} didn't start, so it isn't used.",
-        "noTool": "The update wasn't installed: this computer has no way to install a package itself."
+        "retryUpdate": "Retry update"
+    },
+    "errors": {
+        "update": {
+            "noPermission": "The update wasn't installed: you didn't give permission to install it.",
+            "noAgent": "The update wasn't installed: this computer couldn't ask you for permission (no authentication agent is running).",
+            "toolStopped": "The update wasn't installed: {tool} stopped with code {code}.",
+            "changed": "The update wasn't installed: the downloaded {file} changed since it was checked (expected {expected}, got {actual}). It will download again.",
+            "runFailed": "The update wasn't installed: couldn't run {tool} ({reason})",
+            "didNotStart": "Version {version} didn't start, so it isn't used.",
+            "noTool": "The update wasn't installed: this computer has no way to install a package itself."
+        }
     },
     "tryAgain": "Try again"
 }
