@@ -149,6 +149,81 @@
             "secure": "L’URL doit commencer par https://.",
             "signIn": "N’incluez pas d’informations de connexion dans l’URL.",
             "query": "L’URL doit se terminer par son chemin, sans ? ni #."
+        },
+        "said": "{text}",
+        "connection": {
+            "timedOut": "Délai dépassé sans réponse. L’ordinateur est peut-être hors ligne, sur un autre réseau, ou son pare-feu bloque le démon du serveur Paperboard",
+            "refused": "Connexion refusée. Le démon du serveur Paperboard n’est pas en marche sur cet ordinateur",
+            "hostNotFound": "Hôte introuvable. Vérifiez l’adresse",
+            "networkUnreachable": "Réseau injoignable. Cet appareil est-il sur le même réseau?",
+            "unreachable": "Injoignable",
+            "notTheDaemon": "Autre chose que Paperboard a répondu là-bas. Vérifiez le port",
+            "invalidAddress": "Ce n’est pas une adresse valide. Saisissez une adresse IP ou le nom d’un ordinateur",
+            "certMismatch": "Jumelage interrompu : {host}:{port} a répondu avec un certificat différent de celui que son Paperboard Server a indiqué par SSH."
+        },
+        "ssh": {
+            "hostKeyChanged": "La clé d’hôte de {where} a changé : known_hosts contient une clé {types} différente, et il a présenté {fingerprint}. La configuration s’est arrêtée; rien n’a donc été envoyé. Si l’ordinateur a été réinstallé, retirez sa ligne de {files} ({command}) et réessayez.",
+            "keysOnly": "{where} n’accepte pas les mots de passe pour {username}, seulement les clés SSH. Ajoutez votre clé à son authorized_keys, ou activez la connexion par mot de passe là-bas.",
+            "passwordRefused": "{where} a refusé le mot de passe de {username}.",
+            "unreachable": "Impossible de joindre {where} : {reason}",
+            "connectionFailed": "La connexion SSH à {where} a échoué : {reason}",
+            "reasons": {
+                "refused": "connexion refusée (SSH est-il activé là-bas?)",
+                "notFound": "aucun ordinateur de ce nom n’a été trouvé",
+                "hostUnreachable": "l’ordinateur est injoignable depuis ce réseau",
+                "networkUnreachable": "le réseau est injoignable",
+                "timedOut": "le délai de connexion est dépassé",
+                "reset": "la connexion a été réinitialisée"
+            },
+            "hostKeyRevoked": "La clé d’hôte de {where} est marquée comme révoquée dans known_hosts. La configuration s’est arrêtée; rien n’a donc été envoyé. Si l’ordinateur a été réinstallé, retirez sa ligne de known_hosts ({command}) et réessayez.",
+            "missing": "Cet ordinateur n’a pas le programme ssh. Installez OpenSSH ou connectez-vous avec un code de jumelage.",
+            "badConfig": "Impossible de lire la configuration SSH de cet ordinateur : {reason}",
+            "badUser": "Ce n’est pas un nom d’utilisateur.",
+            "signedOut": "La session de configuration a été fermée. Réessayez."
+        },
+        "setup": {
+            "saidNothing": "il s’est arrêté avec {code} sans rien dire",
+            "saidNothingNoCode": "il s’est arrêté sans code et sans rien dire",
+            "notAPairing": "papercrane pair a répondu autre chose qu’un jumelage : {line}",
+            "appOpen": "Paperboard est ouvert sur {host}; son serveur ne peut donc pas être configuré par SSH. Jumelez-le plutôt avec le code que donne « Afficher le code » dans ses paramètres.",
+            "unsupportedSystem": "Paperboard Server ne fonctionne pas sur {system}.",
+            "systemUnknown": "Impossible de savoir quel système {host} exécute : {reason}",
+            "unsupportedWindows": "Paperboard Server ne fonctionne pas sous Windows pour {arch}.",
+            "olderLeftWindows": "Un ancien papercrane se trouve toujours à {path} sur {host}. Supprimez-le là-bas pour que celui que Paperboard met à jour soit exécuté.",
+            "olderLeft": "Un ancien papercrane se trouve toujours à {path} sur {host}. Supprimez-le là-bas (sudo rm {path}) pour que celui que Paperboard met à jour soit exécuté.",
+            "noRelease": "Paperboard ne publie aucun serveur pour {target}.",
+            "unsigned": "La version {version} de Paperboard Server pour {target} n’est pas signée avec la clé de publication de Paperboard; elle n’a donc pas été installée.",
+            "copyFailed": "Impossible de copier Paperboard Server sur {host} : {reason}",
+            "checksumDiffers": "Paperboard Server est arrivé modifié sur {host} (sa somme de contrôle diffère); il n’a donc pas été installé.",
+            "notAdmin": "{username} n’est pas administrateur sur {host}; Paperboard Server ne peut donc pas être configuré pour démarrer avec lui. Installez-le là-bas, puis jumelez-le avec son code.",
+            "startFailed": "Paperboard Server n’a pas démarré sur {host} : {reason}",
+            "linger": "Paperboard Server s’arrête quand vous fermez votre session sur {host}. Pour le garder en marche, exécutez « sudo loginctl enable-linger $USER » là-bas.",
+            "pairingClosed": "Le jumelage ne s’est pas ouvert sur {host} : {reason}",
+            "notPicked": "Le Paperboard Server du port {port} de {host} n’est pas celui qu’exécute {username}; il ne peut donc pas être configuré par SSH. Jumelez-le plutôt avec son code."
+        }
+    },
+    "setup": {
+        "steps": {
+            "connecting": "Connexion",
+            "signingIn": "Ouverture de session",
+            "looking": "Recherche de Paperboard Server",
+            "installing": "Installation de Paperboard Server",
+            "pairing": "Jumelage",
+            "connectedTo": "Connecté à {host}",
+            "signedInAs": "Connecté en tant que {username}",
+            "notInstalled": "Paperboard Server n’est pas encore installé",
+            "foundOlderVersion": "Paperboard Server {version} trouvé, une version plus ancienne",
+            "foundOlder": "Paperboard Server trouvé, une version plus ancienne",
+            "foundRunning": "Paperboard Server trouvé, en marche",
+            "foundStopped": "Paperboard Server trouvé, à l’arrêt",
+            "updated": "Paperboard Server mis à jour",
+            "installed": "Paperboard Server installé",
+            "started": "Paperboard Server démarré",
+            "alreadyInstalled": "Déjà installé",
+            "paired": "Jumelé",
+            "downloading": "Téléchargement de Paperboard Server {version}",
+            "copying": "Copie de Paperboard Server sur {host}",
+            "startWithComputer": "Configuration pour qu’il démarre avec l’ordinateur"
         }
     }
 }

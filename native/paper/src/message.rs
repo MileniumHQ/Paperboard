@@ -209,6 +209,28 @@ pub enum Control {
         address: String,
         code: String,
     },
+    /// Asks what's at this address: a `Control::Address`.
+    LookAt {
+        address: String,
+    },
+    /// The answer.
+    Address {
+        address: String,
+        found: Box<AtAddress>,
+    },
+    /// Signs in to the computer at this address over SSH, installs Paperboard there unless it has it,
+    /// and adds it.
+    SetUp {
+        address: String,
+    },
+    /// The answers to `SetupAsks`.
+    TrustHost {
+        fingerprint: String,
+    },
+    SignIn {
+        user: String,
+        password: Password,
+    },
     /// The answer to `Adding::Confirm`.
     ConfirmAdd,
     /// Stops adding, or has seen how it went.
@@ -835,14 +857,94 @@ pub enum Adding {
         name: String,
         also: Vec<String>,
     },
+    SettingUp(Box<SettingUp>),
+    /// It can't be set up over SSH, but it can be added with its code.
+    UseCode {
+        why: Words,
+    },
     /// `one_way` when it can't reach this computer.
     Added {
         name: String,
         one_way: bool,
+        /// What's left to do there.
+        #[serde(default)]
+        notice: Option<Words>,
     },
     Failed {
         why: Trouble,
     },
+}
+
+/// What answers at an address.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct AtAddress {
+    /// The version of its Paperboard, when that answers.
+    pub version: Option<String>,
+    /// It's from before computers were added with a code.
+    pub older: bool,
+    /// Why Paperboard doesn't answer.
+    pub why: Option<Words>,
+    /// Whether one can sign in over SSH.
+    pub ssh: bool,
+    /// Why that couldn't be found out.
+    pub no_ssh: Option<Words>,
+}
+
+/// How far setting up a computer over SSH is.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingUp {
+    pub host: String,
+    /// Those that began.
+    pub steps: Vec<SetupStep>,
+    /// What it waits for.
+    #[serde(default)]
+    pub asks: Option<SetupAsks>,
+    /// Why it stopped.
+    #[serde(default)]
+    pub failed: Option<Words>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetupStep {
+    pub label: Words,
+    pub state: StepState,
+    #[serde(default)]
+    pub percent: Option<u8>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum StepState {
+    Going,
+    Done,
+    Failed,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "is", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum SetupAsks {
+    /// Whether that's really the key of this computer, which was never seen before.
+    HostKey { host: String, kind: String, fingerprint: String },
+    SignIn {
+        user: String,
+        /// Why the last try didn't work.
+        #[serde(default)]
+        why: Option<Words>,
+    },
+}
+
+/// Never shown, not even by mistake in a log.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Password(pub String);
+
+impl fmt::Debug for Password {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("a password")
+    }
 }
 
 /// Why something with another computer didn't work.
@@ -879,6 +981,12 @@ pub enum Trouble {
     Said {
         text: String,
     },
+}
+
+impl From<&Trouble> for Words {
+    fn from(trouble: &Trouble) -> Self {
+        WORDS.langs().map(|lang| (lang.into(), trouble.say(lang))).collect()
+    }
 }
 
 impl Trouble {

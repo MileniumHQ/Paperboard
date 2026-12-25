@@ -150,6 +150,81 @@
             "secure": "The URL must start with https://.",
             "signIn": "Leave sign-in details out of the URL.",
             "query": "The URL must end at its path, without ? or #."
+        },
+        "said": "{text}",
+        "connection": {
+            "timedOut": "Timed out with no response. The computer may be offline, on a different network, or its firewall is blocking the Paperboard server daemon",
+            "refused": "Connection refused. The Paperboard server daemon isn't running on that computer",
+            "hostNotFound": "Host not found. Check the address",
+            "networkUnreachable": "Network unreachable. Is this device on the same network?",
+            "unreachable": "Unreachable",
+            "notTheDaemon": "Something other than Paperboard answered there. Check the port",
+            "invalidAddress": "That isn't a valid address. Type an IP address or a computer name",
+            "certMismatch": "Pairing stopped: {host}:{port} answered with a certificate other than the one its Paperboard Server named over SSH."
+        },
+        "ssh": {
+            "hostKeyChanged": "The host key of {where} changed: known_hosts has a different {types} key, and it presented {fingerprint}. Setup stopped, so nothing was sent. If the computer was reinstalled, remove its line from {files} ({command}) and try again.",
+            "keysOnly": "{where} doesn't take passwords for {username}, only SSH keys. Add your key to its authorized_keys, or turn on password sign-in there.",
+            "passwordRefused": "{where} refused the password for {username}.",
+            "unreachable": "Couldn't reach {where}: {reason}",
+            "connectionFailed": "The SSH connection to {where} failed: {reason}",
+            "reasons": {
+                "refused": "connection refused (is SSH turned on there?)",
+                "notFound": "no computer by that name was found",
+                "hostUnreachable": "the computer can't be reached from this network",
+                "networkUnreachable": "the network can't be reached",
+                "timedOut": "the connection timed out",
+                "reset": "the connection was reset"
+            },
+            "hostKeyRevoked": "The host key of {where} is marked revoked in known_hosts. Setup stopped, so nothing was sent. If the computer was reinstalled, remove its line from known_hosts ({command}) and try again.",
+            "missing": "This computer has no ssh program. Install OpenSSH, or connect with a pairing code.",
+            "badConfig": "This computer's SSH configuration couldn't be read: {reason}",
+            "badUser": "That isn't a username.",
+            "signedOut": "Setup was signed out. Try again."
+        },
+        "setup": {
+            "saidNothing": "it exited with {code} and said nothing",
+            "saidNothingNoCode": "it exited with no code and said nothing",
+            "notAPairing": "papercrane pair answered with something other than a pairing: {line}",
+            "appOpen": "Paperboard is open on {host}, so its server can't be set up over SSH. Pair it with the code from Show Code in its Settings instead.",
+            "unsupportedSystem": "Paperboard Server doesn't run on {system}.",
+            "systemUnknown": "Couldn't tell what system {host} runs: {reason}",
+            "unsupportedWindows": "Paperboard Server doesn't run on Windows for {arch}.",
+            "olderLeftWindows": "An older papercrane is still at {path} on {host}. Delete it there, so the one Paperboard updates runs.",
+            "olderLeft": "An older papercrane is still at {path} on {host}. Delete it there (sudo rm {path}), so the one Paperboard updates runs.",
+            "noRelease": "Paperboard publishes no server for {target}.",
+            "unsigned": "The Paperboard Server {version} release for {target} isn't signed by Paperboard's release key, so it wasn't installed.",
+            "copyFailed": "Couldn't copy Paperboard Server to {host}: {reason}",
+            "checksumDiffers": "Paperboard Server arrived on {host} changed (its checksum differs), so it wasn't installed.",
+            "notAdmin": "{username} isn't an administrator on {host}, so Paperboard Server can't be set up to start with it. Install it there, then pair it with its code.",
+            "startFailed": "Paperboard Server didn't start on {host}: {reason}",
+            "linger": "Paperboard Server stops when you sign out of {host}. To keep it running, run \"sudo loginctl enable-linger $USER\" there.",
+            "pairingClosed": "Pairing didn't open on {host}: {reason}",
+            "notPicked": "The Paperboard Server on port {port} of {host} isn't the one {username} runs, so it can't be set up over SSH. Pair it with its code instead."
+        }
+    },
+    "setup": {
+        "steps": {
+            "connecting": "Connecting",
+            "signingIn": "Signing in",
+            "looking": "Looking for Paperboard Server",
+            "installing": "Installing Paperboard Server",
+            "pairing": "Pairing",
+            "connectedTo": "Connected to {host}",
+            "signedInAs": "Signed in as {username}",
+            "notInstalled": "Paperboard Server isn't installed yet",
+            "foundOlderVersion": "Found Paperboard Server {version}, an older version",
+            "foundOlder": "Found Paperboard Server, an older version",
+            "foundRunning": "Found Paperboard Server, running",
+            "foundStopped": "Found Paperboard Server, not running",
+            "updated": "Updated Paperboard Server",
+            "installed": "Installed Paperboard Server",
+            "started": "Started Paperboard Server",
+            "alreadyInstalled": "Already installed",
+            "paired": "Paired",
+            "downloading": "Downloading Paperboard Server {version}",
+            "copying": "Copying Paperboard Server to {host}",
+            "startWithComputer": "Setting it up to start with the computer"
         }
     }
 }

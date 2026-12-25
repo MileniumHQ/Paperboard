@@ -21,7 +21,10 @@ use socket2::{Domain, Protocol, Socket, Type};
 use tokio::{
     io::{AsyncReadExt, split},
     net::{TcpListener, TcpStream},
-    sync::{Notify, mpsc::UnboundedSender, oneshot},
+    sync::{
+        Notify,
+        mpsc::{UnboundedSender, unbounded_channel},
+    },
     task::{AbortHandle, spawn_local},
     time::{interval, sleep, timeout},
 };
@@ -35,6 +38,7 @@ use super::{
     here::{address, here, name},
     nearby::{Announced, Looking},
     pairing::{Code, Guess, Paired, SHOWN, Typed},
+    setup::{self, Answer, Answers, Impostor},
     shared::{Shared, Values},
     tls::{self, ANSWER, Expected, Secure, call, has_frames},
     v05::{Asked, Asking, Refused, UNAUTHORIZED, trouble},
@@ -86,8 +90,8 @@ struct Inner {
     /// While someone wants to know who's nearby, or why that didn't work.
     looking: RefCell<Option<Result<Looking, String>>>,
     adding: RefCell<Option<Adding>>,
-    /// Stops adding, while that's still possible, or answers `Adding::Confirm`.
-    add: RefCell<Option<(AbortHandle, Option<oneshot::Sender<()>>)>>,
+    /// Stops adding, while that's still possible, or answers what it asks.
+    add: RefCell<Option<(AbortHandle, UnboundedSender<Answer>)>>,
     /// Computers that are about to join, here or there.
     joining: Cell<usize>,
     strangers: Cell<usize>,
@@ -359,28 +363,48 @@ impl Peers {
 
     /// Adds the computer at this address, which shows this code.
     pub fn add(&self, address: String, code: String) {
-        self.end_add();
-        self.set_adding(Some(Adding::Asking { address: address.clone() }));
         let own = self.clone();
-        let task = spawn_local(async move {
-            let _busy = Count::one(&own, |inner| &inner.joining);
-            let went = own.try_add(&address, &code).await;
-            own.set_adding(Some(match went {
-                Ok((name, one_way)) => Adding::Added { name, one_way },
+        self.begin_add(Adding::Asking { address: address.clone() }, async move |mut answers| {
+            Some(match own.try_add(&address, &code, None, &mut answers).await {
+                Ok((name, one_way)) => Adding::Added { name, one_way, notice: None },
                 Err(error) => {
                     eprintln!("papercrane: {address} wasn't added: {error:#}");
                     Adding::Failed { why: trouble(&error) }
                 }
-            }));
+            })
         });
-        *self.0.add.borrow_mut() = Some((task.abort_handle(), None));
     }
 
-    pub fn confirm_add(&self) {
-        if let Some(confirm) = self.0.add.borrow_mut().as_mut().and_then(|(_, confirm)| confirm.take()) {
-            // quiet: fails only when it was stopped meanwhile
-            let _ = confirm.send(());
+    /// Adds the computer at this address over SSH.
+    pub fn set_up(&self, address: String) {
+        let own = self.clone();
+        self.begin_add(Adding::SettingUp(Box::new(setup::at_first(&address))), async move |answers| setup::set_up(&own, &address, answers).await);
+    }
+
+    fn begin_add(&self, first: Adding, job: impl AsyncFnOnce(Answers) -> Option<Adding> + 'static) {
+        self.end_add();
+        self.set_adding(Some(first));
+        let own = self.clone();
+        let (sender, answers) = unbounded_channel();
+        let task = spawn_local(async move {
+            let _busy = Count::one(&own, |inner| &inner.joining);
+            let went = job(answers).await;
+            own.set_adding(went);
+        });
+        *self.0.add.borrow_mut() = Some((task.abort_handle(), sender));
+    }
+
+    /// Answers what adding a computer asks.
+    pub fn answer_add(&self, answer: Answer) {
+        if let Some((_, answers)) = &*self.0.add.borrow() {
+            // quiet: fails only when it ended meanwhile
+            let _ = answers.send(answer);
         }
+    }
+
+    /// Paperboard's folder.
+    pub(super) fn home(&self) -> &Path {
+        &self.0.home
     }
 
     /// Stops adding, unless the two computers are joining right now.
@@ -392,7 +416,7 @@ impl Peers {
         self.set_adding(None);
     }
 
-    fn set_adding(&self, adding: Option<Adding>) {
+    pub(super) fn set_adding(&self, adding: Option<Adding>) {
         let changed = *self.0.adding.borrow() != adding;
         *self.0.adding.borrow_mut() = adding;
         if changed {
@@ -473,12 +497,14 @@ impl Peers {
         Ok(())
     }
 
-    /// Returns its name, and whether it can't reach this computer.
-    async fn try_add(&self, address: &str, digits: &str) -> Result<(String, bool)> {
+    /// Returns its name, and whether it can't reach this computer. `print` is that of the only
+    /// certificate it may have, if that's known.
+    pub(super) async fn try_add(&self, address: &str, digits: &str, print: Option<&str>, answers: &mut Answers) -> Result<(String, bool)> {
         let (host, port) = place_in(address).ok_or(Trouble::NoAddress)?;
         self.open()?;
         let called = call(&[(host.clone(), port)], Expected::Anyone, false).await?;
         let cert = called.cert.clone();
+        ensure!(print.is_none_or(|print| cert.fingerprint().eq_ignore_ascii_case(print)), Impostor);
         ensure!(cert.print != self.0.group.borrow().identity().cert.print, Trouble::Itself);
         let mut other = Asking::open(called, "").await?;
 
@@ -501,11 +527,16 @@ impl Peers {
         if !also.is_empty() {
             let name = facts["hostname"].as_str().unwrap_or(&host).into();
             self.set_adding(Some(Adding::Confirm { name, also }));
-            let (confirm, confirmed) = oneshot::channel();
-            if let Some((_, waiting)) = self.0.add.borrow_mut().as_mut() {
-                *waiting = Some(confirm);
-            }
-            timeout(CONFIRM, confirmed).await.map_err(|_| Trouble::NoCode)?.map_err(|_| Trouble::NoCode)?;
+            let confirmed = async {
+                loop {
+                    match answers.recv().await {
+                        Some(Answer::Confirm) => return Ok(()),
+                        Some(_) => {}
+                        None => return Err(Trouble::NoCode),
+                    }
+                }
+            };
+            timeout(CONFIRM, confirmed).await.map_err(|_| Trouble::NoCode)??;
             self.set_adding(Some(Adding::Asking { address: address.into() }));
         }
 
@@ -972,7 +1003,7 @@ impl Peers {
                 let answer = self.0.group.borrow_mut().join(&cert, Handed::read(with["lines"].clone()), Some(from.to_canonical().to_string()), paired)?;
                 self.settle();
                 let name = self.find(|other| other.cert.print == cert.print).map_or_else(|| id_of(&cert.print), |other| other.name);
-                self.set_adding(Some(Adding::Added { name, one_way: false }));
+                self.set_adding(Some(Adding::Added { name, one_way: false, notice: None }));
                 let mut said = json!({ "lines": answer.lines });
                 if answer.fresh {
                     said["fresh"] = true.into();
@@ -1081,7 +1112,7 @@ fn is_symbol(icon: &str) -> bool {
 }
 
 /// `atlas.local`, `192.168.1.20:45465`, `[fe80::1]:45465` or `fe80::1`.
-fn place_in(address: &str) -> Option<(String, u16)> {
+pub(super) fn place_in(address: &str) -> Option<(String, u16)> {
     let address = address.trim();
     let (host, port) = if let Some(rest) = address.strip_prefix('[') {
         let (host, port) = rest.split_once(']')?;

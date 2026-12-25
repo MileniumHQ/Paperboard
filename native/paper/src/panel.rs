@@ -371,6 +371,7 @@ impl Panel {
                 Control::NotShared { key, why } => Event::NotShared { key, why },
                 own @ (Control::Pairing { .. }
                 | Control::Nearby { .. }
+                | Control::Address { .. }
                 | Control::GroupTrouble { .. }
                 | Control::Preferences { .. }
                 | Control::NotPreferred { .. }

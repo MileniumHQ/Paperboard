@@ -28,7 +28,7 @@ use tokio::{
 use crate::{
     backups::{Asker, Service},
     endpoints,
-    group::{Chosen, Peers, random, same, trouble},
+    group::{Answer, Chosen, Peers, look_at, random, same, trouble},
     moving,
     own_blocks::OwnBlocks,
     packages,
@@ -788,7 +788,7 @@ impl Hub {
         spawn_local(async move {
             // quiet: fails only when the daemon itself is ending
             let news = |state| drop(events.send(Event::Package(name.clone(), state)));
-            let got = async { packages::get(&folder, &registry?, packages::KEY, &name, news).await };
+            let got = async { packages::get(&folder, &registry?, &packages::key(), &name, news).await };
             news(match got.await {
                 Ok(folder) => PackageState::Here { folder: folder.display().to_string() },
                 Err(error) => {
@@ -840,7 +840,10 @@ impl Hub {
             Control::ShowCode => changed = self.peers.show_code(),
             Control::HideCode => self.peers.hide_code(),
             Control::AddComputer { address, code } => self.peers.add(address, code),
-            Control::ConfirmAdd => self.peers.confirm_add(),
+            Control::SetUp { address } => self.peers.set_up(address),
+            Control::TrustHost { fingerprint } => self.peers.answer_add(Answer::Trust(fingerprint)),
+            Control::SignIn { user, password } => self.peers.answer_add(Answer::SignIn(user, password)),
+            Control::ConfirmAdd => self.peers.answer_add(Answer::Confirm),
             Control::EndAdd => self.peers.end_add(),
             Control::LookNearby => {
                 self.lookers.insert(id);
@@ -848,6 +851,13 @@ impl Hub {
                 self.say(id, &self.peers.nearby());
             }
             Control::EndLookNearby => self.stop_looking(id),
+            Control::LookAt { address } => {
+                let sender = self.conns[&id].sender.clone();
+                spawn_local(async move {
+                    let found = Box::new(look_at(&address).await);
+                    sender.send(control(&Control::Address { address, found }));
+                });
+            }
             Control::RemoveComputer { id } => changed = self.peers.remove(&id),
             Control::RenameComputer { id, name } => changed = self.peers.rename(&id, &name),
             Control::ChooseIcon { id, icon } => changed = self.peers.choose_icon(&id, icon.as_deref()),

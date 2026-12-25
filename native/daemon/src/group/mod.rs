@@ -6,16 +6,23 @@ mod files;
 mod group;
 mod here;
 mod list;
+mod look;
 mod nearby;
 mod pairing;
 mod peers;
+mod release;
+mod remote;
+mod setup;
 mod shared;
+pub mod ssh;
 mod tls;
 mod v05;
 
 pub use door::{hex, random, same};
 pub use files::{Far, Way};
+pub use look::look_at;
 pub use peers::{Chosen, Peers};
+pub use setup::Answer;
 pub use v05::trouble;
 
 #[cfg(test)]

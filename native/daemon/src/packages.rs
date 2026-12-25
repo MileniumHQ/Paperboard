@@ -1,6 +1,7 @@
 //! What several panels run, such as Java: got from Paperboard's registry, and kept in a folder each.
 use std::{
     collections::BTreeMap,
+    env,
     fs::{self, File},
     io,
     path::{Component, Path, PathBuf},
@@ -21,7 +22,12 @@ use serde_json::{Map, Value, json};
 use tokio::task::spawn_blocking;
 
 /// What Paperboard's releases are signed with.
-pub const KEY: &str = "nPZxRUXmI+YzHGY7gJrpx4R+6+Q0nWQxQ9crtJjdxF8=";
+const KEY: &str = "nPZxRUXmI+YzHGY7gJrpx4R+6+Q0nWQxQ9crtJjdxF8=";
+/// v0.5 takes another from there too, for tests.
+pub fn key() -> String {
+    env::var("PAPERBOARD_RELEASE_PUBLIC_KEY").unwrap_or_else(|_| KEY.into())
+}
+
 /// More than this isn't a package.
 const ENTRIES: usize = 100_000;
 const BYTES: u64 = 4 << 30;
@@ -108,7 +114,7 @@ enum Layout {
 }
 
 fn system() -> &'static str {
-    match (std::env::consts::OS, std::env::consts::ARCH) {
+    match (env::consts::OS, env::consts::ARCH) {
         ("linux", "x86_64") => "linux-x64",
         ("linux", "aarch64") => "linux-arm64",
         ("macos", "x86_64") => "macos-x64",
@@ -207,10 +213,15 @@ fn verify(release: &Release, build: &Build, key: &str) -> Result<()> {
     let mut parts = vec!["paperboard-release-v1", "package", &release.name, &release.version, system(), &sum];
     let recipe = build.recipe.as_ref().map(|own| own.check().and_then(|()| own.sum())).transpose()?;
     parts.extend(recipe.as_deref());
-    ensure!(parts.iter().all(|part| !part.contains(['\n', '\r'])), "it isn't signed by Paperboard");
-    let key = BASE64.decode(key).context("a damaged key")?;
-    let signature = BASE64.decode(&build.signature).context("it isn't signed")?;
-    UnparsedPublicKey::new(&ED25519, key).verify(parts.join("\n").as_bytes(), &signature).ok().context("it isn't signed by Paperboard")
+    ensure!(is_signed(&parts, &build.signature, key), "it isn't signed by Paperboard");
+    Ok(())
+}
+
+/// Whether this key signed a release with these parts.
+pub fn is_signed(parts: &[&str], signature: &str, key: &str) -> bool {
+    let (Ok(key), Ok(signature)) = (BASE64.decode(key), BASE64.decode(signature)) else { return false };
+    let plain = parts.iter().all(|part| !part.contains(['\n', '\r']));
+    plain && UnparsedPublicKey::new(&ED25519, key).verify(parts.join("\n").as_bytes(), &signature).is_ok()
 }
 
 /// Unpacks it, and returns the folder in it that's the package.
@@ -229,7 +240,7 @@ fn unpack(archive: &Path, to: &Path, layout: Layout) -> Result<PathBuf> {
 }
 
 /// Puts all that's in an archive there.
-fn open(archive: &Path, to: &Path) -> Result<()> {
+pub fn open(archive: &Path, to: &Path) -> Result<()> {
     fs::create_dir_all(to)?;
     let mut start = [0; 4];
     io::Read::read_exact(&mut File::open(archive)?, &mut start)?;

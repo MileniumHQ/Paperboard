@@ -353,12 +353,12 @@ impl Computers {
                 *until = Some(code.until);
             }
             match (&mut window.computers, &self.adding) {
-                (Dialog::Code { .. }, Some(Adding::Added { name, one_way })) => {
+                (Dialog::Code { .. }, Some(Adding::Added { name, one_way, .. })) => {
                     let (variant, message) = if *one_way { (ToastVariant::Warning, "adding.oneWay") } else { (ToastVariant::Success, "adding.bothWays") };
                     window.toast(panel, *view, variant, window.say("adding.done"), window.say_with(message, &[("name", name)]));
                 }
                 // The new one in the list says enough, unless something isn't right
-                (Dialog::Add(_), Some(Adding::Added { name, one_way })) => {
+                (Dialog::Add(_), Some(Adding::Added { name, one_way, .. })) => {
                     if *one_way {
                         let name: &[(&str, &dyn Display)] = &[("name", name)];
                         window.toast(panel, *view, ToastVariant::Warning, window.say_with("adding.added", name), window.say_with("adding.oneWay", name));
