@@ -1020,7 +1020,12 @@ impl Window {
         let mut words = nodes![place];
         words.extend(self.message(id, server, computer.away.is_some()).map(Node::from));
         if words.len() < 2 && !server.facts.message.is_empty() {
-            words.extend(nodes![PaperText { color: Some(PaperColor::TextSubtle), children: server.facts.message.clone(), ..Default::default() }]);
+            words.extend(nodes![PaperText {
+                size: Some(4),
+                color: Some(PaperColor::TextSubtle),
+                children: server.facts.message.clone(),
+                ..Default::default()
+            }]);
         }
         let listed = Self::game(server).and_then(|game| game.runs?.listing()).is_some_and(|_| server.is_set_up && computer.away.is_none());
         let avatar = PaperAvatar {

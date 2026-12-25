@@ -7,7 +7,7 @@ use serde_json::{Map, Value};
 use crate::{
     WORDS,
     games::options::{Field, Kind, Page, text},
-    window::{Act, Computer, Tab, Then, Window, find},
+    window::{Act, Computer, Tab, Then, Window, find, row},
     words::{Look, Rule, Seen, Server, Status, To},
 };
 
@@ -390,7 +390,7 @@ impl Window {
                 let field = PaperFlex { width: Some(PaperSize::FieldWide), children: nodes![input], ..Default::default() };
                 let is_set = matches!(value, Value::Bool(true)) || value.as_str().is_some_and(|own| !own.is_empty());
                 let children = iter::once(field.into()).chain(is_set.then(|| remove.into())).collect();
-                PaperFlex { key, align: Align::Center, gap: PaperSpacing::Half, children, ..Default::default() }.into()
+                PaperFlex { key, ..row(PaperSpacing::Half, children) }.into()
             }
             // Never among them
             Kind::Message => Node::Text(String::new()),

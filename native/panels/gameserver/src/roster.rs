@@ -80,10 +80,12 @@ fn amount(record: &Record, sort: Sort) -> u64 {
     }
 }
 
-pub fn face(player: &Player, size: AvatarSize) -> Node {
+/// The head of a player's figure is cut out sharply, and all other pictures of someone aren't.
+pub fn face(server: &Server, player: &Player, size: AvatarSize) -> Node {
+    let shape = if Window::plain_of(server).is_some() { AvatarShape::Square } else { AvatarShape::Sharp };
     let (src, alt) = (player.face.clone(), player.who.name.clone());
     let (icon, accent) = if player.faceless.is_some() { ("error", Some(PaperRole::Danger)) } else { ("person", None) };
-    PaperAvatar { src, alt, size, shape: AvatarShape::Sharp, fallback_icon: icon.into(), accent, ..Default::default() }.into()
+    PaperAvatar { src, alt, size, shape, fallback_icon: icon.into(), accent, ..Default::default() }.into()
 }
 
 pub fn is_on(server: &Server, player: &Player) -> bool {
@@ -289,7 +291,7 @@ impl Window {
         actions.extend(nodes![PaperSwatch { color, size: AvatarSize::Small, ..Default::default() }]);
         PaperListItem {
             value: player.who.key(),
-            front: vec![face(player, AvatarSize::Medium)],
+            front: vec![face(server, player, AvatarSize::Medium)],
             description,
             truncate: true,
             children: player.who.name.clone(),
@@ -377,7 +379,7 @@ impl Window {
         ];
         let forget = PaperFlex { justify: Justify::SpaceBetween, ..row(PaperSpacing::Full, forget) };
         let quiet = PaperColor::TextSubtle;
-        let mut children = nodes![PaperFlex { wrap: true, ..row(PaperSpacing::Full, vec![face(player, AvatarSize::Xlarge), words.into()]) }];
+        let mut children = nodes![PaperFlex { wrap: true, ..row(PaperSpacing::Full, vec![face(server, player, AvatarSize::Xlarge), words.into()]) }];
         children.extend(player.faceless.as_ref().map(|why| {
             let why = WORDS.get(&self.lang, "players.headUnknown", &[("player", &who.name), ("reason", why)]);
             Node::from(self.trouble_with("players.headFailed", &why))

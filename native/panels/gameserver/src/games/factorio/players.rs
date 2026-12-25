@@ -73,7 +73,7 @@ impl Players for Factorio {
         }
         // They come first, as only they have the names as their owners write them
         for own in seen::read(&folder.join(SEEN))? {
-            of(&mut all, &own.name).seen = Some(own.last_seen);
+            of(&mut all, &own.name).seen = Some(own.last_seen as u64);
         }
         for name in online {
             of(&mut all, name).who.name.clone_from(name);

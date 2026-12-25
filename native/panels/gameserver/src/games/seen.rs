@@ -14,7 +14,7 @@ use serde_json::{Map, Value};
 pub struct Seen {
     pub name: String,
     /// In milliseconds since 1970.
-    pub last_seen: u64,
+    pub last_seen: f64,
     #[serde(flatten)]
     rest: Map<String, Value>,
 }
@@ -27,7 +27,7 @@ pub fn read(path: &Path) -> Result<Vec<Seen>> {
 pub fn note(path: &Path, name: &str) -> Result<()> {
     let mut all = read(path)?;
     let rest = all.iter().position(|own| own.name.eq_ignore_ascii_case(name)).map(|place| all.remove(place).rest).unwrap_or_default();
-    let last_seen = SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis() as u64;
+    let last_seen = SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis() as f64;
     all.push(Seen { name: name.into(), last_seen, rest });
     Ok(store::save(path, &all)?)
 }

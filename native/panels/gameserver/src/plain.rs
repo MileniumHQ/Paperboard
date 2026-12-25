@@ -37,7 +37,7 @@ impl Window {
         let banned = player.banned.as_ref().map(|_| badge(PaperBadgeVariant::Danger, self.say("players.banned")));
         let gives = Self::plain_of(server).map_or(&[] as &[_], |own| own.gives);
         let operator = player.operator && gives.contains(&Gift::Operator);
-        (words, banned.into_iter().chain(operator.then(|| badge(PaperBadgeVariant::Primary, self.of_players(server, "admin")))).collect())
+        (words, banned.into_iter().chain(operator.then(|| badge(PaperBadgeVariant::Monochrome, self.of_players(server, "admin")))).collect())
     }
 
     pub fn plain_player(&self, id: &str, computer: &Computer, server: &Server, player: &Player, page: &Plain) -> Node {
@@ -94,7 +94,7 @@ impl Window {
             Node::from(PaperSettingItem { key: words.into(), title, description, children: nodes![toggle], ..Default::default() })
         };
         let mut children = nodes![
-            PaperFlex { wrap: true, ..row(PaperSpacing::Full, vec![face(player, AvatarSize::Xlarge), names.into()]) },
+            PaperFlex { wrap: true, ..row(PaperSpacing::Full, vec![face(server, player, AvatarSize::Xlarge), names.into()]) },
             PaperSeparator::default(),
             PaperFlex { wrap: true, ..row(PaperSpacing::Half, nodes![kick, ban]) }
         ];

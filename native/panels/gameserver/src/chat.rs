@@ -34,7 +34,7 @@ impl Window {
         };
         let lines = match computer.seen(&Look::Chat { server: server.id.clone() }) {
             Some(Seen::Chat(all)) if all.is_empty() => nodes![PaperEmptyState { icon: "chat".into(), title: self.say("chat.empty"), ..Default::default() }],
-            Some(Seen::Chat(all)) => all.iter().map(|own| self.talk(own, players)).collect(),
+            Some(Seen::Chat(all)) => all.iter().map(|own| self.talk(server, own, players)).collect(),
             _ => Vec::new(),
         };
         let lines = PaperFlex {
@@ -73,7 +73,7 @@ impl Window {
         PaperPage { key: "chat".into(), fill: PageFill::Always, children, ..Default::default() }.into()
     }
 
-    fn talk(&self, own: &Talk, players: &[Player]) -> Node {
+    fn talk(&self, server: &Server, own: &Talk, players: &[Player]) -> Node {
         let line = |name: &str, words: &str, color| {
             Node::from(PaperText { size: Some(3), color, break_word: true, children: format!("{} {words}", bold(name)), ..Default::default() })
         };
@@ -88,7 +88,7 @@ impl Window {
         };
         let unknown = || Player { who: Who { name: own.who.clone(), ..Default::default() }, ..Default::default() };
         let player = players.iter().find(|player| player.who.is(&own.who)).cloned().unwrap_or_else(unknown);
-        let face = roster::face(&player, AvatarSize::Small);
+        let face = roster::face(server, &player, AvatarSize::Small);
         PaperFlex { key: own.id.to_string(), align, ..row(PaperSpacing::Half, vec![face, words]) }.into()
     }
 }

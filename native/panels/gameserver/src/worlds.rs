@@ -44,14 +44,13 @@ fn usual_name(server: &Server, worlds: &dyn Worlds) -> String {
     fields(server).iter().find(|field| field.id == worlds.option()).map(|field| text(&field.kind.usual())).unwrap_or_default()
 }
 
-/// What a world that's uploaded is called, unless someone wants another name.
-fn name_of(worlds: &dyn Worlds, offered: &FilesOffered) -> Option<String> {
-    let first = offered.files.first()?;
-    let own = first.path.split('/').next()?;
-    let own = if first.path.contains('/') { own } else { own.rsplit_once('.').map_or(own, |(name, _)| name) };
+/// What a world that comes from files with this in them is called, unless someone wants another name.
+pub fn name_of(worlds: &dyn Worlds, all: &[World], path: &str) -> String {
+    let own = path.split('/').next().unwrap_or_default();
+    let own = if path.contains('/') { own } else { own.rsplit_once('.').map_or(own, |(name, _)| name) };
     let plain: String = own.chars().map(|own| if own.is_ascii_alphanumeric() || " _-.()'".contains(own) { own } else { '_' }).take(60).collect();
     let plain = plain.trim_matches(|own: char| !own.is_ascii_alphanumeric() && own != ')');
-    Some(if worlds.is_name(plain) { plain.into() } else { "world".into() })
+    free_name(all, if worlds.is_name(plain) { plain } else { "world" })
 }
 
 impl Window {
@@ -72,7 +71,10 @@ impl Window {
         let seen = computer.seen(&Look::Worlds { server: server.id.clone() });
         let disabled = away || seen.is_none() || server.backing.is_some();
         let usual = Self::worlds_of(server).map(|(_, worlds)| usual_name(server, worlds)).unwrap_or_default();
-        let new = Dialog::NewWorld(Draft { server: id.into(), name: usual.clone(), ..Default::default() });
+        // Where one can be made at once, the first name may be taken by now
+        let is_file = Self::worlds_of(server).is_some_and(|(_, worlds)| worlds.ending().is_some());
+        let name = if is_file { free_name(Self::all_worlds(computer, server), &usual) } else { usual.clone() };
+        let new = Dialog::NewWorld(Draft { server: id.into(), name, ..Default::default() });
         let buttons = nodes![
             PaperButton {
                 key: "upload world".into(),
@@ -400,8 +402,8 @@ impl Window {
     pub fn upload_world(&mut self, computers: &[Computer], server: String, offered: FilesOffered) {
         let Some((computer, own)) = find(computers, &server) else { return };
         let Some((_, worlds)) = Self::worlds_of(own) else { return };
-        let Some(name) = name_of(worlds, &offered) else { return };
-        let name = free_name(Self::all_worlds(computer, own), &name);
+        let Some(first) = offered.files.first() else { return };
+        let name = name_of(worlds, Self::all_worlds(computer, own), &first.path);
         self.dialog = Some(Dialog::AddWorld { server, name, offered });
     }
 
@@ -450,10 +452,7 @@ mod tests {
     #[test]
     fn an_upload_is_named_after_its_folder_or_file() {
         let runs = crate::games::find("minecraft").unwrap().runs.unwrap();
-        let named = |path: &str| {
-            let files = vec![FileOffered { path: path.into(), ..Default::default() }];
-            name_of(runs.worlds().unwrap(), &FilesOffered { files, ..Default::default() }).unwrap()
-        };
+        let named = |path: &str| name_of(runs.worlds().unwrap(), &[], path);
         assert_eq!(["My World.zip", "Île/region/a.mca", "v1.2 (3).zip", "日本.zip"].map(named), ["My World", "le", "v1.2 (3)", "world"]);
         let worlds = ["world", "World 2"].map(|name| World { name: name.into(), made: true, ..Default::default() });
         assert_eq!((free_name(&worlds, "world"), free_name(&worlds, "new")), ("world 3".into(), "new".into()));
