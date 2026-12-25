@@ -77,7 +77,7 @@ while read -r command name why; do
         "/ban") echo "[{\"username\": \"$small\", \"reason\": \"$why\"}]" > $bans; told BAN "$name was banned by <server>. Reason: $why." ;;
         "/unban") echo '[]' > $bans; told UNBANNED "$name was unbanned by <server>." ;;
         "/kick") echo "Player $name doesn't exist." ;;
-        "/server-save") say "Info AppManagerStates.cpp:1: Saving game"; cp "$(dirname "$0")/map.zip" "$save.new"; mv "$save.new" "$save"; say "Saving the map"; say "Saving finished" ;;
+        "/server-save") say "Info AppManagerStates.cpp:1: Saving game"; cp "$(dirname "$0")/map.zip" "$save.new"; mv "$save.new" "$save"; say "Saving the map"; say "Info AppManagerStates.cpp:2131: Saving finished" ;;
         "/quit") say "Quitting: remote-quit."; exit ;;
         *) told CHAT "<server>: $command $name $why" ;;
     esac

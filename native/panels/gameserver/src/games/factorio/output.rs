@@ -10,6 +10,12 @@ fn message(line: &str) -> &str {
     line.trim_start().trim_start_matches(|own: char| own.is_ascii_digit() || " -:.".contains(own))
 }
 
+/// And without the part of the program that says it, as in `Info AppManager.cpp:424: `.
+fn told(line: &str) -> &str {
+    let own = message(line);
+    own.strip_prefix("Info ").and_then(|own| own.split_once(": ")).filter(|(part, _)| part.contains(".cpp:")).map_or(own, |(_, told)| told)
+}
+
 pub fn read(line: &str) -> Said {
     let line = line.trim_end();
     // A player can say anything, so this comes first
@@ -26,7 +32,7 @@ pub fn read(line: &str) -> Said {
     if line.starts_with("Online players (") {
         return Said::Players { most: None, names: Some(Vec::new()) };
     }
-    let own = message(line);
+    let own = told(line);
     let who = |start: &str, end: &str| own.strip_prefix(start)?.strip_suffix(end).filter(|own| is_name(own)).map(String::from);
     if let Some(name) = who("[JOIN] ", " joined the game") {
         return Said::Joined(name);
@@ -42,6 +48,7 @@ pub fn read(line: &str) -> Said {
         "Saving the map" => Said::Paused,
         "Saving finished" => Said::Saved,
         _ if own.starts_with("[PROMOTE] ") || own.starts_with("[DEMOTE] ") || own.starts_with("[BAN] ") || own.starts_with("[UNBANNED] ") => Said::Lists,
+        _ if own.ends_with(" to the whitelist.") || own.ends_with(" from the whitelist.") => Said::Lists,
         _ => Said::Nothing,
     }
 }
@@ -66,6 +73,8 @@ mod tests {
         let state = "   0.615 Info ServerMultiplayerManager.cpp:809: updateTick(0) changing state from(CreatingGame) to(InGame)";
         assert_eq!(read(state), Said::Ready);
         assert_eq!(read("   4.993 Quitting: remote-quit."), Said::Stopping);
+        assert_eq!(read("  46.826 Info AppManagerStates.cpp:2131: Saving finished"), Said::Saved);
+        assert_eq!(read("Added alice to the whitelist."), Said::Lists);
         assert_eq!(read("Online players (1):"), Said::Players { most: None, names: Some(vec![]) });
         assert_eq!(read("  alice (online)"), Said::Player("alice".into()));
         assert_eq!(read("2026-12-24 03:08:39 [JOIN] alice joined the game"), Said::Joined("alice".into()));
