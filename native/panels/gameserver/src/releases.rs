@@ -135,7 +135,7 @@ impl Window {
         }
     }
 
-    pub fn releases_page(&self, computer: &Computer, server: &Server, all: &'static dyn Releases, catalog: &Catalog) -> Node {
+    pub fn releases_page(&self, id: &str, computer: &Computer, server: &Server, all: &'static dyn Releases, catalog: &Catalog) -> Node {
         let mut children = nodes![PaperPageHeader { icon: "deployed_code".into(), title: self.say("versions.title"), ..Default::default() }];
         children.extend(self.away(computer));
         if let Some(title) = server.trouble.clone() {
@@ -168,6 +168,7 @@ impl Window {
             children: nodes![icon(does.symbol()), self.of_change(server, does, &version, "button")],
             ..Default::default()
         };
+        let stop = matches!(server.setup, Some(Setup::Going { .. })).then(|| self.stop_getting(id, computer.away.is_some()).into());
         children.extend(nodes![
             PaperCard {
                 key: "version card".into(),
@@ -176,7 +177,7 @@ impl Window {
                 children: nodes![top, self.release_picker(server, catalog)],
                 ..Default::default()
             },
-            PaperFlex { justify: Justify::End, ..row(PaperSpacing::None, nodes![change]) }
+            PaperFlex { justify: Justify::End, ..row(PaperSpacing::Half, stop.into_iter().chain(nodes![change]).collect()) }
         ]);
         PaperPage { key: "versions".into(), children, ..Default::default() }.into()
     }

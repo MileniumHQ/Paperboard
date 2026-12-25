@@ -17,7 +17,7 @@ pub fn is_same(own: &Choice, other: &Choice) -> bool {
 impl Window {
     pub fn versions_page(&self, id: &str, computer: &Computer, server: &Server, catalog: &Catalog) -> Node {
         if let Some(all) = self.releases_of(server) {
-            return self.releases_page(computer, server, all, catalog);
+            return self.releases_page(id, computer, server, all, catalog);
         }
         if let Some(app) = Self::steam_of(server) {
             return self.steam_page(id, computer, server, app);
@@ -48,10 +48,12 @@ impl Window {
             children,
             ..Default::default()
         };
+        let stop = matches!(server.setup, Some(Setup::Going { .. })).then(|| self.stop_getting(id, computer.away.is_some()).into());
+        let buttons = stop.into_iter().chain(nodes![self.switch_button(computer, server, catalog)]).collect();
         children.extend(nodes![
             card("software card", nodes![title("versions.serverSoftware"), software]),
             card("version card", nodes![top, self.picker(catalog, false)]),
-            PaperFlex { justify: Justify::End, ..row(PaperSpacing::Half, nodes![self.switch_button(computer, server, catalog)]) }
+            PaperFlex { justify: Justify::End, ..row(PaperSpacing::Half, buttons) }
         ]);
         PaperPage { key: "versions".into(), children, ..Default::default() }.into()
     }
@@ -124,10 +126,13 @@ impl Window {
         Self::modal(say(if again { "release.reinstall.title" } else { "versions.confirmTitle" }), ModalSize::Small, children, nodes![cancel, sure])
     }
 
-    /// How that goes. Only its failure lets one out of this.
-    pub fn switching_dialog(&self, id: &str, server: &Server, choice: &Choice, catalog: &Catalog) -> Node {
+    /// How that goes. It has to fail or be called off to let one out of this.
+    pub fn switching_dialog(&self, id: &str, computer: &Computer, server: &Server, choice: &Choice, catalog: &Catalog) -> Node {
         let mut children: Vec<Node> = self.steps(server, choice, false).into_iter().collect();
         let mut footer = Vec::new();
+        if let Some(Setup::Going { .. }) = &server.setup {
+            footer.extend(nodes![self.stop_getting(id, computer.away.is_some())]);
+        }
         if let Some(Setup::Failed { installing: true, why, .. }) = &server.setup {
             children.extend(nodes![PaperError { title: self.change_failed(server, choice, catalog), error: why.clone(), ..Default::default() }]);
             footer.extend(nodes![PaperButton {
@@ -137,8 +142,8 @@ impl Window {
                 ..Default::default()
             }]);
         }
-        let rows = PaperFlex { gap: PaperSpacing::Half, width: Some(PaperSize::PanelSmall), children, ..Default::default() };
-        let children = nodes![PaperFlex { align: Align::Center, children: nodes![rows], ..Default::default() }];
+        let rows = PaperFlex { gap: PaperSpacing::Half, up_to: Some(PaperSize::PanelSmall), children, ..Default::default() };
+        let children = nodes![PaperFlex { justify: Justify::Center, ..row(PaperSpacing::None, nodes![rows]) }];
         PaperModal { key: "switching".into(), size: ModalSize::Medium, children, footer, ..Default::default() }.into()
     }
 

@@ -104,6 +104,7 @@ pub enum Act {
     PlayMode(String),
     /// Back to that from the map that it starts on.
     Before,
+    ToPacks,
     /// One of its software, in a file of that.
     Configure(String, String),
     /// What a server loads beside its game.
@@ -129,6 +130,7 @@ pub enum Act {
     ReloadAddons(String, String),
     /// What to look for in the library is the value.
     Seek,
+    MoreOffers,
     /// The link that players are to get something from is.
     LinkTo,
     Link(String, String),
@@ -745,7 +747,7 @@ impl Window {
     pub fn queries(&self, computers: &[Computer]) -> Vec<Query> {
         let Some((_, server)) = self.shown(computers) else { return Vec::new() };
         let chooses = (!server.is_set_up && !server.arriving || self.tab == Tab::Versions) && Self::steam_of(server).is_none();
-        if self.tab == Tab::Modpacks && Self::packs_of(server).is_some() {
+        if self.draft.at == At::Pack || self.tab == Tab::Modpacks && Self::packs_of(server).is_some() {
             return self.looks_for_packs(server);
         }
         chooses.then(|| self.draft.query()).into_iter().collect()
@@ -1456,7 +1458,10 @@ impl Window {
             Dialog::FromBackup => return Some(self.backup_dialog(computers)),
             Dialog::Download(server) => return find(computers, server).and_then(|(computer, own)| self.download_dialog(server, computer, own)),
             Dialog::Change { server, choice } => return Some(self.change_dialog(server, find(computers, server)?.1, choice, catalog)),
-            Dialog::Switching { server, choice, .. } => return Some(self.switching_dialog(server, find(computers, server)?.1, choice, catalog)),
+            Dialog::Switching { server, choice, .. } => {
+                let (computer, own) = find(computers, server)?;
+                return Some(self.switching_dialog(server, computer, own, choice, catalog));
+            }
             Dialog::Switched { server, choice, had } => return Some(self.switched_dialog(server, find(computers, server)?.1, choice, *had)),
             Dialog::World { server, name } => return self.world_dialog(computers, server, name),
             Dialog::NewWorld(draft) => return self.new_world_dialog(computers, draft),

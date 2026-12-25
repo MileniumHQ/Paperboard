@@ -164,6 +164,8 @@
         "softwareBody": "Pick a server software depending on your needs. You can change this later.",
         "chooseVersion": "Choose Version",
         "versionBody": "Select a Minecraft version for your {software} server.",
+        "fromPack": "Start from a modpack",
+        "choosePack": "Choose Modpack",
         "stepInstall": "Install",
         "changeSoftware": "Change software or version",
         "finish": "Finish Setup",
@@ -179,6 +181,10 @@
             "downloaded": "Downloaded {name}",
             "installing": "Installing {name}",
             "installed": "Installed {name}",
+            "downloadingPack": "Downloading modpack",
+            "downloadedPack": "Downloaded modpack",
+            "downloadingMods": "Downloading mods",
+            "downloadedMods": "Downloaded mods",
             "running": "{label}..."
         },
         "back": "Back"

@@ -1587,6 +1587,23 @@ async fn a_modpack_is_a_server_s_software_and_goes_without_what_someone_added() 
     at_a.until(|own| !has(own, "Installed Modpack")).await;
     assert_eq!((mods(), read("server.jar")), (vec!["mine.jar".into()], "0.16.9".into()));
     assert!(settings()["settings"]["modpack"].is_null() && !is_there("config/only 1.txt") && !is_there(".modpack"));
+
+    // A new server can begin with one
+    leave(&at_a);
+    begin(&mut at_a, "Cabin").await;
+    at_a.act("PaperSelector", |own| own["key"] == "software", "onValueChange", "fabric".into());
+    press_ready(&mut at_a, "next").await;
+    press_ready(&mut at_a, "packs").await;
+    show_soon(&mut at_a, "Island Pack").await;
+    release(&mut at_a, "release1").await;
+    assert!(!has(&at_a, "This replaces"));
+    press_ready(&mut at_a, "sure").await;
+    press_ready(&mut at_a, "next").await;
+    at_a.until(|own| has(own, "\"Start\"")).await;
+    let all = store::load::<Value>(&b.dir.path().join("configs").join(format!("{ID}.json"))).unwrap().unwrap();
+    let own = &all["servers"][1];
+    assert_eq!((&own["name"], &own["settings"]["modpack"]["versionId"]), (&json!("Cabin"), &json!("release1")));
+    assert!(b.dir.path().join("files").join(ID).join(own["directory"].as_str().unwrap()).join("mods/first.jar").exists());
     assert!(at_a.toasts.is_empty(), "{:?}", at_a.toasts);
 }
 

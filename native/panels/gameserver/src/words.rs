@@ -626,6 +626,7 @@ pub enum Look {
         server: String,
         kind: String,
         typed: String,
+        many: u32,
         lang: String,
     },
     /// One of the library's.
@@ -773,6 +774,7 @@ pub enum Seen {
     Addons(Shelf),
     Library {
         all: Vec<Offer>,
+        more: bool,
         trouble: Option<String>,
     },
     Project(Result<Box<Project>, String>),
@@ -950,6 +952,14 @@ impl Default for Used {
     fn default() -> Self {
         Self::Downloads(0)
     }
+}
+
+/// The first of those that a library found.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Offers {
+    pub all: Vec<Offer>,
+    pub more: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

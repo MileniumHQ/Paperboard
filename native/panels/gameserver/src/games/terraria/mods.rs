@@ -26,7 +26,7 @@ use crate::{
         AddonKind, Addons, Comes, Download, Endpoints, Label, Link, Notes, Pending, Record, numbers,
         steam::workshop::{Item, Workshop, page},
     },
-    words::{Choice, Known, Offer, Part, Plan, Project, Release, Terms, Wanted},
+    words::{Choice, Known, Offer, Offers, Part, Plan, Project, Release, Terms, Wanted},
 };
 
 /// What Steam and Paperboard's service call the game with mods.
@@ -308,7 +308,7 @@ impl Addons for Mods {
         })
     }
 
-    fn find(&self, _choice: Choice, _kind: &'static AddonKind, typed: String, endpoints: Endpoints) -> Pending<(Vec<Offer>, Terms)> {
+    fn find(&self, _choice: Choice, _kind: &'static AddonKind, typed: String, _many: u32, endpoints: Endpoints) -> Pending<(Offers, Terms)> {
         Box::pin(async move { Workshop::of(GAME, &endpoints)?.find(&typed).await })
     }
 

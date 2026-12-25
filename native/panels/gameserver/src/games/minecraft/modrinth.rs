@@ -21,15 +21,14 @@ use crate::{
     WORDS,
     addons::capitalized,
     games::{AddonKind, Addons, Comes, Download, Endpoints, PackRelease},
-    words::{Choice, Known, Offer, Pack, Part, Plan, Project, Release, Used, Wanted},
+    words::{Choice, Known, Offer, Offers, Pack, Part, Plan, Project, Release, Used, Wanted},
 };
 
 /// How many it's asked about at once.
 const AT_ONCE: usize = 100;
 /// So many that one needs, and something's wrong with them.
 const MOST: usize = 100;
-/// How many are found, and how many versions of one there are to choose from.
-const SOME: u32 = 24;
+/// How many versions of one there are to choose from.
 const SOME_RELEASES: usize = 50;
 
 #[derive(Clone, Debug, Deserialize)]
@@ -307,13 +306,13 @@ pub async fn known(choice: Choice, files: Vec<(&'static AddonKind, String)>, end
     Ok(found.into_iter().map(known).collect())
 }
 
-pub async fn find(choice: Choice, kind: &'static AddonKind, typed: String, endpoints: Endpoints) -> Result<Vec<Offer>> {
+pub async fn find(choice: Choice, kind: &'static AddonKind, typed: String, many: u32, endpoints: Endpoints) -> Result<Offers> {
     let mut facets =
         vec![any("project_type", &[kind.id]), any("categories", &loaders(kind, &choice.software)), any("versions", std::slice::from_ref(&choice.version))];
     if kind.id == "mod" {
         facets.push(any("server_side", &FOR_SERVERS));
     }
-    search(typed, facets, SOME, &endpoints).await
+    search(typed, facets, many, &endpoints).await
 }
 
 /// The others are only for players.
@@ -325,10 +324,11 @@ fn any(name: &str, all: &[impl Display]) -> Vec<String> {
 }
 
 /// Those that go by these words and are of all `facets`, or the ones used most.
-async fn search(typed: String, facets: Vec<Vec<String>>, many: u32, endpoints: &Endpoints) -> Result<Vec<Offer>> {
+async fn search(typed: String, facets: Vec<Vec<String>>, many: u32, endpoints: &Endpoints) -> Result<Offers> {
     #[derive(Deserialize)]
     struct Found {
         hits: Vec<Value>,
+        total_hits: usize,
     }
     let order = if typed.is_empty() { "downloads" } else { "relevance" };
     let values = [("query", typed.as_str()), ("facets", &list(&facets)), ("index", order), ("limit", &many.to_string())];
@@ -345,7 +345,7 @@ async fn search(typed: String, facets: Vec<Vec<String>>, many: u32, endpoints: &
     };
     // It has some that say otherwise by themselves. Nothing that's for players is for servers
     let fits = |own: &&Value| own["server_side"] != "unsupported" || own["project_type"] == "resourcepack";
-    Ok(found.hits.iter().filter(fits).map(offer).collect())
+    Ok(Offers { more: found.total_hits > found.hits.len(), all: found.hits.iter().filter(fits).map(offer).collect() })
 }
 
 pub async fn about(choice: Choice, kind: &'static AddonKind, project: String, endpoints: Endpoints, lang: String) -> Result<Project> {
@@ -448,7 +448,7 @@ pub async fn get(choice: Choice, wanted: Vec<Wanted>, has: HashSet<String>, endp
     library.whole(wanted, &has).await?.into_iter().map(|(kind, own)| library.file(kind, own)).collect()
 }
 
-pub async fn find_packs(software: String, typed: String, many: u32, endpoints: Endpoints) -> Result<Vec<Offer>> {
+pub async fn find_packs(software: String, typed: String, many: u32, endpoints: Endpoints) -> Result<Offers> {
     let facets = vec![any("project_type", &["modpack"]), any("categories", &[software]), any("server_side", &FOR_SERVERS)];
     search(typed, facets, many, &endpoints).await
 }

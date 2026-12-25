@@ -7,6 +7,7 @@ use crate::{
     games::{self, Game, Software, Version, release::Releases},
     levels::Finding,
     list::new_name,
+    modpacks,
     server::explain,
     window::{Act, Art, Computer, Dialog, Window, icon, row},
     words::{Choice, Server, Setup, Step, To},
@@ -18,6 +19,8 @@ pub enum At {
     #[default]
     Software,
     Version,
+    /// A modpack instead of a version.
+    Pack,
     Install,
     /// How it's played, for a game with many ways to.
     Mode,
@@ -42,6 +45,8 @@ pub struct Draft {
     pub early: bool,
     /// It's being set up without anything to choose.
     pub began: bool,
+    /// It was seen getting what it needs. If it isn't anymore, someone called that off.
+    goes: bool,
     /// Someone was asked whether to download it.
     pub offered: bool,
     /// The server whose backup it's made from, and which of them. The last one until someone picks one.
@@ -69,6 +74,7 @@ impl Default for Draft {
             releases: true,
             early: false,
             began: false,
+            goes: false,
             offered: false,
             of: empty(),
             backup: empty(),
@@ -274,10 +280,29 @@ impl Window {
             At::Version => {
                 let software = software_of(server, &self.draft.software).map_or("", |own| own.name);
                 let parts = words("setup.chooseVersion", WORDS.get(&self.lang, "setup.versionBody", &[("software", &software)]));
-                let parts = PaperFlex { gap: PaperSpacing::Half, children: parts, ..Default::default() };
+                let mut parts = nodes![PaperFlex { gap: PaperSpacing::Half, children: parts, ..Default::default() }];
+                parts.extend(self.packs_to_begin(server).map(|_| {
+                    let children = nodes![icon(modpacks::SYMBOL), self.say("setup.fromPack")];
+                    PaperButton {
+                        key: "packs".into(),
+                        variant: PaperButtonVariant::Outline,
+                        on_click: Action::new(Act::ToPacks),
+                        children,
+                        ..Default::default()
+                    }
+                    .into()
+                }));
+                let parts = PaperFlex { justify: Justify::SpaceBetween, wrap: true, ..row(PaperSpacing::Half, parts) };
                 let both = nodes![parts, self.picker(catalog, true)];
                 children.extend(nodes![PaperFlex { gap: PaperSpacing::Full, grow: true, children: both, ..Default::default() }]);
                 self.draft.chosen(catalog).is_some()
+            }
+            At::Pack => {
+                let title = PaperText { preset: PaperTextPreset::Title, children: self.say("setup.choosePack"), ..Default::default() };
+                let mut parts = nodes![title];
+                parts.extend(self.packs_to_begin(server).into_iter().flat_map(|packs| self.pack_library(id, server, packs, art, catalog)));
+                children.extend(nodes![PaperFlex { gap: PaperSpacing::Full, children: parts, ..Default::default() }]);
+                false
             }
             At::Install => {
                 children.extend(self.installing(id, computer, server, catalog));
@@ -302,7 +327,7 @@ impl Window {
             children: nodes![self.say(words), icon(symbol)],
             ..Default::default()
         };
-        let before = (self.draft.at == At::Level).then(|| {
+        let before = matches!(self.draft.at, At::Pack | At::Level).then(|| {
             Node::from(PaperButton {
                 key: "before".into(),
                 disabled: self.waits,
@@ -311,14 +336,21 @@ impl Window {
                 ..Default::default()
             })
         });
-        // There's no way on while it's on its way
+        // There's no way on while it's on its way, but back to where there's something to choose
         let waits = installs && !server.is_set_up && !matches!(server.setup, Some(Setup::Failed { .. }));
+        let chose = Self::steam_of(server).is_some() || !Self::game(server).and_then(|game| game.runs).is_some_and(|runs| runs.has_one_choice());
+        let stops = chose && matches!(server.setup, Some(Setup::Going { .. }));
+        let footer = match self.draft.at {
+            At::Pack => before.into_iter().collect(),
+            _ if waits => stops.then(|| self.stop_getting(id, away).into()).into_iter().collect(),
+            _ => before.into_iter().chain(nodes![on]).collect(),
+        };
         PaperWizardStep {
             key: format!("{:?}", self.draft.at),
             width: if installs { PaperSize::Panel } else { PaperSize::PanelLarge },
             fill: self.draft.at == At::Version && !Self::has_releases(server) || matches!(self.draft.at, At::Mode | At::Level),
             children,
-            footer: if waits { Vec::new() } else { before.into_iter().chain(nodes![on]).collect() },
+            footer,
             ..Default::default()
         }
         .into()
@@ -329,6 +361,7 @@ impl Window {
         self.say(match self.draft.at {
             At::Software => "setup.softwareTitle",
             At::Version => "setup.chooseVersion",
+            At::Pack => "setup.choosePack",
             At::Install => "setup.stepInstall",
             At::Mode => "levels.setup.mode",
             At::Level => "levels.setup.map",
@@ -510,6 +543,8 @@ impl Window {
             // It begins any moment
             None => Far::Going(Step::Looking, None, None),
         };
+        // Its pack says what else it needs, and has its mods come last
+        let (first, installer) = (usize::from(choice.pack.is_some()), usize::from(software.installer));
         let place = |step: Step| match step {
             Step::Checking => 1,
             Step::Installing if steam.is_some() => 2,
@@ -517,15 +552,21 @@ impl Window {
             Step::Looking | Step::Runtime { .. } if is_release => 0,
             Step::Installing if is_release => 1 + usize::from(needs.is_some()),
             _ if is_release => usize::from(needs.is_some()),
-            Step::Looking | Step::Runtime { here: false, .. } => 0,
-            Step::Runtime { here: true, .. } => 1,
-            Step::Pack | Step::Software => 2,
-            Step::Installing | Step::Addons | Step::BackedUp => 3,
+            Step::Looking | Step::Pack => 0,
+            Step::Runtime { here: false, .. } => first,
+            Step::Runtime { here: true, .. } => first + 1,
+            Step::Software => first + 2,
+            Step::Installing => first + 3,
+            Step::Addons | Step::BackedUp => first + 3 + installer,
         };
         let mut rows = vec![("setup.steps.downloadingJava", "setup.steps.downloadedJava"), ("setup.steps.installingJava", "setup.steps.installedJava")];
         rows.push(("setup.steps.downloading", "setup.steps.downloaded"));
         if software.installer {
             rows.push(("setup.steps.installing", "setup.steps.installed"));
+        }
+        if choice.pack.is_some() {
+            rows.insert(0, ("setup.steps.downloadingPack", "setup.steps.downloadedPack"));
+            rows.push(("setup.steps.downloadingMods", "setup.steps.downloadedMods"));
         }
         let mut name = software.name.to_string();
         if is_release {
@@ -593,19 +634,23 @@ impl Window {
         WORDS.get(&self.lang, words, &[("software", &software), ("version", &version)])
     }
 
+    /// Leaves it as it was before it was to get something.
+    pub fn stop_getting(&self, id: &str, away: bool) -> PaperButton {
+        PaperButton {
+            key: "cancel".into(),
+            variant: PaperButtonVariant::Text,
+            disabled: away,
+            on_click: Action::new(Act::Do(id.into(), To::Stop)),
+            children: nodes![self.say("common.cancel")],
+            ..Default::default()
+        }
+    }
+
     /// How getting what it needs goes, or why that didn't work, on the pages of one that's set up.
     pub fn setup(&self, id: &str, server: &Server, away: bool) -> Option<Node> {
         Some(match server.setup.as_ref()? {
             Setup::Going { step, share, .. } => {
-                let cancel = PaperButton {
-                    key: "cancel".into(),
-                    size: ControlSize::Small,
-                    variant: PaperButtonVariant::Text,
-                    disabled: away,
-                    on_click: Action::new(Act::Do(id.into(), To::Stop)),
-                    children: nodes![self.say("common.cancel")],
-                    ..Default::default()
-                };
+                let cancel = PaperButton { size: ControlSize::Small, ..self.stop_getting(id, away) };
                 let top = PaperFlex { justify: Justify::SpaceBetween, ..row(PaperSpacing::Half, nodes![self.step(server, *step), cancel]) };
                 let bar = PaperProgress { value: share.map(f32::from), variant: None };
                 PaperCard { key: "setup".into(), gap: PaperSpacing::Half, children: nodes![top, bar], ..Default::default() }.into()
@@ -627,9 +672,12 @@ impl Window {
     pub fn follow(&mut self, computers: &[Computer]) {
         if let Some((_, server)) = self.shown(computers)
             && !server.is_set_up
-            && matches!(server.setup, Some(Setup::Going { .. }))
         {
-            self.draft.at = At::Install;
+            match server.setup {
+                Some(Setup::Going { .. }) => (self.draft.at, self.draft.goes) = (At::Install, true),
+                None if std::mem::take(&mut self.draft.goes) && !self.has_one_choice(computers) => self.draft.at = At::Version,
+                _ => {}
+            }
         }
         let Some(Dialog::Switching { server: id, choice, had, begun }) = &mut self.dialog else { return };
         let Some((_, server)) = crate::window::find(computers, id) else { return };

@@ -164,6 +164,8 @@
         "softwareBody": "Choisissez un logiciel de serveur selon vos besoins. Vous pourrez le changer plus tard.",
         "chooseVersion": "Choisir la version",
         "versionBody": "Sélectionnez une version de Minecraft pour votre serveur {software}.",
+        "fromPack": "Commencer avec un modpack",
+        "choosePack": "Choisir le modpack",
         "stepInstall": "Installer",
         "changeSoftware": "Changer de logiciel ou de version",
         "finish": "Terminer la configuration",
@@ -179,6 +181,10 @@
             "downloaded": "{name} téléchargé",
             "installing": "Installation de {name}",
             "installed": "{name} installé",
+            "downloadingPack": "Téléchargement du modpack",
+            "downloadedPack": "Modpack téléchargé",
+            "downloadingMods": "Téléchargement des mods",
+            "downloadedMods": "Mods téléchargés",
             "running": "{label}..."
         },
         "back": "Retour"

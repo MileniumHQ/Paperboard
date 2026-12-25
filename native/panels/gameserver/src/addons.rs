@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     WORDS,
+    catalog::{MANY, SOME},
     games::{AddonKind, Addons},
     window::{Act, Computer, Dialog, Notice, Window, find, icon, row},
     words::{Addon, Errand, Look, Offer, Part, Plan, Project, Seen, Server, Shelf, Stands, Status, Terms, To, Updated, Used, Wanted},
@@ -20,12 +21,26 @@ const SHORT: usize = 110;
 const LONG: usize = 200;
 
 /// What someone looks for on one of these pages, and waits for there.
-#[derive(Default)]
 pub struct Browsing {
     pub typed: String,
+    /// How many are shown of what the library has.
+    pub many: u32,
     /// The link that players are to get something from.
     pub url: String,
     pub doing: Option<Doing>,
+}
+
+impl Default for Browsing {
+    fn default() -> Self {
+        Self { typed: String::new(), many: SOME, url: String::new(), doing: None }
+    }
+}
+
+impl Browsing {
+    /// How many are asked for: those that are shown, and while there are to be more, those that were.
+    pub fn asks(&self) -> impl Iterator<Item = u32> + use<> {
+        [Some(self.many), self.many.checked_sub(SOME).filter(|before| *before > 0)].into_iter().flatten()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -122,8 +137,17 @@ impl Window {
         if let Some(Seen::Addons(shelf)) = computer.seen(&self.look_at_addons(server)) { Some(shelf) } else { None }
     }
 
-    fn look_at_library(&self, server: &Server, kind: &str) -> Look {
-        Look::Library { server: server.id.clone(), kind: kind.into(), typed: self.browsing.typed.trim().into(), lang: self.lang.clone() }
+    fn looks_at_library(&self, server: &Server, kind: &str) -> impl Iterator<Item = Look> {
+        let own = (server.id.clone(), kind.to_string(), self.browsing.typed.trim().to_string(), self.lang.clone());
+        self.browsing.asks().map(move |many| {
+            let (server, kind, typed, lang) = own.clone();
+            Look::Library { server, kind, typed, many, lang }
+        })
+    }
+
+    /// What's known of that, and whether more is on its way.
+    fn library_of<'a>(&self, computer: &'a Computer, server: &Server, kind: &str) -> Option<(&'a Seen, bool)> {
+        self.looks_at_library(server, kind).enumerate().find_map(|(place, look)| Some((computer.seen(&look)?, place > 0)))
     }
 
     fn look_at_project(&self, server: &Server, shown: &Shown) -> Option<Look> {
@@ -151,7 +175,8 @@ impl Window {
     }
 
     pub fn looks_at_addons(&self, computer: &Computer, server: &Server, kind: &str) -> Vec<Look> {
-        let mut all = vec![self.look_at_addons(server), self.look_at_library(server, kind)];
+        let mut all = vec![self.look_at_addons(server)];
+        all.extend(self.looks_at_library(server, kind));
         if Self::addons_of(server).is_some_and(|(_, all)| all.iter().any(|own| own.id == kind && own.linked)) {
             all.push(Look::Options { server: server.id.clone() });
         }
@@ -261,9 +286,9 @@ impl Window {
         }
         let terms = shelf.map(|shelf| &shelf.terms);
         children.extend(nodes![self.search_card(&say("{kind}.noun"), &say("{kind}.scope"), addons.library(), addons.page(kind), terms)]);
-        match computer.seen(&self.look_at_library(server, kind.id)) {
-            Some(Seen::Library { trouble: Some(why), .. }) => children.extend(nodes![self.again(id, say("cards.searchFailedTitle"), why, away)]),
-            Some(Seen::Library { all, .. }) => {
+        match self.library_of(computer, server, kind.id) {
+            Some((Seen::Library { trouble: Some(why), .. }, _)) => children.extend(nodes![self.again(id, say("cards.searchFailedTitle"), why, away)]),
+            Some((Seen::Library { all, more, .. }, waits)) => {
                 let card = |own: &Offer| {
                     let shown = Shown { server: id.into(), kind: kind.id.into(), project: own.project.clone(), ..Default::default() };
                     let has = shelf.is_some_and(|shelf| shelf.all.iter().any(|own| shown.is(own)));
@@ -276,6 +301,7 @@ impl Window {
                     self.offer(own, kind.symbol, if has { nodes![badge] } else { Vec::new() }, Action::new(Act::Ask(asks)))
                 };
                 children.push(Self::offers(all.iter().map(card).collect(), &say("{kind}.emptySearch")));
+                children.extend(self.more(*more, waits));
             }
             _ if away => {}
             _ => children.push(Self::searching()),
@@ -515,6 +541,20 @@ impl Window {
         PaperGrid { key: "offers".into(), min: Some(PaperSize::CardMin), even: true, children: cards, ..Default::default() }.into()
     }
 
+    /// Under those: that there's more of it.
+    pub fn more(&self, more: bool, waits: bool) -> Option<Node> {
+        let button = PaperButton {
+            key: "more".into(),
+            variant: PaperButtonVariant::Outline,
+            busy: waits,
+            on_click: Action::new(Act::MoreOffers),
+            children: nodes![self.say("addons.more")],
+            ..Default::default()
+        };
+        let is_there = more && (waits || self.browsing.many < MANY);
+        is_there.then(|| PaperFlex { justify: Justify::Center, ..row(PaperSpacing::Half, nodes![button]) }.into())
+    }
+
     /// Something that a library has. Its icon is a picture's name.
     pub fn offer(&self, own: &Offer, symbol: &str, badge: Vec<Node>, on_click: Action) -> Node {
         let used = match own.used {
@@ -657,8 +697,8 @@ impl Window {
     /// What's known of one, wherever it was last seen.
     fn offer_of<'a>(&self, computer: &'a Computer, server: &Server, shown: &Shown) -> Option<&'a Offer> {
         let is = |own: &&Offer| own.project == shown.project;
-        let listed = || match computer.seen(&self.look_at_library(server, &shown.kind)) {
-            Some(Seen::Library { all, .. }) => all.iter().find(is),
+        let listed = || match self.library_of(computer, server, &shown.kind)?.0 {
+            Seen::Library { all, .. } => all.iter().find(is),
             _ => None,
         };
         let known = || self.shelf_of(computer, server)?.all.iter().find(|own| shown.is(own))?.known.as_ref().map(|own| &own.offer);
