@@ -163,6 +163,9 @@ props! {
         min_width: Option<PaperSize>,
         /// Down, or across when it's a row.
         scrollable: bool,
+        /// It's shown from its end, and stays there when something comes after that, unless someone scrolled away. It goes
+        /// back there once this is another number.
+        at_end: Option<u32>,
         /// A line is between its children, which share the room. On a phone they're over each other.
         panes: bool,
         /// Nothing in it can be used, and it's faint.
@@ -350,6 +353,8 @@ props! {
         color: Option<PaperColor>,
         /// One line, ending in an ellipsis.
         truncate: bool,
+        /// Words that are too long go on in the next line.
+        break_word: bool,
         /// It's only there where the view is wider than a phone.
         wide: bool,
         inset: bool,
@@ -574,6 +579,8 @@ props! {
         on_input: Action,
         /// Sent with the text, at Enter.
         on_submit: Action,
+        /// After that it's empty at once, for what's written next.
+        clears: bool,
         /// Sent at Escape.
         on_escape: Action,
         /// Sent with the text, at Enter or when it's left, if that's something else than before.

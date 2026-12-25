@@ -236,6 +236,23 @@ pub enum Shut {
     AllButOperators,
 }
 
+/// Something in a game's chat.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Talk {
+    pub id: u64,
+    /// Nobody, when the server itself said it.
+    pub who: String,
+    pub what: Spoken,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Spoken {
+    Joined,
+    Left,
+    Words(String),
+}
+
 /// Someone a server knows.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -330,6 +347,9 @@ pub struct Vitals {
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Look {
+    Chat {
+        server: String,
+    },
     Players {
         server: String,
     },
@@ -409,7 +429,8 @@ impl Look {
 
     pub fn server(&self) -> &str {
         match self {
-            Self::Players { server }
+            Self::Chat { server }
+            | Self::Players { server }
             | Self::Player { server, .. }
             | Self::Options { server }
             | Self::Config { server }
@@ -430,6 +451,8 @@ impl Look {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Seen {
+    /// The last of what was said, the newest at the end.
+    Chat(Vec<Talk>),
     Players {
         all: Vec<Player>,
         /// Why they couldn't be read. Those that were read before are still there.

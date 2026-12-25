@@ -45,6 +45,7 @@ while read -r line; do
         "data get entity ash Health"*) say "Health on Ash after scale factor of 100.00 is 1350" ;;
         "gamerule "*) set -- $line; echo "$line" >> rules; say "Gamerule $2 is now set to: $3" ;;
         "execute in "*) echo "$line" >> rules ;;
+        "say "*) say "[Not Secure] [Server] ${line#say }" ;;
         *) say "$line" ;;
     esac
 done

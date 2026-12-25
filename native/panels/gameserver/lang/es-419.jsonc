@@ -339,7 +339,8 @@
         "lostRestarting": "[Servidor] El servidor terminó mientras Paperboard no estaba en ejecución. Iniciándolo de nuevo.",
         "restartingIn": "[Servidor] Reiniciando en {seconds} segundos.",
         "portMoved": "[Servidor] El puerto {from} estaba ocupado, así que esta ejecución usa {to}.",
-        "saveUnconfirmed": "[Servidor] El servidor no confirmó que guardó el mundo."
+        "saveUnconfirmed": "[Servidor] El servidor no confirmó que guardó el mundo.",
+        "logNotRead": "[Servidor] No se pudo leer el historial guardado de la consola: {error}"
     },
     "shut": {
         "title": "La lista blanca está activada",
@@ -1230,6 +1231,7 @@
     },
     "tabs": {
         "overview": "Resumen",
+        "chat": "Chat",
         "players": "Jugadores",
         "crossplay": "Juego multiplataforma",
         "worlds": "Mundos",
@@ -2075,5 +2077,15 @@
                 }
             }
         }
+    },
+    "chat": {
+        "title": "Chat",
+        "empty": "Aún no hay mensajes del juego.",
+        "serverTag": "[Servidor]",
+        "joined": "entró al juego",
+        "left": "salió del juego",
+        "placeholder": "Mensaje",
+        "say": "Decir",
+        "sendFailed": "No se pudo enviar el mensaje"
     }
 }

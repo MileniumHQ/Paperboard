@@ -15,6 +15,7 @@ use crate::{
     WORDS,
     addons::{self, Chosen, Shown},
     catalog::{Catalog, Query},
+    chat::Writing,
     choosing::Choosing,
     console,
     files::{After, FilesAct, Named},
@@ -60,6 +61,9 @@ pub enum Act {
     /// The one that's chosen in the menu of a server's pages is the value.
     Tab,
     GoTo(Tab),
+    /// What's written for the chat, and sending it.
+    Write,
+    Speak(String),
     /// These are about the players of the server that's shown.
     Search,
     Sort,
@@ -292,6 +296,7 @@ pub enum Dialog {
 pub enum Tab {
     #[default]
     Overview,
+    Chat,
     Players,
     Worlds,
     GameRules,
@@ -380,6 +385,8 @@ pub enum Then {
         kind: String,
     },
     Linked,
+    /// This was said in the game's chat.
+    Spoken(String),
     /// These files of what the dialog has are gone.
     StrandedGone(Vec<String>),
 }
@@ -460,6 +467,7 @@ pub struct Window {
     /// The dialog waits for what it wants, and closes once that's done.
     pub waits: bool,
     pub browsing: addons::Browsing,
+    pub writing: Writing,
     /// No name is the last there is.
     pub log: WantedLog,
     /// How often it was asked to read it again.
@@ -513,6 +521,7 @@ impl Window {
         (self.page, self.tab, self.dialog) = (Page::Server(server), Tab::default(), None);
         (self.roster, self.choosing) = (Roster::default(), Choosing::default());
         (self.browsing, self.notice) = (addons::Browsing::default(), None);
+        self.writing = Writing::default();
         self.log = WantedLog::default();
         self.draft = self.draft_of_shown(computers).unwrap_or_default();
     }
@@ -533,6 +542,7 @@ impl Window {
             Tab::Overview | Tab::Automation | Tab::Files => Vec::new(),
             Tab::Versions => vec![self.look_at_addons(server)],
             Tab::Logs => vec![Self::looks_at_logs(server)],
+            Tab::Chat => Self::looks_at_chat(server),
             Tab::Players => self.looks_at(server, computer.seen(&Look::Players { server: server.id.clone() })),
             Tab::Backups => vec![self.looks_at_backups(server)],
             Tab::Worlds => vec![Look::Worlds { server: server.id.clone() }],
@@ -788,7 +798,7 @@ impl Window {
         let packs = Self::packs_of(server).map(|_| (Tab::Modpacks, modpacks::SYMBOL));
         let groups = [
             ("", vec![(Tab::Overview, "dashboard")]),
-            ("play", [(Tab::Players, "group")].into_iter().chain(crossplay).collect()),
+            ("play", [(Tab::Chat, "chat"), (Tab::Players, "group")].into_iter().chain(crossplay).collect()),
             ("world", [(Tab::Worlds, "public"), (Tab::GameRules, "list_alt_check")].into_iter().chain(kinds(true)).collect()),
             ("software", [(Tab::Versions, "deployed_code")].into_iter().chain(loader).chain(kinds(false)).chain(packs).collect()),
             (
@@ -828,6 +838,7 @@ impl Window {
         };
         let page = match &self.tab {
             Tab::Overview => self.overview(&id, computer, server, art),
+            Tab::Chat => self.chat_page(&id, computer, server),
             Tab::Players => self.players_page(&id, computer, server),
             Tab::Worlds => self.worlds_page(&id, computer, server),
             Tab::GameRules => self.rules_page(&id, computer, server),

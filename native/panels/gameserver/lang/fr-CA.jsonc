@@ -339,7 +339,8 @@
         "lostRestarting": "[Serveur] Le serveur a pris fin pendant que Paperboard n’était pas en cours d’exécution. Redémarrage.",
         "restartingIn": "[Serveur] Redémarrage dans {seconds} secondes.",
         "portMoved": "[Serveur] Le port {from} était occupé; cette exécution utilise donc {to}.",
-        "saveUnconfirmed": "[Serveur] Le serveur n’a pas confirmé l’enregistrement du monde."
+        "saveUnconfirmed": "[Serveur] Le serveur n’a pas confirmé l’enregistrement du monde.",
+        "logNotRead": "[Serveur] Impossible de lire l’historique enregistré de la console : {error}"
     },
     "shut": {
         "title": "La liste blanche est activée",
@@ -1230,6 +1231,7 @@
     },
     "tabs": {
         "overview": "Aperçu",
+        "chat": "Clavardage",
         "players": "Joueurs",
         "crossplay": "Jeu multiplateforme",
         "worlds": "Mondes",
@@ -2075,5 +2077,15 @@
                 }
             }
         }
+    },
+    "chat": {
+        "title": "Clavardage",
+        "empty": "Aucun message dans le jeu pour l’instant.",
+        "serverTag": "[Serveur]",
+        "joined": "a rejoint la partie",
+        "left": "a quitté la partie",
+        "placeholder": "Message",
+        "say": "Dire",
+        "sendFailed": "Impossible d’envoyer le message"
     }
 }

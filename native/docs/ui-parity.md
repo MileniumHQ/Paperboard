@@ -48,7 +48,8 @@ Seen in the browser at 1200px and 390px, light and dark, and in the window in bo
 | Advanced | Yes | |
 | Loader | Yes | Also when the server has no such files yet. |
 | Crossplay | Yes | |
-| Chat, Map | Missing | |
+| Chat | Yes | It goes back 300 lines, not 1000. |
+| Map | Missing | |
 
 - **Browser:** every page at 1200px in light and dark, and at 390px in light. Dialogs mostly at 1200px in light.
 - **Window:** every page in both themes, but Modpacks only in light. At phone width: Home, Servers and Files, in dark.

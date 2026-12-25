@@ -71,6 +71,8 @@ pub struct PaperView {
     pub(crate) says: Send,
     pub(crate) focus: FocusHandle,
     pub(crate) scrolls: HashMap<ElementId, ScrollHandle>,
+    /// What was at the end of those that stay there, and the number they last went back there for.
+    pub(crate) ends: HashMap<ElementId, (u32, String)>,
     pub(crate) inputs: HashMap<ElementId, Entity<Input>>,
     pub(crate) terminals: HashMap<u32, Entity<Terminal>>,
     /// By their key.
@@ -131,6 +133,7 @@ impl PaperView {
             says,
             focus: cx.focus_handle(),
             scrolls: HashMap::new(),
+            ends: HashMap::new(),
             inputs: HashMap::new(),
             terminals: HashMap::new(),
             consoles: HashMap::new(),
@@ -384,6 +387,7 @@ impl PaperView {
     /// Forgets what the window knew of components that are gone.
     pub(crate) fn keep(&mut self, seen: &HashSet<ElementId>, streams: &HashSet<u32>, window: &mut Window, cx: &mut Context<Self>) {
         self.scrolls.retain(|id, _| seen.contains(id));
+        self.ends.retain(|id, _| seen.contains(id));
         let typed_in = |own: &Entity<Input>, cx: &App| own.focus_handle(cx).is_focused(window);
         let left = self.inputs.iter().any(|(id, own)| !seen.contains(id) && typed_in(own, cx));
         self.inputs.retain(|id, _| seen.contains(id));

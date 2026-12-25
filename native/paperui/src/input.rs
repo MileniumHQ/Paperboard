@@ -356,6 +356,13 @@ impl Input {
         }
     }
 
+    /// What it had is sent. The panel saying so must not empty it again, with what's written by then.
+    pub fn clear(&mut self, cx: &mut Context<Self>) {
+        self.set(String::new(), cx);
+        self.said.clear();
+        self.tell();
+    }
+
     pub fn set(&mut self, text: String, cx: &mut Context<Self>) {
         self.put(text, Vec::new());
         cx.notify();

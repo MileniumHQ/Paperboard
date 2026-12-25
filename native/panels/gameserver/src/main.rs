@@ -3,6 +3,7 @@ mod addons;
 mod automation;
 mod blocks;
 mod catalog;
+mod chat;
 mod choosing;
 mod configs;
 mod console;
@@ -195,6 +196,8 @@ impl GameServer {
     fn settle(&mut self) {
         for (view, then, why) in self.all.undone() {
             match (then, self.windows.get_mut(&view)) {
+                // Unless something else is being written by now
+                (Then::Spoken(words), Some(window)) if window.writing.words.is_empty() => window.writing.words = words,
                 (Then::Set(id, number), Some(window)) => window.choosing.over(&id, number),
                 (Then::CloseDialog | Then::Player(_) | Then::Show(_) | Then::Adopted | Then::StrandedGone(_), Some(window)) => window.waits = false,
                 (Then::SetUp, Some(window)) => window.draft.at = At::Version,
@@ -583,6 +586,14 @@ impl GameServer {
                 let (server, name) = (window.draft.key(), window.draft.name.clone());
                 self.change(view, &server, "errors.restore", To::Adopt { name, at }, Then::Adopted);
             }
+            Act::Write => window.writing.words = text(),
+            Act::Speak(server) => {
+                let words = std::mem::take(&mut window.writing.words);
+                let runs = window::find(self.all.computers(), &server).and_then(|(_, own)| Window::game(own)?.runs);
+                let Some(runs) = runs.filter(|_| !words.trim().is_empty()) else { return };
+                window.writing.sent += 1;
+                self.change(view, &server, "chat.sendFailed", To::Command(runs.tell(words.trim())), Then::Spoken(words));
+            }
             Act::Command(server) => {
                 self.change(view, &server, "errors.command", To::Command(text()), Then::Nothing);
             }
@@ -725,7 +736,7 @@ impl GameServer {
             }
             (Then::Show(server), Some(window)) if window.is_new() => window.open(self.all.computers(), server),
             (Then::Adopted, Some(window)) => window.waits = false,
-            (Then::Nothing | Then::CloseDialog | Then::Show(_) | Then::SetUp | Then::Switching, _) | (_, None) => {}
+            (Then::Nothing | Then::CloseDialog | Then::Spoken(_) | Then::Show(_) | Then::SetUp | Then::Switching, _) | (_, None) => {}
         }
     }
 }

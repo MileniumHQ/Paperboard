@@ -165,6 +165,8 @@ pub enum Said {
         who: String,
         words: String,
     },
+    /// The server itself said this to everyone.
+    Server(String),
     /// The answer to `Runs::WHO`. The names only when the line has them.
     Players {
         most: u32,

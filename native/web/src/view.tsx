@@ -348,6 +348,20 @@ function pick(view: View, kind: "file" | "folder", on: unknown, value = (offered
     field.click();
 }
 
+/** How near to its end something still counts as being there, in pixels. */
+const NEAR = 24;
+
+/** Keeps what's scrolled at its end while something comes after that, unless someone scrolled away. */
+function keepAtEnd(element: HTMLElement, back: () => unknown) {
+    let there = true;
+    const go = () => (element.scrollTop = element.scrollHeight);
+    const more = new MutationObserver(() => there && go());
+    element.addEventListener("scroll", () => (there = element.scrollHeight - element.scrollTop - element.clientHeight < NEAR), { passive: true });
+    more.observe(element, { childList: true });
+    onCleanup(() => more.disconnect());
+    createEffect(on(back, () => ((there = true), go())));
+}
+
 /** What a prop left empty is to PaperUI. */
 const some = <T,>(value: T | null | ""): T | undefined => value || undefined;
 
@@ -440,6 +454,7 @@ const PARTS: Record<string, Part> = {
             }
             style={props.node.upTo ? { "--up-to": getVarCss(`size-${props.node.upTo as "field"}`) } : undefined}
             data-key={some(props.node.key)}
+            ref={(element: HTMLElement) => props.node.atEnd !== null && keepAtEnd(element, () => props.node.atEnd)}
         >
             <Children of={props.node.children} />
         </PaperFlex>
@@ -471,9 +486,10 @@ const PARTS: Record<string, Part> = {
             family={props.node.family}
             color={some(props.node.color)}
             truncate={props.node.truncate}
+            breakWord={props.node.breakWord}
             inset={props.node.inset}
             align={props.node.align === "stretch" ? undefined : props.node.align}
-            class={props.node.children.includes("\x1b") ? "styled" : props.node.wide ? "wide-only" : undefined}
+            class={props.node.colors.length ? "styled" : props.node.wide ? "wide-only" : undefined}
         >
             <Styled text={props.node.children} colors={props.node.colors} />
         </PaperText>
@@ -1051,6 +1067,8 @@ const PARTS: Record<string, Part> = {
                     }
                     if (event.key !== "Enter") return;
                     tell(props.node.onSubmit, text());
+                    // The panel saying so must not empty it again, with what's written by then
+                    if (props.node.clears) return setText((said = told.tell("")));
                     done();
                 }}
                 maxLength={some(props.node.maxLength)}

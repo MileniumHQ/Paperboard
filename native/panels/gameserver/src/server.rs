@@ -1,6 +1,7 @@
 //! One server's life: started, read, stopped, and started again after a crash.
 mod addons;
 mod backups;
+mod chat;
 mod configs;
 mod crossplay;
 mod daily;
@@ -165,6 +166,7 @@ pub struct Server {
     noted: Live,
     program: Option<Kept>,
     console: Console,
+    chat: chat::Chat,
     /// The start of a line whose end hasn't come yet.
     rest: Vec<u8>,
     run: u32,
@@ -222,6 +224,7 @@ impl Server {
             noted: Live::default(),
             program: None,
             console: Console::default(),
+            chat: chat::Chat::default(),
             rest: Vec::new(),
             run: 0,
             quiet: 0,
@@ -540,8 +543,14 @@ impl Server {
     pub async fn go_on(&mut self) -> Result<()> {
         let (kept, mut hearing) = match Kept::find(&self.saved.id).await? {
             Found::Runs(kept, hearing) => (kept, hearing),
-            Found::Lost(note) => return self.lost(&note),
-            Found::Nothing => return Ok(()),
+            Found::Lost(note) => {
+                self.remember();
+                return self.lost(&note);
+            }
+            Found::Nothing => {
+                self.remember();
+                return Ok(());
+            }
         };
         let mut past = Vec::new();
         let note = loop {
@@ -726,6 +735,7 @@ impl Server {
         let said = runs.read(line);
         self.answered(runs, line, &said);
         self.hear_rule(line);
+        self.known.news |= self.chat.hear(&said);
         let mut greets = false;
         let live = &mut self.live;
         self.known.stale |= matches!(said, Said::Joined(_) | Said::Left(_) | Said::Players { names: Some(_), .. } | Said::Lists);
@@ -771,7 +781,7 @@ impl Server {
             Said::Lists => self.unread = true,
             // Only this panel asks for it with these numbers
             Said::Vital { whose, what, value } => return self.vital(&whose, what, value),
-            Said::Ready | Said::Stopping | Said::Nothing => {}
+            Said::Ready | Said::Stopping | Said::Server(_) | Said::Nothing => {}
         }
         self.console.add(runs.kind(line), &own.to_string());
         if greets {

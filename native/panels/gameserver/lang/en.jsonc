@@ -343,7 +343,8 @@
         "lostRestarting": "[Server] The server ended while Paperboard wasn't running. Starting it again.",
         "restartingIn": "[Server] Restarting in {seconds} seconds.",
         "portMoved": "[Server] Port {from} was taken, so this run uses {to}.",
-        "saveUnconfirmed": "[Server] The server didn't say that it saved the world."
+        "saveUnconfirmed": "[Server] The server didn't say that it saved the world.",
+        "logNotRead": "[Server] The saved console history could not be read: {error}"
     },
     "shut": {
         "title": "Whitelist is on",
@@ -1230,6 +1231,7 @@
     },
     "tabs": {
         "overview": "Overview",
+        "chat": "Chat",
         "players": "Players",
         "crossplay": "Crossplay",
         "worlds": "Worlds",
@@ -2076,5 +2078,15 @@
                 }
             }
         }
+    },
+    "chat": {
+        "title": "Chat",
+        "empty": "No in-game messages yet.",
+        "serverTag": "[Server]",
+        "joined": "joined the game",
+        "left": "left the game",
+        "placeholder": "Message",
+        "say": "Say",
+        "sendFailed": "Couldn't send the message"
     }
 }

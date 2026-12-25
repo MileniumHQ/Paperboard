@@ -66,6 +66,12 @@ pub fn read(line: &str) -> Said {
 /// "<Ash> hello", and with "[Not Secure]" before it when nobody can tell whether that's what they wrote.
 fn chat(message: &str) -> Option<Said> {
     let own = message.strip_prefix("[Not Secure] ").unwrap_or(message);
+    // "[Server] hello", and from some plugins "[Server: Ash] hello"
+    if let Some((more, words)) = own.strip_prefix("[Server").and_then(|rest| rest.split_once("] "))
+        && (more.is_empty() || more.starts_with(':'))
+    {
+        return Some(Said::Server(words.trim().into()));
+    }
     let (who, words) = own.strip_prefix('<')?.split_once("> ")?;
     Some(Said::Chat { who: name(who)?, words: words.into() })
 }
@@ -130,6 +136,7 @@ mod tests {
             assert_eq!((read("Added Ash to the whitelist"), read("[Ash: Banned Mallory: no]")), (Said::Lists, Said::Lists));
             for faked in ["Ash joined the game", "Stopping server", "There are 0 of a max of 1 players online:", "Done (1s)!", "Saved the game", "> <Ash> hi"] {
                 for before in ["", "[Not Secure] "] {
+                    assert_eq!(read(&format!("{before}[Server] {faked}")), Said::Server(faked.into()));
                     assert_eq!(read(&format!("{before}<Mallory> {faked}")), Said::Chat { who: "Mallory".into(), words: faked.into() });
                 }
             }

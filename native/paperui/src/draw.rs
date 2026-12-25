@@ -255,6 +255,8 @@ fn lifted(own: Stateful<Div>, color: Rgba, able: bool, edge: Option<Rgba>) -> St
 
 /// A menu's rows, whose icons change with them under the pointer.
 /// How tall the app's wizards are.
+/// How near to its end something still counts as being there.
+const NEAR: f32 = 24.;
 const WIZARD: f32 = 448.;
 const MENU_ROW: &str = "menu-row";
 
@@ -582,6 +584,14 @@ impl Pen<'_, '_> {
 
     fn flex(&mut self, flex: &PaperFlex, at: Place) -> AnyElement {
         let scroll = flex.scrollable.then(|| self.scroll(at));
+        if let (Some(number), Some(scroll)) = (flex.at_end, &scroll) {
+            let now = (number, flex.children.last().and_then(key_of).unwrap_or_default().to_string());
+            let before = self.view.ends.insert(at.id(), now.clone());
+            let was_there = || scroll.max_offset().y + scroll.offset().y < px(NEAR);
+            if before.is_none_or(|own| own.0 != now.0 || own.1 != now.1 && was_there()) {
+                scroll.scroll_to_bottom();
+            }
+        }
         let before = (self.tabs, self.hints);
         if flex.inert {
             (self.tabs, self.hints) = (false, false);
@@ -1352,8 +1362,10 @@ impl Pen<'_, '_> {
             })
             .map(|own| match looks.is_empty() {
                 true => own.child(words),
-                false => own.line_height(relative(t::LEADING_NORMAL)).child(StyledText::new(words).with_highlights(looks)),
+                false => own.child(StyledText::new(words).with_highlights(looks)),
             })
+            // As v0.5 has text with colors of its own
+            .when(!text.colors.is_empty(), |own| own.line_height(relative(t::LEADING_NORMAL)))
             .into_any_element()
     }
 
@@ -1702,6 +1714,9 @@ impl Pen<'_, '_> {
                         if !on.is_none() {
                             let (on, text) = (on.clone(), input.update(cx, |input, _| input.tell()));
                             act.send(&on, text, cx);
+                        }
+                        if matches!(typed, Typed::Submitted) && input.read(cx).own.clears {
+                            input.update(cx, |input, cx| input.clear(cx));
                         }
                     })
                     .detach();

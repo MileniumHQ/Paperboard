@@ -79,6 +79,12 @@ fn amount(record: &Record, sort: Sort) -> u64 {
     }
 }
 
+pub fn face(player: &Player, size: AvatarSize) -> Node {
+    let (src, alt) = (player.face.clone(), player.who.name.clone());
+    let (icon, accent) = if player.faceless.is_some() { ("error", Some(PaperRole::Danger)) } else { ("person", None) };
+    PaperAvatar { src, alt, size, shape: AvatarShape::Sharp, fallback_icon: icon.into(), accent, ..Default::default() }.into()
+}
+
 fn is_on(server: &Server, player: &Player) -> bool {
     server.live.status == Status::Online && server.live.players.iter().any(|name| player.who.is(name))
 }
@@ -250,12 +256,6 @@ impl Window {
         side
     }
 
-    fn face(player: &Player, size: AvatarSize) -> Node {
-        let (src, alt) = (player.face.clone(), player.who.name.clone());
-        let (icon, accent) = if player.faceless.is_some() { ("error", Some(PaperRole::Danger)) } else { ("person", None) };
-        PaperAvatar { src, alt, size, shape: AvatarShape::Sharp, fallback_icon: icon.into(), accent, ..Default::default() }.into()
-    }
-
     fn mark(&self, words: &str, variant: PaperBadgeVariant) -> Node {
         PaperBadge { variant, children: self.say(words), ..Default::default() }.into()
     }
@@ -280,7 +280,7 @@ impl Window {
         actions.extend(nodes![PaperSwatch { color, size: AvatarSize::Small, ..Default::default() }]);
         PaperListItem {
             value: player.who.key(),
-            front: vec![Self::face(player, AvatarSize::Medium)],
+            front: vec![face(player, AvatarSize::Medium)],
             description,
             truncate: true,
             children: player.who.name.clone(),
@@ -368,7 +368,7 @@ impl Window {
         ];
         let forget = PaperFlex { justify: Justify::SpaceBetween, ..row(PaperSpacing::Full, forget) };
         let quiet = PaperColor::TextSubtle;
-        let mut children = nodes![PaperFlex { wrap: true, ..row(PaperSpacing::Full, vec![Self::face(player, AvatarSize::Xlarge), words.into()]) }];
+        let mut children = nodes![PaperFlex { wrap: true, ..row(PaperSpacing::Full, vec![face(player, AvatarSize::Xlarge), words.into()]) }];
         children.extend(player.faceless.as_ref().map(|why| {
             let why = WORDS.get(&self.lang, "players.headUnknown", &[("player", &who.name), ("reason", why)]);
             Node::from(self.trouble_with("players.headFailed", &why))

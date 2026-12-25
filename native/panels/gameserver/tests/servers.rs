@@ -221,6 +221,61 @@ async fn a_server_that_ran_when_its_computer_shut_down_starts_with_it() {
 }
 
 #[tokio::test]
+async fn the_chat_has_what_everyone_says_and_is_written_to() {
+    let mut a = host("a");
+    let mut window = a.computer.window().await;
+    window.open();
+    show_soon(&mut window, "Server a").await;
+    window.until(|own| !own.all("PaperList").is_empty()).await;
+    choose(&window, "pages", "chat");
+    window.until(|own| has(own, "No in-game messages yet.")).await;
+    let can_send = |own: &Window| own.all("PaperButton").iter().any(|button| button["key"] == "send" && button["disabled"] == false);
+    let field = |own: &Window| own.all("PaperInput").into_iter().find(|field| field["key"] == "say").unwrap();
+    assert_eq!(field(&window)["disabled"], true);
+
+    choose(&window, "pages", "overview");
+    window.until(|own| !own.all("PaperConsole").is_empty()).await;
+    let stream = console(&mut window).await;
+    press(&window, "Start");
+    window.until(|own| has(own, "Mojang requires")).await;
+    press(&window, "Accept & Start");
+    window.until(|own| has(own, "0 / 20")).await;
+    type_in(&window, "/Ash joined the game");
+    type_in(&window, "/<Ash> who's there?");
+    prints(&mut window, stream, "who's there?").await;
+    choose(&window, "pages", "chat");
+    window.until(|own| has(own, "\\u001b[1mAsh\\u001b[0m who's there?")).await;
+    assert!(has(&window, "\\u001b[1mAsh\\u001b[0m joined the game") && !can_send(&window));
+    window.act("PaperInput", |field| field["key"] == "say", "onInput", "Just me".into());
+    window.until(can_send).await;
+    window.act("PaperInput", |field| field["key"] == "say", "onSubmit", "Just me".into());
+    window.until(|own| has(own, "\\u001b[1m[Server]\\u001b[0m Just me")).await;
+    assert_eq!(field(&window)["value"], "");
+    window.act("PaperInput", |field| field["key"] == "say", "onInput", "And you?".into());
+    window.until(can_send).await;
+    window.act("PaperButton", |button| button["key"] == "send", "onClick", Value::Null);
+    window.until(|own| has(own, "\\u001b[1m[Server]\\u001b[0m And you?")).await;
+
+    // The last run is still there when all of it was off for a while
+    choose(&window, "pages", "overview");
+    window.until(|own| !own.all("PaperConsole").is_empty()).await;
+    type_in(&window, "/stop");
+    window.until(|own| has(own, "\"offline\"")).await;
+    let logs = a.server.join("logs");
+    fs::create_dir_all(&logs).unwrap();
+    fs::write(logs.join("latest.log"), "[12:00:00] [Server thread/INFO]: <Ash> bye\n").unwrap();
+    drop(window);
+    a.computer.stop();
+    a.computer.again();
+    let mut window = a.computer.window().await;
+    window.open();
+    show_soon(&mut window, "Server a").await;
+    window.until(|own| !own.all("PaperList").is_empty()).await;
+    choose(&window, "pages", "chat");
+    window.until(|own| has(own, "\\u001b[1mAsh\\u001b[0m bye")).await;
+}
+
+#[tokio::test]
 async fn the_servers_of_every_computer_are_in_one_list() {
     let (mut a, mut b) = (host("a"), host("b"));
     let (mut at_a, mut at_b) = (a.computer.window().await, b.computer.window().await);
