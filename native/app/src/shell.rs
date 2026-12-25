@@ -272,18 +272,40 @@ impl Shell {
         let own = cx.weak_entity();
         window.on_window_should_close(cx, move |window, cx| {
             // quiet: it's quitting
-            let _ = own.update(cx, |shell, cx| shell.closes(window, cx));
-            true
+            let _ = own.update(cx, |shell, cx| shell.close(window, cx));
+            // It closes by itself, now or once that's answered
+            false
         });
         let focus = self.focused.take().unwrap_or_else(|| self.focus.clone());
         window.focus(&focus, cx);
     }
 
-    fn closes(&mut self, window: &Window, cx: &mut App) {
-        (self.window, self.focused) = (None, window.focused(cx));
-        if let Some(home) = &self.home {
-            home.paper.update(cx, |paper, cx| paper.is_seen(false, cx));
-        }
+    fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let close = |shell: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
+            (shell.window, shell.focused) = (None, window.focused(cx));
+            if let Some(home) = &shell.home {
+                home.paper.update(cx, |paper, cx| paper.is_seen(false, cx));
+            }
+            window.remove_window();
+        };
+        self.once_saved(close, window, cx);
+    }
+
+    /// What's open, when someone wrote in it and hasn't saved that.
+    fn unsaved(&self, cx: &App) -> Option<Entity<PaperView>> {
+        let open = self.open.as_ref().filter(|open| !open.lost && !self.failed)?;
+        Some(open.paper.clone()).filter(|paper| paper.read(cx).has_changes(cx))
+    }
+
+    /// Does this in the window, once someone said what becomes of what they wrote.
+    fn once_saved(&mut self, then: fn(&mut Self, &mut Window, &mut Context<Self>), window: &mut Window, cx: &mut Context<Self>) {
+        let Some(paper) = self.unsaved(cx) else { return then(self, window, cx) };
+        let (own, window) = (cx.weak_entity(), window.window_handle());
+        let then = move |cx: &mut App| {
+            // quiet: the window has closed
+            let _ = window.update(cx, |_, window, cx| own.update(cx, |own, cx| then(own, window, cx)));
+        };
+        paper.update(cx, |paper, cx| paper.leave(then, cx));
     }
 
     pub fn quit(shell: &Entity<Self>, cx: &mut App) {
@@ -292,8 +314,7 @@ impl Shell {
 
     /// Does this, which ends all of Paperboard, once someone said what becomes of what they wrote.
     pub fn before_quit(shell: &Entity<Self>, then: impl Fn(&Entity<Self>, &mut App) + 'static, cx: &mut App) {
-        let changed = shell.read(cx).open.as_ref().filter(|open| !open.lost).map(|open| open.paper.clone());
-        match changed.filter(|paper| paper.read(cx).has_changes(cx)) {
+        match shell.read(cx).unsaved(cx) {
             Some(paper) => {
                 Self::show(shell, cx);
                 let own = shell.clone();
@@ -735,16 +756,9 @@ impl Shell {
         // Out of where someone is in the panel first
         let places = self.open.as_ref().filter(|open| !open.lost).map(|open| open.paper.read(cx).places());
         if let Some(back) = places.and_then(|places| places.iter().rev().find_map(|place| place.back.clone())) {
-            return back(window, cx);
+            return back(cx);
         }
-        let changed = self.open.as_ref().filter(|open| !open.lost).map(|open| open.paper.clone()).filter(|paper| paper.read(cx).has_changes(cx));
-        let Some(paper) = changed else { return self.go_home(window, cx) };
-        let (own, window) = (cx.weak_entity(), window.window_handle());
-        let then = move |cx: &mut App| {
-            // quiet: the window has closed
-            let _ = window.update(cx, |_, window, cx| own.update(cx, |own, cx| own.go_home(window, cx)));
-        };
-        paper.update(cx, |paper, cx| paper.leave(then, cx));
+        self.once_saved(Self::go_home, window, cx);
     }
 
     /// Its panel has nothing more to show.
@@ -989,9 +1003,7 @@ impl Shell {
             let words = words.when_some(back.filter(|_| at < last), |own, back| {
                 let own =
                     own.role(Role::Button).cursor_pointer().tab_index(0).occlude().on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default());
-                own.focus_visible(move |style| style.bg(tint(theme.primary, 0.14)))
-                    .hover(|style| style.underline())
-                    .on_click(move |_, window, cx| back(window, cx))
+                own.focus_visible(move |style| style.bg(tint(theme.primary, 0.14))).hover(|style| style.underline()).on_click(move |_, _, cx| back(cx))
             });
             let step = div().flex().items_center().gap(px(ui::UIGAP_SIXTH)).min_w_0();
             let step = if at == last && at > 0 { step.flex_none().max_w(relative(0.65)) } else { step.flex_shrink(if at == 0 { 1. } else { 2. }) };
@@ -1112,8 +1124,7 @@ impl Render for Shell {
         let own = cx.weak_entity();
         let close = move |window: &mut Window, cx: &mut App| {
             // quiet: it's quitting
-            let _ = own.update(cx, |shell, cx| shell.closes(window, cx));
-            window.remove_window();
+            let _ = own.update(cx, |shell, cx| shell.close(window, cx));
         };
         let covered = self.failed || self.stay.is_some() || self.open.as_ref().is_some_and(|open| open.panel != SETTINGS || open.lost);
         if let Some(home) = &self.home {

@@ -6,7 +6,7 @@ use std::{
     sync::Arc,
 };
 
-use folders::{is_hidden, join, random};
+use folders::{Folder, is_hidden, join, random};
 use paper::{BackupAt, BackupFile, FileBadge, FileKind, FileRow, PaperRole, backups::Backups, files::Why};
 use tokio::{sync::Mutex, task::spawn_blocking};
 
@@ -90,6 +90,12 @@ impl Past {
             });
         }
         Ok(into)
+    }
+
+    /// The same, as a place that these files are in.
+    pub async fn place(&self, at: BackupAt, paths: Vec<String>, lang: &str) -> Result<Folder, Why> {
+        let root = self.bring(at, paths, lang).await?;
+        Folder::open(&root, &root).map_err(|why| why.say(lang))
     }
 
     /// What's in a folder of a backup.

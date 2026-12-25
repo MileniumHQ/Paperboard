@@ -105,7 +105,8 @@
         "offline": "Sin conexión",
         "onlineState": "en línea",
         "offlineState": "sin conexión",
-        "computersOnline": "{online}/{total} en línea"
+        "computersOnline": "{online}/{total} en línea",
+        "thisComputer": "Esta computadora"
     },
     "tile": {
         "unavailable": "No disponible",

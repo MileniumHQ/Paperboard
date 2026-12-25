@@ -49,9 +49,11 @@ pub const FACTS: &str = "facts";
 pub const DRAWN: &str = "drawn";
 /// The folders in one that's anywhere on the computer, which goes right after it.
 pub const HOST: &str = "host";
-/// What a folder held in one of its backups, and a file of that. The backup comes before the path, by `in_past`.
+/// What a folder held in one of its backups, a file of that, and some of it as one. The backup comes before the
+/// path, by `in_past`.
 pub const OLD: &str = "old";
 pub const WAS: &str = "was";
+pub const WAS_ZIP: &str = "waszip";
 
 /// The tag of files that are in a folder which has backups, and of that folder.
 pub const GUARDED: &str = "guarded";

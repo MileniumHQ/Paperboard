@@ -104,7 +104,9 @@
         "offline": "Offline",
         "onlineState": "online",
         "offlineState": "offline",
-        "computersOnline": "{online}/{total} online"
+        "computersOnline": "{online}/{total} online",
+        // the one the window is on, until someone gives it a name
+        "thisComputer": "This Computer"
     },
     "tile": {
         "unavailable": "Not available",

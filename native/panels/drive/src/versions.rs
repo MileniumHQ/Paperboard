@@ -171,6 +171,7 @@ impl Window {
             restore("restore", PaperButtonVariant::Primary, if is_chosen { "versions.restore" } else { "versions.restoreAll" }, folders::Taken::Replace)
         ];
         let bar = PaperFileBar { items: folders::crumbs(name.into(), &folder), named: true, on_navigate: Action::new(Act::Go), ..self.bar(OLD, tools) };
+        let open = |symbol: &str| Node::from(self.item(symbol, "files.open", "Enter", Act::Open));
         let view = PaperFileView {
             key: format!("was {at}"),
             label: made.map_or_else(|| self.say("versions.label"), |made| WORDS.get(&self.lang, "versions.asOf", &[("time", &when(made))])),
@@ -185,6 +186,10 @@ impl Window {
             on_choose: Action::new(Act::Choose),
             on_up: if folder.is_empty() { Action::default() } else { Action::new(Act::Up(split(&folder).0.into())) },
             folder,
+            file_menu: nodes![open("visibility"), self.download_item(Some(FileKind::File))],
+            folder_menu: nodes![open("folder_open"), self.download_item(Some(FileKind::Folder))],
+            several_menu: nodes![self.download_item(None)],
+            file_tools: self.file_tools(),
             empty: nodes![PaperEmptyState { icon: "history".into(), title: self.say("versions.nothingThen"), ..Default::default() }],
             ..Default::default()
         };

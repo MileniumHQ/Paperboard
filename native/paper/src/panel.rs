@@ -102,6 +102,8 @@ pub struct Panel {
     frames: mpsc::Receiver<Frame>,
     /// What each window shows now.
     shown: HashMap<u64, Node>,
+    /// Those that are on this computer, and not in a browser.
+    here: HashSet<u64>,
     /// By the name windows ask for them with.
     pictures: HashMap<String, Cow<'static, [u8]>>,
     /// Those that windows asked for and that aren't here.
@@ -174,6 +176,7 @@ impl Panel {
             sender,
             frames,
             shown: HashMap::new(),
+            here: HashSet::new(),
             pictures: HashMap::new(),
             missing: HashMap::new(),
             own: ComputerInfo::default(),
@@ -329,14 +332,18 @@ impl Panel {
                     self.lines.insert(view);
                     Event::Line { line: view, computer }
                 }
-                Control::OpenView(Opening { view, lang, at, .. }) => {
+                Control::OpenView(Opening { view, lang, at, here, .. }) => {
                     self.shown.remove(&view);
+                    if here {
+                        self.here.insert(view);
+                    }
                     Event::Opened { view, lang, at }
                 }
                 Control::CloseView { view } if self.users.remove(&view) => Event::Blocks(Said::Ended(view)),
                 Control::CloseView { view } if self.lines.remove(&view) => Event::Lost { line: view, why: Loss::Closed },
                 Control::CloseView { view } => {
                     self.shown.remove(&view);
+                    self.here.remove(&view);
                     self.missing.retain(|_, views| !views.remove(&view) || !views.is_empty());
                     Event::Closed { view }
                 }
@@ -467,6 +474,11 @@ impl Panel {
     /// This computer.
     pub fn own(&self) -> &ComputerInfo {
         &self.own
+    }
+
+    /// Whether this window is on this computer, and not in a browser, which can be anywhere.
+    pub fn is_here(&self, view: u64) -> bool {
+        self.here.contains(&view)
     }
 
     /// Those that act as one with it.

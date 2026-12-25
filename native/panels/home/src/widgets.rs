@@ -72,6 +72,7 @@ pub const FLAGS: [(&str, &[&str]); 13] = [
 #[derive(Clone, Copy)]
 pub struct Shown<'a> {
     pub lang: &'a str,
+    pub is_here: bool,
     pub panel: &'a Panel,
     pub sources: &'a Sources,
 }
@@ -338,7 +339,10 @@ fn computers(shown: Shown, title: String) -> Node {
         Some((shown.say(detail), shown.say(said), online))
     };
     let open = |id: &str| Action::new(Act::Open { panel: SETTINGS.into(), at: format!("computers/{id}") });
-    let rows: Vec<_> = shown.computers().map(|(id, name, online)| row(shown, id, name, state(online), open(id))).collect();
+    let own = shown.panel.own();
+    let this = (shown.is_here && !own.has_own_name).then(|| shown.say("widgets.thisComputer"));
+    let called = |id: &str, name| this.as_deref().filter(|_| id == own.id).unwrap_or(name);
+    let rows: Vec<_> = shown.computers().map(|(id, name, online)| row(shown, id, called(id, name), state(online), open(id))).collect();
     let online = shown.computers().filter(|(.., online)| *online).count();
     let detail = nodes![shown.say_with("widgets.computersOnline", &[("online", &online), ("total", &rows.len())])];
     PaperWidget { title, icon: "computer".into(), detail, children: nodes![PaperWidgetRows { rows }], ..Default::default() }.into()

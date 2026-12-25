@@ -77,6 +77,8 @@ enum Act {
 #[derive(Default)]
 struct Window {
     lang: String,
+    /// It's on this computer, and not in a browser.
+    is_here: bool,
     room: WidgetRoom,
     is_edited: bool,
     gallery: Gallery,
@@ -150,7 +152,7 @@ impl Home {
 
     fn act(&mut self, panel: &mut Panel, view: u64, window: &mut Window, act: Act, value: Value) {
         let items = self.items(panel, window);
-        let shown = Shown { lang: &window.lang, panel, sources: &self.sources };
+        let shown = Shown { lang: &window.lang, is_here: window.is_here, panel, sources: &self.sources };
         match act {
             Act::Room => window.room = said(value).unwrap_or_default(),
             Act::Edit => window.is_edited = true,
@@ -249,7 +251,7 @@ impl Home {
         let own = panel.own().id.clone();
         let (mut wanted, mut placed, mut seen) = (Wanted::default(), HashSet::new(), HashSet::new());
         for window in windows.values() {
-            let shown = Shown { lang: &window.lang, panel, sources: &self.sources };
+            let shown = Shown { lang: &window.lang, is_here: window.is_here, panel, sources: &self.sources };
             let mut items = self.items(panel, window).unwrap_or_default();
             if window.is_edited {
                 items.extend(window.gallery.items(shown, None));
@@ -284,7 +286,7 @@ impl Home {
     }
 
     fn draw(&self, panel: &Panel, window: &Window) -> Node {
-        let shown = Shown { lang: &window.lang, panel, sources: &self.sources };
+        let shown = Shown { lang: &window.lang, is_here: window.is_here, panel, sources: &self.sources };
         let items = self.items(panel, window);
         let mut grid = PaperWidgetGrid {
             key: window.kind().into(),
@@ -471,7 +473,10 @@ pub async fn main() -> ExitCode {
         };
         let Some(event) = event else { return ExitCode::SUCCESS };
         match event {
-            Event::Opened { view, lang, .. } => windows.entry(view).or_default().lang = lang,
+            Event::Opened { view, lang, .. } => {
+                let window = windows.entry(view).or_default();
+                (window.lang, window.is_here) = (lang, panel.is_here(view));
+            }
             Event::Closed { view } => drop(windows.remove(&view)),
             Event::Said { view, message } => {
                 if let ViewMessage::Act { on, value } = *message
@@ -493,7 +498,7 @@ pub async fn main() -> ExitCode {
                     && let Some(wish) = home.guests.hear(&mut panel, line, message)
                     && let Some(window) = windows.get(&wish.window)
                 {
-                    let shown = Shown { lang: &window.lang, panel: &panel, sources: &home.sources };
+                    let shown = Shown { lang: &window.lang, is_here: window.is_here, panel: &panel, sources: &home.sources };
                     match wish.message {
                         ViewMessage::Open { panel, at, with } => open(shown, wish.window, panel, at, with),
                         message => panel.say(wish.window, &message),

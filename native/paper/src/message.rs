@@ -1,5 +1,5 @@
 //! What's said over a connection, as JSON.
-use std::{collections::BTreeMap, fmt, path::PathBuf, sync::LazyLock};
+use std::{collections::BTreeMap, fmt, ops::Not, path::PathBuf, sync::LazyLock};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -412,6 +412,9 @@ pub struct Opening {
     /// Where in the panel, in words of its own (`ViewMessage::Open`).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub at: String,
+    /// It's in the app's window on this computer. To the panel, which only the daemon tells that.
+    #[serde(skip_serializing_if = "Not::not")]
+    pub here: bool,
     /// The panel shows this on it, as it does in a window.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub widget: Option<WidgetAsk>,
@@ -834,6 +837,8 @@ pub struct ComputerInfo {
     /// The same on every computer.
     pub id: String,
     pub name: String,
+    /// Someone chose that name. Known only of this one.
+    pub has_own_name: bool,
     /// A symbol, as `PaperIcon` has it.
     pub icon: String,
     /// Someone chose that icon.

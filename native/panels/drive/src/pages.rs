@@ -63,6 +63,15 @@ impl Window {
         }
     }
 
+    /// What a search begins with, or the field for it.
+    fn find_tool(&self) -> Node {
+        let Some(finding) = &self.finding else {
+            return PaperButton { keybind: "Mod+F".into(), ..self.tool("find", "search", "search.title", Act::Find) }.into();
+        };
+        let field = nodes![self.find_field(&finding.words, "search.title"), self.close_search()];
+        PaperFlex { up_to: Some(PaperSize::FieldWide), ..row(PaperSpacing::Half, field) }.into()
+    }
+
     fn upload(&self, key: &str, size: ControlSize) -> PaperButton {
         PaperButton {
             key: key.into(),
@@ -103,13 +112,7 @@ impl Window {
         if place.kind == Kind::Disk {
             tools.push(self.tool("eject", "eject", "places.eject", Act::Eject(self.liking.place.clone())).into());
         }
-        tools.push(match &self.finding {
-            Some(finding) => {
-                let field = nodes![self.find_field(&finding.words, "search.title"), self.close_search()];
-                PaperFlex { up_to: Some(PaperSize::FieldWide), ..row(PaperSpacing::Half, field) }.into()
-            }
-            None => PaperButton { keybind: "Mod+F".into(), ..self.tool("find", "search", "search.title", Act::Find) }.into(),
-        });
+        tools.push(self.find_tool());
         let new = self.tool("new", "create_new_folder", "files.newFolder", Act::New);
         tools.push(PaperButton { keybind: "Mod+Shift+N".into(), disabled: searching, ..new }.into());
         tools.push(PaperButton { disabled: searching, ..self.upload("upload", ControlSize::Small) }.into());
@@ -121,7 +124,7 @@ impl Window {
             children.push(PaperQuote { variant: Some(PaperRole::Danger), icon: "error".into(), title, children: nodes![error], ..Default::default() }.into());
         }
         if searching {
-            children.extend(self.found(computers, computer, place, &title));
+            children.extend(self.found(computers, Some((computer, place)), &title));
         } else {
             children.push(self.folder_view(computers, computer, place, title, list));
         }
@@ -329,14 +332,21 @@ impl Window {
         .into()
     }
 
-    /// What a search finds: everywhere, or in the folder that's open.
-    fn found(&self, computers: &[Computer], computer: &Computer, place: &Place, title: &str) -> Vec<Node> {
+    /// What a search finds: everywhere, or only in what's open, which is called `title`. That's a folder of `place`, or
+    /// else files of all computers.
+    fn found(&self, computers: &[Computer], place: Option<(&Computer, &Place)>, title: &str) -> Vec<Node> {
         let Some(finding) = &self.finding else { return Vec::new() };
-        let (words, folder) = (finding.words.trim(), self.folder());
-        let within = (!finding.everywhere).then(|| (place.id.clone(), folder.to_string()));
-        let asked = computers.iter().filter(|own| finding.everywhere || own.info.id == computer.info.id);
+        let (words, folder, shows) = (finding.words.trim(), self.folder(), self.shows());
+        let search = |within| format!("{SEARCH}/{}", serde_json::to_string(&Search { words: words.into(), within }).expect("a search is JSON"));
+        let only = place.filter(|_| !finding.everywhere);
+        let list = match only {
+            Some((_, place)) => search(Some((place.id.clone(), folder.into()))),
+            None if finding.everywhere => search(None),
+            None => format!("{shows}/{words}"),
+        };
+        let asked = computers.iter().filter(|own| only.is_none_or(|(computer, _)| own.info.id == computer.info.id));
         let (away, here): (Vec<_>, Vec<_>) = asked.partition(|own| own.away.is_some());
-        let known = self.total(SEARCH);
+        let known = self.total(shows);
         let says = |key: &str| WORDS.get(&self.lang, key, &[("count", &lang::grouped(&self.lang, known.count as u64))]);
         let mut notes = vec![match known {
             FileTotal { whole: false, count: 0, .. } => self.say("search.searching"),
@@ -368,7 +378,6 @@ impl Window {
             PaperFlex { grow: true, ..Default::default() },
             quiet(notes.join(" · "))
         ];
-        let list = format!("{SEARCH}/{}", serde_json::to_string(&Search { words: words.into(), within }).expect("a search is JSON"));
         let mut children = nodes![PaperFileBar { key: "scope".into(), row: FileBarRow::Note, children: scope, ..Default::default() }];
         children.extend(self.warning("search.failed", known.failed));
         let label = WORDS.get(&self.lang, "search.label", &[("query", &words)]);
@@ -378,7 +387,7 @@ impl Window {
             description: WORDS.get(&self.lang, "search.emptyNote", &[("words", &short(words))]),
             ..Default::default()
         };
-        children.push(self.many(SEARCH, label, &here, &list, empty).into());
+        children.push(self.many(shows, label, &here, &list, empty).into());
         children
     }
 
@@ -414,7 +423,7 @@ impl Window {
             folder_menu: menu(Some(FileKind::Folder)),
             several_menu: menu(None),
             file_tools: self.file_tools(),
-            space_menu: if shows == SEARCH { nodes![self.find_item()] } else { Vec::new() },
+            space_menu: nodes![self.find_item()],
             empty: nodes![empty],
             ..Default::default()
         }
@@ -423,11 +432,15 @@ impl Window {
     /// Those that were opened last, or those with a star.
     pub fn gathered(&self, computers: &[Computer]) -> Vec<Node> {
         let shows = self.shows();
-        let (of, symbol) = if shows == RECENT { ("recents", "schedule") } else { ("starred", "star") };
+        let (of, symbol) = if self.liking.place == RECENT { ("recents", "schedule") } else { ("starred", "star") };
         let say = |words: &str| self.say(&format!("{of}.{words}"));
+        let mut children = nodes![self.bar(shows, vec![self.find_tool()])];
+        if self.is_searching() {
+            children.extend(self.found(computers, None, &say("title")));
+            return children;
+        }
         let empty = PaperEmptyState { icon: symbol.into(), title: say("empty"), description: say("emptyNote"), ..Default::default() };
         let here: Vec<_> = computers.iter().filter(|own| own.away.is_none()).collect();
-        let mut children = nodes![self.bar(shows, Vec::new())];
         children.extend(self.warning(&format!("{of}.failed"), self.total(shows).failed));
         children.push(self.many(shows, say("title"), &here, shows, empty).into());
         children

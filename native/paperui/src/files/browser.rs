@@ -55,7 +55,6 @@ pub enum Does {
 #[derive(Clone)]
 enum Then {
     Open(String),
-    Close,
     Reload,
     Leave(Rc<dyn Fn(&mut App)>),
 }
@@ -530,8 +529,10 @@ impl FileBrowser {
         self.ask(Then::Leave(then), cx);
     }
 
-    pub fn leave_file(&mut self, cx: &mut Context<Self>) {
-        self.ask(Then::Close, cx);
+    /// The tree is all there is again.
+    pub fn close_file(&mut self, cx: &mut Context<Self>) {
+        (self.open, self.notice) = (None, None);
+        cx.notify();
     }
 
     pub fn is_asking(&self) -> bool {
@@ -542,7 +543,6 @@ impl FileBrowser {
         match then {
             Then::Open(path) => self.load(path, cx),
             Then::Reload => self.reload(cx),
-            Then::Close => (self.open, self.notice) = (None, None),
             // Later, as it can be about what this is in
             Then::Leave(then) => cx.defer(move |cx| then(cx)),
         }

@@ -92,6 +92,8 @@ enum Over {
 #[derive(Default)]
 struct Window {
     lang: String,
+    /// It's on this computer, and not in a browser.
+    is_here: bool,
     over: Over,
     library: library::Place,
     account: account::Place,
@@ -171,7 +173,7 @@ fn draw(panel: &Panel, window: &Window, computers: &Computers, places: &Places, 
         title: window.say("title"),
         size: ModalSize::Full,
         fill: true,
-        crumbs: title.into_iter().chain(computer.map(|own| own.name.clone())).collect(),
+        crumbs: title.into_iter().chain(computer.map(|own| computers::called(panel, window, own))).collect(),
         on_navigate: paper::Action::new(Act::GoUp),
         on_back: if computer.is_some() { paper::Action::new(Act::Go) } else { paper::Action::default() },
         on_close: paper::Action::new(Act::Close),
@@ -234,7 +236,7 @@ pub async fn main() -> ExitCode {
         match event {
             Event::Opened { view, lang, at } => {
                 let window = windows.entry(view).or_default();
-                window.lang = lang;
+                (window.lang, window.is_here) = (lang, panel.is_here(view));
                 // A page's name, and a computer's ID after `computers/`
                 let (page, computer) = at.split_once('/').unwrap_or((&at, ""));
                 window.over = panels::Dialog::at(&mut panel, &mut paperboard, view, &window.lang, &at).map_or(Over::Settings, Over::Panel);

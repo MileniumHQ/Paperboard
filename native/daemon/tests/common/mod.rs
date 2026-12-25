@@ -200,6 +200,12 @@ pub fn open(view: u64, panel: &str) -> Control {
     Control::OpenView(Opening { view, panel: panel.into(), lang: "es-419".into(), ..Default::default() })
 }
 
+/// What a panel hears of a view that's in the app's window, or says it is (`here`).
+pub fn opened(view: u64, panel: &str) -> Control {
+    let Control::OpenView(ask) = open(view, panel) else { unreachable!() };
+    Control::OpenView(Opening { here: true, ..ask })
+}
+
 pub async fn until(mut done: impl FnMut() -> bool) {
     let start = Instant::now();
     while !done() {

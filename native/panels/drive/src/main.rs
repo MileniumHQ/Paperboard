@@ -53,7 +53,7 @@ use crate::{
     photos::{AlbumInfo, Which, setting},
     recognize::{Person, Step},
     window::{Act, Back, Clip, Computer, Dialog, Finding, Liking, Past, Then, Window, home_of, place_in, settled},
-    words::{Change, FILE, Guarding, Left, State, TRASH, To, What, ZIP},
+    words::{Change, FILE, Guarding, Left, State, TRASH, To, WAS, WAS_ZIP, What, ZIP, in_past},
 };
 
 static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
@@ -460,7 +460,7 @@ impl Drive {
                 window.sort_by(FileSort { by, down: if was == by { down } else { matches!(by, FileSortKey::Modified | FileSortKey::Size) } });
             }
             Act::SortDown(down) => window.sort_by(FileSort { down, ..window.sort(window.in_front()) }),
-            Act::Find => window.finding = Some(Finding { words: String::new(), everywhere: true }),
+            Act::Find => window.finding = Some(Finding { words: String::new(), everywhere: !window.gathers() }),
             Act::StopFinding => window.finding = None,
             Act::Words | Act::Idea(_) | Act::Everywhere(_) => {
                 let Some(finding) = &mut window.finding else { return };
@@ -828,6 +828,15 @@ impl Drive {
                 }
             }
             Act::Choose => past.chosen = files(value.clone()).into_iter().map(|file| file.path).collect(),
+            Act::Download => {
+                let (Some((at, _)), files) = (shown, files(value.clone())) else { return true };
+                let file = match files.as_slice() {
+                    [] => return true,
+                    [file] if file.kind == FileKind::File => format!("{}/{}", in_past(WAS, &at), file.path),
+                    files => format!("{}/{}", in_past(WAS_ZIP, &at), json!(paths(files))),
+                };
+                self.panel.say(view, &ViewMessage::Save { file: key(&past.computer, &file) });
+            }
             Act::CloseVersions => window.past = None,
             Act::Restore(how) => {
                 let Some((at, own)) = shown else { return true };

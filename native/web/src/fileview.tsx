@@ -342,7 +342,10 @@ export function FileView(props: { view: View; node: Node; draw: (nodes: Node[], 
 
     const openMenu = (event: MouseEvent, entry: PaperFileViewEntry | null) => {
         setAimed(isPhotos() && entry && !selection().includes(entry.path) ? entry.path : undefined);
-        const items = () => (entry ? menuOfChosen() : (props.node.spaceMenu as Node[])).filter((item) => !item.hidden);
+        // One that opens it does what a press on it does
+        const opens = (item: Node) => entry && JSON.stringify(item.onClick) === JSON.stringify(props.node.onOpen);
+        const items = () =>
+            (entry ? menuOfChosen() : (props.node.spaceMenu as Node[])).filter((item) => !item.hidden).map((item) => (opens(item) ? { ...item, onClick: () => open(entry!) } : item));
         const title = () => {
             const count = aimedAt().length;
             if (!entry) return "";
