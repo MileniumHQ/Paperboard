@@ -9,7 +9,7 @@ use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
 use super::{column, cut, paper};
 use crate::{
-    FONT_CODE,
+    FONT_CODE, FONT_ICONS,
     draw::icon,
     picture::Picture,
     tokens::{self as t, Theme},
@@ -121,7 +121,7 @@ impl Reader<'_> {
         while let Some(event) = self.events.next() {
             let begins = matches!(&event, Event::Start(tag) if !is_inline(tag)) || matches!(event, Event::End(_) | Event::Rule);
             if begins && !within.is_open() {
-                put(&mut all, &mut loose, Block::Text);
+                put_loose(&mut all, &mut loose);
             }
             match event {
                 Event::Start(Tag::Paragraph) => self.words(&mut all, Block::Text),
@@ -170,7 +170,7 @@ impl Reader<'_> {
                 inline => within.take(inline, &mut loose),
             }
         }
-        put(&mut all, &mut loose, Block::Text);
+        put_loose(&mut all, &mut loose);
         (ticked, all)
     }
 
@@ -230,6 +230,17 @@ fn put(all: &mut Vec<Block>, own: &mut Words, block: impl Fn(Words) -> Block) {
     if !own.text.trim().is_empty() {
         all.push(block(own));
     }
+}
+
+/// The same between blocks, where a line break alone leaves a line empty.
+fn put_loose(all: &mut Vec<Block>, own: &mut Words) {
+    let empty = own.text.matches('\n').count();
+    if empty > 0 && own.text.trim().is_empty() && !matches!(all.last(), None | Some(Block::Pictures(_))) {
+        let text = vec!["\u{a0}"; empty].join("\n");
+        (own.marks, own.text) = (vec![(text.len(), Mark::default())], text);
+        all.push(Block::Text(std::mem::take(own)));
+    }
+    put(all, own, Block::Text);
 }
 
 /// The same for text that goes on after this.
@@ -363,18 +374,28 @@ impl RenderOnce for Whole {
     }
 }
 
+/// How far the lines of its texts are apart, in their size.
+const BODY: f32 = 1.75;
+
 pub fn stack(blocks: &[Block], at: &str, look: &Look, window: &Window) -> Div {
     let blocks = blocks.iter().enumerate().map(|(place, own)| draw(own, &format!("{at}.{place}"), look, window));
     div().flex().flex_col().gap(px(t::UIGAP_HALF)).min_w_0().children(blocks.collect::<Vec<_>>())
 }
 
+/// Room after a link for its mark, which is drawn over that.
+const ROOM: &str = "\u{2003}";
+
 fn draw_words(own: &Words, at: &str, weight: FontWeight, theme: Theme, window: &Window) -> AnyElement {
     let font = window.text_style().font();
-    let runs = own.marks.iter().map(|(length, mark)| TextRun {
-        len: *length,
+    let run = |len: usize, mark: &Mark| TextRun {
+        len,
         font: Font {
             family: if mark.code { FONT_CODE.into() } else { font.family.clone() },
-            weight: if mark.strong { FontWeight::BOLD } else { weight },
+            weight: match mark {
+                Mark { strong: true, .. } => FontWeight::BOLD,
+                Mark { link: true, .. } => FontWeight(t::WEIGHT_SEMIBOLD),
+                _ => weight,
+            },
             style: if mark.slanted { FontStyle::Italic } else { FontStyle::Normal },
             ..font.clone()
         },
@@ -382,14 +403,44 @@ fn draw_words(own: &Words, at: &str, weight: FontWeight, theme: Theme, window: &
         background_color: mark.code.then(|| theme.surface_element.into()),
         underline: None,
         strikethrough: mark.struck.then(|| StrikethroughStyle { thickness: px(1.), color: None }),
-    });
-    let text = StyledText::new(own.text.clone()).with_runs(runs.collect());
+    };
+    // Where a mark goes, in the text as it is without them
+    let ends: Vec<usize> = own.links.iter().filter(|(range, to)| to.starts_with("http") && !range.is_empty()).map(|(range, _)| range.end).collect();
+    let (mut text, mut runs, mut marks, mut from) = (String::new(), Vec::new(), Vec::new(), 0);
+    for (length, mark) in &own.marks {
+        let to = from + length;
+        for end in ends.iter().copied().filter(|end| (from + 1..=to).contains(end)).chain([to]).collect::<std::collections::BTreeSet<_>>() {
+            text.push_str(&own.text[from..end]);
+            runs.push(run(end - from, mark));
+            if ends.contains(&end) {
+                marks.push(text.len());
+                text.push_str(ROOM);
+                runs.push(run(ROOM.len(), &Mark::default()));
+            }
+            from = end;
+        }
+    }
+    let moved = |place: usize, own: &dyn Fn(&usize) -> bool| place + ROOM.len() * ends.iter().filter(|end| own(end)).count();
+    let ranges = own.links.iter().map(|(range, _)| moved(range.start, &|end| *end <= range.start)..moved(range.end, &|end| *end <= range.end)).collect();
+    let text = StyledText::new(text).with_runs(runs);
     if own.links.is_empty() {
         return div().min_w_0().child(text).into_any_element();
     }
-    let (ranges, to): (Vec<_>, Vec<_>) = own.links.iter().cloned().unzip();
+    let layout = text.layout().clone();
+    let to: Vec<String> = own.links.iter().map(|(_, to)| to.clone()).collect();
     let text = InteractiveText::new(SharedString::from(format!("words {at}")), text).on_click(ranges, move |place, _, cx| cx.open_url(&to[place]));
-    div().min_w_0().child(text).into_any_element()
+    let draw = move |_, (), window: &mut Window, cx: &mut App| {
+        let size = window.text_style().font_size.to_pixels(window.rem_size()) * 0.85;
+        let name: SharedString = "open_in_new".into();
+        let look = TextRun { len: name.len(), font: gpui::font(FONT_ICONS), color: theme.text_faint.into(), ..Default::default() };
+        let mark = window.text_system().shape_line(name, size, &[look], None);
+        for place in marks.iter().filter_map(|at| layout.position_for_index(*at)) {
+            let at = place + point(px(t::UIGAP_ONEFOURTH), (layout.line_height() - size) / 2.);
+            // quiet: a mark that can't be drawn is missing, and the words are there
+            let _ = mark.paint(at, size, TextAlign::Left, None, window, cx);
+        }
+    };
+    div().min_w_0().relative().child(text).child(canvas(|_, _, _| {}, draw).absolute().inset_0()).into_any_element()
 }
 
 fn draw(own: &Block, at: &str, look: &Look, window: &Window) -> AnyElement {
@@ -406,7 +457,7 @@ fn draw(own: &Block, at: &str, look: &Look, window: &Window) -> AnyElement {
             let own = div().text_size(px(size)).line_height(relative(1.2)).when(at != ".0" && at != "0", |own| own.mt(px(t::UIGAP_HALF)));
             own.child(draw_words(words, at, FontWeight(weight), theme, window)).into_any_element()
         }
-        Block::Text(words) => draw_words(words, at, FontWeight::NORMAL, theme, window),
+        Block::Text(words) => div().min_w_0().line_height(relative(BODY)).child(draw_words(words, at, FontWeight::NORMAL, theme, window)).into_any_element(),
         Block::Code(text) => {
             let own = edge().bg(theme.surface).px(px(t::UIGAP)).py(px(t::UIGAP_THREEFOURTHS)).font_family(FONT_CODE).text_size(px(t::TEXT_SIZE_2));
             own.child(text.clone()).into_any_element()
@@ -417,7 +468,7 @@ fn draw(own: &Block, at: &str, look: &Look, window: &Window) -> AnyElement {
         }
         Block::List(first, items) => {
             let items = items.iter().enumerate().map(|(place, (ticked, blocks))| {
-                let mark = div().flex_none().min_w(px(t::UIGAP_DOUBLE)).flex().justify_end().pr(px(t::UIGAP_HALF));
+                let mark = div().flex_none().min_w(px(t::UIGAP * 1.5)).flex().justify_end().pr(px(t::UIGAP_HALF));
                 let mark = match (ticked, first) {
                     (Some(is), _) => mark.pt(px(t::UIGAP_ONEFOURTH)).child(
                         icon(if *is { "check_box" } else { "check_box_outline_blank" }, t::ICON_SIZE_SMALL).text_color(if *is {
@@ -431,7 +482,7 @@ fn draw(own: &Block, at: &str, look: &Look, window: &Window) -> AnyElement {
                 };
                 div().flex().items_start().child(mark).child(stack(blocks, &format!("{at}.{place}"), look, window).flex_1())
             });
-            div().flex().flex_col().gap(px(t::UIGAP_ONEFOURTH)).min_w_0().children(items.collect::<Vec<_>>()).into_any_element()
+            div().flex().flex_col().gap(px(t::UIGAP_HALF)).min_w_0().line_height(relative(BODY)).children(items.collect::<Vec<_>>()).into_any_element()
         }
         Block::Table(rows) => {
             let rows = rows.iter().enumerate().map(|(line, cells)| {

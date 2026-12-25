@@ -1178,7 +1178,7 @@ impl Pen<'_, '_> {
             let own = cell().flex_grow(value).flex_shrink(1.).min_w_0();
             let own = match children {
                 Some(children) => own.flex().items_center().children(self.nodes(children, at.child(place))),
-                None => own.truncate().child(SharedString::from(words.to_string())),
+                None => own.child(SharedString::from(words.to_string())),
             };
             div().flex().w_full().when(place < last, |own| own.border_b_1().border_color(theme.border)).child(label).child(own)
         });
