@@ -306,13 +306,6 @@
         "removeBackup": "Impossible de supprimer la sauvegarde",
         "schedule": "Impossible de modifier les paramètres des sauvegardes",
         "automation": "Impossible d’enregistrer les paramètres d’automatisation",
-        "addon": {
-            "get": "Impossible d’installer l’extension",
-            "remove": "Impossible de retirer l’extension",
-            "add": "Impossible de téléverser l’extension",
-            "reload": "Impossible de recharger les paquets de données",
-            "update": "Impossible de mettre à jour les extensions"
-        },
         "files": {
             "make": "Impossible de créer le dossier",
             "rename": "Impossible de renommer",
@@ -343,6 +336,31 @@
         "valheim": {
             "managed": "Les fichiers installés de Valheim sont gérés par Mises à jour",
             "stopFirst": "Arrêtez Valheim avant de modifier ses fichiers"
+        },
+        "mods": {
+            "notOne": "Ce n’est pas un mod tModLoader",
+            "damaged": "Le fichier du mod est endommagé",
+            "badList": "enabled.json n’est pas une liste de noms de mods; corrigez-le ou supprimez-le dans Fichiers",
+            "badRecords": "paperboard-mods.json n’est pas un registre de mods; supprimez-le dans Fichiers",
+            "noBuild": "L’élément du Workshop n’a aucune version pour tModLoader {version}",
+            "manyBuilds": "L’élément du Workshop contient plus d’un fichier de mod dans le dossier destiné à ce serveur",
+            "tooNew": "{title} a été conçu pour tModLoader {built}, plus récent que le {version} de ce serveur",
+            "needs": {
+                "one": "{title} a besoin de {missing}, qui n’est pas installé. Installez-le d’abord.",
+                "other": "{title} a besoin de {missing}, qui ne sont pas installés. Installez-les d’abord.",
+                "many": "{title} a besoin de {missing}, qui ne sont pas installés. Installez-les d’abord."
+            },
+            "neededBy": {
+                "one": "{others} a besoin de {title}. Désinstallez-le d’abord.",
+                "other": "{others} ont besoin de {title}. Désinstallez-les d’abord.",
+                "many": "{others} ont besoin de {title}. Désinstallez-les d’abord."
+            }
+        },
+        "workshop": {
+            "notAnId": "Ce n’est pas un identifiant d’élément du Workshop : {id}",
+            "gone": "Le Steam Workshop n’a aucun élément public {ids}",
+            "neededGone": "Steam Workshop n’a aucun élément public {ids}, que ce mod exige.",
+            "needsTooMuch": "Les prérequis de ce mod vont plus loin que ce que Paperboard suit; installez-les un par un"
         }
     },
     "launch": {
@@ -655,7 +673,8 @@
             "plugin": "Plugins",
             "mod": "Mods",
             "datapack": "Paquets de données",
-            "resourcepack": "Pack de ressources"
+            "resourcepack": "Pack de ressources",
+            "tmod": "Mods"
         },
         "noFit": "{name} n’a pas de version pour {software} {version}.",
         "elsewhere": "Il lui faut {name}, qui n’est pas sur Modrinth. Installez-le d’abord, puis téléversez cette extension.",
@@ -709,6 +728,7 @@
         },
         "detail": {
             "about": "À propos",
+            "uploadedNote": "Vous avez téléversé ce fichier. {source} n’en a aucune trace; il n’y a donc ni détails ni mises à jour à afficher.",
             "outsideNote": "Ce fichier a été ajouté en dehors de Paperboard. {source} n’en a aucune trace; il n’y a donc ni détails ni mises à jour à afficher.",
             "loading": "Chargement des détails depuis {source}...",
             "noDescription": "Aucune description fournie.",
@@ -719,6 +739,11 @@
             "lastUpdated": "Dernière mise à jour",
             "license": "Licence",
             "loaders": "Chargeurs",
+            "subscribers": "Abonnés",
+            "favorites": "Favoris",
+            "size": "Taille",
+            "tags": "Étiquettes",
+            "none": "Aucun",
             "installedVersion": "Version installée",
             "unknownVersion": "Inconnue (installée en dehors de Paperboard)",
             "notInstalled": "Non installé"
@@ -778,7 +803,11 @@
             "noBuild": "Ce plugin n’a pas de version pour Minecraft {version}.",
             "noVersion": "Version inconnue",
             "removeTitle": "Désinstaller {name}",
-            "removeBody": "Cela déplace le jar hors du dossier {dir}/ du serveur vers un dossier .trash à l’intérieur du dossier du serveur, où il peut être restauré. Le changement prend effet après un redémarrage."
+            "removeBody": "Cela déplace le jar hors du dossier {dir}/ du serveur vers un dossier .trash à l’intérieur du dossier du serveur, où il peut être restauré. Le changement prend effet après un redémarrage.",
+            "failed": {
+                "remove": "Impossible de désinstaller {title}",
+                "add": "Impossible d’ajouter les plugins"
+            }
         },
         "mod": {
             "noun": "mod",
@@ -792,7 +821,11 @@
             "noBuild": "Ce mod n’a pas de version pour Minecraft {version}.",
             "noVersion": "Version inconnue",
             "removeTitle": "Désinstaller {name}",
-            "removeBody": "Cela déplace le jar hors du dossier {dir}/ du serveur vers un dossier .trash à l’intérieur du dossier du serveur, où il peut être restauré. Le changement prend effet après un redémarrage."
+            "removeBody": "Cela déplace le jar hors du dossier {dir}/ du serveur vers un dossier .trash à l’intérieur du dossier du serveur, où il peut être restauré. Le changement prend effet après un redémarrage.",
+            "failed": {
+                "remove": "Impossible de désinstaller {title}",
+                "add": "Impossible d’ajouter les mods"
+            }
         },
         "datapack": {
             "noun": "paquet de données",
@@ -809,7 +842,10 @@
             "removeTitle": "Retirer le paquet de données",
             "removeBody": "Déplacer {title} de {world}/datapacks/ vers la corbeille du dossier du serveur?",
             "removeOnline": "Déplacer {title} de {world}/datapacks/ vers la corbeille du dossier du serveur? Il reste chargé jusqu’au prochain rechargement ou redémarrage.",
-            "installNote": "S’installe dans {world}/datapacks/."
+            "installNote": "S’installe dans {world}/datapacks/.",
+            "failed": {
+                "add": "Impossible d’ajouter les paquets de données"
+            }
         },
         "resourcepack": {
             "noun": "pack de ressources",
@@ -824,7 +860,61 @@
             "setOutside": "Défini en dehors de Paperboard",
             "removeTitle": "Retirer le pack de ressources",
             "removeBody": "Cesser d’offrir {title} aux joueurs? server.properties n’y fera plus référence. Les joueurs recevront le changement au prochain démarrage du serveur.",
-            "installNote": "Les joueurs le téléchargent depuis Modrinth quand ils se joignent."
+            "installNote": "Les joueurs le téléchargent depuis Modrinth quand ils se joignent.",
+            "failed": {
+                "get": "Impossible d’utiliser {title}",
+                "remove": "Impossible de retirer le pack de ressources",
+                "link": "Impossible d’utiliser ce pack de ressources"
+            }
+        },
+        "subscribers": "{count} abonnés",
+        "updated": "Mis à jour le {date}",
+        "uploaded": "Téléversé",
+        "off": "Désactivé",
+        "unreadableBadge": "Illisible",
+        "notAdded": "Rien n’a été ajouté. {file}: {why}",
+        "tmod": {
+            "noun": "mod",
+            "nouns": "mods",
+            "scope": "Mods tModLoader",
+            "emptySearch": "Aucun mod ne correspond à votre recherche.",
+            "installed": "Mods installés",
+            "listFailed": "Impossible de lire tModLoader/Mods/",
+            "openPage": "Ouvrir sur Steam Workshop",
+            "upload": "Téléverser des mods",
+            "added": {
+                "one": "{names} est activé.",
+                "other": "{names} sont activés.",
+                "many": "{names} sont activés."
+            },
+            "restart": "{did} Redémarrez le serveur pour charger le changement.",
+            "nextStart": "{did} Il se chargera au prochain démarrage du serveur.",
+            "recommended": "Dernière · mise à jour le {version}",
+            "kept": "Les mods déjà présents sur le serveur sont conservés tels quels.",
+            "off": "Absent de enabled.json : tModLoader l’ignore",
+            "noVersion": "Version inconnue",
+            "noBuild": "Steam Workshop n’a aucun fichier pour tModLoader {version}.",
+            "removeTitle": "Désinstaller {title}",
+            "removeBody": "Cela déplace le mod hors de tModLoader/Mods/ vers un dossier .trash à l’intérieur du dossier du serveur, où il peut être restauré, et le désactive. Le changement prend effet après un redémarrage.",
+            "updates": {
+                "nothingTitle": "À jour",
+                "nothingBody": "Aucun mod du Workshop n’est installé.",
+                "upToDateBody": "Tous les mods du Workshop sont à leur plus récente version.",
+                "updatedBody": "{names} mis à jour.",
+                "notCheckedBody": "Le Steam Workshop ne répertorie plus ces mods. Désinstallez-les ou téléversez un fichier manuellement."
+            },
+            "failed": {
+                "remove": "Impossible de désinstaller {title}",
+                "add": "Impossible d’ajouter les mods"
+            }
+        },
+        "failed": {
+            "get": "Impossible d’installer {title}",
+            "remove": "Impossible de retirer {title}",
+            "update": "Impossible de mettre à jour les {units}",
+            "removeSome": "Impossible de désinstaller le {unit}",
+            "removeAll": "Impossible de désinstaller les extensions",
+            "reload": "Impossible de recharger les paquets de données"
         }
     },
     "worlds": {
@@ -1839,7 +1929,12 @@
             "noVersionNumbered": "{what} n’a pas de version {number} pour ce serveur",
             "notPng": "L’icône d’un serveur est créée à partir d’un PNG, et {name} est {type}",
             "noLoaderSetting": "Ce serveur n’a plus de paramètre de chargeur « {id} »",
-            "noCrossplaySetting": "Ce serveur n’a plus de paramètre de jeu multiplateforme « {id} »"
+            "noCrossplaySetting": "Ce serveur n’a plus de paramètre de jeu multiplateforme « {id} »",
+            "modsGone": {
+                "one": "Le Steam Workshop ne répertorie plus {mods}; désinstallez-le ou téléversez un fichier manuellement",
+                "other": "Le Steam Workshop ne répertorie plus {mods}; désinstallez-les ou téléversez un fichier manuellement",
+                "many": "Le Steam Workshop ne répertorie plus {mods}; désinstallez-les ou téléversez un fichier manuellement"
+            }
         },
         "categories": {
             "servers": "Serveurs",
@@ -2850,6 +2945,52 @@
                 "permitted-players": {
                     "name": "Joueurs autorisés",
                     "description": "Les joueurs de la liste des autorisés de Valheim; si elle compte quelqu’un, seuls ces joueurs peuvent se connecter"
+                }
+            }
+        },
+        "mods": {
+            "command": {
+                "install-mod": {
+                    "name": "Installer un mod",
+                    "text": "Installer le mod {mod}",
+                    "description": "Installe un mod du Steam Workshop et les mods dont il a besoin, comme le fait Mods; un serveur en cours d’exécution le prend en compte à son prochain démarrage",
+                    "with": {
+                        "mod": "Élément du Workshop"
+                    },
+                    "about": {
+                        "mod": "Son identifiant Steam Workshop"
+                    }
+                },
+                "update-mods": {
+                    "name": "Mettre à jour les mods",
+                    "description": "Télécharge la plus récente version de chaque mod du Steam Workshop, comme le fait Mods; un serveur en cours d’exécution le prend en compte à son prochain démarrage",
+                    "gives": "Mods mis à jour"
+                },
+                "remove-mod": {
+                    "name": "Retirer un mod",
+                    "text": "Retirer le mod {mod}",
+                    "description": "Désinstalle un mod, sauf si un autre mod en a besoin; un serveur en cours d’exécution le prend en compte à son prochain démarrage",
+                    "with": {
+                        "mod": "Mod"
+                    },
+                    "about": {
+                        "mod": "Son fichier dans Mods"
+                    }
+                },
+                "add-mod-file": {
+                    "name": "Ajouter un fichier de mod",
+                    "text": "Ajouter le fichier de mod {file}",
+                    "description": "Ajoute un fichier .tmod, comme le fait le téléversement d’un fichier dans Mods; un serveur en cours d’exécution le prend en compte à son prochain démarrage",
+                    "with": {
+                        "file": "Fichier de mod"
+                    },
+                    "gives": "Mods ajoutés"
+                }
+            },
+            "value": {
+                "mods": {
+                    "name": "Mods",
+                    "description": "Les fichiers des mods du serveur, tels que les répertorie Mods"
                 }
             }
         }

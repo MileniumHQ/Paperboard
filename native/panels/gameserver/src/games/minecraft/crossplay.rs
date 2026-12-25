@@ -18,7 +18,7 @@ use super::{
 use crate::{
     WORDS,
     games::{
-        self, Addons, Download, Endpoints, Listens, Pending,
+        self, Addons, Comes, Download, Endpoints, Listens, Pending,
         config::{File, Format, Setting},
         options::Kind,
     },
@@ -165,7 +165,7 @@ impl games::Crossplay for Crossplay {
             let mut all = modrinth::get(choice, wanted, has, endpoints.clone(), lang.clone()).await?;
             if elsewhere {
                 let (url, check) = latest(&endpoints, &lang).await?;
-                all.push(Download { kind, project: String::new(), file: "floodgate-spigot.jar".into(), url, check });
+                all.push(Download { kind, project: String::new(), file: "floodgate-spigot.jar".into(), from: Comes::Web { url, check }, record: None });
             }
             Ok(all)
         })

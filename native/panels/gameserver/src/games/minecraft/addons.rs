@@ -13,7 +13,7 @@ use zip::ZipArchive;
 use super::{modrinth, options};
 use crate::{
     games::{AddonKind, Addons, Download, Endpoints, Label, Link, Pending},
-    words::{Choice, Known, Offer, Plan, Project, Wanted},
+    words::{Choice, Known, Offer, Plan, Project, Terms, Wanted},
 };
 
 static PLUGIN: AddonKind = AddonKind { id: "plugin", symbol: "extension", ending: "jar", folders: false, of_world: false, reload: None, linked: false };
@@ -62,14 +62,14 @@ fn label(name: &str, text: &str) -> Label {
             // The game takes line breaks in its texts, which JSON doesn't
             let own: Value = serde_json::from_str(&text.replace(['\n', '\r', '\t'], " ")).unwrap_or_default();
             let text = |key: &str| own[key].as_str().filter(|own| !own.contains("${")).unwrap_or_default().to_string();
-            return Label { id: text("id"), name: text("name"), version: text("version"), stranger: false };
+            return Label { id: text("id"), name: text("name"), version: text("version"), ..Default::default() };
         }
         Some((_, "toml")) => ("modId", "displayName", '='),
         _ => ("name", "name", ':'),
     };
     // Before this it's about the file as a whole
     let text = text.split_once("[[mods]]").map_or(text, |(_, own)| own);
-    Label { id: line(text, id, sign), name: line(text, title, sign), version: line(text, "version", sign), stranger: false }
+    Label { id: line(text, id, sign), name: line(text, title, sign), version: line(text, "version", sign), ..Default::default() }
 }
 
 impl Addons for Minecraft {
@@ -153,8 +153,8 @@ impl Addons for Minecraft {
         Box::pin(modrinth::known(choice, files, endpoints))
     }
 
-    fn find(&self, choice: Choice, kind: &'static AddonKind, typed: String, endpoints: Endpoints) -> Pending<Vec<Offer>> {
-        Box::pin(modrinth::find(choice, kind, typed, endpoints))
+    fn find(&self, choice: Choice, kind: &'static AddonKind, typed: String, endpoints: Endpoints) -> Pending<(Vec<Offer>, Terms)> {
+        Box::pin(async move { Ok((modrinth::find(choice, kind, typed, endpoints).await?, Terms::default())) })
     }
 
     fn about(&self, choice: Choice, kind: &'static AddonKind, project: String, endpoints: Endpoints, lang: String) -> Pending<Project> {

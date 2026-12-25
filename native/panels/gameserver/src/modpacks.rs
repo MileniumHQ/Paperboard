@@ -124,7 +124,7 @@ impl Window {
         }
         children.extend(self.installed_pack(id, computer, server, art, catalog));
         let (source, page) = packs.library();
-        children.extend(nodes![self.search_card(&self.say("packs.noun"), &self.of_pack(server, "scope", &[]), source, page)]);
+        children.extend(nodes![self.search_card(&self.say("packs.noun"), &self.of_pack(server, "scope", &[]), source, page, None)]);
         match catalog.of(&self.packs_found(server)) {
             Some(Ok(Answer::Packs(all))) => {
                 let card = |own: &Offer| {

@@ -24,6 +24,7 @@
         "terraria": { "name": "Terraria", "url": "https://terraria.org" },
         "github": { "name": "GitHub", "url": "https://github.com" },
         "github-api": { "name": "GitHub releases", "url": "https://api.github.com" },
+        "modscan": { "name": "Paperboard modscan", "url": "https://panels.ariapis.com/modscan/v1" },
         "steam-community": { "name": "Steam Community", "url": "https://steamcommunity.com" }
     }
 }

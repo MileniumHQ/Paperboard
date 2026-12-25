@@ -75,7 +75,12 @@ pub fn date(time: u64) -> String {
     format!("{WHEN}!{time}{WHEN_ENDS}")
 }
 
-/// Only the day of that, such as "12/11/2026".
+/// Only the day of that, such as "Dec 11, 2026".
+pub fn day_of(time: u64) -> String {
+    format!("{WHEN}*{time}{WHEN_ENDS}")
+}
+
+/// The same in numbers, such as "12/11/2026".
 pub fn date_only(time: u64) -> String {
     format!("{WHEN}%{time}{WHEN_ENDS}")
 }

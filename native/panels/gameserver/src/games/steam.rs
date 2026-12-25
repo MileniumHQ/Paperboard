@@ -4,6 +4,7 @@
 //! In a server's folder, `install` has what it got, as v0.5 has it.
 mod run;
 mod said;
+pub mod workshop;
 
 use std::{
     fs, io,
@@ -120,7 +121,6 @@ impl Steam {
 
     /// Gets these from an app's Workshop, or what's new of them, for as long as `into` is kept. `going` hears how many
     /// are here. Returns where each is, in the same order.
-    #[cfg_attr(not(test), expect(dead_code, reason = "tModLoader's mods come this way, once Terraria has them"))]
     pub async fn download(&self, app: u32, items: &[u64], into: &Path, going: impl Fn(usize)) -> Result<Vec<PathBuf>> {
         if items.is_empty() {
             return Ok(Vec::new());

@@ -111,7 +111,6 @@ pub fn went(line: &str, app: u32) -> Option<Result<(), String>> {
 }
 
 /// Which item of a Workshop it has, or why it doesn't.
-#[cfg_attr(not(test), expect(dead_code, reason = "only `Steam::download` asks"))]
 pub fn item(line: &str) -> Option<(String, Result<(), String>)> {
     if let Some((item, _)) = line.strip_prefix("Success. Downloaded item ").and_then(|rest| rest.split_once(' ')) {
         return Some((item.into(), Ok(())));

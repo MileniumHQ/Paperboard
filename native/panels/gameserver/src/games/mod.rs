@@ -31,7 +31,7 @@ use self::{options::Field, release::Releases};
 use crate::{
     WORDS,
     list::Saved,
-    words::{Choice, Facts, Known, Land, Live, Moved, Naming, Offer, Order, Plan, Player, Project, Rule, Runtime, Setup, Step, Wanted, Who, World},
+    words::{Choice, Facts, Known, Land, Live, Moved, Naming, Offer, Order, Plan, Player, Project, Rule, Runtime, Setup, Step, Terms, Wanted, Who, World},
     world_files::Upload,
 };
 
@@ -513,18 +513,57 @@ pub struct Label {
     pub id: String,
     pub name: String,
     pub version: String,
+    /// The version of the server's software that it was made for, which an older one can't have.
+    pub built: String,
+    /// The IDs of those it can't do without.
+    pub needs: Vec<String>,
     /// It's for other software.
     pub stranger: bool,
 }
 
-/// A file of an add-on.
+/// Where the file of an add-on is.
+#[derive(Debug, PartialEq)]
+pub enum Comes {
+    Web {
+        url: String,
+        check: Check,
+    },
+    /// Something that players made for one of Steam's apps, by its number.
+    Workshop {
+        app: u32,
+        item: u64,
+    },
+}
+
+/// A file of an add-on. Without a name, it's called what its label says.
 #[derive(Debug, PartialEq)]
 pub struct Download {
     pub kind: &'static AddonKind,
     pub project: String,
     pub file: String,
-    pub url: String,
-    pub check: Check,
+    pub from: Comes,
+    /// What's written down about it, for those where that is.
+    pub record: Option<Record>,
+}
+
+/// What a server's folder says about an add-on beside its file.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Record {
+    /// Its ID in the library, or nothing for one that someone uploaded.
+    pub project: String,
+    pub name: String,
+    /// Where its picture is.
+    pub icon: String,
+    /// Which one it is of all there were.
+    pub release: String,
+}
+
+/// Where a server's folder says which add-ons are on, and where each is from.
+pub trait Notes: Sync {
+    /// By their files, and the IDs of those that are on.
+    fn read(&self, folder: &Path) -> Result<(BTreeMap<String, Record>, HashSet<String>)>;
+    /// These are new and on, and those are gone. Each is the name of a file, and an ID.
+    fn write(&self, folder: &Path, new: &[(&str, &str, &Record)], gone: &[(&str, &str)]) -> Result<()>;
 }
 
 /// What add-ons a server can have, and the library they come from.
@@ -541,20 +580,42 @@ pub trait Addons: Sync {
     fn folder(&self, kind: &AddonKind, world: &str) -> PathBuf;
     /// The server put this there itself.
     fn is_own(&self, kind: &AddonKind, file: &str) -> bool;
+    /// What's written down about them, when that is. Without it, the library knows them by their files.
+    fn notes(&self) -> Option<&'static dyn Notes> {
+        None
+    }
     /// Fails for a file that can't be one.
     fn label(&self, kind: &AddonKind, software: &str, path: &Path) -> Result<Label>;
     fn library(&self) -> &'static str;
     /// Its page of these.
     fn page(&self, kind: &AddonKind) -> &'static str;
-    /// Those of these files that the library has, by their SHA-512, or SHA-1 for what's linked.
+    /// Its page of one of them.
+    fn page_of(&self, kind: &AddonKind, project: &str) -> String {
+        format!("{}/project/{project}", self.page(kind))
+    }
+    /// Those of these files that the library has, by their SHA-512, or SHA-1 for what's linked. One that something's
+    /// written down about goes by its project and release, with an `@` between them.
     fn known(&self, choice: Choice, files: Vec<(&'static AddonKind, String)>, endpoints: Endpoints) -> Pending<BTreeMap<String, Known>>;
     /// Those that go by these words, or are used most.
-    fn find(&self, choice: Choice, kind: &'static AddonKind, typed: String, endpoints: Endpoints) -> Pending<Vec<Offer>>;
+    fn find(&self, choice: Choice, kind: &'static AddonKind, typed: String, endpoints: Endpoints) -> Pending<(Vec<Offer>, Terms)>;
     fn about(&self, choice: Choice, kind: &'static AddonKind, project: String, endpoints: Endpoints, lang: String) -> Pending<Project>;
     /// What else the first of these needs beside what the server has. The others are wanted with it.
     fn plan(&self, choice: Choice, wanted: Vec<Wanted>, has: HashSet<String>, endpoints: Endpoints, lang: String) -> Pending<Plan>;
     /// The files of these and of all they need beside what the server has.
     fn get(&self, choice: Choice, wanted: Vec<Wanted>, has: HashSet<String>, endpoints: Endpoints, lang: String) -> Pending<Vec<Download>>;
+    /// The file for this version of its software, in what came from a Workshop.
+    fn pick(&self, _item: &Path, _version: &str) -> Result<PathBuf> {
+        bail!("nothing comes from there")
+    }
+}
+
+/// The numbers of a version, to tell which is newer. A 0 at its end says nothing.
+pub fn numbers(version: &str) -> Vec<u32> {
+    let mut all: Vec<u32> = version.split('.').map_while(|own| own.parse().ok()).collect();
+    while all.last() == Some(&0) {
+        all.pop();
+    }
+    all
 }
 
 /// Something that a server listens on beside its own port. It's UDP, and TCP too for some.

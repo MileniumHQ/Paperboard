@@ -688,6 +688,28 @@ pub struct Shelf {
     pub made: bool,
     /// How many files came in its modpack.
     pub packed: usize,
+    pub terms: Terms,
+}
+
+/// What a library wants said where something of its own is, and what it calls itself there. Nothing for most.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Terms {
+    pub name: String,
+    pub link: String,
+    pub said: Vec<String>,
+}
+
+/// How an add-on is there.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Stands {
+    #[default]
+    Installed,
+    Uploaded,
+    /// The server doesn't load it.
+    Off,
+    Unreadable,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -704,6 +726,7 @@ pub struct Addon {
     pub damaged: Option<String>,
     /// What the file has to be is known, so that it can be checked.
     pub sure: bool,
+    pub stands: Stands,
     /// What the library knows of it, if it has it.
     pub known: Option<Known>,
 }
@@ -730,7 +753,23 @@ pub struct Offer {
     pub about: String,
     /// Where it is, or once a window hears of it, the picture's name.
     pub icon: String,
-    pub downloads: u64,
+    pub used: Used,
+}
+
+/// What a library says of how much something is used.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Used {
+    Downloads(u64),
+    Subscribers(u64),
+    /// Nothing, but when it was last changed, in milliseconds since 1970.
+    Updated(u64),
+}
+
+impl Default for Used {
+    fn default() -> Self {
+        Self::Downloads(0)
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -740,14 +779,10 @@ pub struct Project {
     /// All that its page says, as Markdown, and the names of the pictures in it, by where they are.
     pub body: String,
     pub pictures: BTreeMap<String, String>,
-    pub license: String,
     /// Its page there.
     pub link: String,
-    pub follows: u64,
-    /// In milliseconds since 1970.
-    pub updated: i64,
-    /// The software it's for.
-    pub loaders: Vec<String>,
+    /// What else there is to know, in the language of whoever looks, each with what it is.
+    pub facts: Vec<(String, String)>,
     /// Those that fit the server, the best first.
     pub releases: Vec<Release>,
 }
@@ -789,9 +824,9 @@ pub struct Part {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Updated {
-    /// How many were looked at, and how many of them are other ones now.
+    /// How many were looked at, and those that are other ones now, by name.
     pub all: usize,
-    pub done: usize,
+    pub done: Vec<String>,
     /// None fits these: the file, its name, and the versions of the game that the newest is for.
     pub stranded: Vec<(String, String, Vec<String>)>,
     /// Why not, by name.

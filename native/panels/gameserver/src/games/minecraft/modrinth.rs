@@ -10,6 +10,7 @@ use std::{
 use anyhow::{Context, Result, bail, ensure};
 use fetch::Check;
 use jiff::Timestamp;
+use paper::lang::{compact, day_of};
 use pulldown_cmark::{Event, Parser, Tag};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -18,8 +19,9 @@ use tokio::task::JoinSet;
 use super::{addons, at, launch::numbers, software};
 use crate::{
     WORDS,
-    games::{AddonKind, Addons, Download, Endpoints, PackRelease},
-    words::{Choice, Known, Offer, Pack, Part, Plan, Project, Release, Wanted},
+    addons::capitalized,
+    games::{AddonKind, Addons, Comes, Download, Endpoints, PackRelease},
+    words::{Choice, Known, Offer, Pack, Part, Plan, Project, Release, Used, Wanted},
 };
 
 /// How many it's asked about at once.
@@ -142,7 +144,7 @@ impl Own {
             name: self.title.clone(),
             about: self.description.clone(),
             icon: self.icon_url.clone().unwrap_or_default(),
-            downloads: self.downloads,
+            used: Used::Downloads(self.downloads),
         }
     }
 }
@@ -250,7 +252,7 @@ impl Library {
         self.may_have(&file.url, &file.hashes)?;
         ensure!(!kind.linked || file.hashes.sha1.len() == 40, "a file that the game can't check");
         let check = if kind.linked { Check::Sha1(file.hashes.sha1.clone()) } else { Check::Sha512(file.hashes.sha512.clone()) };
-        Ok(Download { kind, project: own.project_id, file: name.clone(), url: file.url.clone(), check })
+        Ok(Download { kind, project: own.project_id, file: name.clone(), from: Comes::Web { url: file.url.clone(), check }, record: None })
     }
 }
 
@@ -338,7 +340,7 @@ async fn search(typed: String, facets: Vec<Vec<String>>, many: u32, endpoints: &
             name: text("title"),
             about: text("description"),
             icon: text("icon_url"),
-            downloads: own["downloads"].as_u64().unwrap_or_default(),
+            used: Used::Downloads(own["downloads"].as_u64().unwrap_or_default()),
         }
     };
     // It has some that say otherwise by themselves. Nothing that's for players is for servers
@@ -356,15 +358,20 @@ pub async fn about(choice: Choice, kind: &'static AddonKind, project: String, en
         "" => own.id.trim_start_matches("LicenseRef-").replace('-', " "),
         name => name.into(),
     });
+    let loaders = own.loaders.iter().map(|own| capitalized(own)).collect::<Vec<_>>().join(", ");
+    let facts = [
+        ("downloads", compact(&lang, own.downloads)),
+        ("follows", compact(&lang, own.followers)),
+        ("lastUpdated", day_of(own.updated.as_millisecond().max(0) as u64)),
+        ("license", license.unwrap_or_default()),
+        ("loaders", if loaders.is_empty() { WORDS.get(&lang, "addons.unknown", &[]) } else { loaders }),
+    ];
     Ok(Project {
         offer: own.offer(),
-        license: license.unwrap_or_default(),
+        facts: facts.map(|(words, value)| (WORDS.get(&lang, &format!("addons.detail.{words}"), &[]), value)).into(),
         link: format!("https://modrinth.com/{}/{}", own.project_type, own.slug),
         pictures: pictures_in(&own.body).into_iter().map(|address| (address, String::new())).collect(),
         body: own.body,
-        follows: own.followers,
-        updated: own.updated.as_millisecond(),
-        loaders: own.loaders,
         releases: all.into_iter().take(SOME_RELEASES).map(|own| Release { id: own.id, version: own.version_number }).collect(),
     })
 }

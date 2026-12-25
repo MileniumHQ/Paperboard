@@ -4,6 +4,7 @@
 //! game writes for itself. It takes commands where it runs, and answers there.
 mod launch;
 mod message;
+mod mods;
 mod options;
 mod output;
 mod players;
@@ -20,7 +21,7 @@ use paper::{ConsoleLineType, styled::Styled};
 use serde_json::{Map, Value, json};
 
 use self::releases::{MODDED, Modded, VANILLA, Vanilla};
-use super::{Hosts, Icon, Its, Keep, Launch, Listing, Players, Releases, Runs, Said, Software, Tile, Worlds, colors, options::Field, release};
+use super::{Addons, Hosts, Icon, Its, Keep, Launch, Listing, Players, Releases, Runs, Said, Software, Tile, Worlds, colors, options::Field, release};
 use crate::{
     WORDS,
     words::{Facts, Moved},
@@ -57,6 +58,10 @@ impl Runs for Terraria {
     fn hosts(&self) -> Option<Hosts> {
         let systems = &[("linux", "Linux"), ("windows", "Windows")];
         Some(Hosts { server: "terraria.server", systems, processors: &["x86_64"], processor: "hosts.processor" })
+    }
+
+    fn addons(&self) -> Option<&'static dyn Addons> {
+        Some(&mods::Mods)
     }
 
     fn first(&self, _folder: &Path, taken: &HashSet<u16>) -> Result<Map<String, Value>> {

@@ -1,5 +1,7 @@
 //! What the tests of servers share.
 #![allow(dead_code, reason = "each of them uses some of it")]
+pub mod made;
+
 use std::{
     fs,
     io::{Cursor, Write},
@@ -173,16 +175,23 @@ while [ $# -gt 0 ]; do
             cp "$(dirname "$0")/server" "$into/valheim_server.x86_64"
             printf '"AppState"\n{\n"appid" "%s"\n"StateFlags" "4"\n"buildid" "%s"\n}\n' "$2" "$newest" > "$into/steamapps/appmanifest_$2.acf"
             echo "Success! App '$2' fully installed." ;;
+        +workshop_download_item)
+            items=$(cat "$(dirname "$0")/items")
+            [ -d "$items/$3" ] || { echo "ERROR! Download item $3 failed (No match)."; shift; continue; }
+            mkdir -p "$into/steamapps/workshop/content/$2"
+            cp -r "$items/$3" "$into/steamapps/workshop/content/$2/"
+            echo "Success. Downloaded item $3 to \"$into/steamapps/workshop/content/$2/$3\" (12 bytes) " ;;
     esac
     shift
 done
 "##;
 
-/// Lets a computer get servers from Steam, whose newest build is this.
+/// Lets a computer get servers from Steam, whose newest build is this, and what players made from `workshop` in its folder.
 pub fn put_steam(home: &Path, newest: &str) {
     let bin = home.join("packages/steamcmd/bin");
+    let items = home.join("workshop");
     fs::create_dir_all(bin.join("linux32")).unwrap();
-    for (file, text) in [("steamcmd.sh", STEAMCMD), ("server", VALHEIM), ("newest", newest), ("linux32/steamcmd", "")] {
+    for (file, text) in [("steamcmd.sh", STEAMCMD), ("server", VALHEIM), ("newest", newest), ("items", items.to_str().unwrap()), ("linux32/steamcmd", "")] {
         fs::write(bin.join(file), text).unwrap();
         fs::set_permissions(bin.join(file), fs::Permissions::from_mode(0o755)).unwrap();
     }

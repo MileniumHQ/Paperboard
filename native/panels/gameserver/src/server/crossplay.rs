@@ -105,6 +105,6 @@ impl Server {
         let has = self.shelf.labelled(self.kind_of_parts(self.addons().ok()?).ok()?)?;
         let here = own.parts().iter().filter(|id| has.contains(*id)).count();
         let on = here == own.parts().len();
-        Some(Seen::Crossplay(words::Crossplay { on, half: here > 0 && !on, files: self.crossing.all.clone(), trouble: self.shelf.trouble.clone() }))
+        Some(Seen::Crossplay(words::Crossplay { on, half: here > 0 && !on, files: self.crossing.all.clone(), trouble: self.shelf.trouble(&self.lang) }))
     }
 }

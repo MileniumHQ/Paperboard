@@ -309,13 +309,6 @@
         "removeBackup": "Couldn't delete the backup",
         "schedule": "Couldn't change the backups' settings",
         "automation": "Couldn't save the automation settings",
-        "addon": {
-            "get": "Couldn't install the add-on",
-            "remove": "Couldn't remove the add-on",
-            "add": "Couldn't upload the add-on",
-            "reload": "Couldn't reload the datapacks",
-            "update": "Couldn't update the add-ons"
-        },
         "files": {
             "make": "Couldn't make the folder",
             "rename": "Couldn't rename it",
@@ -346,6 +339,29 @@
         "valheim": {
             "managed": "Installed Valheim files are managed by Updates",
             "stopFirst": "Stop Valheim before editing its files"
+        },
+        "mods": {
+            "notOne": "Not a tModLoader mod",
+            "damaged": "The mod's file is damaged",
+            "badList": "enabled.json is not a list of mod names; fix or remove it in Files",
+            "badRecords": "paperboard-mods.json is not a record of mods; remove it in Files",
+            "noBuild": "The Workshop item has no build for tModLoader {version}",
+            "manyBuilds": "The Workshop item has more than one mod file in the folder for this server",
+            "tooNew": "{title} was built for tModLoader {built}, newer than this server's {version}",
+            "needs": {
+                "one": "{title} needs {missing}, which isn't installed. Install it first.",
+                "other": "{title} needs {missing}, which aren't installed. Install them first."
+            },
+            "neededBy": {
+                "one": "{others} needs {title}. Uninstall it first.",
+                "other": "{others} need {title}. Uninstall them first."
+            }
+        },
+        "workshop": {
+            "notAnId": "Not a Workshop item id: {id}",
+            "gone": "Steam Workshop has no public item {ids}",
+            "neededGone": "Steam Workshop has no public item {ids}, which this mod requires.",
+            "needsTooMuch": "This mod's requirements go deeper than Paperboard follows; install them one by one"
         }
     },
     "launch": {
@@ -653,7 +669,8 @@
             "plugin": "Plugins",
             "mod": "Mods",
             "datapack": "Datapacks",
-            "resourcepack": "Resource Pack"
+            "resourcepack": "Resource Pack",
+            "tmod": "Mods"
         },
         "noFit": "{name} has no version for {software} {version}.",
         "elsewhere": "It needs {name}, which isn't on Modrinth. Install that first, then upload this one.",
@@ -707,6 +724,7 @@
         },
         "detail": {
             "about": "About",
+            "uploadedNote": "You uploaded this file. {source} has no record of it, so there are no details or updates to show.",
             "outsideNote": "This file was added outside Paperboard. {source} has no record of it, so there are no details or updates to show.",
             "loading": "Loading details from {source}...",
             "noDescription": "No description provided.",
@@ -717,6 +735,11 @@
             "lastUpdated": "Last Updated",
             "license": "License",
             "loaders": "Loaders",
+            "subscribers": "Subscribers",
+            "favorites": "Favorites",
+            "size": "Size",
+            "tags": "Tags",
+            "none": "None",
             "installedVersion": "Installed Version",
             "unknownVersion": "Unknown (installed outside Paperboard)",
             "notInstalled": "Not installed"
@@ -774,7 +797,11 @@
             "noBuild": "This plugin has no build for Minecraft {version}.",
             "noVersion": "Unknown version",
             "removeTitle": "Uninstall {name}",
-            "removeBody": "This moves the jar out of the server's {dir}/ folder into a .trash folder inside the server folder, where it can be restored. The change takes effect after a restart."
+            "removeBody": "This moves the jar out of the server's {dir}/ folder into a .trash folder inside the server folder, where it can be restored. The change takes effect after a restart.",
+            "failed": {
+                "remove": "Couldn't uninstall {title}",
+                "add": "Couldn't add the plugins"
+            }
         },
         "mod": {
             "noun": "mod",
@@ -788,7 +815,11 @@
             "noBuild": "This mod has no build for Minecraft {version}.",
             "noVersion": "Unknown version",
             "removeTitle": "Uninstall {name}",
-            "removeBody": "This moves the jar out of the server's {dir}/ folder into a .trash folder inside the server folder, where it can be restored. The change takes effect after a restart."
+            "removeBody": "This moves the jar out of the server's {dir}/ folder into a .trash folder inside the server folder, where it can be restored. The change takes effect after a restart.",
+            "failed": {
+                "remove": "Couldn't uninstall {title}",
+                "add": "Couldn't add the mods"
+            }
         },
         "datapack": {
             "noun": "datapack",
@@ -805,7 +836,10 @@
             "removeTitle": "Remove datapack",
             "removeBody": "Move {title} out of {world}/datapacks/ into the server folder's trash?",
             "removeOnline": "Move {title} out of {world}/datapacks/ into the server folder's trash? It stays loaded until the next reload or restart.",
-            "installNote": "Installs into {world}/datapacks/."
+            "installNote": "Installs into {world}/datapacks/.",
+            "failed": {
+                "add": "Couldn't add the datapacks"
+            }
         },
         "resourcepack": {
             "noun": "resource pack",
@@ -820,7 +854,60 @@
             "setOutside": "Set outside Paperboard",
             "removeTitle": "Remove resource pack",
             "removeBody": "Stop offering {title} to players? server.properties no longer points at it. Players get the change the next time the server starts.",
-            "installNote": "Players download it from Modrinth when they join."
+            "installNote": "Players download it from Modrinth when they join.",
+            "failed": {
+                "get": "Couldn't use {title}",
+                "remove": "Couldn't remove the resource pack",
+                "link": "Couldn't use this resource pack"
+            }
+        },
+        "subscribers": "{count} subscribers",
+        "updated": "Updated {date}",
+        "uploaded": "Uploaded",
+        "off": "Off",
+        "unreadableBadge": "Unreadable",
+        "notAdded": "Nothing was added. {file}: {why}",
+        "tmod": {
+            "noun": "mod",
+            "nouns": "mods",
+            "scope": "tModLoader mods",
+            "emptySearch": "No mods matched your search.",
+            "installed": "Installed Mods",
+            "listFailed": "Couldn't read tModLoader/Mods/",
+            "openPage": "Open on Steam Workshop",
+            "upload": "Upload mods",
+            "added": {
+                "one": "{names} is on.",
+                "other": "{names} are on."
+            },
+            "restart": "{did} Restart the server to load the change.",
+            "nextStart": "{did} It loads the next time the server starts.",
+            "recommended": "Latest · updated {version}",
+            "kept": "Mods already on the server are kept as they are.",
+            "off": "Not in enabled.json, so tModLoader skips it",
+            "noVersion": "Unknown version",
+            "noBuild": "Steam Workshop has no file for tModLoader {version}.",
+            "removeTitle": "Uninstall {title}",
+            "removeBody": "This moves the mod out of tModLoader/Mods/ into a .trash folder inside the server folder, where it can be restored, and turns it off. The change takes effect after a restart.",
+            "updates": {
+                "nothingTitle": "Up to date",
+                "nothingBody": "No mods from the Workshop are installed.",
+                "upToDateBody": "Every Workshop mod is on its latest upload.",
+                "updatedBody": "{names} updated.",
+                "notCheckedBody": "Steam Workshop no longer lists these mods. Uninstall them, or upload a file by hand."
+            },
+            "failed": {
+                "remove": "Couldn't uninstall {title}",
+                "add": "Couldn't add the mods"
+            }
+        },
+        "failed": {
+            "get": "Couldn't install {title}",
+            "remove": "Couldn't remove {title}",
+            "update": "Couldn't update the {units}",
+            "removeSome": "Couldn't uninstall the {unit}",
+            "removeAll": "Couldn't uninstall the add-ons",
+            "reload": "Couldn't reload the datapacks"
         }
     },
     "worlds": {
@@ -1838,7 +1925,11 @@
             "noVersionNumbered": "{what} has no version {number} for this server",
             "notPng": "A server icon is made from a PNG, and {name} is {type}",
             "noLoaderSetting": "This server has no loader setting \"{id}\" now",
-            "noCrossplaySetting": "This server has no crossplay setting \"{id}\" now"
+            "noCrossplaySetting": "This server has no crossplay setting \"{id}\" now",
+            "modsGone": {
+                "one": "Steam Workshop no longer lists {mods}; uninstall it or upload a file by hand",
+                "other": "Steam Workshop no longer lists {mods}; uninstall them or upload a file by hand"
+            }
         },
         "categories": {
             "servers": "Servers",
@@ -2849,6 +2940,52 @@
                 "permitted-players": {
                     "name": "Permitted Players",
                     "description": "The players on Valheim's permitted list; when it has anyone, only they can join"
+                }
+            }
+        },
+        "mods": {
+            "command": {
+                "install-mod": {
+                    "name": "Install Mod",
+                    "text": "Install mod {mod}",
+                    "description": "Installs a Steam Workshop mod and the mods it needs, as Mods does; a running server takes it at its next start",
+                    "with": {
+                        "mod": "Workshop Item"
+                    },
+                    "about": {
+                        "mod": "Its Steam Workshop id"
+                    }
+                },
+                "update-mods": {
+                    "name": "Update Mods",
+                    "description": "Downloads the newest upload of every Steam Workshop mod, as Mods does; a running server takes it at its next start",
+                    "gives": "Updated Mods"
+                },
+                "remove-mod": {
+                    "name": "Remove Mod",
+                    "text": "Remove mod {mod}",
+                    "description": "Uninstalls a mod, unless another mod needs it; a running server takes it at its next start",
+                    "with": {
+                        "mod": "Mod"
+                    },
+                    "about": {
+                        "mod": "Its file in Mods"
+                    }
+                },
+                "add-mod-file": {
+                    "name": "Add Mod File",
+                    "text": "Add mod file {file}",
+                    "description": "Adds a .tmod file, as uploading one in Mods does; a running server takes it at its next start",
+                    "with": {
+                        "file": "Mod File"
+                    },
+                    "gives": "Added Mods"
+                }
+            },
+            "value": {
+                "mods": {
+                    "name": "Mods",
+                    "description": "The files of the mods the server has, as Mods lists them"
                 }
             }
         }

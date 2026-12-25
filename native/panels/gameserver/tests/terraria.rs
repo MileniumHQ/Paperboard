@@ -2,9 +2,15 @@
 #![cfg(all(target_os = "linux", target_arch = "x86_64"))]
 mod common;
 
-use std::{fs, os::unix::fs::PermissionsExt, time::Duration};
+use std::{
+    collections::BTreeMap,
+    fs,
+    os::unix::fs::PermissionsExt,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
-use common::*;
+use common::{made::made, *};
 use paper::store;
 use serde_json::{Value, json};
 use testkit::{Window, service};
@@ -171,4 +177,88 @@ async fn a_world_that_the_game_cannot_open_ends_the_start_and_says_why() {
     assert!(printed.as_str().unwrap().contains("Terraria can't open the active world"), "{printed}");
     until(&mut app, "server-status", json!("offline")).await;
     assert_eq!(fs::read_to_string(a.server.join("worlds/Later.wld")).unwrap(), "of a newer Terraria");
+}
+
+/// What Steam has of each mod by its number: when it was changed last, what it's called, and what it needs.
+type Items = Arc<Mutex<BTreeMap<u64, (u64, &'static str, Vec<&'static str>)>>>;
+
+/// Looks things up the way Paperboard's service does. It says nothing about any of them when one is gone.
+async fn workshop(items: Items) -> String {
+    service(move |_, path| {
+        let items = items.lock().unwrap();
+        let (kind, asked) = path.strip_prefix("/tmodloader/")?.split_once('?')?;
+        let ids: Vec<u64> = match kind {
+            "search" => items.keys().copied().collect(),
+            _ => asked.strip_prefix("ids=")?.split("%2C").map(|own| own.parse().unwrap()).collect(),
+        };
+        let item = |id: u64| {
+            let (updated, title, needs) = items.get(&id)?;
+            let own = json!({"id": id.to_string(), "title": title, "description": "", "previewImageUrl": null, "tags": [], "subscriptions": 5});
+            let more = json!({"favorites": 1, "timeUpdated": updated, "fileSize": 12, "children": needs});
+            Some(own.as_object().unwrap().clone().into_iter().chain(more.as_object().unwrap().clone()).collect::<serde_json::Map<_, _>>())
+        };
+        let found = ids.into_iter().map(item).collect::<Option<Vec<_>>>()?;
+        let meta = json!({"attribution": "Powered by Steam", "source": "https://steam", "legal": "", "disclaimer": ""});
+        Some(json!({ "items": found, "meta": meta }).to_string())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn mods_come_with_what_they_need_and_one_that_is_gone_keeps_none_from_being_updated() {
+    let a = terraria(json!({"software": "tmodloader", "version": "2026.10.3.1"})).await;
+    let home = a.computer.dir.path();
+    put_steam(home, "1");
+    let put = |id: u64, folder: &str, file: &str, own: &[u8]| {
+        let folder = home.join(format!("workshop/{id}/{folder}"));
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join(file), own).unwrap();
+    };
+    put(19, "2026.8", "Storage.tmod", &made("Storage", "2026.8.1", "Storage", &["Common"]));
+    put(19, "2026.11", "Storage.tmod", b"for a newer tModLoader");
+    put(20, "2026.8", "Common.tmod", &made("Common", "2026.8.1", "Common Things", &[]));
+    let items: Items = Arc::new(Mutex::new([(19, (1, "Storage", vec!["20"])), (20, (1, "Common Things", Vec::new()))].into()));
+    let service = workshop(items.clone()).await;
+    store::save(&home.join("local/endpoints.json"), &json!({ ID: { "modscan": service } })).unwrap();
+
+    let mut app = a.computer.window().await;
+    let app = &mut app;
+    let folder = a.server.join("tModLoader/Mods");
+    let on = || store::load::<Value>(&folder.join("enabled.json")).unwrap().unwrap();
+    run(app, "install-mod", json!({ "mod": "19" })).await.unwrap();
+    assert_eq!(read(app, "mods").await, json!(["Common.tmod", "Storage.tmod"]));
+    assert_eq!(on(), json!(["Storage", "Common"]));
+    let kept = run(app, "remove-mod", json!({ "mod": "Common.tmod" })).await.unwrap_err();
+    assert!(kept.contains("Storage needs Common Things"), "{kept}");
+
+    // One's gone, and the other is newer
+    let newer = made("Common", "2026.8.1", "Common Things", &["Storage"]);
+    put(20, "2026.8", "Common.tmod", &newer);
+    *items.lock().unwrap() = [(20, (2, "Common Things", Vec::new()))].into();
+    let gone = run(app, "update-mods", json!({})).await.unwrap_err();
+    assert!(gone.contains("no longer lists Storage"), "{gone}");
+    assert_eq!(fs::read(folder.join("Common.tmod")).unwrap(), newer);
+
+    // Someone's own file needs what isn't there
+    let mut window = a.computer.window().await;
+    window.open();
+    show_soon(&mut window, "Server a").await;
+    window.until(|own| own.all("PaperList").iter().any(|list| list["key"] == "pages")).await;
+    choose(&window, "pages", "tmod");
+    let mut upload = async |file: &str, own: Vec<u8>, said: &str| {
+        let path = home.join(file);
+        fs::write(&path, own).unwrap();
+        window.until(|own| own.all("PaperButton").iter().any(|own| own["key"] == "upload" && own["disabled"] != true)).await;
+        let offered = window.offer(&[(file, &path)], &[]);
+        window.act("PaperButton", |own| own["key"] == "upload", "onClick", serde_json::to_value(&offered).unwrap());
+        window.until(|own| own.toasts.iter().any(|toast| toast.contains(said)) || has(own, said)).await;
+    };
+    upload("mine.tmod", made("Mine", "2026.8.1", "My Mod", &["Absent"]), "My Mod needs Absent").await;
+    assert!(!folder.join("Mine.tmod").exists());
+    upload("mine.tmod", made("Mine", "2026.12.1", "My Mod", &[]), "2026.12.1").await;
+    assert!(!folder.join("Mine.tmod").exists());
+    upload("mine.tmod", made("Mine", "2026.8.1", "My Mod", &["Common"]), "Uploaded").await;
+    // The game finds a mod by its file's name
+    assert!(folder.join("Mine.tmod").exists());
+    assert_eq!(on(), json!(["Storage", "Common", "Mine"]));
 }

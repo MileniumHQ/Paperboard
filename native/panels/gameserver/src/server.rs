@@ -1182,9 +1182,10 @@ impl Server {
 
 /// Why something went wrong, for a person who reads this language.
 pub fn explain(error: &Error, lang: &str) -> String {
-    match error.downcast_ref::<fetch::Trouble>() {
-        Some(trouble) => trouble.say(lang),
-        None => format!("{error:#}"),
+    match (error.downcast_ref::<fetch::Trouble>(), error.downcast_ref::<paper::problem::Problem>()) {
+        (Some(trouble), _) => trouble.say(lang),
+        (_, Some(problem)) => problem.say(lang),
+        _ => format!("{error:#}"),
     }
 }
 

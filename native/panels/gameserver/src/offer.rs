@@ -19,6 +19,7 @@ fn sets(server: &Server) -> Vec<String> {
         let mods = own.mods();
         own.kinds(software).iter().any(|kind| mods.contains(kind))
     });
+    let mods = runs.and_then(|own| own.addons()).is_some_and(|own| own.notes().is_some() && !own.kinds(software).is_empty()) && server.is_set_up;
     let packs = runs.filter(|_| server.is_set_up).and_then(|own| own.packs()).is_some_and(|own| own.fits(software));
     let set_up = runs.filter(|_| server.is_set_up);
     let loader = set_up.and_then(|own| own.loader(software)).is_some_and(|own| !own.is_empty());
@@ -30,6 +31,7 @@ fn sets(server: &Server) -> Vec<String> {
     let map = set_up.is_some_and(|own| own.map(&server.facts.version).is_some());
     let more = [
         (takes, "plugins"),
+        (mods, "mods"),
         (packs, "modpacks"),
         (loader, "loader"),
         (crossplay, "crossplay"),
@@ -451,6 +453,18 @@ fn terraria(all: &mut Offer, lang: &str) {
     all.add("server", "dns", "terraria", [install_software("terraria")]);
     all.add("worlds", "public", "terraria", [command("create-world").icon("add_location_alt").with(new_world("terraria", lang))]);
     all.add("chat", "chat", "terraria", [command("set-message-of-the-day").icon("campaign").with([text("message").maybe()])]);
+    all.add(
+        "plugins",
+        "extension",
+        "mods",
+        [
+            command("install-mod").icon("download").with([text("mod").any_value()]),
+            command("update-mods").icon("sync").gives("list<text>"),
+            command("remove-mod").icon("delete").with([text("mod")]),
+            command("add-mod-file").icon("upload").with([own("file")]).gives("list<text>"),
+            value("mods", "list<text>").icon("extension"),
+        ],
+    );
 }
 
 fn valheim(all: &mut Offer) {
@@ -476,13 +490,14 @@ mod tests {
 
     #[test]
     fn every_block_is_whole_in_every_language() {
-        let server = |id: &str, software: &str| {
+        let of = |game: &str, id: &str, software: &str| {
             let choice = crate::words::Choice { software: software.into(), ..Default::default() };
-            Server { id: id.into(), name: id.into(), game: "minecraft".into(), is_set_up: true, choice, ..Default::default() }
+            Server { id: id.into(), name: id.into(), game: game.into(), is_set_up: true, choice, ..Default::default() }
         };
-        let all = projects(&[server("a", "paper"), server("b", "vanilla"), server("c", "fabric")]);
+        let server = |id: &str, software: &str| of("minecraft", id, software);
+        let all = projects(&[server("a", "paper"), server("b", "vanilla"), server("c", "fabric"), of("terraria", "d", "tmodloader")]);
         let sets: Vec<Vec<&str>> = all.iter().map(|own| own.sets[2..].iter().map(String::as_str).collect()).collect();
-        assert_eq!(sets, [vec!["plugins", "loader", "crossplay"], vec![], vec!["plugins", "modpacks", "crossplay"]]);
+        assert_eq!(sets, [vec!["plugins", "loader", "crossplay"], vec![], vec!["plugins", "modpacks", "crossplay"], vec!["mods", "kicks", "roster", "saves"]]);
         for lang in ["en", "es-419", "fr-CA"] {
             assert_eq!(offer(&all, lang).mistakes(), Vec::<String>::new(), "{lang}");
         }

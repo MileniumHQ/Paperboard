@@ -3,7 +3,7 @@
 use std::fmt::Display;
 
 use paper::{
-    lang::{compact, date},
+    lang::{compact, day_of},
     *,
 };
 use serde::{Deserialize, Serialize};
@@ -12,7 +12,7 @@ use crate::{
     WORDS,
     games::{AddonKind, Addons},
     window::{Act, Computer, Dialog, Notice, Window, find, icon, row},
-    words::{Addon, Errand, Look, Offer, Part, Plan, Project, Seen, Server, Shelf, Status, To, Updated, Wanted},
+    words::{Addon, Errand, Look, Offer, Part, Plan, Project, Seen, Server, Shelf, Stands, Status, Terms, To, Updated, Used, Wanted},
 };
 
 /// How much of what one is about is on its card, and over its page.
@@ -86,17 +86,6 @@ pub fn versioned(version: &str) -> String {
 pub fn capitalized(text: &str) -> String {
     let mut all = text.chars();
     all.next().map(|first| first.to_uppercase().chain(all).collect()).unwrap_or_default()
-}
-
-/// The key of the words for when this can't be done.
-pub fn failed(errand: &Errand) -> &'static str {
-    match errand {
-        Errand::Remove { .. } | Errand::RemoveAll => "errors.addon.remove",
-        Errand::Crossplay(_) => "errors.crossplay",
-        Errand::Update(_) => "errors.addon.update",
-        Errand::Add { .. } => "errors.addon.add",
-        Errand::Get(_) | Errand::Link { .. } | Errand::Again => "errors.addon.get",
-    }
 }
 
 /// Which page this is about, and whom.
@@ -183,7 +172,7 @@ impl Window {
         !shown.project.is_empty() || self.shelf_of(computer, server).is_some_and(|shelf| shelf.all.iter().any(|own| shown.is(own)))
     }
 
-    /// The words for this kind of add-on.
+    /// The words for this kind of add-on: its own, if there are any for that.
     pub fn of_kind(&self, server: &Server, kind: &str, key: &str, more: &[(&str, &dyn Display)]) -> String {
         let (addons, folder) = Self::addons_of(server)
             .and_then(|(addons, kinds)| kinds.into_iter().find(|own| own.id == kind).map(|kind| (addons.library(), addons.folder(kind, &server.facts.world))))
@@ -197,7 +186,35 @@ impl Window {
             ("unit", &unit),
             ("units", &units),
         ];
-        WORDS.get(&self.lang, &format!("addons.{key}").replace("{kind}", kind), &[more, &own].concat())
+        let all = [more, &own].concat();
+        let theirs = WORDS.find(&self.lang, &format!("addons.{kind}.{key}"), &all);
+        theirs.unwrap_or_else(|| WORDS.get(&self.lang, &format!("addons.{key}").replace("{kind}", kind), &all))
+    }
+
+    /// What it says when this can't be done.
+    pub fn addon_failed(&self, computers: &[Computer], server: &str, errand: &Errand) -> String {
+        let Some((computer, server)) = find(computers, server) else { return String::new() };
+        let (kind, key, title) = match errand {
+            Errand::Crossplay(_) => return self.say("errors.crossplay"),
+            Errand::RemoveAll => return self.say("addons.failed.removeAll"),
+            Errand::Get(_) | Errand::Again => match &self.dialog {
+                Some(Dialog::InstallAddon(own)) => {
+                    (&own.shown.kind, "get", self.offer_of(computer, server, &own.shown).map(|own| own.name.clone()).unwrap_or_default())
+                }
+                _ => return self.say("addons.plan.failed"),
+            },
+            Errand::Remove { kind, files } => {
+                let own = self.shelf_of(computer, server).and_then(|shelf| shelf.all.iter().find(|own| own.kind == *kind && files.first() == Some(&own.file)));
+                match own.filter(|_| files.len() == 1) {
+                    Some(own) => (kind, "remove", self.addon_name(own)),
+                    None => (kind, "removeSome", String::new()),
+                }
+            }
+            Errand::Update(kind) => (kind, "update", String::new()),
+            Errand::Link { kind, .. } => (kind, "link", String::new()),
+            Errand::Add { kind, .. } => (kind, "add", String::new()),
+        };
+        self.of_kind(server, kind, &format!("failed.{key}"), &[("title", &title)])
     }
 
     /// Nothing else can be done about them meanwhile.
@@ -242,7 +259,8 @@ impl Window {
             children.extend(self.link_settings(page));
             children.extend(nodes![self.link_card(page)]);
         }
-        children.extend(nodes![self.search_card(&say("{kind}.noun"), &say("{kind}.scope"), addons.library(), addons.page(kind))]);
+        let terms = shelf.map(|shelf| &shelf.terms);
+        children.extend(nodes![self.search_card(&say("{kind}.noun"), &say("{kind}.scope"), addons.library(), addons.page(kind), terms)]);
         match computer.seen(&self.look_at_library(server, kind.id)) {
             Some(Seen::Library { trouble: Some(why), .. }) => children.extend(nodes![self.again(id, say("cards.searchFailedTitle"), why, away)]),
             Some(Seen::Library { all, .. }) => {
@@ -321,21 +339,32 @@ impl Window {
             children: nodes![words],
             ..Default::default()
         };
-        let quote = match notice {
-            Notice::Added(of, names) if of == kind => {
-                let mut said = names.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
-                if names.len() > 3 {
-                    said = WORDS.get(&self.lang, "addons.andMore", &[("names", &said), ("count", &(names.len() - 3))]);
-                }
-                quote("addons.added", self.of_kind(server, kind, "{kind}.added", &[("names", &said)]))
+        let listed = |names: &[String]| {
+            let said = names.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
+            match names.len().checked_sub(3).filter(|more| *more > 0) {
+                Some(more) => WORDS.get(&self.lang, "addons.andMore", &[("names", &said), ("count", &more)]),
+                None => said,
             }
-            Notice::Updated(of, all, done) if of == kind => {
-                let words = match (all, done) {
+        };
+        // Some say when the server has it too
+        let since = |words: String, running: bool| {
+            let when = if running { "restart" } else { "nextStart" };
+            WORDS.find(&self.lang, &format!("addons.{kind}.{when}"), &[("did", &words)]).unwrap_or(words)
+        };
+        let quote = match notice {
+            Notice::Added { kind: of, names, installed, running } if of == kind => {
+                let words = self.of_kind(server, kind, "{kind}.added", &[("names", &listed(names)), ("count", &names.len())]);
+                quote(if *installed { "addons.installed" } else { "addons.added" }, since(words, *running))
+            }
+            Notice::Updated { kind: of, all, done, running } if of == kind => {
+                let words = match (all, done.len()) {
                     (0, _) => "updates.nothing",
                     (_, 0) => "updates.upToDate",
                     _ => "updates.updated",
                 };
-                let quote = quote(&format!("addons.{words}Title"), self.of_kind(server, kind, &format!("{words}Body"), &[("count", done)]));
+                let body = self.of_kind(server, kind, &format!("{words}Body"), &[("count", &done.len()), ("names", &listed(done))]);
+                let body = if done.is_empty() { body } else { since(body, *running) };
+                let quote = PaperQuote { title: self.of_kind(server, kind, &format!("{words}Title"), &[]), ..quote("addons.added", body) };
                 PaperQuote { on_dismiss: Action::new(Act::Dismiss), ..quote }
             }
             Notice::Reloading(of) if of == kind => {
@@ -370,9 +399,16 @@ impl Window {
             _ if kind.linked && own.sure => (PaperBadgeVariant::Success, "addons.verified"),
             _ if kind.linked => (PaperBadgeVariant::Warning, "addons.noSum"),
             _ if own.folder => (PaperBadgeVariant::Monochrome, "addons.folder"),
-            _ => (PaperBadgeVariant::Success, "addons.installed"),
+            _ => match own.stands {
+                Stands::Installed => (PaperBadgeVariant::Success, "addons.installed"),
+                Stands::Uploaded => (PaperBadgeVariant::Monochrome, "addons.uploaded"),
+                Stands::Off => (PaperBadgeVariant::Warning, "addons.off"),
+                Stands::Unreadable => (PaperBadgeVariant::Warning, "addons.unreadableBadge"),
+            },
         };
         let footer = match &own.damaged {
+            Some(why) if own.stands == Stands::Unreadable => why.clone(),
+            None if own.stands == Stands::Off => self.of_kind(server, kind.id, "{kind}.off", &[]),
             Some(why) => WORDS.get(&self.lang, "addons.unreadable", &[("error", why)]),
             None if kind.linked && !own.sure => self.say("addons.resourcepack.setOutside"),
             None if own.version.is_empty() => self.of_kind(server, kind.id, "{kind}.noVersion", &[]),
@@ -411,7 +447,7 @@ impl Window {
     }
 
     /// Where someone says what they look for, and where that comes from.
-    pub fn search_card(&self, noun: &str, scope: &str, source: &str, href: &str) -> PaperCard {
+    pub fn search_card(&self, noun: &str, scope: &str, source: &str, href: &str, terms: Option<&Terms>) -> PaperCard {
         let input = PaperInput {
             key: "search".into(),
             icon: "search".into(),
@@ -423,7 +459,13 @@ impl Window {
         };
         let words = WORDS.get(&self.lang, "addons.cards.provided", &[("scope", &scope)]);
         let credit = Self::linking(&words, "{source}", source, href);
-        PaperCard { key: "search".into(), padding: Some(PaperSpacing::Full), gap: PaperSpacing::Half, children: nodes![input, credit], ..Default::default() }
+        let mut children = nodes![input, credit];
+        if let Some(own) = terms.filter(|own| !own.name.is_empty()) {
+            children.extend(nodes![PaperLink { href: own.link.clone(), size: Some(1), children: own.name.clone() }]);
+            let text = |own: &String| PaperText { size: Some(1), color: Some(PaperColor::TextSubtle), children: own.clone(), ..Default::default() }.into();
+            children.extend(own.said.iter().map(text));
+        }
+        PaperCard { key: "search".into(), padding: Some(PaperSpacing::Full), gap: PaperSpacing::Half, children, ..Default::default() }
     }
 
     /// Small words with a link where they say `place`.
@@ -453,15 +495,19 @@ impl Window {
 
     /// Something that a library has. Its icon is a picture's name.
     pub fn offer(&self, own: &Offer, symbol: &str, badge: Vec<Node>, on_click: Action) -> Node {
-        let downloads = WORDS.get(&self.lang, "addons.downloads", &[("count", &compact(&self.lang, own.downloads))]);
-        let downloads = PaperText { size: Some(2), color: Some(PaperColor::TextSubtle), children: downloads, ..Default::default() };
+        let used = match own.used {
+            Used::Downloads(many) => WORDS.get(&self.lang, "addons.downloads", &[("count", &compact(&self.lang, many))]),
+            Used::Subscribers(many) => WORDS.get(&self.lang, "addons.subscribers", &[("count", &compact(&self.lang, many))]),
+            Used::Updated(at) => WORDS.get(&self.lang, "addons.updated", &[("date", &day_of(at))]),
+        };
+        let used = PaperText { size: Some(2), color: Some(PaperColor::TextSubtle), children: used, ..Default::default() };
         PaperMediaCard {
             key: own.project.clone(),
             icon: vec![avatar(&own.icon, symbol, AvatarSize::Large)],
             title: own.name.clone(),
             subtitle: shorter(&own.about, SHORT),
             badge,
-            footer_left: nodes![downloads],
+            footer_left: nodes![used],
             on_click,
             ..Default::default()
         }
@@ -549,8 +595,8 @@ impl Window {
         };
         let mut words = Vec::new();
         if !shown.project.is_empty() {
-            let href = project.map_or_else(|| format!("{}/project/{}", addons.page(kind), shown.project), |own| own.link.clone());
-            words.extend(nodes![PaperLink { href, children: self.say("addons.openPage"), ..Default::default() }]);
+            let href = project.map_or_else(|| addons.page_of(kind, &shown.project), |own| own.link.clone());
+            words.extend(nodes![PaperLink { href, children: say("openPage"), ..Default::default() }]);
         }
         words.extend(nodes![
             PaperText { size: Some(5), weight: Some(700), children: name.clone(), ..Default::default() },
@@ -565,7 +611,8 @@ impl Window {
         };
         let quiet = |words: String| Node::from(PaperText { size: Some(2), color: Some(PaperColor::TextSubtle), children: words, ..Default::default() });
         if shown.project.is_empty() {
-            children.push(part("addons.detail.about", quiet(say("detail.outsideNote"))));
+            let is_ours = has.is_some_and(|own| own.stands == Stands::Uploaded);
+            children.push(part("addons.detail.about", quiet(say(if is_ours { "detail.uploadedNote" } else { "detail.outsideNote" }))));
         } else {
             let body = match found {
                 None => quiet(say("detail.loading")),
@@ -594,24 +641,14 @@ impl Window {
     }
 
     fn addon_facts(&self, has: Option<&Addon>, project: Option<&Project>) -> Node {
-        let mut rows = Vec::new();
-        if let Some(own) = project {
-            let loaders = own.loaders.iter().map(|own| capitalized(own)).collect::<Vec<_>>().join(", ");
-            rows.extend([
-                ("downloads", compact(&self.lang, own.offer.downloads)),
-                ("follows", compact(&self.lang, own.follows)),
-                ("lastUpdated", date(own.updated.max(0) as u64)),
-                ("license", own.license.clone()),
-                ("loaders", if loaders.is_empty() { self.say("addons.unknown") } else { loaders }),
-            ]);
-        }
+        let mut rows = project.map(|own| own.facts.clone()).unwrap_or_default();
         let version = match has {
             None => self.say("addons.detail.notInstalled"),
             Some(own) if own.version.is_empty() => self.say("addons.detail.unknownVersion"),
             Some(own) => versioned(&own.version),
         };
-        rows.push(("installedVersion", version));
-        PaperTable { rows: rows.into_iter().map(|(words, value)| [self.say(&format!("addons.detail.{words}")), value]).collect(), ..Default::default() }.into()
+        rows.push((self.say("addons.detail.installedVersion"), version));
+        PaperTable { rows: rows.into_iter().map(|(words, value)| [words, value]).collect(), ..Default::default() }.into()
     }
 
     /// Which version of one to install, and what comes with that.
@@ -631,7 +668,7 @@ impl Window {
                 children: offer.map(|own| own.about.clone()).unwrap_or_default(),
                 ..Default::default()
             }]);
-            children.extend(project.map(|own| PaperLink { href: own.link.clone(), children: self.say("addons.openPage"), ..Default::default() }.into()));
+            children.extend(project.map(|own| PaperLink { href: own.link.clone(), children: say("openPage"), ..Default::default() }.into()));
         }
         match found {
             None => children.push(self.quiet_text(say("modals.loadingVersions"))),
@@ -653,7 +690,7 @@ impl Window {
             Some(Ok(project)) => {
                 let label = |place: usize, version: &str| match kind.of_world {
                     true => version.to_string(),
-                    false if place == 0 => WORDS.get(&self.lang, "addons.recommended", &[("version", &version)]),
+                    false if place == 0 => self.of_kind(server, kind.id, "recommended", &[("version", &version)]),
                     false => format!("v{version}"),
                 };
                 let all = project.releases.iter().enumerate().map(|(place, own)| (own.id.clone(), label(place, &own.version))).collect();
@@ -661,7 +698,7 @@ impl Window {
                 let plan = self.look_at_plan(computer, server, own);
                 let known = plan.as_ref().and_then(|plan| computer.seen(plan));
                 match known {
-                    Some(Seen::Plan(Ok(plan))) => children.extend(self.what_comes(plan, own)),
+                    Some(Seen::Plan(Ok(plan))) => children.extend(self.what_comes(kind.id, plan, own)),
                     Some(Seen::Plan(Err(why))) => {
                         children.extend(nodes![self.again(&own.shown.server, self.say("addons.plan.failed"), why, computer.away.is_some())]);
                     }
@@ -733,7 +770,7 @@ impl Window {
     }
 
     /// What else comes along, or can, and why it may not be a good idea.
-    fn what_comes(&self, plan: &Plan, chosen: &Chosen) -> Vec<Node> {
+    fn what_comes(&self, kind: &str, plan: &Plan, chosen: &Chosen) -> Vec<Node> {
         let title = |words: &str| Node::from(PaperText { size: Some(3), weight: Some(700), children: self.say(words), ..Default::default() });
         let warning = |title: &str, words: String| {
             Node::from(PaperQuote {
@@ -749,8 +786,15 @@ impl Window {
             children.push(title("addons.plan.alsoInstalls"));
             children.extend(plan.needs.iter().map(|own| {
                 let name = PaperText { size: Some(3), children: own.name.clone(), ..Default::default() };
+                if own.version.as_ref().is_some_and(String::is_empty) {
+                    // There's only one of it
+                    return name.into();
+                }
                 PaperFlex { justify: Justify::SpaceBetween, ..row(PaperSpacing::Half, nodes![name, self.quiet_text(self.version_of(own))]) }.into()
             }));
+        }
+        if let Some(kept) = WORDS.find(&self.lang, &format!("addons.{kind}.kept"), &[]).filter(|_| !plan.needs.is_empty()) {
+            children.push(self.quiet_text(kept));
         }
         if !plan.likes.is_empty() {
             children.push(title("addons.plan.optional"));
@@ -792,6 +836,12 @@ impl Window {
         let (computer, server) = find(computers, &shown.server)?;
         let own = self.shelf_of(computer, server)?.all.iter().find(|own| shown.is(own))?;
         Some((shown.server.clone(), To::Addon(Errand::Remove { kind: own.kind.clone(), files: vec![own.file.clone()] })))
+    }
+
+    /// Something of this kind is there now, or something else. Whether the server runs is told with that, since it
+    /// only reads some when it starts.
+    pub fn runs_now(computers: &[Computer], server: &str) -> bool {
+        find(computers, server).is_some_and(|(_, own)| own.live.status != Status::Offline)
     }
 
     /// The command that has a server read those of this kind again.

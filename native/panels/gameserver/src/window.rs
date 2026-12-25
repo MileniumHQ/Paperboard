@@ -356,10 +356,21 @@ pub enum Notice {
     Deleted,
     /// It's kept at this place from now on, by its name. Whether there was another one.
     KeptAt(String, bool),
-    /// These add-ons of a kind are new, by name.
-    Added(String, Vec<String>),
-    /// How many there are of a kind, and how many of them are other ones now.
-    Updated(String, usize, usize),
+    /// These add-ons of a kind are new, by name. They were `installed` from the library, or else uploaded.
+    Added {
+        kind: String,
+        names: Vec<String>,
+        installed: bool,
+        /// The server ran by then.
+        running: bool,
+    },
+    /// How many there are of a kind, and those that are other ones now, by name.
+    Updated {
+        kind: String,
+        all: usize,
+        done: Vec<String>,
+        running: bool,
+    },
     /// The server reads those of this kind again.
     Reloading(String),
     /// A running server keeps the message that was taken away.
@@ -399,9 +410,15 @@ pub enum Then {
     /// Says that it worked.
     Say(Notice),
     Files(After),
-    /// What was offered with this is among the add-ons of this kind.
+    /// What was offered with this is among the add-ons of this kind of a server's.
     AddonsAdded {
         offer: String,
+        server: String,
+        kind: String,
+    },
+    /// These came out of the library for a server, with what they need.
+    AddonsGot {
+        server: String,
         kind: String,
     },
     /// Says what came of that, for this kind of a server's.
@@ -421,7 +438,7 @@ pub enum Then {
 impl Then {
     /// The dialog stays until it's done.
     pub fn closes(&self) -> bool {
-        matches!(self, Self::CloseDialog | Self::Player(_) | Self::Show(_) | Self::Adopted | Self::StrandedGone(_))
+        matches!(self, Self::CloseDialog | Self::AddonsGot { .. } | Self::Player(_) | Self::Show(_) | Self::Adopted | Self::StrandedGone(_))
     }
 }
 

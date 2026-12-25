@@ -11,7 +11,7 @@ use crate::{
     },
     listing::icon_in,
     offer::key_of,
-    words::{Addon, ConfigFile, Deed, Errand, Given, Naming, NewIcon, NewPack, Order, Pack, Player, Project, Release, Rule, Wanted, Who, World},
+    words::{Addon, ConfigFile, Deed, Errand, Given, Naming, NewIcon, NewPack, Order, Pack, Player, Project, Release, Rule, Updated, Wanted, Who, World},
     world_files,
     worlds::{START, name_as, name_of},
 };
@@ -56,6 +56,15 @@ impl OnServer {
         Ok(match input {
             "rule" => choices(self.rules().await?.into_iter().map(|own| (own.name, own.id))),
             "world" => choices(self.worlds().await?.into_iter().map(|own| (own.name.clone(), own.name))),
+            "mod" if id == "install-mod" => {
+                let look = Look::Library { server: self.id.clone(), kind: self.modded()?.into(), typed: String::new(), lang: self.lang.clone() };
+                match self.see(look).await? {
+                    Seen::Library { trouble: Some(why), .. } => return Err(why),
+                    Seen::Library { all, .. } => choices(all.into_iter().map(|own| (own.name, own.project))),
+                    _ => json!([]),
+                }
+            }
+            "mod" => choices(self.addons().await?.into_iter().map(|own| (own.name, own.file))),
             "setting" => {
                 let all = self.configs(id).await?.into_iter();
                 let label = |file: &File, own: &Setting| format!("{} ({})", self.of_setting(own, "name"), file.called(&self.lang));
@@ -199,8 +208,23 @@ impl OnServer {
             "set-resource-pack-address" => self.have(To::Addon(Errand::Link { kind: RESOURCE_PACK.into(), url: own.text("address").into() })).await,
             "remove-resource-pack" => self.have(To::Addon(Errand::Remove { kind: RESOURCE_PACK.into(), files: Vec::new() })).await,
             "install-plugin" => Ok(plugin_value(&self.get(self.plugins()?.0, own.text("plugin"), own.text("version")).await?)),
-            "delete-plugin" => {
-                let (file, kinds) = (own.text("file"), self.plugins()?.1);
+            "install-mod" => {
+                let (kind, project) = (self.modded()?.into(), own.text("mod").trim().into());
+                self.have(To::Addon(Errand::Get(vec![Wanted { kind, project, release: String::new() }]))).await?;
+                Ok(Value::Null)
+            }
+            "update-mods" => {
+                let went = self.have(To::Addon(Errand::Update(self.modded()?.into()))).await?;
+                let Updated { done, failed, unknown, .. } = serde_json::from_value(went).unwrap_or_default();
+                let mut problems: Vec<String> = failed.into_iter().map(|(name, why)| format!("{name}: {why}")).collect();
+                if !unknown.is_empty() {
+                    problems.push(self.say("modsGone", &[("count", &unknown.len()), ("mods", &unknown.join(", "))]));
+                }
+                if problems.is_empty() { Ok(done.into()) } else { Err(problems.join("\n")) }
+            }
+            "add-mod-file" => self.have(To::Addon(Errand::Add { kind: self.modded()?.into(), given: self.given(own)? })).await,
+            "delete-plugin" | "remove-mod" => {
+                let (file, kinds) = if id == "remove-mod" { (own.text("mod"), vec![self.modded()?]) } else { (own.text("file"), self.plugins()?.1) };
                 let found = self.addons().await?.into_iter().find(|own| kinds.contains(&&*own.kind) && own.file == file);
                 let found = found.ok_or_else(|| self.say("noPlugin", &[("file", &file)]))?;
                 self.have(To::Addon(Errand::Remove { kind: found.kind, files: vec![found.file] })).await
@@ -310,6 +334,7 @@ impl OnServer {
                 let kinds = self.plugins()?.1;
                 self.addons().await?.iter().filter(|own| kinds.contains(&&*own.kind)).map(plugin_value).collect()
             }
+            "mods" => self.addons().await?.into_iter().map(|own| own.file).collect(),
             "loader-setting" | "crossplay-setting" => text(&self.config(id, own.text("setting")).await?.1).into(),
             "crossplay" => {
                 let Seen::Crossplay(own) = self.see(Look::Crossplay { server: self.id.clone() }).await? else { return Ok(Value::Null) };
@@ -477,6 +502,12 @@ impl OnServer {
         Ok((own.or(mods.first().copied()).map_or("", |own| own.id), mods.iter().map(|own| own.id).collect()))
     }
 
+    /// What its software calls a mod, for software that says which ones are on.
+    fn modded(&self) -> Went<&'static str> {
+        let addons = self.game()?.1.addons().filter(|own| own.notes().is_some()).ok_or_else(|| removed(&self.lang))?;
+        addons.kinds(&self.server()?.choice.software).first().map(|own| own.id).ok_or_else(|| Problem::gone().say(&self.lang))
+    }
+
     async fn addons(&self) -> Went<Vec<Addon>> {
         let Seen::Addons(own) = self.see(Look::Addons { server: self.id.clone(), lang: self.lang.clone() }).await? else { return Ok(Vec::new()) };
         Ok(own.all)
@@ -505,7 +536,8 @@ impl OnServer {
     async fn get(&self, kind: &str, project: &str, version: &str) -> Went<Addon> {
         let (project, release) = self.release(kind, project, version).await?;
         let wanted = Wanted { kind: kind.into(), project: project.clone(), release: release.id };
-        let file = self.have(To::Addon(Errand::Get(vec![wanted]))).await?;
+        // It's the first of those that came
+        let file = self.have(To::Addon(Errand::Get(vec![wanted]))).await?[0].take();
         let is = |own: &Addon| own.kind == kind && (file == own.file || own.known.as_ref().is_some_and(|known| known.offer.project == project));
         let all = self.addons().await?;
         let found = all.into_iter().find(is).ok_or_else(|| self.say("noPlugin", &[("file", &file.as_str().unwrap_or(&project))]))?;
