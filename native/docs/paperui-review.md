@@ -239,6 +239,8 @@ PaperUI:
 - The last name in the app's bar nearly touches the edge of a phone's screen.
 - `templates/PaperWizard`'s dots touch a wide button beside them on a phone.
 - `components/PaperPageHeader` without a title, as on a phone, still draws its card when there's nothing in it. Resource Pack shows an empty one.
+- `templates/PaperFileBrowser` has no place for buttons over its tree, doesn't say which file or folder is selected, and its files can't be dragged.
+  The rewrite's page (`native/web/src/browser.tsx`) finds the tree's header and rows in the DOM for that, so a change of their markup breaks it.
 
 Game Server:
 
@@ -259,7 +261,7 @@ Game Server:
 - "Bonus Chest" (`src/lib/worlds.ts:37`) writes `bonus-chest` to server.properties, which the game doesn't read.
 - The Nether and the End are only looked for in `<world>_nether` and `<world>_the_end`.
 - "This moves the overworld, nether directories…" misses an "and", and Close is that dialog's blue button.
-- In a player's page Delete works while the server is off and the buttons beside it don't.
+- In a player's page Delete works while the server is off and the buttons beside it don't. In the rewrite Ban and Pardon do.
 - Crossplay's switch says "Bedrock players can join." also while it's off.
 - Update plugins failed on the test stage with "Refusing unsafe trash directory". That may be the stage. I didn't try a real install.
 - A `PaperMediaCard` that goes disabled and comes back has nothing in it anymore, such as the cards of Change Map after that failed, or of Add Maps
