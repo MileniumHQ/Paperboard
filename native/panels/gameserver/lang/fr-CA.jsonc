@@ -55,13 +55,17 @@
         "uptime": "Durée de fonctionnement",
         "gb": "{amount} Go",
         "command": "Commande",
+        "message": "Message",
         "stoppedTitle": "Le serveur est arrêté",
         "stoppedDescription": "Démarrez-le et ce qu’il affiche apparaîtra ici.",
         "emptyTitle": "Rien d’affiché pour l’instant",
         "emptyDescription": "Ce que le serveur affiche apparaît ici.",
         "portMoved": "Le port {from} était occupé; cette exécution utilise donc {to}",
+        "portMovedNamed": "Le port {from} de {label} était occupé; cette exécution utilise donc {to}",
         "playersJoinOn": "Les joueurs se joignent par {port} jusqu’à l’arrêt du serveur.",
-        "nextStart": "Le prochain démarrage demande de nouveau {span}."
+        "usesPort": "Utilise {span} jusqu’à l’arrêt du serveur.",
+        "nextStart": "Le prochain démarrage demande de nouveau {span}.",
+        "healthFailed": "Impossible de lire l’état du serveur"
     },
     "listing": {
         "edit": "Modifier le message de la liste des serveurs",
@@ -148,7 +152,8 @@
             "minecraft": "Créez! Explorez! Survivez!",
             "factorio": "Utilisez votre imagination pour concevoir votre usine.",
             "terraria": "Creusez, combattez, explorez, bâtissez!",
-            "valheim": "Combattez, bâtissez et conquérez votre chemin vers une saga digne de la protection d’Odin!"
+            "valheim": "Combattez, bâtissez et conquérez votre chemin vers une saga digne de la protection d’Odin!",
+            "palworld": "Pas d’inquiétude; les Pals n’ont pas de lois du travail."
         },
         "softwareTitle": "Logiciel du serveur",
         "softwareBody": "Choisissez un logiciel de serveur selon vos besoins. Vous pourrez le changer plus tard.",
@@ -343,6 +348,11 @@
         "valheim": {
             "managed": "Les fichiers installés de Valheim sont gérés par Mises à jour",
             "stopFirst": "Arrêtez Valheim avant de modifier ses fichiers"
+        },
+        "palworld": {
+            "managed": "Les fichiers installés de Palworld sont gérés par Mises à jour",
+            "secretFile": "Arrêtez Palworld pour ouvrir PalWorldSettings.ini; pendant son exécution, le fichier contient le mot de passe administrateur",
+            "stopFirst": "Arrêtez Palworld avant de modifier ses fichiers"
         }
     },
     "launch": {
@@ -356,7 +366,9 @@
         "unreadable": "L’enregistrement de l’installation du serveur est illisible; réinstallez le logiciel du serveur depuis Versions",
         "unknownSoftware": "Les paramètres de ce serveur désignent le logiciel de serveur {software}, que Paperboard ne fait pas fonctionner",
         "noRuntime": "Impossible d’obtenir {name}. {error}",
-        "noPort": "Le port {port} et les {count} suivants sont tous occupés sur cet ordinateur."
+        "noPort": "Le port {port} et les {count} suivants sont tous occupés sur cet ordinateur.",
+        "inBoth": "{entry} se trouve à la fois dans {link}, dans le dossier du jeu, et dans {target}; déplacez l’un des deux dans Fichiers",
+        "isFile": "{link} dans le dossier du jeu est un fichier; supprimez-le dans Fichiers"
     },
     "console": {
         "leftOver": "[Serveur] Certains fichiers du logiciel précédent n’ont pas pu être supprimés : {error}",
@@ -375,6 +387,7 @@
         "lostRestarting": "[Serveur] Le serveur a pris fin pendant que Paperboard n’était pas en cours d’exécution. Redémarrage.",
         "restartingIn": "[Serveur] Redémarrage dans {seconds} secondes.",
         "portMoved": "[Serveur] Le port {from} était occupé; cette exécution utilise donc {to}.",
+        "portMovedNamed": "[Serveur] Le port {from} de {label} était occupé; cette exécution utilise donc {to}.",
         "saveUnconfirmed": "[Serveur] Le serveur n’a pas confirmé l’enregistrement du monde.",
         "logNotRead": "[Serveur] Impossible de lire l’historique enregistré de la console : {error}",
         "updateUnknownFirst": "[Serveur] Impossible de chercher une mise à jour; le serveur démarre donc tel quel : {error}",
@@ -528,6 +541,9 @@
             "notBanned": "{name} n’est pas banni"
         },
         "notOnline": "{name} n’est pas en ligne",
+        "noneNamed": "Aucun joueur nommé {name} sur ce serveur",
+        "shared": "{count} joueurs s’appellent {name}; utilisez l’onglet Joueurs pour en choisir un",
+        "listFailed": "Impossible de lister les joueurs de {game}",
         "valheim": {
             "playing": "En jeu",
             "choose": "Les joueurs apparaissent ici dès qu’ils se connectent, avec tous ceux des listes d’administrateurs, de bannis et d’autorisés du serveur. Choisissez-en un pour le bannir ou le nommer administrateur.",
@@ -546,6 +562,16 @@
             "stillAllowed": "{name} n’a pas été retiré de la liste des autorisés",
             "badName": "Une entrée de la liste est l’identifiant ou le nom d’un joueur",
             "noAccount": "Valheim répertorie les administrateurs et les joueurs autorisés par leur identifiant de plateforme, que la connexion de ce joueur n’a jamais indiqué"
+        },
+        "palworld": {
+            "playing": "En jeu · niveau {level}",
+            "choose": "Les joueurs apparaissent ici dès qu’ils se connectent. Choisissez-en un pour voir son niveau et pour l’expulser ou le bannir.",
+            "banNote": "Palworld bannit le compte du joueur, peu importe d’où il se connecte.",
+            "needsServer": "Démarrez le serveur pour bannir ou débannir. Palworld garde sa propre liste de bannis.",
+            "level": "Niveau",
+            "ping": "Ping",
+            "id": "Identifiant d’utilisateur",
+            "badName": "Un joueur se choisit par son nom ou son identifiant"
         }
     },
     "packs": {
@@ -1506,6 +1532,184 @@
                     "about": "Appliqués à chaque démarrage, comme le fait le menu de monde du jeu. Le préréglage vient en premier; un modificateur défini ici le change."
                 }
             }
+        },
+        "palworld": {
+            "ServerName": {
+                "name": "Nom du serveur"
+            },
+            "password": {
+                "name": "Mot de passe d’accès",
+                "set": "Mot de passe défini",
+                "placeholder": "Aucun mot de passe"
+            },
+            "ServerPlayerMaxNum": {
+                "name": "Nombre maximal de joueurs"
+            },
+            "port": {
+                "name": "Port",
+                "about": "Le port UDP par lequel les joueurs se connectent."
+            },
+            "community": {
+                "name": "Serveur communautaire",
+                "about": "Affiche le serveur dans le navigateur de serveurs communautaires de Palworld. Les joueurs du propre réseau du serveur pourraient ne pas l’atteindre depuis la liste."
+            },
+            "ServerDescription": {
+                "name": "Description"
+            },
+            "DeathPenalty": {
+                "name": "Pénalité de mort",
+                "about": "Ce qu’un joueur laisse tomber à sa mort.",
+                "None": "Rien",
+                "Item": "Objets, sans l’équipement",
+                "ItemAndEquipment": "Objets et équipement",
+                "All": "Objets, équipement et Pals"
+            },
+            "bIsPvP": {
+                "name": "PvP",
+                "about": "Les joueurs peuvent se battre entre eux."
+            },
+            "bEnablePlayerToPlayerDamage": {
+                "name": "Dégâts entre joueurs",
+                "about": "Les joueurs se blessent entre eux."
+            },
+            "bEnableFriendlyFire": {
+                "name": "Tir ami",
+                "about": "Les membres d’une guilde se blessent entre eux."
+            },
+            "bHardcore": {
+                "name": "Hardcore",
+                "about": "Les joueurs ne peuvent pas réapparaître après leur mort."
+            },
+            "bPalLost": {
+                "name": "Perdre ses Pals à la mort",
+                "about": "Les Pals sont perdus pour de bon quand ils meurent."
+            },
+            "bEnableInvaderEnemy": {
+                "name": "Raids",
+                "about": "Les ennemis attaquent les bases."
+            },
+            "bEnableFastTravel": {
+                "name": "Voyage rapide"
+            },
+            "bIsStartLocationSelectByMap": {
+                "name": "Choisir le point de départ",
+                "about": "Les nouveaux joueurs choisissent sur la carte où ils commencent."
+            },
+            "bShowPlayerList": {
+                "name": "Liste des joueurs",
+                "about": "Les joueurs voient dans le menu qui est en ligne."
+            },
+            "bIsShowJoinLeftMessage": {
+                "name": "Messages d’arrivée et de départ",
+                "about": "Les joueurs voient un message quand quelqu’un arrive ou part."
+            },
+            "bEnableVoiceChat": {
+                "name": "Clavardage vocal"
+            },
+            "ExpRate": {
+                "name": "Expérience"
+            },
+            "PalCaptureRate": {
+                "name": "Taux de capture"
+            },
+            "PalSpawnNumRate": {
+                "name": "Apparition des Pals"
+            },
+            "DayTimeSpeedRate": {
+                "name": "Vitesse du jour"
+            },
+            "NightTimeSpeedRate": {
+                "name": "Vitesse de la nuit"
+            },
+            "PalDamageRateAttack": {
+                "name": "Dégâts infligés par les Pals"
+            },
+            "PalDamageRateDefense": {
+                "name": "Dégâts subis par les Pals"
+            },
+            "PlayerDamageRateAttack": {
+                "name": "Dégâts infligés par les joueurs"
+            },
+            "PlayerDamageRateDefense": {
+                "name": "Dégâts subis par les joueurs"
+            },
+            "PlayerStomachDecreaceRate": {
+                "name": "Faim des joueurs"
+            },
+            "PlayerStaminaDecreaceRate": {
+                "name": "Consommation d’endurance des joueurs"
+            },
+            "PalStomachDecreaceRate": {
+                "name": "Faim des Pals"
+            },
+            "PalStaminaDecreaceRate": {
+                "name": "Consommation d’endurance des Pals"
+            },
+            "WorkSpeedRate": {
+                "name": "Vitesse de travail"
+            },
+            "CollectionDropRate": {
+                "name": "Objets récoltés"
+            },
+            "EnemyDropItemRate": {
+                "name": "Butin des ennemis"
+            },
+            "PalEggDefaultHatchingTime": {
+                "name": "Heures d’éclosion des œufs"
+            },
+            "adminPassword": {
+                "name": "Mot de passe administrateur",
+                "about": "Saisir /AdminPassword suivi de ce mot de passe dans le clavardage du jeu donne les commandes d’administrateur à un joueur. Paperboard gère le serveur avec lui, il en crée donc un aléatoire s’il n’y en a pas.",
+                "set": "Mot de passe défini",
+                "placeholder": "Aucun mot de passe"
+            },
+            "BaseCampMaxNumInGuild": {
+                "name": "Bases par guilde"
+            },
+            "BaseCampWorkerMaxNum": {
+                "name": "Pals par base",
+                "about": "Plus il y a de Pals au travail, plus le serveur est sollicité."
+            },
+            "GuildPlayerMaxNum": {
+                "name": "Joueurs par guilde"
+            },
+            "AutoSaveSpan": {
+                "name": "Secondes entre les sauvegardes automatiques",
+                "about": "À quelle fréquence le monde s’enregistre tout seul."
+            },
+            "bIsUseBackupSaveData": {
+                "name": "Sauvegardes du monde",
+                "about": "Palworld garde ses propres copies du monde à chaque enregistrement. Le désactiver économise de l’espace disque."
+            },
+            "DropItemMaxNum": {
+                "name": "Objets au sol",
+                "about": "Objets au sol en même temps dans tout le monde."
+            },
+            "MaxBuildingLimitNum": {
+                "name": "Constructions par joueur",
+                "about": "0 n’impose aucune limite."
+            },
+            "ChatPostLimitPerMinute": {
+                "name": "Messages de clavardage par minute"
+            },
+            "SupplyDropSpan": {
+                "name": "Minutes entre les largages",
+                "about": "À quelle fréquence les météorites et les largages de ravitaillement tombent."
+            },
+            "bAllowClientMod": {
+                "name": "Joueurs avec mods",
+                "about": "Les joueurs ayant des mods installés peuvent se connecter."
+            },
+            "bUseAuth": {
+                "name": "Vérifier les joueurs",
+                "about": "Vérifie chaque joueur auprès du service de comptes de Palworld."
+            },
+            "sections": {
+                "balance": {
+                    "title": "Équilibrage du jeu",
+                    "about": "Multiplicateurs des taux normaux de Palworld. 1 est la valeur par défaut du jeu."
+                }
+            }
         }
     },
     "loader": {
@@ -1839,7 +2043,8 @@
             "noVersionNumbered": "{what} n’a pas de version {number} pour ce serveur",
             "notPng": "L’icône d’un serveur est créée à partir d’un PNG, et {name} est {type}",
             "noLoaderSetting": "Ce serveur n’a plus de paramètre de chargeur « {id} »",
-            "noCrossplaySetting": "Ce serveur n’a plus de paramètre de jeu multiplateforme « {id} »"
+            "noCrossplaySetting": "Ce serveur n’a plus de paramètre de jeu multiplateforme « {id} »",
+            "noMeasures": "{game} n’est pas en ligne, il n’y a donc aucun chiffre à lire"
         },
         "categories": {
             "servers": "Serveurs",
@@ -2852,6 +3057,18 @@
                     "description": "Les joueurs de la liste des autorisés de Valheim; si elle compte quelqu’un, seuls ces joueurs peuvent se connecter"
                 }
             }
+        },
+        "palworld": {
+            "value": {
+                "server-fps": {
+                    "name": "FPS du serveur",
+                    "description": "Les images par seconde que le serveur en cours d’exécution simule, en moyenne, telles que les affiche Aperçu"
+                },
+                "in-game-days": {
+                    "name": "Jours en jeu",
+                    "description": "Combien de jours se sont écoulés dans le monde du serveur en cours d’exécution"
+                }
+            }
         }
     },
     "chat": {
@@ -3037,5 +3254,43 @@
         "notConfirmed": "SteamCMD n’a pas confirmé l’installation",
         "noProgram": "SteamCMD a terminé, mais l’installation ne contient pas {program}",
         "itemsFailed": "Le téléchargement du Steam Workshop a échoué. {problems}"
+    },
+    "palworld": {
+        "server": "Serveur dédié Palworld",
+        "starting": "Démarrage de Palworld…",
+        "startingVersion": "Démarrage de Palworld {version}…",
+        "installFirst": "Installez d’abord Palworld dans Mises à jour",
+        "noConsole": "Palworld n’a pas de console; utilisez Joueurs, Enregistrer et Arrêter",
+        "announcement": "[Annonce] {text}",
+        "stopping": "Le serveur s’arrête.",
+        "notOurs": "[Serveur] Autre chose répond là où l’API REST de Palworld devrait être; le serveur a donc été arrêté.",
+        "tooLong": "Description peut compter au plus {max} caractères",
+        "restPort": "API REST de Palworld",
+        "serverFps": "FPS du serveur",
+        "inGameDays": "Jours en jeu",
+        "description": {
+            "title": "Description",
+            "edit": "Modifier la description",
+            "none": "Aucune description",
+            "about": "Affichée sous le nom du serveur dans la liste de serveurs de Palworld.",
+            "failed": "Impossible d’enregistrer la description",
+            "saved": "Description enregistrée",
+            "savedBody": "La liste de serveurs l’affiche après le redémarrage du serveur."
+        },
+        "rest": {
+            "noAnswer": "L’API REST de Palworld n’a pas répondu à {endpoint} : {error}",
+            "refusedPassword": "Palworld a refusé le mot de passe administrateur de Paperboard. Redémarrez le serveur pour qu’il lise le mot de passe actuel.",
+            "answered": "Palworld a répondu {status} à {endpoint}",
+            "answeredWith": "Palworld a répondu {status} à {endpoint} : {text}",
+            "notJson": "La réponse de {endpoint} de Palworld n’est pas du JSON",
+            "notSaved": "Délai dépassé en attendant que Palworld écrive Level.sav"
+        },
+        "ini": {
+            "unclosed": "PalWorldSettings.ini contient un guillemet ou une parenthèse non fermé dans OptionSettings",
+            "noOptionSettings": "PalWorldSettings.ini ne contient aucune ligne OptionSettings",
+            "notWrapped": "OptionSettings de PalWorldSettings.ini n’est pas entre parenthèses",
+            "noValue": "PalWorldSettings.ini contient une entrée OptionSettings sans valeur : {entry}",
+            "noQuotes": "{key} ne peut contenir ni guillemets, ni barres obliques inverses, ni sauts de ligne"
+        }
     }
 }

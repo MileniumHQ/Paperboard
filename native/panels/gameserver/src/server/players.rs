@@ -46,6 +46,7 @@ pub struct Known {
 struct Waiting {
     ticket: u64,
     order: Order,
+    command: String,
     /// Whoever is to be forgotten has left.
     left: bool,
     /// What finds it in the server's files, or gives up. It ends when this goes.
@@ -135,6 +136,9 @@ impl Server {
         if let Some(why) = players.refuses(&order) {
             bail!(self.word(why, &[]));
         }
+        if status == Status::Offline && players.needs_server() && matches!(order, Order::Ban { .. } | Order::Pardon(_)) {
+            bail!(self.word(&format!("players.{}.needsServer", self.saved.game), &[]));
+        }
         let is_on = |who: &Who| self.live.players.iter().any(|name| who.is(name));
         let finds_all = !players.finds_only_those_on();
         match (&order, status) {
@@ -183,7 +187,7 @@ impl Server {
             // quiet: fails only when this program is ending
             let _ = news.send(News { server, run, what: What::Did { ticket, went } }).await;
         });
-        self.known.waiting.push(Waiting { ticket, order, left: false, _watch: watch });
+        self.known.waiting.push(Waiting { ticket, order, command: command.into(), left: false, _watch: watch });
     }
 
     pub(super) fn found(&mut self, panel: &mut Panel, ticket: u64, mut order: Order, found: Result<Who>) {
@@ -207,6 +211,13 @@ impl Server {
         (self.known.stale, self.unread) = (true, true);
     }
 
+    /// The one it was told this for is known to be done, or not.
+    pub(super) fn did_as_told(&mut self, command: &str, went: Result<(), String>) -> bool {
+        let Some(ticket) = self.known.waiting.iter().find(|own| own.command == command).map(|own| own.ticket) else { return false };
+        self.did(ticket, went);
+        true
+    }
+
     /// Whether a line answers something it was told to do.
     pub(super) fn answered(&mut self, runs: &'static dyn Runs, line: &str, said: &Said) {
         let players = runs.players();
@@ -219,9 +230,7 @@ impl Server {
                 (Order::Forget(who), Said::Left(name)) if who.is(name) => {
                     // It writes what it has of them first
                     own.left = true;
-                    if let Some(program) = &self.program {
-                        program.write(&runs.bytes(runs.save()));
-                    }
+                    self.write(runs.save());
                     return;
                 }
                 (Order::Forget(_), Said::Saved) if own.left => {
@@ -395,6 +404,10 @@ impl Server {
             }
             Look::Chat { .. } => Some(self.chat.seen()),
             Look::Options { .. } => self.seen_options(),
+            Look::Measures { .. } => match &self.talk {
+                Some(talk) => talk.measured.clone().map(Seen::Measures),
+                None => Some(Seen::Measures(Err(self.word("blocks.errors.noMeasures", &[("game", &self.game.map(|own| own.name).unwrap_or_default())])))),
+            },
             Look::Config { .. } => self.seen_configs(),
             Look::Crossplay { .. } => self.seen_crossplay(),
             Look::Worlds { .. } => self.seen_worlds(),

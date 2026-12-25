@@ -163,6 +163,53 @@ pub fn install(app: &'static App, job: Job) -> Pending<Map<String, Value>> {
     })
 }
 
+/// Has the game find `target` where it looks for `link`, which is in its own folder. Whatever is there already moves.
+pub fn lead(link: &Path, target: &Path, lang: &str) -> Result<()> {
+    let name = |own: &Path| own.file_name().map(|own| own.to_string_lossy().into_owned()).unwrap_or_default();
+    fs::create_dir_all(target)?;
+    let within = link.parent().context("it's nowhere")?;
+    fs::create_dir_all(within)?;
+    let back: PathBuf = within.strip_prefix(target.parent().context("it's nowhere")?)?.iter().map(|_| "..").collect::<PathBuf>().join(name(target));
+    match fs::symlink_metadata(link) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error).with_context(|| link.display().to_string()),
+        Ok(own) if own.is_symlink() => {
+            let leads = fs::read_link(link)?;
+            if leads == back || leads == target {
+                return Ok(());
+            }
+            // Windows has one that leads to a folder as a folder
+            if cfg!(windows) { fs::remove_dir(link) } else { fs::remove_file(link) }?;
+        }
+        Ok(own) if own.is_dir() => {
+            for entry in fs::read_dir(link)? {
+                let entry = entry?;
+                let into = target.join(entry.file_name());
+                if into.symlink_metadata().is_ok() {
+                    bail!(WORDS.get(lang, "launch.inBoth", &[("entry", &entry.file_name().display()), ("link", &name(link)), ("target", &name(target))]));
+                }
+                fs::rename(entry.path(), into)?;
+            }
+            fs::remove_dir(link)?;
+        }
+        Ok(_) => bail!(WORDS.get(lang, "launch.isFile", &[("link", &name(link))])),
+    }
+    join(link, target, &back).with_context(|| link.display().to_string())
+}
+
+#[cfg(unix)]
+fn join(link: &Path, _target: &Path, back: &Path) -> Result<()> {
+    Ok(std::os::unix::fs::symlink(back, link)?)
+}
+
+/// Anyone can make a junction there, but not a link.
+#[cfg(windows)]
+fn join(link: &Path, target: &Path, _back: &Path) -> Result<()> {
+    let made = std::process::Command::new("cmd").args(["/D", "/C", "mklink", "/J"]).args([link, target]).output()?;
+    ensure!(made.status.success(), String::from_utf8_lossy(&made.stderr).trim().to_string());
+    Ok(())
+}
+
 /// The number of someone's account, from what a game calls them, such as `Steam_76561198000000001`.
 fn account(id: &str) -> Option<u64> {
     let own = if id.get(..6).is_some_and(|own| own.eq_ignore_ascii_case("steam_")) { &id[6..] } else { id };
@@ -200,6 +247,25 @@ fn is_from_steam(picture: &str, service: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_game_finds_the_folder_that_its_server_keeps() {
+        let folder = tempfile::tempdir().unwrap();
+        let (link, target) = (folder.path().join("install/Pal/Saved"), folder.path().join("saved"));
+        fs::create_dir_all(link.join("SaveGames")).unwrap();
+        fs::write(link.join("SaveGames/world"), "mine").unwrap();
+        for _ in 0..2 {
+            lead(&link, &target, "en").unwrap();
+            assert_eq!(fs::read_to_string(target.join("SaveGames/world")).unwrap(), "mine");
+            assert!(link.symlink_metadata().unwrap().is_symlink());
+            assert_eq!(fs::canonicalize(&link).unwrap(), fs::canonicalize(&target).unwrap());
+        }
+        // One with the same name in both is somebody's, so neither goes
+        let other = folder.path().join("install/Saved");
+        fs::create_dir_all(other.join("SaveGames")).unwrap();
+        assert!(lead(&other, &target, "en").is_err());
+        assert!(other.join("SaveGames").is_dir());
+    }
 
     #[test]
     fn only_people_on_steam_have_an_account_there() {

@@ -55,13 +55,17 @@
         "uptime": "Uptime",
         "gb": "{amount} GB",
         "command": "Command",
+        "message": "Message",
         "stoppedTitle": "The server is stopped",
         "stoppedDescription": "Start it and what it prints shows up here.",
         "emptyTitle": "Nothing printed yet",
         "emptyDescription": "What the server prints shows up here.",
         "portMoved": "Port {from} was taken, so this run uses {to}",
+        "portMovedNamed": "{label} port {from} was taken, so this run uses {to}",
         "playersJoinOn": "Players join on {port} until the server stops.",
-        "nextStart": "The next start asks for {span} again."
+        "usesPort": "It uses {span} until the server stops.",
+        "nextStart": "The next start asks for {span} again.",
+        "healthFailed": "Couldn't read the server's health"
     },
     "listing": {
         "edit": "Edit server list message",
@@ -148,7 +152,8 @@
             "minecraft": "Create! Explore! Survive!",
             "factorio": "Use your imagination to design your factory.",
             "terraria": "Dig, fight, explore, build!",
-            "valheim": "Battle, build, and conquer your way to a saga worthy of Odin's patronage!"
+            "valheim": "Battle, build, and conquer your way to a saga worthy of Odin's patronage!",
+            "palworld": "Don't worry; there are no labor laws for Pals."
         },
         "softwareTitle": "Server Software",
         "softwareBody": "Pick a server software depending on your needs. You can change this later.",
@@ -346,6 +351,11 @@
         "valheim": {
             "managed": "Installed Valheim files are managed by Updates",
             "stopFirst": "Stop Valheim before editing its files"
+        },
+        "palworld": {
+            "managed": "Installed Palworld files are managed by Updates",
+            "secretFile": "Stop Palworld to open PalWorldSettings.ini; while it runs the file holds the admin password",
+            "stopFirst": "Stop Palworld before editing its files"
         }
     },
     "launch": {
@@ -359,7 +369,9 @@
         "unreadable": "The recorded server install is unreadable; reinstall the server software from Versions",
         "unknownSoftware": "This server's settings name the server software {software}, which Paperboard doesn't run",
         "noRuntime": "Couldn't get {name}. {error}",
-        "noPort": "Port {port} and the {count} after it are all taken on this computer."
+        "noPort": "Port {port} and the {count} after it are all taken on this computer.",
+        "inBoth": "{entry} is in both {link} in the game's folder and {target}; move one aside in Files",
+        "isFile": "{link} in the game's folder is a file; remove it in Files"
     },
     "console": {
         "leftOver": "[Server] Some files of the previous software couldn't be deleted: {error}",
@@ -378,6 +390,7 @@
         "lostRestarting": "[Server] The server ended while Paperboard wasn't running. Starting it again.",
         "restartingIn": "[Server] Restarting in {seconds} seconds.",
         "portMoved": "[Server] Port {from} was taken, so this run uses {to}.",
+        "portMovedNamed": "[Server] {label} port {from} was taken, so this run uses {to}.",
         "saveUnconfirmed": "[Server] The server didn't say that it saved the world.",
         "logNotRead": "[Server] The saved console history could not be read: {error}",
         "updateUnknownFirst": "[Server] Could not check for an update, so the server starts as it is: {error}",
@@ -529,6 +542,9 @@
             "notBanned": "{name} is not banned"
         },
         "notOnline": "{name} is not online",
+        "noneNamed": "There's no player named {name} on this server",
+        "shared": "{count} players are named {name}; use the Players tab to pick one",
+        "listFailed": "Could not list {game}'s players",
         "valheim": {
             "playing": "Playing",
             "choose": "Players appear here once they join, with everyone on the server's admin, banned and permitted lists. Pick one to ban them or make them an admin.",
@@ -547,6 +563,16 @@
             "stillAllowed": "{name} was not taken off the permitted list",
             "badName": "A list entry is one player's id or name",
             "noAccount": "Valheim lists admins and permitted players by their platform id, which this player's connection never named"
+        },
+        "palworld": {
+            "playing": "Playing · level {level}",
+            "choose": "Players appear here once they join. Pick one to see their level and to kick or ban them.",
+            "banNote": "Palworld bans the player's account, wherever they join from.",
+            "needsServer": "Start the server to ban or unban. Palworld keeps its own ban list.",
+            "level": "Level",
+            "ping": "Ping",
+            "id": "User id",
+            "badName": "A player is chosen by their name or user id"
         }
     },
     "packs": {
@@ -1504,6 +1530,184 @@
                     "about": "Set at every start, as the game's own world menu sets them. The preset comes first; a modifier set here changes it."
                 }
             }
+        },
+        "palworld": {
+            "ServerName": {
+                "name": "Server name"
+            },
+            "password": {
+                "name": "Join password",
+                "set": "Password set",
+                "placeholder": "No password"
+            },
+            "ServerPlayerMaxNum": {
+                "name": "Maximum players"
+            },
+            "port": {
+                "name": "Port",
+                "about": "The UDP port players join on."
+            },
+            "community": {
+                "name": "Community server",
+                "about": "Lists the server in Palworld's community server browser. Players on the server's own network may not reach it from the list."
+            },
+            "ServerDescription": {
+                "name": "Description"
+            },
+            "DeathPenalty": {
+                "name": "Death penalty",
+                "about": "What a player drops when they die.",
+                "None": "Nothing",
+                "Item": "Items, not equipment",
+                "ItemAndEquipment": "Items and equipment",
+                "All": "Items, equipment and Pals"
+            },
+            "bIsPvP": {
+                "name": "PvP",
+                "about": "Players can fight each other."
+            },
+            "bEnablePlayerToPlayerDamage": {
+                "name": "Player damage",
+                "about": "Players hurt each other."
+            },
+            "bEnableFriendlyFire": {
+                "name": "Friendly fire",
+                "about": "Guild members hurt each other."
+            },
+            "bHardcore": {
+                "name": "Hardcore",
+                "about": "Players can't respawn after dying."
+            },
+            "bPalLost": {
+                "name": "Lose Pals on death",
+                "about": "Pals are lost for good when they die."
+            },
+            "bEnableInvaderEnemy": {
+                "name": "Raids",
+                "about": "Enemies attack bases."
+            },
+            "bEnableFastTravel": {
+                "name": "Fast travel"
+            },
+            "bIsStartLocationSelectByMap": {
+                "name": "Choose start location",
+                "about": "New players pick where they start on the map."
+            },
+            "bShowPlayerList": {
+                "name": "Player list",
+                "about": "Players see who is online in the menu."
+            },
+            "bIsShowJoinLeftMessage": {
+                "name": "Join and leave messages",
+                "about": "Players see a message when someone joins or leaves."
+            },
+            "bEnableVoiceChat": {
+                "name": "Voice chat"
+            },
+            "ExpRate": {
+                "name": "Experience"
+            },
+            "PalCaptureRate": {
+                "name": "Capture rate"
+            },
+            "PalSpawnNumRate": {
+                "name": "Pal spawns"
+            },
+            "DayTimeSpeedRate": {
+                "name": "Day speed"
+            },
+            "NightTimeSpeedRate": {
+                "name": "Night speed"
+            },
+            "PalDamageRateAttack": {
+                "name": "Damage by Pals"
+            },
+            "PalDamageRateDefense": {
+                "name": "Damage to Pals"
+            },
+            "PlayerDamageRateAttack": {
+                "name": "Damage by players"
+            },
+            "PlayerDamageRateDefense": {
+                "name": "Damage to players"
+            },
+            "PlayerStomachDecreaceRate": {
+                "name": "Player hunger"
+            },
+            "PlayerStaminaDecreaceRate": {
+                "name": "Player stamina use"
+            },
+            "PalStomachDecreaceRate": {
+                "name": "Pal hunger"
+            },
+            "PalStaminaDecreaceRate": {
+                "name": "Pal stamina use"
+            },
+            "WorkSpeedRate": {
+                "name": "Work speed"
+            },
+            "CollectionDropRate": {
+                "name": "Gathered items"
+            },
+            "EnemyDropItemRate": {
+                "name": "Enemy drops"
+            },
+            "PalEggDefaultHatchingTime": {
+                "name": "Egg hatching hours"
+            },
+            "adminPassword": {
+                "name": "Admin password",
+                "about": "Typing /AdminPassword with it in the game's chat gives a player admin commands. Paperboard manages the server through it, so it makes a random one when none is set.",
+                "set": "Password set",
+                "placeholder": "No password"
+            },
+            "BaseCampMaxNumInGuild": {
+                "name": "Bases per guild"
+            },
+            "BaseCampWorkerMaxNum": {
+                "name": "Pals per base",
+                "about": "More working Pals load the server more."
+            },
+            "GuildPlayerMaxNum": {
+                "name": "Players per guild"
+            },
+            "AutoSaveSpan": {
+                "name": "Autosave seconds",
+                "about": "How often the world saves itself."
+            },
+            "bIsUseBackupSaveData": {
+                "name": "World backups",
+                "about": "Palworld keeps its own copies of the world as it saves. Turning this off saves disk space."
+            },
+            "DropItemMaxNum": {
+                "name": "Dropped items",
+                "about": "Items on the ground at once across the world."
+            },
+            "MaxBuildingLimitNum": {
+                "name": "Buildings per player",
+                "about": "0 places no limit."
+            },
+            "ChatPostLimitPerMinute": {
+                "name": "Chat messages per minute"
+            },
+            "SupplyDropSpan": {
+                "name": "Supply drop minutes",
+                "about": "How often meteorites and supply drops land."
+            },
+            "bAllowClientMod": {
+                "name": "Modded players",
+                "about": "Players with mods installed may join."
+            },
+            "bUseAuth": {
+                "name": "Verify players",
+                "about": "Checks each player with Palworld's account service."
+            },
+            "sections": {
+                "balance": {
+                    "title": "Game balance",
+                    "about": "Multipliers on Palworld's normal rates. 1 is the game's default."
+                }
+            }
         }
     },
     "loader": {
@@ -1838,7 +2042,8 @@
             "noVersionNumbered": "{what} has no version {number} for this server",
             "notPng": "A server icon is made from a PNG, and {name} is {type}",
             "noLoaderSetting": "This server has no loader setting \"{id}\" now",
-            "noCrossplaySetting": "This server has no crossplay setting \"{id}\" now"
+            "noCrossplaySetting": "This server has no crossplay setting \"{id}\" now",
+            "noMeasures": "{game} is not online, so it has no figures to read"
         },
         "categories": {
             "servers": "Servers",
@@ -2851,6 +3056,18 @@
                     "description": "The players on Valheim's permitted list; when it has anyone, only they can join"
                 }
             }
+        },
+        "palworld": {
+            "value": {
+                "server-fps": {
+                    "name": "Server FPS",
+                    "description": "The frames a second the running server simulates, on average, as the Overview shows them"
+                },
+                "in-game-days": {
+                    "name": "In-Game Days",
+                    "description": "How many days have passed in the running server's world"
+                }
+            }
         }
     },
     "chat": {
@@ -3036,5 +3253,43 @@
         "notConfirmed": "SteamCMD did not confirm the install",
         "noProgram": "SteamCMD finished, but the install has no {program}",
         "itemsFailed": "Steam Workshop download failed. {problems}"
+    },
+    "palworld": {
+        "server": "Palworld dedicated server",
+        "starting": "Starting Palworld…",
+        "startingVersion": "Starting Palworld {version}…",
+        "installFirst": "Install Palworld in Updates first",
+        "noConsole": "Palworld has no console; use Players, Save and Stop",
+        "announcement": "[Announcement] {text}",
+        "stopping": "The server is stopping.",
+        "notOurs": "[Server] Something else answers where Palworld's REST API should be, so the server was stopped.",
+        "tooLong": "Description is at most {max} characters",
+        "restPort": "Palworld REST API",
+        "serverFps": "Server FPS",
+        "inGameDays": "In-game days",
+        "description": {
+            "title": "Description",
+            "edit": "Edit description",
+            "none": "No description",
+            "about": "Shown under the server's name in Palworld's server list.",
+            "failed": "Couldn't save the description",
+            "saved": "Description saved",
+            "savedBody": "The server list shows it after the server restarts."
+        },
+        "rest": {
+            "noAnswer": "Palworld's REST API did not answer {endpoint}: {error}",
+            "refusedPassword": "Palworld refused Paperboard's admin password. Restart the server so it reads the current one.",
+            "answered": "Palworld answered {status} to {endpoint}",
+            "answeredWith": "Palworld answered {status} to {endpoint}: {text}",
+            "notJson": "Palworld's {endpoint} answer is not JSON",
+            "notSaved": "Timed out waiting for Palworld to write Level.sav"
+        },
+        "ini": {
+            "unclosed": "PalWorldSettings.ini has an unclosed quote or parenthesis in OptionSettings",
+            "noOptionSettings": "PalWorldSettings.ini has no OptionSettings line",
+            "notWrapped": "PalWorldSettings.ini's OptionSettings is not wrapped in parentheses",
+            "noValue": "PalWorldSettings.ini has an OptionSettings entry without a value: {entry}",
+            "noQuotes": "{key} can't hold quotes, backslashes or line breaks"
+        }
     }
 }

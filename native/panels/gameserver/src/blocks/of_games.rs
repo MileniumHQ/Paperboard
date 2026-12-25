@@ -295,6 +295,10 @@ impl OnServer {
                 let own = self.server()?;
                 self.game()?.1.code(&own.live).filter(|_| own.live.status == Status::Online).into()
             }
+            "server-fps" | "in-game-days" => {
+                let Seen::Measures(own) = self.see(Look::Measures { server: self.id.clone() }).await? else { return Ok(Value::Null) };
+                own?.get(id).cloned().unwrap_or_default()
+            }
             "server-icon" => {
                 let file = self.icon()?.1;
                 match self.with_files(move |place| Ok(place.list("")?.iter().any(|own| own.path == file).then(|| place.at(file)))).await? {

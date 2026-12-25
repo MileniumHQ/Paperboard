@@ -6,6 +6,7 @@ use paper::{
     *,
 };
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::{
     WORDS, plain,
@@ -173,7 +174,7 @@ impl Window {
         };
         PaperSplit {
             key: "beside".into(),
-            side: nodes![PaperFlex { gap: PaperSpacing::Half, grow: true, children: self.list(server, all, open), ..Default::default() }],
+            side: nodes![PaperFlex { gap: PaperSpacing::Half, grow: true, children: self.list(computer, server, all, open), ..Default::default() }],
             detail_active: self.roster.covers && open.is_some(),
             detail_title: open.map(|player| player.who.name.clone()).unwrap_or_default(),
             on_detail_close: Action::new(Act::Uncover),
@@ -189,7 +190,7 @@ impl Window {
         PaperFlex { key: "nobody".into(), grow: true, padding, justify: Justify::Center, children: nodes![words], ..Default::default() }.into()
     }
 
-    fn list(&self, server: &Server, all: &[Player], open: Option<&Player>) -> Vec<Node> {
+    fn list(&self, computer: &Computer, server: &Server, all: &[Player], open: Option<&Player>) -> Vec<Node> {
         let is = |player: &Player, filter: Filter| match filter {
             Filter::Online => is_on(server, player),
             Filter::Whitelisted => player.whitelisted,
@@ -197,6 +198,7 @@ impl Window {
             Filter::Banned => player.banned.is_some(),
         };
         let is_plain = Self::plain_of(server).is_some();
+        let now = Self::measured(computer, server).and_then(Result::ok).unwrap_or_default();
         let filters = if is_plain { &plain::FILTERS[..] } else { &FILTERS };
         let sort = if is_plain { Sort::Name } else { self.roster.sort };
         let chips = filters.iter().map(|&(filter, words)| {
@@ -247,7 +249,7 @@ impl Window {
         for (words, own) in [("players.nowOnline", &found[..on]), ("players.nowOffline", &found[on..])] {
             if !own.is_empty() {
                 rows.extend(nodes![PaperListLabel { children: WORDS.get(&self.lang, words, &[("count", &own.len())]) }]);
-                rows.extend(own.iter().take(MOST).map(|player| self.item(server, player)));
+                rows.extend(own.iter().take(MOST).map(|player| self.item(server, player, &now)));
             }
             if let Some(more) = own.len().checked_sub(MOST).filter(|more| *more > 0) {
                 rows.extend(nodes![PaperListLabel { children: WORDS.get(&self.lang, "players.more", &[("count", &more)]) }]);
@@ -273,7 +275,7 @@ impl Window {
         PaperBadge { variant, children: self.say(words), ..Default::default() }.into()
     }
 
-    fn item(&self, server: &Server, player: &Player) -> Node {
+    fn item(&self, server: &Server, player: &Player, now: &Value) -> Node {
         let on = is_on(server, player);
         let is_plain = Self::plain_of(server).is_some();
         let description = match (&player.record, on) {
@@ -286,7 +288,7 @@ impl Window {
         actions.extend(player.operator.then(|| self.mark("players.op", PaperBadgeVariant::Primary)));
         actions.extend(player.whitelisted.then(|| self.mark("players.wl", PaperBadgeVariant::Monochrome)));
         actions.extend(player.banned.is_some().then(|| self.mark("players.banned", PaperBadgeVariant::Danger)));
-        let (description, mut actions) = if is_plain { self.plain_item(server, player) } else { (description, actions) };
+        let (description, mut actions) = if is_plain { self.plain_item(server, player, now) } else { (description, actions) };
         let color = match (player.banned.is_some(), on) {
             (true, _) => PaperColor::Danger,
             (_, true) => PaperColor::Success,

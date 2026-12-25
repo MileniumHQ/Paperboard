@@ -531,8 +531,12 @@ impl GameServer {
                 if let Some(Dialog::Message { server, message }) = &window.dialog {
                     let (server, to) = (server.clone(), To::List { message: message.clone(), icon: NewIcon::Stay });
                     let own = window::find(self.all.computers(), &server);
+                    if own.is_some_and(|(_, own)| window.is_same_message(own, message.as_deref())) {
+                        return;
+                    }
                     let then = own.map_or(Then::CloseDialog, |(_, own)| window.after_message(own, message.as_deref()));
-                    self.change(view, &server, "errors.message", to, then);
+                    let failed = own.map_or_else(|| window.say("errors.message"), |(_, own)| window.message_failed(own));
+                    self.change_or_say(view, &server, failed, to, then);
                 }
             }
             Act::Rename => {
@@ -548,6 +552,7 @@ impl GameServer {
                     To::Survey => "map.unreadable",
                     To::AskFaces => "players.facesLost",
                     To::AskSteam => "errors.askSteam",
+                    To::Measure => "server.healthFailed",
                     To::Command(_) => "errors.command",
                     To::Say(_) => "chat.sendFailed",
                     To::Rename(_) => "errors.rename",
@@ -633,7 +638,12 @@ impl GameServer {
                 self.change(view, &server, "chat.sendFailed", To::Say(words.clone()), Then::Spoken(words));
             }
             Act::Command(server) => {
-                self.change(view, &server, "errors.command", To::Command(text()), Then::Nothing);
+                let own = window::find(self.all.computers(), &server).and_then(|(_, own)| Window::game(own)?.runs);
+                let (failed, to) = match own {
+                    Some(runs) if runs.broadcasts() => ("chat.sendFailed", To::Say(text())),
+                    _ => ("errors.command", To::Command(text())),
+                };
+                self.change(view, &server, failed, to, Then::Nothing);
             }
         }
     }

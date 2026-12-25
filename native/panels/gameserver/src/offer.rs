@@ -62,6 +62,7 @@ pub fn offer(projects: &[Project], lang: &str) -> Offer {
     factorio(&mut all, lang);
     terraria(&mut all, lang);
     valheim(&mut all);
+    palworld(&mut all);
     all.say(lang, &WORDS)
 }
 
@@ -468,6 +469,11 @@ fn valheim(all: &mut Offer) {
         ],
     );
     all.add("server", "dns", "valheim", [value("join-code", "text").icon("key").maybe()]);
+}
+
+fn palworld(all: &mut Offer) {
+    all.add("server", "dns", "palworld", [value("server-fps", "number").icon("speed")]);
+    all.add("worlds", "public", "palworld", [value("in-game-days", "number").icon("wb_sunny")]);
 }
 
 #[cfg(test)]

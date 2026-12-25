@@ -93,7 +93,8 @@ impl Window {
         }
         let line = |children| PaperText { family: TextFamily::Code, truncate: true, children, colors: listing.colors.clone(), ..Default::default() };
         let none = WORDS.find(&self.lang, &format!("{}.none", listing.words), &[]).filter(|_| own.text.is_empty());
-        let none = none.map(|children| PaperText { color: Some(PaperColor::TextSubtle), size: Some(4), children, ..Default::default() });
+        let quiet = none.or_else(|| listing.is_plain().then(|| own.text.clone()));
+        let quiet = quiet.map(|children| PaperText { color: Some(PaperColor::TextSubtle), size: Some(4), children, ..Default::default() });
         let lines = PaperFlex { children: shown.lines().into_iter().map(|own| line(own).into()).collect(), ..Default::default() };
         let edit = PaperButton {
             key: "message".into(),
@@ -105,7 +106,7 @@ impl Window {
             children: nodes![icon("edit")],
             ..Default::default()
         };
-        Some(row(PaperSpacing::Half, vec![none.map_or_else(|| lines.into(), Node::from), edit.into()]))
+        Some(row(PaperSpacing::Half, vec![quiet.map_or_else(|| lines.into(), Node::from), edit.into()]))
     }
 
     /// How a game says that what was taken away stays for now, when that's so.
@@ -114,7 +115,8 @@ impl Window {
     }
 
     pub fn message_stays(&self, server: &Server) -> Option<PaperQuote> {
-        let (title, body) = (self.stays(server, "stays")?, self.stays(server, "staysBody")?);
+        let own = |title, body| Some((self.stays(server, title)?, self.stays(server, body)?));
+        let (title, body) = own("saved", "savedBody").or_else(|| own("stays", "staysBody"))?;
         let quote = PaperQuote { variant: Some(PaperRole::Warning), icon: "info".into(), title, children: nodes![body], ..Default::default() };
         (self.notice == Some(Notice::MessageStays)).then(|| PaperQuote { on_dismiss: Action::new(Act::Dismiss), ..quote })
     }
@@ -122,15 +124,30 @@ impl Window {
     /// What follows once this is its message.
     pub fn after_message(&self, server: &Server, message: Option<&str>) -> Then {
         let is_none = message.is_some_and(|own| styled::Styled::read(own).text.is_empty());
-        let stays = is_none && server.live.status != Status::Offline && self.stays(server, "stays").is_some();
+        let stays = self.stays(server, "saved").is_some() || is_none && self.stays(server, "stays").is_some();
+        let stays = stays && server.live.status != Status::Offline;
         if stays { Then::MessageGone } else { Then::CloseDialog }
     }
 
     /// Where it's written. `None` is the one it has.
-    pub fn message_input(&self, server: &Server, message: Option<String>) -> Option<PaperStyledInput> {
+    pub fn message_input(&self, server: &Server, message: Option<String>) -> Option<Vec<Node>> {
         let listing = Self::game(server)?.runs?.listing()?;
+        if listing.is_plain() {
+            let input = PaperInput {
+                key: "message".into(),
+                value: message.unwrap_or_else(|| server.facts.message.clone()),
+                label: self.say(&format!("{}.title", listing.words)),
+                full_width: true,
+                max_length: Some(listing.longest),
+                on_input: Action::new(Act::Typed),
+                on_submit: Action::new(Act::Message),
+                ..Default::default()
+            };
+            let about = PaperText { preset: PaperTextPreset::Body, children: self.say(&format!("{}.about", listing.words)), ..Default::default() };
+            return Some(nodes![about, input]);
+        }
         let color = |own: StyledColor| StyledColor { name: self.say(&format!("colors.{}", own.name)), ..own };
-        Some(PaperStyledInput {
+        Some(nodes![PaperStyledInput {
             key: "message".into(),
             value: message.unwrap_or_else(|| server.facts.message.clone()),
             label: self.say(&format!("{}.title", listing.words)),
@@ -141,7 +158,18 @@ impl Window {
             formats: listing.formats.into(),
             auto_focus: true,
             on_input: Action::new(Act::Typed),
-        })
+        }])
+    }
+
+    /// Nothing else is written there than what it says already.
+    pub fn is_same_message(&self, server: &Server, message: Option<&str>) -> bool {
+        let is_plain = Self::game(server).and_then(|game| game.runs?.listing()).is_some_and(|own| own.is_plain());
+        is_plain && message.is_none_or(|own| own.trim() == server.facts.message)
+    }
+
+    /// The title of why it wasn't saved.
+    pub fn message_failed(&self, server: &Server) -> String {
+        self.stays(server, "failed").unwrap_or_else(|| self.say("errors.message"))
     }
 }
 

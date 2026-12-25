@@ -11,6 +11,7 @@ use paper::{
     *,
 };
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::{
     WORDS,
@@ -574,14 +575,18 @@ impl Window {
             return asks.then(|| (computer.info.id.clone(), self.look_at_steam(server))).into_iter().collect();
         }
         let looks = match &self.tab {
-            Tab::Overview | Tab::Automation | Tab::Files => Vec::new(),
+            Tab::Overview => Self::looks_at_measures(server),
+            Tab::Automation | Tab::Files => Vec::new(),
             Tab::Versions if Self::has_releases(server) => Vec::new(),
             Tab::Versions if Self::steam_of(server).is_some() => vec![self.look_at_steam(server)],
             Tab::Versions => vec![self.look_at_addons(server)],
             Tab::Logs => vec![Self::looks_at_logs(server)],
             Tab::Chat => Self::looks_at_chat(server),
             Tab::Map => Self::looks_at_map(server),
-            Tab::Players => self.looks_at(server, computer.seen(&Look::Players { server: server.id.clone() })),
+            Tab::Players => {
+                let own = self.looks_at(server, computer.seen(&Look::Players { server: server.id.clone() }));
+                own.into_iter().chain(Self::looks_at_measures(server)).collect()
+            }
             Tab::Backups => vec![self.looks_at_backups(server)],
             Tab::Worlds => self.looks_at_worlds(server),
             Tab::GameRules => vec![self.looks_at_rules(server)],
@@ -926,7 +931,7 @@ impl Window {
         let mut above = nodes![self.address(id, computer, server, art), self.controls(id, computer, server)];
         above.extend(self.setup(id, server, computer.away.is_some()));
         if is_online(computer, server) {
-            above.extend(nodes![self.stats(server)]);
+            above.extend(self.stats(computer, server));
         }
         let away = self.away(computer);
         if away.is_some() {
@@ -949,6 +954,18 @@ impl Window {
             }]);
         }
         let runs = Self::game(server).and_then(|game| game.runs);
+        for own in runs.iter().flat_map(|runs| runs.beside()) {
+            let (Some(to), Some(from)) = (server.live.own.get(own.id), server.facts.own.get(own.id)) else { continue };
+            if to == from {
+                continue;
+            }
+            let label = self.say(own.label);
+            let title = WORDS.get(&self.lang, "server.portMovedNamed", &[("label", &label), ("from", &from), ("to", &to)]);
+            let uses = WORDS.get(&self.lang, "server.usesPort", &[("span", &to)]);
+            let next = WORDS.get(&self.lang, "server.nextStart", &[("span", &from)]);
+            let (variant, children) = (Some(PaperRole::Warning), nodes![format!("{uses} {next}")]);
+            above.extend(nodes![PaperQuote { variant, icon: "swap_horiz".into(), title, children, ..Default::default() }]);
+        }
         if let Some(own) = runs.filter(|_| is_online(computer, server)).and_then(|runs| runs.notice(&server.facts, &server.live, &self.lang)) {
             above.extend(nodes![PaperQuote { icon: own.icon.into(), title: own.title, children: nodes![own.body], ..Default::default() }]);
         }
@@ -964,7 +981,7 @@ impl Window {
             file: key(&computer.info.id, &format!("{}/{}", console::FILE, server.id)),
             show_input: Self::has_commands(server),
             placeholder: self.say(runs.filter(|runs| runs.has_commands()).map_or("server.command", |runs| runs.placeholder())),
-            prompt: "chevron_right".into(),
+            prompt: if runs.is_some_and(|runs| runs.broadcasts()) { "campaign" } else { "chevron_right" }.into(),
             on_command: Action::new(Act::Command(id.into())),
             empty: nodes![empty],
             ..Default::default()
@@ -1160,7 +1177,20 @@ impl Window {
         if is_build { WORDS.get(&self.lang, "steam.build", &[("build", &facts.build)]) } else { facts.version.clone() }
     }
 
-    fn stats(&self, server: &Server) -> PaperGrid {
+    /// How it's running, when its game measures that.
+    fn looks_at_measures(server: &Server) -> Vec<Look> {
+        let measured = server.live.status == Status::Online && Self::game(server).and_then(|game| game.runs?.measures()).is_some();
+        measured.then(|| Look::Measures { server: server.id.clone() }).into_iter().collect()
+    }
+
+    /// What was measured of it last.
+    pub fn measured(computer: &Computer, server: &Server) -> Option<Result<Value, String>> {
+        let Some(Seen::Measures(own)) = Self::looks_at_measures(server).first().and_then(|look| computer.seen(look)) else { return None };
+        Some(own.clone())
+    }
+
+    /// Four things about one that's on, and why the two that its game measures aren't there.
+    fn stats(&self, computer: &Computer, server: &Server) -> Vec<Node> {
         let live = &server.live;
         let players = match live.max_players.or(server.facts.most) {
             Some(max) => format!("{} / {max}", live.players.len()),
@@ -1178,13 +1208,22 @@ impl Window {
             |symbol: &str, words: &str, value: String| Node::from(PaperStatTile { icon: symbol.into(), label: self.say(words), value, ..Default::default() });
         // Two pairs: side by side when all four fit, or else one over the other, never three and one
         let pair = |children| PaperGrid { columns: Some(2), children, ..Default::default() };
-        let own = Self::game(server).and_then(|game| game.runs).map(|runs| runs.tiles(&server.facts, &self.lang));
-        let own =
-            own.into_iter().flatten().map(|Tile { icon, label, value }| Node::from(PaperStatTile { icon: icon.into(), label, value, ..Default::default() }));
+        let Some(runs) = Self::game(server).and_then(|game| game.runs) else { return Vec::new() };
+        let own = match runs.measures().map(|own| (own, Self::measured(computer, server))) {
+            None => runs.tiles(&server.facts, &self.lang).map(|tile| (tile, None)),
+            Some((own, Some(Ok(now)))) => own.tiles(&now, &self.lang),
+            // Nobody knows yet
+            Some((_, None)) => return Vec::new(),
+            Some((_, Some(Err(why)))) => {
+                let on_action = Action::new(Act::Do(key(&computer.info.id, &server.id), To::Measure));
+                return nodes![PaperError { action: self.say("common.tryAgain"), on_action, ..self.trouble_with("server.healthFailed", &why) }];
+            }
+        };
+        let own = own.map(|(Tile { icon, label, value }, tone)| Node::from(PaperStatTile { icon: icon.into(), label, value, tone, ..Default::default() }));
         let mut all: Vec<Node> = iter::once(tile("group", "server.players", players)).chain(own).chain([tile("schedule", "server.uptime", up)]).collect();
         let second = pair(all.split_off(all.len() / 2));
         let first = pair(all);
-        PaperGrid { min: Some(PaperSize::CardMin), fit: true, children: nodes![first, second], ..Default::default() }
+        nodes![PaperGrid { min: Some(PaperSize::CardMin), fit: true, children: nodes![first, second], ..Default::default() }]
     }
 
     fn menu(&self, computers: &[Computer]) -> Option<Node> {
@@ -1402,7 +1441,7 @@ impl Window {
             Dialog::Message { server, message } => {
                 let input = self.message_input(find(computers, server)?.1, message.clone())?;
                 let words = Self::game(find(computers, server)?.1)?.runs?.listing()?.words;
-                (self.say(&format!("{words}.title")), nodes![input], "common.save", PaperButtonVariant::Primary, Act::Message)
+                (self.say(&format!("{words}.title")), input, "common.save", PaperButtonVariant::Primary, Act::Message)
             }
             Dialog::Remove(id) => {
                 let (_, title) = named(id, "dialogs.removeTitle")?;
@@ -1419,10 +1458,14 @@ impl Window {
         let cancel =
             PaperButton { variant: PaperButtonVariant::Text, on_click: close.clone(), children: nodes![self.say("common.cancel")], ..Default::default() };
         let lacks = matches!(&self.dialog, Some(Dialog::Rename { name: typed, .. } | Dialog::Allow { name: typed, .. }) if typed.trim().is_empty());
+        let of_message = if let Some(Dialog::Message { server, message }) = &self.dialog { Some((find(computers, server)?.1, message)) } else { None };
+        let is_plain = of_message.and_then(|(server, _)| Self::game(server)?.runs?.listing()).is_some_and(|own| own.is_plain());
+        let same = of_message.is_some_and(|(server, message)| self.is_same_message(server, message.as_deref()));
+        let unable = matches!(&self.dialog, Some(Dialog::Send { server, ban: true, .. }) if self.lacks_server(find(computers, server)?.1));
         let sure = PaperButton {
             key: "sure".into(),
             variant,
-            disabled: lacks,
+            disabled: lacks || same || unable,
             busy: self.waits,
             on_click: Action::new(act),
             children: nodes![self.say(words)],
@@ -1430,6 +1473,7 @@ impl Window {
         };
         let children = nodes![PaperFlex { gap: PaperSpacing::Half, children, ..Default::default() }];
         let size = match self.dialog {
+            Some(Dialog::Message { .. }) if is_plain => ModalSize::Small,
             Some(Dialog::Rename { .. } | Dialog::Remove(_) | Dialog::Message { .. }) => ModalSize::Medium,
             _ => ModalSize::Small,
         };

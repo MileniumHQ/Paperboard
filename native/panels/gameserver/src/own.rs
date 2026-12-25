@@ -127,7 +127,7 @@ impl Own {
         };
         for saved in &self.list.servers {
             let mut server = Server::new(saved.clone(), &self.list.servers_directory, self.news.clone(), self.backups.clone(), &self.lang);
-            if let Err(error) = server.go_on().await {
+            if let Err(error) = server.go_on(panel).await {
                 panel.reports().wrong(&format!("runs/{}", saved.id), as_is(&saved.name), as_is(&format!("{error:#}")));
             } else if server.runs().is_some()
                 && server.is_offline()
@@ -562,6 +562,7 @@ impl Own {
             To::Stop => server.stop(false),
             To::Restart => server.stop(true),
             To::Survey => server.survey(),
+            To::Measure => server.measure(),
             To::AskFaces => self.images.again(),
             To::AskSteam => server.stale(&Look::Steam { server: id, lang: String::new() }),
             To::Save => {

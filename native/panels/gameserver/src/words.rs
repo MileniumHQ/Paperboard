@@ -135,6 +135,7 @@ pub enum Runtime {
     Dotnet(u32),
     /// Microsoft's, for games on Windows.
     Xna,
+    VisualCpp,
 }
 
 impl Runtime {
@@ -143,6 +144,7 @@ impl Runtime {
             Self::Java(version) => format!("java-{version}"),
             Self::Dotnet(version) => format!("dotnet-{version}"),
             Self::Xna => "xna-framework".into(),
+            Self::VisualCpp => "vc-runtime".into(),
         }
     }
 }
@@ -153,6 +155,7 @@ impl std::fmt::Display for Runtime {
             Self::Java(version) => write!(f, "Java {version}"),
             Self::Dotnet(version) => write!(f, ".NET {version}"),
             Self::Xna => write!(f, "XNA Framework"),
+            Self::VisualCpp => write!(f, "Visual C++"),
         }
     }
 }
@@ -374,6 +377,8 @@ pub struct Player {
     pub record: Option<Record>,
     /// When they were last on, in milliseconds since 1970, where only the panel knows that.
     pub seen: Option<u64>,
+    /// What only its game knows how to say.
+    pub own: Map<String, Value>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -474,6 +479,10 @@ pub enum Look {
     Crossplay {
         server: String,
     },
+    /// How it's running, as its game measures that.
+    Measures {
+        server: String,
+    },
     /// The rules of its world.
     Rules {
         server: String,
@@ -556,6 +565,7 @@ impl Look {
             | Self::Map { server }
             | Self::Places { server }
             | Self::Logs { server }
+            | Self::Measures { server }
             | Self::Rules { server }
             | Self::Addons { server, .. }
             | Self::Library { server, .. }
@@ -589,6 +599,8 @@ pub enum Seen {
     },
     Config(Vec<ConfigFile>),
     Crossplay(Crossplay),
+    /// What was found last, or why nothing was.
+    Measures(Result<Value, String>),
     Rules {
         all: Vec<Rule>,
         /// Why they couldn't be read.
@@ -982,6 +994,8 @@ pub enum To {
     Survey,
     /// Asks Steam again what it has for it.
     AskSteam,
+    /// Measures at once how it's running.
+    Measure,
     /// Looks up the pictures again that it couldn't get.
     AskFaces,
     Command(String),

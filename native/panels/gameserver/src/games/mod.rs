@@ -1,13 +1,16 @@
 //! The games, and what a server of each needs.
+mod accounts;
 mod colors;
 pub mod config;
 mod factorio;
 mod minecraft;
 pub mod options;
+mod palworld;
 pub mod release;
 mod seen;
 pub mod steam;
 pub mod swap;
+pub mod talks;
 mod terraria;
 mod valheim;
 
@@ -27,7 +30,11 @@ use serde_json::{Map, Value};
 
 #[cfg(test)]
 pub use self::minecraft::make_world as minecraft_world;
-use self::{options::Field, release::Releases};
+use self::{
+    options::Field,
+    release::Releases,
+    talks::{Measures, Talk},
+};
 use crate::{
     WORDS,
     list::Saved,
@@ -63,6 +70,8 @@ pub struct Listing {
     pub option: &'static str,
     /// Its `title`, what the button to `edit` it says, and what's shown for `none` are words under this key. So is that the
     /// old one `stays` until the next start once there's none, in a game that can't take it away from a running server.
+    /// In one that can't change it either, that's what's said of any that's `saved`. `about` is what's said where it's
+    /// written, and `failed` when it wasn't saved.
     pub words: &'static str,
     /// How much that can be.
     pub lines: u32,
@@ -75,6 +84,13 @@ pub struct Listing {
     pub default_color: String,
     /// How wide and high the icon beside it is, in pixels, and the file that's in.
     pub icon: Option<(u32, &'static str)>,
+}
+
+impl Listing {
+    /// It has no looks at all.
+    pub fn is_plain(&self) -> bool {
+        self.formats.is_empty() && self.colors.is_empty()
+    }
 }
 
 /// What can run a game's servers. `setup.about.<game>.<id>` says what it's like.
@@ -141,6 +157,16 @@ pub enum Gift {
 /// Something in a server's folder that stays as it is: where, whether nobody sees what it holds, and the key of
 /// why, under `errors`.
 pub type Keep = (&'static str, bool, &'static str);
+
+/// Something else that a server listens on, which its settings have by this ID. It's told where before it starts, and
+/// that can be another one when its own is taken.
+pub struct Beside {
+    pub id: &'static str,
+    pub usual: u16,
+    pub udp: bool,
+    /// The key of what it's called.
+    pub label: &'static str,
+}
 
 /// What an overview has beside a server's players and how long it's up.
 pub struct Tile {
@@ -272,6 +298,8 @@ pub struct Launch {
 #[derive(Debug, PartialEq)]
 pub enum Said {
     Nothing,
+    /// Something that nobody has to see.
+    Unsaid,
     /// Players can join.
     Ready,
     Stopping,
@@ -341,6 +369,10 @@ pub trait Players: Sync {
     /// How their page is, unless it's the one with what they did in the game.
     fn plain(&self) -> Option<Plain> {
         None
+    }
+    /// Only a server that runs can ban someone, or let them back in. `players.<game>.needsServer` says so.
+    fn needs_server(&self) -> bool {
+        false
     }
     /// Whether someone can be sent away who may come back.
     fn kicks(&self) -> bool {
@@ -676,7 +708,10 @@ pub trait Runs: Sync {
     fn badge(&self, _facts: &Facts) -> Option<&'static str> {
         None
     }
-    fn tiles(&self, facts: &Facts, lang: &str) -> [Tile; 2];
+    /// Those of one that `measures` has none here.
+    fn tiles(&self, _facts: &Facts, _lang: &str) -> [Tile; 2] {
+        ["", ""].map(|icon| Tile { icon, label: String::new(), value: String::new() })
+    }
     /// What players can type to join one that's on, instead of its address.
     fn code(&self, _live: &Live) -> Option<String> {
         None
@@ -707,14 +742,34 @@ pub trait Runs: Sync {
     fn is_udp(&self) -> bool {
         false
     }
+    /// What it listens on besides those. `facts` has the ports in `own` when it starts, and so has how it's going.
+    fn beside(&self) -> &'static [Beside] {
+        &[]
+    }
+    /// The secrets that it can't be without, by the ID of their option. They're made up when nobody sets them.
+    fn makes_up(&self) -> &'static [&'static str] {
+        &[]
+    }
     /// `moved` is the port to use when its own is taken. Fails with `Lacks` until that's here.
     fn launch(&self, its: &Its, facts: &Facts, moved: Option<u16>) -> Result<Launch>;
     /// What it keeps in mind of a run from before that starts, as `own` in how it's going.
     fn begins(&self, _its: &Its, _facts: &Facts) -> Map<String, Value> {
         Map::new()
     }
+    /// Players can join by now, so it has read what it was started with.
+    fn ready(&self, _folder: &Path) -> Result<()> {
+        Ok(())
+    }
     /// The run is over, however that came. It may have written down the port it moved to, or something secret.
     fn over(&self, folder: &Path, moved: Option<Moved>) -> Result<()>;
+    /// Speaks with a running server, for one that isn't told anything where it runs. It goes on until the run is over.
+    fn talks(&self, _its: &Its, _live: &Live, _talk: Talk) -> Option<Pin<Box<dyn Future<Output = ()> + Send>>> {
+        None
+    }
+    /// What `talks` finds out about how it's going.
+    fn measures(&self) -> Option<&'static dyn Measures> {
+        None
+    }
     /// What the program that it runs in is called.
     fn program(&self) -> &'static str;
     /// Without what a line has before what it says.
@@ -761,6 +816,10 @@ pub trait Runs: Sync {
     /// What to write to it when someone types this in its console. Fails the same way.
     fn typed(&self, typed: &str) -> Result<String, &'static str> {
         Ok(typed.strip_prefix('/').unwrap_or(typed).into())
+    }
+    /// Whatever's typed there is said to everyone instead.
+    fn broadcasts(&self) -> bool {
+        false
     }
     /// The key of what's said where someone can type that.
     fn placeholder(&self) -> &'static str {
@@ -860,7 +919,7 @@ static GAMES: [Game; 9] = [
     game!("terraria", "Terraria", "landscape", Some(&terraria::Terraria)),
     game!("valheim", "Valheim", "forest", Some(&valheim::Valheim)),
     game!("factorio", "Factorio", "factory", Some(&factorio::Factorio)),
-    game!("palworld", "Palworld", "pets", None),
+    game!("palworld", "Palworld", "pets", Some(&palworld::Palworld)),
     game!("rust", "Rust", "forest", None),
     game!("counter-strike-2", "Counter-Strike 2", "sports_esports", None),
     game!("team-fortress-2", "Team Fortress 2", "sports_esports", None),
