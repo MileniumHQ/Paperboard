@@ -63,6 +63,18 @@ async fn open_with(window: &mut Window, words: &str) {
     press(window, "Allow");
 }
 
+/// Names the computer it's at, from the list and back to it.
+async fn rename(window: &mut Window, name: &str) {
+    press(window, "Info");
+    window.until(|own| shows(own, "Change Name")).await;
+    press(window, "Change Name");
+    window.until(has_dialog).await;
+    fill(window, "Name", name);
+    press(window, "Save");
+    window.until(|own| !has_dialog(own)).await;
+    window.act("PaperModal", |_| true, "onNavigate", 1.into());
+}
+
 #[tokio::test]
 async fn computers_are_added_named_and_removed() {
     let (a, mut b) = (Computer::own("a", paper::SETTINGS), Computer::own("b", paper::SETTINGS));
@@ -121,14 +133,7 @@ async fn computers_are_added_named_and_removed() {
     // One that's away can still be removed, and hears of it once it's back
     b.stop();
     // It's noticed at the next call, which a new name makes at once
-    press(&at_a, "Info");
-    at_a.until(|own| shows(own, "Change Name")).await;
-    press(&at_a, "Change Name");
-    at_a.until(has_dialog).await;
-    fill(&at_a, "Name", "Attic");
-    press(&at_a, "Save");
-    at_a.until(|own| !has_dialog(own)).await;
-    at_a.act("PaperModal", |_| true, "onNavigate", 1.into());
+    rename(&mut at_a, "Attic").await;
     at_a.until(|own| rows(own).len() == 2 && rows(own)[1].1.starts_with("Unavailable - ")).await;
     press(&at_a, "Remove");
     at_a.until(|own| asks(own, "Remove Basement?")).await;
@@ -138,6 +143,7 @@ async fn computers_are_added_named_and_removed() {
     b.again();
     let mut at_b = b.window().await;
     open(&mut at_b).await;
+    rename(&mut at_a, "Loft").await;
     at_b.until(|own| rows(own).len() == 1).await;
 }
 

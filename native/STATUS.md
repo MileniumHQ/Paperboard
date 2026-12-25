@@ -229,7 +229,8 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 
 - Backups in a real bucket, Google Drive or Dropbox
 - macOS beyond a first look: Home, the Terminal with zsh and an empty Drive work in the native window on an
-  Intel Mac. All tests of what has no window pass there, but for those that start v0.5, which isn't on it.
+  Intel Mac. All tests of what has no window pass there, but for those that run v0.5's code
+  (its daemon, and the stand-in for Cloud), as Bun isn't on it.
   Apple silicon wasn't tried
 - The gate and the release workflow on real runners, so also releases for arm64 and with Microsoft's compiler, and the MSI
 - Installing a deb or rpm with a system's own tool, and updating from one. They were unpacked and run from a folder
