@@ -171,7 +171,7 @@ async fn moved(tell: &UnboundedSender<Heard>) -> Result<bool> {
 }
 
 /// The daemon's, beside this one.
-fn program() -> Option<PathBuf> {
+pub fn program() -> Option<PathBuf> {
     let own = env::current_exe().ok()?.parent()?.join("papercrane").with_extension(env::consts::EXE_EXTENSION);
     own.is_file().then_some(own)
 }

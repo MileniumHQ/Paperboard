@@ -27,6 +27,7 @@ use crate::{
     problems::Problems,
     startup,
     tray::Tray,
+    update::Updates,
 };
 
 pub static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
@@ -125,6 +126,8 @@ pub struct Shell {
     /// What had the keyboard when it was closed.
     focused: Option<FocusHandle>,
     tray: Option<Tray>,
+    /// The daemon of another version, which is only tried once.
+    has_ended_other: bool,
     /// How many panels do.
     running: Option<usize>,
     pub lang: String,
@@ -158,6 +161,7 @@ pub struct Shell {
     toasts: Vec<Toast>,
     last_toast: usize,
     pub problems: Problems,
+    pub updates: Updates,
 }
 
 fn system_language() -> String {
@@ -186,6 +190,7 @@ impl Shell {
             follows: Vec::new(),
             focused: None,
             tray: None,
+            has_ended_other: false,
             running: None,
             lang,
             preferences: Preferences::default(),
@@ -209,6 +214,7 @@ impl Shell {
             toasts: Vec::new(),
             last_toast: 0,
             problems: Problems::default(),
+            updates: Updates::new(cx),
         };
         shell.connect(cx);
         shell
@@ -228,7 +234,8 @@ impl Shell {
             window_decorations: Some(decorations),
             app_owns_titlebar_drag: true,
             window_min_size: Some(size(px(860.), px(560.))),
-            app_id: Some("dev.paperboard.app".into()),
+            // The name of its desktop entry, by which Linux finds its icon
+            app_id: Some("paperboard".into()),
             ..Default::default()
         };
         let own = shell.clone();
@@ -276,15 +283,24 @@ impl Shell {
         }
     }
 
-    /// Ends all of Paperboard, once someone said what becomes of what they wrote.
     pub fn quit(shell: &Entity<Self>, cx: &mut App) {
+        let end = |shell: &Entity<Self>, cx: &mut App| {
+            shell.read(cx).end();
+            cx.quit();
+        };
+        Self::before_quit(shell, end, cx);
+    }
+
+    /// Does this, which ends all of Paperboard, once someone said what becomes of what they wrote.
+    pub fn before_quit(shell: &Entity<Self>, then: impl Fn(&Entity<Self>, &mut App) + 'static, cx: &mut App) {
         let changed = shell.read(cx).open.as_ref().filter(|open| !open.lost).map(|open| open.paper.clone());
         match changed.filter(|paper| paper.read(cx).has_changes(cx)) {
             Some(paper) => {
                 Self::show(shell, cx);
-                paper.update(cx, |paper, cx| paper.leave(|cx| cx.quit(), cx));
+                let own = shell.clone();
+                paper.update(cx, |paper, cx| paper.leave(move |cx| then(&own, cx), cx));
             }
-            None => cx.quit(),
+            None => then(shell, cx),
         }
     }
 
@@ -502,6 +518,7 @@ impl Shell {
                 let own = cx.entity();
                 cx.defer(move |cx| Self::quit(&own, cx));
             }
+            ViewMessage::Update => self.look_for_update(true, cx),
             ViewMessage::Close => {
                 let own = cx.weak_entity();
                 self.in_window(cx, move |window, cx| {
@@ -533,6 +550,10 @@ impl Shell {
 
     fn on_control(&mut self, message: Control, cx: &mut Context<Self>) {
         match message {
+            // It's left from before an update. Once it's gone, this app's own is started
+            Control::Welcome { version, with_app: true, .. } if version != env!("CARGO_PKG_VERSION") && !std::mem::replace(&mut self.has_ended_other, true) => {
+                self.control(&Control::End);
+            }
             Control::Welcome { views, .. } => (self.views, self.is_back) = (Some(views), true),
             Control::Preferences { preferences, .. } => self.prefer(preferences, cx),
             Control::Panels { panels } => {
@@ -888,6 +909,11 @@ impl Shell {
             .on_click(cx.listener(|shell, _, _, cx| shell.open_folder(cx)))
     }
 
+    /// How much of the strip the button for the folder takes, and what's to its right.
+    fn beside_folder(&self, window: &Window, cx: &App) -> Pixels {
+        px(ui::UIGAP * 2. + ui::CONTROL_SIZE_TINY) + frame::taken(window, cx).1
+    }
+
     fn draw_bar(&self, open: &Open, window: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {
         let theme = Theme::now(cx);
         let picture = match self.panels.iter().find(|panel| panel.id == open.panel) {
@@ -916,7 +942,7 @@ impl Shell {
             .occlude()
             .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
             .on_click(cx.listener(|shell, _, window, cx| shell.go_back(&GoBack, window, cx)));
-        let (left, right) = frame::taken(window, cx);
+        let (left, _) = frame::taken(window, cx);
         let own = div().id("bar");
         frame::moves(own)
             .flex()
@@ -925,8 +951,7 @@ impl Shell {
             .gap(px(ui::UIGAP_HALF))
             .h(px(frame::HEIGHT))
             .pl(px(ui::UIGAP_HALF) + left)
-            // The button for its folder is there too
-            .pr(px(ui::UIGAP * 2. + ui::CONTROL_SIZE_TINY) + right)
+            .pr(self.beside_folder(window, cx))
             .bg(theme.surface_sunken)
             .border_b_1()
             .border_color(theme.border)
@@ -935,6 +960,7 @@ impl Shell {
             .child(back)
             .children(picture)
             .child(self.draw_trail(open, narrow, cx))
+            .children(self.draw_update(cx))
     }
 
     /// The panel, and where someone is in it. PaperUI's `PaperBreadcrumbs`.
@@ -1092,6 +1118,7 @@ impl Render for Shell {
         if let Some(home) = &self.home {
             home.paper.update(cx, |paper, cx| paper.is_seen(!covered, cx));
         }
+        let has_bar = !self.failed && self.stay.is_none() && self.open.as_ref().is_some_and(|open| open.panel != SETTINGS || open.lost);
         let waiting = |since: Instant| {
             let ring = ui::loader("loading".into(), LoaderStatus::Indeterminate, ui::CONTROL_SIZE_LARGE, None, theme);
             div().size_full().flex().items_center().justify_center().when(since.elapsed() >= PATIENCE, |own| own.child(ring))
@@ -1139,7 +1166,13 @@ impl Render for Shell {
             .text_color(theme.text)
             .bg(theme.surface_app)
             .child(shown)
+            // In a panel, it's in the bar
+            .when(!has_bar, |own| {
+                let (top, right) = ((frame::HEIGHT - ui::CONTROL_SIZE_TINY) / 2., self.beside_folder(window, cx));
+                own.children(self.draw_update(cx).map(|button| button.absolute().top(px(top)).right(right)))
+            })
             .child(self.draw_folder(window, cx))
+            .children(self.draw_update_dialog())
             .children(frame::draw_buttons(window, |key| self.say(&format!("window.{key}")), close, cx))
             .children(frame::draw_edges(window, cx))
             .when(!self.toasts.is_empty(), |own| own.child(deferred(self.draw_toasts(window, cx)).with_priority(9)))

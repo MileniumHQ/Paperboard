@@ -11,12 +11,20 @@ mod problems;
 mod shell;
 mod startup;
 mod tray;
+mod update;
+
+use std::env;
 
 use gpui::*;
 use shell::Shell;
 use tray::Tray;
 
 fn main() {
+    // An update is asked for it before it takes the place of this
+    if env::args().nth(1).is_some_and(|said| said == "--version") {
+        println!("{}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
     paper::end_on_mistakes();
     match daemon::has_window() {
         Ok(true) => return,

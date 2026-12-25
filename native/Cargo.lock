@@ -230,6 +230,7 @@ dependencies = [
  "anyhow",
  "base64 0.22.1",
  "dirs",
+ "fetch",
  "futures-channel",
  "gpui",
  "gpui_platform",

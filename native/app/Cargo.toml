@@ -15,6 +15,7 @@ paperui.workspace = true
 anyhow.workspace = true
 base64.workspace = true
 dirs = "6"
+fetch.workspace = true
 futures-channel = "0.3"
 gpui.workspace = true
 image = { version = "0.25", default-features = false, features = ["png"] }
