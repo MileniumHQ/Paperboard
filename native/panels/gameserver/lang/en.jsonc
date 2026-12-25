@@ -4169,5 +4169,74 @@
                 "sql-admin-manager": "Admin commands for a database of admins."
             }
         }
+    },
+    "widgets": {
+        "status": {
+            "name": "Server status",
+            "description": "Online or offline, players and version, with a start and stop button"
+        },
+        "players": {
+            "name": "Players online",
+            "description": "Who is playing right now"
+        },
+        "console": {
+            "name": "Console",
+            "description": "The server log's latest lines, errors marked"
+        },
+        "motd": {
+            "name": "Server list message",
+            "description": "The MOTD as players see it in their server list"
+        },
+        "options": {
+            "server": "Server"
+        }
+    },
+    "widget": {
+        "notChosen": "No server is chosen, or it was removed. Choose a Server in the widget options.",
+        "unsupported": "{game} does not support the {widget} widget",
+        "chooseServer": "Choose a server in the widget options",
+        "playersOnline": {
+            "one": "player online",
+            "other": "players online"
+        },
+        "short": "{online}/{max}",
+        "status": {
+            "offline": "Offline",
+            "starting": "Starting...",
+            "online": "Online",
+            "stopping": "Stopping...",
+            "restarting": "Restarting..."
+        },
+        "open": "Open",
+        "stopFailedTitle": "Couldn't stop the server",
+        "startFailedTitle": "Couldn't start the server",
+        "startServer": "Start server",
+        "stopServer": "Stop server",
+        "notSetUp": "Not set up",
+        "stopTitle": "Stop {name}?",
+        "playersOnlineStop": {
+            "one": "{count} player is online, and stopping disconnects them.",
+            "other": "{count} players are online, and stopping disconnects them."
+        },
+        "dismiss": "Dismiss",
+        "nothingInstalled": "Nothing installed",
+        "pickVersion": "Pick a server version in Game Server.",
+        "setUp": "Set up",
+        "players": "Players",
+        "more": "and {count} more",
+        "moreAria": "{count} more players: open Game Server",
+        "namesNotRead": "Names as typed not read: {error}",
+        "namesNotReadAria": "Names as typed not read: {error}. Open Game Server",
+        "offlineTitle": "The server is offline",
+        "offlineBody": "Start it from the status widget or Game Server.",
+        "noOne": "No one is online",
+        "toneError": "Error",
+        "toneWarning": "Warning",
+        "openConsole": "Open the console",
+        "console": "Console",
+        "lineAria": "{text}. Open the console",
+        "lineAriaTone": "{tone}: {text}. Open the console",
+        "noOutput": "No server output yet",
+        "serverList": "Server list"
     }
 }

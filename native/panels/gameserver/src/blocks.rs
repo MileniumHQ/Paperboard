@@ -579,7 +579,7 @@ impl OnServer {
                 let path = format!("{folder}/{}", own.text("file"));
                 self.with_files(move |place| Ok(text_of(&place.at(&path)?)?)).await?.into()
             }
-            "console-output" => self.place.console.last(own.number("lines").unwrap_or_default() as usize).into(),
+            "console-output" => self.place.console.last_words(own.number("lines").unwrap_or_default() as usize).into(),
             _ => return self.game_read(id, own).await,
         })
     }

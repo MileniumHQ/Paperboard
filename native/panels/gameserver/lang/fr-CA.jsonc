@@ -4180,5 +4180,76 @@
                 "sql-admin-manager": "Commandes d’administration pour une base de données d’administrateurs."
             }
         }
+    },
+    "widgets": {
+        "status": {
+            "name": "État du serveur",
+            "description": "En ligne ou hors ligne, les joueurs et la version, avec un bouton pour démarrer et arrêter"
+        },
+        "players": {
+            "name": "Joueurs en ligne",
+            "description": "Qui joue en ce moment"
+        },
+        "console": {
+            "name": "Console",
+            "description": "Les dernières lignes du journal du serveur, erreurs signalées"
+        },
+        "motd": {
+            "name": "Message de la liste des serveurs",
+            "description": "Le MOTD tel que les joueurs le voient dans leur liste de serveurs"
+        },
+        "options": {
+            "server": "Serveur"
+        }
+    },
+    "widget": {
+        "notChosen": "Aucun serveur n’est choisi, ou il a été retiré. Choisissez un serveur dans les options du widget.",
+        "unsupported": "{game} ne prend pas en charge le widget {widget}",
+        "chooseServer": "Choisissez un serveur dans les options du widget",
+        "playersOnline": {
+            "one": "joueur en ligne",
+            "other": "joueurs en ligne",
+            "many": "joueurs en ligne"
+        },
+        "short": "{online}/{max}",
+        "status": {
+            "offline": "Hors ligne",
+            "starting": "Démarrage...",
+            "online": "En ligne",
+            "stopping": "Arrêt...",
+            "restarting": "Redémarrage..."
+        },
+        "open": "Ouvrir",
+        "stopFailedTitle": "Impossible d’arrêter le serveur",
+        "startFailedTitle": "Impossible de démarrer le serveur",
+        "startServer": "Démarrer le serveur",
+        "stopServer": "Arrêter le serveur",
+        "notSetUp": "Non configuré",
+        "stopTitle": "Arrêter {name}?",
+        "playersOnlineStop": {
+            "one": "{count} joueur est en ligne, et l’arrêt le déconnecte.",
+            "other": "{count} joueurs sont en ligne, et l’arrêt les déconnecte.",
+            "many": "{count} de joueurs sont en ligne, et l’arrêt les déconnecte."
+        },
+        "dismiss": "Ignorer",
+        "nothingInstalled": "Rien d’installé",
+        "pickVersion": "Choisissez une version du serveur dans le Serveur de jeu.",
+        "setUp": "Configurer",
+        "players": "Joueurs",
+        "more": "et {count} de plus",
+        "moreAria": "{count} joueurs de plus : ouvrir le Serveur de jeu",
+        "namesNotRead": "Les noms tels que saisis n’ont pas été lus : {error}",
+        "namesNotReadAria": "Les noms tels que saisis n’ont pas été lus : {error}. Ouvrir le Serveur de jeu",
+        "offlineTitle": "Le serveur est hors ligne",
+        "offlineBody": "Démarrez-le depuis le widget d’état ou depuis le Serveur de jeu.",
+        "noOne": "Personne n’est en ligne",
+        "toneError": "Erreur",
+        "toneWarning": "Avertissement",
+        "openConsole": "Ouvrir la console",
+        "console": "Console",
+        "lineAria": "{text}. Ouvrir la console",
+        "lineAriaTone": "{tone} : {text}. Ouvrir la console",
+        "noOutput": "Aucune sortie du serveur pour l’instant",
+        "serverList": "Liste des serveurs"
     }
 }

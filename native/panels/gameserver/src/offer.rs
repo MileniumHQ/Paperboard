@@ -1,5 +1,5 @@
 //! All that flows and agents can do with servers. What each one does is in `blocks.rs`.
-use paper::blocks::{Block, Choice, Field, Offer, Project, command, event, field, flag, kind, number, own, text, value};
+use paper::blocks::{Block, Choice, Field, Offer, Project, command, event, field, flag, kind, number, own, text, value, widget};
 use serde_json::Value;
 
 use crate::{
@@ -8,6 +8,7 @@ use crate::{
         self, Runs,
         options::{Field as Setting, Kind, Page},
     },
+    widgets::{CONSOLE, MESSAGE, PLAYERS, SERVER, STATUS},
     words::Server,
 };
 
@@ -73,6 +74,15 @@ pub fn offer(projects: &[Project], lang: &str) -> Offer {
     palworld(&mut all);
     rust(&mut all);
     source(&mut all);
+    // Not each game has a list of servers with a message
+    let lists = |own: &&Project| own.sets.iter().filter_map(|set| games::find(set)?.runs?.listing()).next().is_some();
+    let choice = |own: &Project| Choice { label: own.name.clone(), value: own.id.clone().into() };
+    all.widgets = vec![
+        widget(STATUS, &[(2, 1), (2, 2)]).asks(SERVER, projects.iter().map(choice)),
+        widget(PLAYERS, &[(2, 2)]).asks(SERVER, projects.iter().map(choice)),
+        widget(CONSOLE, &[(4, 1)]).asks(SERVER, projects.iter().map(choice)),
+        widget(MESSAGE, &[(4, 1)]).asks(SERVER, projects.iter().filter(lists).map(choice)),
+    ];
     all.say(lang, &WORDS)
 }
 
