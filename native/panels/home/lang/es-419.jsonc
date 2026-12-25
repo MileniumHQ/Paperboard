@@ -1,0 +1,150 @@
+{
+    "home": {
+        "welcome": "Bienvenido a Inicio",
+        "welcomeDescription": "Los widgets de tus paneles, de todas tus computadoras, en un solo lugar.",
+        "addWidgets": "Agregar widgets",
+        "loading": "Cargando Inicio…",
+        "loadFailed": "No se pudo cargar Inicio",
+        "startOver": "Empezar con un Inicio vacío",
+        "saveFailed": "No se pudo guardar Inicio",
+        "saveFailedWhy": "Los cambios en Inicio no se guardan: {reason}",
+        "noRoom": "No hay espacio para {name} en {size}",
+        "noRoomPhone": "Todas las páginas están llenas. Quita un widget.",
+        "noRoomPhoneSmaller": "Todas las páginas están llenas. Quita un widget o elige un tamaño menor.",
+        "noRoomMove": "Quita o mueve un widget.",
+        "noRoomSmaller": "Quita o mueve un widget, o elige un tamaño menor.",
+        "tryAgain": "Intentar de nuevo",
+        "retry": "Reintentar"
+    },
+    "errors": {
+        "notObject": "El diseño de Inicio no es un objeto",
+        "version": "La versión {version} del diseño de Inicio no la lee esta versión de Paperboard",
+        "items": "Faltan elementos en el diseño de Inicio, o hay demasiados",
+        "malformed": "El elemento {index} del diseño de Inicio está mal formado",
+        "repeats": "El diseño de Inicio repite el id de un elemento",
+        "offGrid": "El elemento {id} del diseño de Inicio está fuera de la cuadrícula",
+        "overlaps": "El elemento {id} del diseño de Inicio se superpone con otro widget",
+        "twoPages": "El elemento {id} del diseño de Inicio abarca dos páginas"
+    },
+    "widgets": {
+        "clock": {
+            "name": "Reloj",
+            "description": "La hora y la fecha"
+        },
+        "cpu": {
+            "name": "CPU",
+            "description": "Qué tan ocupada está una computadora y qué paneles la mantienen ocupada"
+        },
+        "memory": {
+            "name": "Memoria",
+            "description": "Cuánta memoria usa cada panel y cuánta hay libre"
+        },
+        "disk": {
+            "name": "Disco",
+            "description": "Qué tan lleno está el disco que contiene los paneles de Paperboard"
+        },
+        "network": {
+            "name": "Red",
+            "description": "Lo que una computadora está descargando y subiendo ahora mismo"
+        },
+        "uptime": {
+            "name": "Tiempo activa",
+            "description": "Cuánto tiempo lleva encendida una computadora"
+        },
+        "panels": {
+            "name": "Paneles",
+            "description": "Todos los paneles de una computadora y si están en ejecución"
+        },
+        "computers": {
+            "name": "Computadoras",
+            "description": "Cada computadora vinculada, en línea o no"
+        },
+        "flag": {
+            "name": "Bandera",
+            "option": "Bandera",
+            "label": "Bandera {name}"
+        },
+        "titleOn": "{name} · {computer}",
+        "rate": "{size}/s",
+        "uptimeDays": "{days} d {hours} h",
+        "uptimeHours": "{hours} h {minutes} min",
+        "uptimeMinutes": "{minutes} min",
+        "memoryTotal": "{size} en total",
+        "cores": {
+            "one": "{count} núcleo",
+            "other": "{count} núcleos",
+            "many": "{count} de núcleos"
+        },
+        "usageOn": "{name} en {computer}",
+        "usageLabel": "{what}, {used} en uso, {free} libres",
+        "usageTrend": "{name} en uso durante los últimos dos minutos",
+        "now": "Ahora",
+        "usage": {
+            "others": "Otros",
+            "otherPanels": "Otros paneles",
+            "otherApps": "Otras apps",
+            "free": "Libre"
+        },
+        "diskLabel": "Disco en {computer}: {free} libres de {total}",
+        "diskFree": "{free} libres",
+        "diskUsed": "{used} de {total} usados",
+        "used": "usado",
+        "networkLabel": "{computer} está recibiendo {down} y enviando {up}",
+        "down": "Bajada",
+        "up": "Subida",
+        "networkTrend": "Tráfico de red durante los últimos dos minutos",
+        "uptimeLabel": "{computer} lleva {uptime} encendida",
+        "running": "activa",
+        "couldntReportDisk": "{name} no pudo informar su espacio en disco.",
+        "panelRunning": "En ejecución",
+        "panelStopped": "Detenido",
+        "openRowState": "{name}, {state}. Abrir",
+        "noPanels": "Aún no hay paneles",
+        "noPanelsHint": "Instala uno en {name} desde la biblioteca.",
+        "online": "En línea",
+        "offline": "Sin conexión",
+        "onlineState": "en línea",
+        "offlineState": "sin conexión",
+        "computersOnline": "{online}/{total} en línea"
+    },
+    "tile": {
+        "unavailable": "No disponible",
+        "loading": "Cargando",
+        "remove": "Quitar de Inicio",
+        "computerRemoved": "La computadora de este widget se eliminó de Paperboard.",
+        "noSuchWidget": "Esta versión de Paperboard no tiene este widget.",
+        "noSuchSize": "{name} no está disponible en {size}.",
+        "noSuchChoice": "Esta versión de Paperboard no tiene este {name}.",
+        "offline": "{name} está sin conexión.",
+        "loadingWidget": "Cargando widget…",
+        "notInstalled": "{panel} no está instalado en {name}.",
+        "noLongerOffered": "{panel} ya no ofrece este widget.",
+        "noLongerOfferedSize": "{panel} ya no ofrece este widget en {size}.",
+        "nameFrom": "{name} ({from})"
+    },
+    "gallery": {
+        "holdToPlace": "Mantén presionado para colocarlo en Inicio, o toca para agregarlo",
+        "dragToPlace": "Arrástralo a Inicio, o haz clic para agregarlo",
+        "chooseSource": "Elige de dónde viene un widget",
+        "full": "Inicio está lleno. Quita un widget para agregar otro.",
+        "add": "Agregar {name}, {size}",
+        "computer": "Computadora",
+        "nothingYet": "Aún no hay nada que elegir",
+        "nothingToChoose": "Aún no hay nada que elegir. Configúralo en {source}.",
+        "separator": ", "
+    },
+    "flags": {
+        "pride": "Orgullo",
+        "trans": "Transgénero",
+        "bi": "Bisexual",
+        "pan": "Pansexual",
+        "lesbian": "Lésbica",
+        "gay": "Hombres gay",
+        "nonbinary": "No binario",
+        "genderfluid": "Género fluido",
+        "genderqueer": "Genderqueer",
+        "agender": "Agénero",
+        "asexual": "Asexual",
+        "aromantic": "Arromántica"
+    }
+}

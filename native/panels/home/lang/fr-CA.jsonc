@@ -1,0 +1,150 @@
+{
+    "home": {
+        "welcome": "Bienvenue à l’accueil",
+        "welcomeDescription": "Les widgets de vos panneaux, sur tous vos ordinateurs, au même endroit.",
+        "addWidgets": "Ajouter des widgets",
+        "loading": "Chargement de l’accueil…",
+        "loadFailed": "Impossible de charger l’accueil",
+        "startOver": "Repartir d’un accueil vide",
+        "saveFailed": "Impossible d’enregistrer l’accueil",
+        "saveFailedWhy": "Les modifications de l’accueil ne sont pas enregistrées : {reason}",
+        "noRoom": "Pas de place pour {name} en {size}",
+        "noRoomPhone": "Toutes les pages sont pleines. Retirez un widget.",
+        "noRoomPhoneSmaller": "Toutes les pages sont pleines. Retirez un widget ou choisissez une taille plus petite.",
+        "noRoomMove": "Retirez ou déplacez un widget.",
+        "noRoomSmaller": "Retirez ou déplacez un widget, ou choisissez une taille plus petite.",
+        "tryAgain": "Réessayer",
+        "retry": "Réessayer"
+    },
+    "errors": {
+        "notObject": "La disposition de l’accueil n’est pas un objet",
+        "version": "La version {version} de la disposition de l’accueil n’est pas lue par cette version de Paperboard",
+        "items": "Des éléments de la disposition de l’accueil sont manquants ou trop nombreux",
+        "malformed": "L’élément {index} de la disposition de l’accueil est mal formé",
+        "repeats": "La disposition de l’accueil répète l’identifiant d’un élément",
+        "offGrid": "L’élément {id} de la disposition de l’accueil est hors de la grille",
+        "overlaps": "L’élément {id} de la disposition de l’accueil chevauche un autre widget",
+        "twoPages": "L’élément {id} de la disposition de l’accueil s’étend sur deux pages"
+    },
+    "widgets": {
+        "clock": {
+            "name": "Horloge",
+            "description": "L’heure et la date"
+        },
+        "cpu": {
+            "name": "CPU",
+            "description": "Le degré d’occupation d’un ordinateur et les panneaux qui l’occupent"
+        },
+        "memory": {
+            "name": "Mémoire",
+            "description": "La mémoire utilisée par chaque panneau et celle qui est libre"
+        },
+        "disk": {
+            "name": "Disque",
+            "description": "Le degré de remplissage du disque qui contient les panneaux de Paperboard"
+        },
+        "network": {
+            "name": "Réseau",
+            "description": "Ce qu’un ordinateur télécharge et téléverse en ce moment"
+        },
+        "uptime": {
+            "name": "Disponibilité",
+            "description": "Depuis combien de temps un ordinateur fonctionne"
+        },
+        "panels": {
+            "name": "Panneaux",
+            "description": "Tous les panneaux d’un ordinateur et s’ils sont en cours d’exécution"
+        },
+        "computers": {
+            "name": "Ordinateurs",
+            "description": "Chaque ordinateur jumelé, en ligne ou non"
+        },
+        "flag": {
+            "name": "Drapeau",
+            "option": "Drapeau",
+            "label": "Drapeau {name}"
+        },
+        "titleOn": "{name} · {computer}",
+        "rate": "{size}/s",
+        "uptimeDays": "{days} j {hours} h",
+        "uptimeHours": "{hours} h {minutes} min",
+        "uptimeMinutes": "{minutes} min",
+        "memoryTotal": "{size} au total",
+        "cores": {
+            "one": "{count} cœur",
+            "other": "{count} cœurs",
+            "many": "{count} de cœurs"
+        },
+        "usageOn": "{name} sur {computer}",
+        "usageLabel": "{what}, {used} utilisés, {free} libres",
+        "usageTrend": "{name} utilisé au cours des deux dernières minutes",
+        "now": "Maintenant",
+        "usage": {
+            "others": "Autres",
+            "otherPanels": "Autres panneaux",
+            "otherApps": "Autres applications",
+            "free": "Libre"
+        },
+        "diskLabel": "Disque sur {computer} : {free} libres sur {total}",
+        "diskFree": "{free} libres",
+        "diskUsed": "{used} sur {total} utilisés",
+        "used": "utilisé",
+        "networkLabel": "{computer} reçoit {down} et envoie {up}",
+        "down": "Réception",
+        "up": "Envoi",
+        "networkTrend": "Trafic réseau au cours des deux dernières minutes",
+        "uptimeLabel": "{computer} fonctionne depuis {uptime}",
+        "running": "en fonction",
+        "couldntReportDisk": "{name} n’a pas pu signaler son espace disque.",
+        "panelRunning": "En cours",
+        "panelStopped": "Arrêté",
+        "openRowState": "{name}, {state}. Ouvrir",
+        "noPanels": "Aucun panneau pour l’instant",
+        "noPanelsHint": "Installez-en un sur {name} depuis la bibliothèque.",
+        "online": "En ligne",
+        "offline": "Hors ligne",
+        "onlineState": "en ligne",
+        "offlineState": "hors ligne",
+        "computersOnline": "{online}/{total} en ligne"
+    },
+    "tile": {
+        "unavailable": "Indisponible",
+        "loading": "Chargement",
+        "remove": "Retirer de l’accueil",
+        "computerRemoved": "L’ordinateur de ce widget a été retiré de Paperboard.",
+        "noSuchWidget": "Cette version de Paperboard n’a pas ce widget.",
+        "noSuchSize": "{name} n’existe pas en {size}.",
+        "noSuchChoice": "Cette version de Paperboard n’a pas ce choix : {name}.",
+        "offline": "{name} est hors ligne.",
+        "loadingWidget": "Chargement du widget…",
+        "notInstalled": "{panel} n’est pas installé sur {name}.",
+        "noLongerOffered": "{panel} n’offre plus ce widget.",
+        "noLongerOfferedSize": "{panel} n’offre plus ce widget en {size}.",
+        "nameFrom": "{name} ({from})"
+    },
+    "gallery": {
+        "holdToPlace": "Maintenez pour placer sur l’accueil, ou touchez pour ajouter",
+        "dragToPlace": "Glissez sur l’accueil, ou cliquez pour ajouter",
+        "chooseSource": "Choisissez la provenance d’un widget",
+        "full": "L’accueil est plein. Retirez un widget pour en ajouter un autre.",
+        "add": "Ajouter {name}, {size}",
+        "computer": "Ordinateur",
+        "nothingYet": "Rien à choisir pour l’instant",
+        "nothingToChoose": "Il n’y a rien à choisir pour l’instant. Configurez-le dans {source}.",
+        "separator": ", "
+    },
+    "flags": {
+        "pride": "Fierté",
+        "trans": "Transgenre",
+        "bi": "Bisexuel",
+        "pan": "Pansexuel",
+        "lesbian": "Lesbien",
+        "gay": "Hommes gais",
+        "nonbinary": "Non binaire",
+        "genderfluid": "Genre fluide",
+        "genderqueer": "Genderqueer",
+        "agender": "Agenre",
+        "asexual": "Asexuel",
+        "aromantic": "Aromantique"
+    }
+}

@@ -1,4 +1,5 @@
 //! Draws PaperUI's components with GPUI. What each looks like is `packages/paperui`'s to say.
+mod canvas;
 mod console;
 pub mod dates;
 mod draw;
@@ -18,7 +19,8 @@ use std::{borrow::Cow, sync::LazyLock};
 use gpui::{App, Global, Hsla, KeyBinding, Rgba, TextRenderingMode, WindowAppearance, actions, rgba};
 use paper::{PaperRole, Preferences, ThemeChoice, lang::Strings, strings};
 
-pub use draw::{Ring, badge, icon, layered, loader};
+pub use canvas::Rise;
+pub use draw::{BAND, Ring, badge, icon, layered, loader};
 pub use files::Handed;
 pub use picture::Picture;
 pub use tokens::*;

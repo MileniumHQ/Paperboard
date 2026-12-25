@@ -14,6 +14,7 @@ use serde_json::Value;
 
 use crate::{
     FONT, FocusNext, FocusPrevious, Picture, Theme, WORDS,
+    canvas::{Canvas, Rise},
     console::Console,
     draw::beside::Place,
     files::{Fetches, FileBrowser, FileView, Handed},
@@ -81,6 +82,8 @@ pub struct PaperView {
     pub(crate) files: HashMap<ElementId, Entity<FileView>>,
     pub(crate) browsers: HashMap<ElementId, Entity<FileBrowser>>,
     pub(crate) maps: HashMap<ElementId, Entity<AreaMap>>,
+    /// Where Home's widgets are, in the view that has those.
+    pub(crate) canvas: Canvas,
     /// The one of them that may have changes, which would be lost with what's shown.
     written: Rc<RefCell<Option<WeakEntity<FileBrowser>>>>,
     pub(crate) fetches: Fetches,
@@ -148,6 +151,7 @@ impl PaperView {
             files: HashMap::new(),
             browsers: HashMap::new(),
             maps: HashMap::new(),
+            canvas: Canvas::default(),
             written,
             pictures: HashMap::new(),
             tiles: HashMap::new(),
@@ -219,6 +223,14 @@ impl PaperView {
         if moved {
             (self.send)(Out::Moved, cx);
         }
+    }
+
+    /// How far its widgets have risen over the launcher, under a title bar this tall.
+    pub fn rises(&mut self, rise: Rise, strip: f32) {
+        if self.canvas.rise.is_up && !rise.is_up {
+            self.canvas.scroll.set_offset(Point::default());
+        }
+        (self.canvas.rise, self.canvas.strip) = (rise, strip);
     }
 
     /// Nothing has been shown yet.

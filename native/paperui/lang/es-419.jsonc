@@ -193,5 +193,18 @@
             "other": "Cada línea se ejecuta como comando en cuanto se pega.",
             "many": "Cada línea se ejecuta como comando en cuanto se pega."
         }
+    },
+    "home": {
+        "edit": "Editar",
+        "done": "Listo",
+        "gallery": "Galería de widgets",
+        "back": "Volver a todos los widgets",
+        "movable": "{name}, {size}. Arrastra o usa las flechas para moverlo, Suprimir para quitarlo.",
+        "remove": "Quitar {name} de Inicio",
+        "more": {
+            "one": "+{count} más",
+            "many": "+{count} más",
+            "other": "+{count} más"
+        }
     }
 }

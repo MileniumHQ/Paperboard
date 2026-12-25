@@ -2,7 +2,7 @@
 use std::{
     collections::HashMap,
     fmt::Display,
-    sync::{Arc, LazyLock},
+    sync::LazyLock,
     time::{Duration, Instant},
 };
 
@@ -10,31 +10,29 @@ use base64::{Engine, prelude::BASE64_STANDARD as BASE64};
 use futures_channel::oneshot;
 use gpui::{prelude::FluentBuilder, *};
 use paper::{
-    Action, Control, Frame, FrameKind, LoaderStatus, Loss, Moving, Node, Opening, PROTOCOL, PanelInfo, PaperButton, PaperButtonVariant, PaperEmptyState,
-    PaperFlex, PaperProgress, PaperSpacing, PaperText, PaperTextPreset, Preferences, SETTINGS, ToastVariant, ViewMessage, files,
+    Action, Control, Frame, FrameKind, HOME, LoaderStatus, Loss, Moving, Node, Opening, PROTOCOL, PanelInfo, PaperButton, PaperButtonVariant, PaperEmptyState,
+    PaperFlex, PaperProgress, PaperSpacing, PaperText, PaperTextPreset, Preferences, SETTINGS, ToastVariant, ViewMessage, files, is_own,
     lang::{Strings, in_words},
     link::Sender,
     nodes, place, strings,
 };
-use paperui::{self as ui, Out, PaperView, Picture, Theme, dates, icon, tint};
+use paperui::{self as ui, Out, PaperView, Picture, Rise, Theme, dates, icon, tint};
 use serde::{Deserialize, Serialize};
 use tokio::{runtime::Handle, sync::mpsc::UnboundedSender};
 
 use crate::{
     daemon::{self, Failure, Heard},
     frame,
+    home::Wheel,
     problems::Problems,
     startup,
     tray::Tray,
 };
 
-static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
-const LOGO: &str = include_str!("../assets/logo.svg");
+pub static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
 
 /// Narrower than this, a window is laid out as a phone is.
 const NARROW: f32 = 520.;
-/// What a panel's icon on Home moves with.
-const TILE: &str = "tile";
 /// Loading isn't worth showing before this.
 const PATIENCE: Duration = Duration::from_millis(400);
 const TOAST: Duration = Duration::from_secs(6);
@@ -42,8 +40,6 @@ const TOAST: Duration = Duration::from_secs(6);
 const LONG_TOAST: Duration = Duration::from_secs(10);
 /// Past this many, the oldest go first.
 const MOST_TOASTS: usize = 5;
-/// Narrower than this, Home is laid out as a phone's is.
-const NARROW_HOME: f32 = 600.;
 
 actions!(shell, [GoBack]);
 
@@ -64,12 +60,14 @@ enum Act {
 pub struct Open {
     panel: String,
     view: u64,
+    /// Where in the panel it opened.
+    at: String,
     pub files: files::Window,
     /// Who hears whether what they wrote in a file is there, by its offer.
     pub changing: HashMap<String, oneshot::Sender<Result<(), String>>>,
     /// How many of its files are being saved.
     pub saving: usize,
-    paper: Entity<PaperView>,
+    pub paper: Entity<PaperView>,
     since: Instant,
     /// Its panel stopped.
     lost: bool,
@@ -138,10 +136,16 @@ pub struct Shell {
     since: Instant,
     /// The ID of the next view. None until the daemon has said hello.
     pub views: Option<u64>,
-    panels: Vec<PanelInfo>,
+    pub panels: Vec<PanelInfo>,
     /// By the name the daemon has for each.
-    icons: HashMap<String, Picture>,
-    open: Option<Open>,
+    pub icons: HashMap<String, Picture>,
+    pub open: Option<Open>,
+    /// The widgets under the launcher, whatever is open. None while they can't be shown.
+    pub home: Option<Open>,
+    pub rise: Rise,
+    pub wheel: Wheel,
+    /// How far the panels on the launcher are scrolled.
+    pub launcher: ScrollHandle,
     /// Those that were closed while something is being saved or fetched by them.
     leaving: Vec<Open>,
     /// What stands where Home or a panel would, when neither can be shown.
@@ -191,6 +195,10 @@ impl Shell {
             panels: Vec::new(),
             icons: HashMap::new(),
             open: None,
+            home: None,
+            rise: Rise::default(),
+            wheel: Wheel::default(),
+            launcher: ScrollHandle::new(),
             leaving: Vec::new(),
             notice,
             failed: false,
@@ -258,8 +266,11 @@ impl Shell {
         window.focus(&focus, cx);
     }
 
-    fn closes(&mut self, window: &Window, cx: &App) {
+    fn closes(&mut self, window: &Window, cx: &mut App) {
         (self.window, self.focused) = (None, window.focused(cx));
+        if let Some(home) = &self.home {
+            home.paper.update(cx, |paper, cx| paper.is_seen(false, cx));
+        }
     }
 
     /// Ends all of Paperboard, once someone said what becomes of what they wrote.
@@ -291,7 +302,7 @@ impl Shell {
 
     /// What the panel that's open keeps, or all of Paperboard, in the system's own file manager.
     fn open_folder(&mut self, cx: &mut Context<Self>) {
-        let own = self.open.as_ref().filter(|open| open.panel != SETTINGS).map(|open| open.panel.clone());
+        let own = self.open.as_ref().filter(|open| !is_own(&open.panel)).map(|open| open.panel.clone());
         let folder = place::home().map(|home| own.map(|panel| home.join("files").join(panel)).filter(|own| own.is_dir()).unwrap_or(home));
         match folder {
             Ok(folder) => cx.open_with_system(&folder),
@@ -354,7 +365,7 @@ impl Shell {
 
     /// A view that's open, or has something left to do.
     pub fn view_mut(&mut self, view: u64) -> Option<&mut Open> {
-        self.open.iter_mut().chain(&mut self.leaving).find(|open| open.view == view)
+        self.open.iter_mut().chain(&mut self.home).chain(&mut self.leaving).find(|open| open.view == view)
     }
 
     pub fn control(&self, message: &Control) {
@@ -366,7 +377,7 @@ impl Shell {
             Heard::Connected(out, runtime) => {
                 (self.out, self.runtime, self.stay) = (Some(out), Some(runtime), None);
                 self.leaving.clear();
-                self.views = None;
+                (self.views, self.home) = (None, None);
                 self.problems = Problems::default();
                 self.control(&Control::HelloApp { protocol: PROTOCOL, pass: String::new(), again: String::new() });
                 self.control(&Control::ShowWindow);
@@ -377,7 +388,7 @@ impl Shell {
             }
             Heard::Moves(stay) => {
                 // What was open is of the old folder's
-                (self.out, self.open, self.views, self.stay) = (None, None, None, Some(stay));
+                (self.out, self.open, self.home, self.views, self.stay) = (None, None, None, None, Some(stay));
                 self.leaving.clear();
                 self.show_moving("gettingReady", cx);
             }
@@ -460,7 +471,7 @@ impl Shell {
         }
         match message {
             ViewMessage::Show { root } => {
-                let first = paper.read(cx).is_empty();
+                let first = paper.read(cx).is_empty() && self.home.as_ref().is_none_or(|home| home.view != view);
                 paper.update(cx, |paper, cx| paper.show(root, cx));
                 if first {
                     let own = cx.weak_entity();
@@ -495,6 +506,7 @@ impl Shell {
                     let _ = own.update(cx, |own, cx| own.leave(view, window, cx));
                 });
             }
+            ViewMessage::Open { panel, at } => self.open(panel, at, cx),
             ViewMessage::Copy { text } => cx.write_to_clipboard(ClipboardItem::new_string(text)),
             ViewMessage::Toast(own) => {
                 let id = self.toast(own.title, own.message, own.variant, cx);
@@ -521,8 +533,9 @@ impl Shell {
                 self.panels = panels;
                 // A panel that was open when the daemon went comes back with it
                 if let Some(open) = self.open.take() {
-                    self.open(open.panel, cx);
+                    self.open(open.panel, open.at, cx);
                 }
+                self.open_home(cx);
             }
             Control::Icon { panel, data } => {
                 let name = self.panels.iter().find(|own| own.id == panel).map(|panel| panel.icon.clone());
@@ -551,19 +564,25 @@ impl Shell {
             Control::ViewLost { view, .. } if self.problems_line(view, false) => {}
             Control::ViewLost { view, why } => {
                 self.leaving.retain(|open| open.view != view);
-                if let Some(open) = self.open.as_mut().filter(|open| open.view == view) {
+                let is_home = self.home.take_if(|home| home.view == view).is_some();
+                let open = self.open.as_mut().filter(|open| open.view == view);
+                let panel = open.map(|open| {
                     open.lost = true;
-                    let (key, detail) = match why {
-                        Loss::NoPanel => ("lost.noPanel", String::new()),
-                        Loss::Failed { detail } => ("lost.failed", detail),
-                        Loss::Slow => ("lost.slow", String::new()),
-                        // The last two are for panels' own lines
-                        Loss::Stopped | Loss::Closed | Loss::Away { .. } => ("lost.stopped", String::new()),
-                    };
-                    let panel = open.panel.clone();
-                    let name = self.name_of(&panel);
-                    let title = WORDS.get(&self.lang, key, &[("panel", &name)]);
-                    self.notify("error", title, detail, Some(Act::Reopen), cx);
+                    open.panel.clone()
+                });
+                let (key, detail) = match why {
+                    Loss::NoPanel => ("lost.noPanel", String::new()),
+                    Loss::Failed { detail } => ("lost.failed", detail),
+                    Loss::Slow => ("lost.slow", String::new()),
+                    // The last two are for panels' own lines
+                    Loss::Stopped | Loss::Closed | Loss::Away { .. } => ("lost.stopped", String::new()),
+                };
+                let title = |own: &Self, panel| own.say_of(key, &[("panel", &own.name_of(panel))]);
+                if let Some(panel) = panel {
+                    self.notify("error", title(self, &panel), detail, Some(Act::Reopen), cx);
+                } else if is_home {
+                    self.toast(title(self, HOME), detail, ToastVariant::Danger, cx);
+                    self.open_home_later(cx);
                 }
             }
             Control::ShowWindow => {
@@ -596,7 +615,7 @@ impl Shell {
         let lang = now.language.clone().unwrap_or_else(system_language);
         if lang != self.lang {
             self.lang = lang;
-            let open = self.open.iter().chain(&self.leaving).map(|open| &open.paper).chain([&self.notice]);
+            let open = self.open.iter().chain(&self.home).chain(&self.leaving).map(|open| &open.paper).chain([&self.notice]);
             open.for_each(|paper| paper.update(cx, |paper, cx| paper.speak(self.lang.clone(), cx)));
         }
         self.preferences = now;
@@ -634,15 +653,24 @@ impl Shell {
             }
             Act::Reopen => {
                 if let Some(open) = self.open.take() {
-                    self.open(open.panel, cx);
+                    self.open(open.panel, open.at, cx);
                 }
             }
         }
     }
 
-    fn open(&mut self, panel: String, cx: &mut Context<Self>) {
-        let (Some(view), Some(out), Some(runtime)) = (self.views, &self.out, &self.runtime) else { return };
+    /// Shows a panel, at a place in it that it knows by this name.
+    pub fn open(&mut self, panel: String, at: String, cx: &mut Context<Self>) {
+        let Some(open) = self.view_of(panel, at, cx) else { return };
         self.problems.open = None;
+        self.open = Some(open);
+        self.wake(cx);
+        cx.notify();
+    }
+
+    /// A new view of a panel, unless there's no connection to it.
+    pub fn view_of(&mut self, panel: String, at: String, cx: &mut Context<Self>) -> Option<Open> {
+        let (view, out, runtime) = (self.views?, self.out.as_ref()?, self.runtime.as_ref()?);
         let files = files::Window::new(view, out.clone(), runtime.clone());
         self.views = Some(view + 1);
         let own = cx.weak_entity();
@@ -665,10 +693,8 @@ impl Shell {
             };
             PaperView::new(self.lang.clone(), say, cx)
         });
-        self.control(&Control::OpenView(Opening { view, panel: panel.clone(), lang: self.lang.clone(), ..Default::default() }));
-        self.open = Some(Open { panel, view, files, changing: HashMap::new(), saving: 0, paper, since: Instant::now(), lost: false });
-        self.wake(cx);
-        cx.notify();
+        self.control(&Control::OpenView(Opening { view, panel: panel.clone(), lang: self.lang.clone(), at: at.clone(), ..Default::default() }));
+        Some(Open { panel, view, at, files, changing: HashMap::new(), saving: 0, paper, since: Instant::now(), lost: false })
     }
 
     fn go_back(&mut self, _: &GoBack, window: &mut Window, cx: &mut Context<Self>) {
@@ -811,126 +837,15 @@ impl Shell {
         match self.panels.iter().find(|own| own.id == panel) {
             // It's a part of Paperboard, so it's called what the button that opens it is
             _ if panel == SETTINGS => self.say("settings").into(),
+            _ if panel == HOME => self.say("home").into(),
             Some(own) => own.name.clone().into(),
             None => panel.to_string().into(),
         }
     }
 
-    /// The versions before 1.0 are betas that go by their second number: 0.6.0 is "Beta 6", and 0.6.0-exp is "Beta 6 Exp".
-    fn version_label(&self, version: &str) -> String {
-        let (number, tags) = version.split_once('-').unwrap_or((version, ""));
-        let number = number.strip_suffix(".0").unwrap_or(number);
-        let mut words = vec![match number.strip_prefix("0.") {
-            Some(number) => self.say_of("beta", &[("version", &number)]),
-            None => number.into(),
-        }];
-        words.extend(tags.split(['-', '.']).filter(|tag| !tag.is_empty()).map(|tag| tag[..1].to_uppercase() + &tag[1..]));
-        words.join(" ")
-    }
-
     fn picture(&self, panel: &PanelInfo, size: f32) -> AnyElement {
         let picture = self.icons.get(&panel.icon).cloned();
         div().size(px(size)).flex_none().children(picture.map(|own| own.cover(Corners::default()))).into_any_element()
-    }
-
-    /// As the app's launcher.
-    fn draw_home(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
-        let theme = Theme::now(cx);
-        let ink = format!("#{:06x}", u32::from(theme.text) >> 8);
-        let narrow = window.viewport_size().width < px(NARROW_HOME);
-        let width = ui::UIGAP * 20.;
-        let height = width * 875. / 3739.;
-        // Drawn from much larger than it's shown, it would lose its edges
-        let logo = LOGO.replacen(r#"width="3739" height="875""#, &format!(r#"width="{width}" height="{height}""#), 1).replace("currentColor", &ink);
-        let logo = Arc::new(Image::from_bytes(ImageFormat::Svg, logo.into_bytes()));
-        let (tile, picture) = if narrow { (8.5, 5.5) } else { (10., 7.) };
-        let tiles = self.panels.iter().filter(|panel| panel.id != SETTINGS).map(|panel| {
-            let id = panel.id.clone();
-            let problems = self.draw_problems(&id, window, cx).map(|own| own.absolute().top_0().right(px(ui::UIGAP * (tile - picture - 1.) / 2.)));
-            let tile = div()
-                .id(SharedString::from(&panel.id))
-                .role(Role::Button)
-                .aria_label(panel.name.clone())
-                .flex()
-                .flex_col()
-                .items_center()
-                .gap(px(ui::UIGAP_THREEFOURTHS))
-                .w(px(ui::UIGAP * tile))
-                .p(px(ui::UIGAP_HALF))
-                .rounded(px(ui::BORDER_RADIUS))
-                .cursor_pointer()
-                .tab_index(0)
-                .focus_visible(move |style| style.bg(tint(theme.primary, 0.14)))
-                .group(TILE)
-                .child(ui::layered(self.icons.get(&panel.icon).cloned(), px(ui::UIGAP * picture), TILE))
-                .child(
-                    div()
-                        .mx(px(-ui::UIGAP_THREEFOURTHS))
-                        .text_center()
-                        .text_size(px(ui::TEXT_SIZE_4))
-                        .font_weight(FontWeight::BOLD)
-                        .child(SharedString::from(&panel.name)),
-                )
-                .on_click(cx.listener(move |shell, _, _, cx| shell.open(id.clone(), cx)));
-            div().id(SharedString::from(format!("place of {}", panel.id))).relative().child(tile).children(problems)
-        });
-        let tiles: Vec<_> = tiles.collect();
-        let version = self.version_label(env!("CARGO_PKG_VERSION"));
-        let settings = self.panels.iter().any(|panel| panel.id == SETTINGS).then(|| {
-            div()
-                .id("settings")
-                .role(Role::Button)
-                .aria_label(self.say("settings"))
-                .absolute()
-                .right(px(ui::UIGAP_HALF))
-                .flex()
-                .items_center()
-                .gap(px(ui::UIGAP_ONEFOURTH))
-                .h_full()
-                .px(px(ui::UIGAP_THREEFOURTHS))
-                .rounded(px(ui::BORDER_RADIUS_HALF))
-                .font_family(ui::FONT_ROUNDED)
-                .font_weight(FontWeight::MEDIUM)
-                .cursor_pointer()
-                .tab_index(0)
-                .focus_visible(move |style| style.bg(tint(theme.primary, 0.14)))
-                .hover(move |style| style.bg(tint(theme.contrast, 0.08)))
-                .child(icon("settings", ui::ICON_SIZE_SMALL))
-                .child(self.say("settings"))
-                .on_click(cx.listener(|shell, _, _, cx| shell.open(SETTINGS.into(), cx)))
-        });
-        let foot = div().absolute().bottom(px(ui::UIGAP_HALF)).left_0().right_0().h(px(ui::CONTROL_SIZE_SMALL)).flex().items_center();
-        let foot = if narrow { foot.pl(px(ui::UIGAP)) } else { foot.justify_center() };
-        div()
-            .relative()
-            .size_full()
-            .flex()
-            .flex_col()
-            .items_center()
-            .child(frame::moves(div().id("strip")).absolute().top_0().left_0().right_0().h(px(frame::HEIGHT)))
-            .child(img(logo).mt(px(ui::UIGAP * 5.)).w(px(width)).h(px(height)).flex_none())
-            .child(
-                div().id("panels").flex_1().min_h_0().w_full().overflow_y_scroll().flex().flex_col().items_center().child(
-                    div()
-                        .flex()
-                        .flex_none()
-                        .flex_wrap()
-                        .justify_center()
-                        .map(|own| if narrow { own.gap_y(px(ui::UIGAP_SIXFOURTHS)) } else { own.gap_x(px(ui::UIGAP)).gap_y(px(ui::UIGAP_DOUBLE)) })
-                        .max_w(px(ui::SIZE_PANEL_LARGE))
-                        .my_auto()
-                        .py(px(ui::UIGAP_TRIPLE))
-                        .children(tiles),
-                ),
-            )
-            .child(div().flex_none().h(px(ui::UIGAP_QUADRUPLE)))
-            .child(
-                foot.text_size(px(ui::TEXT_SIZE_2))
-                    .text_color(theme.text_subtle)
-                    .child(WORDS.get(&self.lang, "version", &[("version", &version)]))
-                    .children(settings),
-            )
-            .children(self.draw_problem_list(window, cx))
     }
 
     /// Opens the folder that `open_folder` says, from the window's corner whatever it shows.
@@ -1158,6 +1073,10 @@ impl Render for Shell {
             let _ = own.update(cx, |shell, cx| shell.closes(window, cx));
             window.remove_window();
         };
+        let covered = self.failed || self.stay.is_some() || self.open.as_ref().is_some_and(|open| open.panel != SETTINGS || open.lost);
+        if let Some(home) = &self.home {
+            home.paper.update(cx, |paper, cx| paper.is_seen(!covered, cx));
+        }
         let waiting = |since: Instant| {
             let ring = ui::loader("loading".into(), LoaderStatus::Indeterminate, ui::CONTROL_SIZE_LARGE, None, theme);
             div().size_full().flex().items_center().justify_center().when(since.elapsed() >= PATIENCE, |own| own.child(ring))
@@ -1196,6 +1115,7 @@ impl Render for Shell {
                     cx.notify();
                 }
             }))
+            .on_key_down(cx.listener(Self::home_key))
             .relative()
             .size_full()
             .font_family(ui::FONT)

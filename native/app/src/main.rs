@@ -6,6 +6,7 @@
 mod daemon;
 mod files;
 mod frame;
+mod home;
 mod problems;
 mod shell;
 mod startup;

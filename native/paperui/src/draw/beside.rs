@@ -261,6 +261,10 @@ impl Pen<'_, '_> {
             .when(!own.selected, |own| own.hover(move |style| style.bg(theme.surface_inset).text_color(theme.text)))
             .on_click(move |_, _, cx| act.send(&on, Value::Null, cx))
             .when(!own.icon.is_empty(), |chip| chip.child(icon(own.icon.clone(), t::TEXT_SIZE_2)))
+            .children(own.shape.map(|shape| {
+                let [wide, tall] = [shape.w, shape.h].map(|own| px(t::UIGAP_HALF * own as f32));
+                div().w(wide).h(tall).rounded(px(t::THICK_BORDER_WIDTH)).bg(ink).opacity(t::OPACITY_DISABLED)
+            }))
             .child(SharedString::from(&own.children))
             .children(own.count.map(|count| div().font_weight(FontWeight::BOLD).opacity(0.75).child(count.to_string())))
             .into_any_element()

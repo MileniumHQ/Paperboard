@@ -3,12 +3,15 @@ mod bars;
 pub(crate) mod beside;
 mod choices;
 mod files;
+mod home;
 mod map;
 pub(crate) mod name;
 mod settings;
 mod stops;
 pub(crate) mod styled;
+mod widgets;
 
+pub use home::BAND;
 pub use stops::Ring;
 
 use std::{
@@ -94,6 +97,10 @@ pub(crate) struct Pen<'a, 'b> {
     slim: bool,
     /// Where everything but the photos themselves begins and ends in it.
     photos_edge: Pixels,
+    /// Set in what's on Home.
+    home: Option<home::Home>,
+    /// How much room the widget has that's being drawn.
+    tiled: widgets::Tiled,
 }
 
 /// A component's place in the tree, or its key: what it's known by from one frame to the next.
@@ -142,6 +149,8 @@ impl PaperView {
             edge: 0.,
             slim: false,
             photos_edge: px(0.),
+            home: None,
+            tiled: widgets::Tiled::default(),
         };
         let width = pen.window.viewport_size().width;
         pen.has_room(width);
@@ -258,6 +267,11 @@ pub fn rim(window: Pixels) -> Pixels {
 
 pub fn shadow(y: f32, blur: f32, spread: f32, color: impl Into<Hsla>) -> BoxShadow {
     BoxShadow { color: color.into(), offset: point(px(0.), px(y)), blur_radius: px(blur), spread_radius: px(spread), inset: false }
+}
+
+/// `--paper-element-shadow`.
+fn element_shadow() -> BoxShadow {
+    shadow(2., 6., 1., rgba(0x00000033))
 }
 
 /// The sheet under something that can be pressed, which it seems to lie on. It takes `DEPTH` of
@@ -455,7 +469,7 @@ impl Render for Hint {
             .border_1()
             .border_color(theme.border)
             .rounded(px(t::BORDER_RADIUS_HALF))
-            .shadow(vec![shadow(2., 6., 1., rgba(0x00000033))])
+            .shadow(vec![element_shadow()])
             .px(px(t::UIGAP_THREEFOURTHS))
             .py(px(t::UIGAP_ONEFOURTH))
             .child(self.0.clone())
@@ -587,6 +601,22 @@ impl Pen<'_, '_> {
             Node::PaperFileView(own) => self.file_view(own, at),
             Node::PaperFileBrowser(own) => self.file_browser(own, at),
             Node::PaperMap(own) => self.map(own, at),
+            Node::PaperWidgetGrid(own) => self.widget_grid(own, at),
+            Node::PaperWidgetPreview(own) => self.widget_preview(own, at),
+            // They're only in one of those
+            Node::PaperWidgetTile(PaperWidgetTile { children, .. }) | Node::PaperWidgetGallery(PaperWidgetGallery { children, .. }) => {
+                div().children(self.nodes(children, at)).into_any_element()
+            }
+            Node::PaperWidget(own) => self.widget(own, at),
+            Node::PaperWidgetDot(own) => self.widget_dot(own),
+            Node::PaperWidgetStat(own) => self.widget_stat(own, 1, at),
+            Node::PaperWidgetStats(own) => self.widget_stats(own, at),
+            Node::PaperWidgetRows(own) => self.widget_rows(own, at),
+            Node::PaperWidgetMessage(own) => self.widget_message(own, at),
+            Node::PaperWidgetRing(own) => self.widget_ring(own, at),
+            Node::PaperWidgetTrend(own) => self.widget_trend(own, at),
+            Node::PaperClock(own) => self.clock(own, at),
+            Node::PaperStripes(own) => self.stripes(own, at),
         }
     }
 
@@ -2412,7 +2442,7 @@ impl Pen<'_, '_> {
             .border_1()
             .border_color(theme.border)
             .bg(theme.surface_raised)
-            .shadow(vec![shadow(2., 6., 1., rgba(0x00000033))])
+            .shadow(vec![element_shadow()])
             .children(children);
         let cover = self.over(at, "cover", px(0.), menu.on_close.clone());
         div()
@@ -2580,6 +2610,7 @@ fn key_of(node: &Node) -> Option<&str> {
         Node::PaperFileView(own) => &own.key,
         Node::PaperFileBrowser(own) => &own.key,
         Node::PaperMap(own) => &own.key,
+        Node::PaperWidgetPreview(own) => &own.key,
         _ => return None,
     };
     Some(key.as_str()).filter(|key| !key.is_empty())

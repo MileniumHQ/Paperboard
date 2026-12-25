@@ -193,5 +193,18 @@
             "other": "Chaque ligne s’exécute comme une commande dès qu’elle est collée.",
             "many": "Chaque ligne s’exécute comme une commande dès qu’elle est collée."
         }
+    },
+    "home": {
+        "edit": "Modifier",
+        "done": "Terminé",
+        "gallery": "Galerie de widgets",
+        "back": "Retour à tous les widgets",
+        "movable": "{name}, {size}. Glissez ou utilisez les flèches pour le déplacer, Suppr pour le retirer.",
+        "remove": "Retirer {name} de l’accueil",
+        "more": {
+            "one": "+{count} autre",
+            "many": "+{count} autres",
+            "other": "+{count} autres"
+        }
     }
 }

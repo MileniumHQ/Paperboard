@@ -1,0 +1,7 @@
+{
+    "id": "home",
+    "name": "Home",
+    "description": "Widgets of Paperboard and its panels",
+    "version": "0.6.0",
+    "program": "home"
+}

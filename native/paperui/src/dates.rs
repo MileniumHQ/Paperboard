@@ -46,6 +46,17 @@ pub fn long_date(time: DateTime, lang: &str) -> String {
     WORDS.get(lang, "files.longDate", &[("month", &month), ("day", &time.day()), ("year", &time.year())])
 }
 
+/// What a clock shows: "10:07 PM", "Thursday", "December 24" and "Thu, Dec 24".
+pub fn now(lang: &str) -> (Zoned, [String; 4]) {
+    let now = Zoned::now();
+    let (time, weekday) = (now.datetime(), |of: &str| WORDS.get(lang, &format!("files.{of}.{}", now.weekday().to_monday_one_offset()), &[]));
+    let month = WORDS.get(lang, &format!("files.wholeMonths.{}", time.month()), &[]);
+    let date = WORDS.get(lang, "files.date", &[("month", &month), ("day", &time.day())]);
+    let short = WORDS.get(lang, "files.dayOf", &[("weekday", &weekday("days")), ("date", &day(time, false, lang))]);
+    let words = [clock(time, lang), capital(&weekday("wholeDays")), date, short];
+    (now, words)
+}
+
 /// "today", "Saturday" when that's a few days ago, "Sat, Jul 19" or "Fri, Jul 19, 2024".
 fn day_name(day: Date, today: Date, lang: &str) -> String {
     let weekday = |of: &str| WORDS.get(lang, &format!("files.{of}.{}", day.weekday().to_monday_one_offset()), &[]);

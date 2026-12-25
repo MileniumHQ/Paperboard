@@ -1,0 +1,149 @@
+{
+    "home": {
+        "welcome": "Welcome home",
+        "welcomeDescription": "Widgets from your panels, on every computer, in one place.",
+        "addWidgets": "Add widgets",
+        "loading": "Loading Home…",
+        "loadFailed": "Couldn't load Home",
+        "startOver": "Start over with an empty Home",
+        "saveFailed": "Couldn't save Home",
+        "saveFailedWhy": "Changes to Home aren't saved: {reason}",
+        "noRoom": "No room for {name} at {size}",
+        "noRoomPhone": "Every page is full. Remove a widget.",
+        "noRoomPhoneSmaller": "Every page is full. Remove a widget, or pick a smaller size.",
+        "noRoomMove": "Remove or move a widget.",
+        "noRoomSmaller": "Remove or move a widget, or pick a smaller size.",
+        "tryAgain": "Try again",
+        "retry": "Retry"
+    },
+    "errors": {
+        "notObject": "Home layout is not an object",
+        "version": "Home layout version {version} is not one this Paperboard reads",
+        "items": "Home layout items are missing or too many",
+        "malformed": "Home layout item {index} is malformed",
+        "repeats": "Home layout repeats an item id",
+        "offGrid": "Home layout item {id} is off the grid",
+        "overlaps": "Home layout item {id} overlaps another widget",
+        "twoPages": "Home layout item {id} spans two pages"
+    },
+    "widgets": {
+        "clock": {
+            "name": "Clock",
+            "description": "The time and date"
+        },
+        "cpu": {
+            "name": "CPU",
+            "description": "How busy a computer is, and which panels are keeping it busy"
+        },
+        "memory": {
+            "name": "Memory",
+            "description": "How much memory each panel uses, and how much is free"
+        },
+        "disk": {
+            "name": "Disk",
+            "description": "How full the drive holding Paperboard's panels is"
+        },
+        "network": {
+            "name": "Network",
+            "description": "What a computer is downloading and uploading right now"
+        },
+        "uptime": {
+            "name": "Uptime",
+            "description": "How long a computer has been running"
+        },
+        "panels": {
+            "name": "Panels",
+            "description": "Every panel on a computer and whether it's running"
+        },
+        "computers": {
+            "name": "Computers",
+            "description": "Each paired computer, online or not"
+        },
+        "flag": {
+            "name": "Flag",
+            "option": "Flag",
+            "label": "{name} flag"
+        },
+        "titleOn": "{name} · {computer}",
+        "rate": "{size}/s",
+        "uptimeDays": "{days} d {hours} h",
+        "uptimeHours": "{hours} h {minutes} min",
+        "uptimeMinutes": "{minutes} min",
+        "memoryTotal": "{size} total",
+        "cores": {
+            "one": "{count} core",
+            "other": "{count} cores"
+        },
+        "usageOn": "{name} on {computer}",
+        "usageLabel": "{what}, {used} in use, {free} free",
+        "usageTrend": "{name} in use over the last two minutes",
+        "now": "Now",
+        "usage": {
+            "others": "Others",
+            "otherPanels": "Other panels",
+            "otherApps": "Other apps",
+            "free": "Free"
+        },
+        "diskLabel": "Disk on {computer}: {free} free of {total}",
+        "diskFree": "{free} free",
+        "diskUsed": "{used} of {total} used",
+        "used": "used",
+        "networkLabel": "{computer} is receiving {down} and sending {up}",
+        "down": "Down",
+        "up": "Up",
+        "networkTrend": "Network traffic over the last two minutes",
+        "uptimeLabel": "{computer} has been running for {uptime}",
+        "running": "running",
+        "couldntReportDisk": "{name} couldn't report its disk space.",
+        "panelRunning": "Running",
+        "panelStopped": "Stopped",
+        "openRowState": "{name}, {state}. Open",
+        "noPanels": "No panels yet",
+        "noPanelsHint": "Install one on {name} from the library.",
+        "online": "Online",
+        "offline": "Offline",
+        "onlineState": "online",
+        "offlineState": "offline",
+        "computersOnline": "{online}/{total} online"
+    },
+    "tile": {
+        "unavailable": "Not available",
+        "loading": "Loading",
+        "remove": "Remove from Home",
+        "computerRemoved": "This widget's computer was removed from Paperboard.",
+        "noSuchWidget": "This version of Paperboard doesn't have this widget.",
+        "noSuchSize": "{name} doesn't come in {size}.",
+        "noSuchChoice": "This version of Paperboard doesn't have this {name}.",
+        "offline": "{name} is offline.",
+        "loadingWidget": "Loading widget…",
+        "notInstalled": "{panel} isn't installed on {name}.",
+        "noLongerOffered": "{panel} no longer offers this widget.",
+        "noLongerOfferedSize": "{panel} no longer offers this widget at {size}.",
+        "nameFrom": "{name} ({from})"
+    },
+    "gallery": {
+        "holdToPlace": "Hold to place on Home, or tap to add",
+        "dragToPlace": "Drag onto Home, or click to add",
+        "chooseSource": "Choose where a widget comes from",
+        "full": "Home is full. Remove a widget to add another.",
+        "add": "Add {name}, {size}",
+        "computer": "Computer",
+        "nothingYet": "Nothing to choose yet",
+        "nothingToChoose": "There is nothing to choose yet. Set this up in {source}.",
+        "separator": ", "
+    },
+    "flags": {
+        "pride": "Pride",
+        "trans": "Transgender",
+        "bi": "Bisexual",
+        "pan": "Pansexual",
+        "lesbian": "Lesbian",
+        "gay": "Gay men",
+        "nonbinary": "Nonbinary",
+        "genderfluid": "Genderfluid",
+        "genderqueer": "Genderqueer",
+        "agender": "Agender",
+        "asexual": "Asexual",
+        "aromantic": "Aromantic"
+    }
+}

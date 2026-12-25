@@ -8334,6 +8334,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "widgets"
+version = "0.6.0-exp"
+dependencies = [
+ "base64 0.22.1",
+ "getrandom 0.4.4",
+ "paper",
+ "regex",
+ "serde",
+ "serde_json",
+ "testkit",
+ "tokio",
+]
+
+[[package]]
 name = "winapi"
 version = "0.3.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"

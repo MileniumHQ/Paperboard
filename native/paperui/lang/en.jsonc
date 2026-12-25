@@ -207,5 +207,19 @@
             "one": "It runs as a command as soon as it lands.",
             "other": "Each line runs as a command as soon as it lands."
         }
+    },
+    "home": {
+        "edit": "Edit",
+        "done": "Done",
+        "gallery": "Widget gallery",
+        "back": "Back to all widgets",
+        // {size} is the widget's size, like "2×1"
+        "movable": "{name}, {size}. Drag or use arrow keys to move, Delete to remove.",
+        "remove": "Remove {name} from Home",
+        // the rows of a widget that there's no room for
+        "more": {
+            "one": "+{count} more",
+            "other": "+{count} more"
+        }
     }
 }

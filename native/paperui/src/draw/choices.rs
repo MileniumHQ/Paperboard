@@ -406,7 +406,7 @@ impl Pen<'_, '_> {
             .border_1()
             .border_color(theme.border)
             .bg(theme.surface_raised)
-            .shadow(vec![shadow(2., 6., 1., rgba(0x00000033))])
+            .shadow(vec![element_shadow()])
             .children(field)
             .children(none)
             .child(rows.track_scroll(&scroll).w_full().h(px(height)));

@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 
-use crate::names::*;
+use crate::{message::WidgetSize, names::*};
 
 /// What a handler prop (`onClick`) holds: any JSON of the panel's choosing. Using the component
 /// sends it back unchanged, so a panel can put an enum of its own in here.
@@ -55,7 +55,9 @@ components! {
     PaperChip, PaperSettingList, PaperSettingItem, PaperRange, PaperFileBar, PaperFileView,
     PaperPlaces, PaperCheckbox, PaperError, PaperLoaderGroup, PaperWizardStep,
     PaperMarkdown, PaperImage, PaperTable, PaperTableRow, PaperSwatch, PaperFileBrowser, PaperPageBar, PaperButtonGroup, PaperAside,
-    PaperTabs, PaperCode, PaperCollapsible, PaperMap,
+    PaperTabs, PaperCode, PaperCollapsible, PaperMap, PaperWidgetGrid, PaperWidgetTile, PaperWidgetGallery,
+    PaperWidgetPreview, PaperWidget, PaperWidgetDot, PaperWidgetStat, PaperWidgetStats, PaperWidgetRows, PaperWidgetMessage,
+    PaperWidgetRing, PaperWidgetTrend, PaperClock, PaperStripes,
 }
 
 impl Node {
@@ -74,6 +76,14 @@ impl Node {
             Self::PaperAside(own) => &own.children,
             Self::PaperTabs(own) => &own.children,
             Self::PaperImage(own) => &own.children,
+            Self::PaperWidgetGrid(own) => {
+                own.children.iter().chain(&own.gallery).for_each(|child| child.each(see));
+                return;
+            }
+            Self::PaperWidgetTile(own) => &own.children,
+            Self::PaperWidgetGallery(own) => &own.children,
+            Self::PaperWidgetPreview(own) => &own.children,
+            Self::PaperWidget(own) => &own.children,
             _ => return,
         };
         children.iter().for_each(|child| child.each(see));
@@ -680,6 +690,8 @@ props! {
     /// A filter, or another way to look at something, that's on or off.
     PaperChip {
         icon: String,
+        /// Instead of that, a small rectangle this wide and tall, for the size of something.
+        shape: Option<WidgetSize>,
         selected: bool,
         count: Option<u32>,
         on_click: Action,
@@ -1000,6 +1012,139 @@ props! {
         /// In its middle, when there's nothing to show.
         empty: Vec<Node>,
     }
+    /// Home's canvas: widgets in cells, wherever someone put them. The window has four more cells across whenever there's
+    /// room for those, and draws all of it smaller where there isn't enough. While it's edited, widgets are dragged, and
+    /// more come from a gallery beside them. In v0.5 the app drew its own.
+    PaperWidgetGrid {
+        key: String,
+        /// It's in pages of four cells across, each as wide as the view.
+        phone: bool,
+        editing: bool,
+        /// `PaperWidgetTile`s.
+        children: Vec<Node>,
+        /// In its middle, when there's nothing to show.
+        center: Vec<Node>,
+        /// Over its corner: that it isn't kept.
+        note: Vec<Node>,
+        /// A `PaperWidgetGallery`, while it's edited.
+        gallery: Vec<Node>,
+        /// Sent with a `WidgetRoom` whenever that's another one.
+        on_room: Action,
+        on_edit: Action,
+        on_done: Action,
+        /// Sent with a `WidgetMoved`.
+        on_move: Action,
+        /// Sent with a tile's key.
+        on_remove: Action,
+        /// Sent with a `WidgetAdded`.
+        on_add: Action,
+    }
+    PaperWidgetTile {
+        key: String,
+        /// The first cell across and down that it's in, and how many of them.
+        x: u32,
+        y: u32,
+        size: WidgetSize,
+        /// What it's called while it's moved.
+        label: String,
+        children: Vec<Node>,
+    }
+    PaperWidgetGallery {
+        title: String,
+        hint: String,
+        /// Without it there's nothing to go back to.
+        on_back: Action,
+        children: Vec<Node>,
+    }
+    /// A widget as it would look, on a piece of Home that's `most` large. It's dragged to where it goes, or pressed.
+    PaperWidgetPreview {
+        key: String,
+        size: WidgetSize,
+        most: WidgetSize,
+        label: String,
+        disabled: bool,
+        children: Vec<Node>,
+    }
+    /// What's in a tile: a line that says what it is, and under it a figure, rows or a message.
+    PaperWidget {
+        title: String,
+        icon: String,
+        /// Instead of that, a picture by its name.
+        picture: String,
+        /// Words and `PaperWidgetDot`s, which are left out where the title needs the room.
+        detail: Vec<Node>,
+        /// One small button after those.
+        action: Vec<Node>,
+        footer: Vec<Node>,
+        /// The whole tile can be pressed.
+        on_press: Action,
+        press_label: String,
+        children: Vec<Node>,
+    }
+    /// How something is, in words.
+    PaperWidgetDot {
+        /// Without one it's a hollow dot.
+        tone: Option<PaperRole>,
+        children: String,
+    }
+    /// The figure that a widget is about.
+    PaperWidgetStat {
+        value: String,
+        caption: String,
+        /// A dot after the caption.
+        dot: Option<PaperRole>,
+        tone: Option<PaperRole>,
+        /// How much of a bar under it is filled, from 0 to 1, and in which color.
+        meter: Option<f32>,
+        meter_tone: PaperRole,
+        /// All of it in words.
+        label: String,
+    }
+    /// Those next to each other.
+    PaperWidgetStats {
+        label: String,
+        children: Vec<PaperWidgetStat>,
+    }
+    /// Those that don't fit are left out, and counted.
+    PaperWidgetRows {
+        rows: Vec<WidgetRow>,
+    }
+    PaperWidgetMessage {
+        title: String,
+        /// Left out where there's no room for it.
+        description: String,
+        tone: Option<PaperRole>,
+        /// `PaperButton`s.
+        children: Vec<Node>,
+    }
+    /// What something is made of, as a ring with a figure in it. The parts are named beside it, or under it when it's tall.
+    PaperWidgetRing {
+        label: String,
+        value: String,
+        /// What to show with as many rows for names as this one's place, counted from 1, or with more after the last one.
+        /// The last part of each is what's left, which isn't in the ring.
+        fits: Vec<Vec<WidgetPart>>,
+        /// A `PaperWidgetTrend` beside it, which is for a tall one.
+        trend: Vec<PaperWidgetTrend>,
+    }
+    /// How something went until now.
+    PaperWidgetTrend {
+        label: String,
+        lines: Vec<WidgetLine>,
+        /// How many figures it's wide. When there are fewer, they're at its end.
+        span: u32,
+        /// What's under a line is in its color too.
+        fill: bool,
+    }
+    /// The time of the window. A square one has hands.
+    PaperClock {
+        size: WidgetSize,
+    }
+    /// Each a `PaperColor` or `#rrggbb`, from the top.
+    PaperStripes {
+        label: String,
+        stripes: Vec<String>,
+    }
     /// What a program says, a line at a time, and a field to answer it. The lines are in `file`, a
     /// `live` one if there may be more: each is a `ConsoleLine` as JSON, and ends in a line break. In
     /// v0.5 they were a prop.
@@ -1212,6 +1357,79 @@ pub struct FilesPut {
     pub files: Vec<FileRef>,
     /// The files stay where they are too.
     pub copy: bool,
+}
+
+/// What fits a `PaperWidgetGrid`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct WidgetRoom {
+    pub phone: bool,
+    /// Cells next to each other. None before it's drawn.
+    pub across: u32,
+    /// How many there are over each other on a phone's page.
+    pub rows: u32,
+    /// Someone can see it now.
+    pub seen: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct WidgetMoved {
+    pub key: String,
+    pub x: u32,
+    pub y: u32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct WidgetAdded {
+    /// The key of its `PaperWidgetPreview`.
+    pub key: String,
+    /// The cell it was let go on. Without it, it goes to the first one with room.
+    pub at: Option<(u32, u32)>,
+    /// How many cells across are in view beside the gallery.
+    pub across: u32,
+    /// The page in view.
+    pub page: u32,
+}
+
+/// One of `PaperWidgetRows`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct WidgetRow {
+    pub key: String,
+    pub label: String,
+    pub detail: String,
+    /// A dot before it, in this color or hollow.
+    pub tone: Option<PaperRole>,
+    pub hollow: bool,
+    /// Said of it, when it's pressed.
+    pub about: String,
+    pub on_click: Action,
+}
+
+/// One of a `PaperWidgetRing`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct WidgetPart {
+    pub label: String,
+    /// How much of the whole it is, from 0 to 1.
+    pub share: f32,
+    pub detail: String,
+    /// None is for what's left.
+    pub color: Option<PaperColor>,
+}
+
+/// One of a `PaperWidgetTrend`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct WidgetLine {
+    pub label: String,
+    /// From 0 to 1, the latest last.
+    pub values: Vec<f32>,
+    pub color: PaperColor,
+    /// What the latest is, in words.
+    pub detail: String,
 }
 
 /// How many lines a console holds. The oldest go first.
