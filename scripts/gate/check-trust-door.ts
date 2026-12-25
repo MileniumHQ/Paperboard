@@ -56,6 +56,7 @@ const OTHER_DOMAINS: Record<string, string> = {
     "apps/paperboard/tests/app/sshFiles.test.ts": "OpenSSH hashed known_hosts",
     "packages/release/src/signature.ts": "release signatures",
     "scripts/publish/releaseSigning.ts": "release signatures",
+    "native/tools/registry.ts": "release signatures of the stand-in registry",
     "packages/testkit/src/release.ts": "release signatures",
     "packages/npx/test/helpers/release.ts": "release signatures",
     "apps/paperboard/tests/platform/app/craneSelfUpdate.test.ts": "release signatures",
