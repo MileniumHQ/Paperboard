@@ -90,7 +90,8 @@ impl Server {
         }
         self.charts.asked = Some(Instant::now());
         let players = self.runs()?.players();
-        online.iter().filter(|name| players.is_name(name)).flat_map(|name| maps.ask(name)).for_each(|ask| self.write(&ask));
+        let asks: Vec<String> = online.iter().filter(|name| players.is_name(name)).flat_map(|name| maps.ask(name)).collect();
+        asks.iter().for_each(|ask| self.write(ask));
         Some(ASK)
     }
 

@@ -11,6 +11,7 @@ mod crossplay;
 mod files;
 mod games;
 mod keeping;
+mod levels;
 mod list;
 mod listing;
 mod logs;
@@ -350,6 +351,27 @@ impl GameServer {
             Act::FindInLog => window.log.find = text(),
             Act::ReadLogAgain => window.log_reads += 1,
             Act::Find => window.choosing.search = text(),
+            Act::PickLevel(picked) => {
+                if let Some(Dialog::Level { name, .. }) = &mut window.dialog {
+                    *name = picked;
+                }
+            }
+            Act::FindLevel => {
+                if let Some(Dialog::Level { finding, .. }) = &mut window.dialog {
+                    finding.words = text();
+                }
+            }
+            Act::LevelMode => {
+                if let Some(Dialog::Level { finding, .. }) = &mut window.dialog {
+                    finding.mode = text();
+                }
+            }
+            Act::ChangeLevel => {
+                let Some(Dialog::Level { server, name, .. }) = &window.dialog else { return };
+                let levels = window::find(self.all.computers(), server).and_then(|(_, own)| Window::levels_of(own));
+                let (Some(levels), server, value) = (levels, server.clone(), name.as_str().into()) else { return };
+                self.change(view, &server, "levels.changeFailed", To::Set { option: levels.option().into(), value }, Then::CloseDialog);
+            }
             Act::Set(server, id) => {
                 if let Some((to, then)) = window.set(self.all.computers(), &server, id, value) {
                     self.change(view, &server, "errors.option", to, then);
@@ -575,7 +597,8 @@ impl GameServer {
                     (To::RemoveBackup(_), _) => Then::Say(Notice::Deleted),
                     _ => Then::Nothing,
                 };
-                window.dialog = None;
+                // Pictures are looked up again right where they're missing
+                window.dialog.take_if(|_| to != To::AskFaces);
                 self.change(view, &server, title, to, then);
             }
             Act::BackUp(server) => {

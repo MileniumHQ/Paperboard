@@ -21,6 +21,7 @@ use crate::{
     console,
     files::{After, FilesAct, Named},
     games::{self, Game, Icon, Tile},
+    levels::Finding,
     map::Looking,
     modpacks::{self, Packed, Packing},
     roster::{Filter, Roster},
@@ -84,6 +85,11 @@ pub enum Act {
     Find,
     /// An option of a server, by its ID.
     Set(String, String),
+    /// The map that's chosen in the dialog, what's looked for among them, and that it's to be that one.
+    PickLevel(String),
+    FindLevel,
+    LevelMode,
+    ChangeLevel,
     /// One of its software, in a file of that.
     Configure(String, String),
     /// Lets players of another edition join this server, or not.
@@ -201,6 +207,12 @@ pub enum Dialog {
     Message {
         server: String,
         message: Option<String>,
+    },
+    /// Which map it plays.
+    Level {
+        server: String,
+        name: String,
+        finding: Finding,
     },
     /// Getting it the first time, from Steam.
     Download(String),
@@ -591,6 +603,7 @@ impl Window {
             return asks.then(|| (computer.info.id.clone(), self.look_at_steam(server))).into_iter().collect();
         }
         let looks = match &self.tab {
+            Tab::Overview if matches!(self.dialog, Some(Dialog::Level { .. })) => vec![Self::looks_at_levels(server)],
             Tab::Overview | Tab::Automation | Tab::Files => Vec::new(),
             Tab::Versions if Self::has_releases(server) => Vec::new(),
             Tab::Versions if Self::steam_of(server).is_some() => vec![self.look_at_steam(server)],
@@ -667,6 +680,7 @@ impl Window {
                 | Dialog::NameFile { server, .. }
                 | Dialog::Remove(server)
                 | Dialog::Message { server, .. }
+                | Dialog::Level { server, .. }
                 | Dialog::Switching { server, .. }
                 | Dialog::Switched { server, .. }
                 | Dialog::Allow { server, .. }
@@ -1069,6 +1083,7 @@ impl Window {
         );
         let mut words = nodes![place];
         words.extend(self.message(id, server, computer.away.is_some()).map(Node::from));
+        words.extend(self.level(id, computer, server));
         if words.len() < 2 && !server.facts.message.is_empty() {
             let quiet = |size, children| PaperText { size, color: Some(PaperColor::TextSubtle), children, ..Default::default() };
             let code = Self::game(server).and_then(|game| game.runs?.code(&server.live)).filter(|_| server.live.status == Status::Online);
@@ -1151,7 +1166,7 @@ impl Window {
                 ..Default::default()
             };
             buttons.extend(nodes![tool("restart_alt", "common.restart", PaperButtonVariant::Warning, false, To::Restart)]);
-            if Self::has_commands(server) {
+            if Self::game(server).and_then(|game| game.runs).is_some_and(|runs| !runs.save().is_empty()) {
                 buttons.extend(nodes![tool("save", "common.save", PaperButtonVariant::Primary, server.saving, To::Save)]);
             }
         }
@@ -1195,7 +1210,7 @@ impl Window {
             |symbol: &str, words: &str, value: String| Node::from(PaperStatTile { icon: symbol.into(), label: self.say(words), value, ..Default::default() });
         // Two pairs: side by side when all four fit, or else one over the other, never three and one
         let pair = |children| PaperGrid { columns: Some(2), children, ..Default::default() };
-        let own = Self::game(server).and_then(|game| game.runs).map(|runs| runs.tiles(&server.facts, &self.lang));
+        let own = Self::game(server).and_then(|game| game.runs).map(|runs| runs.tiles_now(&server.facts, live, &self.lang));
         let own =
             own.into_iter().flatten().map(|Tile { icon, label, value }| Node::from(PaperStatTile { icon: icon.into(), label, value, ..Default::default() }));
         let mut all: Vec<Node> = iter::once(tile("group", "server.players", players)).chain(own).chain([tile("schedule", "server.uptime", up)]).collect();
@@ -1416,6 +1431,7 @@ impl Window {
                 let say = |words: &str| WORDS.get(&self.lang, words, &[("date", &lang::date(*made)), ("location", &place)]);
                 (say(title), vec![text(say(body))], sure, PaperButtonVariant::Danger, Act::Do(server.clone(), to))
             }
+            Dialog::Level { server, name, finding } => return self.level_dialog(computers, server, name, finding),
             Dialog::Message { server, message } => {
                 let input = self.message_input(find(computers, server)?.1, message.clone())?;
                 let words = Self::game(find(computers, server)?.1)?.runs?.listing()?.words;

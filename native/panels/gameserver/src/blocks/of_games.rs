@@ -11,7 +11,9 @@ use crate::{
     },
     listing::icon_in,
     offer::key_of,
-    words::{Addon, ConfigFile, Deed, Errand, Given, Naming, NewIcon, NewPack, Order, Pack, Player, Project, Release, Rule, Updated, Wanted, Who, World},
+    words::{
+        Addon, ConfigFile, Deed, Errand, Given, Level, Naming, NewIcon, NewPack, Order, Pack, Player, Project, Release, Rule, Updated, Wanted, Who, World,
+    },
     world_files,
     worlds::{START, name_as, name_of},
 };
@@ -55,6 +57,7 @@ impl OnServer {
         let named = |key: &str| Some(own.text(key).trim()).filter(|own| !own.is_empty());
         Ok(match input {
             "rule" => choices(self.rules().await?.into_iter().map(|own| (own.name, own.id))),
+            "map" => choices(self.levels().await?.into_iter().map(|own| (own.name.clone(), own.name))),
             "world" => choices(self.worlds().await?.into_iter().map(|own| (own.name.clone(), own.name))),
             "mod" if id == "install-mod" => {
                 let look = Look::Library { server: self.id.clone(), kind: self.modded()?.into(), typed: String::new(), lang: self.lang.clone() };
@@ -168,6 +171,10 @@ impl OnServer {
                     };
                 }
                 self.have(To::World(Deed::Add { name, given })).await
+            }
+            "change-map" => {
+                let levels = self.game()?.1.levels().ok_or_else(|| removed(&self.lang))?;
+                self.have(To::Set { option: levels.option().into(), value: own.text("map").trim().into() }).await
             }
             "update-server" => {
                 let choice = self.server()?.choice;
@@ -283,6 +290,20 @@ impl OnServer {
                 found.ok_or_else(|| self.say("noStats", &[("player", &name)]))?
             }
             "player-head" => self.head(own.text("player")).await?,
+            "bots" => {
+                let own = self.server()?;
+                self.game()?.1.players().bots(&own.live).len().into()
+            }
+            "maps" => self.levels().await?.into_iter().map(|own| own.name).collect(),
+            "current-map" => {
+                let own = self.server()?;
+                if own.live.status != Status::Online {
+                    return Err(self.say("noMapOffline", &[]));
+                }
+                let playing = self.game()?.1.levels().and_then(|levels| levels.playing(&own.live));
+                playing.ok_or_else(|| self.say("noMapYet", &[]))?.into()
+            }
+            "map-picture" if self.game()?.1.levels().is_some() => self.level_picture(own.text("map").trim()).await?,
             "map-picture" => self.map_picture(own.number("x").unwrap_or_default(), own.number("z").unwrap_or_default(), own.text("dimension")).await?,
             "game-rule" => match self.rule(own.text("rule")).await?.value {
                 Value::String(text) => text.into(),
@@ -451,6 +472,26 @@ impl OnServer {
         let painted = spawn_blocking(move || maps.paint(&folder, &own, x, z, &lang)).await.map_err(|error| error.to_string())?;
         match painted.map_err(|error| explain(&error, &self.lang))? {
             Some(picture) => self.picture("map", &format!("{land} {x} {z}"), picture).await,
+            None => Ok(Value::Null),
+        }
+    }
+
+    /// The maps that it can play.
+    async fn levels(&self) -> Went<Vec<Level>> {
+        let Seen::Levels { all, .. } = self.see(Look::Levels { server: self.id.clone() }).await? else { return Ok(Vec::new()) };
+        Ok(all)
+    }
+
+    async fn level_picture(&self, name: &str) -> Went {
+        let levels = self.game()?.1.levels().ok_or_else(|| removed(&self.lang))?;
+        // It's a part of the way to a file
+        if !levels.is_name(name) {
+            return Err(self.say("noMap", &[("map", &name)]));
+        }
+        let folder = self.with_files(|place| place.at("")).await?;
+        let Some(looking) = levels.picture(&folder, name, &self.endpoints) else { return Ok(Value::Null) };
+        match looking.await.map_err(|error| explain(&error, &self.lang))? {
+            Some(picture) => self.picture("maps", name, picture).await,
             None => Ok(Value::Null),
         }
     }

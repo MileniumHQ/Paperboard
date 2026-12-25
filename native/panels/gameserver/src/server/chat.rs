@@ -42,7 +42,10 @@ impl Server {
     pub(super) fn remember(&mut self) {
         let Some(runs) = self.runs() else { return };
         let Some((folder, last)) = runs.logs() else { return };
-        if let Err(error) = self.read_again(runs, &self.folder.join(folder).join(last)) {
+        let folder = self.folder.join(folder);
+        // Most games have another one for each run
+        let last = if last.is_empty() { logs::newest(&folder) } else { Ok(Some(folder.join(last))) };
+        if let Err(error) = last.and_then(|last| last.map_or(Ok(()), |last| self.read_again(runs, &last))) {
             self.say(ConsoleLineType::Error, "console.logNotRead", &[("error", &format!("{error:#}"))]);
         }
     }
@@ -66,7 +69,11 @@ impl Server {
             if matches!(said, Said::Vital { .. } | Said::Place { .. } | Said::Players { .. } | Said::Player(_)) {
                 continue;
             }
-            self.console.add(runs.kind(&own.text), &own.to_string());
+            match runs.shown(&own.text) {
+                Some(shown) if shown.is_empty() => {}
+                Some(shown) => self.console.add(runs.kind(&own.text), &shown),
+                None => self.console.add(runs.kind(&own.text), &own.to_string()),
+            }
         }
         Ok(())
     }

@@ -7,6 +7,7 @@ mod crossplay;
 mod daily;
 mod files;
 mod leftover;
+mod levels;
 mod logs;
 mod map;
 mod options;
@@ -18,7 +19,7 @@ mod worlds;
 
 use std::{
     cmp::Reverse,
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet, VecDeque},
     fmt::Display,
     fs, io,
     net::{Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, UdpSocket},
@@ -49,7 +50,7 @@ use crate::{
     games::{self, Game, Its, Job, Lacks, Pending, Run, Runs, Said, Secrets, Told, options::Kind, swap},
     list::Saved,
     restore::{Journal, Restoring},
-    words::{self, Choice, Facts, Land, Live, Lock, Look, Moved, Naming, NewPack, Newest, Order, Player, Setup, Status, Step, Who},
+    words::{self, Choice, Facts, Land, Level, Live, Lock, Look, Moved, Naming, NewPack, Newest, Order, Player, Setup, Status, Step, Who},
     world_files::Upload,
 };
 use addons::{Shelf, Shelved};
@@ -59,6 +60,7 @@ pub use backups::{CALLED_OFF, Ended, ROUTINE, Routine};
 use configs::Configs;
 use daily::Daily;
 pub use files::text_in;
+use levels::Stage;
 use logs::Logs;
 pub use logs::{FILE as LOG, text_of};
 use map::Charts;
@@ -82,6 +84,8 @@ const CRASHES_WITHIN: Duration = Duration::from_secs(600);
 const AGAIN: Duration = Duration::from_secs(5);
 /// How long a keeper may take to say what it has.
 const ANSWER: Duration = Duration::from_secs(5);
+/// So many lines that were typed in a terminal are waited for.
+const TYPED: usize = 50;
 /// The longest line that's waited for.
 const LONGEST: usize = 64 * 1024;
 
@@ -109,6 +113,7 @@ enum What {
     Named(Vec<(String, Result<Option<String>>)>),
     Rules(Learned),
     Worlds(Charted),
+    Levels(Result<Vec<Level>>),
     /// The parts of its world.
     Lands(Result<Vec<Land>>),
     Addons(Shelved),
@@ -210,6 +215,8 @@ pub struct Server {
     steam: Latest,
     /// It said that it crashed. Its exit code may still be a good one.
     crashed: bool,
+    /// What was typed in its terminal, which that shows.
+    typed: VecDeque<String>,
     /// What it was busy with in the line before.
     progress: Option<String>,
     crashes: Vec<Instant>,
@@ -222,6 +229,7 @@ pub struct Server {
     crossing: Configs,
     book: Book,
     atlas: Atlas,
+    stage: Stage,
     shelf: Shelf,
     logs: Logs,
     charts: Charts,
@@ -268,6 +276,7 @@ impl Server {
             updates: Updates::default(),
             steam: Latest::default(),
             crashed: false,
+            typed: VecDeque::new(),
             progress: None,
             crashes: Vec::new(),
             unread: false,
@@ -277,6 +286,7 @@ impl Server {
             crossing: Configs::default(),
             book: Book::default(),
             atlas: Atlas::default(),
+            stage: Stage::default(),
             shelf: Shelf::default(),
             logs: Logs::default(),
             charts: Charts::default(),
@@ -331,6 +341,7 @@ impl Server {
         self.crossing.stale();
         self.book.stale();
         self.atlas.stale();
+        self.stage.stale();
         self.shelf.stale();
     }
 
@@ -558,6 +569,7 @@ impl Server {
             }
             Look::Rules { .. } => self.book.stale(),
             Look::Worlds { .. } => self.atlas.stale(),
+            Look::Levels { .. } => self.stage.stale(),
             Look::Logs { .. } => self.logs.stale(),
             Look::Addons { .. } => self.shelf.stale(),
             Look::Steam { .. } => self.steam.stale(),
@@ -571,6 +583,7 @@ impl Server {
             Look::Players { .. } => self.known.is_fresh(),
             Look::Rules { .. } => self.book.is_fresh(),
             Look::Worlds { .. } => self.atlas.is_fresh(),
+            Look::Levels { .. } => self.stage.is_fresh(),
             Look::Addons { .. } => self.shelf.is_fresh(),
             Look::Crossplay { .. } => self.shelf.is_read(),
             Look::Steam { .. } => self.steam.is_known(),
@@ -636,7 +649,7 @@ impl Server {
         let also = (1..runs.ports()).map(|own| to + own).chain(also).collect();
         let launch = runs.launch(&self.its(), &self.facts, moved.map(|moved| moved.to))?;
         let own = runs.begins(&self.its(), &self.facts);
-        self.have(Kept::start(&self.saved.id, &launch.command, None)?);
+        self.have(Kept::start(&self.saved.id, &launch.command, runs.terminal())?);
         launch.says.iter().for_each(|(kind, text)| self.console.add(*kind, text));
         if let Some(moved) = moved {
             self.say(ConsoleLineType::Warn, "console.portMoved", &[("from", &moved.from), ("to", &moved.to)]);
@@ -690,8 +703,9 @@ impl Server {
 
     /// It ran until the computer shut down, or lost power.
     fn lost(&mut self, note: &str) -> Result<()> {
-        let was = noted(note);
+        let mut was = noted(note);
         if let Some(runs) = self.runs() {
+            runs.ends(&self.its(), &mut was)?;
             runs.over(&self.folder, was.moved)?;
         }
         self.set_held()?;
@@ -709,6 +723,7 @@ impl Server {
         self.run += 1;
         self.program = Some(kept);
         (self.quiet, self.saving) = (0, false);
+        self.typed.clear();
         let (news, server, run) = (self.news.clone(), self.saved.id.clone(), self.run);
         tokio::spawn(async move {
             while let Some(heard) = hearing.next().await {
@@ -736,6 +751,10 @@ impl Server {
             }
             What::Worlds(charted) => {
                 self.charted(charted);
+                return Next::Nothing;
+            }
+            What::Levels(went) => {
+                self.staged(went);
                 return Next::Nothing;
             }
             What::Lands(went) => {
@@ -825,7 +844,7 @@ impl Server {
                 self.did(ticket, went);
                 Next::Nothing
             }
-            What::Read(..) | What::Named(_) | What::Rules(_) | What::Worlds(_) | What::Lands(_) => Next::Nothing,
+            What::Read(..) | What::Named(_) | What::Rules(_) | What::Worlds(_) | What::Levels(_) | What::Lands(_) => Next::Nothing,
             What::Addons(_) | What::Steam(_) | What::Files(..) | What::Found { .. } => Next::Nothing,
             What::Again if self.is_offline() => Next::Start,
             What::Again => Next::Nothing,
@@ -854,12 +873,13 @@ impl Server {
         }
     }
 
+    fn without_secrets(&self, line: String) -> String {
+        self.secrets.values().fold(line, |line, secret| line.replace(secret, "[redacted]"))
+    }
+
     fn line(&mut self, line: &str, past: bool) {
         let Some(runs) = self.runs() else { return };
-        let mut line = line.trim_end_matches(['\r', '\n']).to_string();
-        for secret in self.secrets.values() {
-            line = line.replace(secret, "[redacted]");
-        }
+        let line = self.without_secrets(line.trim_end_matches(['\r', '\n']).to_string());
         let own = Styled::read(runs.plain(&line));
         let line = &own.text;
         if line.trim().is_empty() {
@@ -881,10 +901,15 @@ impl Server {
             eprintln!("that {name} was on {} isn't written down: {error:#}", self.saved.id);
         }
         // Only what follows such an answer belongs to it
-        self.is_quiet &= matches!(said, Said::Player(_));
+        self.is_quiet &= matches!(said, Said::Player(_) | Said::More | Said::Settled(..));
+        // Its terminal shows what was typed, which its console does already
+        if self.typed.front().is_some_and(|own| own == line) {
+            self.typed.pop_front();
+            return;
+        }
         let (mut greets, mut asks) = (false, false);
         let live = &mut self.live;
-        self.known.stale |= matches!(said, Said::Joined(_) | Said::Left(_) | Said::Players { names: Some(_), .. } | Said::Player(_) | Said::Lists);
+        self.known.stale |= matches!(said, Said::Joined(_) | Said::Left(_) | Said::Players { names: Some(_), .. } | Said::Player(_) | Said::More | Said::Lists);
         match said {
             Said::Ready if live.status == Status::Starting => {
                 live.status = Status::Online;
@@ -943,19 +968,28 @@ impl Server {
                 return self.end();
             }
             Said::Locked if !past && self.live.status == Status::Starting => self.lock = Lock::Held,
+            Said::More if past || self.is_quiet => return,
+            Said::Others => asks = self.live.status == Status::Online,
             Said::Lists => self.unread = true,
             Said::Settled(id, value) => {
                 self.saved.settings.insert(id.into(), value);
                 self.unread = true;
+                if self.is_quiet {
+                    return;
+                }
             }
             // Only this panel asks for it with these numbers
             Said::Vital { whose, what, value } => return self.vital(&whose, what, value),
             // Nobody can tell anymore who asked for it
             Said::Place { .. } if past => return,
             Said::Place { whose, at } if self.is_at(&whose, at.clone()) => return,
-            Said::Ready | Said::Stopping | Said::Locked | Said::Place { .. } | Said::Stuck(_) | Said::Server(_) | Said::Nothing => {}
+            Said::Ready | Said::More | Said::Stopping | Said::Locked | Said::Place { .. } | Said::Stuck(_) | Said::Server(_) | Said::Nothing => {}
         }
-        self.console.add(runs.kind(line), &own.to_string());
+        match runs.shown(line) {
+            Some(own) if own.is_empty() => {}
+            Some(own) => self.console.add(runs.kind(line), &own),
+            None => self.console.add(runs.kind(line), &own.to_string()),
+        }
         if greets {
             self.greet();
         } else if asks {
@@ -970,9 +1004,20 @@ impl Server {
         self.heard_paused(true);
     }
 
-    fn write(&self, line: &str) {
-        if let (Some(program), Some(runs)) = (&self.program, self.runs()) {
-            program.write(&runs.bytes(line));
+    fn write(&mut self, line: &str) {
+        let (Some(program), Some(runs)) = (&self.program, self.runs()) else { return };
+        match runs.pass(&self.folder, line) {
+            Ok(line) => {
+                if runs.terminal().is_some() {
+                    self.typed.push_back(self.without_secrets(line.clone()));
+                    // One that it never showed isn't waited for
+                    while self.typed.len() > TYPED {
+                        self.typed.pop_front();
+                    }
+                }
+                program.write(&runs.bytes(&line));
+            }
+            Err(error) => self.console.add(ConsoleLineType::Error, &format!("{error:#}")),
         }
     }
 
@@ -987,7 +1032,7 @@ impl Server {
     }
 
     fn ask_who(&mut self) {
-        if let Some(runs) = self.runs() {
+        if let Some(runs) = self.runs().filter(|runs| !runs.who().is_empty()) {
             self.quiet += 1;
             self.write(runs.who());
         }
@@ -1061,6 +1106,9 @@ impl Server {
     /// `answers` has the ticket once it's written.
     pub fn save(&mut self, ticket: u64) -> Result<()> {
         self.needs_commands("errors.noSave")?;
+        if let Some(game) = self.game.filter(|game| game.runs.is_some_and(|runs| runs.save().is_empty())) {
+            bail!(self.word("errors.nothingToSave", &[("game", &game.name)]));
+        }
         let Some(runs) = self.runs().filter(|_| self.live.status == Status::Online) else { bail!(self.word("errors.commandOffline", &[])) };
         self.savers.push(ticket);
         if !self.saving {
@@ -1108,13 +1156,13 @@ impl Server {
     fn over(&mut self, panel: &mut Panel, code: Option<u32>) -> Next {
         let last = std::mem::take(&mut self.rest);
         self.line(&String::from_utf8_lossy(&last), false);
-        let was = std::mem::take(&mut self.live);
+        let mut was = std::mem::take(&mut self.live);
         self.noted = Live::default();
         self.run += 1;
         (self.program, self.saving) = (None, false);
         self.give_up();
         if let Some(runs) = self.runs()
-            && let Err(error) = runs.over(&self.folder, was.moved)
+            && let Err(error) = runs.ends(&self.its(), &mut was).and_then(|()| runs.over(&self.folder, was.moved))
         {
             self.console.add(ConsoleLineType::Error, &format!("{error:#}"));
         }

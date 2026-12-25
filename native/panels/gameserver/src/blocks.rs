@@ -92,6 +92,7 @@ fn sure(seen: Seen) -> Went<Seen> {
         | Seen::Options { trouble: Some(why), .. }
         | Seen::Rules { trouble: Some(why), .. }
         | Seen::Worlds { trouble: Some(why), .. }
+        | Seen::Levels { trouble: Some(why), .. }
         | Seen::Logs { trouble: Some(why), .. }
         | Seen::Project(Err(why)) => Err(why),
         Seen::Addons(own) if own.trouble.is_some() => Err(own.trouble.unwrap_or_default()),
@@ -622,9 +623,11 @@ impl OnServer {
         let own = self.until(|own| !matches!(own.setup, Some(Setup::Going { .. }))).await;
         std::mem::forget(stops);
         let own = own?;
+        // One from Steam says its own version once it runs, and only its build is what was asked for
+        let is_it = if self.game()?.1.steam().is_some() { own.facts.build == choice.version } else { own.choice.is(&choice) };
         match own.setup {
             Some(Setup::Failed { why, .. }) => Err(why),
-            _ if own.is_set_up && own.choice.is(&choice) => Ok(Value::Null),
+            _ if own.is_set_up && is_it => Ok(Value::Null),
             _ => Err(self.say("calledOff", &[])),
         }
     }
@@ -647,7 +650,7 @@ impl OnServer {
     /// Those that blocks can change.
     fn fields(&self) -> Went<Vec<Field>> {
         let mut all = self.game()?.1.fields(&self.server()?.choice.version);
-        all.retain(|own| matches!(own.page, Page::Options | Page::Advanced));
+        all.retain(|own| matches!(own.page, Page::Options | Page::Advanced | Page::Overview));
         Ok(all)
     }
 
@@ -657,7 +660,7 @@ impl OnServer {
     }
 
     fn name_of(&self, game: &str, field: &Field) -> String {
-        WORDS.get(&self.lang, &format!("options.{game}.{}.name", field.id), &[])
+        games::words(&self.lang, "options", game, &format!("{}.name", field.id), &[]).unwrap_or_else(|| field.id.into())
     }
 }
 

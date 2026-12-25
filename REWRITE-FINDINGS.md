@@ -426,6 +426,15 @@ What's installed is the manifest's `buildid`. When a new build has the same file
 - **Rewrite:** with everything installed and nothing newer known (`StateFlags` 4), the build is the one it aims at.
 - **Fix on `main`:** yes, one line in `installedBuild`. It concerns every game from Steam.
 
+### 70. A Garry's Mod server is stopped for every backup
+`panels/dev.paperboard.gameserver/src/games/gmod/index.ts:48`, `src/games/source/service.ts:164`
+
+As with Factorio (finding 40). It's stopped because of `sv.db`, a database that a copy can catch half written.
+
+- **Causes:** players lose their connection for a copy of a file that's mostly not being written.
+- **Rewrite:** it copies while the server runs. When `sv.db`, its journal or something in `data` changed meanwhile, it copies again.
+- **Fix on `main`:** worth it.
+
 ## PaperUI
 
 The whole review, big and small, is in `native/docs/paperui-review.md`; its bigger points were read again in the code and hold. The three most worth fixing on `main`:

@@ -158,7 +158,7 @@ while :; do
 done
 "##;
 
-/// Has `newest` beside it as the newest build of any server, which is one of Valheim.
+/// Has `newest` beside it as the newest build of any server, and what's in one in the folder that has the app's number.
 const STEAMCMD: &str = r##"#!/bin/bash
 newest=$(cat "$(dirname "$0")/newest")
 while [ $# -gt 0 ]; do
@@ -167,12 +167,12 @@ while [ $# -gt 0 ]; do
         +app_info_print)
             echo "\"$2\""; echo "{ \"depots\" {"
             echo "\"1\" { \"config\" { \"oslist\" \"linux\" } \"manifests\" { \"public\" { \"size\" \"2187879577\" } } }"
-            echo "\"branches\" { \"public\" { \"buildid\" \"$newest\" } }"; echo "} }" ;;
+            echo "\"branches\" { \"public\" { \"buildid\" \"$newest\" } \"x86-64\" { \"buildid\" \"$newest\" } }"; echo "} }" ;;
         +app_update)
             [ "$newest" = none ] && { echo "Error! App '$2' state is 0x602 after update job."; exit 8; }
             echo "Update state (0x61) downloading, progress: 50.00 (1093939788 / 2187879577)"
             mkdir -p "$into/steamapps"
-            cp "$(dirname "$0")/server" "$into/valheim_server.x86_64"
+            cp -r "$(dirname "$0")/$2/." "$into"
             printf '"AppState"\n{\n"appid" "%s"\n"StateFlags" "4"\n"buildid" "%s"\n}\n' "$2" "$newest" > "$into/steamapps/appmanifest_$2.acf"
             echo "Success! App '$2' fully installed." ;;
         +workshop_download_item)
@@ -190,11 +190,16 @@ done
 pub fn put_steam(home: &Path, newest: &str) {
     let bin = home.join("packages/steamcmd/bin");
     let items = home.join("workshop");
-    fs::create_dir_all(bin.join("linux32")).unwrap();
-    for (file, text) in [("steamcmd.sh", STEAMCMD), ("server", VALHEIM), ("newest", newest), ("items", items.to_str().unwrap()), ("linux32/steamcmd", "")] {
-        fs::write(bin.join(file), text).unwrap();
-        fs::set_permissions(bin.join(file), fs::Permissions::from_mode(0o755)).unwrap();
+    let items = items.to_str().unwrap();
+    for (file, text) in [("steamcmd.sh", STEAMCMD), ("896660/valheim_server.x86_64", VALHEIM), ("newest", newest), ("items", items), ("linux32/steamcmd", "")] {
+        put_program(&bin.join(file), text);
     }
+}
+
+pub fn put_program(file: &Path, text: &str) {
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(file, text).unwrap();
+    fs::set_permissions(file, fs::Permissions::from_mode(0o755)).unwrap();
 }
 
 /// Sets this up as a Valheim server with this build.

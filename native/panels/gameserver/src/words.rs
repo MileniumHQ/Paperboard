@@ -374,6 +374,26 @@ pub struct Player {
     pub record: Option<Record>,
     /// When they were last on, in milliseconds since 1970, where only the panel knows that.
     pub seen: Option<u64>,
+    /// Nobody plays this one.
+    pub bot: bool,
+    /// What only its game knows how to say.
+    pub own: Map<String, Value>,
+}
+
+/// A map that a server can play.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Level {
+    /// What the server calls it.
+    pub name: String,
+    /// What people do. Empty when nobody said, and so is the way it's played.
+    pub title: String,
+    pub mode: String,
+    /// Its picture, by its name.
+    pub picture: String,
+    /// It's still being looked up, or why it couldn't be.
+    pub waits: bool,
+    pub lost: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -481,6 +501,10 @@ pub enum Look {
     Worlds {
         server: String,
     },
+    /// The maps that it can play.
+    Levels {
+        server: String,
+    },
     /// Its world from above.
     Map {
         server: String,
@@ -553,6 +577,7 @@ impl Look {
             | Self::Config { server }
             | Self::Crossplay { server }
             | Self::Worlds { server }
+            | Self::Levels { server }
             | Self::Map { server }
             | Self::Places { server }
             | Self::Logs { server }
@@ -598,6 +623,11 @@ pub enum Seen {
         /// The one it runs, the others, and then those that were deleted.
         all: Vec<World>,
         /// Why they couldn't be read.
+        trouble: Option<String>,
+    },
+    Levels {
+        all: Vec<Level>,
+        /// Why they couldn't be read. Those that were read before are still there.
         trouble: Option<String>,
     },
     Logs {

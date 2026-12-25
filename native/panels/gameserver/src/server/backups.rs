@@ -16,6 +16,9 @@ pub const CALLED_OFF: Value = Value::Bool(false);
 /// What tells those that were due from those that someone made, which stay. v0.5's own.
 pub const ROUTINE: &str = "Routine backup";
 
+/// How often a server's files are copied that it writes meanwhile, before it's stopped for that.
+const TRIES: u32 = 3;
+
 /// The backup that's made, or put back.
 pub struct Under {
     /// What's heard of an earlier one doesn't count.
@@ -29,6 +32,8 @@ pub struct Under {
     what: Doing,
     /// Once it has stopped for this, it starts again.
     starts: bool,
+    /// How often its files were written while they were copied.
+    tries: u32,
 }
 
 /// One that's made by itself.
@@ -135,7 +140,8 @@ impl Server {
 
     fn begin_under(&mut self, step: BackingStep, what: Doing, ticket: Option<u64>) {
         self.backed += 1;
-        self.under = Some(Under { number: self.backed, step, percent: None, job: JoinSet::new(), tickets: ticket.into_iter().collect(), what, starts: false });
+        self.under =
+            Some(Under { number: self.backed, step, percent: None, job: JoinSet::new(), tickets: ticket.into_iter().collect(), what, starts: false, tries: 0 });
     }
 
     /// Runs this as part of what's under way.
@@ -214,6 +220,7 @@ impl Server {
     pub fn advance(&mut self) {
         let (status, busy) = (self.live.status, self.is_busy() && (self.starts.is_none() || self.wanted.is_some()));
         let has_commands = self.runs().is_none_or(|runs| runs.has_commands());
+        let pauses = self.runs().is_none_or(|runs| !runs.pause().is_empty());
         let Some(under) = &mut self.under else { return };
         match (under.step, &mut under.what) {
             // It stopped in the middle, so what was copied can be half of something
@@ -238,6 +245,18 @@ impl Server {
             }
             // Someone started it again meanwhile
             (BackingStep::Halting, _) if matches!(status, Status::Starting | Status::Online) => under.step = BackingStep::Waiting,
+            // It writes them all the time
+            (BackingStep::Waiting, Doing::Make { quiet, .. }) if status == Status::Online && under.tries >= TRIES => {
+                // It writes what it has as it stops, and doesn't say so
+                (under.step, *quiet) = (BackingStep::Halting, true);
+                if let Some(Ok(line)) = self.runs().map(|runs| runs.tell(&self.word("backups.willBeBack", &[]))) {
+                    self.say_to_it(&line);
+                }
+                self.stop(false);
+                self.under.iter_mut().for_each(|own| own.starts = true);
+            }
+            // Its files are whole at any time
+            (BackingStep::Waiting, Doing::Make { .. }) if status == Status::Online && !pauses => self.copy(true),
             (BackingStep::Waiting, Doing::Make { quiet, .. }) if status == Status::Online && !self.saving => {
                 (under.step, *quiet) = (BackingStep::Pausing, false);
                 let number = under.number;
@@ -278,11 +297,11 @@ impl Server {
     /// It saved while its files were copied, so they're copied again.
     fn copies_again(&mut self) -> bool {
         let now = self.rewritten();
-        let Some(Under { step, percent, job, what: Doing::Make { runs: true, were, .. }, .. }) = &mut self.under else { return false };
+        let Some(Under { step, percent, job, tries, what: Doing::Make { runs: true, were, .. }, .. }) = &mut self.under else { return false };
         if *were == now {
             return false;
         }
-        (*job, *step, *percent) = (JoinSet::new(), BackingStep::Waiting, None);
+        (*job, *step, *percent, *tries) = (JoinSet::new(), BackingStep::Waiting, None, *tries + 1);
         self.unpause();
         true
     }

@@ -30,7 +30,7 @@ Seen in the browser at 1200px and 390px, light and dark, and in the window in bo
 | Page | Same? | What differs, and why |
 | --- | --- | --- |
 | Servers | Yes | A card names its computer when there are several. |
-| New server | Mostly | Only Minecraft, Factorio, Valheim and Terraria can be chosen. No Configure button and no upload of a `.mrpack`. |
+| New server | Mostly | Only Minecraft, Factorio, Valheim, Terraria and Garry's Mod can be chosen. No Configure button and no upload of a `.mrpack`. |
 | Overview | Yes | "Port Conflict Detected" never comes up, as a server whose port is taken starts on a free one. |
 | Players | Mostly | At most 200 rows, with a line that says how many more. |
 | Worlds | Mostly | Deleted worlds are listed with Put Back. A copy shows how far it is and can be stopped. |
@@ -99,6 +99,19 @@ Seen in the browser at 1200px and 390px, light and dark, and in the window in bo
 
 - **Browser:** every page at 1200px and 390px in dark, and Overview, Players, Options, Updates, Backups and setup at 1200px in light. The dialogs for a player, a ban and stopping at 1200px in light and 390px in dark. Overview, Players, Updates, Options and Backups in Spanish and French at both widths. A download and an update with the real Steam, which v0.5's stand-in can't show, so those were compared with its code.
 - **Window:** Servers, Overview, Players with a player, Updates and Options in light; Updates, a player and Backups in dark. Not at phone width.
+
+### Garry's Mod
+
+| Page | Same? | What differs, and why |
+| --- | --- | --- |
+| Overview | Yes | |
+| Change map | Yes | A map whose picture can't be read says so, where v0.5 has it as one without. |
+| Players | Yes | Two with the same name are told apart by their account. |
+| Options, Updates, Chat, Logs, Backups, Automation | Yes | |
+| Advanced | Mostly | v0.5 makes up an RCON password when there's none. Here there's none until someone sets one, as the panel doesn't need it. |
+
+- **Browser:** Overview, Players, Options, Advanced, Updates and Change map at 1200px in light, a player, a ban and Change map at 390px in dark, and all but Updates in Spanish and French.
+- **Window:** not looked at.
 
 ## Drive
 

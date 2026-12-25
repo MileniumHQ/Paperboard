@@ -106,11 +106,13 @@ impl Server {
         let listed = matches!(order, Order::Allow { .. } | Order::Operator { .. });
         let gives = matches!(order, Order::Allow { on: true, .. } | Order::Operator { on: true, .. });
         let allows = matches!(order, Order::Allow { on: true, .. });
+        // Its lists only have accounts
+        let writes = writes || players.goes_by_ids() && matches!(order, Order::Ban { .. } | Order::Pardon(_) | Order::Operator { .. });
         let naming = if listed { self.naming()()? } else { None };
         if let Some(who) = order.who() {
             who.name = who.name.trim().into();
             if !players.is_name(&who.name) {
-                let own = WORDS.find(&self.lang, &format!("players.{}.badName", self.saved.game), &[]);
+                let own = games::words(&self.lang, "players", &self.saved.game, "badName", &[]);
                 bail!(own.unwrap_or_else(|| self.word("players.badName", &[])));
             }
             if gives && !players.is_account(&who.name, naming.as_ref()) {
@@ -135,6 +137,9 @@ impl Server {
         if let Some(why) = players.refuses(&order) {
             bail!(self.word(why, &[]));
         }
+        if status == Status::Online {
+            players.point(&self.live, &mut order);
+        }
         let is_on = |who: &Who| self.live.players.iter().any(|name| who.is(name));
         let finds_all = !players.finds_only_those_on();
         match (&order, status) {
@@ -152,6 +157,9 @@ impl Server {
             _ => {}
         }
         players.apply(&self.folder, &order, &self.lang)?;
+        if status == Status::Online {
+            players.tells(&order).iter().for_each(|command| self.say_to_it(command));
+        }
         self.known.stale = true;
         self.look(panel);
         Ok(true)
@@ -390,7 +398,8 @@ impl Server {
             Look::Players { .. } => {
                 self.known.read?;
                 let faced = |own: &Player| Player { face: images.of(&own.who.id), faceless: images.lost(&own.who.id).map(String::from), ..own.clone() };
-                let all = self.known.all.iter().map(faced).collect();
+                let bots = self.runs().map(|runs| runs.players().bots(&self.live)).unwrap_or_default();
+                let all = self.known.all.iter().map(faced).chain(bots).collect();
                 Some(Seen::Players { all, trouble: self.known.trouble.clone(), naming: self.known.naming.clone() })
             }
             Look::Chat { .. } => Some(self.chat.seen()),
@@ -398,6 +407,7 @@ impl Server {
             Look::Config { .. } => self.seen_configs(),
             Look::Crossplay { .. } => self.seen_crossplay(),
             Look::Worlds { .. } => self.seen_worlds(),
+            Look::Levels { .. } => self.seen_levels(images),
             Look::Logs { .. } => self.seen_logs(),
             Look::Map { .. } => self.seen_map(),
             Look::Places { .. } => Some(self.seen_places()),

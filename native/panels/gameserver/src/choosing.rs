@@ -6,7 +6,10 @@ use serde_json::{Map, Value};
 
 use crate::{
     WORDS,
-    games::options::{Field, Kind, Page, text},
+    games::{
+        self,
+        options::{Field, Kind, Page, text},
+    },
     window::{Act, Computer, Tab, Then, Window, find, row},
     words::{Look, Rule, Seen, Server, Status, To},
 };
@@ -104,7 +107,7 @@ impl Window {
             _ => (0., 0., 0.),
         };
         let values: [(&str, &dyn std::fmt::Display); 3] = [("min", &limits.0), ("max", &limits.1), ("step", &limits.2)];
-        WORDS.find(&self.lang, &format!("options.{}.{id}.{part}", server.game), &values)
+        games::words(&self.lang, "options", &server.game, &format!("{id}.{part}"), &values)
     }
 
     /// Whether someone can set it by hand.
@@ -301,7 +304,7 @@ impl Window {
             return self.rows(computer, sections.into_iter().flat_map(|(_, rows)| rows).collect());
         }
         let draw = |(section, rows): (&str, Vec<Row>)| {
-            let say = |part: &str| WORDS.find(&self.lang, &format!("options.{}.sections.{section}.{part}", server.game), &[]);
+            let say = |part: &str| games::words(&self.lang, "options", &server.game, &format!("sections.{section}.{part}"), &[]);
             let words = |weight, words| PaperText { size: Some(2), weight, color: Some(PaperColor::TextSubtle), children: words, ..Default::default() }.into();
             let title = say("title").map(|title| {
                 let children = iter::once(words(Some(700), title)).chain(say("about").map(|about| words(None, about))).collect();

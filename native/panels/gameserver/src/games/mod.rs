@@ -6,6 +6,7 @@ mod minecraft;
 pub mod options;
 pub mod release;
 mod seen;
+mod source;
 pub mod steam;
 pub mod swap;
 mod terraria;
@@ -22,7 +23,7 @@ use std::{
 
 use anyhow::{Result, anyhow, bail};
 use fetch::Check;
-use paper::{ConsoleLineType, PackageState, StyledColor, StyledFormat, files::Fetcher, panel::Packages, styled::Styled};
+use paper::{ConsoleLineType, PackageState, PaperRole, StyledColor, StyledFormat, files::Fetcher, panel::Packages, styled::Styled};
 use serde_json::{Map, Value};
 
 #[cfg(test)]
@@ -31,7 +32,9 @@ use self::{options::Field, release::Releases};
 use crate::{
     WORDS,
     list::Saved,
-    words::{Choice, Facts, Known, Land, Live, Moved, Naming, Offer, Order, Plan, Player, Project, Rule, Runtime, Setup, Step, Terms, Wanted, Who, World},
+    words::{
+        Choice, Facts, Known, Land, Level, Live, Moved, Naming, Offer, Order, Plan, Player, Project, Rule, Runtime, Setup, Step, Terms, Wanted, Who, World,
+    },
     world_files::Upload,
 };
 
@@ -148,6 +151,25 @@ pub struct Tile {
     pub icon: &'static str,
     pub label: String,
     pub value: String,
+}
+
+/// What a plain page of players has about one of them that only their game knows how to say.
+pub struct About {
+    /// What they do now, for the list. Empty unless they're on.
+    pub playing: String,
+    /// Shown after whether they're on.
+    pub badges: Vec<String>,
+    /// What `facts` are.
+    pub title: String,
+    pub facts: Vec<Fact>,
+}
+
+pub struct Fact {
+    /// A Material Symbol.
+    pub icon: &'static str,
+    pub label: String,
+    pub value: String,
+    pub tone: Option<PaperRole>,
 }
 
 /// Something that whoever looks at a running server is told.
@@ -315,6 +337,10 @@ pub enum Said {
         whose: String,
         at: Whereabouts,
     },
+    /// Another line of the answer to `Runs::who`, which isn't about one of them.
+    More,
+    /// Others may be on than it said, so it's asked again.
+    Others,
     /// One of its lists of players may be different.
     Lists,
     /// This is so from now on, as its settings are to say.
@@ -388,6 +414,23 @@ pub trait Players: Sync {
     fn ask(&self, _name: &str) -> Vec<String> {
         Vec::new()
     }
+    /// Those on a running server whom nobody plays.
+    fn bots(&self, _live: &Live) -> Vec<Player> {
+        Vec::new()
+    }
+    fn about(&self, _player: &Player, _live: &Live, _lang: &str) -> Option<About> {
+        None
+    }
+    /// Its lists only have accounts, so whoever is banned by name has to be found first.
+    fn goes_by_ids(&self) -> bool {
+        false
+    }
+    /// Gives an order for a running server what that calls whom it's about, where only a run knows.
+    fn point(&self, _live: &Live, _order: &mut Order) {}
+    /// What a running server is told once `apply` changed its files.
+    fn tells(&self, _order: &Order) -> Vec<String> {
+        Vec::new()
+    }
     /// Their face, when they have one of their own. `None` for whom there's nothing to look up.
     fn face(&self, _id: &str, _endpoints: &Endpoints) -> Option<Pending<Option<Vec<u8>>>> {
         None
@@ -402,6 +445,22 @@ pub trait Rules: Sync {
     fn commands(&self, saved: &Saved, folder: &Path, world: &str, id: &str, value: &Value) -> Vec<String>;
     /// The rule that a line says was set, and to what.
     fn heard(&self, line: &str) -> Option<(String, Value)>;
+}
+
+/// The maps that a server can play, of which it starts on one.
+pub trait Levels: Sync {
+    /// The option that says which one that is.
+    fn option(&self) -> &'static str;
+    /// The one that a running server plays.
+    fn playing(&self, live: &Live) -> Option<String>;
+    /// Whether one can be called this, so that it leads nowhere else.
+    fn is_name(&self, name: &str) -> bool;
+    /// All that it has, by their names.
+    fn read(&self, its: &Its) -> Result<Vec<Level>>;
+    /// What there is to know of the one with this name, without looking for it.
+    fn about(&self, name: &str) -> Level;
+    /// Its picture, as a PNG. `None` where there's nothing to look up.
+    fn picture(&self, folder: &Path, name: &str, endpoints: &Endpoints) -> Option<Pending<Option<Vec<u8>>>>;
 }
 
 /// Which world a file is, by its start.
@@ -672,6 +731,10 @@ pub struct PackRelease {
 /// What's particular to one game's servers. `folder` is the server's own.
 pub trait Runs: Sync {
     fn software(&self) -> &'static [Software];
+    /// What the words are under that it has together with games like it, where a game's own are under its name.
+    fn family(&self) -> Option<&'static str> {
+        None
+    }
     /// The one that a server has whose settings don't say.
     fn unsaid(&self) -> &'static str {
         match self.software() {
@@ -738,6 +801,10 @@ pub trait Runs: Sync {
         None
     }
     fn tiles(&self, facts: &Facts, lang: &str) -> [Tile; 2];
+    /// The same for one that's on, where that says more.
+    fn tiles_now(&self, facts: &Facts, _live: &Live, lang: &str) -> [Tile; 2] {
+        self.tiles(facts, lang)
+    }
     /// What players can type to join one that's on, instead of its address.
     fn code(&self, _live: &Live) -> Option<String> {
         None
@@ -774,6 +841,14 @@ pub trait Runs: Sync {
     fn begins(&self, _its: &Its, _facts: &Facts) -> Map<String, Value> {
         Map::new()
     }
+    /// The columns and rows of the terminal that it needs to read commands.
+    fn terminal(&self) -> Option<(u16, u16)> {
+        None
+    }
+    /// The run is over, and `live` is how it went last.
+    fn ends(&self, _its: &Its, _live: &mut Live) -> Result<()> {
+        Ok(())
+    }
     /// The run is over, however that came. It may have written down the port it moved to, or something secret.
     fn over(&self, folder: &Path, moved: Option<Moved>) -> Result<()>;
     /// What the program that it runs in is called.
@@ -792,6 +867,14 @@ pub trait Runs: Sync {
         self.read(line)
     }
     fn kind(&self, line: &str) -> ConsoleLineType;
+    /// How its console shows a line that it doesn't show as it came. Nothing for one that nobody has to see.
+    fn shown(&self, _line: &str) -> Option<String> {
+        None
+    }
+    /// What has a running server do what this line says, when it can't read all that's in one.
+    fn pass(&self, _folder: &Path, line: &str) -> Result<String> {
+        Ok(line.into())
+    }
     /// How it reads this line.
     fn bytes(&self, line: &str) -> Vec<u8> {
         format!("{line}\n").into_bytes()
@@ -854,6 +937,9 @@ pub trait Runs: Sync {
     fn worlds(&self) -> Option<&'static dyn Worlds> {
         None
     }
+    fn levels(&self) -> Option<&'static dyn Levels> {
+        None
+    }
     fn addons(&self) -> Option<&'static dyn Addons> {
         None
     }
@@ -897,6 +983,10 @@ pub trait Runs: Sync {
     fn commands(&self, _id: &str, _all: &Map<String, Value>) -> Vec<String> {
         Vec::new()
     }
+    /// It's set like this from now on, while it runs. For what it reads again before its next start.
+    fn rewrite(&self, _its: &Its, _all: &Map<String, Value>) -> Result<()> {
+        Ok(())
+    }
     /// What setting this comes down to, when it's about who may join.
     fn order(&self, _id: &str, _value: &Value) -> Option<Order> {
         None
@@ -925,7 +1015,7 @@ static GAMES: [Game; 9] = [
     game!("rust", "Rust", "forest", None),
     game!("counter-strike-2", "Counter-Strike 2", "sports_esports", None),
     game!("team-fortress-2", "Team Fortress 2", "sports_esports", None),
-    game!("garrys-mod", "Garry's Mod", "construction", None),
+    game!("garrys-mod", "Garry's Mod", "construction", Some(&source::GARRYS_MOD)),
 ];
 
 pub fn all() -> &'static [Game] {
@@ -934,4 +1024,10 @@ pub fn all() -> &'static [Game] {
 
 pub fn find(id: &str) -> Option<&'static Game> {
     GAMES.iter().find(|game| game.id == id)
+}
+
+/// Words of this kind that a game has of its own, or else those that all of its family have.
+pub fn words(lang: &str, kind: &str, game: &str, words: &str, values: &[(&str, &dyn fmt::Display)]) -> Option<String> {
+    let of = |own: &str| WORDS.find(lang, &format!("{kind}.{own}.{words}"), values);
+    of(game).or_else(|| of(find(game)?.runs?.family()?))
 }

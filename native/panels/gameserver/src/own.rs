@@ -390,6 +390,7 @@ impl Own {
             let crossplay = if own.iter().any(|look| matches!(look, Look::Crossplay { .. })) { server.watch_crossplay() } else { None };
             let rules = if own.iter().any(|look| matches!(look, Look::Rules { .. })) { server.watch_rules() } else { None };
             let worlds = if own.iter().any(|look| matches!(look, Look::Worlds { .. })) { server.watch_worlds() } else { None };
+            let levels = if own.iter().any(|look| matches!(look, Look::Levels { .. })) { server.watch_levels() } else { None };
             let shelf: Vec<&Look> = own
                 .iter()
                 .copied()
@@ -413,6 +414,7 @@ impl Own {
                 .chain(crossplay)
                 .chain(rules)
                 .chain(worlds)
+                .chain(levels)
                 .chain(logs)
                 .chain(map)
                 .chain(places)
@@ -425,6 +427,9 @@ impl Own {
                 server.first(FACES).for_each(|id| self.images.want(id, || runs.players().face(id, endpoints).map(say)));
                 server.icons().for_each(|own| self.images.want(own, || Some(say(server::icon(own.into())))));
                 server.pictures().for_each(|own| self.images.want(own, || Some(say(server::picture(own.into())))));
+                if own.iter().any(|look| matches!(look, Look::Levels { .. })) {
+                    server.stills(endpoints).for_each(|(own, look)| self.images.want(&own, || look().map(say)));
+                }
             }
         }
         let of_backups = looks.iter().filter_map(Look::of_backups).collect();
@@ -454,6 +459,7 @@ impl Own {
             .iter()
             .flat_map(|own| own.first(FACES).chain(own.icons()).chain(own.pictures()))
             .map(String::from)
+            .chain(self.servers.iter().flat_map(|own| own.stills_named()))
             .chain(used.map(String::from))
             .collect();
         self.images.tidy(panel, &used);

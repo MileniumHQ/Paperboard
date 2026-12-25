@@ -148,7 +148,8 @@
             "minecraft": "Create! Explore! Survive!",
             "factorio": "Use your imagination to design your factory.",
             "terraria": "Dig, fight, explore, build!",
-            "valheim": "Battle, build, and conquer your way to a saga worthy of Odin's patronage!"
+            "valheim": "Battle, build, and conquer your way to a saga worthy of Odin's patronage!",
+            "garrys-mod": "We give you the tools and leave you to play."
         },
         "softwareTitle": "Server Software",
         "softwareBody": "Pick a server software depending on your needs. You can change this later.",
@@ -261,7 +262,8 @@
             "downloading": "Downloading",
             "unpacking": "Unpacking",
             "restoring": "Restoring files"
-        }
+        },
+        "willBeBack": "The server is stopping for a backup and will be back shortly."
     },
     "fromBackup": {
         "title": "New server from a backup",
@@ -362,7 +364,8 @@
             "gone": "Steam Workshop has no public item {ids}",
             "neededGone": "Steam Workshop has no public item {ids}, which this mod requires.",
             "needsTooMuch": "This mod's requirements go deeper than Paperboard follows; install them one by one"
-        }
+        },
+        "nothingToSave": "{game} keeps no world to save"
     },
     "launch": {
         "notSetUp": "{name} isn't set up yet. Finish its setup in Game Server, or install its game with its own blocks, then start it.",
@@ -563,6 +566,24 @@
             "stillAllowed": "{name} was not taken off the permitted list",
             "badName": "A list entry is one player's id or name",
             "noAccount": "Valheim lists admins and permitted players by their platform id, which this player's connection never named"
+        },
+        "source": {
+            "choose": "Players appear here once they join. Pick one to see their stats, or to kick or ban them.",
+            "banNote": "The ban is on their Steam account, wherever they join from.",
+            "id": "Steam id",
+            "bot": "Bot",
+            "playingFor": "Playing for {duration}",
+            "stats": "Stats",
+            "sinceJoining": "Since joining",
+            "kills": "Kills",
+            "deaths": "Deaths",
+            "assists": "Assists",
+            "dominations": "Dominations",
+            "totalPlaytime": "Total playtime",
+            "badId": "Choose a player by their Steam id",
+            "badName": "Choose a player by their name or Steam id",
+            "hoursMinutes": "{hours} h {minutes} min",
+            "minutes": "{minutes} min"
         }
     },
     "packs": {
@@ -1591,6 +1612,82 @@
                     "about": "Set at every start, as the game's own world menu sets them. The preset comes first; a modifier set here changes it."
                 }
             }
+        },
+        "source": {
+            "hostname": {
+                "name": "Server name"
+            },
+            "password": {
+                "name": "Join password",
+                "set": "Password set",
+                "placeholder": "No password"
+            },
+            "maxplayers": {
+                "name": "Maximum players"
+            },
+            "port": {
+                "name": "Port",
+                "about": "The UDP port players join on. RCON listens on the same TCP port."
+            },
+            "internet": {
+                "name": "Internet server",
+                "about": "Off keeps the server to players on its own network."
+            },
+            "map": {
+                "name": "Map"
+            },
+            "gamemode": {
+                "name": "Game mode"
+            },
+            "rconPassword": {
+                "name": "RCON password",
+                "about": "Lets RCON tools manage the server.",
+                "set": "Password set",
+                "placeholder": "No password"
+            },
+            "token": {
+                "name": "Game server login token",
+                "set": "Token set",
+                "placeholder": "No token"
+            }
+        },
+        "garrys-mod": {
+            "gamemode": {
+                "name": "Game mode",
+                "about": "The folder name of a game mode, such as sandbox or terrortown. One from the Workshop collection works once the server has downloaded it."
+            },
+            "workshopCollection": {
+                "name": "Workshop collection",
+                "about": "A Steam Workshop collection's link or id. The server downloads its add-ons each time it starts. Empty for none."
+            },
+            "sbox_noclip": {
+                "name": "Noclip",
+                "about": "Players can fly through walls."
+            },
+            "sbox_godmode": {
+                "name": "God mode",
+                "about": "Nothing hurts players."
+            },
+            "sbox_playershurtplayers": {
+                "name": "Player damage",
+                "about": "Players hurt each other."
+            },
+            "sbox_weapons": {
+                "name": "Starting weapons",
+                "about": "Players spawn with the Half-Life 2 weapons."
+            },
+            "sbox_maxprops": {
+                "name": "Props per player"
+            },
+            "token": {
+                "about": "Runs the server under a persistent Steam account, made for app 4000 at steamcommunity.com/dev/managegameservers. Without one, Steam gives it a new anonymous account each start and ranks it lower in the server browser."
+            },
+            "sections": {
+                "sandbox": {
+                    "title": "Sandbox",
+                    "about": "Rules of the Sandbox game mode. Other game modes ignore them."
+                }
+            }
         }
     },
     "loader": {
@@ -1929,7 +2026,10 @@
             "modsGone": {
                 "one": "Steam Workshop no longer lists {mods}; uninstall it or upload a file by hand",
                 "other": "Steam Workshop no longer lists {mods}; uninstall them or upload a file by hand"
-            }
+            },
+            "noMapOffline": "The server is not online, so it plays no map",
+            "noMapYet": "The server has not said which map it plays yet",
+            "noMap": "\"{map}\" is not a map name"
         },
         "categories": {
             "servers": "Servers",
@@ -2015,7 +2115,8 @@
             "dimension": "Dimension",
             "x": "X",
             "z": "Z",
-            "update": "Update Automatically"
+            "update": "Update Automatically",
+            "map": "Map"
         },
         "choices": {
             "restart": {
@@ -2988,6 +3089,38 @@
                     "description": "The files of the mods the server has, as Mods lists them"
                 }
             }
+        },
+        "levels": {
+            "value": {
+                "maps": {
+                    "name": "Maps",
+                    "description": "The maps the server can play: the ones installed, and the Steam Workshop maps added to it"
+                },
+                "current-map": {
+                    "name": "Current Map",
+                    "description": "The map the running server plays now"
+                },
+                "map-picture": {
+                    "name": "Map Picture",
+                    "description": "A map's picture, as the Overview shows it; none for a map the game has no picture of",
+                    "text": "Picture of map {map}"
+                }
+            },
+            "command": {
+                "change-map": {
+                    "name": "Change Map",
+                    "description": "Changes the map the server plays, at once on a running server, and makes it the one it starts on",
+                    "text": "Change the map to {map}"
+                }
+            }
+        },
+        "source": {
+            "value": {
+                "bots": {
+                    "name": "Bot Count",
+                    "description": "How many bots are on the running server, as the Overview counts them; the Bots option sets how many it fills up to"
+                }
+            }
         }
     },
     "chat": {
@@ -3173,5 +3306,56 @@
         "notConfirmed": "SteamCMD did not confirm the install",
         "noProgram": "SteamCMD finished, but the install has no {program}",
         "itemsFailed": "Steam Workshop download failed. {problems}"
+    },
+    "source": {
+        "garrysMod": "Garry's Mod dedicated server",
+        "bots": "Bots",
+        "gameMode": "Game mode",
+        "starting": "Starting {game}…",
+        "startingBuild": "Starting {game} build {build}…",
+        "mapNotInstalled": "The starting map {map} is not installed; choose another on the Overview",
+        "notInstalled": "{map} is not installed",
+        "noMaps": "No maps folder; install the game in Updates first",
+        "mapName": "Choose a map by its name, such as ctf_2fort",
+        "gameModeInvalid": "Game mode must be a game mode's folder name, such as sandbox or terrortown",
+        "noGameMode": "Garry's Mod has no game mode \"{mode}\". Choose one in Options, or put its add-on in the addons folder.",
+        "collectionInvalid": "Workshop collection must be a Steam Workshop link or the number in it",
+        "noQuotes": "{label} can't hold quotes or semicolons",
+        "chatNoQuotes": "A chat message can't hold quotes, semicolons or line breaks",
+        "rconLength": "{game}'s server takes an RCON password of exactly {length} characters for a web request and drops it. Make it longer or shorter.",
+        "teamSays": "(Team) {text}",
+        "nameShared": "{count} players are named {name}; use the Players tab to pick one",
+        "neverJoined": "{name} has never joined this server",
+        "notBanned": "{id} is not banned",
+        "passwordsFile": "That file holds {game}'s passwords while it starts",
+        "managed": "Installed {game} files are managed by Updates. Put your own settings in server.cfg in the server folder.",
+        "links": {
+            "inBoth": "{entry} is in both {link} in the game's folder and {target}; move one aside in Files",
+            "inBothFolders": "{link} is in both the game's folder and the server folder; move one aside in Files",
+            "isFile": "{link} in the game's folder is a file; remove it in Files",
+            "isFolder": "{link} in the game's folder is a folder; remove it in Files"
+        }
+    },
+    "levels": {
+        "change": "Change map",
+        "changing": "Changing...",
+        "changeNow": "Everyone moves to the new map now, and the server starts on it next time.",
+        "changeNext": "The server starts on this map.",
+        "changeFailed": "Couldn't change the map",
+        "unreadable": "Couldn't load the maps",
+        "map": "Map",
+        "allModes": "All modes",
+        "otherMode": "Other",
+        "count": {
+            "one": "{count} map",
+            "other": "{count} maps"
+        },
+        "noMatch": "No maps match",
+        "noMatchBody": "Try another name or mode.",
+        "loadingPicture": "Loading the map's picture",
+        "noPicture": "No picture",
+        "pictureLost": "Picture didn't load",
+        "picturesLost": "Map pictures unavailable",
+        "worksWithout": "Maps still work without them."
     }
 }

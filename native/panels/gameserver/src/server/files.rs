@@ -23,7 +23,8 @@ impl Server {
         let data = Panel::data();
         let place = Folder::open(&self.folder, data.ancestors().nth(2).unwrap_or(&data))?.without_trash();
         let kept = self.runs().map(|runs| runs.kept(!self.is_offline())).unwrap_or_default();
-        let kept = kept.into_iter().map(|(path, hides, why)| Kept { path, hides, why: Problem::new(&WORDS, why) }).collect();
+        let game = games::find(&self.saved.game).map_or("", |own| own.name);
+        let kept = kept.into_iter().map(|(path, hides, why)| Kept { path, hides, why: Problem::new(&WORDS, why).with("game", game) }).collect();
         Ok(Arc::new(place.without(self.not_its_own()).keeping(kept)))
     }
 

@@ -148,7 +148,8 @@
             "minecraft": "Créez! Explorez! Survivez!",
             "factorio": "Utilisez votre imagination pour concevoir votre usine.",
             "terraria": "Creusez, combattez, explorez, bâtissez!",
-            "valheim": "Combattez, bâtissez et conquérez votre chemin vers une saga digne de la protection d’Odin!"
+            "valheim": "Combattez, bâtissez et conquérez votre chemin vers une saga digne de la protection d’Odin!",
+            "garrys-mod": "On vous donne les outils et on vous laisse jouer."
         },
         "softwareTitle": "Logiciel du serveur",
         "softwareBody": "Choisissez un logiciel de serveur selon vos besoins. Vous pourrez le changer plus tard.",
@@ -258,7 +259,8 @@
             "downloading": "Téléchargement",
             "unpacking": "Décompression",
             "restoring": "Restauration des fichiers"
-        }
+        },
+        "willBeBack": "Le serveur s'arrête pour une sauvegarde et sera bientôt de retour."
     },
     "fromBackup": {
         "title": "Nouveau serveur à partir d’une sauvegarde",
@@ -361,7 +363,8 @@
             "gone": "Le Steam Workshop n’a aucun élément public {ids}",
             "neededGone": "Steam Workshop n’a aucun élément public {ids}, que ce mod exige.",
             "needsTooMuch": "Les prérequis de ce mod vont plus loin que ce que Paperboard suit; installez-les un par un"
-        }
+        },
+        "nothingToSave": "{game} ne garde aucun monde à enregistrer"
     },
     "launch": {
         "notSetUp": "{name} n’est pas encore configuré. Terminez sa configuration dans le Serveur de jeu, ou installez son jeu avec ses propres blocs, puis démarrez-le.",
@@ -564,6 +567,24 @@
             "stillAllowed": "{name} n’a pas été retiré de la liste des autorisés",
             "badName": "Une entrée de la liste est l’identifiant ou le nom d’un joueur",
             "noAccount": "Valheim répertorie les administrateurs et les joueurs autorisés par leur identifiant de plateforme, que la connexion de ce joueur n’a jamais indiqué"
+        },
+        "source": {
+            "choose": "Les joueurs apparaissent ici dès qu’ils se connectent. Choisissez-en un pour voir ses statistiques, ou pour l’expulser ou le bannir.",
+            "banNote": "Le bannissement vise son compte Steam, peu importe d’où il se connecte.",
+            "id": "Identifiant Steam",
+            "bot": "Bot",
+            "playingFor": "En jeu depuis {duration}",
+            "stats": "Statistiques",
+            "sinceJoining": "Depuis son arrivée",
+            "kills": "Éliminations",
+            "deaths": "Morts",
+            "assists": "Assistances",
+            "dominations": "Dominations",
+            "totalPlaytime": "Temps de jeu total",
+            "badId": "Choisissez un joueur par son identifiant Steam",
+            "badName": "Choisissez un joueur par son nom ou son identifiant Steam",
+            "hoursMinutes": "{hours} h {minutes} min",
+            "minutes": "{minutes} min"
         }
     },
     "packs": {
@@ -1596,6 +1617,82 @@
                     "about": "Appliqués à chaque démarrage, comme le fait le menu de monde du jeu. Le préréglage vient en premier; un modificateur défini ici le change."
                 }
             }
+        },
+        "source": {
+            "hostname": {
+                "name": "Nom du serveur"
+            },
+            "password": {
+                "name": "Mot de passe d’accès",
+                "set": "Mot de passe défini",
+                "placeholder": "Aucun mot de passe"
+            },
+            "maxplayers": {
+                "name": "Nombre maximal de joueurs"
+            },
+            "port": {
+                "name": "Port",
+                "about": "Le port UDP par lequel les joueurs se connectent. RCON écoute sur le même port TCP."
+            },
+            "internet": {
+                "name": "Serveur Internet",
+                "about": "Désactivé, le serveur reste réservé aux joueurs de son propre réseau."
+            },
+            "map": {
+                "name": "Carte"
+            },
+            "gamemode": {
+                "name": "Mode de jeu"
+            },
+            "rconPassword": {
+                "name": "Mot de passe RCON",
+                "about": "Permet aux outils RCON de gérer le serveur.",
+                "set": "Mot de passe défini",
+                "placeholder": "Aucun mot de passe"
+            },
+            "token": {
+                "name": "Jeton de connexion du serveur de jeu",
+                "set": "Jeton défini",
+                "placeholder": "Aucun jeton"
+            }
+        },
+        "garrys-mod": {
+            "gamemode": {
+                "name": "Mode de jeu",
+                "about": "Le nom du dossier d’un mode de jeu, comme sandbox ou terrortown. Un mode de la collection du Workshop fonctionne une fois que le serveur l’a téléchargé."
+            },
+            "workshopCollection": {
+                "name": "Collection du Workshop",
+                "about": "Le lien ou l’identifiant d’une collection du Steam Workshop. Le serveur télécharge ses extensions à chaque démarrage. Vide pour aucune."
+            },
+            "sbox_noclip": {
+                "name": "Noclip",
+                "about": "Les joueurs peuvent voler à travers les murs."
+            },
+            "sbox_godmode": {
+                "name": "Mode dieu",
+                "about": "Rien ne blesse les joueurs."
+            },
+            "sbox_playershurtplayers": {
+                "name": "Dégâts entre joueurs",
+                "about": "Les joueurs se blessent entre eux."
+            },
+            "sbox_weapons": {
+                "name": "Armes de départ",
+                "about": "Les joueurs apparaissent avec les armes de Half-Life 2."
+            },
+            "sbox_maxprops": {
+                "name": "Props par joueur"
+            },
+            "token": {
+                "about": "Fait fonctionner le serveur avec un compte Steam persistant, créé pour l’appli 4000 à steamcommunity.com/dev/managegameservers. Sans compte, Steam lui attribue un nouveau compte anonyme à chaque démarrage et le classe plus bas dans le navigateur de serveurs."
+            },
+            "sections": {
+                "sandbox": {
+                    "title": "Sandbox",
+                    "about": "Règles du mode de jeu Sandbox. Les autres modes de jeu les ignorent."
+                }
+            }
         }
     },
     "loader": {
@@ -1934,7 +2031,10 @@
                 "one": "Le Steam Workshop ne répertorie plus {mods}; désinstallez-le ou téléversez un fichier manuellement",
                 "other": "Le Steam Workshop ne répertorie plus {mods}; désinstallez-les ou téléversez un fichier manuellement",
                 "many": "Le Steam Workshop ne répertorie plus {mods}; désinstallez-les ou téléversez un fichier manuellement"
-            }
+            },
+            "noMapOffline": "Le serveur n’est pas en ligne, il ne joue donc aucune carte",
+            "noMapYet": "Le serveur n’a pas encore indiqué quelle carte il joue",
+            "noMap": "« {map} » n’est pas un nom de carte"
         },
         "categories": {
             "servers": "Serveurs",
@@ -2020,7 +2120,8 @@
             "dimension": "Dimension",
             "x": "X",
             "z": "Z",
-            "update": "Mettre à jour automatiquement"
+            "update": "Mettre à jour automatiquement",
+            "map": "Carte"
         },
         "choices": {
             "restart": {
@@ -2993,6 +3094,38 @@
                     "description": "Les fichiers des mods du serveur, tels que les répertorie Mods"
                 }
             }
+        },
+        "levels": {
+            "value": {
+                "maps": {
+                    "name": "Cartes",
+                    "description": "Les cartes que le serveur peut jouer : celles installées et les cartes du Steam Workshop qui lui ont été ajoutées"
+                },
+                "current-map": {
+                    "name": "Carte actuelle",
+                    "description": "La carte que joue actuellement le serveur en cours d’exécution"
+                },
+                "map-picture": {
+                    "name": "Image de la carte",
+                    "description": "L’image d’une carte, telle que l’affiche Aperçu; aucune pour une carte dont le jeu n’a pas d’image",
+                    "text": "Image de la carte {map}"
+                }
+            },
+            "command": {
+                "change-map": {
+                    "name": "Changer de carte",
+                    "description": "Change la carte que joue le serveur, immédiatement sur un serveur en cours d’exécution, et en fait la carte de démarrage",
+                    "text": "Changer la carte pour {map}"
+                }
+            }
+        },
+        "source": {
+            "value": {
+                "bots": {
+                    "name": "Nombre de bots",
+                    "description": "Combien de bots se trouvent sur le serveur en cours d’exécution, tels que les compte Aperçu; l’option Bots définit jusqu’à combien il en ajoute"
+                }
+            }
         }
     },
     "chat": {
@@ -3178,5 +3311,57 @@
         "notConfirmed": "SteamCMD n’a pas confirmé l’installation",
         "noProgram": "SteamCMD a terminé, mais l’installation ne contient pas {program}",
         "itemsFailed": "Le téléchargement du Steam Workshop a échoué. {problems}"
+    },
+    "source": {
+        "garrysMod": "Serveur dédié de Garry's Mod",
+        "bots": "Bots",
+        "gameMode": "Mode de jeu",
+        "starting": "Démarrage de {game}…",
+        "startingBuild": "Démarrage de {game}, version {build}…",
+        "mapNotInstalled": "La carte de départ {map} n’est pas installée; choisissez-en une autre dans Aperçu",
+        "notInstalled": "{map} n’est pas installée",
+        "noMaps": "Aucun dossier de cartes; installez d’abord le jeu dans Mises à jour",
+        "mapName": "Choisissez une carte par son nom, comme ctf_2fort",
+        "gameModeInvalid": "Le mode de jeu doit être le nom du dossier d’un mode de jeu, comme sandbox ou terrortown",
+        "noGameMode": "Garry’s Mod n’a pas de mode de jeu « {mode} ». Choisissez-en un dans Options, ou placez son extension dans le dossier addons.",
+        "collectionInvalid": "La collection du Workshop doit être un lien du Steam Workshop ou le numéro qu’il contient",
+        "noQuotes": "{label} ne peut contenir ni guillemets ni points-virgules",
+        "chatNoQuotes": "Un message de clavardage ne peut contenir ni guillemets, ni points-virgules, ni sauts de ligne",
+        "rconLength": "Le serveur de {game} reçoit un mot de passe RCON d’exactement {length} caractères comme requête Web et l’abandonne. Rallongez-le ou raccourcissez-le.",
+        "teamSays": "(Équipe) {text}",
+        "nameShared": "{count} joueurs se nomment {name}; utilisez l’onglet Joueurs pour en choisir un",
+        "neverJoined": "{name} ne s’est jamais connecté à ce serveur",
+        "notBanned": "{id} n’est pas banni",
+        "passwordsFile": "Ce fichier contient les mots de passe de {game} pendant son démarrage",
+        "managed": "Les fichiers installés de {game} sont gérés par Mises à jour. Placez vos propres paramètres dans server.cfg, dans le dossier du serveur.",
+        "links": {
+            "inBoth": "{entry} se trouve à la fois dans {link}, dans le dossier du jeu, et dans {target}; déplacez l’un des deux dans Fichiers",
+            "inBothFolders": "{link} se trouve à la fois dans le dossier du jeu et dans le dossier du serveur; déplacez l’un des deux dans Fichiers",
+            "isFile": "{link} dans le dossier du jeu est un fichier; supprimez-le dans Fichiers",
+            "isFolder": "{link} dans le dossier du jeu est un dossier; supprimez-le dans Fichiers"
+        }
+    },
+    "levels": {
+        "change": "Changer de carte",
+        "changing": "Changement...",
+        "changeNow": "Tout le monde passe maintenant à la nouvelle carte, et le serveur démarrera dessus la prochaine fois.",
+        "changeNext": "Le serveur démarre sur cette carte.",
+        "changeFailed": "Impossible de changer de carte",
+        "unreadable": "Impossible de charger les cartes",
+        "map": "Carte",
+        "allModes": "Tous les modes",
+        "otherMode": "Autre",
+        "count": {
+            "one": "{count} carte",
+            "other": "{count} cartes",
+            "many": "{count} de cartes"
+        },
+        "noMatch": "Aucune carte ne correspond",
+        "noMatchBody": "Essayez un autre nom ou un autre mode.",
+        "loadingPicture": "Chargement de l’image de la carte",
+        "noPicture": "Aucune image",
+        "pictureLost": "L’image ne s’est pas chargée",
+        "picturesLost": "Images de cartes indisponibles",
+        "worksWithout": "Les cartes fonctionnent quand même sans elles."
     }
 }
