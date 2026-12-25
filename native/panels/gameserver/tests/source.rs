@@ -64,6 +64,39 @@ while :; do
 done
 "##;
 
+/// Answers as Counter-Strike 2 does, whose engine is another one.
+const CS2: &str = r##"#!/bin/bash
+cd "${0%/install/*}/install"
+printf '%s\n' "$@" > args
+cfg=game/csgo/cfg
+cp $cfg/paperboard_secrets.cfg secrets
+while [ $# -gt 0 ]; do case "$1" in +map) map=$2 ;; esac; shift; done
+log() { echo "L 12/24/2026 - 20:12:14: $*"; }
+echo "Host activate: Idle (console)"
+echo "Host activate: Loading ($map)"
+while :; do
+    if [ -f say ]; then mv say said; while read -r line; do log "$line"; done < said; fi
+    if IFS= read -r -t 0.05 line; then
+        echo "$line" >> ran
+        case "$line" in
+            "changelevel "*) map=${line#* }; log "\"sv_password\" = \"let me in\""; echo "Host activate: Changelevel ($map)" ;;
+            "kickid 3 "*) log "\"Rude<3><[U:1:9]><>\" disconnected (reason \"NETWORK_DISCONNECT_KICKED\")" ;;
+            quit) echo "HostStateRequest::Start(HSR_QUIT)"; exit 0 ;;
+            status)
+                echo "Server:  Running [0.0.0.0:1]"; echo "----- Status -----"; echo "version  : 1.42.0.2/14202 10955 secure  public"
+                echo "---------players--------"; echo "  id     time ping loss      state   rate adr name"; echo "#end" ;;
+        esac
+    fi
+done
+"##;
+
+fn put_cs2(folder: &Path) {
+    put_program(&folder.join("game/bin/linuxsteamrt64/cs2"), CS2);
+    for own in ["cfg/server_default.cfg", "maps/de_dust2.vpk", "maps/de_dust2_vanity.vpk", "maps/de_inferno.vpk"] {
+        put_program(&folder.join("game/csgo").join(own), "");
+    }
+}
+
 fn put_gmod(folder: &Path) {
     put_program(&folder.join("bin/linux64/srcds"), SRCDS);
     for own in ["maps", "gamemodes/sandbox", "cfg", "addons", "data"] {
@@ -379,4 +412,47 @@ async fn sourcemod_keeps_what_someone_did_with_it() {
     run(app, "stop-server", json!({})).await.unwrap();
     assert!(!install.join("tf/addons").is_symlink() && !install.join("tf/cfg/sourcemod").is_symlink());
     assert!(plugins.join("mapchooser.smx").is_file() && text(admins).contains("[U:1:15]"));
+}
+
+#[tokio::test]
+async fn counter_strike_2_is_set_and_told_its_own_way() {
+    let a = source("counter-strike-2", 730, put_cs2, json!({"maxplayers": 12, "gamemode": "wingman", "bot_quota": 2}));
+    fs::write(a.server.join("server.cfg"), "sv_gravity 300\n").unwrap();
+    fs::write(a.server.join("bans.json"), json!([{"steamId": "[U:1:9]", "name": "Rude", "at": 1}]).to_string()).unwrap();
+    let (install, cfg) = (a.server.join("install"), a.server.join("install/game/csgo/cfg"));
+    let mut app = a.computer.window().await;
+    let app = &mut app;
+    run(app, "set-option", json!({"option": "password", "value": "let me in"})).await.unwrap();
+    run(app, "set-option", json!({"option": "token", "value": "ABCDEF0123"})).await.unwrap();
+    run(app, "start-server", json!({})).await.unwrap();
+
+    let wanted = format!(
+        "-dedicated -console -ip 0.0.0.0 -port {} -maxplayers 12 +sv_lan 0 +exec paperboard_secrets.cfg +game_type 0 +game_mode 2 +map de_dust2",
+        a.port
+    );
+    assert_eq!(text(install.join("args")).lines().collect::<Vec<_>>().join(" "), wanted);
+    assert_eq!(text(install.join("secrets")), "sv_password \"let me in\"\nsv_setsteamaccount \"ABCDEF0123\"\n");
+    assert!(!cfg.join("paperboard_secrets.cfg").exists());
+    assert!(a.server.join("profile/.steam/sdk64/steamclient.so").is_file());
+    // What's in the first is undone by the settings of how it's played, which run after it
+    assert!(!text(cfg.join("server.cfg")).contains("bot_quota"));
+    let settings = text(cfg.join("gamemode_competitive2v2_server.cfg"));
+    assert!(settings.contains("bot_quota 2\n") && settings.ends_with("exec paperboard_user.cfg\n") && !settings.contains("let me in"), "{settings}");
+    assert_eq!(text(cfg.join("paperboard_user.cfg")), "sv_gravity 300\n");
+
+    // It keeps no bans of its own, so they're sent away as they join
+    say(&install, &["\"Ash<2><[U:1:7]><>\" connected, address \"192.0.2.1:27005\"", "\"Rude<3><[U:1:9]><>\" connected, address \"192.0.2.2:27005\""]);
+    while !read(app, "console-output").await.as_str().unwrap().contains("Rude is banned and was put out as they joined.") {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    reads(app, "online-players", json!(["Ash"])).await;
+    run(app, "ban-player", json!({"player": "Ash"})).await.unwrap();
+    assert!(run(app, "change-map", json!({"map": "de_dust2_vanity"})).await.is_err());
+    run(app, "change-map", json!({"map": "de_inferno"})).await.unwrap();
+    reads(app, "current-map", json!("de_inferno")).await;
+    run(app, "stop-server", json!({})).await.unwrap();
+    let ran = text(install.join("ran"));
+    let kicks: Vec<_> = ran.lines().filter(|own| own.starts_with("kickid") || own.contains("banid")).collect();
+    assert_eq!(kicks, ["kickid 3 Banned from this server", "kickid 2 Banned from this server"]);
+    assert!(!read(app, "console-output").await.to_string().contains("let me in"));
 }
