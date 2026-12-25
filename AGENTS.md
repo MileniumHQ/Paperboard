@@ -26,22 +26,22 @@ Paperboard is a dashboard for self-hostable programs. Panels are like the apps. 
 - **Rewrites > band-aids:** Prefer rewriting a messy part over patching around it, and flag when that's needed. Still, if a 5-line fix is genuinely best, take it.
 - **Suicide prevention:** Never run `pkill` or `killall` (it can kill your own shell or another session). Stop only PIDs you started.
 - **Leave the real app alone:** Never kill the installed Paperboard app or its workloads (game servers, supervisors). If it crashed, check whether a session killed it first.
-- **Launching from an agent shell:** `ELECTRON_RUN_AS_NODE=1` crashes Electron—launch with `env -u ELECTRON_RUN_AS_NODE`, a throwaway `PAPERBOARD_DIR`, and `--user-data-dir`.
-- **Translations:** words people see live in each package's `lang/en.jsonc`. When you change or add English there, update `lang/es-419.jsonc` and `lang/fr-CA.jsonc` in the same commit, following [lang/GLOSSARY.md](lang/GLOSSARY.md), then run `bun run strings:stamp`. The gate fails on a missing or stale translation.
+- **Launching from an agent shell:** `bun run app` builds and opens the app with its own data in `target/try`. Launching it any other way needs a throwaway `PAPERBOARD_DIR`.
+- **Translations:** words people see live in each package's `lang/en.jsonc`. When you change or add English there, update `lang/es-419.jsonc` and `lang/fr-CA.jsonc` in the same commit, following [lang/GLOSSARY.md](lang/GLOSSARY.md), then run `bun run strings:stamp` for PaperAPI and PaperUI. The gate fails on a missing translation, and in those two on a stale one.
 - When making blocks, placeholders are the type (e.g. `"Text"` or `"Channel ID"`), not example values (e.g. `"Example Text"`, `"1234567890"`).
 - **Be careful with deletes:** stop a service before touching its files, and keep user data on uninstall.
 
 Security invariants (Paperboard Cloud is a relay, never a trust root; a hacked Cloud must not harm a computer):
 
-- **One signing door:** every signature, HMAC or passkey check for Cloud trust goes through `@mileniumhq/paperapi/cloud/trust` (`door.ts`). Raw `subtle.sign`/`verify`, `createHmac`, `navigator.credentials` and WebAuthn checks elsewhere fail the `trust-door` gate; add a door function instead.
+- **One signing door:** every signature, HMAC or passkey check for Cloud trust goes through `apps/daemon/src/cloud/door.rs`, or `@mileniumhq/paperapi/cloud/trust` (`door.ts`) in TypeScript. Raw `subtle.sign`/`verify`, `createHmac`, `navigator.credentials` and WebAuthn checks elsewhere fail the `trust-door` gate; add a door function instead.
 - **Cloud data is `Untrusted`:** anything Cloud sends (JSON, relay frames, reported keys, D1 rows) enters as `Untrusted` and is read only through a codec or a door check. Only the door mints `Verified<…>` proofs; never cast to one.
 - **Trust changes need a proof:** the trust store's mutators take a `Verified` proof and check it with `Verified.expect`. Nothing Cloud says (a 401, an unlink, a missing row) erases trust by itself. Only the trust store writes the trust file (gate-checked).
-- **Test it against a lying Cloud:** a change to Cloud trust adds a case using `testkit/lyingCloud` (`lyingCloud`, `lyingRelay`) with `expectTrustUnchanged`.
+- **Test it against a lying Cloud:** a change to Cloud trust adds a case using `packages/paperapi/test/lyingCloud.ts` (`lyingCloud`, `lyingRelay`) with `expectTrustUnchanged`, or in Rust `apps/daemon/tests/cloud.rs`.
 
 Tests:
 
 - **Tests are CI:** deterministic, no network, temp dirs via `PAPERBOARD_DIR`. Real boundaries over mocks.
-- **Platform tests:** only OS-dependent tests go in `test/platform`; CI runs those on every release target.
+- **Every system:** CI runs the Rust tests on every release target, so a test that only works on one says so with `#[cfg]`.
 - **Only what matters:** data loss, security, updates/releases, core contracts.
 - **Never skip or loosen a failing test.** Fix the code, or the test if it expects broken behavior.
 - **Find out why CI failed before rerunning:** if someone else broke (GitHub, apt), rerun. If our code or tests broke, fix it, even if a rerun passes.
@@ -61,24 +61,22 @@ Some rules about Git:
 
 Paperboard has gates relevant to each individual part of the codebase. `bun run gate [target]`
 
-- Apps: `paperboard` (desktop app), `daemon` (server daemon and its Go supervisor), `paperdocs` (docs site)
+- Apps: `paperboard` (desktop app), `daemon` (server daemon), `web` (the page in a browser), `paperdocs` (docs site)
 - Services: `origami` (registry), `library` (panel store), `arilink` (pbd.lc short links), `panelapis` (panel APIs), `issues` (issue reports)
-- Packages: `paperapi`, `paperui`, `create-panel`, `npx` (the npx launcher), `release`, `testkit` (the shared test harness), `packages` (the packed libraries as a consumer gets them)
-- Panels: `blocks`, `botcreator`, `drive`, `gameserver`, `terminal`
-- Rust: `native` (the app, daemon and panels in `native/`, on every release target in CI)
-- Repo: `scripts` (root scripts), `global` (repo-wide checks), `platform` (the OS-dependent suites CI runs on every release target)
+- Packages: `paperapi`, `paperui`, `npx` (the npx launcher), `release`, `packages` (the packed libraries as a consumer gets them)
+- Panels: `botcreator`, `drive`, `gameserver`, `home`, `settings`, `terminal`
+- Rust: `rust` (every crate at once: the app, daemon, panels and the packages they share)
+- Repo: `scripts` (root scripts), `global` (repo-wide checks), `platform` (what `npx` does with the system)
 
 Run them before pushing code. No need to run the full gate unless you're so inclined!
 
-End a PR description with `Gate: <targets>` (e.g. `Gate: paperdocs` or `Gate: terminal paperboard platform`) so CI only runs those targets (`platform` adds the other OS runners). Without a `Gate:` line—and on pushes to `main`—CI runs everything.
+End a PR description with `Gate: <targets>` (e.g. `Gate: paperdocs` or `Gate: terminal paperui`) so CI only runs those targets (programs in Rust and `platform` run on every OS). Without a `Gate:` line—and on pushes to `main`—CI runs everything.
 
 Browser mode:
 
-- It's a dev tool, not for being shipped to users.
-- `bun run dev:browser`
+- `bun run web` builds it all and prints an address.
 - Use it for screenshots, testing, browser use in your agent (T3 Code), etc.
 - USE THE T3 PREVIEW IF AVAILABLE. If it's not available, use a headless browser (preferrably Helium). **How the UI looks must be held to the highest standard.**
-- **Screenshots:** `bun run shot <scene>` takes any screen in any language and theme with made-up data, no tokens or downloads (`bun run shot --list`). New screens get a scene; see `packages/shotkit/README.md`.
 
 Solid:
 
