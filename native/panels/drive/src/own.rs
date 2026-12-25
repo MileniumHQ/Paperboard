@@ -40,7 +40,7 @@ use crate::{
     watch::{Became, Told, Watch},
     words::{
         self, BACKED, COMPUTERS, COVER, Change, DRAWN, Effect, FACE, FACTS, FILE, FOLDERS, Few, GUARDED, Guarded, HOST, Job, Kind, LIST, Left, Look, OLD, OWN,
-        OnDisk, PHOTOS, Place, Pulled, RECENT, SEARCH, SMALL, SQUARE, STARRED, Seen, State, TREE, To, WAS, What, ZIP,
+        OnDisk, PHOTOS, Place, Pulled, RECENT, SEARCH, SMALL, SQUARE, STARRED, Seen, State, TREE, To, WAS, WAS_ZIP, What, ZIP,
     },
 };
 
@@ -670,7 +670,7 @@ impl Own {
         let marks = Marks { stars: self.noted.stars.clone(), guarded: self.guard.saved(), star, badges, data: say("files.data") };
         let (changed, small, here) = (self.changed.subscribe(), self.small.clone(), Found { here: self.here.clone(), titles });
         let (past, all_photos, noted, recognition) = (self.past.clone(), self.photos.clone(), self.noted.clone(), self.recognition.clone());
-        let was = [OLD, WAS].iter().find_map(|what| past::named(file.strip_prefix(what)?.strip_prefix('/')?));
+        let was = [OLD, WAS, WAS_ZIP].iter().find_map(|what| past::named(file.strip_prefix(what)?.strip_prefix('/')?));
         // Where what's in the backup came from, for telling what's different now
         let now = was.as_ref().and_then(|(at, inside)| {
             // quiet: it's shown without what changed since
@@ -700,6 +700,11 @@ impl Own {
                             Ok(past::rows(&path, &files, now, &said))
                         };
                         Ok(listing(watched, changed, lang.clone(), Arc::new(list)))
+                    }
+                    WAS_ZIP => {
+                        let paths: Vec<String> = serde_json::from_str(&path).map_err(|_| say(Problem::gone()))?;
+                        let place = past.place(at, paths.clone(), &lang).await?;
+                        Ok(zip(Arc::new(place), paths, lang.clone()))
                     }
                     _ => {
                         let brought = past.bring(at, vec![path.clone()], &lang).await?.join(&path);

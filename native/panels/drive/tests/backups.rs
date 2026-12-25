@@ -124,6 +124,16 @@ async fn a_folder_is_backed_up_and_comes_back_as_it_was() {
     at_a.until(|own| own.files[&read].ended.is_some()).await;
     assert_eq!((at_a.files[&read].bytes.as_slice(), &at_a.files[&read].ended), (&b"2"[..], &Some(Ok(()))));
 
+    // Downloaded as they were, though they're gone or changed by now
+    choose(&at_a, "Download as Zip", json!([folder(&at_a, "Day"), file(&at_a, "one.txt")]));
+    at_a.until(|own| !own.saves.is_empty()).await;
+    let packed = at_a.fetch(&at_a.saves[0].clone());
+    at_a.until(|own| own.files[&packed].ended.is_some()).await;
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(&at_a.files[&packed].bytes)).unwrap();
+    for (name, text) in [("Day/two.txt", "2"), ("one.txt", "1")] {
+        assert_eq!(std::io::read_to_string(zip.by_name(name).unwrap()).unwrap(), text);
+    }
+
     // One goes back where it was, with its folder. The other takes the place of what's there now
     let chosen = json!([file(&at_a, "Day/two.txt"), file(&at_a, "one.txt")]);
     at_a.act("PaperFileView", |own| own == &was(&at_a), "onChoose", chosen);
