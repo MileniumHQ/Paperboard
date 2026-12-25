@@ -56,6 +56,13 @@ impl Images {
         self.known.get(id).filter(|own| own.picture.is_empty())?.lost.as_deref()
     }
 
+    /// Has those looked up again that couldn't be had, once someone wants them.
+    pub fn again(&mut self) {
+        for own in self.known.values_mut().filter(|own| own.lost.is_some() && own.again.is_some()) {
+            (own.lost, own.again) = (None, Some(Instant::now()));
+        }
+    }
+
     /// Looks one up, unless that's known. `look` says how, when there's something to look up.
     pub fn want(&mut self, id: &str, look: impl FnOnce() -> Option<Looking>) {
         if self.known.get(id).is_some_and(|own| own.again.is_none_or(|again| again > Instant::now())) {

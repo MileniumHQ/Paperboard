@@ -255,7 +255,7 @@ impl Window {
         if let Some(why) = &world.trouble {
             children.extend(nodes![PaperError { title: say("worlds.damaged"), error: why.clone(), ..Default::default() }]);
         } else {
-            children.extend(nodes![PaperTable { rows: worlds.rows(world, &self.lang) }]);
+            children.extend(nodes![PaperTable { rows: worlds.rows(world, &self.lang), ..Default::default() }]);
         }
         let mut footer = nodes![PaperButton { on_click: Action::new(Act::CloseDialog), children: nodes![say("common.close")], ..Default::default() }];
         if world.made {

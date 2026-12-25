@@ -509,7 +509,9 @@ impl Pen<'_, '_> {
             Node::PaperWizardStep(own) => self.wizard_step(own, at),
             Node::PaperMarkdown(own) => self.markdown(own, at),
             Node::PaperImage(own) => self.image(own, at),
-            Node::PaperTable(own) => self.table(own),
+            Node::PaperTable(own) => self.table(own, at),
+            // It's only in one of those
+            Node::PaperTableRow(own) => self.table(&PaperTable { children: vec![own.clone().into()], ..Default::default() }, at),
             Node::PaperQuote(quote) => self.quote(quote, at),
             Node::PaperError(own) => self.error(own, at),
             Node::PaperPage(page) => self.page(page, at),
@@ -1145,38 +1147,44 @@ impl Pen<'_, '_> {
         shown.into_any_element()
     }
 
-    fn table(&self, own: &PaperTable) -> AnyElement {
+    fn table(&mut self, own: &PaperTable, at: Place) -> AnyElement {
         let theme = self.theme;
+        let more = own.children.iter().filter_map(|row| if let Node::PaperTableRow(own) = row { Some(own) } else { None });
+        let words = own.rows.iter().map(|[name, value]| (name, value.as_str(), None));
+        type Row<'a> = (&'a String, &'a str, Option<&'a Vec<Node>>);
+        let rows: Vec<Row> = words.chain(more.map(|own| (&own.label, "", Some(&own.children)))).collect();
         // Both sides share the width by how long their longest words are, like a table in a browser
-        let widest = |side: usize, weight| {
-            let long = own.rows.iter().map(|row| {
+        let widest = |own: fn(&Row) -> String, weight| {
+            let long = rows.iter().map(|row| {
+                let line = own(row).replace('\n', " ");
                 let run = TextRun {
-                    len: row[side].len(),
+                    len: line.len(),
                     font: Font { weight, ..font(FONT) },
                     color: theme.text.into(),
                     background_color: None,
                     underline: None,
                     strikethrough: None,
                 };
-                let line = row[side].replace('\n', " ");
                 self.window.text_system().shape_line(line.into(), px(t::TEXT_SIZE_2), &[run], None).width()
             });
             f32::from(long.fold(px(0.), Pixels::max).ceil()) + t::UIGAP_THREEFOURTHS * 2.
         };
-        let (name, value) = (widest(0, FontWeight(t::WEIGHT_BOLD)), widest(1, FontWeight::NORMAL).max(t::SIZE_SIDEBAR));
-        let last = own.rows.len().saturating_sub(1);
-        let cell = |place: usize, words: &String| {
-            let own = div().px(px(t::UIGAP_THREEFOURTHS)).py(px(t::UIGAP_HALF)).when(place < last, |own| own.border_b_1().border_color(theme.border));
-            own.child(SharedString::from(words))
-        };
-        let names = own.rows.iter().enumerate().map(|(place, [name, _])| {
-            cell(place, name).font_weight(FontWeight(t::WEIGHT_BOLD)).text_color(theme.text_muted).bg(theme.surface).whitespace_nowrap()
+        let (name, value) = (widest(|row| row.0.clone(), FontWeight(t::WEIGHT_BOLD)), widest(|row| row.1.into(), FontWeight::NORMAL).max(t::SIZE_SIDEBAR));
+        let last = rows.len().saturating_sub(1);
+        let cell = || div().flex_basis(px(0.)).px(px(t::UIGAP_THREEFOURTHS)).py(px(t::UIGAP_HALF));
+        let lines = rows.iter().enumerate().map(|(place, (label, words, children))| {
+            let label = cell().flex().items_center().flex_grow(name).flex_shrink_0().min_w(px(name)).child(SharedString::from(*label));
+            let label = label.font_weight(FontWeight(t::WEIGHT_BOLD)).text_color(theme.text_muted).bg(theme.surface).whitespace_nowrap();
+            let own = cell().flex_grow(value).flex_shrink(1.).min_w_0();
+            let own = match children {
+                Some(children) => own.flex().items_center().children(self.nodes(children, at.child(place))),
+                None => own.truncate().child(SharedString::from(words.to_string())),
+            };
+            div().flex().w_full().when(place < last, |own| own.border_b_1().border_color(theme.border)).child(label).child(own)
         });
-        let values = own.rows.iter().enumerate().map(|(place, [_, value])| cell(place, value).truncate());
-        let names = div().flex().flex_col().flex_grow(name).flex_shrink_0().flex_basis(px(0.)).min_w(px(name)).children(names.collect::<Vec<_>>());
-        let values = div().flex().flex_col().flex_grow(value).flex_shrink(1.).flex_basis(px(0.)).min_w_0().children(values.collect::<Vec<_>>());
-        let own = div().flex().w_full().rounded(px(t::BORDER_RADIUS)).border_1().border_color(theme.border).bg(theme.surface_raised).overflow_hidden();
-        own.text_size(px(t::TEXT_SIZE_2)).child(names).child(values).into_any_element()
+        let lines = lines.collect::<Vec<_>>();
+        let own = div().flex().flex_col().w_full().flex_shrink_0().rounded(px(t::BORDER_RADIUS)).border_1().border_color(theme.border).bg(theme.surface_raised).overflow_hidden();
+        own.text_size(px(t::TEXT_SIZE_2)).children(lines).into_any_element()
     }
 
     fn link(&mut self, own: &PaperLink, at: Place) -> AnyElement {

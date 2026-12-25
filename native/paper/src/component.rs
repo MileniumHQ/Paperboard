@@ -54,7 +54,7 @@ components! {
     PaperSelectorItem, PaperSelectMenu, PaperSelectMenuItem, PaperProgress, PaperPanel, PaperSplit,
     PaperChip, PaperSettingList, PaperSettingItem, PaperRange, PaperFileBar, PaperFileView,
     PaperPlaces, PaperCheckbox, PaperError, PaperLoaderGroup, PaperWizardStep,
-    PaperMarkdown, PaperImage, PaperTable, PaperSwatch, PaperFileBrowser, PaperPageBar, PaperButtonGroup, PaperAside,
+    PaperMarkdown, PaperImage, PaperTable, PaperTableRow, PaperSwatch, PaperFileBrowser, PaperPageBar, PaperButtonGroup, PaperAside,
     PaperTabs, PaperCode, PaperMap,
 }
 
@@ -438,6 +438,13 @@ props! {
     /// What there is to know of something: what each line is about, and what that is.
     PaperTable {
         rows: Vec<[String; 2]>,
+        /// `PaperTableRow`s under those, for what's more than words.
+        children: Vec<Node>,
+    }
+    PaperTableRow {
+        /// What it's about.
+        label: String,
+        children: Vec<Node>,
     }
     /// `PaperLoader`s for the steps of something, one under the other.
     PaperLoaderGroup {
