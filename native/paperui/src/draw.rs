@@ -953,9 +953,9 @@ impl Pen<'_, '_> {
             .when(card.disabled, |own| own.opacity(0.5))
             .when(!card.disabled && !on.is_none(), |own| own.cursor_pointer().map(|own| stop.on(own)).on_click(move |_, _, cx| act.send(&on, Value::Null, cx)))
             .map(|own| match card.effect {
-                Some(false) if card.disabled || card.on_click.is_none() => own,
+                _ if card.disabled || card.on_click.is_none() => own,
                 Some(false) => own.hover(move |style| style.border_color(theme.primary)),
-                _ => lifted(own, theme.border_strong, !card.disabled && !card.on_click.is_none(), Some(theme.primary)),
+                _ => lifted(own, theme.border_strong, true, Some(theme.primary)),
             })
             .map(|own| self.asks_menu(own, &card.on_context_menu))
             .into_any_element()
