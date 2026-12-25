@@ -3,7 +3,18 @@ use std::fmt::Display;
 
 use serde_json::Value;
 
-use crate::message::WORDS;
+use crate::message::{WORDS, Words};
+
+/// The language of a tag, without its region.
+fn base(tag: &str) -> String {
+    tag.split(['-', '_']).next().unwrap_or_default().to_lowercase()
+}
+
+/// The text in the language closest to `lang`.
+pub fn in_words(words: &Words, lang: &str) -> String {
+    let own = words.iter().find(|(tag, _)| base(tag) == base(lang)).map(|(_, text)| text);
+    own.or_else(|| words.get("en")).cloned().unwrap_or_default()
+}
 
 /// One program's words, in every language it has. English comes first and has every key.
 pub struct Strings(Vec<(&'static str, Value)>);
@@ -44,7 +55,6 @@ impl Strings {
 
     /// The same for one that there may not be.
     pub fn find(&self, lang: &str, key: &str, values: &[(&str, &dyn Display)]) -> Option<String> {
-        let base = |tag: &str| tag.split(['-', '_']).next().unwrap_or_default().to_lowercase();
         let place = |tree: &Value| key.split('.').try_fold(tree, |node, part| node.get(part)).cloned();
         let own = self.0.iter().find(|(tag, _)| base(tag) == base(lang)).and_then(|(tag, tree)| Some((*tag, place(tree)?)));
         let (tag, found) = own.or_else(|| Some(("en", place(&self.0[0].1)?)))?;

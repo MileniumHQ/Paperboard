@@ -7,6 +7,7 @@ mod daemon;
 mod files;
 mod problems;
 mod shell;
+mod startup;
 
 use gpui::*;
 use paper::place;

@@ -115,5 +115,17 @@
             "computer": "That computer isn't paired with this one.",
             "panel": "This computer doesn't have the panel {panel}."
         }
+    },
+    "errors": {
+        // for a URL that someone typed in Settings
+        "address": {
+            "none": "Enter a URL.",
+            "long": "A URL can be at most {count} characters.",
+            "unreadable": "That isn't a URL.",
+            "plain": "The URL must start with https://. Only this computer may use http://.",
+            "secure": "The URL must start with https://.",
+            "signIn": "Leave sign-in details out of the URL.",
+            "query": "The URL must end at its path, without ? or #."
+        }
     }
 }

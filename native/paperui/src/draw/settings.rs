@@ -31,9 +31,11 @@ impl Pen<'_, '_> {
     pub(super) fn setting_list(&mut self, own: &PaperSettingList, at: Place) -> AnyElement {
         let theme = self.theme;
         let (narrow, measure) = self.is_narrow(ROOM, at);
-        let last = own.children.len().saturating_sub(1);
+        let elsewhere = |node: &&Node| matches!(node, Node::PaperSettingItem(item) if item.only == Some(ShownIn::Browser));
+        let shown: Vec<_> = own.children.iter().filter(|node| !elsewhere(node)).collect();
+        let last = shown.len().saturating_sub(1);
         let mut rows = Vec::new();
-        for (place, node) in own.children.iter().enumerate() {
+        for (place, node) in shown.into_iter().enumerate() {
             let at = key_of(node).map_or(at.child(place), |key| at.child(key));
             let row = if let Node::PaperSettingItem(item) = node { self.setting_item(item, narrow, at) } else { self.node(node, at) };
             rows.push(div().when(place < last, |row| row.border_b_1().border_color(theme.border_subtle)).child(row));

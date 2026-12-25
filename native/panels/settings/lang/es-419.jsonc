@@ -1,6 +1,10 @@
 {
     "title": "Configuración",
     "cancel": "Cancelar",
+    "generalPage": "General",
+    "appearancePage": "Apariencia",
+    "endpointsPage": "Puntos de conexión",
+    "helpPage": "Ayuda",
     "computers": "Computadoras",
     "backups": "Copias de seguridad",
     "state": {
@@ -122,5 +126,72 @@
         "addBucket": "Agregar bucket",
         "checking": "Comprobando...",
         "tooLong": "Un nombre puede tener como máximo {max} caracteres."
+    },
+    "preferences": {
+        "loadFailed": "No se pudo cargar tu configuración",
+        "showingDefaults": "Paperboard muestra los valores predeterminados y los cambios no se guardan: {reason}",
+        "tryAgain": "Intentar de nuevo",
+        "saveFailed": "No se pudo guardar tu configuración"
+    },
+    "general": {
+        "language": "Idioma",
+        "languageHint": "Paperboard y sus paneles se muestran en este idioma.",
+        "runOnStartup": "Ejecutar al iniciar",
+        "runOnStartupHint": "Inicia Paperboard automáticamente al iniciar sesión.",
+        "quit": "Salir de la app",
+        "quitHint": "Cierra Paperboard y sus paneles.",
+        "signOut": "Cerrar sesión",
+        "signOutTitle": "Cerrar sesión",
+        "folder": "Carpeta de Paperboard"
+    },
+    "appearance": {
+        "theme": "Tema",
+        "themeHint": "Usa la apariencia del sistema operativo o fuerza el modo claro u oscuro.",
+        "system": "Sistema",
+        "light": "Claro",
+        "dark": "Oscuro",
+        "disableAnimations": "Desactivar animaciones",
+        "disableAnimationsHint": "Desactiva las animaciones y las transiciones.",
+        "disableBlur": "Desactivar desenfoque",
+        "disableBlurHint": "Desactiva el desenfoque detrás de los diálogos y las superposiciones."
+    },
+    "endpoints": {
+        "search": "Buscar",
+        "noMatch": "Ningún punto de conexión coincide",
+        "noMatchHint": "Nada se llama ni apunta a “{query}”.",
+        "withDefault": "{url} · Predeterminado: {default}",
+        "change": "Cambiar",
+        "modalTitle": "{owner} · {endpoint}",
+        "useDefault": "Usar el predeterminado",
+        "save": "Guardar",
+        "url": "URL",
+        "loadFailed": "No se pudieron cargar los puntos de conexión"
+    },
+    "help": {
+        "report": "Informar de un problema",
+        "reportHint": "Cuéntale al responsable de Paperboard qué salió mal.",
+        "licenses": "Licencias",
+        "paperboardLicenseHint": "Tu experiencia con Paperboard",
+        "mitLicense": "Licencia MIT",
+        "mitLicenseHint": "Se aplica a los SDK",
+        "twemojiHint": "Las banderas de los idiomas",
+        "view": "Ver"
+    },
+    "report": {
+        "whatWentWrong": "¿Qué salió mal?",
+        "whatWentWrongHint": "Qué pasó y qué esperabas",
+        "includeDetails": "Incluir registros y versiones de los paneles",
+        "includeDetailsHint": "Advertencias, errores y líneas de registro recientes, y los paneles de esta computadora. Se quitan las rutas, los nombres, las direcciones y las claves.",
+        "seeSent": "Ver lo que se envía",
+        "gathering": "Reuniendo registros...",
+        "gatherFailed": "No se pudieron reunir los registros",
+        "nothingToShow": "No se pudieron reunir los registros, así que aún no hay nada que mostrar.",
+        "nothingSent": "Nada: se omiten los registros y las versiones de los paneles.",
+        "goesTo": "Se envía al responsable de Paperboard junto con la versión de esta app y tu sistema operativo.",
+        "send": "Enviar",
+        "sending": "Enviando...",
+        "sendFailed": "No se pudo enviar el informe",
+        "sent": "Informe enviado",
+        "thanks": "Gracias por avisarnos."
     }
 }

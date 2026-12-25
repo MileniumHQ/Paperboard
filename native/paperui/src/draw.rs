@@ -520,6 +520,7 @@ impl Pen<'_, '_> {
             Node::PaperButton(button) if button.wide && self.on_phone() => Empty.into_any_element(),
             Node::PaperButton(button) => self.grayed(button.disabled || button.busy, |own| own.button(button, at)),
             Node::PaperToggle(toggle) => self.grayed(toggle.disabled, |own| own.toggle(toggle, at)),
+            Node::PaperCollapsible(own) => self.collapsible(own, at),
             Node::PaperCheckbox(checkbox) => self.grayed(checkbox.disabled, |own| own.checkbox(checkbox, at)),
             Node::PaperStyledInput(own) => self.styled_input(own, at),
             Node::PaperInput(input) => self.input(input, at),
@@ -700,6 +701,7 @@ impl Pen<'_, '_> {
             // The words of its button end where the page does
             return own.child(title).child(div().flex().flex_none().mr(px(-t::UIGAP)).children(actions)).into_any_element();
         }
+        let front = self.nodes(&header.front, at.child("front"));
         let (size, weight) = preset(PaperTextPreset::Heading);
         let title = div().min_w_0().truncate().text_size(px(TEXT_SIZES[usize::from(size)])).font_weight(FontWeight(weight));
         div()
@@ -711,6 +713,7 @@ impl Pen<'_, '_> {
             .pl(px(t::UIGAP))
             .text_color(theme.text_subtle)
             .when(!header.icon.is_empty(), |own| own.child(icon(header.icon.clone(), t::ICON_SIZE_MEDIUM)))
+            .children(front)
             .child(
                 div().flex_1().min_w_0().flex().items_center().gap(px(t::UIGAP_HALF)).child(title.child(SharedString::from(&header.title))).children(
                     header.count.map(|count| {
@@ -1058,7 +1061,7 @@ impl Pen<'_, '_> {
             .py(px(t::UIGAP_THREEFOURTHS))
             .pl(px(t::UIGAP))
             .pr(px(t::CONTROL_SIZE_TINY + t::UIGAP))
-            .whitespace_nowrap()
+            .when(!own.wrap, |words| words.whitespace_nowrap())
             .font_family(crate::FONT_CODE)
             .text_size(px(t::TEXT_SIZE_2))
             .font_weight(FontWeight::MEDIUM)
@@ -1071,8 +1074,53 @@ impl Pen<'_, '_> {
             .border_color(theme.border)
             .bg(theme.surface)
             .overflow_hidden()
-            .child(div().id(at.id()).flex().track_scroll(&scroll).overflow_x_scroll().restrict_scroll_to_axis().child(words))
+            .map(|code| match own.wrap {
+                true => code.child(words.block()),
+                false => code.child(div().id(at.id()).flex().track_scroll(&scroll).overflow_x_scroll().restrict_scroll_to_axis().child(words)),
+            })
             .child(div().absolute().top(px(t::UIGAP_HALF)).right(px(t::UIGAP_HALF)).child(copy))
+            .into_any_element()
+    }
+
+    fn collapsible(&mut self, own: &PaperCollapsible, at: Place) -> AnyElement {
+        let theme = self.theme;
+        let open = self.window.use_keyed_state(at.child("open").id(), self.cx, |_, _| false);
+        let is_open = *open.read(self.cx);
+        let inside = if is_open { self.nodes(&own.children, at) } else { Vec::new() };
+        let stop = self.stop(at);
+        let header = div()
+            .id(at.id())
+            .role(Role::Button)
+            .aria_label(SharedString::from(&own.title))
+            .aria_expanded(is_open)
+            .flex()
+            .items_center()
+            .self_start()
+            .max_w_full()
+            .gap(px(t::UIGAP_HALF))
+            .px(px(t::UIGAP_HALF))
+            .py(px(t::UIGAP_ONEFOURTH))
+            .rounded(px(t::BORDER_RADIUS))
+            .cursor_pointer()
+            .text_size(px(t::TEXT_SIZE_2))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(theme.text_subtle)
+            .hover(move |style| style.text_color(theme.text).bg(tint(theme.contrast, 0.04)))
+            .on_click(move |_, _, cx| {
+                open.update(cx, |open, cx| {
+                    *open = !*open;
+                    cx.notify();
+                });
+            })
+            .child(icon(if is_open { "expand_more" } else { "chevron_right" }, t::ICON_SIZE_MEDIUM).text_color(theme.text_faint))
+            .when(!own.icon.is_empty(), |header| header.child(icon(own.icon.clone(), t::ICON_SIZE_MEDIUM)))
+            .child(SharedString::from(&own.title));
+        div()
+            .flex()
+            .flex_col()
+            .min_w_0()
+            .child(stop.on(header))
+            .when(is_open, |own| own.child(div().flex().flex_col().pt(px(t::UIGAP_HALF)).children(inside)))
             .into_any_element()
     }
 
@@ -1695,7 +1743,10 @@ impl Pen<'_, '_> {
         let was = self.window.use_keyed_state(at.child("was").id(), self.cx, |_, _| checked);
         let moved = *was.read(self.cx) != checked;
         let left = move |knob: Div, share: f32| knob.left(size * if checked { share } else { 1. - share } - px(t::BORDER_WIDTH));
-        let knob = if moved || self.window.use_keyed_state(at.child("moved").id(), self.cx, |_, _| false).read(self.cx) == &true {
+        let knob = if is_still(self.cx) {
+            was.update(self.cx, |was, _| *was = checked);
+            left(knob, 1.).into_any_element()
+        } else if moved || self.window.use_keyed_state(at.child("moved").id(), self.cx, |_, _| false).read(self.cx) == &true {
             let done = self.window.use_keyed_state(at.child("moved").id(), self.cx, |_, _| false);
             done.update(self.cx, |done, _| *done = true);
             was.update(self.cx, |was, _| *was = checked);

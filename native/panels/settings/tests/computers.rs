@@ -47,6 +47,13 @@ fn errors(window: &Window) -> Vec<bool> {
     window.all("PaperInput").iter().map(|input| input["error"] != "").collect()
 }
 
+/// Opens Settings, on the page with the computers.
+async fn open(window: &mut Window) {
+    window.open();
+    window.until(|own| !own.all("PaperList").is_empty()).await;
+    window.act("PaperList", |list| list["key"] == "pages", "onValueChange", "computers".into());
+}
+
 /// Presses what opens this computer to its network, and allows that.
 async fn open_with(window: &mut Window, words: &str) {
     press(window, words);
@@ -59,7 +66,7 @@ async fn computers_are_added_named_and_removed() {
     let (a, mut b) = (Computer::start("a", PROGRAM), Computer::start("b", PROGRAM));
     let (mut at_a, mut at_b) = (a.window().await, b.window().await);
     for window in [&mut at_a, &mut at_b] {
-        window.open();
+        open(window).await;
         window.until(|own| rows(own).len() == 1).await;
     }
     press(&at_b, "Info");
@@ -130,7 +137,7 @@ async fn computers_are_added_named_and_removed() {
     assert!(at_a.toasts.is_empty(), "{:?}", at_a.toasts);
     b.again();
     let mut at_b = b.window().await;
-    at_b.open();
+    open(&mut at_b).await;
     at_b.until(|own| rows(own).len() == 1).await;
 }
 
@@ -140,7 +147,7 @@ async fn a_code_ends_with_its_window() {
     let a = Computer::start("a", PROGRAM);
     let mut window = a.window().await;
     let shows = |window: &Window| window.news.iter().rev().find_map(|news| if let Control::Pairing { code, .. } = news { Some(code.is_some()) } else { None });
-    window.open();
+    open(&mut window).await;
     window.until(|own| rows(own).len() == 1).await;
     // Nobody reaches this one until that's allowed
     press(&window, "Show Code");

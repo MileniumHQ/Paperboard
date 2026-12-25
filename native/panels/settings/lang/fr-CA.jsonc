@@ -1,6 +1,10 @@
 {
     "title": "Paramètres",
     "cancel": "Annuler",
+    "generalPage": "Général",
+    "appearancePage": "Apparence",
+    "endpointsPage": "Points de terminaison",
+    "helpPage": "Aide",
     "computers": "Ordinateurs",
     "backups": "Sauvegardes",
     "state": {
@@ -122,5 +126,72 @@
         "addBucket": "Ajouter le compartiment",
         "checking": "Vérification...",
         "tooLong": "Un nom peut contenir au plus {max} caractères."
+    },
+    "preferences": {
+        "loadFailed": "Impossible de charger vos paramètres",
+        "showingDefaults": "Paperboard affiche les valeurs par défaut et les modifications ne sont pas enregistrées : {reason}",
+        "tryAgain": "Réessayer",
+        "saveFailed": "Impossible d’enregistrer vos paramètres"
+    },
+    "general": {
+        "language": "Langue",
+        "languageHint": "Paperboard et ses panneaux s’affichent dans cette langue.",
+        "runOnStartup": "Lancer au démarrage",
+        "runOnStartupHint": "Lance Paperboard automatiquement à l’ouverture de votre session.",
+        "quit": "Quitter l’application",
+        "quitHint": "Ferme Paperboard et ses panneaux.",
+        "signOut": "Se déconnecter",
+        "signOutTitle": "Se déconnecter",
+        "folder": "Dossier de Paperboard"
+    },
+    "appearance": {
+        "theme": "Thème",
+        "themeHint": "Suivre l’apparence du système d’exploitation, ou forcer le mode clair ou sombre.",
+        "system": "Système",
+        "light": "Clair",
+        "dark": "Sombre",
+        "disableAnimations": "Désactiver les animations",
+        "disableAnimationsHint": "Désactive les animations et les transitions.",
+        "disableBlur": "Désactiver le flou",
+        "disableBlurHint": "Désactive le flou derrière les boîtes de dialogue et les superpositions."
+    },
+    "endpoints": {
+        "search": "Rechercher",
+        "noMatch": "Aucun point de terminaison correspondant",
+        "noMatchHint": "Rien ne porte le nom « {query} » ni n’y pointe.",
+        "withDefault": "{url} · Par défaut : {default}",
+        "change": "Changer",
+        "modalTitle": "{owner} · {endpoint}",
+        "useDefault": "Utiliser la valeur par défaut",
+        "save": "Enregistrer",
+        "url": "URL",
+        "loadFailed": "Impossible de charger les points de terminaison"
+    },
+    "help": {
+        "report": "Signaler un problème",
+        "reportHint": "Dites au responsable de Paperboard ce qui n’a pas fonctionné.",
+        "licenses": "Licences",
+        "paperboardLicenseHint": "Votre expérience Paperboard",
+        "mitLicense": "Licence MIT",
+        "mitLicenseHint": "S’applique aux SDK",
+        "twemojiHint": "Les drapeaux des langues",
+        "view": "Afficher"
+    },
+    "report": {
+        "whatWentWrong": "Qu’est-ce qui n’a pas fonctionné?",
+        "whatWentWrongHint": "Ce qui s’est passé et ce que vous attendiez",
+        "includeDetails": "Inclure les journaux et les versions des panneaux",
+        "includeDetailsHint": "Avertissements, erreurs et lignes de journal récents, et les panneaux de cet ordinateur. Les chemins, noms, adresses et clés sont retirés.",
+        "seeSent": "Voir ce qui est envoyé",
+        "gathering": "Rassemblement des journaux...",
+        "gatherFailed": "Impossible de rassembler les journaux",
+        "nothingToShow": "Les journaux n’ont pas pu être rassemblés; il n’y a donc encore rien à afficher.",
+        "nothingSent": "Rien : les journaux et les versions des panneaux sont exclus.",
+        "goesTo": "Envoyé au responsable de Paperboard avec la version de cette application et votre système d’exploitation.",
+        "send": "Envoyer",
+        "sending": "Envoi...",
+        "sendFailed": "Impossible d’envoyer le signalement",
+        "sent": "Signalement envoyé",
+        "thanks": "Merci de nous en avoir informés."
     }
 }

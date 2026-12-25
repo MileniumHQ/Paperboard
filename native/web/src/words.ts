@@ -10,7 +10,8 @@ const read = (crate: string, tag: string): Tree | undefined => {
     return text === undefined ? undefined : JSON.parse(text.replace(/^\s*\/\/.*$/gm, ""));
 };
 
-export const lang = navigator.language || "en";
+// The daemon writes the one that was chosen in the page
+export const lang = document.documentElement.lang || navigator.language || "en";
 const tag = languageFor([lang]);
 // PaperUI has words of its own
 setLanguage(tag);

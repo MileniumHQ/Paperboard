@@ -115,5 +115,16 @@
             "computer": "Cet ordinateur n’est pas jumelé avec celui-ci.",
             "panel": "Cet ordinateur n’a pas le panneau {panel}."
         }
+    },
+    "errors": {
+        "address": {
+            "none": "Entrez une URL.",
+            "long": "Une URL peut avoir au plus {count} caractères.",
+            "unreadable": "Ce n’est pas une URL.",
+            "plain": "L’URL doit commencer par https://. Seul cet ordinateur peut utiliser http://.",
+            "secure": "L’URL doit commencer par https://.",
+            "signIn": "N’incluez pas d’informations de connexion dans l’URL.",
+            "query": "L’URL doit se terminer par son chemin, sans ? ni #."
+        }
     }
 }

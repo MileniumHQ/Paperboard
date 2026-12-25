@@ -156,7 +156,9 @@ async fn a_browser_needs_the_pass_and_comes_back_to_its_views() {
     }
 
     let (mut socket, heard) = browse(address, pass, "").await;
-    let [Control::Welcome { views, key, .. }, Control::Panels { .. }, Control::Computers { .. }] = &heard[..] else { panic!("{heard:?}") };
+    let [Control::Welcome { views, key, .. }, Control::Preferences { .. }, Control::Panels { .. }, Control::Computers { .. }] = &heard[..] else {
+        panic!("{heard:?}")
+    };
     let mut out = Vec::new();
     Frame::json(FrameKind::Control, 0, &open(*views, ID)).append_to(&mut out);
     socket.send(Message::binary(out)).await.unwrap();

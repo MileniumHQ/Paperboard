@@ -272,7 +272,7 @@ impl Input {
 
     /// It has one line, and says what's wrong with it once it's left.
     pub fn is_field(&self) -> bool {
-        self.looks.is_none() && self.code.is_none()
+        self.looks.is_none() && self.code.is_none() && self.own.rows.is_none()
     }
 
     /// What's told to the panel now.
@@ -552,7 +552,8 @@ impl Input {
         let stays = self.text.chars().count() - self.text[range.clone()].chars().count();
         let Some(looks) = &self.looks else {
             let room = self.own.max_length.map_or(usize::MAX, |most| most as usize).saturating_sub(stays);
-            return with.replace('\n', " ").chars().take(room).collect();
+            let with = if self.own.rows.is_some() { with } else { with.replace('\n', " ") };
+            return with.chars().take(room).collect();
         };
         let breaks = self.text.matches('\n').count();
         let gone = self.text[range].matches('\n').count();
@@ -934,16 +935,25 @@ impl Input {
         }
         div()
             .id("field")
-            .role(if own.r#type == InputType::Password { Role::PasswordInput } else { Role::TextInput })
+            .role(match own.r#type {
+                InputType::Password => Role::PasswordInput,
+                _ if own.rows.is_some() => Role::MultilineTextInput,
+                _ => Role::TextInput,
+            })
             .aria_label([&self.name, &own.label, &own.placeholder].into_iter().find(|name| !name.is_empty()).cloned().unwrap_or_default())
-            .key_context("Input")
+            .key_context(if own.rows.is_some() { "Input lines" } else { "Input" })
             .track_focus(&self.focus)
             .relative()
             .flex()
             .items_center()
             .gap(px(t::UIGAP_ONEFOURTH))
             .w_full()
-            .h(px(height))
+            .map(|field| match own.rows {
+                Some(rows) => {
+                    field.items_start().py(px(t::UIGAP_THREEFOURTHS)).min_h(px(f32::from(rows) * size * t::LEADING_NORMAL + t::UIGAP_THREEFOURTHS * 2.))
+                }
+                None => field.h(px(height)),
+            })
             .px(px(t::UIGAP))
             .when(!own.icon.is_empty(), |field| field.pl(px(if is_small { t::UIGAP_HALF } else { t::UIGAP_THREEFOURTHS })))
             .rounded(px(t::BORDER_RADIUS))
@@ -1239,7 +1249,7 @@ impl Element for Line {
                 input.bounds = Bounds::from_corners(bounds.origin + inside, bounds.bottom_right());
                 return input.show_caret(window);
             }
-            let wraps = input.looks.is_some();
+            let wraps = !input.is_field();
             input.lines = Rc::new(said.lay_out(wraps.then_some(bounds.size.width), window));
             (input.line_height, input.bounds) = (said.line_height, bounds);
             // Keeps the caret in view, and no room free at the end while there's text out of view

@@ -41,6 +41,7 @@
         "dismiss": "Descartar: {title}",
         "notRead": "No se pudo leer qué falló con los paneles de {computer}"
     },
+    "startupNotSet": "No se pudo aplicar “Ejecutar al iniciar”",
     "tryAgain": "Intentar de nuevo",
     "noPanels": "No hay paneles"
 }

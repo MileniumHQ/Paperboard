@@ -7,6 +7,7 @@ import {
     PaperCard,
     PaperCenteredInterface,
     PaperCheckbox,
+    PaperCollapsible,
     PaperChip,
     PaperCode,
     PaperConsole,
@@ -495,7 +496,12 @@ const PARTS: Record<string, Part> = {
             <Styled text={props.node.children} colors={props.node.colors} />
         </PaperText>
     ),
-    PaperCode: (props) => <PaperCode block>{props.node.children}</PaperCode>,
+    PaperCollapsible: (props) => (
+        <PaperCollapsible title={props.node.title} icon={some(props.node.icon)}>
+            <Children of={props.node.children} />
+        </PaperCollapsible>
+    ),
+    PaperCode: (props) => <PaperCode block wrap={props.node.wrap} language={props.node.wrap ? "text" : undefined}>{props.node.children}</PaperCode>,
     PaperIcon: (props) => {
         const view = useView();
         return (
@@ -854,7 +860,7 @@ const PARTS: Record<string, Part> = {
         <Show
             when={props.node.quiet}
             fallback={
-                <PaperSectionHeader icon={some(props.node.icon)} title={props.node.title} count={props.node.count ?? undefined}>
+                <PaperSectionHeader icon={props.node.front.length ? <Children of={props.node.front} /> : some(props.node.icon)} title={props.node.title} count={props.node.count ?? undefined}>
                     <Children of={props.node.children} />
                 </PaperSectionHeader>
             }
@@ -1065,6 +1071,8 @@ const PARTS: Record<string, Part> = {
                 icon={some(props.node.icon)}
                 size={props.node.size === "tiny" ? "small" : props.node.size}
                 type={props.node.type}
+                multiline={props.node.rows !== null}
+                rows={some(props.node.rows)}
                 // The panel says what's wrong with a number, not the browser
                 step={props.node.type === "number" ? "any" : undefined}
                 fullWidth={props.node.fullWidth || !!setting()}
@@ -1082,7 +1090,7 @@ const PARTS: Record<string, Part> = {
                         event.stopPropagation();
                         return view.act(props.node.onEscape);
                     }
-                    if (event.key !== "Enter") return;
+                    if (event.key !== "Enter" || props.node.rows !== null) return;
                     tell(props.node.onSubmit, text());
                     if (props.node.clears && props.node.onSubmit !== null) return clear();
                     done();
@@ -1097,7 +1105,7 @@ const PARTS: Record<string, Part> = {
     },
     PaperSettingList: (props) => (
         <PaperSettingList autoHeight>
-            <Children of={props.node.children} />
+            <Children of={(props.node.children as Node[]).filter((child) => child.only !== "window")} />
         </PaperSettingList>
     ),
     PaperSettingItem: (props) => (

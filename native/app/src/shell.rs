@@ -11,8 +11,8 @@ use base64::{Engine, prelude::BASE64_STANDARD as BASE64};
 use futures_channel::oneshot;
 use gpui::{prelude::FluentBuilder, *};
 use paper::{
-    Action, Control, Frame, FrameKind, LoaderStatus, Loss, Node, PROTOCOL, PanelInfo, PaperButton, PaperEmptyState, SETTINGS, ToastVariant, ViewMessage, files,
-    lang::Strings, link::Sender, nodes, strings,
+    Action, Control, Frame, FrameKind, LoaderStatus, Loss, Node, PROTOCOL, PanelInfo, PaperButton, PaperEmptyState, Preferences, SETTINGS, ToastVariant,
+    ViewMessage, files, lang::Strings, link::Sender, nodes, strings,
 };
 use paperui::{self as ui, Out, PaperView, Picture, Theme, dates, icon, tint};
 use serde::{Deserialize, Serialize};
@@ -21,6 +21,7 @@ use tokio::runtime::Handle;
 use crate::{
     daemon::{self, Failure, Heard},
     problems::Problems,
+    startup,
 };
 
 static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
@@ -118,6 +119,7 @@ pub struct Shell {
     window: AnyWindowHandle,
     home: PathBuf,
     pub lang: String,
+    preferences: Preferences,
     focus: FocusHandle,
     out: Option<Sender>,
     /// Where files are read and written.
@@ -139,9 +141,13 @@ pub struct Shell {
     pub problems: Problems,
 }
 
+fn system_language() -> String {
+    sys_locale::get_locale().unwrap_or_else(|| "en".into())
+}
+
 impl Shell {
     pub fn new(home: PathBuf, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let lang = sys_locale::get_locale().unwrap_or_else(|| "en".into());
+        let lang = system_language();
         cx.observe_window_appearance(window, |_, window, cx| Theme::follow(window.appearance(), cx)).detach();
         cx.observe_window_activation(window, |_, _, cx| cx.notify()).detach();
         // What had the keyboard is gone, such as a page that someone left. What it was in has it now
@@ -169,6 +175,7 @@ impl Shell {
             window: window.window_handle(),
             home,
             lang,
+            preferences: Preferences::default(),
             focus,
             out: None,
             runtime: None,
@@ -323,6 +330,7 @@ impl Shell {
                 Err(error) => eprintln!("paperboard: {name} isn't a picture: {error}"),
             },
             ViewMessage::Browse { address } if address.starts_with("https:") => cx.open_url(&address),
+            ViewMessage::Leave => cx.quit(),
             ViewMessage::Close => {
                 let (own, window) = (cx.weak_entity(), self.window);
                 cx.defer(move |cx| {
@@ -348,6 +356,7 @@ impl Shell {
     fn on_control(&mut self, message: Control, cx: &mut Context<Self>) {
         match message {
             Control::Welcome { views, .. } => self.views = Some(views),
+            Control::Preferences { preferences, .. } => self.prefer(preferences, cx),
             Control::Panels { panels } => {
                 for panel in panels.iter().filter(|panel| !panel.icon.is_empty() && !self.icons.contains_key(&panel.icon)) {
                     self.control(&Control::AskIcon { panel: panel.id.clone() });
@@ -409,6 +418,27 @@ impl Shell {
             _ => {}
         }
         cx.notify();
+    }
+
+    fn prefer(&mut self, now: Preferences, cx: &mut Context<Self>) {
+        // One that was there before may have been taken away by someone, and isn't touched
+        if now.run_on_startup != self.preferences.run_on_startup
+            && let Err(error) = startup::set(now.run_on_startup)
+        {
+            self.toast(self.say("startupNotSet"), error.to_string(), ToastVariant::Danger, cx);
+        }
+        let lang = now.language.clone().unwrap_or_else(system_language);
+        if lang != self.lang {
+            self.lang = lang;
+            let open = self.open.iter().chain(&self.leaving).map(|open| &open.paper).chain([&self.notice]);
+            open.for_each(|paper| paper.update(cx, |paper, cx| paper.speak(self.lang.clone(), cx)));
+        }
+        self.preferences = now;
+        let (window, preferences) = (self.window, self.preferences.clone());
+        cx.defer(move |cx| {
+            // quiet: the window has closed
+            let _ = window.update(cx, |_, window, cx| ui::look(&preferences, window.appearance(), cx));
+        });
     }
 
     fn fail(&mut self, why: String, cx: &mut Context<Self>) {

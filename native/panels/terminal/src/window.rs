@@ -465,7 +465,7 @@ impl Window {
                 };
                 let still = WORDS.get(&self.lang, "closeConfirm.stillRunning", &[("count", &count)]);
                 let mut children = nodes![PaperText { preset: PaperTextPreset::Body, children: format!("{still} {}", self.say(what)), ..Default::default() }];
-                children.extend(commands.iter().map(|line| Node::from(PaperCode { children: line.clone() })));
+                children.extend(commands.iter().map(|line| Node::from(PaperCode { children: line.clone(), ..Default::default() })));
                 let children = nodes![PaperFlex { gap: PaperSpacing::Half, children, ..Default::default() }];
                 (title, children, button(PaperButtonVariant::Danger, close, false, Act::CloseSure))
             }

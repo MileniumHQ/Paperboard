@@ -115,5 +115,16 @@
             "computer": "Esa computadora no está vinculada con esta.",
             "panel": "Esta computadora no tiene el panel {panel}."
         }
+    },
+    "errors": {
+        "address": {
+            "none": "Ingresa una URL.",
+            "long": "Una URL puede tener como máximo {count} caracteres.",
+            "unreadable": "Eso no es una URL.",
+            "plain": "La URL debe empezar con https://. Solo esta computadora puede usar http://.",
+            "secure": "La URL debe empezar con https://.",
+            "signIn": "No incluyas datos de inicio de sesión en la URL.",
+            "query": "La URL debe terminar en su ruta, sin ? ni #."
+        }
     }
 }

@@ -78,8 +78,8 @@ pub enum Event {
         name: String,
         why: String,
     },
-    /// Only for the panel that may change the group.
-    Group(Control),
+    /// Only for Settings, which has more to do with the daemon than others.
+    Own(Control),
     /// `Panel::fetcher` is to get this. `Everywhere` sees to it.
     Wanted(Wanted),
     /// Someone uses this panel's blocks. `Blocks::hear` sees to it.
@@ -345,7 +345,14 @@ impl Panel {
                     Event::BackupPlaces
                 }
                 Control::NotShared { key, why } => Event::NotShared { key, why },
-                group @ (Control::Pairing { .. } | Control::Nearby { .. } | Control::GroupTrouble { .. }) => Event::Group(group),
+                own @ (Control::Pairing { .. }
+                | Control::Nearby { .. }
+                | Control::GroupTrouble { .. }
+                | Control::Preferences { .. }
+                | Control::NotPreferred { .. }
+                | Control::Installed { .. }
+                | Control::EndpointNotChosen { .. }
+                | Control::Icon { .. }) => Event::Own(own),
                 _ => return Ok(None),
             },
         }))

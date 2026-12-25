@@ -1,5 +1,5 @@
 //! The web client: its files, and the same frames as on the daemon's socket, over a WebSocket.
-use std::{env, net::TcpListener as StdListener, path::PathBuf};
+use std::{env, fs, net::TcpListener as StdListener, path::PathBuf};
 
 use anyhow::{Context, Result};
 use axum::{
@@ -11,12 +11,12 @@ use axum::{
     },
     http::{HeaderMap, HeaderValue, Request, StatusCode, header},
     middleware::{self, Next},
-    response::{IntoResponse, Response},
+    response::{Html, IntoResponse, Response},
     routing::get,
     serve::ListenerExt,
 };
 use futures_util::{SinkExt, StreamExt};
-use paper::{MAX_FRAME, link};
+use paper::{MAX_FRAME, ThemeChoice, link};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpListener,
@@ -27,6 +27,7 @@ use tower_http::services::ServeDir;
 use crate::{
     hub::{Event, Place},
     panels::keep_from_panels,
+    preferences,
 };
 
 /// How much goes into one message, and how much waits for a slow connection.
@@ -40,20 +41,24 @@ struct Web {
     events: UnboundedSender<Event>,
     /// `127.0.0.1` and the port.
     host: String,
+    home: PathBuf,
+    page: PathBuf,
 }
 
 /// Listens on this computer only, and returns the address.
-pub fn listen(events: UnboundedSender<Event>) -> Result<String> {
+pub fn listen(events: UnboundedSender<Event>, home: PathBuf) -> Result<String> {
     let folder = match env::var_os("PAPERBOARD_WEB") {
         Some(folder) => PathBuf::from(folder),
         None => env::current_exe()?.parent().context("this program has no folder")?.join("web"),
     };
-    anyhow::ensure!(folder.join("index.html").is_file(), "the web client isn't in {}", folder.display());
+    let page = folder.join("index.html");
+    anyhow::ensure!(page.is_file(), "the web client isn't in {}", folder.display());
     let listener = StdListener::bind(("127.0.0.1", 0)).context("no port is free")?;
     listener.set_nonblocking(true)?;
-    let web = Web { events, host: listener.local_addr()?.to_string() };
+    let web = Web { events, host: listener.local_addr()?.to_string(), home, page };
     let address = format!("http://{}", web.host);
     let router = Router::new()
+        .route("/", get(first))
         .route("/connect", get(connect))
         .fallback_service(ServeDir::new(folder))
         .layer(middleware::from_fn_with_state(web.clone(), guard))
@@ -88,6 +93,31 @@ async fn guard(State(web): State<Web>, request: Request<axum::body::Body>, next:
 fn is_ours(headers: &HeaderMap, host: &[u8]) -> bool {
     let said = |name| headers.get(name).map(HeaderValue::as_bytes);
     said(header::HOST) == Some(host) && said(header::ORIGIN).is_none_or(|origin| origin.strip_prefix(b"http://") == Some(host))
+}
+
+/// The page, with how it should look from its first moment.
+async fn first(State(web): State<Web>) -> Response {
+    let page = match fs::read_to_string(&web.page) {
+        Ok(page) => page,
+        Err(error) => return (StatusCode::INTERNAL_SERVER_ERROR, format!("{}: {error}", web.page.display())).into_response(),
+    };
+    // quiet: Settings says that they can't be read
+    let look = preferences::load(&web.home).unwrap_or_default();
+    let lang = look.language.filter(|tag| tag.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-'));
+    let theme = match look.theme {
+        ThemeChoice::System => None,
+        ThemeChoice::Light => Some("light"),
+        ThemeChoice::Dark => Some("dark"),
+    };
+    let on = |on: Option<bool>, value: &'static str| on.unwrap_or_default().then_some(value);
+    let all = [
+        ("lang", lang.as_deref()),
+        ("data-paperui-theme", theme),
+        ("data-paperui-motion", on(look.disable_animations, "reduced")),
+        ("data-paperui-blur", on(look.disable_blur, "off")),
+    ];
+    let said: String = all.iter().filter_map(|(name, value)| Some(format!(" {name}=\"{}\"", (*value)?))).collect();
+    Html(page.replacen("<html", &format!("<html{said}"), 1)).into_response()
 }
 
 async fn connect(State(web): State<Web>, upgrade: WebSocketUpgrade) -> Response {

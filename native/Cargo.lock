@@ -240,6 +240,7 @@ dependencies = [
  "sys-locale",
  "tempfile",
  "tokio",
+ "windows-registry",
 ]
 
 [[package]]
@@ -1561,6 +1562,7 @@ dependencies = [
  "tokio-rustls",
  "tokio-tungstenite",
  "tower-http",
+ "url",
  "windows-sys 0.61.2",
  "zip",
 ]
@@ -6496,9 +6498,13 @@ dependencies = [
 name = "settings"
 version = "0.6.0-exp"
 dependencies = [
+ "base64 0.22.1",
+ "fetch",
  "paper",
+ "regex",
  "serde",
  "serde_json",
+ "sysinfo",
  "testkit",
  "tokio",
 ]

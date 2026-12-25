@@ -23,7 +23,7 @@ import { createMemo, createSignal, For, Match, onCleanup, Show, Switch } from "s
 import { createStore, reconcile } from "solid-js/store";
 import { render } from "solid-js/web";
 import logo from "../../app/assets/logo.svg?raw";
-import { connect, SETTINGS, type Control, type Loss, type PanelInfo } from "./link";
+import { connect, SETTINGS, type Control, type Loss, type PanelInfo, type Preferences } from "./link";
 import { followProblems, PanelProblems } from "./problems";
 import { changed, tidy, type Node, type Sent } from "./tree";
 import { View, ViewRoot } from "./view";
@@ -40,6 +40,20 @@ function takePass(): string {
         history.replaceState(null, "", location.pathname);
     }
     return sessionStorage.getItem(PASS) ?? "";
+}
+
+/** What's open again after the page was loaded in another language. */
+const AGAIN = "again";
+
+/** The page comes with the look it had when it was loaded. */
+function look(preferences: Preferences) {
+    const say = (name: string, value: string | false) => {
+        if (value) document.documentElement.setAttribute(`data-paperui-${name}`, value);
+        else document.documentElement.removeAttribute(`data-paperui-${name}`);
+    };
+    say("theme", preferences.darkMode !== "system" && preferences.darkMode);
+    say("motion", !!preferences.disableAnimations && "reduced");
+    say("blur", !!preferences.disableBlur && "off");
 }
 
 /** The versions before 1.0 are betas that go by their second number: 0.6.0 is "Beta 6", and 0.6.0-exp is "Beta 6 Exp". */
@@ -70,6 +84,8 @@ function Shell() {
     /** Those that were closed while something is being saved or fetched by them. */
     const leaving = new Map<number, View>();
     const phone = createPaperCompact();
+    /** The language that was chosen when this last heard of it. */
+    let chosen: string | null | undefined;
     let base = 0;
     let views = 0;
 
@@ -88,9 +104,21 @@ function Shell() {
             views = base;
             const was = open();
             if (was) show(was.panel);
+        } else if (message.is === "preferences") {
+            look(message.preferences);
+            const language = message.preferences.language ?? null;
+            if (chosen !== undefined && chosen !== language) {
+                const id = open()?.panel.id;
+                if (id) sessionStorage.setItem(AGAIN, id);
+                location.reload();
+            }
+            chosen = language;
         } else if (message.is === "panels") {
             for (const { id, icon } of message.panels) if (icon && !icons[icon]) link.say({ is: "askIcon", panel: id });
             setPanels(message.panels);
+            const again = message.panels.find((panel) => panel.id === sessionStorage.getItem(AGAIN));
+            sessionStorage.removeItem(AGAIN);
+            if (again && !open()) show(again);
         } else if (message.is === "icon") {
             const icon = panels().find((panel) => panel.id === message.panel)?.icon;
             if (icon) setIcons(icon, `data:image/png;base64,${message.data}`);
@@ -128,6 +156,10 @@ function Shell() {
             });
         else if (message.is === "picture") view.pictured(message.name, message.data);
         else if (message.is === "save") void view.save(message.file).then(letGo);
+        else if (message.is === "leave") {
+            sessionStorage.removeItem(PASS);
+            location.reload();
+        }
         else if (message.is === "copy") copyText(message.text);
         else if (message.is === "close") void close();
         else if (message.is === "browse" && message.address.startsWith("https:")) window.open(message.address, "_blank", "noopener");

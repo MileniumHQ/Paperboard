@@ -26,10 +26,19 @@ export interface ComputerInfo {
 /** Why a panel shows nothing anymore. */
 export type Loss = { is: "noPanel" | "slow" | "stopped" } | { is: "failed"; detail: string };
 
+/** How Paperboard looks on this computer. */
+export interface Preferences {
+    darkMode: "system" | "light" | "dark";
+    disableAnimations?: boolean;
+    disableBlur?: boolean;
+    language?: string;
+}
+
 export type Control =
     | { is: "welcome"; computer: string; version: string; views: number; key: string }
     | { is: "panels"; panels: PanelInfo[] }
     | { is: "icon"; panel: string; data: string }
+    | { is: "preferences"; preferences: Preferences }
     | { is: "computers"; own: ComputerInfo; others: ComputerInfo[] }
     | { is: "openView"; view: number }
     | { is: "viewLost"; view: number; why: Loss }

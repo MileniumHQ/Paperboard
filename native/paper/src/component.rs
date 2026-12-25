@@ -55,7 +55,7 @@ components! {
     PaperChip, PaperSettingList, PaperSettingItem, PaperRange, PaperFileBar, PaperFileView,
     PaperPlaces, PaperCheckbox, PaperError, PaperLoaderGroup, PaperWizardStep,
     PaperMarkdown, PaperImage, PaperTable, PaperTableRow, PaperSwatch, PaperFileBrowser, PaperPageBar, PaperButtonGroup, PaperAside,
-    PaperTabs, PaperCode, PaperMap,
+    PaperTabs, PaperCode, PaperCollapsible, PaperMap,
 }
 
 impl Node {
@@ -121,10 +121,11 @@ choices! {
     Justify { Start, Center, End, SpaceBetween }
     Direction { Vertical, Horizontal }
     ControlSize { Medium, Tiny, Small, Large }
+    ShownIn { Window, Browser }
     ModalSize { Medium, Small, Large, Full }
     CardSurface { Front, Frontest, Back, Element, Transparent }
     TextFamily { Body, Code }
-    InputType { Text, Password, Search, Number }
+    InputType { Text, Password, Search, Number, Url }
     ListVariant { Separated, Menu }
     PageWidth { Normal, Wide, Full, Photos }
     MenuPlacement { Below, BelowRight }
@@ -263,6 +264,8 @@ props! {
     PaperSectionHeader {
         icon: String,
         title: String,
+        /// Instead of an icon, a picture as a `PaperIcon`.
+        front: Vec<Node>,
         /// How many there are of what's under it.
         count: Option<u32>,
         /// It begins where the page does, in the color of its text.
@@ -366,6 +369,8 @@ props! {
     }
     /// Code in a box, with a button that copies it.
     PaperCode {
+        /// A line that's too long goes on below, and isn't scrolled to.
+        wrap: bool,
         children: String,
     }
     PaperIcon {
@@ -560,6 +565,13 @@ props! {
         /// Sent with whether it's on now.
         on_change: Action,
     }
+    /// A button that shows and hides what's under it. The window keeps whether it does.
+    PaperCollapsible {
+        key: String,
+        icon: String,
+        title: String,
+        children: Vec<Node>,
+    }
     PaperCheckbox {
         key: String,
         checked: bool,
@@ -579,6 +591,8 @@ props! {
         size: ControlSize,
         r#type: InputType,
         full_width: bool,
+        /// It has several lines, and room for this many.
+        rows: Option<u8>,
         auto_focus: bool,
         disabled: bool,
         error: String,
@@ -635,6 +649,8 @@ props! {
         description: String,
         /// What can go wrong with it, in bold after that.
         warning: String,
+        /// It's left out anywhere else.
+        only: Option<ShownIn>,
         children: Vec<Node>,
     }
     /// A number that's dragged to what it should be.

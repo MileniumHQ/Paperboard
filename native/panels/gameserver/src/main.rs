@@ -181,8 +181,8 @@ impl GameServer {
             News::Done { view, then, said } => self.done(view, then, &said),
             News::Event(Event::Opened { view, lang }) => {
                 self.own.refresh(&mut self.panel, &lang).await;
-                // One that was here before is as it was
-                self.windows.entry(view).or_insert_with(|| Window { lang, ..Default::default() });
+                // One that was here before is as it was, but for its language
+                self.windows.entry(view).or_default().lang = lang;
             }
             News::Event(Event::Closed { view }) => {
                 self.windows.remove(&view);

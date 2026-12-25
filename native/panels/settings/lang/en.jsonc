@@ -1,6 +1,10 @@
 {
     "title": "Settings",
     "cancel": "Cancel",
+    "generalPage": "General",
+    "appearancePage": "Appearance",
+    "endpointsPage": "Endpoints",
+    "helpPage": "Help",
     "computers": "Computers",
     "backups": "Backups",
     // under a computer's name
@@ -123,5 +127,72 @@
         "addBucket": "Add Bucket",
         "checking": "Checking...",
         "tooLong": "A name can be at most {max} characters."
+    },
+    "preferences": {
+        "loadFailed": "Couldn't load your settings",
+        "showingDefaults": "Paperboard is showing the defaults, and changes aren't saved: {reason}",
+        "tryAgain": "Try again",
+        "saveFailed": "Couldn't save your settings"
+    },
+    "general": {
+        "language": "Language",
+        "languageHint": "Paperboard and its panels show in it.",
+        "runOnStartup": "Run on startup",
+        "runOnStartupHint": "Launch Paperboard automatically when you log in.",
+        "quit": "Quit App",
+        "quitHint": "Closes Paperboard and its panels.",
+        "signOut": "Sign Out",
+        "signOutTitle": "Sign out",
+        "folder": "Paperboard folder"
+    },
+    "appearance": {
+        "theme": "Theme",
+        "themeHint": "Match the operating system's appearance, or force light or dark.",
+        "system": "System",
+        "light": "Light",
+        "dark": "Dark",
+        "disableAnimations": "Disable animations",
+        "disableAnimationsHint": "Turns off animations and transitions.",
+        "disableBlur": "Disable blur",
+        "disableBlurHint": "Turns off the blur behind dialogs and overlays."
+    },
+    "endpoints": {
+        "search": "Search",
+        "noMatch": "No endpoints match",
+        "noMatchHint": "Nothing is called or points to “{query}”.",
+        "withDefault": "{url} · Default: {default}",
+        "change": "Change",
+        "modalTitle": "{owner} · {endpoint}",
+        "useDefault": "Use Default",
+        "save": "Save",
+        "url": "URL",
+        "loadFailed": "Couldn't load the endpoints"
+    },
+    "help": {
+        "report": "Report an Issue",
+        "reportHint": "Tell Paperboard's maintainer what went wrong.",
+        "licenses": "Licenses",
+        "paperboardLicenseHint": "Your Paperboard experience",
+        "mitLicense": "MIT license",
+        "mitLicenseHint": "Applies to SDKs",
+        "twemojiHint": "The language flags",
+        "view": "View"
+    },
+    "report": {
+        "whatWentWrong": "What went wrong?",
+        "whatWentWrongHint": "What happened, and what you expected",
+        "includeDetails": "Include logs and panel versions",
+        "includeDetailsHint": "Recent warnings, errors and log lines, and this computer's panels. Paths, names, addresses and keys are removed.",
+        "seeSent": "See what's sent",
+        "gathering": "Gathering logs...",
+        "gatherFailed": "Couldn't gather the logs",
+        "nothingToShow": "The logs couldn't be gathered, so there is nothing to show yet.",
+        "nothingSent": "Nothing: the logs and panel versions are left out.",
+        "goesTo": "Goes to Paperboard's maintainer with this app's version and your operating system.",
+        "send": "Send",
+        "sending": "Sending...",
+        "sendFailed": "Couldn't send the issue",
+        "sent": "Issue sent",
+        "thanks": "Thanks for telling us."
     }
 }

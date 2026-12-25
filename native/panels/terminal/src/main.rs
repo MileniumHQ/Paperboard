@@ -96,9 +96,9 @@ impl Terminal {
             }
             News::Event(Event::Opened { view, lang }) => {
                 self.own.unwatch(|by| by.0 == view);
-                // One that was here before is as it was
+                // One that was here before is as it was, but for its language
                 let last = self.panel.shared().get(LAST).and_then(Value::as_str).map(Into::into);
-                self.windows.entry(view).or_insert_with(|| Window { lang, fresh: true, wants: last, ..Default::default() });
+                self.windows.entry(view).or_insert_with(|| Window { fresh: true, wants: last, ..Default::default() }).lang = lang;
             }
             News::Event(Event::Closed { view }) => {
                 self.windows.remove(&view);

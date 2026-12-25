@@ -41,6 +41,7 @@
         "dismiss": "Ignorer : {title}",
         "notRead": "Impossible de lire ce qui a échoué avec les panneaux de {computer}"
     },
+    "startupNotSet": "Impossible d’appliquer « Lancer au démarrage »",
     "tryAgain": "Réessayer",
     "noPanels": "Aucun panneau"
 }

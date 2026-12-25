@@ -1,6 +1,9 @@
 //! Paperboard's settings, for all of the computers that act as one.
 mod computers;
+mod help;
+mod own;
 mod places;
+mod report;
 
 use std::{collections::HashMap, fmt::Display, process::ExitCode, sync::LazyLock};
 
@@ -15,7 +18,7 @@ use paper::{
 use serde::{Deserialize, Serialize};
 use tokio::{select, sync::mpsc};
 
-use crate::{computers::Computers, places::Places};
+use crate::{computers::Computers, help::Help, own::Own, places::Places};
 
 static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
 
@@ -28,14 +31,32 @@ enum Act {
     Close,
     Computers(computers::Act),
     Places(places::Act),
+    Own(own::Act),
+    Help(help::Act),
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 enum Page {
     #[default]
+    General,
+    Appearance,
     Computers,
     Backups,
+    Endpoints,
+    Help,
+}
+
+impl Page {
+    /// Each with its icon and the key of its name, in the order of the menu.
+    const ALL: [(Self, &str, &str); 6] = [
+        (Self::General, "tune", "generalPage"),
+        (Self::Appearance, "palette", "appearancePage"),
+        (Self::Computers, "devices", "computers"),
+        (Self::Backups, "backup", "backups"),
+        (Self::Endpoints, "link", "endpointsPage"),
+        (Self::Help, "help", "helpPage"),
+    ];
 }
 
 #[derive(Default)]
@@ -46,6 +67,8 @@ struct Window {
     computer: String,
     computers: computers::Dialog,
     places: places::Dialog,
+    own: own::Dialog,
+    help: help::Dialog,
 }
 
 impl Window {
@@ -72,21 +95,19 @@ fn bold(name: &str) -> String {
 }
 
 /// A dialog over Home, with a page for each part of the settings.
-fn draw(panel: &Panel, window: &Window, computers: &Computers, places: &Places) -> Node {
-    let item = |value: &str, symbol: &str, words: &str| {
-        Node::from(PaperListItem { value: value.into(), icon: symbol.into(), children: window.say(words), ..Default::default() })
+fn draw(panel: &Panel, window: &Window, computers: &Computers, places: &Places, own: &Own) -> Node {
+    let name = |page: Page| serde_json::to_value(page).ok().and_then(|name| name.as_str().map(String::from)).unwrap_or_default();
+    let item = |(page, symbol, words): (Page, &str, &str)| {
+        Node::from(PaperListItem { value: name(page), icon: symbol.into(), children: window.say(words), ..Default::default() })
     };
-    let (page, title) = match window.page {
-        Page::Computers => ("computers", window.say("computers")),
-        Page::Backups => ("backups", window.say("backups")),
-    };
+    let title = Page::ALL.iter().find(|(page, ..)| *page == window.page).map(|(.., words)| window.say(words));
     let menu = PaperList {
         key: "pages".into(),
         variant: ListVariant::Menu,
         direction: Direction::Horizontal,
-        value: page.into(),
+        value: name(window.page),
         on_value_change: paper::Action::new(Act::Go),
-        children: vec![item("computers", "devices", "computers"), item("backups", "backup", "backups")],
+        children: Page::ALL.map(item).into(),
         ..Default::default()
     };
     let computer = computers::all(panel).find(|own| window.page == Page::Computers && own.id == window.computer);
@@ -94,14 +115,18 @@ fn draw(panel: &Panel, window: &Window, computers: &Computers, places: &Places) 
         (Page::Computers, Some(own)) => (computers.info(panel, window, own), computers.dialog(panel, window)),
         (Page::Computers, None) => (computers.list(panel, window), computers.dialog(panel, window)),
         (Page::Backups, _) => (places.list(panel, window), places.dialog(panel, window)),
+        (Page::General, _) => (own.general(window), None),
+        (Page::Appearance, _) => (own.appearance(window), None),
+        (Page::Endpoints, _) => (own.endpoints(window), own.dialog(window)),
+        (Page::Help, _) => (Help::page(window), Help::dialog(window)),
     };
-    let page = PaperPage { key: format!("{page} {}", window.computer), children, ..Default::default() };
+    let page = PaperPage { key: format!("{} {}", name(window.page), window.computer), children, ..Default::default() };
     let modal = PaperModal {
         key: "settings".into(),
         title: window.say("title"),
         size: ModalSize::Full,
         fill: true,
-        crumbs: [title].into_iter().chain(computer.map(|own| own.name.clone())).collect(),
+        crumbs: title.into_iter().chain(computer.map(|own| own.name.clone())).collect(),
         on_navigate: paper::Action::new(Act::GoUp),
         on_back: if computer.is_some() { paper::Action::new(Act::Go) } else { paper::Action::default() },
         on_close: paper::Action::new(Act::Close),
@@ -123,12 +148,18 @@ async fn main() -> ExitCode {
     let (news, mut heard) = mpsc::unbounded_channel();
     let mut computers = Computers::default();
     let mut places = Places::new(&mut panel, news);
+    let (news, mut helped) = mpsc::unbounded_channel();
+    let (mut own, help) = (Own::new(&mut panel), Help { news });
     let mut windows: HashMap<u64, Window> = HashMap::new();
     loop {
         let event = select! {
             event = panel.next() => event,
             Some(news) = heard.recv() => {
                 places.on_news(&panel, &mut windows, news);
+                Some(Event::BackupPlaces)
+            }
+            Some((view, news)) = helped.recv() => {
+                help.on_news(&panel, &mut windows, view, news);
                 Some(Event::BackupPlaces)
             }
         };
@@ -155,17 +186,22 @@ async fn main() -> ExitCode {
                         Ok(Act::Close) => panel.say(view, &ViewMessage::Close),
                         Ok(Act::Computers(act)) => computers.act(&panel, view, window, act, &value),
                         Ok(Act::Places(act)) => places.act(&panel, view, window, act, &value),
+                        Ok(Act::Own(act)) => own.act(&panel, view, window, act, &value),
+                        Ok(Act::Help(act)) => help.act(&panel, &own, view, window, act, &value),
                         Err(error) => eprintln!("not something to do here: {error}"),
                     }
                 }
             }
-            Event::Group(news) => computers.on_news(&panel, &mut windows, news),
+            Event::Own(news) => {
+                own.on_news(&mut panel, &mut windows, &news);
+                computers.on_news(&panel, &mut windows, news);
+            }
             _ => {}
         }
         computers.settle(&panel, &windows);
         places.settle(&panel, &windows);
         for (view, window) in &windows {
-            let root = draw(&panel, window, &computers, &places);
+            let root = draw(&panel, window, &computers, &places, &own);
             panel.show(*view, root);
         }
     }

@@ -108,6 +108,12 @@ pub struct PaperView {
 }
 
 impl PaperView {
+    /// Its own words are in this language from now on. The panel sees to the others.
+    pub fn speak(&mut self, lang: impl Into<SharedString>, cx: &mut Context<Self>) {
+        self.lang = lang.into();
+        cx.notify();
+    }
+
     pub fn new(lang: impl Into<SharedString>, send: impl Fn(Out, &mut App) + 'static, cx: &mut Context<Self>) -> Self {
         cx.observe_global::<Theme>(|_, cx| cx.notify()).detach();
         let (lang, says): (SharedString, Send) = (lang.into(), Rc::new(send));

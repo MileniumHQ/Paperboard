@@ -79,6 +79,7 @@ impl Daemon {
         let mut app = self.connect().await;
         app.say(&hello(""));
         let Control::Welcome { views, .. } = app.hear().await else { panic!("no welcome") };
+        let Control::Preferences { .. } = app.hear().await else { panic!("no preferences") };
         let Control::Panels { panels } = app.hear().await else { panic!("no panels") };
         assert_eq!(panels.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), [ID]);
         for _ in ["computers", "pairing"] {

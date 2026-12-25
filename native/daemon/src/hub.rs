@@ -3,18 +3,20 @@
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     env,
-    path::PathBuf,
+    path::{Path, PathBuf},
     time::Duration,
 };
 
 use anyhow::{Context, Result};
 use base64::{Engine, prelude::BASE64_STANDARD as BASE64};
 use paper::{
-    BackupPlace, Control, Frame, FrameKind, Loss, PROTOCOL, PackageState, Refusal, SETTINGS, Trouble,
+    BackupPlace, Control, Frame, FrameKind, Installed, Loss, PAPERBOARD_ITSELF, PROTOCOL, PackageState, PanelInfo, Preferences, Refusal, SETTINGS, Trouble,
     blocks::{PAPERBOARD, Reply, Said},
     link::{self, Reader, Sender},
     local::Listener,
-    place, store,
+    place,
+    problem::Problem,
+    store,
 };
 use tokio::{
     sync::{mpsc, oneshot},
@@ -29,7 +31,7 @@ use crate::{
     own_blocks::OwnBlocks,
     packages,
     panels::{self, Panel},
-    web,
+    preferences, web,
 };
 
 /// How long a panel has to connect after it's started.
@@ -226,6 +228,8 @@ pub struct Hub {
     next_app: AppId,
     /// Lets a browser in, for as long as this daemon runs.
     pass: String,
+    /// And why they can't be read.
+    preferences: (Preferences, Option<String>),
     /// Where a browser finds this computer, once someone asked.
     page: Option<String>,
     /// Ends once the last app has gone, because an app started it.
@@ -246,6 +250,7 @@ pub async fn serve(home: PathBuf, panels: Vec<Panel>, with_app: bool, network: C
         eprintln!("papercrane: which panels run without a window can't be read: {error}");
         None
     });
+    let preferences = preferences_in(&home);
     let mut hub = Hub {
         home,
         own: env::current_exe()?,
@@ -267,6 +272,7 @@ pub async fn serve(home: PathBuf, panels: Vec<Panel>, with_app: bool, network: C
         next_conn: 1,
         next_app: 1,
         pass: random()?,
+        preferences,
         page: None,
         with_app,
         app_changes: 0,
@@ -304,6 +310,10 @@ pub async fn serve(home: PathBuf, panels: Vec<Panel>, with_app: bool, network: C
     hub.panels.clear();
     while hub.programs.join_next().await.is_some() {}
     Ok(())
+}
+
+fn preferences_in(home: &Path) -> (Preferences, Option<String>) {
+    preferences::load(home).map_or_else(|error| (Preferences::default(), Some(error.to_string())), |own| (own, None))
 }
 
 impl Hub {
@@ -437,6 +447,8 @@ impl Hub {
                 self.tell_places(panel);
                 if self.panels[panel].panel.info.id == SETTINGS {
                     self.say(id, &self.peers.pairing());
+                    self.say(id, &self.liked());
+                    self.say(id, &self.installed());
                 }
                 for (view, waiting) in self.views.iter().filter(|(_, view)| view.at == At::Panel(panel)) {
                     self.say(id, &self.opening(*view, waiting));
@@ -491,13 +503,14 @@ impl Hub {
                 Ok(address) => self.say(id, &Control::Page { address }),
                 Err(error) => self.refuse(id, Refusal::Mistake, &format!("{error:#}")),
             },
-            (Who::App(_), Control::AskIcon { panel }) => {
+            (Who::App(_) | Who::Panel(_), Control::AskIcon { panel }) => {
                 if let Some(found) = self.panels.iter().find(|p| p.panel.info.id == panel) {
                     self.say(id, &Control::Icon { panel, data: BASE64.encode(&found.panel.icon) });
                 }
             }
             // Its panel stopped at the same moment
             (Who::App(_) | Who::Panel(_), Control::CloseView { .. }) => {}
+            (Who::Panel(own), change) if self.panels[own].panel.info.id == SETTINGS && self.is_set(id, &change) => {}
             (_, change) if self.may_change_group(id) => self.change_group(id, change),
             _ => self.refuse(id, Refusal::Mistake, "That message doesn't belong here."),
         }
@@ -521,6 +534,7 @@ impl Hub {
         self.know(id, Who::App(app));
         self.greet(id, app, key);
         if from.is_none() {
+            self.say(id, &self.liked());
             self.say(id, &Control::Panels { panels: self.panels.iter().map(|p| p.panel.info.clone()).collect() });
             self.say(id, &self.computers());
             if self.may_change_group(id) {
@@ -545,7 +559,7 @@ impl Hub {
     fn page(&mut self) -> Result<String> {
         let address = match &self.page {
             Some(address) => address,
-            None => self.page.insert(web::listen(self.events.clone())?),
+            None => self.page.insert(web::listen(self.events.clone(), self.home.clone())?),
         };
         Ok(format!("{address}/#{}", self.pass))
     }
@@ -618,7 +632,8 @@ impl Hub {
             Opener::Panel(_) => None,
         };
         let computer = from.map(|print| self.peers.id_of(&print)).unwrap_or_default();
-        Control::OpenView { view: id, panel: String::new(), computer, by: view.by.clone(), lang: view.lang.clone() }
+        let lang = self.preferences.0.language.as_ref().unwrap_or(&view.lang).clone();
+        Control::OpenView { view: id, panel: String::new(), computer, by: view.by.clone(), lang }
     }
 
     fn open_view(&mut self, conn: ConnId, app: AppId, view: u64, id: String, lang: String) {
@@ -685,7 +700,8 @@ impl Hub {
     fn tell_endpoints(&self, id: ConnId, panel: usize) -> Result<()> {
         let panel = &self.panels[panel].panel;
         if !panel.endpoints.is_empty() {
-            self.say(id, &Control::Endpoints { urls: endpoints::of(&self.home, &panel.info.id, &panel.endpoints)? });
+            let all = endpoints::of(&self.home, &panel.info.id, &panel.endpoints)?;
+            self.say(id, &Control::Endpoints { urls: all.into_iter().map(|own| (own.id, own.url)).collect() });
         }
         Ok(())
     }
@@ -799,6 +815,88 @@ impl Hub {
             eprintln!("papercrane: {error:#}");
             self.say(id, &Control::GroupTrouble { why: trouble(&error) });
         }
+    }
+
+    // What Settings sets
+
+    fn settings(&self) -> Option<ConnId> {
+        self.panels.iter().position(|own| own.panel.info.id == SETTINGS).and_then(|own| self.conn_of(own))
+    }
+
+    fn liked(&self) -> Control {
+        let (preferences, why) = self.preferences.clone();
+        Control::Preferences { preferences, why }
+    }
+
+    fn installed(&self) -> Control {
+        let paperboard = PanelInfo { id: PAPERBOARD_ITSELF.into(), name: "Paperboard".into(), version: env!("CARGO_PKG_VERSION").into(), ..Default::default() };
+        let mut why = None;
+        let mut part = |info: PanelInfo, own: Vec<_>| {
+            let endpoints = endpoints::of(&self.home, &info.id, &own).unwrap_or_else(|error| {
+                why = Some(format!("{error:#}"));
+                own
+            });
+            Installed { info, endpoints }
+        };
+        let mut parts = vec![part(paperboard, endpoints::paperboard())];
+        parts.extend(self.panels.iter().map(|own| part(own.panel.info.clone(), own.panel.endpoints.clone())));
+        Control::Installed { parts, why }
+    }
+
+    /// Whether that was for this.
+    fn is_set(&mut self, id: ConnId, change: &Control) -> bool {
+        match change {
+            Control::AskPreferences => self.like(preferences_in(&self.home)),
+            // What's there could be read by someone, and would be gone
+            Control::Prefer { .. } if self.preferences.1.is_some() => self.say(id, &self.liked()),
+            Control::Prefer { preferences } => match preferences::save(&self.home, preferences) {
+                Ok(()) => self.like((preferences.clone(), None)),
+                Err(error) => self.say(id, &Control::NotPreferred { why: error.to_string() }),
+            },
+            Control::ChooseEndpoint { part, endpoint, url } => {
+                if let Err(problem) = self.choose_endpoint(part, endpoint, url.as_deref()) {
+                    self.say(id, &Control::EndpointNotChosen { why: (&problem).into() });
+                }
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    fn like(&mut self, preferences: (Preferences, Option<String>)) {
+        let spoke = std::mem::replace(&mut self.preferences, preferences).0.language;
+        let told = self.liked();
+        let apps = self.apps.values().filter(|app| app.from.is_none()).filter_map(|app| app.conn);
+        apps.chain(self.settings()).for_each(|conn| self.say(conn, &told));
+        if spoke != self.preferences.0.language {
+            // Each panel draws its views again, in the other language
+            for (id, view) in self.views.iter().filter(|(_, view)| view.by.is_empty() && self.is_window(view.opener)) {
+                if let At::Panel(panel) = view.at
+                    && let Some(conn) = self.conn_of(panel)
+                {
+                    self.say(conn, &self.opening(*id, view));
+                }
+            }
+        }
+    }
+
+    /// Rather than another computer, or a panel.
+    fn is_window(&self, opener: Opener) -> bool {
+        matches!(opener, Opener::App(app) if self.apps.get(&app).is_some_and(|app| app.from.is_none()))
+    }
+
+    fn choose_endpoint(&self, part: &str, endpoint: &str, url: Option<&str>) -> Result<(), Problem> {
+        let panel = self.panels.iter().position(|own| own.panel.info.id == part);
+        let all = panel.map_or_else(endpoints::paperboard, |own| self.panels[own].panel.endpoints.clone());
+        let own = all.iter().find(|own| own.id == endpoint).ok_or_else(Problem::gone)?;
+        endpoints::choose(&self.home, part, own, url)?;
+        if let Some((panel, conn)) = panel.and_then(|panel| Some((panel, self.conn_of(panel)?))) {
+            self.tell_endpoints(conn, panel).map_err(|error| Problem::system(format!("{error:#}")))?;
+        }
+        if let Some(settings) = self.settings() {
+            self.say(settings, &self.installed());
+        }
+        Ok(())
     }
 
     fn stop_looking(&mut self, id: ConnId) {

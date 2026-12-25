@@ -16,7 +16,7 @@ mod view;
 use std::{borrow::Cow, sync::LazyLock};
 
 use gpui::{App, Global, Hsla, KeyBinding, Rgba, TextRenderingMode, WindowAppearance, actions, rgba};
-use paper::{PaperRole, lang::Strings, strings};
+use paper::{PaperRole, Preferences, ThemeChoice, lang::Strings, strings};
 
 pub use draw::{Ring, badge, icon, layered, loader};
 pub use files::Handed;
@@ -37,14 +37,38 @@ pub const FONT_ICONS: &str = "Material Symbols Rounded";
 
 impl Global for Theme {}
 
+/// What a person chose over what the system has.
+#[derive(Clone, Copy, Default)]
+struct Look {
+    theme: ThemeChoice,
+    /// Nothing moves only to look nice.
+    still: bool,
+}
+
+impl Global for Look {}
+
+/// Draws as someone likes it, from now on.
+pub fn look(preferences: &Preferences, appearance: WindowAppearance, cx: &mut App) {
+    cx.set_global(Look { theme: preferences.theme, still: preferences.disable_animations.unwrap_or_default() });
+    Theme::follow(appearance, cx);
+}
+
+pub(crate) fn is_still(cx: &App) -> bool {
+    cx.try_global::<Look>().is_some_and(|look| look.still)
+}
+
 impl Theme {
     pub fn now(cx: &App) -> Self {
         *cx.global::<Self>()
     }
 
-    /// Takes the system's light or dark.
+    /// Takes the system's light or dark, unless someone chose one.
     pub fn follow(appearance: WindowAppearance, cx: &mut App) {
-        let dark = matches!(appearance, WindowAppearance::Dark | WindowAppearance::VibrantDark);
+        let dark = match cx.try_global::<Look>().copied().unwrap_or_default().theme {
+            ThemeChoice::System => matches!(appearance, WindowAppearance::Dark | WindowAppearance::VibrantDark),
+            ThemeChoice::Light => false,
+            ThemeChoice::Dark => true,
+        };
         #[cfg(debug_assertions)]
         let dark = std::env::var("PAPERBOARD_THEME").map_or(dark, |theme| theme == "dark");
         if cx.try_global::<Self>().is_none_or(|now| now.dark != dark) {

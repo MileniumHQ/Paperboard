@@ -11,7 +11,7 @@ use paper::{
     ComputerInfo, PanelInfo, Report, Words,
     blocks::{self, Blocks, Call, Choice, Does, Offer, Reply, Said, field, flag, number, own, text},
     is_under,
-    lang::Strings,
+    lang::{Strings, in_words},
     strings,
 };
 use serde_json::{Value, json};
@@ -67,9 +67,7 @@ impl OwnBlocks {
     fn problems(&self, lang: &str) -> Value {
         let mut all: Vec<_> = self.problems.iter().flat_map(|(panel, own)| own.iter().rev().map(move |own| (panel, own))).collect();
         all.sort_by_key(|(_, own)| u64::MAX - own.at);
-        let base = |tag: &str| tag.split('-').next().unwrap_or_default().to_lowercase();
-        let close = |words: &Words| words.iter().find(|(tag, _)| base(tag) == base(lang)).map(|(_, text)| text.clone());
-        let say = |words: &Words| close(words).or_else(|| words.get("en").cloned()).unwrap_or_default();
+        let say = |words: &Words| in_words(words, lang);
         all.into_iter()
             .map(|(panel, own)| json!({ "panel": panel, "key": own.key, "title": say(&own.report.title), "message": say(&own.report.why), "at": own.at }))
             .collect()

@@ -46,7 +46,7 @@ impl Added {
 }
 
 fn hosts(home: &Path) -> Result<Hosts> {
-    endpoints::of(home, endpoints::PAPERBOARD, &::online::hosts()).map_err(|error| Problem::system(format!("{error:#}")))
+    endpoints::hosts(home, ::online::hosts()).map_err(|error| Problem::system(format!("{error:#}")))
 }
 
 /// What it takes to use a place, for another computer of the group.

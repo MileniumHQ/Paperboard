@@ -10,6 +10,7 @@ mod older;
 mod own_blocks;
 mod packages;
 mod panels;
+mod preferences;
 mod running;
 mod service;
 mod vault;

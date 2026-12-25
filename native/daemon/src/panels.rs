@@ -10,11 +10,11 @@ use std::{
 };
 
 use anyhow::{Context, Result, ensure};
-use paper::{PanelInfo, place};
+use paper::{Endpoint, PanelInfo, place};
 use serde::Deserialize;
 use tokio::{net::TcpStream, process::Command, sync::oneshot, time::timeout};
 
-use crate::{endpoints::Endpoints, older};
+use crate::older;
 
 /// How long a panel that was told to stop has to do it.
 const STOP: Duration = Duration::from_secs(3);
@@ -24,7 +24,7 @@ pub struct Panel {
     /// A PNG picture.
     pub icon: Vec<u8>,
     /// The online services it uses.
-    pub endpoints: Endpoints,
+    pub endpoints: Vec<Endpoint>,
     folder: PathBuf,
     program: PathBuf,
 }
@@ -44,11 +44,12 @@ struct Manifest {
     #[serde(default)]
     blocks: bool,
     #[serde(default)]
-    endpoints: BTreeMap<String, Endpoint>,
+    endpoints: BTreeMap<String, Service>,
 }
 
 #[derive(Deserialize)]
-struct Endpoint {
+struct Service {
+    name: String,
     url: String,
 }
 
@@ -82,7 +83,7 @@ fn read(folder: &Path) -> Result<Panel> {
             blocks: manifest.blocks,
         },
         icon,
-        endpoints: manifest.endpoints.into_iter().map(|(name, endpoint)| (name, endpoint.url)).collect(),
+        endpoints: manifest.endpoints.into_iter().map(|(id, Service { name, url })| Endpoint { id, name, url: url.clone(), default: url }).collect(),
         program: folder.join(manifest.program),
         folder: folder.into(),
     })

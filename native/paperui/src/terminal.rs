@@ -448,7 +448,10 @@ impl Terminal {
             const MOST: usize = 12;
             let shown: Vec<_> = text.lines().take(MOST).collect();
             let shown = shown.join("\n") + if text.lines().count() > MOST { "\n…" } else { "" };
-            let said = nodes![PaperText { preset: PaperTextPreset::Body, children: words("paste.body"), ..Default::default() }, PaperCode { children: shown }];
+            let said = nodes![
+                PaperText { preset: PaperTextPreset::Body, children: words("paste.body"), ..Default::default() },
+                PaperCode { children: shown, ..Default::default() }
+            ];
             children.extend(nodes![PaperModal {
                 key: "paste".into(),
                 title: words("paste.title"),

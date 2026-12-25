@@ -226,6 +226,41 @@ pub enum Control {
         /// What went wrong.
         why: Option<String>,
     },
+    /// To apps and Settings, at first and whenever they change.
+    Preferences {
+        preferences: Preferences,
+        /// Why they can't be read. Those that come with it are what Paperboard has without any.
+        #[serde(default)]
+        why: Option<String>,
+    },
+    /// From Settings: reads them again, after they couldn't be.
+    AskPreferences,
+    /// From Settings: these from now on.
+    Prefer {
+        preferences: Preferences,
+    },
+    /// The answer when they couldn't be kept.
+    NotPreferred {
+        why: String,
+    },
+    /// To Settings, at first and whenever something of it changes: Paperboard, as `PAPERBOARD`, and its panels here.
+    Installed {
+        parts: Vec<Installed>,
+        /// Why the addresses that someone chose can't be read.
+        #[serde(default)]
+        why: Option<String>,
+    },
+    /// From Settings: another address for an online service, or its own without one.
+    ChooseEndpoint {
+        /// The ID of what uses it.
+        part: String,
+        endpoint: String,
+        url: Option<String>,
+    },
+    /// The answer when that didn't work.
+    EndpointNotChosen {
+        why: Words,
+    },
     RemoveComputer {
         id: String,
     },
@@ -242,6 +277,53 @@ pub enum Control {
         reason: Refusal,
         why: String,
     },
+}
+
+/// How Paperboard looks and starts on this computer, as v0.5 keeps it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Preferences {
+    #[serde(rename = "darkMode")]
+    pub theme: ThemeChoice,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub disable_animations: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub disable_blur: Option<bool>,
+    pub run_on_startup: bool,
+    /// A BCP 47 tag. The system's, or the browser's, without one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ThemeChoice {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+/// Whose Paperboard's own online services are.
+pub const PAPERBOARD_ITSELF: &str = "paperboard";
+
+/// Paperboard or a panel, and the online services it uses.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Installed {
+    pub info: PanelInfo,
+    pub endpoints: Vec<Endpoint>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Endpoint {
+    pub id: String,
+    /// For people.
+    pub name: String,
+    /// The address that's used, and the one it has unless someone chose another.
+    pub url: String,
+    pub default: String,
 }
 
 /// By language, as a BCP 47 tag. There's always `en`.
@@ -715,6 +797,8 @@ pub enum ViewMessage {
     Browse { address: String },
     /// Panel to window: closes it, as someone chose something that ends with that.
     Close,
+    /// Panel to window: the person is done with Paperboard. A window quits, and a browser signs out.
+    Leave,
     /// Panel to window: puts text on the clipboard.
     Copy { text: String },
     /// Window to panel: what a picture in the view looks like. A name always means the same picture.

@@ -41,6 +41,7 @@
         "dismiss": "Dismiss: {title}",
         "notRead": "Couldn't read what went wrong with {computer}'s panels"
     },
+    "startupNotSet": "Couldn't apply Run on startup",
     "tryAgain": "Try again",
     "noPanels": "No panels"
 }
