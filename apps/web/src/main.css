@@ -222,7 +222,8 @@
     --home-rises: calc(var(--paper-long-transition) + var(--paper-short-transition));
     position: relative;
     height: 100%;
-    overflow: hidden;
+    /* Hidden, it would still scroll to a widget that's found in the page or gets the keyboard */
+    overflow: clip;
     isolation: isolate;
     /* A swipe raises Home, and doesn't load the page again */
     overscroll-behavior: none;
