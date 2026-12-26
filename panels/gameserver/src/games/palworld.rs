@@ -83,7 +83,7 @@ impl Runs for Palworld {
 
     fn hosts(&self) -> Option<Hosts> {
         let systems = &[("linux", "Linux"), ("windows", "Windows")];
-        Some(Hosts { server: "palworld.server", systems, processors: &["x86_64"], processor: "hosts.processor", on_a_mac: false })
+        Some(Hosts { server: "palworld.server", systems, processors: &["x86_64"], processor: "hosts.processor", on_a_mac: true })
     }
 
     fn install(&self, job: Job) -> Pending<Map<String, Value>> {
@@ -100,7 +100,7 @@ impl Runs for Palworld {
     }
 
     fn beside(&self) -> &'static [Beside] {
-        &[Beside { id: REST, usual: REST_PORT, udp: false, label: "palworld.restPort" }]
+        &[Beside { id: REST, usual: REST_PORT, udp: false, private: true, label: "palworld.restPort" }]
     }
 
     fn makes_up(&self) -> &'static [&'static str] {

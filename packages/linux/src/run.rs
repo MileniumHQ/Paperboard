@@ -24,10 +24,14 @@ use tokio::{
 use crate::{boot, forward::Port, machine};
 
 /// It has half of the computer's memory, up to this, and takes what it uses.
-const MOST: u64 = 8 << 30;
+const MOST: u64 = 16 << 30;
 const MEGABYTE: u64 = 1 << 20;
 /// What programs load first there, when they're for another processor.
 const LOW: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/low.so"));
+/// A library that Debian has in a package of its own, as far as games use it.
+const CURL: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/curl.so"));
+/// Whom the Mac trusts, for programs that speak with websites.
+const TRUSTED: &str = "/etc/ssl/cert.pem";
 /// How long its last words may take, once it's off.
 const LAST: Duration = Duration::from_secs(2);
 /// What it's told as on Linux. No other has a meaning for a program that nobody sits at.
@@ -37,7 +41,10 @@ const SIGNALS: [(&str, SignalKind); 3] = [("TERM", SignalKind::terminate()), ("I
 struct Asked {
     files: PathBuf,
     folders: Vec<PathBuf>,
-    ports: Vec<u16>,
+    /// And whether only this computer reaches them.
+    ports: Vec<(u16, bool)>,
+    /// Its columns and rows.
+    terminal: Option<String>,
     env: Vec<(String, String)>,
     words: Vec<String>,
 }
@@ -52,7 +59,8 @@ fn read(mut words: impl Iterator<Item = String>) -> Result<Asked> {
         let of = words.next().with_context(|| format!("{word} of what?"))?;
         match word.as_str() {
             "--folder" => own.folders.push(of.into()),
-            "--port" => own.ports.push(of.parse()?),
+            "--port" | "--private" => own.ports.push((of.parse()?, word == "--private")),
+            "--terminal" => own.terminal = Some(of),
             "--env" => own.env.push((of.clone(), env::var(&of)?)),
             _ => bail!("{word} isn't known"),
         }
@@ -80,6 +88,20 @@ fn memory() -> Result<u64> {
     Ok((bytes / 2).min(MOST) / MEGABYTE * MEGABYTE)
 }
 
+/// Has the terminal that this is in change nothing of what's typed and printed, as the one in there does all of that.
+fn pass_all() -> Result<()> {
+    // SAFETY: it's filled in before it's read, and changed and given back as the C library has it
+    let went = unsafe {
+        let mut now = std::mem::zeroed();
+        libc::tcgetattr(libc::STDIN_FILENO, &raw mut now) == 0 && {
+            libc::cfmakeraw(&raw mut now);
+            libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, &raw const now) == 0
+        }
+    };
+    ensure!(went, "it's in no terminal: {}", std::io::Error::last_os_error());
+    Ok(())
+}
+
 fn file(own: impl Into<OwnedFd>) -> File {
     own.into().into()
 }
@@ -90,8 +112,8 @@ pub fn run(words: impl Iterator<Item = String>) -> Result<ExitCode> {
     // Before the machine, as a port may be another program's
     let open = async {
         let mut open = Vec::new();
-        for port in &own.ports {
-            open.push(Port::open(*port).await.with_context(|| format!("port {port}"))?);
+        for (port, private) in &own.ports {
+            open.push(Port::open(*port, *private).await.with_context(|| format!("port {port}"))?);
         }
         Ok::<_, anyhow::Error>(open)
     };
@@ -103,6 +125,11 @@ pub fn run(words: impl Iterator<Item = String>) -> Result<ExitCode> {
     let place = env::current_dir()?;
     fs::write(beside.path().join("start"), boot::start(place.to_str().context("its folder has a name that can't be read")?, &own.env, &own.words))?;
     fs::write(beside.path().join("low.so"), LOW)?;
+    fs::write(beside.path().join("curl.so"), CURL)?;
+    fs::copy(TRUSTED, beside.path().join("trusted.pem")).context(TRUSTED)?;
+    if let Some(terminal) = &own.terminal {
+        fs::write(beside.path().join("terminal"), terminal)?;
+    }
     let start = beside.path().join("files");
     fs::write(&start, boot::files(&fs::read(own.files.join("files"))?)?)?;
     let mut folders = vec![("files".into(), own.files.clone(), true), ("own".into(), beside.path().into(), true)];
@@ -155,6 +182,9 @@ pub fn run(words: impl Iterator<Item = String>) -> Result<ExitCode> {
         });
     }
     drop(within);
+    if own.terminal.is_some() {
+        pass_all()?;
+    }
     machine::run(parts, file(std::io::stderr().as_fd().try_clone_to_owned()?))?;
     let code: u8 = end.recv_timeout(LAST).context("it ended by itself")??;
     Ok(code.into())

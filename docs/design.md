@@ -61,6 +61,10 @@ Some game servers are only made for Linux on Intel. On a Mac, each runs in a sma
   `src/lib.rs`. What changes in that Linux itself is only in memory.
 - **`low/low.rs` is for Mono**, which Unity's games and Terraria have. It wants memory in the lowest 2 GB, and macOS's translation passes over
   that wish.
+- **`low/curl.rs` is for Team Fortress 2**, which only turns that library on and off, but doesn't start without it.
+- **A game that's in a terminal on Linux is in one there too**: Source's print late and read nothing without. The Mac's own then passes
+  everything on as it is.
+- **What only the panel uses stays private**: such a port, as Rust's for commands, is open at `127.0.0.1` alone.
 - **The program has to be signed for it**: a panel with an `entitlements.plist` is signed with that on a Mac, also ad hoc.
 
 ## What comes from the web

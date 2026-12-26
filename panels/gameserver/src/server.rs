@@ -714,8 +714,13 @@ impl Server {
             if !linux::is_here(&linux) {
                 bail!(Lacks::Runtime(Runtime::Linux));
             }
-            let ports: Vec<u16> = [to].into_iter().chain(also.iter().copied()).collect();
-            launch.command = linux::within(&linux, &launch.command, &linux::Given { folders: &[&self.folder], ports: &ports })?;
+            let private: Vec<u16> = beside.iter().filter(|(own, ..)| own.private).map(|(_, port, _)| *port).collect();
+            let ports: Vec<u16> = [to].into_iter().chain(also.iter().copied()).filter(|port| !private.contains(port)).collect();
+            launch.command = linux::within(
+                &linux,
+                &launch.command,
+                &linux::Given { folders: &[&self.folder], ports: &ports, private: &private, terminal: runs.terminal() },
+            )?;
         }
         let mut own = runs.begins(&self.its(), &facts);
         own.extend(beside.iter().map(|(own, port, _)| (own.id.into(), (*port).into())));

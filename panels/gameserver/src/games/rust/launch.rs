@@ -37,8 +37,10 @@ pub fn launch(its: &Its, facts: &Facts, moved: Option<u16>) -> Result<Launch> {
     }
     command.args(["-batchmode", "-nographics", "-logfile", "-"]);
     command.args(["+server.ip", "0.0.0.0", "+server.port", &moved.unwrap_or(facts.port).to_string(), "+server.queryport", &port(QUERY)?]);
-    // Only this computer can tell it something. It reads the password nowhere but here
-    command.args(["+rcon.ip", "127.0.0.1", "+rcon.port", &port(RCON)?, "+rcon.web", "1", "+rcon.password", password]);
+    // Only this computer can tell it something: the small Linux of a Mac passes that port on from there alone.
+    // It reads the password nowhere but here
+    let hears = if cfg!(target_os = "macos") { "0.0.0.0" } else { "127.0.0.1" };
+    command.args(["+rcon.ip", hears, "+rcon.port", &port(RCON)?, "+rcon.web", "1", "+rcon.password", password]);
     command.args(["+app.port", &port(APP_PORT)?, "+server.identity", IDENTITY, "+server.level", "Procedural Map"]);
     command.args(options::arguments(&saved.settings));
     let words = if facts.version.is_empty() { "rust.starting" } else { "rust.startingVersion" };

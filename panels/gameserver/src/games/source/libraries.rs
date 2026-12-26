@@ -15,7 +15,8 @@ use crate::{WORDS, games::Lacks};
 /// Where a server looks for its libraries. Fails with those that aren't anywhere.
 pub fn folders(source: &Source, install: &Path, lang: &str) -> Result<Vec<PathBuf>> {
     let mut all: Vec<PathBuf> = source.libraries.iter().map(|own| install.join(own)).collect();
-    if source.lends.is_empty() || cfg!(windows) {
+    // A Mac's small Linux has them
+    if source.lends.is_empty() || !cfg!(target_os = "linux") {
         return Ok(all);
     }
     let mut missing = missing(source, install, &all, lang)?;

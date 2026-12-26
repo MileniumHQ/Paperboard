@@ -149,6 +149,10 @@ pub struct Given<'a> {
     /// Folders that it can change, and what it only reads.
     pub folders: &'a [&'a Path],
     pub ports: &'a [u16],
+    /// Those that only this computer reaches.
+    pub private: &'a [u16],
+    /// The columns and rows of the terminal that it's in, if it's in one.
+    pub terminal: Option<(u16, u16)>,
 }
 
 /// The command that runs another one in a small Linux. `folder` is where `get` put what it takes. The program that
@@ -160,8 +164,13 @@ pub fn within(folder: &Path, command: &Command, given: &Given) -> Result<Command
     for path in given.folders {
         own.arg("--folder").arg(path);
     }
-    for port in given.ports {
-        own.args(["--port", &port.to_string()]);
+    for (word, ports) in [("--port", given.ports), ("--private", given.private)] {
+        for port in ports {
+            own.args([word, &port.to_string()]);
+        }
+    }
+    if let Some((columns, rows)) = given.terminal {
+        own.args(["--terminal", &format!("{columns} {rows}")]);
     }
     // Only the names: others on the computer can read what a program is started with
     for (name, value) in command.get_envs() {
@@ -195,10 +204,13 @@ mod tests {
     fn a_command_says_no_secret_in_its_words() {
         let mut command = Command::new("server");
         command.current_dir("/srv/a b").args(["--port", "1"]).env("PASSWORD", "secret").env_remove("PATH");
-        let given = Given { folders: &[Path::new("/srv/a b")], ports: &[34197] };
+        let given = Given { folders: &[Path::new("/srv/a b")], ports: &[34197], private: &[34198], terminal: Some((80, 24)) };
         let own = within(Path::new("/linux"), &command, &given).unwrap();
         let words: Vec<_> = own.get_args().map(|own| own.to_string_lossy()).collect();
-        assert_eq!(words[2..], ["--folder", "/srv/a b", "--port", "34197", "--env", "PASSWORD", "--", "server", "--port", "1"]);
+        assert_eq!(
+            words[2..],
+            ["--folder", "/srv/a b", "--port", "34197", "--private", "34198", "--terminal", "80 24", "--env", "PASSWORD", "--", "server", "--port", "1"]
+        );
         assert!(own.get_envs().eq([("PASSWORD".as_ref(), Some("secret".as_ref()))]));
         assert_eq!(own.get_current_dir(), command.get_current_dir());
     }

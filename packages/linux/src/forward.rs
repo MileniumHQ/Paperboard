@@ -2,7 +2,7 @@
 use std::{
     collections::HashMap,
     io,
-    net::{Ipv6Addr, SocketAddr},
+    net::{Ipv4Addr, Ipv6Addr, SocketAddr},
     sync::{Arc, Mutex, PoisonError},
     time::Duration,
 };
@@ -27,9 +27,9 @@ pub struct Port {
 }
 
 impl Port {
-    /// At all of the computer's addresses.
-    pub async fn open(number: u16) -> io::Result<Self> {
-        let at = SocketAddr::from((Ipv6Addr::UNSPECIFIED, number));
+    /// At all of the computer's addresses, or only at the one that nobody else reaches.
+    pub async fn open(number: u16, private: bool) -> io::Result<Self> {
+        let at = if private { SocketAddr::from((Ipv4Addr::LOCALHOST, number)) } else { SocketAddr::from((Ipv6Addr::UNSPECIFIED, number)) };
         Ok(Self { number, tcp: TcpListener::bind(at).await?, udp: UdpSocket::bind(at).await? })
     }
 

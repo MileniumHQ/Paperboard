@@ -42,6 +42,12 @@ for own in proc sys dev; do mount --rbind /$own /root/$own; done
 mount -t tmpfs -o mode=1777 tmp /root/tmp
 mkdir -p /root/run/paperboard
 cp /own/start /root/run/paperboard/start
+cp /own/curl.so /root/usr/lib/x86_64-linux-gnu/libcurl-gnutls.so.4
+# Where programs look for them, each in a place of its own
+mkdir -p /root/etc/ssl/certs /root/usr/lib/ssl /root/etc/pki/tls/certs
+for own in /etc/ssl/certs/ca-certificates.crt /etc/ssl/cert.pem /usr/lib/ssl/cert.pem /etc/pki/tls/certs/ca-bundle.crt; do
+    cp /own/trusted.pem "/root$own"
+done
 if [ -d /rosetta ]; then
     cp /own/low.so /root/run/paperboard/low.so
     echo /run/paperboard/low.so > /root/etc/ld.so.preload
@@ -65,13 +71,19 @@ END
 chmod +x /bin/leased
 udhcpc -i eth0 -s /bin/leased -t 10 -T 1 -n > /dev/null 2>&1 || fail "network"
 
-# The program has pipes, as it does under Paperboard on Linux
+# The program has pipes, or a terminal at the end of them, as it does under Paperboard on Linux
 mkfifo -m 666 /in /out
 # Not cat, which holds on to the pipe while it waits, so that the program could never let go of it
 tee /in < /dev/hvc1 > /dev/null &
 cat /out > /dev/hvc1 &
 prints=$!
-chroot /root /usr/bin/setpriv --reuid=1000 --regid=1000 --clear-groups /bin/sh /run/paperboard/start < /in > /out 2>&1 &
+set -- /bin/sh /run/paperboard/start
+# Some print only now and then, and read nothing, when they aren't in a terminal
+if [ -f /own/terminal ]; then
+    read -r columns rows < /own/terminal
+    set -- /usr/bin/script -qe -E always -c "stty cols $columns rows $rows; exec $*" /dev/null
+fi
+chroot /root /usr/bin/setpriv --reuid=1000 --regid=1000 --clear-groups "$@" < /in > /out 2>&1 &
 runs=$!
 while read -r signal; do kill "-$signal" "$runs"; done < /dev/hvc2 &
 wait "$runs"

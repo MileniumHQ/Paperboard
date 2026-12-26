@@ -185,6 +185,8 @@ pub struct Beside {
     pub id: &'static str,
     pub usual: u16,
     pub udp: bool,
+    /// Only this panel uses it, at the computer that it's on.
+    pub private: bool,
     /// The key of what it's called.
     pub label: &'static str,
 }

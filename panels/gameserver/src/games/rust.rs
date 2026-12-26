@@ -50,9 +50,9 @@ const FPS: &str = "server-fps";
 const ENTITIES: &str = "entities";
 
 const BESIDE: [Beside; 3] = [
-    Beside { id: RCON, usual: 28016, udp: false, label: "rust.ports.rcon" },
-    Beside { id: QUERY, usual: 28017, udp: true, label: "rust.ports.query" },
-    Beside { id: APP_PORT, usual: 28082, udp: false, label: "rust.ports.app" },
+    Beside { id: RCON, usual: 28016, udp: false, private: true, label: "rust.ports.rcon" },
+    Beside { id: QUERY, usual: 28017, udp: true, private: false, label: "rust.ports.query" },
+    Beside { id: APP_PORT, usual: 28082, udp: false, private: false, label: "rust.ports.app" },
 ];
 
 pub static APP: App = App { id: 258_550, name: "Rust", branch: PUBLIC, program: if cfg!(windows) { "RustDedicated.exe" } else { "RustDedicated" } };
@@ -70,7 +70,7 @@ impl Runs for Rust {
 
     fn hosts(&self) -> Option<Hosts> {
         let systems = &[("linux", "Linux"), ("windows", "Windows")];
-        Some(Hosts { server: "rust.server", systems, processors: &["x86_64"], processor: "hosts.processor", on_a_mac: false })
+        Some(Hosts { server: "rust.server", systems, processors: &["x86_64"], processor: "hosts.processor", on_a_mac: true })
     }
 
     fn install(&self, job: Job) -> Pending<Map<String, Value>> {
