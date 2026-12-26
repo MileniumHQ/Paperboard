@@ -28,7 +28,7 @@ impl Ease {
 }
 
 /// CSS's `ease`, which PaperUI's transitions have where they name none.
-const EASE: Ease = Ease(0.25, 0.1, 0.25, 1.);
+pub const EASE: Ease = Ease(0.25, 0.1, 0.25, 1.);
 
 /// A number on its way to another one.
 #[derive(Clone, Copy)]

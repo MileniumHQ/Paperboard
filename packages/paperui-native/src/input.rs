@@ -11,12 +11,15 @@ use unicode_segmentation::UnicodeSegmentation;
 use crate::{
     FONT_CODE, FONT_ROUNDED,
     draw::{
-        icon,
+        edge, icon,
         name::{Edge, name},
         styled::part,
     },
     files::Language,
     lines::{Edit, indent, new_line},
+    mix,
+    motion::{EASE, toward},
+    scroll::{Scrolled, bar, rolls},
     styled::highlight,
     tint,
     tokens::{self as t, Theme},
@@ -868,17 +871,14 @@ impl Input {
 }
 
 impl Input {
-    fn draw_code(&self, code: &Code, theme: Theme, cx: &mut Context<Self>) -> Stateful<Div> {
-        div()
+    fn draw_code(&self, code: &Code, theme: Theme, window: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {
+        let own = div()
             .id("field")
             .role(Role::MultilineTextInput)
             .aria_label(self.name.clone())
             .key_context("Input lines code")
             .track_focus(&self.focus)
             .size_full()
-            .overflow_y_scroll()
-            .when(!code.wraps, |own| own.overflow_x_scroll())
-            .track_scroll(&code.page)
             // So that it's as wide as its longest line
             .flex()
             .items_start()
@@ -888,7 +888,9 @@ impl Input {
             .line_height(relative(1.55))
             .text_size(px(t::TEXT_SIZE_2))
             .text_color(theme.text)
-            .child(Line(cx.entity()))
+            .child(Line(cx.entity()));
+        let across = (!code.wraps).then(|| bar(Scrolled::Part(code.page.clone()), Axis::Horizontal, "bar across", window, cx).1);
+        rolls(own.children(across), Axis::Vertical, &code.page, "bar", window, cx).when(!code.wraps, |own| own.overflow_x_scroll())
     }
 
     fn draw_styled(&self, label: &str, focused: bool, theme: Theme, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -921,7 +923,7 @@ impl Input {
             .child(Line(cx.entity()))
     }
 
-    fn draw(&self, focused: bool, theme: Theme, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn draw(&self, focused: bool, theme: Theme, window: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {
         let own = &self.own;
         let (height, size) = match own.size {
             ControlSize::Tiny | ControlSize::Small => (t::FIELD_SIZE_SMALL, t::TEXT_SIZE_2),
@@ -933,6 +935,12 @@ impl Input {
         if let Some(looks) = &self.looks {
             return self.draw_styled(&looks.own.label, focused, theme, cx);
         }
+        let used = f32::from(u8::from(focused));
+        let edges = toward("edges", used, used, t::MEDIUM_TRANSITION, EASE, window, cx);
+        let line = toward("line", used, used, t::SHORT_TRANSITION, EASE, window, cx);
+        // An icon stands nearer to the edge, which counts from outside the border
+        let (padding, before) = if is_small { (t::UIGAP_THREEFOURTHS, t::UIGAP_HALF) } else { (t::UIGAP, t::UIGAP_THREEFOURTHS) };
+        let fill = if own.disabled { theme.surface_inset } else { theme.field };
         div()
             .id("field")
             .role(match own.r#type {
@@ -946,7 +954,7 @@ impl Input {
             .relative()
             .flex()
             .items_center()
-            .gap(px(t::UIGAP_ONEFOURTH))
+            .gap(px(t::UIGAP_ONEFOURTH + t::BORDER_WIDTH))
             .w_full()
             .map(|field| match own.rows {
                 Some(rows) => {
@@ -954,39 +962,31 @@ impl Input {
                 }
                 None => field.h(px(height)),
             })
-            .px(px(t::UIGAP))
-            .when(!own.icon.is_empty(), |field| field.pl(px(if is_small { t::UIGAP_HALF } else { t::UIGAP_THREEFOURTHS })))
-            .rounded(px(t::BORDER_RADIUS))
+            .px(px(padding))
+            .when(!own.icon.is_empty(), |field| field.pl(px(before - t::BORDER_WIDTH)))
+            .rounded(px(t::CONTROL_RADIUS))
             .border_1()
             .map(|field| {
                 if own.label.is_empty() {
-                    return field.border_color(if wrong { theme.danger } else { theme.border }).bg(theme.field);
+                    let color = if wrong { theme.danger.into() } else { mix(theme.border_emphasis, edges, theme.border) };
+                    return field.border_color(color).bg(fill);
                 }
-                let edge = if wrong {
-                    Edge::Wrong
-                } else if focused {
-                    Edge::Used
-                } else {
-                    Edge::Plain
-                };
-                field.border_color(transparent_black()).children(name(&own.label, edge, t::BORDER_RADIUS, theme.field, theme))
+                let edge = if wrong { Edge::Wrong } else { Edge::Used(edges) };
+                field.border_color(transparent_black()).children(name(&own.label, edge, t::CONTROL_RADIUS, fill, theme))
             })
             .text_size(px(size))
-            .when(wrong, |field| field.text_color(theme.danger_ink))
-            .when(own.disabled, |field| field.opacity(t::OPACITY_DISABLED).cursor_not_allowed())
-            .when(!own.disabled, |field| field.cursor(CursorStyle::IBeam))
+            .map(|field| match own.disabled {
+                true => field.text_color(theme.text_faint).cursor_not_allowed(),
+                false => field.when(wrong, |field| field.text_color(theme.danger_ink)).cursor(CursorStyle::IBeam),
+            })
             .when(!own.icon.is_empty(), |field| {
                 field.child(icon(own.icon.clone(), if is_small { t::ICON_SIZE_SMALL } else { t::ICON_SIZE_MEDIUM }).text_color(theme.text_faint))
             })
             .child(div().flex_1().min_w_0().child(Line(cx.entity())))
-            .when(focused && own.label.is_empty(), |field| {
-                // Its own shape, as rounded corners don't cut what's inside
-                let line = div().absolute().inset(px(-1.)).rounded(px(t::BORDER_RADIUS)).border_b(px(if is_small {
-                    t::THICK_BORDER_WIDTH
-                } else {
-                    t::THICKEST_BORDER_WIDTH
-                }));
-                field.child(line.border_color(if wrong { theme.danger } else { theme.primary }))
+            .when(line > 0. && own.label.is_empty() && !own.disabled, |field| {
+                let height = line * if is_small { t::THICK_BORDER_WIDTH } else { t::THICKEST_BORDER_WIDTH };
+                let color = if wrong { theme.danger } else { theme.primary };
+                field.child(edge(Axis::Horizontal, height, Corners::all(px(t::CONTROL_RADIUS - t::BORDER_WIDTH)), color))
             })
     }
 }
@@ -1000,8 +1000,8 @@ impl Render for Input {
             cx.emit(Typed::Left);
         }
         let field = match &self.code {
-            Some(code) => self.draw_code(code, theme, cx),
-            None => self.draw(focused, theme, cx),
+            Some(code) => self.draw_code(code, theme, window, cx),
+            None => self.draw(focused, theme, window, cx),
         };
         let field = moves!(field, cx,
             Left: left false, Right: right false, WordLeft: word_before false, WordRight: word_after false, Home: start false, End: end false,

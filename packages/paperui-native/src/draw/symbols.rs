@@ -367,13 +367,7 @@ impl Pen<'_, '_> {
                     let edge = if wrong { theme.danger } else { theme.border };
                     return field.border_color(if open { theme.primary } else { edge }).bg(theme.field);
                 }
-                let edge = if wrong {
-                    Edge::Wrong
-                } else if open {
-                    Edge::Used
-                } else {
-                    Edge::Plain
-                };
+                let edge = if wrong { Edge::Wrong } else { Edge::Used(f32::from(u8::from(open))) };
                 field.border_color(transparent_black()).children(name(&own.label, edge, t::CONTROL_RADIUS, theme.field, theme))
             })
             .text_size(px(size))
@@ -618,6 +612,7 @@ impl Pen<'_, '_> {
             });
         });
         let lang = self.view.lang();
+        let bar = bar(Scrolled::Lines(list_state.clone()), Axis::Vertical, at.child("bar").id(), self.window, self.cx).1;
         let rows = list(list_state, move |place, _, cx| {
             let own = state.read(cx);
             let range = match &own.rows[place] {
@@ -672,7 +667,7 @@ impl Pen<'_, '_> {
         });
         let stop = focus.clone().tab_stop(true);
         let grid = div().id(at.child("grid").id()).role(Role::ListBox).track_focus(&stop).flex_1().min_h_0().flex().flex_col();
-        grid.child(rows.w_full().flex_1().min_h_0()).into_any_element()
+        grid.relative().child(rows.w_full().flex_1().min_h_0()).child(bar).into_any_element()
     }
 
     /// The page of a few letters.

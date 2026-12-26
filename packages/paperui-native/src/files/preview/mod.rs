@@ -506,7 +506,7 @@ impl Render for Preview {
         let narrow = size.width < px(NARROW);
         let rim = rim(size.width);
         let shown = match &mut self.shown {
-            Shown::Loading => loader("loading".into(), paper::LoaderStatus::Indeterminate, t::CONTROL_SIZE_LARGE, None, theme),
+            Shown::Loading => loader("loading".into(), paper::LoaderStatus::Indeterminate, t::CONTROL_SIZE_LARGE, None, theme, window, cx),
             Shown::Card => column(t::SIZE_PANEL_SMALL).child(paper(theme).child(self.card.clone())).into_any_element(),
             Shown::Photo(own) => div().size_full().child(own.clone()).into_any_element(),
             Shown::Pages(own) => div().size_full().child(own.clone()).into_any_element(),
@@ -526,7 +526,7 @@ impl Render for Preview {
                 let note = own.changed.then(|| div().flex_none().on_any_mouse_down(|_, _, cx| cx.stop_propagation()).child(self.note.clone()));
                 column(t::SIZE_PANEL_WIDE).children(note).child(page).into_any_element()
             }
-            Shown::Document(own) => own.draw(theme).into_any_element(),
+            Shown::Document(own) => own.draw(theme, window, cx).into_any_element(),
             Shown::Sheet(own) => own.draw(theme, window, cx).into_any_element(),
         };
         let view = cx.entity();

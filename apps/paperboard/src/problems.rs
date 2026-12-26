@@ -25,6 +25,7 @@ pub struct Problems {
     asked: u32,
     /// The panel whose list is open.
     pub open: Option<String>,
+    scroll: ScrollHandle,
     /// Where the button is that opened it, and how tall it is.
     seen: Rc<Cell<(Bounds<Pixels>, Pixels)>>,
 }
@@ -273,7 +274,14 @@ impl Shell {
             .child(canvas(measure, |_, _, _, _| {}).absolute().inset(px(-ui::BORDER_WIDTH)))
             .child(draw_tail(tail, above, theme))
             .child(div().flex_none().px(px(ui::UIGAP_ONEFOURTH)).text_size(px(ui::TEXT_SIZE_4)).font_weight(FontWeight::SEMIBOLD).child(self.name_of(panel)))
-            .child(div().id("problem rows").flex().flex_col().gap(px(ui::UIGAP_HALF)).min_h_0().overflow_y_scroll().children(rows))
+            .child(ui::scroll::rolls(
+                div().id("problem rows").flex().flex_col().gap(px(ui::UIGAP_HALF)).min_h_0().children(rows),
+                Axis::Vertical,
+                &self.problems.scroll,
+                "problems bar",
+                window,
+                cx,
+            ))
             .on_mouse_down_out(cx.listener(move |shell, press: &MouseDownEvent, _, cx| {
                 // Its button's own press closes it
                 if !seen.contains(&press.position) {

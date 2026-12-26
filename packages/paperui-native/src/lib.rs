@@ -10,6 +10,7 @@ mod lines;
 mod map;
 pub mod motion;
 mod picture;
+pub mod scroll;
 mod styled;
 mod symbols;
 mod terminal;

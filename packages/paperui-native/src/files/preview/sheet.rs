@@ -2,7 +2,10 @@
 use gpui::{prelude::FluentBuilder, *};
 
 use super::{column, cut, paper};
-use crate::tokens::{self as t, Theme};
+use crate::{
+    scroll::{Scrolled, bar},
+    tokens::{self as t, Theme},
+};
 
 /// How many rows are shown.
 const ROWS: usize = 1000;
@@ -121,7 +124,7 @@ impl Sheet {
             .collect();
     }
 
-    pub fn draw(&mut self, theme: Theme, window: &Window, _: &App) -> Div {
+    pub fn draw(&mut self, theme: Theme, window: &mut Window, cx: &mut App) -> Div {
         if self.widths.len() != self.head.len() {
             self.measure(window);
         }
@@ -157,7 +160,8 @@ impl Sheet {
             .track_scroll(&self.scroll)
             .overflow_scroll()
             .child(div().relative().min_w_full().w(whole).h(height).children(rows.collect::<Vec<_>>()));
-        let page = paper(theme).flex().flex_col().overflow_hidden().text_size(px(t::TEXT_SIZE_2)).child(head).child(cells);
+        let bars = [Axis::Vertical, Axis::Horizontal].map(|axis| bar(Scrolled::Part(self.scroll.clone()), axis, ("bar", axis as usize), window, cx).1);
+        let page = paper(theme).relative().flex().flex_col().overflow_hidden().text_size(px(t::TEXT_SIZE_2)).child(head).child(cells).children(bars);
         column(t::SIZE_PANEL_WIDE).child(page).children(cut(&self.note, theme))
     }
 }

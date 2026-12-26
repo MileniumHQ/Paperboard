@@ -12,6 +12,7 @@ use crate::{
     FONT_CODE, FONT_ICONS,
     draw::icon,
     picture::Picture,
+    scroll::{Scrolled, bar, rolls},
     tokens::{self as t, Theme},
 };
 
@@ -334,14 +335,15 @@ pub struct Document {
     blocks: std::rc::Rc<Vec<Block>>,
     note: SharedString,
     list: ListState,
+    scroll: ScrollHandle,
 }
 
 impl Document {
     pub fn new(blocks: Vec<Block>, note: SharedString) -> Self {
-        Self { list: ListState::new(blocks.len(), ListAlignment::Top, px(400.)), blocks: blocks.into(), note }
+        Self { list: ListState::new(blocks.len(), ListAlignment::Top, px(400.)), scroll: ScrollHandle::new(), blocks: blocks.into(), note }
     }
 
-    pub fn draw(&self, theme: Theme) -> Div {
+    pub fn draw(&self, theme: Theme, window: &mut Window, cx: &mut App) -> Div {
         let page = paper(theme).text_size(px(t::TEXT_SIZE_3)).line_height(relative(t::LEADING_SNUG * 1.1));
         let page = if self.blocks.len() > MANY {
             let blocks = self.blocks.clone();
@@ -351,11 +353,12 @@ impl Document {
                     .child(draw(&blocks[place], &place.to_string(), &Look { theme, page: false, pictures: &HashMap::new() }, window))
                     .into_any_element()
             };
-            page.h_full().child(list(self.list.clone(), part).size_full()).into_any_element()
+            let (gutter, bar) = bar(Scrolled::Lines(self.list.clone()), Axis::Vertical, "bar", window, cx);
+            page.h_full().relative().pr(gutter).child(list(self.list.clone(), part).size_full()).child(bar).into_any_element()
         } else {
             let blocks = self.blocks.clone();
             let whole = Whole { blocks, theme };
-            page.id("document").overflow_y_scroll().p(px(t::UIGAP_DOUBLE)).child(whole).into_any_element()
+            rolls(page.id("document").p(px(t::UIGAP_DOUBLE)).child(whole), Axis::Vertical, &self.scroll, "bar", window, cx).into_any_element()
         };
         column(t::SIZE_PANEL_LARGE).child(page).children(cut(&self.note, theme))
     }

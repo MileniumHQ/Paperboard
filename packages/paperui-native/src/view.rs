@@ -410,7 +410,8 @@ impl PaperView {
 
     /// A field of one line has the keyboard.
     pub(crate) fn is_in_field(&self, window: &Window, cx: &App) -> bool {
-        self.inputs.values().map(|own| own.read(cx)).any(|own| own.is_field() && own.focus_handle(cx).is_focused(window))
+        let consoles = self.consoles.values().map(|own| &own.read(cx).input);
+        self.inputs.values().chain(consoles).map(|own| own.read(cx)).any(|own| own.is_field() && own.focus_handle(cx).is_focused(window))
     }
 
     /// Something else has the keyboard now, so what had it before doesn't get it back.
@@ -520,11 +521,11 @@ impl Render for PaperView {
             .id("paper")
             .key_context("Paper")
             .track_focus(&self.focus)
-            // A press on nothing leaves the keyboard with whatever has it
+            // A press on nothing takes the keyboard from a field, and leaves it with anything else
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|view, _, window, cx| {
-                    if view.focus.contains_focused(window, cx) {
+                    if view.focus.contains_focused(window, cx) && !view.is_in_field(window, cx) {
                         window.prevent_default();
                     }
                 }),

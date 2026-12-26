@@ -304,7 +304,7 @@ impl Pen<'_, '_> {
         let away = relative(1. - slid.share);
         let page = div().id(at.id()).absolute().top_0().bottom_0().left(away).w_full().occlude().flex().flex_col().child(ground(self.theme.surface));
         let page = page.when(slid.share < 1., |own| own.shadow(vec![element_shadow()]));
-        page.track_scroll(&scroll).overflow_y_scroll().child(inside).into_any_element()
+        self.rolls(page.child(inside), Axis::Vertical, &scroll, at).into_any_element()
     }
 
     pub(super) fn places(&mut self, own: &PaperPlaces, at: At) -> AnyElement {

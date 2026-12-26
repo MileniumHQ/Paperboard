@@ -7,6 +7,7 @@ use gpui::{prelude::FluentBuilder, *};
 use super::{readout, tool, tools};
 use crate::{
     Picture, WORDS,
+    scroll::{Scrolled, bar as scroll_bar},
     tokens::{self as t, Theme},
 };
 
@@ -199,6 +200,7 @@ impl Render for Pages {
                 readout(format!("{} / {}", now + 1, self.sizes.len()), theme),
             ],
         );
+        let scrolls = scroll_bar(Scrolled::Part(self.scroll.clone()), Axis::Vertical, "scrolls", window, cx).1;
         div()
             .relative()
             .size_full()
@@ -218,5 +220,6 @@ impl Render for Pages {
                     .child(div().relative().w(whole.width).h(whole.height).children(pages)),
             )
             .child(bar)
+            .child(scrolls)
     }
 }

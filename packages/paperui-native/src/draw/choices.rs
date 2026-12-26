@@ -300,7 +300,7 @@ impl Pen<'_, '_> {
                 if own.label.is_empty() {
                     return button.border_color(if open { theme.primary } else { theme.border }).bg(theme.surface_raised);
                 }
-                let edge = if open { Edge::Used } else { Edge::Plain };
+                let edge = Edge::Used(f32::from(u8::from(open)));
                 button.border_color(transparent_black()).children(name(&own.label, edge, t::CONTROL_RADIUS, theme.surface_raised, theme))
             })
             .text_size(px(t::TEXT_SIZE_3))
@@ -357,6 +357,7 @@ impl Pen<'_, '_> {
         let over = mix(theme.contrast, 0.06, theme.surface_raised);
         let height = (items.len() as f32 * row).min(TALLEST);
         let subtle = theme.text_subtle;
+        let (gutter, bar) = bar(Scrolled::Part(scroll.0.borrow().base_handle.clone()), Axis::Vertical, at.child("bar").id(), self.window, self.cx);
         let rows = {
             let state = state.clone();
             uniform_list(at.child("rows").id(), items.len(), move |range, _, _| {
@@ -414,7 +415,7 @@ impl Pen<'_, '_> {
             .shadow(vec![element_shadow()])
             .children(field)
             .children(none)
-            .child(rows.track_scroll(&scroll).w_full().h(px(height)));
+            .child(div().relative().w_full().h(px(height)).child(rows.track_scroll(&scroll).size_full().pr(gutter)).child(bar));
         let menu = risen(menu, self.share_of(at.child("menu")), -t::UIGAP_THIRD);
         // Above it, when there's more room
         let menu = anchored().attach(bounds, Anchor::BottomLeft).offset(point(px(0.), px(t::UIGAP_ONEFOURTH))).child(menu);

@@ -124,6 +124,8 @@ impl Pen<'_, '_> {
         let scroller = div().id(at.child("scroll").id()).absolute().inset_0().px(px(ROOM)).pt(px(top)).pb(px(ROOM)).track_scroll(&scroll);
         let scroller = if rise.is_up { scroller.overflow_scroll() } else { scroller.overflow_hidden() };
 
+        let bar = rise.is_up.then(|| bar(Scrolled::Part(scroll), Axis::Vertical, at.child("bar").id(), self.window, self.cx).1);
+
         let edit = (!own.editing && !own.on_edit.is_none() && rise.is_up).then(|| {
             let children = nodes![PaperIcon { symbol: "edit".into(), ..Default::default() }, self.view.say("home.edit")];
             let button =
@@ -148,7 +150,7 @@ impl Pen<'_, '_> {
             .relative()
             .size_full()
             .overflow_hidden()
-            .child(scroller.child(stage))
+            .child(scroller.child(stage).children(bar))
             .children(center)
             .children(edit)
             .children(note)
@@ -323,7 +325,7 @@ impl Pen<'_, '_> {
             .bg(theme.surface_raised)
             .shadow(vec![element_shadow()])
             .child(header.child(div().flex_1().min_w_0().flex().flex_col().children(words)).child(done))
-            .child(div().id(inside.id()).flex_1().min_h_0().overflow_y_scroll().track_scroll(&scroll).children(children))
+            .child(self.rolls(div().id(inside.id()).flex_1().min_h_0().children(children), Axis::Vertical, &scroll, inside))
             .into_any_element()
     }
 

@@ -4,6 +4,7 @@ pub(crate) mod beside;
 mod choices;
 mod files;
 mod home;
+mod loader;
 mod map;
 pub(crate) mod name;
 mod settings;
@@ -14,6 +15,7 @@ mod widgets;
 
 pub use choices::progress;
 pub use home::BAND;
+pub use loader::loader;
 pub use stops::Ring;
 
 use std::{
@@ -31,7 +33,8 @@ use serde_json::Value;
 use crate::{
     files::{FileBrowser, document},
     input::{Input, Typed},
-    motion::{risen, toward},
+    motion::{EASE, risen, toward},
+    scroll::{Scrolled, bar, rolls},
     tokens::{self as t, Theme},
     *,
 };
@@ -333,6 +336,9 @@ fn lifted(own: Div, share: f32, window: &Window) -> Div {
 /// What takes it all the way down.
 const PRESSED: f32 = -DEPTH / t::BORDER_WIDTH;
 
+/// The same for a toggle's knob, which rises by less under the pointer than it lies above its track.
+const PRESSES: f32 = -t::THICK_BORDER_WIDTH / (t::THICKEST_BORDER_WIDTH - t::THICK_BORDER_WIDTH);
+
 /// How near to its end something still counts as being there.
 const NEAR: f32 = 24.;
 /// How tall the app's wizards are.
@@ -580,52 +586,14 @@ pub fn hint(text: &str) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
 }
 
 /// The ring around what the keyboard is on.
-/// A ring that turns while something is going on, or a mark for how it went.
-pub fn loader(id: ElementId, status: LoaderStatus, size: f32, percent: Option<f32>, theme: Theme) -> AnyElement {
-    let arc = move |from: f32, share: f32| {
-        canvas(
-            |_, _, _| {},
-            move |bounds, _, window, _| {
-                let width = size * 0.14;
-                let mut circle = |from: f32, share: f32, color: Rgba| {
-                    let mut path = PathBuilder::stroke(px(width));
-                    let steps = (share * 48.).ceil().max(1.) as usize;
-                    for step in 0..=steps {
-                        let turn = (from + share * step as f32 / steps as f32) * TAU - FRAC_PI_2;
-                        let at = bounds.center() + point(px(turn.cos()), px(turn.sin())) * ((size - width) / 2.);
-                        if step == 0 { path.move_to(at) } else { path.line_to(at) }
-                    }
-                    if let Ok(path) = path.build() {
-                        window.paint_path(path, color);
-                    }
-                };
-                circle(0., 1., theme.surface_inset);
-                circle(from, share, theme.primary);
-            },
-        )
-        .size(px(size))
-        .flex_none()
-    };
-    let mark = |symbol: &'static str, color| {
-        let mark = icon(symbol, size * 0.75).text_color(theme.on_color);
-        div().size(px(size)).flex_none().flex().items_center().justify_center().rounded_full().bg(color).child(mark).into_any_element()
-    };
-    match (status, percent) {
-        (LoaderStatus::Success, _) => mark("check", theme.success),
-        (LoaderStatus::Error, _) => mark("close", theme.danger),
-        (LoaderStatus::Waiting, _) => arc(0., 0.).opacity(0.5).into_any_element(),
-        (LoaderStatus::Loading, percent) => arc(0., (percent.unwrap_or_default() / 100.).clamp(0., 1.)).into_any_element(),
-        _ => {
-            let turning = Animation::new(Duration::from_secs(1)).repeat_synced().with_max_fps(30.);
-            div().size(px(size)).flex_none().with_animation(id, turning, move |ring, turn| ring.child(arc(turn, 0.35))).into_any_element()
-        }
-    }
-}
-
 impl Pen<'_, '_> {
     fn scroll(&mut self, at: Place) -> ScrollHandle {
         self.seen.insert(at.id());
         self.view.scrolls.entry(at.id()).or_default().clone()
+    }
+
+    fn rolls(&mut self, own: Stateful<Div>, axis: Axis, scroll: &ScrollHandle, at: Place) -> Stateful<Div> {
+        rolls(own, axis, scroll, at.child("bar").id(), self.window, self.cx)
     }
 
     /// Draws those that aren't shown anymore, until they've faded away. A press on one does nothing.
@@ -836,12 +804,11 @@ impl Pen<'_, '_> {
             .when_some(flex.share, |own, share| own.flex_grow(f32::from(share)).flex_shrink(1.).min_w_0())
             .when_some(flex.min_width, |own, width| own.min_w(length(width)))
             .when_some(flex.min_height, |own, height| own.min_h(length(height)))
-            .when_some(scroll, |own, scroll| match flex.direction {
-                // What it's in goes on scrolling under it
-                FlexDirection::Row => own.track_scroll(&scroll).overflow_x_scroll().restrict_scroll_to_axis(),
-                _ => own.track_scroll(&scroll).overflow_y_scroll(),
-            })
             .children(children)
+            .when_some(scroll, |own, scroll| {
+                let axis = if flex.direction == FlexDirection::Row { Axis::Horizontal } else { Axis::Vertical };
+                self.rolls(own, axis, &scroll, at)
+            })
             // What covers it has every press
             .when(flex.inert, |own| own.relative().opacity(t::OPACITY_DISABLED).child(div().absolute().inset_0().occlude()))
             .into_any_element()
@@ -904,7 +871,7 @@ impl Pen<'_, '_> {
         let own = if photos { own.child(ground(self.theme.surface)) } else { own };
         match fills {
             true => own.child(column.flex_1().min_h_0()).into_any_element(),
-            false => own.track_scroll(&scroll).overflow_y_scroll().child(column.flex_none()).into_any_element(),
+            false => self.rolls(own.child(column.flex_none()), Axis::Vertical, &scroll, at).into_any_element(),
         }
     }
 
@@ -1335,7 +1302,7 @@ impl Pen<'_, '_> {
             .overflow_hidden()
             .map(|code| match own.wrap {
                 true => code.child(words.block()),
-                false => code.child(div().id(at.id()).flex().track_scroll(&scroll).overflow_x_scroll().restrict_scroll_to_axis().child(words)),
+                false => code.child(self.rolls(div().id(at.id()).flex().child(words), Axis::Horizontal, &scroll, at)),
             })
             .child(div().absolute().top(px(t::UIGAP_HALF)).right(px(t::UIGAP_HALF)).child(copy))
             .into_any_element()
@@ -1658,9 +1625,10 @@ impl Pen<'_, '_> {
         let footer = self.nodes(&step.footer, at.child("footer"));
         let back = self.nodes(&step.back, at.child("back"));
         let middle = div().id(at.child("middle").id()).flex().flex_col().w_full().max_w(length(step.width)).max_h_full().p(px(t::UIGAP));
+        let middle = middle.children(children);
         let middle = match step.fill {
             true => middle.h_full(),
-            false => middle.when_some(step.height, |own, height| own.h(length(height))).track_scroll(&scroll).overflow_y_scroll(),
+            false => self.rolls(middle.when_some(step.height, |own, height| own.h(length(height))), Axis::Vertical, &scroll, at),
         };
         // Without the keyboard it wouldn't hear Escape
         let focus = (!step.on_escape.is_none()).then(|| {
@@ -1700,7 +1668,7 @@ impl Pen<'_, '_> {
             .flex_col()
             .flex_1()
             .min_h_0()
-            .child(div().flex().flex_1().min_h_0().items_center().justify_center().child(middle.children(children)))
+            .child(div().flex().flex_1().min_h_0().items_center().justify_center().child(middle))
             .when(!footer.is_empty(), |own| {
                 // Both ends have as much room, so the dots are in the middle
                 let end = || div().flex().flex_1().items_center().gap(px(t::UIGAP_HALF));
@@ -1822,29 +1790,6 @@ impl Pen<'_, '_> {
             return div().flex_none().size(px(size)).children(picture.map(|own| own.cover(Corners::default()))).into_any_element();
         }
         icon(own.symbol.clone(), size).when_some(own.color, |icon, color| icon.text_color(self.theme.color(color))).into_any_element()
-    }
-
-    fn loader(&self, own: &PaperLoader, at: Place) -> AnyElement {
-        let size = match own.size {
-            ControlSize::Tiny | ControlSize::Small => t::ICON_SIZE_SMALL,
-            ControlSize::Medium => t::CONTROL_SIZE_MEDIUM,
-            ControlSize::Large => t::CONTROL_SIZE_LARGE,
-        };
-        div()
-            .flex()
-            .items_center()
-            .gap(px(t::UIGAP))
-            .when(own.centered, |own| own.size_full().flex_col().justify_center().p(px(t::UIGAP_DOUBLE)).text_center())
-            .child(loader(at.id(), own.loader_status, size, own.percent, self.theme))
-            .when(!own.label.is_empty() || !own.subtitle.is_empty(), |line| {
-                let small = matches!(own.size, ControlSize::Tiny | ControlSize::Small);
-                let label = PaperText { size: Some(if small { 2 } else { 4 }), children: own.label.clone(), ..Default::default() };
-                let subtitle = PaperText { preset: PaperTextPreset::Section, children: own.subtitle.clone(), ..Default::default() };
-                let words = [label, subtitle].into_iter().filter(|own| !own.children.is_empty());
-                let waits = own.loader_status == LoaderStatus::Waiting;
-                line.child(div().flex().flex_col().min_w_0().when(waits, |own| own.opacity(0.5)).children(words.map(|own| self.text(&own))))
-            })
-            .into_any_element()
     }
 
     fn quote(&mut self, quote: &PaperQuote, at: Place) -> AnyElement {
@@ -2002,14 +1947,20 @@ impl Pen<'_, '_> {
         };
         let [height, padding, text, glyph] = [height, padding, text, glyph].map(|own| own * self.tiled.zoom);
         let tiny = button.size == ControlSize::Tiny;
-        let fill = role(&theme, button.variant);
+        let fill = if button.done { Some(theme.success) } else { role(&theme, button.variant) };
         // A tiny one is only filled while it's on
         let fill = if tiny { button.pressed.filter(|on| *on).map(|_| fill.unwrap_or(theme.primary)) } else { fill };
         let marked = button.busy || button.done;
         let mut children = Vec::new();
         if marked {
-            let status = if button.done { LoaderStatus::Success } else { LoaderStatus::Indeterminate };
-            children.push(loader(at.child("mark").id(), status, t::ICON_SIZE_SMALL, None, theme));
+            children.push(if button.done {
+                icon("check", glyph).into_any_element()
+            } else {
+                // On a color, it has that of the words
+                let ink = fill.map(|fill| if fill == theme.primary { theme.on_primary } else { theme.on_color });
+                let inks = ink.map_or(theme, |ink| Theme { primary: ink, surface_inset: tint(ink, 0.3).into(), ..theme });
+                loader(at.child("mark").id(), LoaderStatus::Indeterminate, t::ICON_SIZE_SMALL, None, inks, self.window, self.cx)
+            });
         }
         for (place, node) in button.children.iter().enumerate() {
             match node {
@@ -2105,38 +2056,37 @@ impl Pen<'_, '_> {
         let theme = self.theme;
         let stop = self.stop(at);
         let (act, on, checked) = (self.act.clone(), toggle.on_change.clone(), toggle.checked);
-        let size = px(t::CONTROL_SIZE_TINY);
-        let (edge, glyph, color) = if checked { (theme.primary_deep, "check", theme.success_ink) } else { (theme.border_strong, "close", theme.text_faint) };
-        let knob = div()
-            .absolute()
-            // From inside the track's own line
-            .top(px(-t::THICK_BORDER_WIDTH - t::BORDER_WIDTH))
+        // Without color and paler, like all that can't be used. Its parts lie over each other, so none can be seen through
+        let ink = |color: Hsla| match toggle.disabled {
+            true => mix(Rgba::from(Hsla { s: 0., ..color }), t::OPACITY_DISABLED, theme.surface_raised),
+            false => color,
+        };
+        let to = f32::from(u8::from(checked));
+        let mut goes = |name: &'static str, to: f32, time, ease| toward(at.child(name).id(), to, to, time, ease, self.window, self.cx);
+        let slides = goes("slides", to, Duration::from_millis(380), t::EASE_SLIDE);
+        let turns = goes("turns", to, t::MID_TRANSITION, EASE);
+        // It lies flat while it's held down and on its way, and rises under the pointer
+        let flat = goes("flat", f32::from(u8::from(slides != to)), t::SHORT_TRANSITION, EASE);
+        let touch = if toggle.disabled { 0. } else { self.view.touch.share(&at.id(), self.window) };
+        let lift = (t::THICK_BORDER_WIDTH + (t::THICKEST_BORDER_WIDTH - t::THICK_BORDER_WIDTH) * touch).max(0.) * (1. - flat);
+        let (lift, size) = (self.window.pixel_snap(px(lift)), px(t::CONTROL_SIZE_TINY));
+        let edge = ink(mix(theme.primary_deep, turns, theme.border_strong));
+        let (glyph, color) = if checked { ("check", theme.success_ink) } else { ("close", theme.text_faint) };
+        let round = || div().absolute().rounded(px(t::TOGGLE_RADIUS));
+        let knob = round()
+            .top(-lift)
             .size(size)
             .flex()
             .items_center()
             .justify_center()
-            .rounded(px(t::TOGGLE_RADIUS))
-            .bg(theme.on_color)
+            .bg(ink(theme.on_color.into()))
             .border_2()
             .border_color(edge)
-            .shadow(vec![shadow(t::THICK_BORDER_WIDTH, 0., 0., edge)])
-            .child(icon(glyph, t::ICON_SIZE_SMALL).text_color(color));
-        // It slides only when it changes while in view, so a window doesn't open on moving knobs
-        let slide = Animation::new(Duration::from_millis(280)).with_easing(ease_out_quint());
-        let was = self.window.use_keyed_state(at.child("was").id(), self.cx, |_, _| checked);
-        let moved = *was.read(self.cx) != checked;
-        let left = move |knob: Div, share: f32| knob.left(size * if checked { share } else { 1. - share } - px(t::BORDER_WIDTH));
-        let knob = if is_still(self.cx) {
-            was.update(self.cx, |was, _| *was = checked);
-            left(knob, 1.).into_any_element()
-        } else if moved || self.window.use_keyed_state(at.child("moved").id(), self.cx, |_, _| false).read(self.cx) == &true {
-            let done = self.window.use_keyed_state(at.child("moved").id(), self.cx, |_, _| false);
-            done.update(self.cx, |done, _| *done = true);
-            was.update(self.cx, |was, _| *was = checked);
-            knob.with_animation(at.child(("slide", checked)).id(), slide, left).into_any_element()
-        } else {
-            left(knob, 1.).into_any_element()
-        };
+            .child(icon(glyph, t::ICON_SIZE_SMALL).font_weight(FontWeight(t::WEIGHT_EXTRABOLD)).text_color(ink(color.into())));
+        let off = mix(theme.border_emphasis, 0.5, theme.surface_raised);
+        let track = round().inset_0().border_1().border_color(ink(theme.border_strong.into())).bg(ink(mix(theme.primary, turns, off.into())));
+        // What the knob rises from stays where it is
+        let knob = div().absolute().top_0().left(self.window.pixel_snap(size * slides)).size(size).child(round().inset_0().bg(edge)).child(knob);
         div()
             .id(at.id())
             .role(Role::Switch)
@@ -2147,14 +2097,15 @@ impl Pen<'_, '_> {
             .h(size)
             .w(size * 2.)
             .rounded(px(t::TOGGLE_RADIUS))
-            .border_1()
-            .border_color(theme.border_strong)
-            .bg(if checked { theme.primary.into() } else { mix(theme.border_emphasis, 0.5, theme.surface_raised) })
+            .child(track)
             .child(knob)
             .when(self.hints && !toggle.title.is_empty(), |own| own.tooltip(hint(&toggle.title)))
             .map(|own| match toggle.disabled {
-                true => own.opacity(t::OPACITY_DISABLED).cursor_not_allowed(),
-                false => stop.on(own).cursor_pointer().on_click(move |_, _, cx| act.send(&on, !checked, cx)),
+                true => own.cursor_not_allowed(),
+                false => {
+                    let own = self.view.touch.follow(stop.on(own).cursor_pointer(), &at.id(), PRESSES, self.window);
+                    own.on_click(move |_, _, cx| act.send(&on, !checked, cx))
+                }
             })
             .into_any_element()
     }
@@ -2324,7 +2275,6 @@ impl Pen<'_, '_> {
             .when(menu && across && !list.borderless, |own| own.border_b_1().border_color(theme.border))
             .when(list.standalone, |own| own.border_1().border_color(theme.border).rounded(px(t::BORDER_RADIUS)).overflow_hidden().flex_none())
             .when(!across && !list.standalone && !list.borderless && !alone, |own| own.border_r_1().border_color(theme.border))
-            .when_some(scroll, |own, scroll| if across { own.track_scroll(&scroll).overflow_x_scroll() } else { own.track_scroll(&scroll).overflow_y_scroll() })
             // Dropped past the last one
             .when(!on.is_none(), |own| {
                 own.on_drop(move |dragged: &Dragged, _, cx| {
@@ -2334,7 +2284,11 @@ impl Pen<'_, '_> {
                     act.send(&on, order, cx);
                 })
             })
-            .children(children);
+            .children(children)
+            .when_some(scroll, |own, scroll| match across {
+                true => own.track_scroll(&scroll).overflow_x_scroll(),
+                false => self.rolls(own, Axis::Vertical, &scroll, at),
+            });
         match fades {
             Some(fades) => div().relative().flex().when(list.flex, |own| own.flex_1()).min_w_0().child(own).child(fades).into_any_element(),
             None => own.into_any_element(),
@@ -2377,7 +2331,7 @@ impl Pen<'_, '_> {
         let front = match item.loader_status {
             // As wide as the icon it stands for, so the words of all rows start at one line
             Some(status) => {
-                let loader = loader(at.child("status").id(), status, t::ICON_SIZE_SMALL, None, theme);
+                let loader = loader(at.child("status").id(), status, t::ICON_SIZE_SMALL, None, theme, self.window, self.cx);
                 Some(div().flex_none().w(px(glyph)).flex().justify_center().child(loader).into_any_element())
             }
             None if !item.front.is_empty() => {
@@ -2461,12 +2415,9 @@ impl Pen<'_, '_> {
             .when(list.standalone && last, |own| own.rounded_b(corner))
             .when(item.disabled, |own| own.opacity(t::OPACITY_DISABLED).cursor_not_allowed())
             .when(chosen > 0. && !menu, |own| {
-                let bar = div().absolute().bg(theme.primary);
-                own.child(if across {
-                    bar.left_0().right_0().bottom_0().h(px(t::THICKEST_BORDER_WIDTH * chosen))
-                } else {
-                    bar.left_0().top_0().bottom_0().w(px(t::THICKEST_BORDER_WIDTH * chosen))
-                })
+                let (top, bottom) = (if list.standalone && first { corner } else { px(0.) }, if list.standalone && last { corner } else { px(0.) });
+                let corners = Corners { top_left: top, top_right: top, bottom_left: bottom, bottom_right: bottom };
+                own.child(edge(if across { Axis::Horizontal } else { Axis::Vertical }, t::THICKEST_BORDER_WIDTH * chosen, corners, theme.primary))
             })
             .children(front)
             .child(
@@ -2652,7 +2603,7 @@ impl Pen<'_, '_> {
                 };
                 body.flex_none().h(height)
             }
-            false => body.gap(px(t::UIGAP)).p(px(t::UIGAP_DOUBLE)).track_scroll(&scroll).overflow_y_scroll(),
+            false => self.rolls(body.gap(px(t::UIGAP)).p(px(t::UIGAP_DOUBLE)), Axis::Vertical, &scroll, at),
         };
         let dialog = div()
             .id(at.id())
@@ -2817,9 +2768,9 @@ impl Pen<'_, '_> {
                     });
                 }
             })
-            .track_scroll(&scroll)
-            .map(|own| self.menu_box(own))
-            .children(children);
+            .children(children)
+            .map(|own| self.menu_box(own));
+        let list = self.rolls(list, Axis::Vertical, &scroll, at);
         let list = risen(list, self.share_of(at), -t::UIGAP_THIRD);
         let cover = self.over(at, "cover", px(0.), menu.on_close.clone());
         div()
@@ -2952,6 +2903,18 @@ impl Pen<'_, '_> {
         entity.update(self.cx, |terminal, _| terminal.describe(own));
         div().flex().flex_1().min_w_0().min_h_0().child(entity).into_any_element()
     }
+}
+
+/// A line along the bottom of something, or down its left side, cut by its round corners.
+pub(crate) fn edge(axis: Axis, width: f32, corners: Corners<Pixels>, color: Rgba) -> impl IntoElement {
+    let paint = move |whole: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
+        let line = match axis {
+            Axis::Horizontal => Bounds::from_corners(point(whole.left(), whole.bottom() - px(width)), whole.bottom_right()),
+            Axis::Vertical => Bounds::from_corners(whole.origin, point(whole.left() + px(width), whole.bottom())),
+        };
+        window.with_content_mask(Some(ContentMask { bounds: line }), |window| window.paint_quad(fill(whole, color).corner_radii(corners)));
+    };
+    canvas(|_, _, _| {}, paint).absolute().inset_0()
 }
 
 /// Fades what scrolls across where there's more of it.

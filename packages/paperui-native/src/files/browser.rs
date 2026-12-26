@@ -739,7 +739,7 @@ impl FileBrowser {
         let (row, depth, is_open) = match row {
             Branch::File { row, depth, is_open } => (row.clone(), *depth, *is_open),
             Branch::Loading(depth) => {
-                let own = loader(("loading", place).into(), paper::LoaderStatus::Indeterminate, t::ICON_SIZE_SMALL, None, theme);
+                let own = loader(("loading", place).into(), paper::LoaderStatus::Indeterminate, t::ICON_SIZE_SMALL, None, theme, window, cx);
                 return said(*depth, Some(own), self.say("loading")).into_any_element();
             }
             Branch::Empty(depth) => return said(*depth, Some(icon("folder_off", t::TEXT_SIZE_2).into_any_element()), self.say("empty")).into_any_element(),

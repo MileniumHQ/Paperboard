@@ -12,6 +12,7 @@ use crate::{
     draw::icon,
     files::Fetches,
     input::{Copy, Input, Typed},
+    scroll::{Scrolled, bar},
     styled, tint,
     tokens::{self as t, Theme},
     view::{Act, Send},
@@ -124,7 +125,7 @@ impl Console {
             self.stream = Some(stream);
             self.fetches.say(ViewMessage::Fetch { stream, file: own.file.clone(), from: 0, upto: None, lang: self.lang.to_string() }, cx);
         }
-        let field = PaperInput { placeholder: own.placeholder.clone(), icon: own.prompt.clone(), size: ControlSize::Medium, ..Default::default() };
+        let field = PaperInput { placeholder: own.placeholder.clone(), icon: own.prompt.clone(), size: ControlSize::Small, ..Default::default() };
         self.input.update(cx, |input, _| input.own = field);
     }
 
@@ -419,11 +420,14 @@ impl Console {
 }
 
 impl Render for Console {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.drawn.clear();
+        let (gutter, bar) = bar(Scrolled::Lines(self.list.clone()), Axis::Vertical, "bar", window, cx);
         let lines = list(self.list.clone(), cx.processor(Self::row)).size_full();
         div()
             .id("lines")
+            .relative()
+            .pr(gutter)
             .key_context("Console")
             .track_focus(&self.focus)
             .size_full()
@@ -447,6 +451,7 @@ impl Render for Console {
                 cx.notify();
             }))
             .child(lines)
+            .child(bar)
             .child(div().absolute().font_family(FONT).child(self.menu.clone()))
     }
 }

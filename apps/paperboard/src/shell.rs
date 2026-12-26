@@ -1209,8 +1209,8 @@ impl Render for Shell {
             home.paper.update(cx, |paper, cx| paper.is_seen(!covered, cx));
         }
         let has_bar = !self.failed && self.stay.is_none() && self.open.as_ref().is_some_and(|open| open.panel != SETTINGS || open.lost);
-        let waiting = |since: Instant| {
-            let ring = ui::loader("loading".into(), LoaderStatus::Indeterminate, ui::CONTROL_SIZE_LARGE, None, theme);
+        let waiting = |since: Instant, window: &mut Window, cx: &mut App| {
+            let ring = ui::loader("loading".into(), LoaderStatus::Indeterminate, ui::CONTROL_SIZE_LARGE, None, theme, window, cx);
             div().size_full().flex().items_center().justify_center().when(since.elapsed() >= PATIENCE, |own| own.child(ring))
         };
         if self.gone.as_ref().is_some_and(|gone| gone.paper.read(cx).is_gone()) {
@@ -1228,7 +1228,7 @@ impl Render for Shell {
                 self.draw_home(window, cx).when(!is_empty, |own| own.child(over))
             }
             Some(_) => self.draw_open(window, cx),
-            None if self.views.is_none() => waiting(self.since),
+            None if self.views.is_none() => waiting(self.since, window, cx),
             None => {
                 let gone = self.gone.as_ref().map(|gone| (gone.view, gone.paper.clone())).filter(|(_, paper)| !paper.read(cx).is_empty());
                 let share = gone.as_ref().map_or(0., |(view, _)| toward(("goes", *view), 1., 0., ui::SHORT_TRANSITION, ui::EASE_STANDARD, window, cx));
@@ -1266,6 +1266,7 @@ impl Render for Shell {
             .line_height(relative(paperui::LEADING))
             .text_color(theme.text)
             .bg(theme.surface_app)
+            .child(ui::scroll::wheel())
             .child(shown)
             .children(closing)
             // In a panel, it's in the bar

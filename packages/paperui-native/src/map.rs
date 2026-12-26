@@ -10,13 +10,12 @@ use gpui::*;
 use paper::{MapPlace, MapTile, PaperMap, Toast, ToastVariant, ViewMessage};
 use serde::{Deserialize, Serialize};
 
-use crate::{Out, Picture, WORDS, files::Fetches, view::Send};
+use crate::{Out, Picture, WORDS, files::Fetches, scroll::turned, view::Send};
 
 const LEAST: f64 = 0.05;
 const MOST: f64 = 3.;
 /// What a notch of the wheel does, which counts as this many lines.
 const STEP: f64 = 1.2;
-const LINES: f64 = 3.;
 /// Scrolling this far without a wheel makes it `e` to this larger.
 const FAR: f64 = 0.004;
 /// How much of the room it fills when it's shown as a whole.
@@ -220,10 +219,11 @@ impl AreaMap {
     }
 
     pub fn scrolled(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
-        let factor = match event.delta {
-            ScrollDelta::Lines(by) => STEP.powf(f64::from(by.y) / LINES),
-            ScrollDelta::Pixels(by) => (float(by.y) * FAR).exp(),
+        let factor = match turned(event, cx) {
+            Some(turns) => STEP.powf(f64::from(turns)),
+            None => (float(event.delta.pixel_delta(px(0.)).y) * FAR).exp(),
         };
+        cx.stop_propagation();
         self.zoom(factor, event.position);
         cx.notify();
     }

@@ -69,7 +69,9 @@ impl Pen<'_, '_> {
             Filling::Loading if let Some(label) = view.read(self.cx).looks_for() => {
                 Some(self.nodes(&[PaperLoader { loader_status: LoaderStatus::Indeterminate, label, ..Default::default() }.into()], at.child("loading")))
             }
-            Filling::Loading => Some(vec![loader(at.child("loading").id(), LoaderStatus::Indeterminate, t::CONTROL_SIZE_LARGE, None, theme)]),
+            Filling::Loading => {
+                Some(vec![loader(at.child("loading").id(), LoaderStatus::Indeterminate, t::CONTROL_SIZE_LARGE, None, theme, self.window, self.cx)])
+            }
             Filling::Empty if own.empty.is_empty() => {
                 let state = PaperEmptyState { icon: "folder_open".into(), title: self.view.say("files.empty"), ..Default::default() };
                 Some(vec![self.empty_state(&state, at.child("empty"))])

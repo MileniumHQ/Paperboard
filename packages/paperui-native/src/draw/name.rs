@@ -4,7 +4,7 @@ use std::{cell::Cell, rc::Rc};
 use gpui::*;
 
 use crate::{
-    FONT_ROUNDED,
+    FONT_ROUNDED, mix,
     tokens::{self as t, Theme},
 };
 
@@ -13,18 +13,21 @@ pub const HEIGHT: f32 = t::TEXT_SIZE_1 * 1.4;
 
 /// The state of the field, as far as its border shows it.
 pub enum Edge {
-    Plain,
-    Used,
+    /// By how much it's used, from 0 to 1.
+    Used(f32),
     Wrong,
 }
 
 /// What goes behind everything else in a field, which draws no border or fill itself, and its name.
-pub fn name(words: &str, edge: Edge, radius: f32, fill: Rgba, theme: Theme) -> [AnyElement; 2] {
+pub fn name(words: &str, edge: Edge, radius: f32, fill: impl Into<Hsla>, theme: Theme) -> [AnyElement; 2] {
     let (color, ink, width) = match edge {
-        Edge::Plain => (theme.border, theme.text_faint, t::BORDER_WIDTH),
-        Edge::Used => (theme.primary, theme.primary, t::THICK_BORDER_WIDTH),
-        Edge::Wrong => (theme.danger, theme.danger_ink, t::BORDER_WIDTH),
+        Edge::Used(share) => {
+            let width = if share > 0. { t::THICK_BORDER_WIDTH } else { t::BORDER_WIDTH };
+            (mix(theme.primary, share, theme.border), mix(theme.primary, share, theme.text_faint), width)
+        }
+        Edge::Wrong => (theme.danger.into(), theme.danger_ink.into(), t::BORDER_WIDTH),
     };
+    let fill = fill.into();
     let place = Rc::new(Cell::new(Bounds::default()));
     let noted = place.clone();
     let border = canvas(

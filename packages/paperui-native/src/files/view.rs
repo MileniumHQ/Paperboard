@@ -33,6 +33,7 @@ use crate::{
     input::{Input, Typed},
     mix,
     motion::toward,
+    scroll::{Scrolled, bar},
     tint,
     tokens::{self as t, Theme},
     view::{Act, Send},
@@ -1439,13 +1440,15 @@ impl Render for FileView {
             true => near.map(|place| self.draw_item(place, carried.as_ref(), focused, theme, cx)).collect(),
             false => Vec::new(),
         };
+        let (gutter, bar) = bar(Scrolled::Part(self.scroll.clone()), Axis::Vertical, "bar", window, cx);
         let (view, width) = (cx.entity(), self.width);
         let measure = canvas(
             move |bounds, _, cx| {
-                if bounds.size.width != width {
+                let room = bounds.size.width - gutter;
+                if room != width {
                     cx.defer(move |cx| {
                         view.update(cx, |own, cx| {
-                            own.width = bounds.size.width;
+                            own.width = room;
                             own.reshape();
                             cx.notify();
                         });
@@ -1487,12 +1490,13 @@ impl Render for FileView {
             .child(
                 div()
                     .relative()
-                    .w_full()
+                    .w(self.width)
                     .h(shape.height)
                     .children(drawn)
                     .children(self.draw_headings(&shape, top..top + room, theme))
                     .children(self.draw_lasso(theme, cx)),
-            );
+            )
+            .child(bar);
         let is_open = f32::from(u8::from(self.preview.is_some()));
         let share = toward("preview-share", 0., is_open, t::SHORT_TRANSITION, t::EASE_EMPHASIZED, window, cx);
         if self.preview.is_some() || share == 0. {
@@ -1506,7 +1510,7 @@ impl Render for FileView {
             .size_full()
             .child(crate::ground(if whole { mix(theme.primary, 0.06, theme.surface) } else { theme.surface.into() }))
             .child(div().absolute().inset_0().child(measure.size_full()))
-            .when(list && self.width >= px(NARROW), |own| own.child(self.draw_head(theme, cx)))
+            .when(list && self.width >= px(NARROW), |own| own.child(div().flex_none().pr(gutter).child(self.draw_head(theme, cx))))
             .child(scrolled)
             .when(whole, |own| own.child(outline(theme).rounded_none()))
             .child(self.above.clone())

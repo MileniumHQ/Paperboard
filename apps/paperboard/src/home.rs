@@ -312,6 +312,18 @@ impl Shell {
         });
         let foot = div().absolute().bottom(px(ui::UIGAP_HALF + peek)).left_0().right_0().h(px(ui::CONTROL_SIZE_SMALL)).flex().items_center();
         let foot = if narrow { foot.pl(px(ui::UIGAP)) } else { foot.justify_center() };
+        let panels = div().id("panels").flex_1().min_h_0().w_full().flex().flex_col().items_center().child(
+            div()
+                .flex()
+                .flex_none()
+                .flex_wrap()
+                .justify_center()
+                .map(|own| if narrow { own.gap_y(px(ui::UIGAP_SIXFOURTHS)) } else { own.gap_x(px(ui::UIGAP)).gap_y(px(ui::UIGAP_DOUBLE)) })
+                .max_w(px(ui::SIZE_PANEL_LARGE))
+                .my_auto()
+                .py(px(ui::UIGAP_TRIPLE))
+                .children(tiles),
+        );
         div()
             .relative()
             .size_full()
@@ -320,20 +332,7 @@ impl Shell {
             .items_center()
             .child(frame::moves(div().id("strip")).absolute().top_0().left_0().right_0().h(px(frame::HEIGHT)))
             .child(img(logo).mt(px(ui::UIGAP * 5.)).w(px(width)).h(px(height)).flex_none())
-            .child(
-                div().id("panels").flex_1().min_h_0().w_full().overflow_y_scroll().track_scroll(&self.launcher).flex().flex_col().items_center().child(
-                    div()
-                        .flex()
-                        .flex_none()
-                        .flex_wrap()
-                        .justify_center()
-                        .map(|own| if narrow { own.gap_y(px(ui::UIGAP_SIXFOURTHS)) } else { own.gap_x(px(ui::UIGAP)).gap_y(px(ui::UIGAP_DOUBLE)) })
-                        .max_w(px(ui::SIZE_PANEL_LARGE))
-                        .my_auto()
-                        .py(px(ui::UIGAP_TRIPLE))
-                        .children(tiles),
-                ),
-            )
+            .child(ui::scroll::rolls(panels, Axis::Vertical, &self.launcher, "panels bar", window, cx))
             .child(div().flex_none().h(px(ui::UIGAP_QUADRUPLE + peek)))
             .child(
                 foot.text_size(px(ui::TEXT_SIZE_2))
