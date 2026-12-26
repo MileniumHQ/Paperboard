@@ -276,7 +276,7 @@ pub enum Control {
         /// False when that's turned off here, or didn't work.
         looking: bool,
         /// What went wrong.
-        why: Option<String>,
+        why: Option<Words>,
     },
     /// To apps and Settings, at first and whenever they change.
     Preferences {

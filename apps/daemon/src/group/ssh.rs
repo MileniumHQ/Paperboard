@@ -26,6 +26,8 @@ use tokio::{
     time::{sleep, timeout},
 };
 
+use super::nearby::is_let;
+
 pub static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../../lang"));
 
 /// Where the program that `ssh` asks finds the daemon.
@@ -308,6 +310,7 @@ impl Session {
             ("Connection reset", "ssh.reasons.reset"),
         ];
         match reasons.iter().find(|(own, _)| err.contains(own)) {
+            Some((_, "ssh.reasons.hostUnreachable")) if !is_let() => return problem("connection.notLet").into(),
             Some((_, reason)) => of("ssh.unreachable").because("reason", problem(reason)),
             None => of("ssh.connectionFailed").because("reason", said.why()),
         }

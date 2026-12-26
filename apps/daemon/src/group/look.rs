@@ -12,6 +12,7 @@ use tokio::{
 };
 
 use super::{
+    nearby::is_let,
     peers::place_in,
     ssh::{Session, problem},
     tls::{ANSWER, Expected, one},
@@ -81,6 +82,7 @@ pub async fn version_at(host: &str, port: u16) -> Result<String, Problem> {
             return of(match error.downcast_ref::<io::Error>().map(io::Error::kind) {
                 Some(ErrorKind::ConnectionRefused) => "connection.refused",
                 Some(ErrorKind::NetworkUnreachable) => "connection.networkUnreachable",
+                Some(ErrorKind::HostUnreachable) if !is_let() => "connection.notLet",
                 Some(ErrorKind::HostUnreachable) => "connection.unreachable",
                 Some(ErrorKind::TimedOut) => "connection.timedOut",
                 _ => "connection.notTheDaemon",

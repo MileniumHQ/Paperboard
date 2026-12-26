@@ -367,7 +367,7 @@ impl Computers {
                 variant: Some(PaperRole::Warning),
                 icon: "wifi_find".into(),
                 title: window.say("adding.cantLook"),
-                children: nodes![window.say_with("adding.cantLookBody", &[("reason", &why.trim_end_matches('.'))])],
+                children: nodes![format!("{}.", in_words(why, &window.lang).trim_end_matches('.'))],
                 ..Default::default()
             }]);
         }
@@ -405,7 +405,10 @@ impl Computers {
             }
         });
         let address = field(window, "adding.address", &draft.host, "language", Act::AddressTyped);
-        let fields = nodes![PaperInput { error: problem.unwrap_or_default(), ..address }, field(window, "adding.port", &draft.port, "numbers", Act::PortTyped)];
+        let fields = nodes![
+            PaperInput { error: problem.unwrap_or_default(), auto_focus: true, ..address },
+            field(window, "adding.port", &draft.port, "numbers", Act::PortTyped)
+        ];
         let mut children = vec![head(window.say("adding.detailsTitle"), [text(window.say("adding.detailsBody"))]), group(fields)];
         children.extend(checking(window, draft));
         children.extend(ssh_problem(window, draft));

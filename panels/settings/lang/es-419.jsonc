@@ -82,7 +82,6 @@
         "chooseTitle": "Conectar una computadora",
         "chooseBody": "Elige una computadora encontrada en tu red, o conéctate a una por su dirección.",
         "cantLook": "No se listaron las computadoras cercanas",
-        "cantLookBody": "{reason}. Aún puedes conectarte por dirección.",
         "custom": "IP personalizada",
         "customHint": "Escribe la dirección de una computadora que no aparezca en la lista.",
         "looking": "Buscando computadoras en tu red. Aparecen aquí a medida que se encuentran.",

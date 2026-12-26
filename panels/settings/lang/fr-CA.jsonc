@@ -82,7 +82,6 @@
         "chooseTitle": "Connecter un ordinateur",
         "chooseBody": "Choisissez un ordinateur trouvé sur votre réseau, ou connectez-vous à l’un d’eux par son adresse.",
         "cantLook": "Ordinateurs à proximité non listés",
-        "cantLookBody": "{reason}. Vous pouvez quand même vous connecter par adresse.",
         "custom": "IP personnalisée",
         "customHint": "Saisissez l’adresse d’un ordinateur qui ne figure pas dans la liste.",
         "looking": "Recherche d’ordinateurs sur votre réseau. Ils s’affichent ici au fur et à mesure.",

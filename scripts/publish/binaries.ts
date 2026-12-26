@@ -167,6 +167,8 @@ export function infoPlist(): string {
         LSApplicationCategoryType: "public.app-category.utilities",
         LSMinimumSystemVersion: "12.0",
         NSHumanReadableCopyright: "2026 Milenium",
+        // What macOS says as it asks whether Paperboard may use the network
+        NSLocalNetworkUsageDescription: "Paperboard finds your other computers here, and connects to them.",
     };
     const entries = Object.entries(all).map(([key, value]) => `    <key>${key}</key>\n    <string>${value}</string>`);
     return `<?xml version="1.0" encoding="UTF-8"?>

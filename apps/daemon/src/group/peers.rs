@@ -11,7 +11,7 @@ use std::{
 
 use anyhow::{Context, Result, ensure};
 use paper::{
-    About, Adding, ComputerInfo, Control, Frame, Identity, PROTOCOL, Ports, ShownCode, Trouble,
+    About, Adding, ComputerInfo, Control, Frame, Identity, PROTOCOL, Ports, ShownCode, Trouble, Words, as_is,
     link::{self, Reader, Sender},
     store,
 };
@@ -39,10 +39,11 @@ use super::{
     here::{address, here, name},
     list::Lines,
     look::Version,
-    nearby::{Announced, Looking},
+    nearby::{Announced, Looking, is_let},
     pairing::{Code, Guess, Paired, SHOWN, Typed},
     setup::{self, Answer, Answers, Impostor},
     shared::{Shared, Values},
+    ssh::problem,
     tls::{self, ANSWER, Expected, Secure, call, has_frames},
     v05::{Asked, Asking, Refused, UNAUTHORIZED, trouble},
 };
@@ -92,7 +93,7 @@ struct Inner {
     /// While a code shows.
     announced: RefCell<Option<Announced>>,
     /// While someone wants to know who's nearby, or why that didn't work.
-    looking: RefCell<Option<Result<Looking, String>>>,
+    looking: RefCell<Option<Result<Looking, Words>>>,
     adding: RefCell<Option<Adding>>,
     /// Stops adding, while that's still possible, or answers what it asks.
     add: RefCell<Option<(AbortHandle, UnboundedSender<Answer>)>>,
@@ -337,11 +338,15 @@ impl Peers {
         if !wanted {
             return;
         }
+        if !is_let() {
+            *self.0.looking.borrow_mut() = Some(Err((&problem("connection.notLet")).into()));
+            return self.look_once_let();
+        }
         let (looking, heard) = match Looking::start() {
             Ok(started) => started,
             Err(error) => {
                 eprintln!("papercrane: can't look for computers nearby: {error:#}");
-                *self.0.looking.borrow_mut() = Some(Err(format!("{error:#}")));
+                *self.0.looking.borrow_mut() = Some(Err(as_is(&format!("{error:#}"))));
                 return;
             }
         };
@@ -355,6 +360,23 @@ impl Peers {
                 {
                     // quiet: fails only when the daemon itself is ending
                     let _ = own.0.hub.send(Event::Nearby);
+                }
+            }
+        });
+    }
+
+    /// Someone may be answering the system's question just now.
+    fn look_once_let(&self) {
+        let own = self.clone();
+        spawn_local(async move {
+            while matches!(&*own.0.looking.borrow(), Some(Err(_))) {
+                sleep(Duration::from_secs(1)).await;
+                if is_let() {
+                    *own.0.looking.borrow_mut() = None;
+                    own.look(true);
+                    // quiet: fails only when the daemon itself is ending
+                    let _ = own.0.hub.send(Event::Nearby);
+                    return;
                 }
             }
         });
@@ -1081,7 +1103,8 @@ impl Peers {
                 let answer = self.0.group.borrow_mut().join(&cert, Handed::read(with["lines"].clone()), Some(from.to_canonical().to_string()), paired)?;
                 self.settle();
                 let name = self.find(|other| other.cert.print == cert.print).map_or_else(|| id_of(&cert.print), |other| other.name);
-                self.set_adding(Some(Adding::Added { name, one_way: false, notice: None }));
+                let notice = (!is_let()).then(|| (&problem("connection.notLet")).into());
+                self.set_adding(Some(Adding::Added { name, one_way: false, notice }));
                 let mut said = json!({ "lines": answer.lines });
                 if answer.fresh {
                     said["fresh"] = true.into();

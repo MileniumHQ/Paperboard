@@ -1,6 +1,10 @@
 //! Finding computers on the same network, the way v0.5 does (multicast DNS). Anyone there can say
 //! anything, so what's found only saves typing an address: the code proves who's at it.
-use std::{collections::BTreeMap, net::Ipv4Addr};
+use std::{
+    collections::BTreeMap,
+    io::ErrorKind,
+    net::{Ipv4Addr, UdpSocket},
+};
 
 use anyhow::Result;
 use mdns_sd::{IfKind, IfPredicate, Receiver, ServiceDaemon, ServiceEvent, ServiceInfo};
@@ -16,6 +20,17 @@ const SERVICE: &str = "_papercrane._tcp.local.";
 const MOST: usize = 64;
 /// The longest name for a computer, as v0.5 has it.
 const NAME: usize = 64;
+
+/// Where multicast DNS is spoken.
+const EVERYONE: (Ipv4Addr, u16) = (Ipv4Addr::new(224, 0, 0, 251), 5353);
+
+/// Whether Paperboard may talk to this network. macOS asks someone about that when it's first tried, and has it find no way
+/// there until they allow it.
+pub fn is_let() -> bool {
+    // A question with nothing in it, which nobody answers
+    let asked = || UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))?.send_to(&[0; 12], EVERYONE);
+    !cfg!(target_os = "macos") || !asked().is_err_and(|error| error.kind() == ErrorKind::HostUnreachable)
+}
 
 /// This thread's part in multicast DNS. It ends, and says goodbye, when it's dropped.
 struct Mdns(ServiceDaemon);

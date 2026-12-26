@@ -319,6 +319,7 @@
             "hostNotFound": "Host not found. Check the address",
             "networkUnreachable": "Network unreachable. Is this device on the same network?",
             "unreachable": "Unreachable",
+            "notLet": "macOS isn't letting Paperboard use your network. Allow it in System Settings > Privacy & Security > Local Network",
             "notTheDaemon": "Something other than Paperboard answered there. Check the port",
             "invalidAddress": "That isn't a valid address. Type an IP address or a computer name",
             "certMismatch": "Pairing stopped: {host}:{port} answered with a certificate other than the one its Paperboard Server named over SSH."

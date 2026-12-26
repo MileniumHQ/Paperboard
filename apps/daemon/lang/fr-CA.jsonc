@@ -318,6 +318,7 @@
             "hostNotFound": "Hôte introuvable. Vérifiez l’adresse",
             "networkUnreachable": "Réseau injoignable. Cet appareil est-il sur le même réseau?",
             "unreachable": "Injoignable",
+            "notLet": "macOS n’autorise pas Paperboard à utiliser votre réseau. Autorisez-le dans Réglages Système > Confidentialité et sécurité > Réseau local",
             "notTheDaemon": "Autre chose que Paperboard a répondu là-bas. Vérifiez le port",
             "invalidAddress": "Ce n’est pas une adresse valide. Saisissez une adresse IP ou le nom d’un ordinateur",
             "certMismatch": "Jumelage interrompu : {host}:{port} a répondu avec un certificat différent de celui que son Paperboard Server a indiqué par SSH."

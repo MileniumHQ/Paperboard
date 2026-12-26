@@ -85,7 +85,6 @@
         "chooseTitle": "Connect a Computer",
         "chooseBody": "Choose a computer found on your network, or connect to one by its address.",
         "cantLook": "Nearby computers not listed",
-        "cantLookBody": "{reason}. You can still connect by address.",
         "custom": "Custom IP",
         "customHint": "Type the address of a computer that isn't listed.",
         "looking": "Looking for computers on your network. They show up here as they're found.",

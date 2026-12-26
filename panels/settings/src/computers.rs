@@ -6,7 +6,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use paper::{panel::Panel, *};
+use paper::{lang::in_words, panel::Panel, *};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::sync::mpsc::UnboundedSender;
@@ -98,7 +98,7 @@ pub struct Computers {
 struct Nearby {
     computers: Vec<NearbyComputer>,
     looking: bool,
-    why: Option<String>,
+    why: Option<Words>,
 }
 
 /// The six of a code, however they're written.
@@ -315,9 +315,14 @@ impl Computers {
                     window.computers = Dialog::Pairing;
                     continue;
                 }
-                (Dialog::Code { .. }, Some(Adding::Added { name, one_way, .. })) => {
-                    let (variant, message) = if *one_way { (ToastVariant::Warning, "adding.oneWay") } else { (ToastVariant::Success, "adding.bothWays") };
-                    window.toast(panel, *view, variant, window.say("adding.done"), window.say_with(message, &[("name", name)]));
+                (Dialog::Code { .. }, Some(Adding::Added { name, one_way, notice })) => {
+                    let of = |words| window.say_with(words, &[("name", name)]);
+                    let (variant, message) = match notice {
+                        Some(notice) => (ToastVariant::Warning, in_words(notice, &window.lang)),
+                        None if *one_way => (ToastVariant::Warning, of("adding.oneWay")),
+                        None => (ToastVariant::Success, of("adding.bothWays")),
+                    };
+                    window.toast(panel, *view, variant, window.say("adding.done"), message);
                 }
                 (Dialog::Code { until: Some(until) }, _) if self.code.is_none() && *until <= now => {
                     window.toast(panel, *view, ToastVariant::Info, window.say("code.ended"), window.say("code.endedHint"));
