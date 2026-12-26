@@ -6,7 +6,7 @@ A quick brief on what Paperboard is - it's essentially a home for your server. T
 
 Each tool in Paperboard is a panel, a self-contained project that can be instantly downloaded through the official registry and interacts with the rest of the app using APIs.
 
-The app, the server daemon and the panels are written in Rust. The websites, the services and the page that shows panels in a browser are TypeScript, CSS and SolidJS. I'll explain everything here briefly, and [docs/design.md](docs/design.md) explains how the Rust parts work together.
+The app, the server daemon and the panels are written in Rust. The websites, the services and the page that shows panels in a browser are TypeScript, CSS and SolidJS. I'll explain everything here briefly. [docs/how-it-works.md](docs/how-it-works.md) is the short story of how it works together, and [docs/design.md](docs/design.md) is the long one.
 
 ## Definitions
 
