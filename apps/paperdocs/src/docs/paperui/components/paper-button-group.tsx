@@ -28,14 +28,14 @@ export default function PaperButtonGroupDoc() {
         <PaperFlex direction="column" gap="double" fullWidth>
             <PaperText preset="header" as="h1">PaperButtonGroup</PaperText>
             <PaperText preset="body" as="p">
-                PaperButtonGroup joins a few <PaperLink href="/docs/paperui/paperbutton/">PaperButtons</PaperLink> on one track, like a segmented control.
+                PaperButtonGroup joins a few <PaperLink href="/docs/paperui/paperbutton/">PaperButtons</PaperLink> on one track, like a toggle with more than two places.
                 Use it for two to five short choices where one holds, such as the width a page is shown at or a list's view.
                 Use <PaperLink href="/docs/paperui/paperselectmenu/">PaperSelectMenu</PaperLink> for a longer list, and <PaperLink href="/docs/paperui/paperselector/">PaperSelector</PaperLink> when each choice needs a line of explanation.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="usage">Usage</PaperText>
             <PaperText preset="body" as="p">
-                Put PaperButtons inside the group and set <PaperCode>aria-pressed</PaperCode> on each: the one that holds is lifted off the track.
+                Put PaperButtons inside the group and set <PaperCode>aria-pressed</PaperCode> on each: a knob slides to the one that holds.
                 Name the group with <PaperCode>aria-label</PaperCode>, and give an icon button a <PaperCode>title</PaperCode>.
             </PaperText>
             <PaperCard data-docs-demo padding="double" surface="front">
@@ -157,7 +157,7 @@ export function Example() {
 
             <PaperText preset="subheader" as="h2" id="behavior">Behavior</PaperText>
             <PaperTextList>
-                <li>Each button takes the group's size, whatever its own <PaperCode>size</PaperCode> says, and the group's look, whatever its <PaperCode>variant</PaperCode> says: bare on the track, and lifted onto the surface with <PaperCode>aria-pressed="true"</PaperCode>.</li>
+                <li>Each button takes the group's size, whatever its own <PaperCode>size</PaperCode> says, and the group's look, whatever its <PaperCode>variant</PaperCode> says: bare on the track, with the knob under the one that has <PaperCode>aria-pressed="true"</PaperCode>. Only one can have it.</li>
                 <li>The group holds no value of its own. Your signal decides which button is pressed, so a choice that fails to save can fall back.</li>
                 <li>Every button is its own tab stop, and a disabled one is dimmed as usual.</li>
             </PaperTextList>
