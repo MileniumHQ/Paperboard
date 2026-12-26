@@ -13,17 +13,28 @@ A feature that the rewrite doesn't have is left out of the page, not shown as a 
 | --- | --- | --- |
 | Colors, type, buttons, cards, lists, fields, menus, notices | Yes | |
 | Dialogs | Mostly | The window doesn't blur what's behind one, as GPUI can't. Some lines there break one word earlier. |
-| Motion | Mostly | See [status.md](status.md). In the window, a few rows of files, links and chips change at once under the pointer. |
+| Motion | Mostly | See [status.md](status.md). What's under the pointer fades and what's pressed gives way, as in the browser. In a wizard the last step is gone at once as the next comes in. |
 | The bar on top | Mostly | The folder button opens only this computer's folder. |
-| Notices of what failed | Mostly | "Details" for a long reason is only in the browser. |
+| Notices of what failed | Yes | |
 | Rows of settings | Mostly | 84px high in the window, 83px in the browser. |
+| Scrolling | Mostly | The wheel glides, and there's a scroll bar, as in Electron. The bar has no small arrows at its ends. |
+
+On 2026-12-25 each PaperUI component was also read beside its version for the window. What's left of that, in the window:
+
+- Text can't be selected in the preview of a PDF or a Markdown file. Code has no colors there, nor in `PaperCode`.
+- Renaming a file under its icon is a field with one line, where v0.5's grows with the name.
+- A small picture that couldn't be made shows the symbol of its kind, without the reason.
+- "…" in the crumbs on a phone goes to one place instead of a menu of all of them.
+- The loader in a row of a list doesn't show how far it is. No panel sends that yet.
+- Labels over sections have no space between their letters, as GPUI has none.
+- Not read yet: the sizes of headings in Markdown, the dialog that picks a file, and the button of `PaperInput`'s pickers.
 
 ## Home
 
 | Page | Same? | What differs, and why |
 | --- | --- | --- |
 | Launcher | Mostly | No account: there is no such feature. A tile is this computer's panel, where v0.5 could show another computer's. |
-| Widgets, in the window | Mostly | A widget whose server, bot or command is gone says so in the same way for every panel. No tooltips on a console's lines. Bot Status says why its bot can't be read, without Retry. Dropping files on Drive's opens Drive at once, without "Opening Drive". Cards in the gallery don't grow under the pointer, and the outline of where one lands doesn't glide. |
+| Widgets, in the window | Mostly | A widget whose server, bot or command is gone says so in the same way for every panel. No tooltips on a console's lines. Bot Status says why its bot can't be read, without Retry. Dropping files on Drive's opens Drive at once, without "Opening Drive". Cards in the gallery don't grow under the pointer. |
 | Widgets, in a browser | Yes | A panel's own widget is drawn while it's dragged, where v0.5 only had its name. |
 
 The launcher was seen in the browser at 1200px and 390px, light and dark, and in the window in both themes. Paperboard's own widgets were seen in the window at 1100px, in dark and once in light, and in the browser at 1100px and 390px in dark; those of panels in the window, in dark and in English.
