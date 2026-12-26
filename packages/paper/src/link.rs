@@ -53,7 +53,8 @@ pub fn open(read: impl AsyncRead + Send + Unpin + 'static, mut write: impl Async
                 let Ok(frame) = waiting.try_recv() else { break };
                 frame.append_to(&mut out);
             }
-            if write.write_all(&out).await.is_err() {
+            // An encrypted connection says that it has written what it still holds, when the network took only a part
+            if write.write_all(&out).await.is_err() || write.flush().await.is_err() {
                 return;
             }
             out.clear();
@@ -62,4 +63,29 @@ pub fn open(read: impl AsyncRead + Send + Unpin + 'static, mut write: impl Async
         let _ = Frame::end(&mut write).await;
     });
     (Sender(sender), Reader::new(read))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use tokio::{
+        io::{BufWriter, duplex},
+        time::timeout,
+    };
+
+    use super::*;
+    use crate::FrameKind;
+
+    #[tokio::test]
+    async fn nothing_waits_for_what_comes_after_it() {
+        let (here, there) = duplex(1024);
+        let (read, write) = split(here);
+        // It holds on to what it's given, as an encrypted connection can
+        let (sender, _reader) = open(read, BufWriter::new(write));
+        let sent = Frame { kind: FrameKind::Control, view: 7, body: b"the end of a file".to_vec() };
+        sender.send(sent.clone());
+        let heard = timeout(Duration::from_secs(5), Reader::new(there).next()).await.expect("it's still held back");
+        assert_eq!(heard.unwrap(), Some(sent));
+    }
 }
