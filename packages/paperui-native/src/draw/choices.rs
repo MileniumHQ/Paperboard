@@ -107,7 +107,8 @@ impl Pen<'_, '_> {
     pub(super) fn checkbox(&mut self, own: &PaperCheckbox, at: Place) -> AnyElement {
         let (theme, checked, disabled, mut stop) = (self.theme, own.checked, own.disabled, self.stop(at));
         let (act, on) = (self.act.clone(), own.on_change.clone());
-        let edge = if checked { theme.primary } else { theme.border_strong };
+        let to = f32::from(u8::from(checked));
+        let share = toward(at.child("checks").id(), to, to, t::SHORT_TRANSITION, t::EASE_STANDARD, self.window, self.cx);
         let square = div()
             .flex_none()
             .size(px(t::ICON_SIZE_SMALL))
@@ -116,9 +117,9 @@ impl Pen<'_, '_> {
             .justify_center()
             .rounded(px(t::BORDER_RADIUS_HALF))
             .border_1()
-            .border_color(edge)
-            .bg(if checked { theme.primary } else { theme.surface_inset })
-            .when(checked, |own| own.child(icon("check", t::TEXT_SIZE_3).text_color(theme.on_primary)));
+            .border_color(mix(theme.primary, share, theme.border_strong))
+            .bg(mix(theme.primary, share, theme.surface_inset))
+            .when(share > 0., |own| own.child(icon("check", t::TEXT_SIZE_3).text_color(theme.on_primary).opacity(share)));
         let label = (!own.label.is_empty()).then(|| {
             let line = div().text_size(px(t::TEXT_SIZE_2)).line_height(relative(1.25)).font_weight(FontWeight(t::WEIGHT_SEMIBOLD));
             line.child(SharedString::from(&own.label))
@@ -177,6 +178,10 @@ impl Pen<'_, '_> {
         let stop = self.stop(at);
         let across = list.direction == Direction::Horizontal;
         let chosen = !item.value.is_empty() && item.value == list.value;
+        let to = f32::from(u8::from(chosen));
+        let share = toward(at.child("chosen").id(), to, to, t::SHORT_TRANSITION, t::EASE_STANDARD, self.window, self.cx);
+        let touched = self.view.touch.share(&at.id(), self.window);
+        let edge = mix(theme.primary_deep, share, theme.border_strong);
         let plain = matches!(item.icon.as_slice(), [Node::PaperIcon(_)]);
         let icons: Vec<AnyElement> = item
             .icon
@@ -201,12 +206,12 @@ impl Pen<'_, '_> {
             .p(px(t::UIGAP))
             .rounded(px(t::BORDER_RADIUS))
             .border_1()
-            .border_color(if chosen { theme.primary_deep } else { theme.border_strong })
-            .bg(theme.surface_raised)
+            .border_color(edge)
+            .bg(mix(theme.contrast, 0.03 * touched, theme.surface_raised))
             // The border is twice as wide, without moving what's in it
             .shadow(match chosen {
-                true => vec![raised(theme.primary_deep), shadow(0., 0., t::BORDER_WIDTH, theme.primary_deep)],
-                false => vec![raised(theme.border_strong)],
+                true => vec![raised(edge), shadow(0., 0., t::BORDER_WIDTH * share, edge)],
+                false => vec![raised(edge)],
             })
             // A symbol doesn't make it any higher
             .when(!icons.is_empty(), |own| {
@@ -223,13 +228,11 @@ impl Pen<'_, '_> {
             )
             .map(|own| match item.disabled {
                 true => own.opacity(t::OPACITY_DISABLED).cursor_not_allowed(),
-                false => own.cursor_pointer().map(|own| stop.on(own)).hover(move |style| style.bg(mix(theme.contrast, 0.03, theme.surface_raised))).on_click(
-                    move |_, _, cx| {
-                        if !chosen {
-                            act.send(&on, value.clone(), cx);
-                        }
-                    },
-                ),
+                false => self.touched(stop.on(own).cursor_pointer(), at).on_click(move |_, _, cx| {
+                    if !chosen {
+                        act.send(&on, value.clone(), cx);
+                    }
+                }),
             })
             .into_any_element()
     }
@@ -277,6 +280,8 @@ impl Pen<'_, '_> {
                 state.update(cx, |state, cx| state.open(&own, words.clone(), window, cx));
             }
         };
+        let to = if open { 3. } else { 1. };
+        let turn = toward(at.child("turns").id(), to, to, t::SHORT_TRANSITION, t::EASE_STANDARD, self.window, self.cx);
         let button = div()
             .id(at.id())
             .role(Role::ComboBox)
@@ -302,7 +307,7 @@ impl Pen<'_, '_> {
             .font_weight(FontWeight::MEDIUM)
             .track_focus(&focus.clone().tab_stop(self.tabs && !own.disabled))
             .child(div().flex_1().min_w_0().flex().items_center().gap(px(t::UIGAP_HALF)).children(front).child(shown.min_w_0().truncate()))
-            .child(icon(if open { "expand_less" } else { "expand_more" }, t::TEXT_SIZE_3).mx(px(-t::UIGAP_ONEFOURTH)).text_color(theme.text_faint))
+            .child(div().mx(px(-t::UIGAP_ONEFOURTH)).child(chevron(t::TEXT_SIZE_3, turn, theme.text_faint)))
             .child(place.absolute().inset_0())
             .map(|button| match own.disabled {
                 true => button.opacity(0.45).cursor_not_allowed(),
@@ -410,9 +415,10 @@ impl Pen<'_, '_> {
             .children(field)
             .children(none)
             .child(rows.track_scroll(&scroll).w_full().h(px(height)));
+        let menu = risen(menu, self.share_of(at.child("menu")), -t::UIGAP_THIRD);
         // Above it, when there's more room
         let menu = anchored().attach(bounds, Anchor::BottomLeft).offset(point(px(0.), px(t::UIGAP_ONEFOURTH))).child(menu);
-        let size = self.window.viewport_size();
+        let size = crate::inside(self.window).size;
         let away = state.clone();
         let cover = div().id(at.child("cover").id()).w(size.width).h(size.height).occlude().on_any_mouse_down(move |_, window, cx| {
             cx.stop_propagation();
@@ -421,29 +427,40 @@ impl Pen<'_, '_> {
         });
         div()
             .absolute()
-            .child(deferred(anchored().position(point(px(0.), px(0.))).child(cover)).with_priority(2))
+            .child(deferred(anchored().position(inside(self.window).origin).child(cover)).with_priority(2))
             .child(deferred(menu).with_priority(3))
             .into_any_element()
     }
 
-    pub(super) fn progress(&self, own: &PaperProgress, at: Place) -> AnyElement {
-        let theme = self.theme;
-        const HEIGHT: f32 = t::THICKEST_BORDER_WIDTH * 2.;
-        let bar = div().absolute().top_0().h(px(HEIGHT)).rounded(px(HEIGHT / 2.)).bg(own.variant.map_or(theme.primary, |variant| theme.role(variant)));
-        let track = div().relative().flex_none().w_full().h(px(HEIGHT)).rounded(px(HEIGHT / 2.)).overflow_hidden().bg(tint(theme.contrast, 0.08));
-        let bar = match own.value {
-            Some(value) => bar.left_0().w(relative((value / 100.).clamp(0., 1.))).into_any_element(),
-            None => {
-                const WIDTH: f32 = 0.35;
-                let time = Animation::new(Duration::from_millis(1100)).repeat_synced().with_easing(ease_in_out).with_max_fps(60.);
-                let sweep = move |bar: Div, turn: f32| {
-                    // From before its start until past its end
-                    let from = -WIDTH + turn * (1. + WIDTH);
-                    bar.left(relative(from.max(0.))).w(relative((from + WIDTH).min(1.) - from.max(0.)))
-                };
-                bar.with_animation(at.id(), time, sweep).into_any_element()
-            }
-        };
-        track.id(at.child("track").id()).role(Role::ProgressIndicator).child(bar).into_any_element()
+    pub(super) fn progress(&mut self, own: &PaperProgress, at: Place) -> AnyElement {
+        let share = own.value.map(|value| self.grown(at, value / 100.));
+        progress(at.id(), share, own.variant.map_or(self.theme.primary, |variant| self.theme.role(variant)), self.theme)
     }
+
+    /// How long a bar for this share is, which grows there.
+    pub(super) fn grown(&mut self, at: Place, share: f32) -> f32 {
+        let share = share.clamp(0., 1.);
+        toward(at.child("grows").id(), share, share, t::MID_TRANSITION, t::EASE_SYMMETRIC, self.window, self.cx)
+    }
+}
+
+/// A bar that's this full, or on which something runs along for as long as nobody knows.
+pub fn progress(id: ElementId, share: Option<f32>, color: Rgba, theme: Theme) -> AnyElement {
+    const HEIGHT: f32 = t::THICKEST_BORDER_WIDTH * 2.;
+    let bar = div().absolute().top_0().h(px(HEIGHT)).rounded(px(HEIGHT / 2.)).bg(color);
+    let track = div().relative().flex_none().w_full().h(px(HEIGHT)).rounded(px(HEIGHT / 2.)).overflow_hidden().bg(tint(theme.contrast, 0.08));
+    let bar = match share {
+        Some(share) => bar.left_0().w(relative(share)).into_any_element(),
+        None => {
+            const WIDTH: f32 = 0.35;
+            let time = Animation::new(Duration::from_millis(1100)).repeat_synced().with_easing(|along| t::EASE_INDETERMINATE.at(along)).with_max_fps(60.);
+            let sweep = move |bar: Div, turn: f32| {
+                // From before its start until past its end
+                let from = -WIDTH + turn * (1. + WIDTH);
+                bar.left(relative(from.max(0.))).w(relative((from + WIDTH).min(1.) - from.max(0.)))
+            };
+            bar.with_animation("sweep", time, sweep).into_any_element()
+        }
+    };
+    track.id(id).role(Role::ProgressIndicator).child(bar).into_any_element()
 }

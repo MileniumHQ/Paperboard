@@ -1,0 +1,136 @@
+//! How things move in a window, by PaperUI's times and eases (`motion/motion.css`). GPUI can't make a part of a window
+//! smaller, so what PaperUI has growing as it comes in only fades and rises here.
+use std::{
+    cell::RefCell,
+    collections::HashMap,
+    rc::Rc,
+    time::{Duration, Instant},
+};
+
+use gpui::{App, Div, ElementId, MouseButton, Stateful, Styled, Window, prelude::*, px};
+
+use crate::{
+    Theme, is_still, tint,
+    tokens::{EASE_STANDARD, SHORT_TRANSITION},
+};
+
+/// CSS's `cubic-bezier`.
+#[derive(Clone, Copy)]
+pub struct Ease(pub f32, pub f32, pub f32, pub f32);
+
+impl Ease {
+    pub fn at(self, along: f32) -> f32 {
+        let curve = |a: f32, b: f32, at: f32| 3. * (1. - at) * (1. - at) * at * a + 3. * (1. - at) * at * at * b + at * at * at;
+        let (mut low, mut high) = (0., 1.);
+        for _ in 0..16 {
+            let middle = (low + high) / 2.;
+            if curve(self.0, self.2, middle) < along { low = middle } else { high = middle }
+        }
+        curve(self.1, self.3, low)
+    }
+}
+
+/// A number on its way to another one.
+#[derive(Clone, Copy)]
+struct Going {
+    from: f32,
+    to: f32,
+    /// None once it doesn't move.
+    since: Option<Instant>,
+}
+
+impl Going {
+    fn turn(&mut self, to: f32, time: Duration, ease: Ease, cx: &App) {
+        if self.to != to {
+            *self = Self { from: self.now(time, ease), to, since: (!is_still(cx)).then(Instant::now) };
+        }
+    }
+
+    fn moves(&self, time: Duration) -> bool {
+        self.since.is_some_and(|since| since.elapsed() < time)
+    }
+
+    fn now(&self, time: Duration, ease: Ease) -> f32 {
+        match self.since {
+            Some(since) if self.moves(time) => self.from + (self.to - self.from) * ease.at(since.elapsed().as_secs_f32() / time.as_secs_f32()),
+            _ => self.to,
+        }
+    }
+}
+
+/// Where a number is on its way to `to`, for as long as it's asked for in every frame. It begins at `first`.
+pub fn toward(id: impl Into<ElementId>, first: f32, to: f32, time: Duration, ease: Ease, window: &mut Window, cx: &mut App) -> f32 {
+    let going = window.use_keyed_state(id, cx, |_, _| Going { from: first, to: first, since: None });
+    let going = going.update(cx, |own, cx| {
+        own.turn(to, time, ease, cx);
+        *own
+    });
+    if going.moves(time) {
+        window.request_animation_frame();
+    }
+    going.now(time, ease)
+}
+
+/// Has something fade in as it rises from this far below, by how much of it has come.
+pub fn risen<E: Styled>(own: E, share: f32, from: f32) -> E {
+    if share < 1. { own.top(px(from * (1. - share))).opacity(share) } else { own }
+}
+
+/// What a press makes of something layered, whose front is lifted by a third of its depth under the pointer.
+pub const SINKS: f32 = -3.;
+
+/// What the pointer is on, and what it has just left: those change over a moment.
+#[derive(Clone, Default)]
+pub struct Touch(Rc<RefCell<HashMap<ElementId, (Going, bool)>>>);
+
+impl Touch {
+    /// 1 for what's under the pointer, `pressed` for what's held down, and 0 for the rest.
+    pub fn share(&self, id: &ElementId, window: &Window) -> f32 {
+        let mut all = self.0.borrow_mut();
+        let Some((going, seen)) = all.get_mut(id) else { return 0. };
+        *seen = true;
+        if going.moves(SHORT_TRANSITION) {
+            window.request_animation_frame();
+        }
+        going.now(SHORT_TRANSITION, EASE_STANDARD)
+    }
+
+    /// PaperUI's text button, which has no ground until it's touched.
+    pub fn tints(&self, own: Stateful<Div>, id: impl Into<ElementId>, theme: Theme, window: &Window) -> Stateful<Div> {
+        let id = id.into();
+        let own = own.bg(tint(theme.contrast, 0.08 * self.share(&id, window)));
+        self.follow(own, &id, 0.14 / 0.08, window)
+    }
+
+    pub fn follow<E: IntoElement + StatefulInteractiveElement>(&self, own: E, id: &ElementId, pressed: f32, window: &Window) -> E {
+        let (all, id, view) = (self.0.clone(), id.clone(), window.current_view());
+        let turn = move |to: f32, cx: &mut App| {
+            let going = Going { from: 0., to: 0., since: None };
+            all.borrow_mut().entry(id.clone()).or_insert((going, true)).0.turn(to, SHORT_TRANSITION, EASE_STANDARD, cx);
+            cx.notify(view);
+        };
+        let (press, lift) = (turn.clone(), turn.clone());
+        own.on_hover(move |is_over, _, cx| turn(f32::from(u8::from(*is_over)), cx))
+            .on_mouse_down(MouseButton::Left, move |_, _, cx| press(pressed, cx))
+            .on_mouse_up(MouseButton::Left, move |_, _, cx| lift(1., cx))
+    }
+
+    /// Forgets those that weren't drawn since the last time, which nothing leaves anymore.
+    pub fn settle(&self) {
+        self.0.borrow_mut().retain(|_, (going, seen)| std::mem::take(seen) && (going.to != 0. || going.moves(SHORT_TRANSITION)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tokens::{EASE_EMPHASIZED, EASE_SYMMETRIC};
+
+    #[test]
+    fn eases_begin_and_end_where_they_should() {
+        for ease in [EASE_STANDARD, EASE_EMPHASIZED, EASE_SYMMETRIC] {
+            assert!(ease.at(0.).abs() < 0.001 && (ease.at(1.) - 1.).abs() < 0.001);
+            assert!(ease.at(0.5) > 0.5, "it's quick at first");
+        }
+    }
+}

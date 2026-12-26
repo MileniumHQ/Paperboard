@@ -1094,7 +1094,7 @@ impl Render for Terminal {
             .min_h_0()
             .w_full()
             .p(px(PADDING))
-            .bg(theme.surface_raised)
+            .child(crate::ground(theme.surface_raised))
             .cursor(if self.link.is_some() { CursorStyle::PointingHand } else { CursorStyle::IBeam })
             .on_key_down(cx.listener(Self::on_key))
             .on_action(cx.listener(|own, _: &input::Copy, _, cx| own.copy(cx)))
@@ -1102,7 +1102,7 @@ impl Render for Terminal {
             .on_any_mouse_down(cx.listener(Self::on_mouse_down))
             .on_scroll(cx.listener(Self::on_wheel))
             .child(Screen(cx.entity()));
-        self.on_phone = window.viewport_size().width < px(crate::draw::beside::PANEL);
+        self.on_phone = crate::inside(window).size.width < px(crate::draw::beside::PANEL);
         // Always there, as it's what gives the keyboard back once its menu has closed
         let over = div().flex_none().w_full().child(self.over.clone());
         let over = over.on_key_down(cx.listener(|own, event: &KeyDownEvent, _, cx| {

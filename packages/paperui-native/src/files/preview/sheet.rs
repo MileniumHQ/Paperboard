@@ -143,7 +143,7 @@ impl Sheet {
                 .children(cells.collect::<Vec<_>>())
         };
         let (top, whole) = (-self.scroll.offset().y, self.widths.iter().fold(px(0.), |sum, own| sum + *own));
-        let room = Some(self.scroll.bounds().size.height).filter(|room| *room > px(0.)).unwrap_or(window.viewport_size().height);
+        let room = Some(self.scroll.bounds().size.height).filter(|room| *room > px(0.)).unwrap_or(crate::inside(window).size.height);
         let first = (top / px(HEIGHT)).max(0.) as usize;
         let rows = self.rows.iter().enumerate().skip(first).take((room / px(HEIGHT)) as usize + 2);
         let rows =

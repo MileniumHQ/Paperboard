@@ -502,7 +502,7 @@ fn column(width: f32) -> Div {
 
 impl Render for Preview {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let (theme, size) = (Theme::now(cx), window.viewport_size());
+        let (theme, size) = (Theme::now(cx), crate::inside(window).size);
         let narrow = size.width < px(NARROW);
         let rim = rim(size.width);
         let shown = match &mut self.shown {
@@ -556,7 +556,7 @@ impl Render for Preview {
             .font_family(FONT)
             .text_color(theme.text)
             // What's behind it can't be blurred, so it fades into the page's color
-            .bg(tint(theme.surface, 0.8))
+            .child(crate::ground(tint(theme.surface, 0.8)))
             .on_any_mouse_down(|_, window, cx| {
                 window.prevent_default();
                 cx.stop_propagation();
@@ -570,7 +570,7 @@ impl Render for Preview {
                     .flex_col()
                     .gap(px(t::UIGAP_HALF))
                     .p(rim)
-                    .bg(theme.scrim)
+                    .child(crate::ground(theme.scrim))
                     .child(top)
                     .children(self.ask.then(|| self.asking.clone()))
                     .child(body.when(self.has_details, |own| own.child(self.draw_details(theme, narrow).on_any_mouse_down(|_, _, cx| cx.stop_propagation())))),

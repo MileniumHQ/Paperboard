@@ -39,7 +39,7 @@ fn dots(cell: f32, scale: f32, theme: Theme) -> impl IntoElement {
 
 impl Pen<'_, '_> {
     pub(super) fn widget_grid(&mut self, own: &PaperWidgetGrid, at: Place) -> AnyElement {
-        let (theme, whole) = (self.theme, self.window.viewport_size().map(f32::from));
+        let (theme, whole) = (self.theme, crate::inside(self.window).size.map(f32::from));
         let top = self.view.canvas.strip + BAND;
         let room = size(whole.width - ROOM * 2., whole.height - top - ROOM);
         self.view.canvas.tell(&own.on_room, canvas::across(room.width), &self.act, self.cx);

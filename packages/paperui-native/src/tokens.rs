@@ -1,7 +1,11 @@
 //! Written by scripts/dev/paperui.ts from packages/paperui. Don't edit it here.
 
+use std::time::Duration;
+
 use gpui::{Rgba, rgba};
 use paper::{PaperColor, PaperTextPreset};
+
+use crate::motion::Ease;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Theme {
@@ -367,3 +371,14 @@ pub const TOGGLE_RADIUS: f32 = 6.0;
 pub const FIELD_SIZE_SMALL: f32 = 32.0;
 pub const FIELD_SIZE_LARGE: f32 = 48.0;
 pub const EFFECT_DEPTH: f32 = 3.0;
+
+pub const TINY_TRANSITION: Duration = Duration::from_millis(150);
+pub const SHORT_TRANSITION: Duration = Duration::from_millis(200);
+pub const MID_TRANSITION: Duration = Duration::from_millis(300);
+pub const MEDIUM_TRANSITION: Duration = Duration::from_millis(400);
+pub const LONG_TRANSITION: Duration = Duration::from_millis(600);
+pub const EASE_STANDARD: Ease = Ease(0.2, 0.0, 0.0, 1.0);
+pub const EASE_EMPHASIZED: Ease = Ease(0.16, 1.0, 0.3, 1.0);
+pub const EASE_SYMMETRIC: Ease = Ease(0.2, 0.0, 0.2, 1.0);
+pub const EASE_SLIDE: Ease = Ease(0.7, 0.0, 0.2, 1.0);
+pub const EASE_INDETERMINATE: Ease = Ease(0.4, 0.0, 0.6, 1.0);

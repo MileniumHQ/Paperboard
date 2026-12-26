@@ -60,6 +60,7 @@ const base = declarations(rule(read("styles.css"), ":root {\n    --paper-border-
 const derived = declarations(rule(read("derived.css"), ":where(:root"));
 // the forced dark theme leaves out what only the system's dark one sets, so both are read
 const dark = rule(colors, "(prefers-color-scheme: dark)");
+const motion = declarations(rule(read("../motion/motion.css"), ":root {"));
 const theme = (name: "light" | "dark"): Tokens =>
     new Map([
         ...base,
@@ -119,9 +120,18 @@ function tokens(): string {
         const value = px(resolve(light, light.get(name)!));
         return value === undefined ? [] : [`pub const ${snake(name).toUpperCase()}: f32 = ${float(value)};`];
     });
+    const times = [...motion].flatMap(([name, value]) => {
+        const [time, ease] = [/^([\d.]+)s$/.exec(value), /^cubic-bezier\((.+)\)$/.exec(value)];
+        if (time) return [`pub const ${snake(name).toUpperCase()}: Duration = Duration::from_millis(${Math.round(Number(time[1]) * 1000)});`];
+        return ease ? [`pub const ${snake(name).toUpperCase()}: Ease = Ease(${ease[1]!.split(",").map((part) => float(Number(part))).join(", ")});`] : [];
+    });
     const presets = types.textPresets.map((name) => `        PaperTextPreset::${pascal(name)} => (${PRESETS[name].size}, ${float(PRESETS[name].weight)}),`);
-    return `${NOTICE}use gpui::{Rgba, rgba};
+    return `${NOTICE}use std::time::Duration;
+
+use gpui::{Rgba, rgba};
 use paper::{PaperColor, PaperTextPreset};
+
+use crate::motion::Ease;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Theme {
@@ -169,6 +179,8 @@ ${presets.join("\n")}
 pub const TEXT_SIZES: [f32; ${types.textSizes.length}] = [${types.textSizes.map((step) => float(px(light.get(`text-size-${step}`)!)!)).join(", ")}];
 
 ${sizes.join("\n")}
+
+${times.join("\n")}
 `;
 }
 

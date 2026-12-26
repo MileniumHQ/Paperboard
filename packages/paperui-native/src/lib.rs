@@ -8,6 +8,7 @@ mod input;
 mod keys;
 mod lines;
 mod map;
+pub mod motion;
 mod picture;
 mod styled;
 mod symbols;
@@ -17,12 +18,16 @@ mod view;
 
 use std::{borrow::Cow, sync::LazyLock};
 
-use gpui::{App, Global, Hsla, KeyBinding, MenuItem, OsAction, Rgba, TextRenderingMode, WindowAppearance, actions, rgba};
+use gpui::{
+    App, Background, Bounds, Corners, Decorations, Global, Hsla, IntoElement, KeyBinding, MenuItem, OsAction, Pixels, Point, Rgba, Styled, TextRenderingMode,
+    Window, WindowAppearance, actions, canvas, fill, point, px, rgba,
+};
 use paper::{PaperRole, Preferences, ThemeChoice, lang::Strings, strings};
 
 pub use canvas::Rise;
-pub use draw::{BAND, Face, Ring, badge, browse, hint, icon, layered, loader};
+pub use draw::{BAND, Face, Ring, badge, browse, hint, icon, layered, loader, progress};
 pub use files::Handed;
+pub use motion::Touch;
 pub use picture::Picture;
 pub use tokens::*;
 pub use view::{Out, PaperView};
@@ -52,7 +57,10 @@ impl Global for Look {}
 
 /// Draws as someone likes it, from now on.
 pub fn look(preferences: &Preferences, appearance: WindowAppearance, cx: &mut App) {
-    cx.set_global(Look { theme: preferences.theme, still: preferences.disable_animations.unwrap_or_default() });
+    let still = preferences.disable_animations.unwrap_or_default();
+    cx.set_global(Look { theme: preferences.theme, still });
+    // What turns while something goes on stands still too, as in PaperUI
+    cx.set_reduce_motion(still);
     Theme::follow(appearance, cx);
 }
 
@@ -62,7 +70,7 @@ pub fn copy_and_paste(lang: &str) -> [MenuItem; 2] {
     [MenuItem::os_action(say("terminal.copy"), input::Copy, OsAction::Copy), MenuItem::os_action(say("terminal.paste"), input::Paste, OsAction::Paste)]
 }
 
-pub(crate) fn is_still(cx: &App) -> bool {
+pub fn is_still(cx: &App) -> bool {
     cx.try_global::<Look>().is_some_and(|look| look.still)
 }
 
@@ -111,6 +119,44 @@ pub fn mix(a: Rgba, share: f32, b: Rgba) -> Hsla {
 /// The same, with nothing on the other side.
 pub fn tint(color: Rgba, share: f32) -> Hsla {
     mix(color, share, rgba(0))
+}
+
+/// The part of a window that's within its frame. On Linux, the shadow around that is drawn in the window too.
+pub fn inside(window: &Window) -> Bounds<Pixels> {
+    let whole = window.viewport_size();
+    let (Some(shadow), Decorations::Client { tiling }) = (window.client_inset(), window.window_decorations()) else {
+        return Bounds { origin: Point::default(), size: whole };
+    };
+    let edge = |is_held: bool| if is_held || window.is_maximized() || window.is_fullscreen() { px(0.) } else { shadow };
+    Bounds::from_corners(point(edge(tiling.left), edge(tiling.top)), point(whole.width - edge(tiling.right), whole.height - edge(tiling.bottom)))
+}
+
+/// How round the corners of that are.
+pub fn corners(window: &Window) -> Corners<Pixels> {
+    corners_of(inside(window), window)
+}
+
+/// How round something that fills `own` is: only where it gets to a corner of the window.
+pub fn corners_of(own: Bounds<Pixels>, window: &Window) -> Corners<Pixels> {
+    let (inside, whole) = (inside(window), window.viewport_size());
+    let near = |a: Pixels, b: Pixels| (a - b).abs() < px(2.);
+    let top = near(own.top(), inside.top()) && inside.top() > px(0.);
+    let left = near(own.left(), inside.left()) && inside.left() > px(0.);
+    let bottom = near(own.bottom(), inside.bottom()) && inside.bottom() < whole.height;
+    let right = near(own.right(), inside.right()) && inside.right() < whole.width;
+    let round = |is_there: bool| px(if is_there { BORDER_RADIUS } else { 0. });
+    Corners { top_left: round(top && left), top_right: round(top && right), bottom_right: round(bottom && right), bottom_left: round(bottom && left) }
+}
+
+/// The color behind something large. GPUI only cuts along straight lines, so where this gets to a corner of the window it's
+/// round by itself.
+pub fn ground(color: impl Into<Background>) -> impl IntoElement {
+    let color = color.into();
+    let paint = move |bounds: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
+        let seen = bounds.intersect(&window.content_mask().bounds);
+        window.paint_quad(fill(seen, color).corner_radii(corners_of(seen, window)));
+    };
+    canvas(|_, _, _| {}, paint).absolute().inset_0()
 }
 
 /// Before anything is drawn: the fonts, the theme and the keys.

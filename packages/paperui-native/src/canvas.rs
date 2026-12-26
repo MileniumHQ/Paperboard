@@ -9,7 +9,7 @@ use gpui::{App, Bounds, Context, Pixels, Point, ScrollHandle, Size, Task, point,
 use paper::{Action, PaperWidgetTile, WidgetAdded, WidgetMoved, WidgetRoom, WidgetSize};
 use serde_json::json;
 
-use crate::{PaperView, is_still, view::Act};
+use crate::{EASE_SYMMETRIC, PaperView, is_still, view::Act};
 
 /// It has four more cells across for each time that this much room is there.
 const STEP: u32 = 4;
@@ -35,17 +35,6 @@ const RISES: Duration = Duration::from_millis(800);
 /// Each row begins this much later than the one over it.
 const ROW: Duration = Duration::from_millis(150);
 
-/// CSS's `cubic-bezier(0.2, 0, 0.2, 1)`.
-fn ease(along: f32) -> f32 {
-    let curve = |a: f32, b: f32, at: f32| 3. * (1. - at) * (1. - at) * at * a + 3. * (1. - at) * at * at * b + at * at * at;
-    let (mut low, mut high) = (0., 1.);
-    for _ in 0..16 {
-        let middle = (low + high) / 2.;
-        if curve(0.2, 0.2, middle) < along { low = middle } else { high = middle }
-    }
-    curve(0., 1., low)
-}
-
 /// Home on its way over the launcher, or back under it.
 #[derive(Clone, Copy, Default)]
 pub struct Rise {
@@ -69,7 +58,7 @@ impl Rise {
         let Some(since) = self.since else { return to };
         let waited = if self.is_up { since.elapsed().saturating_sub(ROW * row) } else { since.elapsed() };
         let along = (waited.as_secs_f32() / RISES.as_secs_f32()).min(1.);
-        self.from + (to - self.from) * ease(along)
+        self.from + (to - self.from) * EASE_SYMMETRIC.at(along)
     }
 
     pub fn moves(&self, rows: u32) -> bool {

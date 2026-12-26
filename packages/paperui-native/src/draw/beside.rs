@@ -143,7 +143,7 @@ impl Pen<'_, '_> {
         let aside = self.nodes(&own.aside, at.child("aside"));
         let page = self.roomy(&own.children, at);
         let theme = self.theme;
-        let aside = div().flex().flex_none().flex_col().min_h_0().bg(theme.surface).border_color(theme.border_subtle).children(aside);
+        let aside = div().flex().flex_none().flex_col().min_h_0().child(ground(theme.surface)).border_color(theme.border_subtle).children(aside);
         let root = div().id(at.id()).flex().flex_1().min_w_0().min_h_0();
         match narrow {
             true => root.flex_col().child(aside.w_full().max_h(relative(0.3)).border_b_1()).child(page),
@@ -154,11 +154,11 @@ impl Pen<'_, '_> {
 
     /// The window is as narrow as a phone.
     pub(super) fn on_phone(&self) -> bool {
-        self.window.viewport_size().width < px(PANEL)
+        crate::inside(self.window).size.width < px(PANEL)
     }
 
     pub(super) fn tabs_of(&mut self, own: &PaperTabs, at: At) -> AnyElement {
-        let has_side = self.window.viewport_size().width >= px(SIDE);
+        let has_side = crate::inside(self.window).size.width >= px(SIDE);
         let vertical = own.vertical && has_side;
         let tabs = own.tabs.iter().map(|node| match node {
             Node::PaperList(list) => {
@@ -224,7 +224,7 @@ impl Pen<'_, '_> {
     /// What follows from how much room it has, and what finds that out.
     pub(super) fn by_room<T: Copy + PartialEq + 'static>(&mut self, at: At, follows: impl Fn(Pixels) -> T + 'static) -> (T, Div) {
         // Until it's known, it's as wide as the window
-        let width = self.window.viewport_size().width;
+        let width = crate::inside(self.window).size.width;
         let state = self.window.use_keyed_state(at.child("room").id(), self.cx, |_, _| follows(width));
         let before = *state.read(self.cx);
         let measure = canvas(
@@ -253,7 +253,7 @@ impl Pen<'_, '_> {
     /// A page, and another that's this far over it.
     fn cover(&self, page: Div, over: Div, share: f32) -> Div {
         // It's still laid out, as that tells whether there's room for both by now
-        let (page, over) = (page.absolute().inset_0(), over.bg(self.theme.surface));
+        let (page, over) = (page.absolute().inset_0(), div().size_full().relative().flex().flex_col().child(ground(self.theme.surface)).child(over));
         if share >= 1. {
             return column().relative().child(page.invisible()).child(over);
         }
@@ -302,7 +302,7 @@ impl Pen<'_, '_> {
         let children = self.within(Some(&scroll), |pen| pen.nodes(&own.children, at));
         let inside = div().flex().flex_col().flex_none().p(px(t::UIGAP)).children(children);
         let away = relative(1. - slid.share);
-        let page = div().id(at.id()).absolute().top_0().bottom_0().left(away).w_full().occlude().flex().flex_col().bg(self.theme.surface);
+        let page = div().id(at.id()).absolute().top_0().bottom_0().left(away).w_full().occlude().flex().flex_col().child(ground(self.theme.surface));
         let page = page.when(slid.share < 1., |own| own.shadow(vec![element_shadow()]));
         page.track_scroll(&scroll).overflow_y_scroll().child(inside).into_any_element()
     }
@@ -316,7 +316,7 @@ impl Pen<'_, '_> {
         let (narrow, measure) = self.is_narrow(PANEL, at);
         // Where it's as narrow as a phone, a place that's left for another is a page of its own
         let is_page = own.places.iter().any(|place| !place.on_back.is_none());
-        let page = column().relative().child(measure).when(narrow && is_page, |own| own.bg(self.theme.surface));
+        let page = column().relative().child(measure).when(narrow && is_page, |own| own.child(ground(self.theme.surface)));
         page.children(self.nodes(&own.children, at)).into_any_element()
     }
 

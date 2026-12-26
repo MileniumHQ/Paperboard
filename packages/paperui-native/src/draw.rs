@@ -12,6 +12,7 @@ pub(crate) mod styled;
 mod symbols;
 mod widgets;
 
+pub use choices::progress;
 pub use home::BAND;
 pub use stops::Ring;
 
@@ -19,6 +20,7 @@ use std::{
     collections::{HashMap, HashSet},
     f32::consts::{FRAC_PI_2, TAU},
     hash::{DefaultHasher, Hash, Hasher},
+    rc::Rc,
     time::Duration,
 };
 
@@ -29,6 +31,7 @@ use serde_json::Value;
 use crate::{
     files::{FileBrowser, document},
     input::{Input, Typed},
+    motion::{risen, toward},
     tokens::{self as t, Theme},
     *,
 };
@@ -105,10 +108,21 @@ pub(crate) struct Pen<'a, 'b> {
     home: Option<home::Home>,
     /// How much room the widget has that's being drawn.
     tiled: widgets::Tiled,
+    /// The menus and dialogs that are drawn.
+    overs: Vec<Layer>,
+    /// The one that's drawn now is on its way out.
+    leaves: bool,
+}
+
+/// A menu or dialog, to go on drawing it for a moment when it isn't shown anymore.
+pub(crate) struct Layer {
+    node: Node,
+    at: Place,
+    dialogs: (bool, bool),
 }
 
 /// A component's place in the tree, or its key: what it's known by from one frame to the next.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 struct Place(u64);
 
 impl Place {
@@ -124,11 +138,12 @@ impl Place {
 }
 
 impl PaperView {
-    pub(crate) fn draw(&mut self, root: &Node, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn draw(&mut self, root: Option<&Node>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let (theme, act) = (Theme::now(cx), self.act());
         let of_files = |is: fn(&FileBrowser) -> bool| self.browsers.values().any(|own| is(own.read(cx)));
-        let modal = holds(root, |node| matches!(node, Node::PaperModal(_))) || of_files(FileBrowser::is_asking);
-        let menu = holds(root, |node| matches!(node, Node::PaperContextMenu(_))) || of_files(|own| own.menu.is_some());
+        let holds = |is: fn(&Node) -> bool| root.is_some_and(|root| holds(root, is));
+        let modal = holds(|node| matches!(node, Node::PaperModal(_))) || of_files(FileBrowser::is_asking);
+        let menu = holds(|node| matches!(node, Node::PaperContextMenu(_))) || of_files(|own| own.menu.is_some());
         self.lend_keyboard(modal || menu, window, cx);
         let mut pen = Pen {
             view: self,
@@ -155,18 +170,24 @@ impl PaperView {
             photos_edge: px(0.),
             home: None,
             tiled: widgets::Tiled::default(),
+            overs: Vec::new(),
+            leaves: false,
         };
-        let width = pen.window.viewport_size().width;
+        let before = std::mem::take(&mut pen.view.overs);
+        let width = crate::inside(pen.window).size.width;
         pen.has_room(width);
-        let mut drawn = pen.node(root, Place(0));
+        let mut drawn = root.map_or_else(|| Empty.into_any_element(), |root| pen.node(root, Place(0)));
         if pen.over.is_some() {
             drawn = pen.whole(div().flex().flex_col().child(drawn)).into_any_element();
         }
-        let Pen { seen, streams, stands, .. } = pen;
+        let left = pen.leave(before);
+        let Pen { seen, streams, stands, overs, .. } = pen;
+        self.overs = overs;
+        self.touch.settle();
         self.stand(stands.into_iter().filter(|place| !place.title.trim().is_empty()).collect(), cx);
         self.tabbed = false;
         self.keep(&seen, &streams, window, cx);
-        drawn
+        if left.is_empty() { drawn } else { div().size_full().flex().flex_col().child(drawn).children(left).into_any_element() }
     }
 }
 
@@ -302,17 +323,16 @@ fn raised(color: impl Into<Hsla>) -> BoxShadow {
 
 const DEPTH: f32 = t::EFFECT_DEPTH;
 
-/// What `PaperEffect` makes of something that can be pressed.
-fn lifted(own: Stateful<Div>, color: Rgba, able: bool, edge: Option<Rgba>) -> Stateful<Div> {
-    let depth = |by: f32| BoxShadow { offset: point(px(by), px(by)), ..shadow(0., 0., 0., color) };
-    let own = own.mr(px(DEPTH)).mb(px(DEPTH)).shadow(vec![depth(DEPTH)]);
-    // It moves by that much in PaperUI. Here only how far it stands out changes
-    let hovered = move |style: StyleRefinement| {
-        let style = style.shadow(vec![depth(DEPTH + 2. * t::BORDER_WIDTH)]);
-        if let Some(edge) = edge { style.border_color(edge) } else { style }
-    };
-    own.when(able, |own| own.hover(hovered).active(move |style| style.shadow(vec![depth(0.)])))
+/// PaperUI's `PaperEffect`, by how much it's touched: it lifts by a border's width under the pointer, and a press takes it down
+/// to what it lies on, which stays where it is. What's pressed is around it and doesn't move, or a press at its edge would miss.
+fn lifted(own: Div, color: Rgba, share: f32) -> Div {
+    let away = -px(t::BORDER_WIDTH * share);
+    let lies_on = BoxShadow { offset: point(px(DEPTH) - away, px(DEPTH) - away), ..shadow(0., 0., 0., color) };
+    own.mr(px(DEPTH)).mb(px(DEPTH)).left(away).top(away).shadow(vec![lies_on])
 }
+
+/// What takes it all the way down.
+const PRESSED: f32 = -DEPTH / t::BORDER_WIDTH;
 
 /// A menu's rows, whose icons change with them under the pointer.
 /// How tall the app's wizards are.
@@ -344,6 +364,23 @@ pub fn icon(symbol: impl Into<SharedString>, size: f32) -> Div {
     } else {
         own.font_family(FONT_ICONS).font_weight(FontWeight::NORMAL).text_size(px(size)).child(symbol)
     }
+}
+
+/// `chevron_right`, turned by this many quarters. A letter can't be.
+fn chevron(size: f32, turn: f32, color: Rgba) -> impl IntoElement {
+    let paint = move |bounds: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
+        let (sin, cos) = (turn * FRAC_PI_2).sin_cos();
+        let unit = size / 24.;
+        let at = |x: f32, y: f32| bounds.center() + point(px((x * cos - y * sin) * unit), px((x * sin + y * cos) * unit));
+        let mut line = PathBuilder::stroke(px(2. * unit));
+        line.move_to(at(-3.3, -5.3));
+        line.line_to(at(2., 0.));
+        line.line_to(at(-3.3, 5.3));
+        if let Ok(line) = line.build() {
+            window.paint_path(line, color);
+        }
+    };
+    canvas(|_, _, _| {}, paint).flex_none().size(px(size))
 }
 
 /// The mark after a link, `--paper-link-font-scale` of the words before it.
@@ -452,15 +489,13 @@ pub enum Face {
 
 /// A panel's icon at the size of an app's: `PaperLayeredIcon`. Its picture is a tile on another, 75
 /// of its 875 further along, and the one in front moves with what's of `group`: under the pointer
-/// it lifts a third of that, and a press takes it all the way down.
-pub fn layered(face: Face, side: Pixels, group: &'static str, theme: Theme) -> Div {
+/// it lifts a third of that, and a press takes it all the way down. `share` is how much it's touched.
+pub fn layered(face: Face, side: Pixels, share: f32, theme: Theme) -> Div {
     let own = div().relative().flex_none().size(side);
     let (depth, round) = (side * (75. / 875.), side * (150. / 875.));
     let front = |face: AnyElement| {
-        let front = div().id("front").absolute().top_0().left_0().size(side);
-        let front =
-            front.group_hover(group, move |style| style.top(depth / -3.).left(depth / -3.)).group_active(group, move |style| style.top(depth).left(depth));
-        front.child(face)
+        let away = depth * (share / -3.);
+        div().absolute().top(away).left(away).size(side).child(face)
     };
     let (symbol, behind, surface, ink, is_dotted) = match face {
         Face::Picture { own: None, .. } => return own,
@@ -522,9 +557,10 @@ pub fn layered(face: Face, side: Pixels, group: &'static str, theme: Theme) -> D
 pub struct Hint(SharedString);
 
 impl Render for Hint {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::now(cx);
-        div()
+        let share = toward("comes", 0., 1., t::TINY_TRANSITION, t::EASE_STANDARD, window, cx);
+        risen(div(), share, t::UIGAP_THIRD)
             .font_family(FONT)
             .text_size(px(t::TEXT_SIZE_2))
             .text_color(theme.text)
@@ -593,7 +629,36 @@ impl Pen<'_, '_> {
         self.view.scrolls.entry(at.id()).or_default().clone()
     }
 
+    /// Draws those that aren't shown anymore, until they've faded away. A press on one does nothing.
+    fn leave(&mut self, before: Vec<Layer>) -> Vec<AnyElement> {
+        (self.leaves, self.tabs, self.hints) = (true, false, false);
+        self.act = view::Act(Rc::new(|_, _| {}));
+        let mut left = Vec::new();
+        for own in before {
+            // One that's in another one is drawn with it
+            if self.overs.iter().any(|over| over.at == own.at) {
+                continue;
+            }
+            self.dialogs = own.dialogs;
+            let drawn = self.node(&own.node, own.at);
+            if self.share_of(own.at) > 0. {
+                left.push(drawn);
+            } else {
+                self.overs.retain(|over| over.at != own.at);
+            }
+        }
+        left
+    }
+
+    /// How much of a menu or dialog has come, or is still there.
+    fn share_of(&mut self, at: Place) -> f32 {
+        toward(at.child("comes").id(), 0., f32::from(u8::from(!self.leaves)), t::SHORT_TRANSITION, t::EASE_EMPHASIZED, self.window, self.cx)
+    }
+
     fn node(&mut self, node: &Node, at: Place) -> AnyElement {
+        if matches!(node, Node::PaperModal(_) | Node::PaperContextMenu(_)) {
+            self.overs.push(Layer { node: node.clone(), at, dialogs: self.dialogs });
+        }
         match node {
             Node::Text(text) => div().child(SharedString::from(text)).into_any_element(),
             Node::PaperFlex(flex) => self.flex(flex, at),
@@ -837,7 +902,7 @@ impl Pen<'_, '_> {
         let column = div().flex().flex_col().w_full().when_some(width, |own, width| own.max_w(px(width))).p(px(around)).gap(px(t::UIGAP));
         let column = column.when(photos, |own| own.pt(px(t::UIGAP_SIXFOURTHS)).pb(px(t::UIGAP_DOUBLE)).gap(px(t::UIGAP * 2.5))).children(children);
         let own = div().id(at.id()).relative().flex().flex_col().items_center().flex_1().min_h_0().child(measure);
-        let own = if photos { own.bg(self.theme.surface) } else { own };
+        let own = if photos { own.child(ground(self.theme.surface)) } else { own };
         match fills {
             true => own.child(column.flex_1().min_h_0()).into_any_element(),
             false => own.track_scroll(&scroll).overflow_y_scroll().child(column.flex_none()).into_any_element(),
@@ -1119,30 +1184,37 @@ impl Pen<'_, '_> {
             .items_center()
             .justify_center()
             .when(!plain, |own| own.rounded(px(t::BORDER_RADIUS)).bg(theme.surface_raised).shadow(vec![shadow(0., 0., t::BORDER_WIDTH, theme.border)]));
-        let (act, on, stop) = (self.act.clone(), card.on_click.clone(), self.stop(at));
+        let (act, on, mut stop) = (self.act.clone(), card.on_click.clone(), self.stop(at));
         let chosen = card.selected == Some(true);
-        div()
-            .id(at.id())
-            .role(Role::Button)
-            .aria_label(card.title.clone())
+        let able = !card.disabled && !on.is_none();
+        let share = if able { self.view.touch.share(&at.id(), self.window) } else { 0. };
+        let sinks = able && card.effect != Some(false);
+        let face = div()
             .relative()
             .flex()
             .flex_col()
             .flex_grow(1.)
             .rounded(px(t::BORDER_RADIUS))
             .border_1()
-            .border_color(if chosen { theme.primary } else { theme.border })
+            .border_color(mix(theme.primary, if chosen { 1. } else { share.clamp(0., 1.) }, theme.border))
             .bg(theme.surface_raised)
-            .when_some(card.selected, |own, on| own.aria_toggled(if on { Toggled::True } else { Toggled::False }))
             .when(has_banner, |own| own.child(picture))
             .child(body)
             .when(!over.is_empty(), |own| own.child(badge_of.children(over)))
+            .when(sinks, |own| lifted(own, theme.border_strong, share));
+        div()
+            .id(at.id())
+            .role(Role::Button)
+            .aria_label(card.title.clone())
+            .when_some(card.selected, |own, on| own.aria_toggled(if on { Toggled::True } else { Toggled::False }))
+            .flex()
+            .flex_col()
+            .flex_grow(1.)
+            .child(stop.shows_on(face))
             .when(card.disabled, |own| own.opacity(0.5))
-            .when(!card.disabled && !on.is_none(), |own| own.cursor_pointer().map(|own| stop.on(own)).on_click(move |_, _, cx| act.send(&on, Value::Null, cx)))
-            .map(|own| match card.effect {
-                _ if card.disabled || card.on_click.is_none() => own,
-                Some(false) => own.hover(move |style| style.border_color(theme.primary)),
-                _ => lifted(own, theme.border_strong, true, Some(theme.primary)),
+            .when(able, |own| {
+                let own = self.view.touch.follow(stop.on(own), &at.id(), if sinks { PRESSED } else { 1. }, self.window);
+                own.cursor_pointer().on_click(move |_, _, cx| act.send(&on, Value::Null, cx))
             })
             .map(|own| self.asks_menu(own, &card.on_context_menu))
             .into_any_element()
@@ -1210,7 +1282,7 @@ impl Pen<'_, '_> {
         own.child(edit).into_any_element()
     }
 
-    fn stat_tile(&self, tile: &PaperStatTile, at: Place) -> AnyElement {
+    fn stat_tile(&mut self, tile: &PaperStatTile, at: Place) -> AnyElement {
         let theme = self.theme;
         let ink = tile.tone.map_or(theme.text_subtle.into(), |tone| mix(theme.role(tone), 0.7, theme.contrast));
         let value = div().text_size(px(t::TEXT_SIZE_5)).line_height(relative(1.15)).font_weight(FontWeight::BOLD).child(SharedString::from(&tile.value));
@@ -1272,8 +1344,12 @@ impl Pen<'_, '_> {
         let theme = self.theme;
         let open = self.window.use_keyed_state(at.child("open").id(), self.cx, |_, _| false);
         let is_open = *open.read(self.cx);
-        let inside = if is_open { self.nodes(&own.children, at) } else { Vec::new() };
+        let to = f32::from(u8::from(is_open));
+        let share = toward(at.child("opens").id(), to, to, t::MID_TRANSITION, t::EASE_STANDARD, self.window, self.cx);
+        let inside = if share > 0. || is_open { self.nodes(&own.children, at) } else { Vec::new() };
+        let height = self.window.use_keyed_state(at.child("height").id(), self.cx, |_, _| px(0.));
         let stop = self.stop(at);
+        let touched = self.view.touch.share(&at.id(), self.window);
         let header = div()
             .id(at.id())
             .role(Role::Button)
@@ -1291,14 +1367,16 @@ impl Pen<'_, '_> {
             .text_size(px(t::TEXT_SIZE_2))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(theme.text_subtle)
-            .hover(move |style| style.text_color(theme.text).bg(tint(theme.contrast, 0.04)))
+            .bg(tint(theme.contrast, 0.04 * touched))
+            .hover(move |style| style.text_color(theme.text))
+            .map(|own| self.touched(own, at))
             .on_click(move |_, _, cx| {
                 open.update(cx, |open, cx| {
                     *open = !*open;
                     cx.notify();
                 });
             })
-            .child(icon(if is_open { "expand_more" } else { "chevron_right" }, t::ICON_SIZE_MEDIUM).text_color(theme.text_faint))
+            .child(chevron(t::ICON_SIZE_MEDIUM, share, theme.text_faint))
             .when(!own.icon.is_empty(), |header| header.child(icon(own.icon.clone(), t::ICON_SIZE_MEDIUM)))
             .child(SharedString::from(&own.title));
         div()
@@ -1306,7 +1384,15 @@ impl Pen<'_, '_> {
             .flex_col()
             .min_w_0()
             .child(stop.on(header))
-            .when(is_open, |own| own.child(div().flex().flex_col().pt(px(t::UIGAP_HALF)).children(inside)))
+            .when(!inside.is_empty(), |own| {
+                let tall = *height.read(self.cx);
+                let measure = canvas(move |bounds, _, cx| height.update(cx, |own, _| *own = bounds.size.height), |_, _, _, _| {});
+                let inside = div().relative().flex().flex_col().pt(px(t::UIGAP_HALF)).child(measure.absolute().inset_0()).children(inside);
+                if share == 1. {
+                    return own.child(inside);
+                }
+                own.child(div().relative().overflow_hidden().h(tall * share).opacity(share).child(inside.absolute().top_0().left_0().right_0()))
+            })
             .into_any_element()
     }
 
@@ -1597,8 +1683,10 @@ impl Pen<'_, '_> {
             div().flex().flex_none().items_center().gap(px(t::UIGAP_HALF)).children((0..step.steps).map(dot))
         });
         let (act, on) = (self.act.clone(), step.on_escape.clone());
+        let share = toward(at.child("comes").id(), 0., 1., t::SHORT_TRANSITION, t::EASE_EMPHASIZED, self.window, self.cx);
         div()
             .id(at.id())
+            .when(share < 1., |own| own.opacity(share).left(px(t::UIGAP_SIXFOURTHS * (1. - share))))
             .when_some(focus, |own, focus| {
                 own.track_focus(&focus).on_key_down(move |event, _, cx| {
                     if event.keystroke.key == "escape" {
@@ -1934,10 +2022,37 @@ impl Pen<'_, '_> {
                 node => children.push(self.node(node, at.child(place))),
             }
         }
-        let stop = self.stop(at);
+        let mut stop = self.stop(at);
         let able = !button.disabled && !button.busy;
+        let share = if able { self.view.touch.share(&at.id(), self.window) } else { 0. };
+        let sinks = button.effect && fill.is_some();
         let words: String = button.children.iter().filter_map(|node| if let Node::Text(text) = node { Some(text.as_str()) } else { None }).collect();
         let places = (!button.key.is_empty()).then(|| (self.view.places.clone(), button.key.clone()));
+        let ground = match fill {
+            Some(fill) => fill.into(),
+            None => tint(theme.contrast, 0.08 * share),
+        };
+        let face = div()
+            .relative()
+            .flex()
+            .flex_1()
+            .items_center()
+            .justify_center()
+            .h(px(height))
+            .map(|own| if button.icon { own.w(px(height)) } else { own.px(px(padding)).gap(px(t::UIGAP_HALF)) })
+            .rounded(px(if tiny { t::BORDER_RADIUS_HALF } else { t::CONTROL_RADIUS }))
+            .font_family(FONT_ROUNDED)
+            .font_weight(FontWeight::MEDIUM)
+            .text_size(px(text))
+            .whitespace_nowrap()
+            .bg(ground)
+            .map(|own| match (fill, button.variant) {
+                (Some(fill), _) => own.text_color(if fill == theme.primary { theme.on_primary } else { theme.on_color }),
+                (None, PaperButtonVariant::Outline) => own.border_1().border_color(theme.border).text_color(theme.text_subtle),
+                (None, _) => own.text_color(if tiny { theme.text_subtle } else { theme.text }),
+            })
+            .when(sinks, |own| lifted(own, if able { deep(&theme, button.variant) } else { theme.border_strong }, share))
+            .children(children);
         div()
             .id(at.id())
             .role(if button.href.is_empty() { Role::Button } else { Role::Link })
@@ -1946,36 +2061,24 @@ impl Pen<'_, '_> {
             .relative()
             .flex()
             .flex_none()
-            .items_center()
-            .justify_center()
-            .h(px(height))
-            .map(|own| if button.icon { own.w(px(height)) } else { own.px(px(padding)).gap(px(t::UIGAP_HALF)) })
             .when(button.full_width, |own| own.w_full())
-            .rounded(px(if tiny { t::BORDER_RADIUS_HALF } else { t::CONTROL_RADIUS }))
-            .font_family(FONT_ROUNDED)
-            .font_weight(FontWeight::MEDIUM)
-            .text_size(px(text))
-            .whitespace_nowrap()
-            .map(|own| match (fill, button.variant) {
-                (Some(fill), _) => own.bg(fill).text_color(if fill == theme.primary { theme.on_primary } else { theme.on_color }),
-                (None, PaperButtonVariant::Outline) => own.border_1().border_color(theme.border).text_color(theme.text_subtle),
-                (None, _) => own.text_color(if tiny { theme.text_subtle } else { theme.text }),
-            })
+            .child(stop.shows_on(face))
             .when(!able, |own| own.opacity(t::OPACITY_DISABLED).cursor_not_allowed())
             .when(able, |own| {
-                own.cursor_pointer()
-                    .map(|own| stop.on(own))
-                    .map(|own| match fill {
-                        Some(_) if button.effect => own,
-                        Some(_) => own.hover(|style| style.opacity(0.8)).active(|style| style.opacity(1.)),
-                        None => own.hover(move |style| style.bg(tint(theme.contrast, 0.08))).active(move |style| style.bg(tint(theme.contrast, 0.14))),
-                    })
+                let pressed = match fill {
+                    Some(_) if sinks => PRESSED,
+                    Some(_) => 0.,
+                    None => 0.14 / 0.08,
+                };
+                self.view
+                    .touch
+                    .follow(stop.on(own).cursor_pointer(), &at.id(), pressed, self.window)
+                    .when(fill.is_some() && !sinks, |own| own.opacity(1. - 0.2 * share))
                     .on_click(move |_, window, cx| {
                         cx.stop_propagation();
                         press(window, cx);
                     })
             })
-            .when(button.effect && fill.is_some(), |own| lifted(own, if able { deep(&theme, button.variant) } else { theme.border_strong }, able, None))
             .when(self.hints && !button.title.is_empty(), |own| {
                 own.tooltip(hint(&if button.keybind.is_empty() {
                     button.title.clone()
@@ -1983,7 +2086,6 @@ impl Pen<'_, '_> {
                     format!("{} ({})", button.title, self.shortcut(&button.keybind))
                 }))
             })
-            .children(children)
             .when_some(places, |own, (places, key)| {
                 let note = canvas(
                     move |bounds, _, _| {
@@ -2176,7 +2278,7 @@ impl Pen<'_, '_> {
         {
             // The chosen one is brought into view when it or the room changes, not held there
             let shown = self.window.use_keyed_state(at.child("shown").id(), self.cx, |_, _| Default::default());
-            let now = (list.value.clone(), list.children.len(), self.window.viewport_size());
+            let now = (list.value.clone(), list.children.len(), crate::inside(self.window).size);
             if *shown.read(self.cx) != now {
                 shown.update(self.cx, |shown, _| *shown = now);
                 scroll.scroll_to_item(place);
@@ -2203,7 +2305,18 @@ impl Pen<'_, '_> {
             })
             .when(!across && !list.standalone && !list.flex, |own| own.h_full())
             .when(list.flex, |own| own.flex_1().min_w_0().min_h_0())
-            .when(!list.clear, |own| own.bg(if menu || list.standalone { theme.surface } else { theme.surface_inset }))
+            .when(!list.clear, |own| {
+                let color = if menu || list.standalone { theme.surface } else { theme.surface_inset };
+                match &scroll {
+                    _ if list.standalone => own.bg(color),
+                    // What's in a list that's scrolled moves with it, and is counted
+                    Some(scroll) => {
+                        let round = corners_of(scroll.bounds(), self.window);
+                        own.bg(color).rounded_bl(round.bottom_left).rounded_br(round.bottom_right)
+                    }
+                    None => own.child(ground(color)),
+                }
+            })
             .when(menu, |own| own.p(px(t::UIGAP_HALF)).gap(px(if across { t::UIGAP_HALF } else { t::UIGAP_ONEFOURTH })))
             .when(menu && across && !list.borderless, |own| own.border_b_1().border_color(theme.border))
             .when(list.standalone, |own| own.border_1().border_color(theme.border).rounded(px(t::BORDER_RADIUS)).overflow_hidden().flex_none())
@@ -2245,6 +2358,8 @@ impl Pen<'_, '_> {
         };
         let (first, last) = (is_own(list.children.first()), is_own(list.children.last()));
         let corner = px(t::BORDER_RADIUS - 1.);
+        let on_change = if acts { Action::default() } else { list.on_value_change.clone() };
+        let chooses = !item.disabled && (!item.on_click.is_none() || !on_change.is_none());
         let actions = self.nodes(&item.actions, at.child("actions"));
         let about = self.nodes(&item.about, at.child("about"));
         let glyph = match (menu, list.compact) {
@@ -2276,6 +2391,16 @@ impl Pen<'_, '_> {
                 div().flex_none().h_0().flex().items_center().child(own).into_any_element()
             }),
         };
+        let share = if chooses { self.view.touch.share(&at.id(), self.window) } else { 0. };
+        let chosen = toward(
+            at.child("chosen").id(),
+            f32::from(u8::from(selected)),
+            f32::from(u8::from(selected)),
+            t::SHORT_TRANSITION,
+            t::EASE_STANDARD,
+            self.window,
+            self.cx,
+        );
         let close = (!item.on_closed.is_none()).then(|| {
             let close = PaperButton {
                 size: ControlSize::Tiny,
@@ -2288,9 +2413,7 @@ impl Pen<'_, '_> {
             self.button(&close, at.child("close"))
         });
         let closes = close.is_some();
-        let on_change = if acts { Action::default() } else { list.on_value_change.clone() };
         let (act, on_click, value) = (self.act.clone(), item.on_click.clone(), item.value.clone());
-        let chooses = !item.disabled && (!on_click.is_none() || !on_change.is_none());
         let words = SharedString::from(&item.children);
         let (all_around, sides) = match (menu, list.compact, closes) {
             (true, ..) => (if self.pages.is_some() { t::UIGAP_THREEFOURTHS } else { t::UIGAP_HALF }, if across { t::UIGAP } else { t::UIGAP_THREEFOURTHS }),
@@ -2316,16 +2439,17 @@ impl Pen<'_, '_> {
                 true => own
                     .group(MENU_ROW)
                     .rounded(px(t::BORDER_RADIUS))
-                    .when(selected, |own| own.bg(tint(theme.primary, 0.1)).text_color(theme.primary_ink))
+                    .bg(tint(theme.primary, 0.1 * chosen + 0.05 * share * (1. - 2. * chosen)))
+                    .when(selected, |own| own.text_color(theme.primary_ink))
                     .when(!selected, |own| own.text_color(theme.text_subtle)),
                 false if across => {
                     let outline = BoxShadow::new(px(0.), px(0.), theme.border.into()).spread_radius(px(t::BORDER_WIDTH));
-                    own.bg(theme.surface_raised).shadow(vec![outline])
+                    own.bg(mix(theme.contrast, 0.03 * share, theme.surface_raised)).shadow(vec![outline])
                 }
                 // The lines lie over the rows next to it, and take no room of their own
                 false => {
                     let line = || div().absolute().left_0().right_0().h(px(t::BORDER_WIDTH)).bg(theme.border);
-                    own.bg(theme.surface_raised)
+                    own.bg(mix(theme.contrast, 0.03 * share, theme.surface_raised))
                         .when(!first, |own| own.child(line().top(px(-t::BORDER_WIDTH))))
                         .when(!(list.standalone && last), |own| own.child(line().bottom(px(-t::BORDER_WIDTH))))
                 }
@@ -2333,12 +2457,12 @@ impl Pen<'_, '_> {
             .when(list.standalone && first, |own| own.rounded_t(corner))
             .when(list.standalone && last, |own| own.rounded_b(corner))
             .when(item.disabled, |own| own.opacity(t::OPACITY_DISABLED).cursor_not_allowed())
-            .when(selected && !menu, |own| {
+            .when(chosen > 0. && !menu, |own| {
                 let bar = div().absolute().bg(theme.primary);
                 own.child(if across {
-                    bar.left_0().right_0().bottom_0().h(px(t::THICKEST_BORDER_WIDTH))
+                    bar.left_0().right_0().bottom_0().h(px(t::THICKEST_BORDER_WIDTH * chosen))
                 } else {
-                    bar.left_0().top_0().bottom_0().w(px(t::THICKEST_BORDER_WIDTH))
+                    bar.left_0().top_0().bottom_0().w(px(t::THICKEST_BORDER_WIDTH * chosen))
                 })
             })
             .children(front)
@@ -2394,10 +2518,8 @@ impl Pen<'_, '_> {
                 }
                 false => style.bg(tint(theme.primary, 0.14)),
             })
-            .hover(move |style| match menu {
-                true => style.bg(tint(theme.primary, 0.05)).text_color(theme.primary_ink),
-                false => style.bg(mix(theme.contrast, 0.03, theme.surface_raised)),
-            })
+            .when(menu, |own| own.hover(move |style| style.text_color(theme.primary_ink)))
+            .map(|own| self.touched(own, at))
             .on_click(move |_, _, cx| {
                 if let Some(opens) = &opens {
                     opens.update(cx, |open, cx| {
@@ -2467,7 +2589,7 @@ impl Pen<'_, '_> {
             ModalSize::Large => (t::SIZE_PANEL_LARGE, t::SIZE_PANEL_HEIGHT),
             ModalSize::Full => (t::SIZE_PANEL_WIDE, t::SIZE_PANEL_HEIGHT_WIDE),
         };
-        let window = self.window.viewport_size();
+        let window = crate::inside(self.window).size;
         let rim = rim(window.width);
         let within = window.height - self.view.top - rim * 2.;
         let before = (self.slim, self.photos_edge);
@@ -2564,25 +2686,30 @@ impl Pen<'_, '_> {
             .children(floating.map(|own| div().absolute().top(px(t::UIGAP)).right(px(t::UIGAP)).child(own)))
             // It steps back for the one that's asked from it
             .when(covered, |own| own.child(div().absolute().inset_0().rounded(px(t::BORDER_RADIUS)).bg(theme.scrim)));
+        let share = self.share_of(at);
+        let dialog = risen(dialog, share, t::UIGAP_HALF);
         let top = self.view.top;
         let scrim = self
             .over(at, "scrim", top, modal.on_close.clone())
-            .when(!over, |own| own.bg(theme.scrim))
+            .when(!over, |own| own.child(ground(tint(theme.scrim, share))))
             .flex()
             .items_center()
             .justify_center()
             .p(rim)
             .child(dialog);
-        deferred(anchored().position(point(px(0.), top)).child(scrim)).with_priority(1).into_any_element()
+        deferred(anchored().position(inside(self.window).origin + point(px(0.), top)).child(scrim)).with_priority(1).into_any_element()
     }
 
     /// Covers the window, so that pressing anywhere else closes what's over it.
     fn over(&self, at: Place, name: &str, top: Pixels, on_close: Action) -> Stateful<Div> {
         let act = self.act.clone();
-        let size = self.window.viewport_size();
-        div().id(at.child(name).id()).w(size.width).h(size.height - top).occlude().on_any_mouse_down(move |_, _, cx| {
-            cx.stop_propagation();
-            act.send(&on_close, Value::Null, cx);
+        let size = crate::inside(self.window).size;
+        let own = div().id(at.child(name).id()).w(size.width).h(size.height - top);
+        own.when(!self.leaves, |own| {
+            own.occlude().on_any_mouse_down(move |_, _, cx| {
+                cx.stop_propagation();
+                act.send(&on_close, Value::Null, cx);
+            })
         })
     }
 
@@ -2690,9 +2817,10 @@ impl Pen<'_, '_> {
             .track_scroll(&scroll)
             .map(|own| self.menu_box(own))
             .children(children);
+        let list = risen(list, self.share_of(at), -t::UIGAP_THIRD);
         let cover = self.over(at, "cover", px(0.), menu.on_close.clone());
         div()
-            .child(deferred(anchored().position(point(px(0.), px(0.))).child(cover)).with_priority(2))
+            .child(deferred(anchored().position(crate::inside(self.window).origin).child(cover)).with_priority(2))
             .child(deferred(anchored().anchor(corner).position(position).snap_to_window_with_margin(px(t::UIGAP)).child(list)).with_priority(3))
             .into_any_element()
     }
@@ -2706,7 +2834,7 @@ impl Pen<'_, '_> {
             .p(px(t::UIGAP_HALF))
             .min_w(px(t::SIZE_SIDEBAR * 0.7))
             .max_w(px(t::SIZE_MENU_MAX))
-            .max_h(self.window.viewport_size().height - px(t::UIGAP_DOUBLE))
+            .max_h(crate::inside(self.window).size.height - px(t::UIGAP_DOUBLE))
             .overflow_y_scroll()
             .rounded(px(t::BORDER_RADIUS))
             .border_1()
@@ -2725,6 +2853,7 @@ impl Pen<'_, '_> {
             });
             let children: Vec<_> = children.collect();
             let list = self.menu_box(div().id(at.child("list").id()).role(Role::Menu)).children(children);
+            let list = risen(list, self.share_of(at.child("list")), -t::UIGAP_THIRD);
             let place = div().absolute().top(px(-t::UIGAP_HALF)).right(px(-t::UIGAP_HALF));
             place.child(deferred(anchored().snap_to_window_with_margin(px(t::UIGAP)).child(list)).with_priority(4))
         });
@@ -2739,6 +2868,7 @@ impl Pen<'_, '_> {
             false => (theme.primary_ink, mix(theme.contrast, 0.06, theme.surface_raised)),
         };
         let (act, on, picks) = (self.act.clone(), item.on_click.clone(), item.picks);
+        let share = self.view.touch.share(&at.id(), self.window);
         div()
             .id(at.id())
             .role(Role::MenuItem)
@@ -2751,7 +2881,7 @@ impl Pen<'_, '_> {
             .py(px(t::UIGAP_HALF))
             .rounded(px(t::BORDER_RADIUS_HALF))
             .when(item.danger, |own| own.text_color(theme.danger_ink))
-            .when(picked, |own| own.bg(over))
+            .bg(over.opacity(if picked { 1. } else { share }))
             .when(!item.icon.is_empty(), |own| own.child(icon(item.icon.clone(), t::ICON_SIZE_MEDIUM).text_color(ink)))
             .child(
                 div()
@@ -2778,9 +2908,9 @@ impl Pen<'_, '_> {
             .when(item.checked, |own| own.child(icon("check", t::ICON_SIZE_SMALL).text_color(theme.primary)))
             .when(opens, |own| own.child(icon("chevron_right", t::ICON_SIZE_SMALL).text_color(theme.text_subtle)))
             .map(|own| match item.disabled {
-                _ if opens => own.cursor_pointer().hover(move |style| style.bg(over)),
+                _ if opens => self.touched(own.cursor_pointer(), at),
                 true => own.opacity(0.45),
-                false => own.cursor_pointer().hover(move |style| style.bg(over)).on_click(move |_, _, cx| act.press(&on, picks, cx)),
+                false => self.touched(own.cursor_pointer(), at).on_click(move |_, _, cx| act.press(&on, picks, cx)),
             })
             .into_any_element()
     }
@@ -2793,6 +2923,11 @@ impl Pen<'_, '_> {
             ("Delete" | "Enter", false) => self.view.say(&format!("keys.{keys}")).into(),
             (_, false) => keys.replace("Mod", "Ctrl").replace("Shift", &self.view.say("keys.Shift")).into(),
         }
+    }
+
+    /// Has something fade under the pointer, which it's then drawn by.
+    fn touched(&self, own: Stateful<Div>, at: Place) -> Stateful<Div> {
+        self.view.touch.follow(own, &at.id(), 1., self.window)
     }
 
     fn menu_header(&self, header: &PaperContextMenuHeader) -> AnyElement {

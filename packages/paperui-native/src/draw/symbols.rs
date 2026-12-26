@@ -393,7 +393,7 @@ impl Pen<'_, '_> {
     /// What's open under the field, or over it when there's more room.
     fn symbols(&mut self, state: &Entity<Picker>, at: Place) -> AnyElement {
         let theme = self.theme;
-        let (view, edge) = (self.window.viewport_size(), px(t::UIGAP));
+        let (view, edge) = (crate::inside(self.window).size, px(t::UIGAP));
         let width = px(t::SIZE_MENU_MAX).min(view.width - edge * 2.);
         let inside = width - px(2. * (GAP + t::BORDER_WIDTH));
         let (tab, bounds) = state.update(self.cx, |state, _| {

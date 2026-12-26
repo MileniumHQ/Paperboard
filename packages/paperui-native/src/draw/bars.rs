@@ -164,7 +164,7 @@ impl Pen<'_, '_> {
         let theme = self.theme;
         let last = crumbs.len();
         // On a phone, those between the title and the last are behind one
-        let hidden = if self.window.viewport_size().width < px(beside::PANEL) && last > 2 { 1..last - 1 } else { 0..0 };
+        let hidden = if crate::inside(self.window).size.width < px(beside::PANEL) && last > 2 { 1..last - 1 } else { 0..0 };
         let titles = std::iter::once(title).chain(crumbs.iter().map(String::as_str)).enumerate().filter(|(place, _)| !hidden.contains(place));
         let steps: Vec<_> = titles
             .map(|(place, title)| {

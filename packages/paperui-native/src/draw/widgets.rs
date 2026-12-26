@@ -215,7 +215,7 @@ impl Pen<'_, '_> {
         let meter = own.meter.filter(|_| fit.meter).map(|share| {
             let round = self.z(METER / 2.);
             let track = div().flex_none().w_full().h(self.z(METER)).mt(self.z(t::UIGAP_SIXTH)).rounded(round).overflow_hidden().bg(tint(theme.contrast, 0.08));
-            track.child(div().h_full().w(relative(share.clamp(0., 1.))).rounded(round).bg(theme.role(own.meter_tone)))
+            track.child(div().h_full().w(relative(self.grown(at, share))).rounded(round).bg(theme.role(own.meter_tone)))
         });
         let label = if own.label.is_empty() { format!("{} {}", own.value, own.caption) } else { own.label.clone() };
         let stat =

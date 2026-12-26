@@ -31,7 +31,9 @@ use crate::{
     dates::{date, long_date},
     draw::{hint, icon},
     input::{Input, Typed},
-    mix, tint,
+    mix,
+    motion::toward,
+    tint,
     tokens::{self as t, Theme},
     view::{Act, Send},
 };
@@ -148,6 +150,8 @@ pub struct FileView {
     smalls: HashMap<String, Small>,
     /// A file over the page, and what had the keyboard before it.
     preview: Option<Entity<Preview>>,
+    /// The one that was closed, until it has faded away.
+    left: Option<Entity<Preview>>,
     /// Where the page begins, under the window's bar.
     top: Pixels,
     before: Option<FocusHandle>,
@@ -177,6 +181,7 @@ impl FileView {
             fetches,
             smalls: HashMap::new(),
             preview: None,
+            left: None,
             top: px(0.),
             before: None,
             next: None,
@@ -534,7 +539,7 @@ impl FileView {
     fn go_from_preview(&mut self, to: Leave, cx: &mut Context<Self>) {
         match to {
             Leave::Close => {
-                self.preview = None;
+                self.left = self.preview.take();
                 cx.notify();
             }
             Leave::Step(by) => self.step_preview(by, cx),
@@ -1424,7 +1429,7 @@ impl Render for FileView {
         let shape = self.shape.clone();
         let top = -self.scroll.offset().y;
         // Until it's known how much room there is, it's the window's
-        let room = Some(self.scroll.bounds().size.height).filter(|room| *room > px(0.)).unwrap_or(window.viewport_size().height);
+        let room = Some(self.scroll.bounds().size.height).filter(|room| *room > px(0.)).unwrap_or(crate::inside(window).size.height);
         let carried = self.lead().filter(|item| self.chosen.contains(&item.key)).map(|item| self.carried(item));
         let near = if self.width > px(0.) { shape.between(top, top + room) } else { 0..0 };
         let more = if self.is_photos() && self.width > px(0.) { shape.between(top - room * MORE, top + room * (1. + MORE)) } else { near.clone() };
@@ -1488,17 +1493,26 @@ impl Render for FileView {
                     .children(self.draw_headings(&shape, top..top + room, theme))
                     .children(self.draw_lasso(theme, cx)),
             );
+        let is_open = f32::from(u8::from(self.preview.is_some()));
+        let share = toward("preview-share", 0., is_open, t::SHORT_TRANSITION, t::EASE_EMPHASIZED, window, cx);
+        if self.preview.is_some() || share == 0. {
+            self.left = None;
+        }
+        let over = self.preview.clone().or(self.left.clone());
         div()
             .relative()
             .flex()
             .flex_col()
             .size_full()
-            .bg(if whole { mix(theme.primary, 0.06, theme.surface) } else { theme.surface.into() })
+            .child(crate::ground(if whole { mix(theme.primary, 0.06, theme.surface) } else { theme.surface.into() }))
             .child(div().absolute().inset_0().child(measure.size_full()))
             .when(list && self.width >= px(NARROW), |own| own.child(self.draw_head(theme, cx)))
             .child(scrolled)
             .when(whole, |own| own.child(outline(theme).rounded_none()))
             .child(self.above.clone())
-            .children(self.preview.clone().map(|own| deferred(anchored().position(point(px(0.), self.top)).child(own)).with_priority(1)))
+            .children(over.map(|own| {
+                let own = div().opacity(share).child(own);
+                deferred(anchored().position(crate::inside(window).origin + point(px(0.), self.top)).child(own)).with_priority(1)
+            }))
     }
 }

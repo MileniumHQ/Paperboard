@@ -16,10 +16,11 @@ use crate::{
     FONT, FocusNext, FocusPrevious, Picture, Theme, WORDS,
     canvas::{Canvas, Rise},
     console::Console,
-    draw::beside::Place,
+    draw::{Layer, beside::Place},
     files::{Fetches, FileBrowser, FileView, Handed},
     input::Input,
     map::AreaMap,
+    motion::Touch,
     terminal::Terminal,
 };
 
@@ -102,6 +103,9 @@ pub struct PaperView {
     stands: Vec<Place>,
     /// A menu or dialog is open.
     pub(crate) layered: bool,
+    /// Those that were drawn last, some of which may be fading away by now.
+    pub(crate) overs: Vec<Layer>,
+    pub(crate) touch: Touch,
     /// How much of the window is above it, which its dialogs leave in reach.
     pub top: Pixels,
     /// It's drawn over something else, so it's as large as what's in it.
@@ -163,6 +167,8 @@ impl PaperView {
             before: None,
             stands: Vec::new(),
             layered: false,
+            overs: Vec::new(),
+            touch: Touch::default(),
             top: px(0.),
             over: false,
             telling: false,
@@ -239,6 +245,16 @@ impl PaperView {
             self.canvas.scroll.set_offset(Point::default());
         }
         (self.canvas.rise, self.canvas.strip) = (rise, strip);
+    }
+
+    /// Shows nothing anymore, once its dialog has faded away.
+    pub fn close(&mut self, cx: &mut Context<Self>) {
+        self.root = None;
+        cx.notify();
+    }
+
+    pub fn is_gone(&self) -> bool {
+        self.root.is_none() && self.overs.is_empty()
     }
 
     /// Nothing has been shown yet.
@@ -497,7 +513,7 @@ impl Render for PaperView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::now(cx);
         let root = self.root.take();
-        let drawn = root.as_ref().map(|root| self.draw(root, window, cx));
+        let drawn = (!self.is_gone() || root.is_some()).then(|| self.draw(root.as_ref(), window, cx));
         self.root = root;
         let over = self.over;
         div()
