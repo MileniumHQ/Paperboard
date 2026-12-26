@@ -4,6 +4,7 @@ mod console;
 pub mod dates;
 mod draw;
 mod files;
+mod finding;
 mod input;
 mod keys;
 mod lines;

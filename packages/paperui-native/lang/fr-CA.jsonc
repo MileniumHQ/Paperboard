@@ -212,6 +212,7 @@
     },
     "find": {
         "placeholder": "Rechercher",
+        "at": "{place} sur {count}",
         "label": "Rechercher dans ce terminal",
         "noMatches": "Aucun résultat",
         "previous": "Résultat précédent",

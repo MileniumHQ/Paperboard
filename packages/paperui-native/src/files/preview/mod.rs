@@ -23,9 +23,9 @@ use super::{
 };
 use crate::{
     FONT, PaperView, WORDS,
-    console::Console,
     dates::{exact, read},
     draw::{element_shadow, hint, icon, loader, rim},
+    input::{Input, LINE},
     motion::{EASE, toward},
     tint,
     tokens::{self as t, Theme},
@@ -68,7 +68,7 @@ enum Shown {
     Photo(Entity<Photo>),
     Pages(Entity<Pages>),
     /// With how many lines it has.
-    Text(Entity<Console>, usize, SharedString),
+    Text(Entity<Input>, usize, SharedString),
     Writing(Writing),
     Document(Document),
     Sheet(Sheet),
@@ -301,17 +301,19 @@ impl Preview {
 
     fn arrive(&mut self, made: Made, is_cut: bool, cx: &mut Context<Self>) {
         let note = if is_cut { self.say_of("cut", &[("size", &(TEXT / 1024 / 1024))]) } else { String::new() };
-        let (lang, fetches) = (self.lang.clone(), self.fetches.clone());
+        let lang = self.lang.clone();
         self.shown = match made {
             Made::Photo(own) => Shown::Photo(cx.new(|_| Photo::new(own, lang))),
             Made::Pages(own) => Shown::Pages(cx.new(|_| Pages::new(own, lang))),
             Made::Text(text) => {
-                let console = cx.new(|cx| Console::new(lang, Rc::new(|_, _| {}), fetches, cx));
-                let lines = console.update(cx, |own, _| {
-                    own.fill(&text);
-                    own.count()
+                let lines = text.lines().count().max(1);
+                let name = self.row.name().to_string();
+                let input = cx.new(|cx| {
+                    let mut own = Input::code(&name, text.replace("\r\n", "\n"), lang, cx);
+                    own.only_read();
+                    own
                 });
-                Shown::Text(console, lines, note.into())
+                Shown::Text(input, lines, note.into())
             }
             Made::Document(blocks) => Shown::Document(Document::new(blocks, note.into())),
             Made::Sheet(sheet) => {
@@ -351,6 +353,13 @@ impl Preview {
             if writing.input.focus_handle(cx).is_focused(window) && own.key != "escape" {
                 return;
             }
+        }
+        if let Shown::Text(text, ..) = &self.shown
+            && own.key == "f"
+            && if cfg!(target_os = "macos") { held.platform } else { held.control }
+        {
+            cx.stop_propagation();
+            return text.update(cx, |own, cx| own.open_find(cx));
         }
         if held.control || held.alt || held.platform {
             return;
@@ -545,15 +554,20 @@ impl Render for Preview {
             Shown::Photo(own) => div().size_full().child(own.clone()).into_any_element(),
             Shown::Pages(own) => div().size_full().child(own.clone()).into_any_element(),
             Shown::Text(own, lines, note) => {
-                let height = own.read(cx).line() * *lines as f32 + px(t::UIGAP * 2. + 2.);
+                // Fewer lines than fill the window have a page as tall as they are
+                let height = px(t::TEXT_SIZE_2 * LINE) * *lines as f32 + px(t::UIGAP_DOUBLE + t::UIGAP);
                 let text = own.clone();
                 let copy = tool("content_copy", &WORDS.get(&self.lang, "terminal.copy", &[]), theme.text_muted, true, window, cx, move |_, cx| {
-                    let text = text.read(cx).whole();
+                    let text = text.read(cx).text.clone();
                     cx.write_to_clipboard(ClipboardItem::new_string(text));
                 });
-                let page = paper(theme).relative().h(height).py(px(t::UIGAP)).pl(px(t::UIGAP)).bg(theme.surface).child(own.clone());
+                // It goes by how tall the page is in the end, so that the rest can be scrolled to
+                let inside = div().absolute().inset_0().child(own.clone());
+                let page = paper(theme).relative().h(height).bg(theme.surface).overflow_hidden().child(inside);
                 // Its scroll bar is at the edge, and this beside it
-                let page = page.child(div().absolute().top(px(t::UIGAP_HALF)).right(px(t::UIGAP_HALF + crate::scroll::GUTTER)).child(copy));
+                let page = page.when(!own.read(cx).is_finding(), |page| {
+                    page.child(div().absolute().top(px(t::UIGAP_HALF)).right(px(t::UIGAP_HALF + crate::scroll::GUTTER)).child(copy))
+                });
                 column(t::SIZE_PANEL_WIDE).child(page).children(cut(note, theme)).into_any_element()
             }
             Shown::Writing(own) => {

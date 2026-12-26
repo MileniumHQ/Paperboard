@@ -311,7 +311,7 @@ impl FileBrowser {
                 Ok(file) => Ok(Contents::read(file).map_or_else(
                     || Shown::Unavailable(WORDS.get(&lang, "files.browser.notText", &[("name", &name)])),
                     |file| {
-                        let input = cx.new(|cx| Input::code(&name, file.text.clone(), cx));
+                        let input = cx.new(|cx| Input::code(&name, file.text.clone(), lang.clone(), cx));
                         Shown::Text(Text { _hears: [Subscription::new(|| {}), Subscription::new(|| {})], input, file, saving: false })
                     },
                 )),

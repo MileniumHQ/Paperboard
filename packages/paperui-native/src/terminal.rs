@@ -18,12 +18,14 @@ use alacritty_terminal::{
     vte::ansi::{Color, CursorShape, NamedColor, Processor, Rgb},
 };
 use gpui::*;
-use paper::{Action, FlexDirection, *};
+use paper::{Action, *};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::{
-    FONT_CODE, Out, PaperView, WORDS, input, keys,
+    FONT_CODE, Out, PaperView, WORDS,
+    finding::{self, Acts, Went},
+    input, keys,
     tokens::{self as t, Theme},
     view::Send,
 };
@@ -385,54 +387,11 @@ impl Terminal {
     }
 
     fn show_over(&mut self, cx: &mut Context<Self>) {
-        let icon = |symbol: &str| PaperIcon { symbol: symbol.into(), ..Default::default() };
         let mut children = Vec::new();
         if let Some(find) = &self.find {
-            let button = |symbol: &str, title: &str, act: Own| PaperButton {
-                size: ControlSize::Tiny,
-                icon: true,
-                title: self.say(title),
-                on_click: Action::new(act),
-                children: nodes![icon(symbol)],
-                ..Default::default()
-            };
-            let missed = !find.words.is_empty() && find.at.is_none();
-            let input = PaperInput {
-                key: "find".into(),
-                icon: "search".into(),
-                value: find.words.clone(),
-                placeholder: self.say("find.placeholder"),
-                invalid: missed,
-                size: ControlSize::Small,
-                full_width: true,
-                auto_focus: true,
-                on_input: Action::new(Own::Typed),
-                on_submit: Action::new(Own::Next),
-                ..Default::default()
-            };
-            let mut line = nodes![PaperFlex { grow: true, children: nodes![input], ..Default::default() }];
-            if missed {
-                line.extend(nodes![PaperText {
-                    size: Some(1),
-                    color: Some(PaperColor::TextSubtle),
-                    truncate: true,
-                    children: self.say("find.noMatches"),
-                    ..Default::default()
-                }]);
-            }
-            line.extend(nodes![
-                button("keyboard_arrow_up", "find.previous", Own::Previous),
-                button("keyboard_arrow_down", "find.next", Own::Next),
-                button("close", "find.close", Own::CloseFind),
-            ]);
-            children.extend(nodes![PaperFlex {
-                direction: FlexDirection::Row,
-                align: Align::Center,
-                gap: PaperSpacing::Half,
-                padding: PaperSpacing::Half,
-                children: line,
-                ..Default::default()
-            }]);
+            let went = if !find.words.is_empty() && find.at.is_none() { Went::Missed } else { Went::Unsaid };
+            let [typed, next, previous, close] = [Own::Typed, Own::Next, Own::Previous, Own::CloseFind].map(Action::new);
+            children.push(finding::bar(&self.lang, &find.words, &went, Acts { typed, next, previous, close }));
         }
         if self.menu {
             let item = |symbol: &str, words: &str, key: &str, act: Own| PaperContextMenuItem {

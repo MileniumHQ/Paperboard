@@ -229,6 +229,7 @@
     },
     "find": {
         "placeholder": "Find",
+        "at": "{place} of {count}",
         "label": "Find in this terminal",
         "noMatches": "No matches",
         "previous": "Previous match",

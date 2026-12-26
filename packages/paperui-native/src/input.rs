@@ -8,19 +8,21 @@ use std::{
 
 use gpui::{prelude::FluentBuilder, *};
 use paper::{
-    Action, ControlSize, InputType, PaperInput, PaperStyledInput, StyledFormat,
+    Action, ControlSize, InputType, PaperInput, PaperStyledInput, StyledFormat, ViewMessage,
     styled::{Ink, Look, Styled as Words},
 };
+use serde::{Deserialize, Serialize};
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::{
-    FONT_CODE, FONT_ROUNDED,
+    FONT_CODE, FONT_ROUNDED, Out, PaperView,
     draw::{
         edge, icon,
         name::{Edge, name},
         styled::part,
     },
     files::Language,
+    finding::{Acts, Went, bar as bar_of, places},
     lines::{Edit, indent, new_line},
     mix,
     motion::{EASE, toward},
@@ -72,6 +74,7 @@ actions!(
         Bold,
         Italic,
         Underline,
+        Find,
     ]
 );
 
@@ -141,6 +144,7 @@ pub fn bind_keys(cx: &mut App) {
     ]);
     let on = Some("Input && code");
     cx.bind_keys([KeyBinding::new("tab", Indent, on), KeyBinding::new("shift-tab", Outdent, on)]);
+    cx.bind_keys([KeyBinding::new(main!("f"), Find, Some("Input && file"))]);
     let on = Some("Input && styled");
     cx.bind_keys([KeyBinding::new(main!("b"), Bold, on), KeyBinding::new(main!("i"), Italic, on), KeyBinding::new(main!("u"), Underline, on)]);
     let on = Some("Input");
@@ -156,6 +160,10 @@ pub fn bind_keys(cx: &mut App) {
     }
 }
 
+/// How tall a line of a file is, for the size of its letters.
+pub const LINE: f32 = 1.55;
+/// How many lines of a file that was just opened are laid out before it's drawn.
+const AT_ONCE: usize = 1000;
 /// How many changes can be undone.
 const UNDONE: usize = 100;
 /// And how much text there may be in them.
@@ -206,21 +214,90 @@ struct Code {
     laid: Option<Laid>,
 }
 
+/// What's looked for in a file.
+struct Finds {
+    words: String,
+    /// Where those are, one after the other.
+    all: Vec<Range<usize>>,
+    bar: Entity<PaperView>,
+}
+
+/// What's done with its bar.
+#[derive(Serialize, Deserialize)]
+enum Does {
+    Typed,
+    Next,
+    Previous,
+    Close,
+}
+
 /// Its lines, for as long as they're the same.
-#[derive(Clone)]
 struct Laid {
     text: SharedString,
     count: usize,
     /// Where its lines are wrapped.
     width: Option<Pixels>,
     ink: Hsla,
-    lines: Rc<Vec<WrappedLine>>,
+    /// Where what isn't laid out yet begins, and how that looks.
+    rest: Option<(usize, Vec<TextRun>)>,
+}
+
+/// Lines that are laid out, one after the other.
+#[derive(Default)]
+struct Rows {
+    all: Vec<WrappedLine>,
+    /// Where each begins: in the text, and from the top.
+    starts: Vec<(usize, Pixels)>,
+    /// Where the next one would.
+    end: (usize, Pixels),
+    wide: Pixels,
+}
+
+impl Rows {
+    fn new(lines: Vec<WrappedLine>, height: Pixels) -> Self {
+        let mut own = Self::default();
+        own.add(lines, height);
+        own
+    }
+
+    /// `height` is that of one that isn't wrapped.
+    fn add(&mut self, lines: Vec<WrappedLine>, height: Pixels) {
+        for line in lines {
+            self.starts.push(self.end);
+            self.end = (self.end.0 + line.len() + 1, self.end.1 + line.size(height).height);
+            self.wide = self.wide.max(line.width());
+            self.all.push(line);
+        }
+    }
+
+    /// The last that begins no later than this, and where.
+    fn last(&self, begins: impl Fn(&(usize, Pixels)) -> bool) -> Option<(&WrappedLine, usize, Pixels)> {
+        let place = self.starts.partition_point(begins).saturating_sub(1);
+        self.all.get(place).map(|line| (line, self.starts[place].0, self.starts[place].1))
+    }
+}
+
+/// The looks of the first so many bytes, and of what comes after them.
+fn split_runs(runs: Vec<TextRun>, mut length: usize) -> (Vec<TextRun>, Vec<TextRun>) {
+    let (mut first, mut rest) = (Vec::new(), Vec::new());
+    for run in runs {
+        let own = run.len.min(length);
+        length -= own;
+        for (len, into) in [(own, &mut first), (run.len - own, &mut rest)] {
+            if len > 0 {
+                into.push(TextRun { len, ..run.clone() });
+            }
+        }
+    }
+    (first, rest)
 }
 
 pub struct Input {
     pub own: PaperInput,
     looks: Option<Looks>,
     code: Option<Code>,
+    finds: Option<Finds>,
+    lang: SharedString,
     /// How far one with several lines is scrolled.
     page: ScrollHandle,
     /// The caret has moved, and is to be in view.
@@ -247,12 +324,14 @@ pub struct Input {
     redo: Vec<Before>,
     /// Where the word ends that's being typed. All of it is undone at once.
     typing: Option<usize>,
-    lines: Rc<Vec<WrappedLine>>,
+    lines: Rc<Rows>,
     line_height: Pixels,
     bounds: Bounds<Pixels>,
     /// How far a line too long for the field has moved.
     scroll: Pixels,
     selecting: bool,
+    /// What had it instead has closed.
+    wants_keyboard: bool,
     /// After Escape, Tab leaves code instead of moving it.
     tab_leaves: bool,
     /// It had the keyboard when it was last drawn.
@@ -268,6 +347,8 @@ impl Input {
             own: own.clone(),
             looks: None,
             code: None,
+            finds: None,
+            lang: SharedString::default(),
             page: ScrollHandle::new(),
             follow: false,
             rests: (Instant::now(), 0, 0),
@@ -289,6 +370,7 @@ impl Input {
             bounds: Bounds::default(),
             scroll: px(0.),
             selecting: false,
+            wants_keyboard: false,
             tab_leaves: false,
             used: false,
         }
@@ -325,13 +407,18 @@ impl Input {
     }
 
     /// All of a file. `name` says what kind it is.
-    pub fn code(name: &str, text: String, cx: &mut Context<Self>) -> Self {
+    pub fn code(name: &str, text: String, lang: SharedString, cx: &mut Context<Self>) -> Self {
         let mut input = Self::new(&PaperInput::default(), cx);
         input.code = Some(Code { language: Language::of(name), wraps: true, numbered: true, gutter: px(0.), laid: None });
-        input.name = name.into();
+        (input.name, input.lang) = (name.into(), lang);
         input.put(text, Vec::new());
         (input.from, input.caret) = (0, 0);
         input
+    }
+
+    /// Nobody writes in it. It's there to be read, and copied from.
+    pub fn only_read(&mut self) {
+        self.own.disabled = true;
     }
 
     /// How the lines of a file are shown.
@@ -501,8 +588,98 @@ impl Input {
         self.changed(window, cx);
     }
 
+    pub fn is_finding(&self) -> bool {
+        self.finds.is_some()
+    }
+
+    /// Has a bar over the text that finds words in it, beginning with those that are selected.
+    pub fn open_find(&mut self, cx: &mut Context<Self>) {
+        if self.code.is_none() {
+            return;
+        }
+        let selected = &self.text[self.selection()];
+        let words = Some(selected).filter(|own| !own.is_empty() && !own.contains('\n')).map(String::from);
+        if self.finds.is_none() {
+            let own = cx.weak_entity();
+            let done = move |out, cx: &mut App| {
+                if let Out::Say(ViewMessage::Act { on, value }) = out {
+                    // Later, as it changes the bar that says it. quiet: the file has closed
+                    let own = own.clone();
+                    cx.defer(move |cx| drop(own.update(cx, |own, cx| own.on_find(on, &value, cx))));
+                }
+            };
+            let bar = cx.new(|cx| PaperView::over(self.lang.clone(), done, cx));
+            self.finds = Some(Finds { words: String::new(), all: Vec::new(), bar });
+        }
+        if let (Some(finds), Some(words)) = (&mut self.finds, words) {
+            finds.words = words;
+        }
+        self.find(cx);
+    }
+
+    fn on_find(&mut self, on: Action, value: &serde_json::Value, cx: &mut Context<Self>) {
+        let Some(finds) = &mut self.finds else { return };
+        match on.read() {
+            Ok(Does::Typed) => {
+                finds.words = value.as_str().unwrap_or_default().into();
+                self.find(cx);
+                // From where it was begun, so that more letters stay at the same one
+                let from = self.selection().start;
+                self.go_to_found(from, false, cx);
+            }
+            Ok(Does::Next) => self.go_to_found(self.selection().end, false, cx),
+            Ok(Does::Previous) => self.go_to_found(self.selection().start, true, cx),
+            Ok(Does::Close) => self.close_find(cx),
+            Err(error) => eprintln!("a bar that finds words said something else: {error}"),
+        }
+    }
+
+    fn close_find(&mut self, cx: &mut Context<Self>) {
+        self.finds = None;
+        self.wants_keyboard = true;
+        cx.notify();
+    }
+
+    /// Looks again, as the words or the text are other ones.
+    fn find(&mut self, cx: &mut Context<Self>) {
+        let Some(finds) = &mut self.finds else { return };
+        finds.all = places(&self.text, &finds.words);
+        self.show_find(cx);
+    }
+
+    fn show_find(&mut self, cx: &mut Context<Self>) {
+        let selection = self.selection();
+        let Some(finds) = &self.finds else { return };
+        let went = match finds.all.iter().position(|own| *own == selection) {
+            _ if finds.words.is_empty() => Went::Unsaid,
+            _ if finds.all.is_empty() => Went::Missed,
+            // The one that comes next, when it's at none
+            None => Went::At(finds.all.iter().position(|own| own.start >= selection.start).unwrap_or_default() + 1, finds.all.len()),
+            Some(place) => Went::At(place + 1, finds.all.len()),
+        };
+        let [typed, next, previous, close] = [Does::Typed, Does::Next, Does::Previous, Does::Close].map(Action::new);
+        let root = bar_of(&self.lang, &finds.words, &went, Acts { typed, next, previous, close });
+        finds.bar.update(cx, |own, cx| own.show(root, cx));
+        cx.notify();
+    }
+
+    /// Selects the nearest one from there. After the last comes the first.
+    fn go_to_found(&mut self, from: usize, back: bool, cx: &mut Context<Self>) {
+        let Some(finds) = &self.finds else { return };
+        let to = match back {
+            true => finds.all.iter().rfind(|own| own.end <= from).or(finds.all.last()),
+            false => finds.all.iter().find(|own| own.start >= from).or(finds.all.first()),
+        };
+        if let Some(to) = to.cloned() {
+            self.select(to);
+            self.follow = true;
+        }
+        self.show_find(cx);
+    }
+
     fn changed(&mut self, window: &Window, cx: &mut Context<Self>) {
         self.unlay();
+        self.find(cx);
         self.follow = true;
         window.notify_text_input_changed(&self.focus);
         cx.emit(Typed::Changed);
@@ -542,6 +719,9 @@ impl Input {
     }
 
     fn replace(&mut self, range: Range<usize>, with: &str, window: &Window, cx: &mut Context<Self>) {
+        if self.own.disabled {
+            return;
+        }
         let look = if range.is_empty() { self.look() } else { self.looks.as_ref().map(|own| own.of[range.start]).unwrap_or_default() };
         let with = self.fitting(range.clone(), with);
         let typed = range.is_empty() && self.typing == Some(range.start) && !with.ends_with(char::is_whitespace);
@@ -635,38 +815,25 @@ impl Input {
 
     /// What's nearest to a place in the text.
     fn near(&self, place: Point<Pixels>) -> usize {
-        let (mut start, mut top) = (0, px(0.));
-        for (number, line) in self.lines.iter().enumerate() {
-            let bottom = top + line.size(self.line_height).height;
-            if place.y < bottom || number + 1 == self.lines.len() {
-                let last = bottom - self.line_height / 2.;
-                let within = point(place.x, (place.y - top).max(px(0.)).min(last - top));
-                return self.of_shown(start + line.closest_index_for_position(within, self.line_height).unwrap_or_else(|near| near));
-            }
-            (start, top) = (start + line.len() + 1, bottom);
-        }
-        0
+        let Some((line, start, top)) = self.lines.last(|(_, top)| *top <= place.y) else { return 0 };
+        let last = line.size(self.line_height).height - self.line_height / 2.;
+        let within = point(place.x, (place.y - top).max(px(0.)).min(last));
+        self.of_shown(start + line.closest_index_for_position(within, self.line_height).unwrap_or_else(|near| near))
     }
 
     /// Where something is in the text.
     fn place(&self, at: usize) -> Point<Pixels> {
         let at = if self.text.is_empty() { 0 } else { self.to_shown(at) };
-        let (mut start, mut top) = (0, px(0.));
-        for line in self.lines.iter() {
-            if at <= start + line.len() {
-                let within = line.position_for_index(at - start, self.line_height).unwrap_or_default();
-                return point(within.x, top + within.y);
-            }
-            (start, top) = (start + line.len() + 1, top + line.size(self.line_height).height);
-        }
-        Point::default()
+        let Some((line, start, top)) = self.lines.last(|(start, _)| *start <= at) else { return Point::default() };
+        let within = line.position_for_index(at - start, self.line_height).unwrap_or_default();
+        point(within.x, top + within.y)
     }
 
     /// As many lines further down.
     fn by_lines(&self, lines: f32) -> usize {
         let place = self.place(self.caret);
         let to = place.y + self.line_height * (lines + 0.5);
-        let all: Pixels = self.lines.iter().map(|line| line.size(self.line_height).height).sum();
+        let all = self.lines.end.1;
         if to < px(0.) {
             return 0;
         }
@@ -746,7 +913,7 @@ impl Input {
     }
 
     fn on_mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if self.own.disabled {
+        if self.own.disabled && self.code.is_none() {
             return;
         }
         window.focus(&self.focus, cx);
@@ -890,8 +1057,13 @@ impl Input {
             .id("field")
             .role(Role::MultilineTextInput)
             .aria_label(self.name.clone())
-            .key_context(if self.tab_leaves { "Input lines" } else { "Input lines code" })
+            .key_context(if self.tab_leaves { "Input lines file" } else { "Input lines file code" })
+            .on_action(cx.listener(|own, _: &Find, _, cx| own.open_find(cx)))
             .on_key_down(cx.listener(|own, event: &KeyDownEvent, _, cx| {
+                if event.keystroke.key == "escape" && own.finds.is_some() {
+                    cx.stop_propagation();
+                    return own.close_find(cx);
+                }
                 own.tab_leaves = event.keystroke.key == "escape";
                 cx.notify();
             }))
@@ -903,7 +1075,7 @@ impl Input {
             .cursor(CursorStyle::IBeam)
             .font_family(FONT_CODE)
             .font_weight(FontWeight(t::WEIGHT_MEDIUM))
-            .line_height(relative(1.55))
+            .line_height(relative(LINE))
             .text_size(px(t::TEXT_SIZE_2))
             .text_color(theme.text)
             .child(Line(cx.entity()));
@@ -1041,6 +1213,9 @@ impl Input {
 impl Render for Input {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::now(cx);
+        if std::mem::take(&mut self.wants_keyboard) {
+            window.focus(&self.focus, cx);
+        }
         let focused = self.focus.is_focused(window);
         if std::mem::replace(&mut self.used, focused) && !focused {
             self.tab_leaves = false;
@@ -1058,7 +1233,7 @@ impl Render for Input {
             SelectHome: start true, SelectEnd: end true, Up: up false, Down: down false, SelectUp: up true, SelectDown: down true,
             PageUp: page_up false, PageDown: page_down false, Top: top false, Bottom: bottom false, SelectTop: top true, SelectBottom: bottom true,
         );
-        field
+        let field = field
             .on_action(cx.listener(|own, _: &Backspace, window, cx| own.delete(own.before(), window, cx)))
             .on_action(cx.listener(|own, _: &Delete, window, cx| own.delete(own.after(), window, cx)))
             .on_action(cx.listener(|own, _: &DeleteWord, window, cx| own.delete(own.word_before(), window, cx)))
@@ -1116,7 +1291,19 @@ impl Render for Input {
                 }
             }))
             .on_mouse_up(MouseButton::Left, cx.listener(|own, _, _, _| own.selecting = false))
-            .on_mouse_up_out(MouseButton::Left, cx.listener(|own, _, _, _| own.selecting = false))
+            .on_mouse_up_out(MouseButton::Left, cx.listener(|own, _, _, _| own.selecting = false));
+        let Some(finds) = &self.finds else { return field.into_any_element() };
+        // Beside the text and not in it, as its keys aren't the text's
+        let over = div().flex_none().w_full().bg(theme.surface_raised).border_b_1().border_color(theme.border_subtle).child(finds.bar.clone());
+        let over = over.on_key_down(cx.listener(|own, event: &KeyDownEvent, _, cx| {
+            match event.keystroke.key.as_str() {
+                "escape" => own.close_find(cx),
+                "enter" if event.keystroke.modifiers.shift => own.go_to_found(own.selection().start, true, cx),
+                _ => return,
+            }
+            cx.stop_propagation();
+        }));
+        div().size_full().flex().flex_col().child(over).child(div().flex_1().min_h_0().w_full().child(field)).into_any_element()
     }
 }
 
@@ -1204,14 +1391,33 @@ impl Input {
         if code.laid.as_ref().is_none_or(|laid| (laid.width, laid.ink) != (width, ink)) {
             let runs = code.language.zip(said.runs.first()).filter(|_| !said.text.is_empty());
             let runs = runs.map_or_else(|| said.runs.clone(), |(own, plain)| own.runs(&said.text, plain, theme));
-            let lines = Rc::new(Said { runs, ..said.clone() }.lay_out(width, window));
-            code.laid = Some(Laid { text: said.text.clone(), count: lines.len(), width, ink, lines });
+            code.laid = Some(Laid { text: said.text.clone(), count: said.text.matches('\n').count() + 1, width, ink, rest: Some((0, runs)) });
+            self.lines = Rc::default();
         }
-        self.lines = code.laid.as_ref().map(|laid| laid.lines.clone()).unwrap_or_default();
+        // A long file that was just opened is there at once, and the rest of it a little later
+        let is_new = self.caret == 0 && self.finds.is_none() && self.page.offset().y >= px(-1.);
+        let count = code.laid.as_ref().map_or(1, |laid| laid.count);
+        if let Some((from, runs)) = code.laid.as_mut().and_then(|laid| laid.rest.take()) {
+            let rest = &said.text[from..];
+            let end = rest.match_indices('\n').nth(AT_ONCE).map(|(end, _)| end).filter(|_| is_new);
+            let length = end.unwrap_or(rest.len());
+            let (runs, mut after) = split_runs(runs, length);
+            let lines = Said { text: SharedString::from(rest[..length].to_string()), runs, ..said.clone() }.lay_out(width, window);
+            // Nobody else has them while they're laid out
+            if let Some(own) = Rc::get_mut(&mut self.lines) {
+                own.add(lines, said.line_height);
+            }
+            if end.is_some() {
+                after = split_runs(after, 1).1;
+                if let Some(laid) = &mut code.laid {
+                    laid.rest = Some((from + length + 1, after));
+                }
+                window.on_next_frame(|window, _| window.refresh());
+            }
+        }
         self.line_height = said.line_height;
-        let height = self.lines.iter().map(|line| line.size(said.line_height).height).sum::<Pixels>().max(said.line_height);
-        let wide = self.lines.iter().map(|line| line.width()).fold(px(0.), Pixels::max);
-        size(around + wide, height + px(t::UIGAP_HALF + t::UIGAP_DOUBLE))
+        let waits = said.line_height * (count.saturating_sub(self.lines.all.len())) as f32;
+        size(around + self.lines.wide, (self.lines.end.1 + waits).max(said.line_height) + px(t::UIGAP_HALF + t::UIGAP_DOUBLE))
     }
 
     /// Scrolls to where the caret is, if it has moved out of view.
@@ -1256,12 +1462,18 @@ impl Element for Line {
             let (own, input) = (said.clone(), self.0.clone());
             let whole = size(relative(1.).into(), relative(1.).into());
             let style = Style { min_size: whole, flex_shrink: 0., ..Default::default() };
-            let style =
-                if input.read(cx).code.as_ref().is_some_and(|own| own.wraps) { Style { max_size: whole.map(|_| relative(1.).into()), ..style } } else { style };
+            // As wide as its page at most, but as tall as it is, which is scrolled
+            let wraps = input.read(cx).code.as_ref().is_some_and(|own| own.wraps);
+            let style = Style { max_size: size(if wraps { relative(1.).into() } else { Length::Auto }, Length::Auto), ..style };
             let id = window.request_measured_layout(style, move |known, room, window, cx| {
-                let width = known.width.or(if let AvailableSpace::Definite(width) = room.width { Some(width) } else { None }).unwrap_or_default();
+                let width = known.width.or(if let AvailableSpace::Definite(width) = room.width { Some(width) } else { None });
                 let theme = Theme::now(cx);
-                input.update(cx, |input, _| input.lay(&own, width, window, &theme))
+                input.update(cx, |input, _| match width {
+                    Some(width) => input.lay(&own, width, window, &theme),
+                    // How narrow it could be is asked first, which would have all of it laid out twice in every frame
+                    None if wraps => size(px(0.), input.lines.end.1),
+                    None => input.lay(&own, px(0.), window, &theme),
+                })
             });
             return (id, said);
         }
@@ -1299,13 +1511,13 @@ impl Element for Line {
                 return input.show_caret(window);
             }
             let wraps = !input.is_field();
-            input.lines = Rc::new(said.lay_out(wraps.then_some(bounds.size.width), window));
+            input.lines = Rc::new(Rows::new(said.lay_out(wraps.then_some(bounds.size.width), window), said.line_height));
             (input.line_height, input.bounds) = (said.line_height, bounds);
             if input.own.rows.is_some() {
                 input.show_caret(window);
             }
             // Keeps the caret in view, and no room free at the end while there's text out of view
-            let (caret, width) = (input.place(input.caret).x, input.lines.first().map_or(px(0.), |line| line.width()));
+            let (caret, width) = (input.place(input.caret).x, input.lines.all.first().map_or(px(0.), |line| line.width()));
             let most = if wraps || input.text.is_empty() { px(0.) } else { (width + CARET - bounds.size.width).max(px(0.)) };
             input.scroll = input.scroll.max(caret + CARET - bounds.size.width).min(caret).min(most).max(px(0.));
         });
@@ -1329,14 +1541,23 @@ impl Element for Line {
         let shown = code.map_or(whole, |(gutter, _, left)| Bounds::from_corners(point(left + gutter, whole.top()), whole.bottom_right()));
         let numbers = code.filter(|own| own.1).map(|(gutter, _, left)| left + gutter - px(t::UIGAP_THREEFOURTHS));
         let origin = bounds.origin - point(input.scroll, px(0.));
+        let writes = !input.own.disabled;
         let (selection, caret, rests) = (input.selection(), input.place(input.caret), input.rests.0);
         let (from, to) = (input.place(selection.start), input.place(selection.end));
+        let found = input.finds.as_ref().map(|own| own.all.clone());
+        let is_found = found.as_ref().is_some_and(|all| all.binary_search_by_key(&selection.start, |own| own.start).is_ok_and(|at| all[at] == selection));
+        let marked = if is_found { tint(theme.warning, 0.5) } else { marked };
         let focused = focus.is_focused(window);
+        // Of a long file, only what's in view
+        let seen = |view: Bounds<Pixels>| {
+            let first = lines.starts.partition_point(|own| own.1 <= view.top() - origin.y).saturating_sub(1);
+            let all = lines.all[first..].iter().zip(&lines.starts[first..]).map(|(line, (start, below))| (line, *start, *below));
+            all.take_while(move |own| origin.y + own.2 <= view.bottom())
+        };
         window.handle_input(&focus, ElementInputHandler::new(bounds, self.0.clone()), cx);
         window.with_content_mask(Some(ContentMask { bounds: shown }), |window| {
-            // Of a long file, only what's in view
             let view = window.content_mask().bounds;
-            if focused && !selection.is_empty() {
+            if (focused || found.is_some()) && !selection.is_empty() {
                 let above = ((view.top() - origin.y - from.y) / height).floor().max(0.);
                 let mut y = from.y + height * above;
                 while y <= to.y && origin.y + y < view.bottom() {
@@ -1346,15 +1567,19 @@ impl Element for Line {
                     y += height;
                 }
             }
-            let mut top = origin;
-            for line in lines.iter() {
-                let bottom = top.y + line.size(height).height;
-                if bottom < view.top() {
-                    top.y = bottom;
-                    continue;
-                }
-                if top.y > view.bottom() {
-                    break;
+            for (line, start, below) in seen(view) {
+                let (top, end) = (origin + point(px(0.), below), start + line.len());
+                let within = found.iter().flat_map(|all| &all[all.partition_point(|own| own.end <= start)..]).take_while(|own| own.start < end);
+                for own in within.filter(|own| **own != selection) {
+                    let place = |at: usize| line.position_for_index(at.clamp(start, end) - start, height).unwrap_or_default();
+                    let (from, to) = (place(own.start), place(own.end));
+                    let mut y = from.y;
+                    while y <= to.y {
+                        let left = if y == from.y { from.x } else { px(0.) };
+                        let right = if y == to.y { to.x } else { bounds.size.width };
+                        window.paint_quad(fill(Bounds::from_corners(top + point(left, y), top + point(right, y + height)), tint(theme.warning, 0.3)));
+                        y += height;
+                    }
                 }
                 let drawn = line
                     .paint_background(top, height, TextAlign::Left, None, window, cx)
@@ -1362,26 +1587,41 @@ impl Element for Line {
                 if let Err(error) = drawn {
                     eprintln!("text wasn't drawn: {error:#}");
                 }
-                top.y = bottom;
             }
-            if focused && selection.is_empty() && (rests.elapsed().as_millis() / BLINK.as_millis()).is_multiple_of(2) {
+            if focused && writes && selection.is_empty() && (rests.elapsed().as_millis() / BLINK.as_millis()).is_multiple_of(2) {
                 let (wide, ink) = if code.is_some() { (CARET / 2., theme.text) } else { (CARET, theme.primary) };
                 window.paint_quad(fill(Bounds::new(origin + caret, size(wide, height)), ink));
             }
         });
         let Some(right) = numbers else { return };
-        let (view, mut top) = (window.content_mask().bounds, origin.y);
-        for (place, line) in lines.iter().enumerate() {
-            let bottom = top + line.size(height).height;
-            if bottom >= view.top() && top <= view.bottom() {
-                let (number, run) = ((place + 1).to_string(), said.runs.first());
-                let run = run.map(|run| TextRun { len: number.len(), color: theme.text_faint.into(), ..run.clone() });
-                let number = window.text_system().shape_line(number.into(), said.size, run.as_slice(), None);
-                if let Err(error) = number.paint(point(right - number.width(), top), height, TextAlign::Left, None, window, cx) {
-                    eprintln!("the number of a line wasn't drawn: {error:#}");
-                }
+        for (_, start, below) in seen(window.content_mask().bounds) {
+            let place = lines.starts.partition_point(|own| own.0 < start);
+            let (number, run) = ((place + 1).to_string(), said.runs.first());
+            let run = run.map(|run| TextRun { len: number.len(), color: theme.text_faint.into(), ..run.clone() });
+            let number = window.text_system().shape_line(number.into(), said.size, run.as_slice(), None);
+            if let Err(error) = number.paint(point(right - number.width(), origin.y + below), height, TextAlign::Left, None, window, cx) {
+                eprintln!("the number of a line wasn't drawn: {error:#}");
             }
-            top = bottom;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use core::prelude::rust_2021::test;
+
+    use super::*;
+
+    #[test]
+    fn looks_are_split_where_the_text_is() {
+        let run = |len: usize, color: Hsla| TextRun { len, font: font("a"), color, background_color: None, underline: None, strikethrough: None };
+        let (red, blue) = (red(), blue());
+        let split = |at: usize| {
+            let (first, rest) = split_runs(vec![run(3, red), run(4, blue)], at);
+            [first, rest].map(|own| own.iter().map(|own| (own.len, own.color == red)).collect::<Vec<_>>())
+        };
+        assert_eq!(split(5), [vec![(3, true), (2, false)], vec![(2, false)]]);
+        assert_eq!(split(3), [vec![(3, true)], vec![(4, false)]]);
+        assert_eq!(split(0), [vec![], vec![(3, true), (4, false)]]);
     }
 }

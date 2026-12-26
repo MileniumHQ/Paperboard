@@ -83,7 +83,7 @@ impl Preview {
     pub(super) fn write_in(&mut self, file: Vec<u8>, cx: &mut Context<Self>) -> bool {
         let Some(file) = Contents::read(file) else { return false };
         let name = self.row.name().to_string();
-        let input = cx.new(|cx| Input::code(&name, file.text.clone(), cx));
+        let input = cx.new(|cx| Input::code(&name, file.text.clone(), self.lang.clone(), cx));
         let hears = cx.subscribe(&input, |own, _, typed, cx| {
             if matches!(typed, Typed::Changed) {
                 own.settle_tools(cx);

@@ -175,25 +175,9 @@ impl Console {
         true
     }
 
-    /// Has it hold this text, from the top.
-    pub fn fill(&mut self, text: &str) {
-        // As wide as four spaces, which is what a tab is to most
-        self.lines = text.lines().map(|line| Line { kind: ConsoleLineType::Output, text: line.replace('\t', "    ").into(), written: None }).collect();
-        self.list = ListState::new(self.lines.len(), ListAlignment::Top, px(200.));
-        self.is_text = true;
-    }
-
-    pub fn count(&self) -> usize {
-        self.lines.len()
-    }
-
     /// How high a line is that isn't wrapped.
     pub fn line(&self) -> Pixels {
         px(t::TEXT_SIZE_2 * LINE)
-    }
-
-    pub fn whole(&self) -> String {
-        self.lines.iter().map(|line| line.text.as_str()).collect::<Vec<_>>().join("\n")
     }
 
     pub fn is_empty(&self) -> bool {
