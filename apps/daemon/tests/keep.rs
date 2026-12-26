@@ -157,7 +157,8 @@ async fn a_program_goes_on_without_its_panel() {
 
     // What it started ends with it, by force too
     let (kept, mut hearing) = Kept::start("deep", &cmd("cmd /d /c cmd /d /q /k echo here"), None).unwrap();
-    until(&mut hearing, "here\r\n").await;
+    // The innermost may print the quote that its words end with
+    until(&mut hearing, "here").await;
     kept.ask(&Ask::End { within: 0 });
     end(hearing).await;
 

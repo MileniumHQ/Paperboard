@@ -53,6 +53,7 @@ pub fn start(folder: &str, env: &[(String, String)], words: &[String]) -> String
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
     use std::process::Command;
 
     use super::*;

@@ -189,9 +189,9 @@ mod tests {
     fn an_upload_is_sorted_wherever_its_world_is() {
         let sorted = |files: &[&str]| {
             let files: Vec<String> = files.iter().map(ToString::to_string).collect();
-            Minecraft.sort(&files, "new").map(|all| all.into_iter().map(|to| to.map(|to| to.to_string_lossy().into_owned())).collect::<Vec<_>>())
+            Minecraft.sort(&files, "new")
         };
-        let to = |own: &str| Some(own.to_string());
+        let to = |own: &str| Some(PathBuf::from(own));
         assert_eq!(sorted(&["level.dat", "region/r.0.0.mca", "session.lock"]), Ok(vec![to("new/level.dat"), to("new/region/r.0.0.mca"), None]));
         let whole = ["saves/w/", "saves/w/level.dat", "saves/w_nether/level.dat", "saves/w_the_end/DIM1/a", "saves/w/datapacks/x/level.dat", "saves/read me"];
         let there = vec![None, to("new/level.dat"), to("new_nether/level.dat"), to("new_the_end/DIM1/a"), to("new/datapacks/x/level.dat"), None];

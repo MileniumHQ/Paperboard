@@ -408,12 +408,12 @@ mod tests {
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(path, "").unwrap();
         };
-        let pick = |version: &str| Mods.pick(item.path(), version).map(|own| own.strip_prefix(item.path()).unwrap().to_str().unwrap().to_string());
+        let pick = |version: &str| Mods.pick(item.path(), version).map(|own| own.strip_prefix(item.path()).unwrap().to_path_buf());
         assert!(pick("2026.8.3.1").is_err());
         ["A.tmod", "workshop.json", "2026.3/A.tmod", "2026.10/A.tmod", "2026.9/A.tmod", "2027.1/A.tmod"].into_iter().for_each(add);
         assert_eq!(
             ["2026.8.3.1", "2026.10.0.0", "2026.12.1", "2025.9.1"].map(|own| pick(own).unwrap()),
-            ["2026.3/A.tmod", "2026.10/A.tmod", "2026.10/A.tmod", "A.tmod"]
+            ["2026.3/A.tmod", "2026.10/A.tmod", "2026.10/A.tmod", "A.tmod"].map(PathBuf::from)
         );
         add("2026.3/B.tmod");
         assert!(pick("2026.3.1.0").is_err());
