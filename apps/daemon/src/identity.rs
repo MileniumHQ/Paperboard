@@ -562,11 +562,13 @@ mod tests {
         part.as_ref().map(Part::to_string).unwrap_or_default()
     }
 
+    #[cfg(not(windows))]
     const ARCH: (&str, &str) = ("etc/os-release", "NAME=\"Arch Linux\"\nPRETTY_NAME=\"Arch Linux\"\nID=arch\nBUILD_ID=rolling\n");
     const DEBIAN: (&str, &str) =
         ("etc/os-release", "PRETTY_NAME=\"Debian GNU/Linux 12 (bookworm)\"\nVERSION_ID=\"12\"\nVERSION_CODENAME=bookworm\nID=debian\n");
 
-    /// What it's named is what v0.5 names it, by the same marks.
+    /// What it's named is what v0.5 names it, by the same marks. Windows can't have a file with the name of Omarchy's.
+    #[cfg(not(windows))]
     #[test]
     fn a_computer_is_named_after_what_it_is() {
         let built = [

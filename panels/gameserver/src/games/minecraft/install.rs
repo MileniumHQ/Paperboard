@@ -1,5 +1,5 @@
 //! Gets a server's software.
-use std::{fs, path::Path, process::Stdio, time::Duration};
+use std::{path::Path, process::Stdio, time::Duration};
 
 use anyhow::{Context, Result, bail};
 use serde_json::{Map, Value, json};
@@ -74,7 +74,7 @@ pub async fn install(job: Job) -> Result<Map<String, Value>> {
         Kind::Jar => json!({"type": "jar", "jar": "server.jar"}),
         Kind::Program => {
             #[cfg(unix)]
-            fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
+            std::fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
             json!({"type": "program", "program": pumpkin::PROGRAM})
         }
         Kind::Installer { arguments, jars } => {
