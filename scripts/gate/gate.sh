@@ -176,7 +176,7 @@ gstep web "web tests" run_in "$ROOT/apps/web" bun run test
 # ── the Rust app, daemon, panels and what they share ────────────────────────
 gstep rust "rust format" run_in "$ROOT" cargo fmt --all --check
 gstep rust "rust clippy" run_in "$ROOT" cargo clippy --locked --workspace --all-targets --features daemon/page -- -D warnings
-gstep rust "rust tests" run_in "$ROOT" cargo test --locked --workspace --features daemon/page
+gstep rust "rust tests" run_in "$ROOT" cargo test --locked --workspace --no-fail-fast --features daemon/page
 gstep rust "an update from a release's own feed" run_in "$ROOT/apps/daemon" bun test tests/update.test.ts
 for panel in botcreator drive gameserver terminal; do
     gstep rust "$panel store listing" run_in "$ROOT" bun scripts/gate/check-store-listing.ts "panels/$panel"
@@ -192,7 +192,7 @@ if ! want rust; then
         features=()
         [ "$name" = daemon ] && features=(--features daemon/page)
         gstep "$name" "$name clippy" run_in "$ROOT" cargo clippy --locked -p "$crate" --all-targets ${features[@]+"${features[@]}"} -- -D warnings
-        gstep "$name" "$name tests" run_in "$ROOT" cargo test --locked -p "$crate" ${features[@]+"${features[@]}"}
+        gstep "$name" "$name tests" run_in "$ROOT" cargo test --locked --no-fail-fast -p "$crate" ${features[@]+"${features[@]}"}
         case "$name" in
             botcreator | drive | gameserver | terminal)
                 gstep "$name" "$name store listing" run_in "$ROOT" bun scripts/gate/check-store-listing.ts "panels/$name"
