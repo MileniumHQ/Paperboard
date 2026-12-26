@@ -83,6 +83,7 @@ pub struct Published {
     record: Record,
     /// By language.
     stores: BTreeMap<String, Store>,
+    /// Empty when there's no build for this kind of computer.
     version: String,
     size: Option<u64>,
     /// In milliseconds since 1970.
@@ -139,7 +140,7 @@ fn subtle(size: u8, children: String) -> Node {
     PaperText { size: Some(size), color: Some(PaperColor::TextSubtle), children, ..Default::default() }.into()
 }
 
-/// All that the registry has for this kind of computer.
+/// All that the registry has.
 async fn read(registry: String) -> Result<Shelf, Trouble> {
     let (panels, packages) = (format!("{registry}/panels/index.json"), format!("{registry}/package/index.json"));
     let (panels, mut packages) = tokio::try_join!(fetch::json::<BTreeMap<String, Value>>(&panels), fetch::json::<BTreeMap<String, Value>>(&packages))?;
@@ -150,10 +151,9 @@ async fn read(registry: String) -> Result<Shelf, Trouble> {
         }
     };
     let publish = |(id, record): (String, Value)| {
-        let mut package = packages.remove(&id)?;
-        let build = package["platforms"][place::system()].take();
-        let mut record: Record =
-            serde_json::from_value(record).inspect_err(|error| eprintln!("{id} can't be read: {error}")).ok().filter(|_| build.is_object())?;
+        let package = packages.remove(&id).unwrap_or_default();
+        let build = &package["platforms"][place::system()];
+        let mut record: Record = serde_json::from_value(record).inspect_err(|error| eprintln!("{id} can't be read: {error}")).ok()?;
         inside(&mut record.icon_url);
         let mut english = record.store.take();
         let languages = english.as_object_mut().and_then(|own| own.remove("languages")).unwrap_or_default();
@@ -175,7 +175,7 @@ async fn read(registry: String) -> Result<Shelf, Trouble> {
             Some((lang, store))
         });
         let updated = record.updated_at.parse::<Timestamp>().ok().and_then(|time| time.as_millisecond().try_into().ok());
-        let version = package["version"].as_str().unwrap_or_default().into();
+        let version = package["version"].as_str().filter(|_| build.is_object()).unwrap_or_default().into();
         Some((id.clone(), Published { stores: stores.collect(), version, size: build["size"].as_u64(), updated, record }))
     };
     Ok(panels.into_iter().filter_map(publish).collect())
@@ -216,16 +216,16 @@ impl Library {
     }
 
     fn entries<'a>(&'a self, own: &'a Own, lang: &str) -> Vec<Entry<'a>> {
-        let parts = || own.parts().iter().filter(|part| part.info.id != PAPERBOARD_ITSELF);
+        let parts = || own.parts().iter().filter(|part| part.info.id != PAPERBOARD_ITSELF && !is_own(&part.info.id));
         let or = |own: &'a str, other: &'a str| if own.is_empty() { other } else { own };
         let mut all: Vec<_> = self
             .shelf
             .iter()
             .flatten()
-            .map(|(id, published)| {
+            .filter_map(|(id, published)| {
                 let (here, record) = (parts().find(|part| part.info.id == *id).map(|part| &part.info), &published.record);
                 let of = |own: fn(&'a PanelInfo, &str) -> &'a str| here.map_or("", |info| own(info, lang));
-                Entry {
+                (here.is_some() || !published.version.is_empty()).then(|| Entry {
                     id,
                     name: or(of(PanelInfo::name_in), or(&record.name, id)),
                     description: or(of(PanelInfo::description_in), &record.description),
@@ -235,7 +235,7 @@ impl Library {
                     here: here.is_some(),
                     store: lang::closest(&published.stores, lang),
                     published: Some(published),
-                }
+                })
             })
             .collect();
         // One that only this person has
@@ -533,7 +533,7 @@ impl Library {
             children.push(PaperMarkdown { text: store.about, ..Default::default() }.into());
         }
         let row = |key: &str, detail: String| Row { name: window.say(&format!("library.{key}")), detail };
-        let latest = entry.published.map(|own| own.version.as_str()).filter(|version| entry.here && *version != entry.version);
+        let latest = entry.published.map(|own| own.version.as_str()).filter(|version| entry.here && !version.is_empty() && *version != entry.version);
         let information = [
             Some(row("publisher", Self::publisher(window, entry))),
             entry.published.and_then(|own| own.size).map(|size| row("size", lang::size(&window.lang, size))),
