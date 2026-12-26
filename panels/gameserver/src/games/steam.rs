@@ -155,6 +155,24 @@ impl Steam {
     }
 }
 
+/// What games load to be on Steam, where SteamCMD doesn't bring it.
+static REDIST: App = App {
+    id: 1007,
+    name: "Steamworks SDK Redistributables",
+    branch: PUBLIC,
+    program: if cfg!(windows) { "steamclient64.dll" } else { "linux64/steamclient.so" },
+};
+
+/// As `install`, for a game that loads what `run::client` says.
+pub fn install_with_client(app: &'static App, job: Job) -> Pending<Map<String, Value>> {
+    Box::pin(async move {
+        if !cfg!(target_os = "linux") && !run::client().iter().all(|own| own.is_file()) {
+            Steam::get(&job.packages, &job.lang).await?.install(&REDIST, &run::redist(), &*job.news).await?;
+        }
+        install(app, job).await
+    })
+}
+
 /// Gets a server what its game has on Steam.
 pub fn install(app: &'static App, job: Job) -> Pending<Map<String, Value>> {
     Box::pin(async move {

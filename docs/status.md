@@ -29,9 +29,12 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   restarts, with what they printed meanwhile. When the app started the daemon, they end 30 seconds
   after it's gone, so quitting and opening again right away loses nothing. Shells and game servers that v0.5 left running
   when it was updated go on too, under a keeper that speaks with v0.5's supervisor. Tried with the real supervisor on Linux
-- **Servers for Linux on a Mac**: those of Factorio, Terraria and Valheim are only made for Linux on Intel. On a Mac each has a small
+- **Servers for Linux on a Mac**: those of all games but Minecraft are only made for Linux on Intel. On a Mac each has a small
   Linux of its own, which is there in about a second and looks like the server from outside (`packages/linux`). Factorio and Terraria were
   set up, started, typed to and stopped in the window on Apple silicon. Valheim ran and saved there and on an Intel Mac, started by hand.
+  Palworld, Rust, Garry's Mod and Team Fortress 2 ran on an Intel Mac, started by hand. Counter-Strike 2 ran in the same Debian on Linux.
+- **Valheim and Counter-Strike 2 on Windows**: their servers ran in Wine, started by hand. Valheim saved its world when it was ended as a
+  keeper does it.
 - **Beside v0.5**: it won't start while v0.5 runs on the same data folder, and says so. v0.5 doesn't
   notice v0.6 the same way.
 - **Without a window**: `papercrane` shows a code to pair another computer (`pair`, with `--json` as v0.5's), says what the computer is
@@ -242,8 +245,10 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   screen locked: Home, Settings, Drive with a disk that's plugged in, the Terminal, and Minecraft, Factorio and Terraria servers.
   What the system draws or asks wasn't seen: its menu bar, the Dock, notices, file dialogs, and its question about the local network
 - On a Mac, the servers that are for Linux with a player on them, and Valheim from Paperboard's own setup on Apple silicon. SteamCMD needs
-  Rosetta there, and the registry doesn't have it for that yet (`services/origami/scripts/update-steamcmd.ts` does). Palworld, Rust,
-  Team Fortress 2, Garry's Mod and Counter-Strike 2 weren't tried, and still say that they can't run on a Mac
+  Rosetta there, and the registry doesn't have it for that yet (`services/origami/scripts/update-steamcmd.ts` does, and
+  `update-sourcemod.ts` has SourceMod for Macs). Palworld, Rust, Team Fortress 2, Garry's Mod and Counter-Strike 2 were never tried on
+  Apple silicon, nor from Paperboard's own setup on any Mac
+- Typing to Counter-Strike 2 on Windows
 - The gate and the release workflow on real runners, so also releases for arm64 and with Microsoft's compiler, and the MSI
 - Installing a deb or rpm with a system's own tool, and updating from one. They were unpacked and run from a folder
 - Setting up a Windows computer or a Mac over SSH, or from one of them. The PowerShell that Windows gets was only read

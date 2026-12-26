@@ -3835,7 +3835,6 @@
     },
     "valheim": {
         "server": "Servidor dedicado de Valheim",
-        "notWindows": "Paperboard aún no puede detener el servidor de Valheim para Windows de modo que guarde su mundo. Ejecútalo en una computadora con Linux.",
         "starting": "Iniciando Valheim {version} con {world}…",
         "startingFirst": "Iniciando Valheim con {world}…",
         "nameRule": "El nombre del servidor debe ser una línea sin comillas",

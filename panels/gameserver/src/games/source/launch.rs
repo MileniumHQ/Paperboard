@@ -32,12 +32,15 @@ pub fn launch(source: &Source, its: &Its, facts: &Facts, moved: Option<u16>) -> 
     options::can_play(source, its, &text(&all[MAP]), "source.mapNotInstalled")?;
     let own = (source.starts)(its, &all, &source.game(folder))?;
     let libraries = libraries::folders(source, &install, lang)?;
-    if source.client && !cfg!(windows) {
-        let (client, to) = (steam::client(), home.join(".steam/sdk64"));
-        // Steam puts it there whenever it gets something
-        ensure!(client.is_file(), Lacks::Software);
+    if source.client {
+        // Windows looks beside the program
+        let to = if cfg!(windows) { program.parent().context("it's nowhere")?.to_path_buf() } else { home.join(".steam/sdk64") };
         fs::create_dir_all(&to)?;
-        fs::copy(&client, to.join("steamclient.so")).with_context(|| client.display().to_string())?;
+        for own in steam::client() {
+            // They come with its software
+            ensure!(own.is_file(), Lacks::Software);
+            fs::copy(&own, to.join(own.file_name().context("it has no name")?)).with_context(|| own.display().to_string())?;
+        }
     }
     files::link(source, folder, lang)?;
     if source.sourcemod {

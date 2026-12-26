@@ -36,7 +36,7 @@ const PROFILE: &str = "profile";
 /// The setting that has the version it said it is.
 const VERSION: &str = "version";
 
-pub static APP: App = App { id: 896_660, name: "Valheim", branch: PUBLIC, program: "valheim_server.x86_64" };
+pub static APP: App = App { id: 896_660, name: "Valheim", branch: PUBLIC, program: if cfg!(windows) { "valheim_server.exe" } else { "valheim_server.x86_64" } };
 
 pub struct Valheim;
 
@@ -50,15 +50,8 @@ impl Runs for Valheim {
     }
 
     fn hosts(&self) -> Option<Hosts> {
-        Some(Hosts { server: "valheim.server", systems: &[("linux", "Linux")], processors: &["x86_64"], processor: "hosts.processor", on_a_mac: true })
-    }
-
-    fn refuses(&self, system: &str, processor: &str, lang: &str) -> Option<String> {
-        // There's one for Windows, but it only saves for what's typed in its console
-        if (system, processor) == ("windows", "x86_64") {
-            return Some(WORDS.get(lang, "valheim.notWindows", &[]));
-        }
-        self.hosts()?.refuse(system, processor, lang)
+        let systems = &[("linux", "Linux"), ("windows", "Windows")];
+        Some(Hosts { server: "valheim.server", systems, processors: &["x86_64"], processor: "hosts.processor", on_a_mac: true })
     }
 
     fn install(&self, job: Job) -> Pending<Map<String, Value>> {

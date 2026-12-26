@@ -201,7 +201,7 @@
             },
             {
                 "name": "Alpine Linux and GitHub",
-                "detail": "Downloading the small Linux that runs Factorio, Terraria and Valheim servers on a Mac"
+                "detail": "Downloading the small Linux that runs most games' servers on a Mac"
             }
         ],
         "credits": [
@@ -227,7 +227,7 @@
             },
             {
                 "name": "Alpine Linux and Debian",
-                "detail": "The small Linux that runs Factorio, Terraria and Valheim servers on a Mac"
+                "detail": "The small Linux that runs most games' servers on a Mac"
             },
             {
                 "name": "SteamCMD",
@@ -257,7 +257,7 @@
         "requirements": [
             {
                 "name": "Computer",
-                "detail": "Every game on Linux x64. Minecraft, Terraria, Valheim and Factorio on macOS. All but Valheim, Factorio and CS2 on Windows x64"
+                "detail": "Every game on Linux x64 and macOS. All but Factorio on Windows x64"
             },
             {
                 "name": "Storage",
@@ -375,7 +375,7 @@
                     },
                     {
                         "name": "Alpine Linux y GitHub",
-                        "detail": "Descargar el pequeño Linux que ejecuta los servidores de Factorio, Terraria y Valheim en una Mac"
+                        "detail": "Descargar el pequeño Linux que ejecuta los servidores de la mayoría de los juegos en una Mac"
                     }
                 ],
                 "credits": [
@@ -401,7 +401,7 @@
                     },
                     {
                         "name": "Alpine Linux y Debian",
-                        "detail": "El pequeño Linux que ejecuta los servidores de Factorio, Terraria y Valheim en una Mac"
+                        "detail": "El pequeño Linux que ejecuta los servidores de la mayoría de los juegos en una Mac"
                     },
                     {
                         "name": "SteamCMD",
@@ -431,7 +431,7 @@
                 "requirements": [
                     {
                         "name": "Computadora",
-                        "detail": "Todos los juegos en Linux x64. Minecraft, Terraria, Valheim y Factorio en macOS. Todos menos Valheim, Factorio y CS2 en Windows x64"
+                        "detail": "Todos los juegos en Linux x64 y macOS. Todos menos Factorio en Windows x64"
                     },
                     {
                         "name": "Almacenamiento",
@@ -549,7 +549,7 @@
                     },
                     {
                         "name": "Alpine Linux et GitHub",
-                        "detail": "Télécharger le petit Linux qui exécute les serveurs Factorio, Terraria et Valheim sur un Mac"
+                        "detail": "Télécharger le petit Linux qui exécute les serveurs de la plupart des jeux sur un Mac"
                     }
                 ],
                 "credits": [
@@ -575,7 +575,7 @@
                     },
                     {
                         "name": "Alpine Linux et Debian",
-                        "detail": "Le petit Linux qui exécute les serveurs Factorio, Terraria et Valheim sur un Mac"
+                        "detail": "Le petit Linux qui exécute les serveurs de la plupart des jeux sur un Mac"
                     },
                     {
                         "name": "SteamCMD",
@@ -605,7 +605,7 @@
                 "requirements": [
                     {
                         "name": "Ordinateur",
-                        "detail": "Tous les jeux sous Linux x64. Minecraft, Terraria, Valheim et Factorio sous macOS. Tous sauf Valheim, Factorio et CS2 sous Windows x64"
+                        "detail": "Tous les jeux sous Linux x64 et macOS. Tous sauf Factorio sous Windows x64"
                     },
                     {
                         "name": "Stockage",

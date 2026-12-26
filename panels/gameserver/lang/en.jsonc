@@ -3829,7 +3829,6 @@
     },
     "valheim": {
         "server": "Valheim dedicated server",
-        "notWindows": "Paperboard can't stop the Windows Valheim server so that it saves its world yet. Run it on a Linux computer.",
         "starting": "Starting Valheim {version} with {world}…",
         "startingFirst": "Starting Valheim with {world}…",
         "nameRule": "Server name must be one line with no quotes",

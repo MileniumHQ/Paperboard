@@ -17,7 +17,7 @@ use tokio::{
     time::timeout,
 };
 
-use crate::WORDS;
+use crate::{WORDS, games::release::FOLDER};
 
 /// What the registry calls it.
 const PACKAGE: &str = "steamcmd";
@@ -60,9 +60,20 @@ impl Ended {
     }
 }
 
-/// What games load to be on Steam. SteamCMD puts it there whenever it runs.
-pub fn client() -> PathBuf {
-    Panel::data().join(OWN).join("steamcmd/linux64/steamclient.so")
+/// What games load to be on Steam. On Linux, SteamCMD puts it there whenever it runs.
+pub fn client() -> Vec<PathBuf> {
+    if cfg!(windows) {
+        ["steamclient64.dll", "tier0_s64.dll", "vstdlib_s64.dll"].map(|own| redist().join(own)).into()
+    } else if cfg!(target_os = "macos") {
+        vec![redist().join("linux64/steamclient.so")]
+    } else {
+        vec![Panel::data().join(OWN).join("steamcmd/linux64/steamclient.so")]
+    }
+}
+
+/// Where that is gotten to by itself on the others.
+pub fn redist() -> PathBuf {
+    Panel::data().join(OWN).join("redist").join(FOLDER)
 }
 
 /// Ends it, and all that it started, when nobody wants what it does anymore.

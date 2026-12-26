@@ -3835,7 +3835,6 @@
     },
     "valheim": {
         "server": "Serveur dédié Valheim",
-        "notWindows": "Paperboard ne peut pas encore arrêter le serveur Valheim pour Windows de façon à ce qu’il enregistre son monde. Exécutez-le sur un ordinateur Linux.",
         "starting": "Démarrage de Valheim {version} avec {world}…",
         "startingFirst": "Démarrage de Valheim avec {world}…",
         "nameRule": "Le nom du serveur doit tenir sur une ligne, sans guillemets",

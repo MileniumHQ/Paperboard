@@ -35,9 +35,11 @@ pub fn launch(its: &Its, facts: &Facts, moved: Option<u16>) -> Result<Launch> {
     fs::create_dir_all(&home)?;
 
     let mut command = Command::new(program);
-    // As the script that comes with it does: with its own libraries
-    command.current_dir(&install).env("LD_LIBRARY_PATH", install.join("linux64")).env("SteamAppId", GAME);
-    command.env("HOME", &home).env("XDG_CONFIG_HOME", home.join(".config"));
+    command.current_dir(&install).env("SteamAppId", GAME);
+    if cfg!(unix) {
+        // As the script that comes with it does: with its own libraries
+        command.env("LD_LIBRARY_PATH", install.join("linux64")).env("HOME", &home).env("XDG_CONFIG_HOME", home.join(".config"));
+    }
     let set = |id: &str| text(&all[id]);
     let seconds = |id: &str| (all[id].as_u64().unwrap_or_default() * 60).to_string();
     command.args(["-nographics", "-batchmode", "-name", &set("name"), "-port", &moved.unwrap_or(facts.port).to_string()]);

@@ -136,7 +136,7 @@ pub static GARRYS_MOD: Source = Source {
         systems: &[("linux", "Linux"), ("windows", "Windows")],
         processors: &["x86_64"],
         processor: "hosts.processor",
-        on_a_mac: false,
+        on_a_mac: true,
     },
     folder: "garrysmod",
     libraries: &["bin/linux64", "linux64", ""],
@@ -165,7 +165,7 @@ pub static TEAM_FORTRESS_2: Source = Source {
         systems: &[("linux", "Linux"), ("windows", "Windows")],
         processors: &["x86_64"],
         processor: "hosts.processor",
-        on_a_mac: false,
+        on_a_mac: true,
     },
     folder: "tf",
     libraries: &["bin/linux64"],
@@ -207,8 +207,19 @@ pub static TEAM_FORTRESS_2: Source = Source {
 };
 
 pub static COUNTER_STRIKE_2: Source = Source {
-    app: App { id: 730, name: "Counter-Strike 2", branch: "public", program: "game/bin/linuxsteamrt64/cs2" },
-    hosts: Hosts { server: "source.counterStrike2", systems: &[("linux", "Linux")], processors: &["x86_64"], processor: "hosts.processor", on_a_mac: false },
+    app: App {
+        id: 730,
+        name: "Counter-Strike 2",
+        branch: "public",
+        program: if cfg!(windows) { "game/bin/win64/cs2.exe" } else { "game/bin/linuxsteamrt64/cs2" },
+    },
+    hosts: Hosts {
+        server: "source.counterStrike2",
+        systems: &[("linux", "Linux"), ("windows", "Windows")],
+        processors: &["x86_64"],
+        processor: "hosts.processor",
+        on_a_mac: true,
+    },
     folder: "game/csgo",
     libraries: &["game/bin/linuxsteamrt64"],
     lends: &[],
@@ -260,7 +271,8 @@ impl Runs for Source {
     }
 
     fn install(&self, job: Job) -> Pending<Map<String, Value>> {
-        steam::install(&self.whole().app, job)
+        let app = &self.whole().app;
+        if self.client { steam::install_with_client(app, job) } else { steam::install(app, job) }
     }
 
     fn managed(&self) -> &'static [&'static str] {
