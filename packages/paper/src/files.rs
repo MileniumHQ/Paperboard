@@ -44,7 +44,7 @@ pub(crate) const WINDOWS: char = '@';
 /// Before the path of a file that a block gave, which the same panel on another computer may have as it is.
 pub(crate) const GIVEN: char = '=';
 
-const PIECE: usize = 64 * 1024;
+const PIECE: usize = 256 * 1024;
 /// How much may be under way, unconfirmed, at first and in the end: what gets there within `BEHIND`,
 /// so that on a slow connection anything else that's said still arrives soon.
 const FIRST: u64 = 256 * 1024;
@@ -120,7 +120,9 @@ async fn pump(mut from: impl AsyncRead + Unpin, mut taken: watch::Receiver<u64>,
                 return Ok(());
             }
         }
-        match from.read(&mut piece).await? {
+        // On a slow line, whatever else goes over it doesn't have to wait for much
+        let most = usize::try_from(room).map_or(PIECE, |room| room.min(PIECE));
+        match from.read(&mut piece[..most]).await? {
             0 => return Ok(()),
             length => {
                 send(&piece[..length]);
