@@ -11,11 +11,13 @@ use std::{
     path::{Path, PathBuf},
     process::Stdio,
     ptr,
+    time::Duration,
 };
 
 use tokio::{
     io::{Interest, unix::AsyncFd},
     process::Command,
+    time::sleep,
 };
 
 use crate::{Disk, Mounted, Stays};
@@ -24,6 +26,9 @@ use crate::{Disk, Mounted, Stays};
 const PLACE: &str = "/Volumes";
 /// How often the list may grow while it's read before that's given up.
 const TRIES: usize = 5;
+/// The Mac itself looks through a disk that just came, and doesn't always let go the first time.
+const EJECTS: usize = 3;
+const BETWEEN: Duration = Duration::from_secs(1);
 
 /// Those that Finder shows. The system hides its own.
 fn mounted() -> io::Result<Vec<PathBuf>> {
@@ -141,20 +146,32 @@ pub async fn eject(disk: &Disk) -> Result<(), Stays> {
     if !there.contains(&disk.root) {
         return Err(Stays::NotOne);
     }
-    let run = Command::new("/usr/sbin/diskutil").arg("eject").arg(&disk.root).stdin(Stdio::null()).output().await;
-    let run = run.map_err(|error| if error.kind() == ErrorKind::NotFound { Stays::NoTool } else { Stays::Said(error.to_string()) })?;
-    if run.status.success() {
-        return Ok(());
+    let mut tries = EJECTS;
+    loop {
+        let run = Command::new("/usr/sbin/diskutil").arg("eject").arg(&disk.root).stdin(Stdio::null()).output().await;
+        let run = run.map_err(|error| if error.kind() == ErrorKind::NotFound { Stays::NoTool } else { Stays::Said(error.to_string()) })?;
+        if run.status.success() {
+            return Ok(());
+        }
+        // It says some of it in the one, and some in the other
+        let said = [run.stderr, run.stdout].map(|own| String::from_utf8_lossy(&own).trim().to_string());
+        let is_busy =
+            said.iter().any(|own| ["busy", "in use", "dissented", "failed to eject", "failed to unmount"].iter().any(|word| own.to_lowercase().contains(word)));
+        if !is_busy {
+            return Err(Stays::Said(said.into_iter().find(|own| !own.is_empty()).unwrap_or_default()));
+        }
+        tries -= 1;
+        // Another part of the same disk can be what's still used
+        if tries == 0 || !mounted().map_err(|error| Stays::Said(error.to_string()))?.contains(&disk.root) {
+            return Err(Stays::Busy);
+        }
+        sleep(BETWEEN).await;
     }
-    // It says some of it in the one, and some in the other
-    let said = [run.stderr, run.stdout].map(|own| String::from_utf8_lossy(&own).trim().to_string()).into_iter().find(|own| !own.is_empty()).unwrap_or_default();
-    let is_busy = ["busy", "in use", "dissented"].iter().any(|word| said.to_lowercase().contains(word));
-    Err(if is_busy { Stays::Busy } else { Stays::Said(said) })
 }
 
 #[cfg(test)]
 mod tests {
-    use std::{process::Command, time::Duration};
+    use std::process::Command;
 
     use super::*;
 
