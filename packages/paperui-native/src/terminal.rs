@@ -28,6 +28,7 @@ use crate::{
     view::Send,
 };
 
+mod lines;
 mod marks;
 
 const PADDING: f32 = t::UIGAP;
@@ -112,6 +113,7 @@ pub struct Terminal {
     term: Term<Heard>,
     parser: Processor,
     marks: marks::Marks,
+    lines: lines::Lines,
     heard: Heard,
     /// What's shown happened before this window looked.
     past: bool,
@@ -165,6 +167,7 @@ impl Terminal {
             term: marks::new_term(&Fit { cols: 80, rows: 24 }, heard.clone()),
             parser: Processor::new(),
             marks: Default::default(),
+            lines: Default::default(),
             heard,
             past: false,
             undrawn: 0,
@@ -844,6 +847,12 @@ impl Terminal {
                     let part = size(cell.width * (wide / 8.), cell.height * (high / 8.));
                     fill(Bounds::new(corner + point(cell.width * (x / 8.), cell.height * (y / 8.)), part), ink)
                 }));
+                continue;
+            }
+            if !flags.contains(Flags::HIDDEN)
+                && let Some(line) = self.lines.quads(shown.c, place(row, col), cell, ink, window.scale_factor())
+            {
+                blocks.extend(line);
                 continue;
             }
             let char = if flags.contains(Flags::HIDDEN) || shown.c == '\t' { ' ' } else { shown.c };
