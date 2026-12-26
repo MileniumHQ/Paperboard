@@ -257,7 +257,7 @@
         "requirements": [
             {
                 "name": "Computer",
-                "detail": "Minecraft on Linux, macOS or Windows. Terraria on macOS, or on Linux or Windows, x64. Valheim and Factorio on macOS, or on Linux, x64. Palworld, TF2, Garry's Mod and Rust on Linux or Windows, x64. CS2 on Linux, x64"
+                "detail": "Every game on Linux x64. Minecraft, Terraria, Valheim and Factorio on macOS. All but Valheim, Factorio and CS2 on Windows x64"
             },
             {
                 "name": "Storage",
@@ -431,7 +431,7 @@
                 "requirements": [
                     {
                         "name": "Computadora",
-                        "detail": "Minecraft en Linux, macOS o Windows. Terraria en macOS, o en Linux o Windows, x64. Valheim y Factorio en macOS, o en Linux, x64. Palworld, TF2, Garry's Mod y Rust en Linux o Windows, x64. CS2 en Linux, x64"
+                        "detail": "Todos los juegos en Linux x64. Minecraft, Terraria, Valheim y Factorio en macOS. Todos menos Valheim, Factorio y CS2 en Windows x64"
                     },
                     {
                         "name": "Almacenamiento",
@@ -605,7 +605,7 @@
                 "requirements": [
                     {
                         "name": "Ordinateur",
-                        "detail": "Minecraft sous Linux, macOS ou Windows. Terraria sous macOS, ou sous Linux ou Windows, x64. Valheim et Factorio sous macOS, ou sous Linux, x64. Palworld, TF2, Garry's Mod et Rust sous Linux ou Windows, x64. CS2 sous Linux, x64"
+                        "detail": "Tous les jeux sous Linux x64. Minecraft, Terraria, Valheim et Factorio sous macOS. Tous sauf Valheim, Factorio et CS2 sous Windows x64"
                     },
                     {
                         "name": "Stockage",
