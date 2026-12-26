@@ -47,6 +47,22 @@ its own that does nothing else: `papercrane keep`. It holds the program's termin
   before v0.5's supervisor instead of starting a program, under the name v0.5 gave it. Terminal's names are the same.
   Game Server knows the older ones (`older.rs`), so a world never runs twice.
 
+## Servers for Linux on a Mac
+
+Some game servers are only made for Linux on Intel. On a Mac, each runs in a small Linux of its own (`packages/linux`):
+
+- **It's a program like any other.** Game Server starts itself with `linux` and the server's command, and that process has the server's
+  input, output, signals and end. So keepers, consoles and everything else know nothing of it.
+- **macOS does the hard parts**: its Virtualization framework runs the Linux, and on Apple silicon it translates what's for Intel. That's
+  part of macOS 27. Before that it comes with Rosetta.
+- **The Mac's folder of the server is at the same path in there**, so what a game writes down holds on both sides. Its ports are the
+  Mac's: what comes in there is passed on. To the server, all players come from one address.
+- **It's put together from Alpine's kernel and Debian's programs**, 68 MB that come from their makers and are checked against the sums in
+  `src/lib.rs`. What changes in that Linux itself is only in memory.
+- **`low/low.rs` is for Mono**, which Unity's games and Terraria have. It wants memory in the lowest 2 GB, and macOS's translation passes over
+  that wish.
+- **The program has to be signed for it**: a panel with an `entitlements.plist` is signed with that on a Mac, also ad hoc.
+
 ## What comes from the web
 
 - **Everything goes through `fetch/`**: small records, and files that are checked against the checksum

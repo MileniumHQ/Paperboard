@@ -71,6 +71,7 @@ encrypted from one end to the other, so Cloud can't read them, and your computer
 | The panels | `panels/` | Rust |
 | What panels are written with | `packages/paper` | Rust |
 | PaperUI in the app | `packages/paperui-native` | Rust |
+| The small Linux that runs some game servers on a Mac | `packages/linux` | Rust |
 | PaperUI in browsers, which is the original | `packages/paperui` | TypeScript |
 | The page in a browser | `apps/web` | TypeScript |
 | The websites and online services | `apps/paperdocs`, `services/` | TypeScript |

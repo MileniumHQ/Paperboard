@@ -1,6 +1,6 @@
 # Status of the Rust rewrite
 
-v0.6-exp, unreleased. Last checked 2026-12-25, mostly on Linux. How it's built is in
+v0.6-exp, unreleased. Last checked 2026-12-26, on Linux and on a Mac with Apple silicon. How it's built is in
 [design.md](design.md).
 
 **In short:** Home, the Terminal and pairing computers work from end to end, in a native window and in
@@ -29,6 +29,9 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   restarts, with what they printed meanwhile. When the app started the daemon, they end 30 seconds
   after it's gone, so quitting and opening again right away loses nothing. Shells and game servers that v0.5 left running
   when it was updated go on too, under a keeper that speaks with v0.5's supervisor. Tried with the real supervisor on Linux
+- **Servers for Linux on a Mac**: those of Factorio, Terraria and Valheim are only made for Linux on Intel. On a Mac each has a small
+  Linux of its own, which is there in about a second and looks like the server from outside (`packages/linux`). Factorio and Terraria were
+  set up, started, typed to and stopped in the window on Apple silicon. Valheim ran and saved there and on an Intel Mac, started by hand.
 - **Beside v0.5**: it won't start while v0.5 runs on the same data folder, and says so. v0.5 doesn't
   notice v0.6 the same way.
 - **Without a window**: `papercrane` shows a code to pair another computer (`pair`, with `--json` as v0.5's), says what the computer is
@@ -199,16 +202,16 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 
 ## Partly
 
-- **Terminal**: box-drawing lines come from the font, so they can have gaps.
+- **Terminal**: dashed and diagonal lines come from the font, so they can have gaps.
 - **Game Server**: Factorio's server only exists for Linux with an x86 processor, and those of every game from Steam for x86 too. Those from Steam were only tried on Linux, and never with a real player on. Of Steam, signing in with an account is missing. A change of software
   warns that plugins and mods may not survive, but only the Add-ons page says which, afterwards. A plugin that needs a newer
   Java isn't noticed before the server says so. After a restart
   of the panel, the console and the chat have what the server printed, but not the panel's own lines. The chat keeps the last 300 lines, where v0.5 keeps 1000. Players from
   Bedrock Edition join through Crossplay and are whitelisted by their gamertag, which no real server was tried with. Floodgate for Paper isn't updated from the Plugins page. Players of a world from before 1.13 have no stats.
   The map is there from 1.18 on, and follows players whose server answers `data get`, which no real server was tried with.
-- **Looking at files in the app**: text that's being edited has no search. No colors in code, no selecting text in PDFs and Markdown, and video, audio,
+- **Looking at files in the app**: only settings files and JSON have colors, no selecting text in PDFs and Markdown, and video, audio,
   fonts, 3D models and archives open with the computer's own programs instead. What's behind isn't blurred.
-- **Drive**: missing are disks on macOS and Windows. New photos are only looked for, and so recognized, while someone looks at photos. Emptying the trash is offered when it's empty too. Closing the app during a transfer
+- **Drive**: missing are disks on Windows. New photos are only looked for, and so recognized, while someone looks at photos. Emptying the trash is offered when it's empty too. Closing the app during a transfer
   ends it without a question, which a browser asks.
 - **Packages**: v0.5 made some of them on the computer, from a recipe. Of those, only what's put together from `.tar.gz` and `.zip` files
   can be got, such as SteamCMD, or a single file. They update when nothing of the panels that use them runs. Zip files, which Windows gets, were only tried in tests.
@@ -221,7 +224,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - **Motion**: the window moves by the times and eases in PaperUI's `motion.css`, but can't make a part of it larger or smaller, so
   what grows as it comes in only fades and rises. The logo doesn't turn at launch, and the system's own switch for less
   motion isn't read, only the one in Settings. Opening and closing a panel has no motion, as Pxl decided on 2026-12-25.
-- **The window**: its round corners and shadow are its own on Linux, tried on Wayland and X11. The Mac's menu bar (About, Quit, Copy and Paste, as in v0.5) was tried on an Intel Mac.
+- **The window**: its round corners and shadow are its own on Linux, tried on Wayland and X11. The Mac's menu bar was tried on an Intel Mac when it had less in it: Hide, Minimize, Full Screen, Close, Cut and Select All came later and weren't clicked.
 - **PaperUI in Rust**: only the components in `packages/paper/src/component.rs`.
 
 ## Missing
@@ -235,10 +238,12 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 ## Not tested
 
 - Backups in a real bucket, Google Drive or Dropbox
-- macOS beyond a first look: Home, the Terminal with zsh and an empty Drive work in the native window on an
-  Intel Mac. All tests of what has no window pass there, but for those that run v0.5's code
-  (its daemon, and the stand-in for Cloud), as Bun isn't on it.
-  Apple silicon wasn't tried
+- macOS with someone in front of it. On Apple silicon (macOS 27.3), all tests pass, and the window was driven from within, with its
+  screen locked: Home, Settings, Drive with a disk that's plugged in, the Terminal, and Minecraft, Factorio and Terraria servers.
+  What the system draws or asks wasn't seen: its menu bar, the Dock, notices, file dialogs, and its question about the local network
+- On a Mac, the servers that are for Linux with a player on them, and Valheim from Paperboard's own setup on Apple silicon. SteamCMD needs
+  Rosetta there, and the registry doesn't have it for that yet (`services/origami/scripts/update-steamcmd.ts` does). Palworld, Rust,
+  Team Fortress 2, Garry's Mod and Counter-Strike 2 weren't tried, and still say that they can't run on a Mac
 - The gate and the release workflow on real runners, so also releases for arm64 and with Microsoft's compiler, and the MSI
 - Installing a deb or rpm with a system's own tool, and updating from one. They were unpacked and run from a folder
 - Setting up a Windows computer or a Mac over SSH, or from one of them. The PowerShell that Windows gets was only read
@@ -248,11 +253,11 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - Browsers other than Chrome, and real phones. Saving a file in Safari depends on its service workers
 - Dropping files from another program on the native window, and the system's real file dialogs. A stand-in
   answered for those
-- Shells other than bash
+- Shells other than bash and zsh
 - A person joining one of the servers with the real game, and downloads through a proxy
 - Input methods for Chinese, Japanese and Korean, and screen readers
-- Two real machines, and networks with IPv6 only. Pairing and finding each other was tried between up
-  to three programs on one computer, and with a real v0.5 daemon in a network of their own
+- Networks with IPv6 only. A Mac and a Linux computer were paired by address and used each other's Drive in one direction, as macOS
+  kept the Mac's own connections from the network. Finding each other was tried with a small program there
 - Opening a link from the native terminal, and the app and a browser on one shell at once
 
 ## Measured
@@ -287,4 +292,15 @@ Read these with care:
 - The two were timed by different scripts. v0.6 is timed to its first frame, v0.5 to its window being there. `cat` is timed in
   the shell for v0.6, which is at most 1 MB ahead of the screen, and on the screen for v0.5.
 - v0.6's memory and CPU are from one run each, 10 seconds after opening instead of a minute.
-- Not compared: long lists, and files going to and from Drive.
+- Not compared with v0.5: long lists, and files going to and from Drive.
+
+On 2026-12-26, before and after a night of work on it, with builds that weren't as optimized, so only for comparing with each other:
+
+| | Before | After |
+|---|---|---|
+| Launch until the first frame is on screen | 170 ms (8 runs) | 131 ms (8 runs) |
+| CPU while idle at Home: window and server | 1.7% | 0.2% |
+| 1 GB from one computer's Drive to another's, both on this machine | 3.5 s | 2.0 s |
+| Scrolling a text of 1 MB | 73% of a core | 22% |
+
+A folder with 10,000 files opens in about a quarter of a second, and scrolling it takes 14% of a core.
