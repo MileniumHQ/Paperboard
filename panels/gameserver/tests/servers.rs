@@ -61,8 +61,8 @@ async fn a_server_starts_once_nothing_else_runs_its_world() {
     let refuses = "if kill -0 $(cat old); then echo 'net.minecraft.util.DirectoryLock$LockException: ./world/session.lock: already locked'; exit 1; fi";
     fs::write(home.join("packages/java-21/bin/java"), JAVA.replacen('\n', &format!("\n{refuses}\n"), 1)).unwrap();
     fs::create_dir(home.join("old")).unwrap();
-    // macOS calls a script what runs it is called
-    fs::copy("/bin/bash", home.join("old/java")).unwrap();
+    // macOS calls a script what runs it is called, and ends a copy of what's its own
+    std::os::unix::fs::symlink("/bin/bash", home.join("old/java")).unwrap();
     let saves = "trap 'echo saved > world.dat; exit' TERM; while :; do sleep 0.05; done";
     let run = |at: &Path| {
         let mut own = Command::new(home.join("old/java")).args(["-c", saves]).current_dir(at).spawn().unwrap();

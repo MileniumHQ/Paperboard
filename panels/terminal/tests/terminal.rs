@@ -283,7 +283,8 @@ async fn a_flood_waits_for_its_window_but_not_forever() {
     let stream = own.streams(1)[0];
     own.see(1, stream);
     own.draws = false;
-    own.type_in(1, stream, "seq 1 3000000; echo the end\n");
+    // A Mac's own terminals take ten times as long for each line
+    own.type_in(1, stream, "seq 1 400000; echo the end\n");
     own.until(|own| own.output(1, stream).len() > 1024 * 1024).await;
     // Longer than its patience: it goes on without this window
     let held = own.output(1, stream).len();
