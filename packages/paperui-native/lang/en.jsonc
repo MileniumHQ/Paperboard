@@ -5,6 +5,9 @@
     "copied": "Copied",
     "details": "Details",
     "noChooser": "Couldn't open a file chooser",
+    "edit": {
+        "cut": "Cut"
+    },
     "terminal": {
         "copy": "Copy",
         "paste": "Paste",

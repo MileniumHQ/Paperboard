@@ -50,8 +50,9 @@ const MOST_TOASTS: usize = 5;
 actions!(shell, [GoBack]);
 
 pub fn init(cx: &mut App) {
-    let key = if cfg!(target_os = "macos") { "cmd-[" } else { "alt-left" };
-    cx.bind_keys([KeyBinding::new(key, GoBack, Some("Shell && !Terminal && !Preview"))]);
+    // No program in a terminal hears of the key that a Mac's shortcuts have
+    let (key, on) = if cfg!(target_os = "macos") { ("cmd-[", "Shell && !Preview") } else { ("alt-left", "Shell && !Terminal && !Preview") };
+    cx.bind_keys([KeyBinding::new(key, GoBack, Some(on))]);
 }
 
 /// What the window's own messages offer.
@@ -298,7 +299,7 @@ impl Shell {
         window.focus(&focus, cx);
     }
 
-    fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let close = |shell: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
             (shell.window, shell.focused) = (None, window.focused(cx));
             if let Some(home) = &shell.home {
@@ -392,7 +393,7 @@ impl Shell {
     }
 
     /// Does this in the window, unless it's closed.
-    fn in_window(&self, cx: &mut App, act: impl FnOnce(&mut Window, &mut App) + 'static) {
+    pub fn in_window(&self, cx: &mut App, act: impl FnOnce(&mut Window, &mut App) + 'static) {
         let Some(window) = self.window else { return };
         cx.defer(move |cx| {
             // quiet: the window has closed

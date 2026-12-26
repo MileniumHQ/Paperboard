@@ -71,7 +71,12 @@
     // the icon beside the clock
     "menu": {
         "about": "À propos de Paperboard",
-        "edit": "Modifier"
+        "edit": "Modifier",
+        "hide": "Masquer Paperboard",
+        "hideOthers": "Masquer les autres",
+        "showAll": "Tout afficher",
+        "window": "Fenêtre",
+        "fullScreen": "Activer ou désactiver le plein écran"
     },
     "tray": {
         "open": "Ouvrir Paperboard",

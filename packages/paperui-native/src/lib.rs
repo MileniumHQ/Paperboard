@@ -66,9 +66,14 @@ pub fn look(preferences: &Preferences, appearance: WindowAppearance, cx: &mut Ap
 }
 
 /// For the bar at the top of a Mac's screen: they act on what has the keyboard.
-pub fn copy_and_paste(lang: &str) -> [MenuItem; 2] {
+pub fn edit_menu(lang: &str) -> [MenuItem; 4] {
     let say = |key| WORDS.get(lang, key, &[]);
-    [MenuItem::os_action(say("terminal.copy"), input::Copy, OsAction::Copy), MenuItem::os_action(say("terminal.paste"), input::Paste, OsAction::Paste)]
+    [
+        MenuItem::os_action(say("edit.cut"), input::Cut, OsAction::Cut),
+        MenuItem::os_action(say("terminal.copy"), input::Copy, OsAction::Copy),
+        MenuItem::os_action(say("terminal.paste"), input::Paste, OsAction::Paste),
+        MenuItem::os_action(say("console.selectAll"), input::SelectAll, OsAction::SelectAll),
+    ]
 }
 
 pub fn is_still(cx: &App) -> bool {

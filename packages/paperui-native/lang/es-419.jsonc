@@ -5,6 +5,9 @@
     "copied": "Copiado",
     "details": "Detalles",
     "noChooser": "No se pudo abrir el selector de archivos",
+    "edit": {
+        "cut": "Cortar"
+    },
     "terminal": {
         "copy": "Copiar",
         "paste": "Pegar",
