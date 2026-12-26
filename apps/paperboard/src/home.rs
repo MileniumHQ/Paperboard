@@ -6,7 +6,11 @@ use std::{
 
 use gpui::{prelude::FluentBuilder, *};
 use paper::{HOME, SETTINGS, is_own};
-use paperui::{self as ui, Theme, icon, tint};
+use paperui::{
+    self as ui, Theme, icon,
+    motion::{SINKS, risen},
+    tint,
+};
 
 use crate::{
     frame,
@@ -14,8 +18,8 @@ use crate::{
 };
 
 const LOGO: &str = include_str!("../assets/logo.svg");
-/// What a panel's icon moves with.
-const TILE: &str = "tile";
+/// Each panel's icon arrives this much later than the one before it, once Paperboard has started.
+const STAGGER: Duration = Duration::from_millis(80);
 /// Narrower than this, the launcher is laid out as a phone's is.
 const NARROW: f32 = 600.;
 /// What the wheel does within this long of the last time is still the same gesture, such as a trackpad's glide.
@@ -100,6 +104,9 @@ impl Shell {
 
     pub fn draw_home(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let theme = Theme::now(cx);
+        if !self.panels.is_empty() {
+            self.arrives.get_or_insert_with(Instant::now);
+        }
         if self.home.is_none() {
             // There's nothing to come back down from
             self.rise.turn(false, cx);
@@ -112,7 +119,7 @@ impl Shell {
         let share = if paper.is_some() { rise.share(0) } else { 0. };
         // Half of its first row is in view under the launcher
         let peek = paper.as_ref().map_or(0., |paper| paper.read(cx).cell() / 2.);
-        let rest = f32::from(window.viewport_size().height) - peek - frame::HEIGHT - ui::BAND;
+        let rest = f32::from(ui::inside(window).size.height) - peek - frame::HEIGHT - ui::BAND;
         let sheet = paper.map(|paper| {
             paper.update(cx, |paper, _| paper.rises(rise, frame::HEIGHT));
             div().absolute().left_0().right_0().top(px(rest * (1. - share))).h_full().child(paper)
@@ -147,7 +154,7 @@ impl Shell {
             .child(div().absolute().inset_0().occlude())
             .child(strip)
             .children(front)
-            .child(below(div()).bg(fade).opacity(1. - share))
+            .child(below(div()).child(ui::ground(fade)).opacity(1. - share))
             .when(peek > 0., |own| own.child(peeks))
     }
 
@@ -163,11 +170,32 @@ impl Shell {
         words.join(" ")
     }
 
+    /// Has the launcher's parts come in one after another, the first time that it's shown. PaperUI's `PaperStagger`.
+    fn arrive<E: Styled>(&self, own: E, place: usize, window: &Window, cx: &App) -> E {
+        let Some(since) = self.arrives.filter(|_| !ui::is_still(cx)) else { return own };
+        let waited = since.elapsed().saturating_sub(STAGGER * u32::try_from(place).unwrap_or(u32::MAX));
+        if waited >= ui::LONG_TRANSITION {
+            return own;
+        }
+        window.request_animation_frame();
+        risen(own, ui::EASE_EMPHASIZED.at(waited.as_secs_f32() / ui::LONG_TRANSITION.as_secs_f32()), ui::UIGAP_QUADRUPLE)
+    }
+
+    /// Where a panel's icon is on the launcher, which it flies from as the panel opens.
+    fn tile_of(&self, id: &str, tile: Div) -> Div {
+        let (tiles, own) = (self.tiles.clone(), id.to_string());
+        let note = move |bounds: Bounds<Pixels>, _: &mut Window, _: &mut App| {
+            tiles.borrow_mut().insert(own, bounds);
+        };
+        let is_away = self.open.as_ref().is_some_and(|open| open.panel == id);
+        tile.child(canvas(note, |_, _, _, _| {}).absolute().inset_0()).when(is_away, Styled::invisible)
+    }
+
     /// The logo and every panel, over what peeks from below.
     fn draw_front(&self, peek: f32, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let theme = Theme::now(cx);
         let ink = format!("#{:06x}", u32::from(theme.text) >> 8);
-        let narrow = window.viewport_size().width < px(NARROW);
+        let narrow = ui::inside(window).size.width < px(NARROW);
         // A hint would show over what's open, while the pointer still is where it was opened
         let is_under = self.open.is_some();
         let width = ui::UIGAP * 20.;
@@ -176,12 +204,8 @@ impl Shell {
         let logo = LOGO.replacen(r#"width="3739" height="875""#, &format!(r#"width="{width}" height="{height}""#), 1).replace("currentColor", &ink);
         let logo = Arc::new(Image::from_bytes(ImageFormat::Svg, logo.into_bytes()));
         let (tile, picture) = if narrow { (8.5, 5.5) } else { (10., 7.) };
-        let tiles = self.panels.iter().filter(|panel| !is_own(&panel.id)).map(|panel| {
+        let tiles = self.panels.iter().filter(|panel| !is_own(&panel.id)).enumerate().map(|(place, panel)| {
             let (id, name) = (panel.id.clone(), self.name_of(&panel.id));
-            let face = match panel.icon.as_str() {
-                "" => ui::Face::Symbol("dashboard"),
-                icon => ui::Face::Picture { own: self.icons.get(icon).cloned(), rests: panel.disabled },
-            };
             let rests = panel.disabled.then(|| match self.computer() {
                 Some(computer) => self.say_of("disabledOn", &[("computer", &computer)]),
                 None => self.say("disabled"),
@@ -190,6 +214,8 @@ impl Shell {
             let (own, at) = if panel.disabled { (SETTINGS.to_string(), format!("enable/{id}")) } else { (id.clone(), String::new()) };
             let menu = format!("menu/{id}");
             let problems = self.draw_problems(&id, window, cx).map(|own| own.absolute().top_0().right(px(ui::UIGAP * (tile - picture - 1.) / 2.)));
+            let touched = ElementId::from(SharedString::from(&panel.id));
+            let lifts = self.touch.share(&touched, window);
             let tile = div()
                 .id(SharedString::from(&panel.id))
                 .role(Role::Button)
@@ -204,8 +230,8 @@ impl Shell {
                 .cursor_pointer()
                 .tab_index(0)
                 .focus_visible(move |style| style.bg(tint(theme.primary, 0.14)))
-                .group(TILE)
-                .child(ui::layered(face, px(ui::UIGAP * picture), TILE, theme))
+                .map(|own| self.touch.follow(own, &touched, SINKS, window))
+                .child(self.tile_of(&panel.id, ui::layered(self.face(panel), px(ui::UIGAP * picture), lifts, theme)))
                 .child(
                     div()
                         .mx(px(-ui::UIGAP_THREEFOURTHS))
@@ -230,9 +256,15 @@ impl Shell {
                     }),
                 )
                 .on_click(cx.listener(move |shell, _, _, cx| shell.open(own.clone(), at.clone(), cx)));
-            div().id(SharedString::from(format!("place of {}", panel.id))).relative().child(tile).children(problems)
+            div()
+                .id(SharedString::from(format!("place of {}", panel.id)))
+                .relative()
+                .child(tile)
+                .children(problems)
+                .map(|own| self.arrive(own, place, window, cx))
         });
         let mut tiles: Vec<_> = tiles.collect();
+        let (added, lifts) = (tiles.len(), self.touch.share(&"library".into(), window));
         let library = div()
             .id("library")
             .role(Role::Button)
@@ -247,8 +279,9 @@ impl Shell {
             .cursor_pointer()
             .tab_index(0)
             .focus_visible(move |style| style.bg(tint(theme.primary, 0.14)))
-            .group(TILE)
-            .child(ui::layered(ui::Face::Dotted("add"), px(ui::UIGAP * picture), TILE, theme))
+            .map(|own| self.touch.follow(own, &"library".into(), SINKS, window))
+            .map(|own| self.arrive(own, added, window, cx))
+            .child(ui::layered(ui::Face::Dotted("add"), px(ui::UIGAP * picture), lifts, theme))
             .on_click(cx.listener(|shell, _, _, cx| shell.open(SETTINGS.into(), "library".into(), cx)));
         tiles.push(library);
         let version = self.version_label(env!("CARGO_PKG_VERSION"));
@@ -268,7 +301,7 @@ impl Shell {
                 .cursor_pointer()
                 .tab_index(0)
                 .focus_visible(move |style| style.bg(tint(theme.primary, 0.14)))
-                .hover(move |style| style.bg(tint(theme.contrast, 0.08)))
+                .map(|own| self.touch.tints(own, id, theme, window))
                 .child(icon(symbol, ui::ICON_SIZE_SMALL))
                 .child(self.say(id))
                 .on_click(cx.listener(move |shell, _, _, cx| shell.open(SETTINGS.into(), at.into(), cx)))

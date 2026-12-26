@@ -11,11 +11,19 @@ const BUTTON: f32 = if cfg!(windows) { 46. } else { 36. };
 /// How near to an edge it's pulled by that edge, and how far along it by its corner.
 const EDGE: f32 = 5.;
 const CORNER: f32 = 14.;
+/// The room around it for its shadow.
+const SHADOW: f32 = 20.;
 
 /// What a window is opened with to have none of the system's.
 pub fn options() -> (TitlebarOptions, WindowDecorations) {
     let bar = TitlebarOptions { title: Some("Paperboard".into()), appears_transparent: true, traffic_light_position: Some(point(px(13.), px(12.))) };
     (bar, WindowDecorations::Client)
+}
+
+/// How large a window is with this much in it: its shadow is a part of it where it draws that itself.
+pub fn size_of(width: f32, height: f32) -> Size<Pixels> {
+    let shadow = if cfg!(any(windows, target_os = "macos")) { 0. } else { SHADOW * 2. };
+    size(px(width + shadow), px(height + shadow))
 }
 
 /// Those that this window has here, in their order.
@@ -109,24 +117,46 @@ pub fn draw_buttons(window: &Window, say: impl Fn(&str) -> String, close: impl F
     (!drawn.is_empty()).then(|| div().absolute().top_0().right_0().h(px(HEIGHT)).flex().text_color(theme.text).children(drawn))
 }
 
-/// The edges, over everything that's in the window. The system has its own on Windows and a Mac.
-pub fn draw_edges(window: &Window, cx: &App) -> Option<AnyElement> {
+/// Puts everything in a window: its corners are round and it casts a shadow, where the system does neither.
+pub fn around(own: Div, window: &mut Window, cx: &App) -> Div {
+    if !matches!(window.window_decorations(), Decorations::Client { .. }) || cfg!(any(windows, target_os = "macos")) {
+        return own;
+    }
+    window.set_client_inset(px(SHADOW));
+    let round = ui::corners(window);
+    window.set_client_corner_radii(round);
+    let (inside, whole) = (ui::inside(window), window.viewport_size());
+    let is_free = inside.size.width < whole.width && inside.size.height < whole.height;
+    let strength = if window.is_window_active() { 0.35 } else { 0.2 };
+    let shadow = BoxShadow::new(px(0.), px(3.), Hsla { a: strength, ..black() }).blur_radius(px(SHADOW * 0.55));
+    let rounded = |own: Div| own.rounded_tl(round.top_left).rounded_tr(round.top_right).rounded_br(round.bottom_right).rounded_bl(round.bottom_left);
+    let line = rounded(div().absolute().inset_0()).border_1().border_color(Theme::now(cx).border);
+    let line = is_free.then(|| deferred(line).with_priority(10));
+    let place = div().absolute().left(inside.left()).top(inside.top()).w(inside.size.width).h(inside.size.height);
+    let place = rounded(place).when(is_free, |own| own.shadow(vec![shadow]));
+    div().relative().size_full().child(place.child(rounded(own)).children(line).children(draw_edges(window)))
+}
+
+/// What the window is pulled by: its shadow, and a little of what's within that.
+fn draw_edges(window: &Window) -> Option<AnyElement> {
     let Decorations::Client { tiling } = window.window_decorations() else { return None };
-    if cfg!(any(windows, target_os = "macos")) || window.is_fullscreen() || window.is_maximized() {
+    if window.is_fullscreen() || window.is_maximized() {
         return None;
     }
     let edge = |at: ResizeEdge| {
-        let (thick, long) = (px(EDGE), px(CORNER));
+        let (out, thick, long) = (px(-SHADOW), px(SHADOW + EDGE), px(CORNER));
         let own = div().id(ElementId::NamedInteger("edge".into(), at as u64)).absolute().occlude();
+        let corner = px(SHADOW + CORNER);
         let own = match at {
-            ResizeEdge::Top => own.top_0().left(long).right(long).h(thick).cursor_ns_resize(),
-            ResizeEdge::Bottom => own.bottom_0().left(long).right(long).h(thick).cursor_ns_resize(),
-            ResizeEdge::Left => own.left_0().top(long).bottom(long).w(thick).cursor_ew_resize(),
-            ResizeEdge::Right => own.right_0().top(long).bottom(long).w(thick).cursor_ew_resize(),
-            ResizeEdge::TopLeft => own.top_0().left_0().size(thick).cursor_nwse_resize(),
-            ResizeEdge::BottomRight => own.bottom_0().right_0().size(long).cursor_nwse_resize(),
-            ResizeEdge::TopRight => own.top_0().right_0().size(thick).cursor_nesw_resize(),
-            ResizeEdge::BottomLeft => own.bottom_0().left_0().size(long).cursor_nesw_resize(),
+            ResizeEdge::Top => own.top(out).left(long).right(long).h(thick).cursor_ns_resize(),
+            ResizeEdge::Bottom => own.bottom(out).left(long).right(long).h(thick).cursor_ns_resize(),
+            ResizeEdge::Left => own.left(out).top(long).bottom(long).w(thick).cursor_ew_resize(),
+            ResizeEdge::Right => own.right(out).top(long).bottom(long).w(thick).cursor_ew_resize(),
+            // The buttons are near to the upper ones
+            ResizeEdge::TopLeft => own.top(out).left(out).size(thick).cursor_nwse_resize(),
+            ResizeEdge::BottomRight => own.bottom(out).right(out).size(corner).cursor_nwse_resize(),
+            ResizeEdge::TopRight => own.top(out).right(out).size(thick).cursor_nesw_resize(),
+            ResizeEdge::BottomLeft => own.bottom(out).left(out).size(corner).cursor_nesw_resize(),
         };
         own.on_mouse_down(MouseButton::Left, move |_, window, cx| {
             cx.stop_propagation();
@@ -143,7 +173,6 @@ pub fn draw_edges(window: &Window, cx: &App) -> Option<AnyElement> {
         (ResizeEdge::BottomLeft, tiling.bottom || tiling.left),
         (ResizeEdge::BottomRight, tiling.bottom || tiling.right),
     ];
-    let line = div().absolute().inset_0().when(!tiling.is_tiled(), |own| own.border_1().border_color(Theme::now(cx).border));
-    let over = div().absolute().inset_0().child(line).children(all.into_iter().filter(|(_, held)| !held).map(|(at, _)| edge(at)));
+    let over = div().absolute().inset_0().children(all.into_iter().filter(|(_, held)| !held).map(|(at, _)| edge(at)));
     Some(deferred(over).with_priority(10).into_any_element())
 }

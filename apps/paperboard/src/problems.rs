@@ -193,7 +193,8 @@ impl Shell {
         let panel = self.problems.open.as_ref()?;
         let theme = Theme::now(cx);
         let several = self.problems.lines.len() > 1;
-        let screen = window.viewport_size();
+        let screen = ui::inside(window).size;
+        let origin = ui::inside(window).origin;
         let rows = self.problems.of(panel).enumerate().map(|(place, (line, own))| {
             let time = dates::time(own.at, &self.lang);
             let hint = [several.then_some(&line.name), Some(&time), Some(&own.message)].into_iter().flatten().filter(|part| !part.is_empty());
@@ -230,7 +231,8 @@ impl Shell {
                 .child(ui::Ring::on(close, &focus, theme, window))
         });
         // In the middle of the button that opened it, as far as the window has room, and over it when there's more there
-        let (button, height) = self.problems.seen.get();
+        let (seen, height) = self.problems.seen.get();
+        let button = seen - origin;
         let width = px(ui::SIZE_MENU_MAX).min(screen.width - px(ui::UIGAP_DOUBLE));
         let middle = button.center().x;
         let left = (middle - width / 2.).min(screen.width - width - px(EDGE)).max(px(EDGE));
@@ -274,12 +276,13 @@ impl Shell {
             .child(div().id("problem rows").flex().flex_col().gap(px(ui::UIGAP_HALF)).min_h_0().overflow_y_scroll().children(rows))
             .on_mouse_down_out(cx.listener(move |shell, press: &MouseDownEvent, _, cx| {
                 // Its button's own press closes it
-                if !button.contains(&press.position) {
+                if !seen.contains(&press.position) {
                     shell.problems.open = None;
                     cx.notify();
                 }
             }));
-        Some(deferred(list).with_priority(1))
+        let share = ui::motion::toward("problems come", 0., 1., ui::SHORT_TRANSITION, ui::EASE_EMPHASIZED, window, cx);
+        Some(deferred(if share < 1. { list.opacity(share) } else { list }).with_priority(1))
     }
 }
 

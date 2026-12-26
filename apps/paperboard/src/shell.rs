@@ -1,7 +1,9 @@
 //! The window around the panels.
 use std::{
+    cell::RefCell,
     collections::HashMap,
     fmt::Display,
+    rc::Rc,
     sync::LazyLock,
     time::{Duration, Instant},
 };
@@ -16,7 +18,11 @@ use paper::{
     link::Sender,
     nodes, place, strings,
 };
-use paperui::{self as ui, Out, PaperView, Picture, Rise, Theme, dates, icon, tint};
+use paperui::{
+    self as ui, Out, PaperView, Picture, Rise, Theme, Touch, dates, icon,
+    motion::{risen, toward},
+    tint,
+};
 use serde::{Deserialize, Serialize};
 use tokio::{runtime::Handle, sync::mpsc::UnboundedSender};
 
@@ -59,7 +65,7 @@ enum Act {
 }
 
 pub struct Open {
-    panel: String,
+    pub panel: String,
     view: u64,
     /// Where in the panel it opened.
     at: String,
@@ -70,8 +76,16 @@ pub struct Open {
     pub saving: usize,
     pub paper: Entity<PaperView>,
     since: Instant,
+    /// Where its icon was on the launcher that it was opened from.
+    from: Option<Bounds<Pixels>>,
     /// Its panel stopped.
     lost: bool,
+}
+
+/// What was open before, while it fades away.
+struct Gone {
+    view: u64,
+    paper: Entity<PaperView>,
 }
 
 pub struct Toast {
@@ -147,12 +161,18 @@ pub struct Shell {
     /// By the name the daemon has for each.
     pub icons: HashMap<String, Picture>,
     pub open: Option<Open>,
+    gone: Option<Gone>,
     /// The widgets under the launcher, whatever is open. None while they can't be shown.
     pub home: Option<Open>,
     pub rise: Rise,
     pub wheel: Wheel,
     /// How far the panels on the launcher are scrolled.
     pub launcher: ScrollHandle,
+    /// Since when the launcher is there.
+    pub arrives: Option<Instant>,
+    /// Where the icons on it are.
+    pub tiles: Rc<RefCell<HashMap<String, Bounds<Pixels>>>>,
+    pub touch: Touch,
     /// Those that were closed while something is being saved or fetched by them.
     leaving: Vec<Open>,
     /// What stands where Home or a panel would, when neither can be shown.
@@ -206,10 +226,14 @@ impl Shell {
             panels: Vec::new(),
             icons: HashMap::new(),
             open: None,
+            gone: None,
             home: None,
             rise: Rise::default(),
             wheel: Wheel::default(),
             launcher: ScrollHandle::new(),
+            arrives: None,
+            tiles: Rc::default(),
+            touch: Touch::default(),
             leaving: Vec::new(),
             notice,
             failed: false,
@@ -232,11 +256,11 @@ impl Shell {
         }
         let (titlebar, decorations) = frame::options();
         let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(1100.), px(720.)), cx))),
+            window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, frame::size_of(1100., 720.), cx))),
             titlebar: Some(titlebar),
             window_decorations: Some(decorations),
             app_owns_titlebar_drag: true,
-            window_min_size: Some(size(px(860.), px(560.))),
+            window_min_size: Some(frame::size_of(860., 560.)),
             // The name of its desktop entry, by which Linux finds its icon
             app_id: Some("paperboard".into()),
             ..Default::default()
@@ -716,9 +740,11 @@ impl Shell {
 
     /// Shows a panel, at a place in it that it knows by this name.
     pub fn open(&mut self, panel: String, at: String, cx: &mut Context<Self>) {
+        let from = if self.open.is_none() { self.tiles.borrow().get(&panel).copied() } else { None };
         let Some(open) = self.view_of(panel, at, cx) else { return };
         self.problems.open = None;
-        self.open = Some(open);
+        self.put_away(cx);
+        self.open = Some(Open { from, ..open });
         self.wake(cx);
         cx.notify();
     }
@@ -749,7 +775,7 @@ impl Shell {
             PaperView::new(self.lang.clone(), say, cx)
         });
         self.control(&Control::OpenView(Opening { view, panel: panel.clone(), lang: self.lang.clone(), at: at.clone(), ..Default::default() }));
-        Some(Open { panel, view, at, files, changing: HashMap::new(), saving: 0, paper, since: Instant::now(), lost: false })
+        Some(Open { panel, view, at, files, changing: HashMap::new(), saving: 0, paper, since: Instant::now(), from: None, lost: false })
     }
 
     fn go_back(&mut self, _: &GoBack, window: &mut Window, cx: &mut Context<Self>) {
@@ -769,17 +795,25 @@ impl Shell {
     }
 
     fn go_home(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(open) = self.open.take() {
-            if !open.lost {
-                if open.files.has_offers() {
-                    self.say_to(open.view, &ViewMessage::Left);
-                }
-                self.leaving.push(open);
-                self.let_go();
-            }
+        if self.open.is_some() {
+            self.put_away(cx);
             window.focus(&self.focus, cx);
             cx.notify();
         }
+    }
+
+    /// Closes what's open, which goes on being drawn until it has faded away.
+    fn put_away(&mut self, cx: &mut Context<Self>) {
+        let Some(open) = self.open.take().filter(|open| !open.lost) else { return };
+        if open.panel == SETTINGS {
+            open.paper.update(cx, PaperView::close);
+        }
+        self.gone = Some(Gone { view: open.view, paper: open.paper.clone() });
+        if open.files.has_offers() {
+            self.say_to(open.view, &ViewMessage::Left);
+        }
+        self.leaving.push(open);
+        self.let_go();
     }
 
     /// One of this view's files was saved, or won't be.
@@ -894,6 +928,14 @@ impl Shell {
         }
     }
 
+    /// What's on a panel's icon.
+    pub fn face(&self, panel: &PanelInfo) -> ui::Face {
+        match panel.icon.as_str() {
+            "" => ui::Face::Symbol("dashboard"),
+            icon => ui::Face::Picture { own: self.icons.get(icon).cloned(), rests: panel.disabled },
+        }
+    }
+
     fn picture(&self, panel: &PanelInfo, size: f32) -> AnyElement {
         let picture = self.icons.get(&panel.icon).cloned();
         div().size(px(size)).flex_none().children(picture.map(|own| own.cover(Corners::default()))).into_any_element()
@@ -919,7 +961,7 @@ impl Shell {
             .occlude()
             .tab_index(0)
             .focus_visible(move |style| style.bg(tint(theme.primary, 0.14)))
-            .hover(move |style| style.bg(tint(theme.contrast, 0.08)))
+            .map(|own| self.touch.tints(own, "folder", theme, window))
             .child(icon("folder_open", ui::ICON_SIZE_SMALL))
             .on_click(cx.listener(|shell, _, _, cx| shell.open_folder(cx)))
     }
@@ -935,7 +977,7 @@ impl Shell {
             _ if open.panel == SETTINGS => Some(icon("settings", ui::ICON_SIZE_SMALL).into_any_element()),
             panel => panel.map(|panel| self.picture(panel, ui::ICON_SIZE_SMALL)),
         };
-        let narrow = window.viewport_size().width < px(NARROW);
+        let narrow = ui::inside(window).size.width < px(NARROW);
         let glyph = if narrow { ui::ICON_SIZE_MEDIUM } else { ui::ICON_SIZE_SMALL };
         let back = div()
             .id("back")
@@ -951,7 +993,8 @@ impl Shell {
             .cursor_pointer()
             .tab_index(0)
             .focus_visible(move |style| style.bg(tint(theme.primary, 0.14)))
-            .hover(move |style| style.bg(tint(theme.contrast, 0.08)).text_color(theme.text))
+            .map(|own| self.touch.tints(own, "back", theme, window))
+            .hover(move |style| style.text_color(theme.text))
             .child(icon("arrow_back", glyph))
             // A press on it doesn't move the window, and the keyboard stays with the panel
             .occlude()
@@ -967,7 +1010,7 @@ impl Shell {
             .h(px(frame::HEIGHT))
             .pl(px(ui::UIGAP_HALF) + left)
             .pr(self.beside_folder(window, cx))
-            .bg(theme.surface_sunken)
+            .child(ui::ground(theme.surface_sunken))
             .border_b_1()
             .border_color(theme.border)
             // The keyboard stays with the panel
@@ -976,6 +1019,40 @@ impl Shell {
             .children(picture)
             .child(self.draw_trail(open, narrow, cx))
             .children(self.draw_update(cx))
+    }
+
+    /// The panel that's open. Until it shows something its icon is in the middle, where it flies to from the launcher, which
+    /// fades away behind it.
+    fn draw_open(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let Some((view, is_empty)) = self.open.as_ref().map(|open| (open.view, open.paper.read(cx).is_empty() && !open.lost)) else { return div() };
+        let mut along = |name: &'static str, from: f32, to: f32, time, ease| toward((name, view), from, to, time, ease, window, cx);
+        let there = f32::from(u8::from(!is_empty));
+        let comes = along("comes", 0., there, ui::MEDIUM_TRANSITION, ui::EASE_EMPHASIZED);
+        let waits = along("waits", 1., 1. - there, ui::SHORT_TRANSITION, ui::EASE_STANDARD);
+        let flies = along("flies", 0., 1., ui::MEDIUM_TRANSITION, ui::EASE_EMPHASIZED);
+        let strip = along("strip", 0., 1., ui::MID_TRANSITION, ui::EASE_EMPHASIZED);
+        let leaves = along("leaves", 1., 0., ui::SHORT_TRANSITION, ui::EASE_STANDARD);
+        let launcher = (leaves > 0. && self.gone.is_none()).then(|| self.draw_home(window, cx).absolute().inset_0().opacity(leaves));
+        let Some(open) = &self.open else { return div() };
+        open.paper.update(cx, |paper, _| paper.top = px(frame::HEIGHT));
+        let inside = match open.lost {
+            true => div().size_full().child(self.notice.clone()),
+            false => risen(div().size_full(), comes, ui::UIGAP).child(open.paper.clone()),
+        };
+        let icon = self.panels.iter().find(|panel| panel.id == open.panel).filter(|_| waits > 0.).map(|panel| {
+            let side = px(ui::UIGAP * 7.);
+            let inside = ui::inside(window);
+            let middle = point((inside.size.width - side) / 2., (inside.size.height - side) / 2.);
+            let from = open.from.map_or(middle, |from| from.origin - inside.origin);
+            let at = from + (middle - from) * flies;
+            let bar = ui::progress("loading".into(), None, Theme::now(cx).primary, Theme::now(cx));
+            let bar = div().absolute().top(side + px(ui::UIGAP_DOUBLE)).left((side - px(ui::SIZE_FIELD)) / 2.).w(px(ui::SIZE_FIELD)).child(bar);
+            let face = ui::layered(self.face(panel), side, 0., Theme::now(cx));
+            div().absolute().left(at.x).top(at.y).size(side).opacity(waits).child(face).when(open.since.elapsed() >= PATIENCE, |own| own.child(bar))
+        });
+        let bar = self.draw_bar(open, window, cx).top(px(-frame::HEIGHT * (1. - strip))).opacity(strip);
+        let page = div().absolute().inset_0().flex().flex_col().child(bar).child(div().flex_1().min_h_0().child(inside));
+        div().relative().size_full().overflow_hidden().children(launcher).child(page).children(icon)
     }
 
     /// The panel, and where someone is in it. PaperUI's `PaperBreadcrumbs`.
@@ -1012,8 +1089,9 @@ impl Shell {
         div().flex_1().min_w_0().overflow_hidden().flex().items_center().gap(px(ui::UIGAP_SIXTH)).text_size(px(ui::TEXT_SIZE_2)).children(steps)
     }
 
-    fn draw_toasts(&self, window: &Window, cx: &mut Context<Self>) -> Div {
+    fn draw_toasts(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let theme = Theme::now(cx);
+        let width = px(ui::SIZE_MENU_MAX).min(ui::inside(window).size.width - px(ui::UIGAP_DOUBLE));
         let toasts = self.toasts.iter().map(|toast| {
             let id = toast.id;
             let (symbol, accent) = match toast.variant {
@@ -1070,10 +1148,11 @@ impl Shell {
                 .rounded(px(ui::BORDER_RADIUS_HALF))
                 .text_color(theme.text_subtle)
                 .cursor_pointer()
-                .hover(move |style| style.bg(tint(theme.contrast, 0.08)))
+                .map(|own| self.touch.tints(own, ("close", id), theme, window))
                 .child(icon("close", ui::ICON_SIZE_SMALL))
                 .on_click(cx.listener(move |shell, _, _, cx| shell.dismiss(id, cx)));
-            div()
+            let share = toward(("comes", id), 0., 1., ui::MID_TRANSITION, ui::EASE_EMPHASIZED, window, cx);
+            risen(div(), share, ui::UIGAP)
                 .id(("toast", id))
                 .role(Role::Alert)
                 .occlude()
@@ -1112,7 +1191,6 @@ impl Shell {
                 .child(close)
                 .children(toast.time.map(|time| time.line(accent)))
         });
-        let width = px(ui::SIZE_MENU_MAX).min(window.viewport_size().width - px(ui::UIGAP_DOUBLE));
         let stack = div().absolute().right(px(ui::UIGAP)).bottom(px(ui::UIGAP)).w(width);
         stack.flex().flex_col().gap(px(ui::UIGAP_HALF)).children(toasts)
     }
@@ -1135,28 +1213,39 @@ impl Render for Shell {
             let ring = ui::loader("loading".into(), LoaderStatus::Indeterminate, ui::CONTROL_SIZE_LARGE, None, theme);
             div().size_full().flex().items_center().justify_center().when(since.elapsed() >= PATIENCE, |own| own.child(ring))
         };
+        if self.gone.as_ref().is_some_and(|gone| gone.paper.read(cx).is_gone()) {
+            self.gone = None;
+        }
         let shown = match &self.open {
             _ if self.failed || self.stay.is_some() => div().size_full().child(self.notice.clone()),
             // It's a dialog of its own, over Home
             Some(open) if open.panel == SETTINGS && !open.lost => {
                 open.paper.update(cx, |paper, _| paper.top = px(0.));
                 let over = div().absolute().inset_0().child(open.paper.clone());
+                // A panel that it was opened over is covered by Home at once
+                self.gone = self.gone.take().filter(|gone| gone.paper.read(cx).is_empty());
                 let is_empty = open.paper.read(cx).is_empty();
                 self.draw_home(window, cx).when(!is_empty, |own| own.child(over))
             }
-            Some(open) => {
-                let inside = match open.lost {
-                    true => div().size_full().child(self.notice.clone()),
-                    false if open.paper.read(cx).is_empty() => waiting(open.since),
-                    false => div().size_full().child(open.paper.clone()),
-                };
-                open.paper.update(cx, |paper, _| paper.top = px(frame::HEIGHT));
-                div().size_full().flex().flex_col().child(self.draw_bar(open, window, cx)).child(div().flex_1().min_h_0().child(inside))
-            }
+            Some(_) => self.draw_open(window, cx),
             None if self.views.is_none() => waiting(self.since),
-            None => self.draw_home(window, cx),
+            None => {
+                let gone = self.gone.as_ref().map(|gone| (gone.view, gone.paper.clone())).filter(|(_, paper)| !paper.read(cx).is_empty());
+                let share = gone.as_ref().map_or(0., |(view, _)| toward(("goes", *view), 1., 0., ui::SHORT_TRANSITION, ui::EASE_STANDARD, window, cx));
+                let gone = match gone {
+                    Some((_, paper)) if share > 0. => Some(div().absolute().inset_0().pt(px(frame::HEIGHT)).opacity(share).child(paper)),
+                    Some(_) => {
+                        self.gone = None;
+                        None
+                    }
+                    None => None,
+                };
+                div().relative().size_full().children(gone).child(self.draw_home(window, cx).absolute().inset_0().occlude().opacity(1. - share))
+            }
         };
-        div()
+        // A dialog fades over what's there now
+        let closing = self.gone.as_ref().filter(|gone| gone.paper.read(cx).is_empty()).map(|gone| div().absolute().inset_0().child(gone.paper.clone()));
+        let own = div()
             .key_context("Shell")
             .track_focus(&self.focus)
             .on_action(cx.listener(Self::go_back))
@@ -1178,15 +1267,17 @@ impl Render for Shell {
             .text_color(theme.text)
             .bg(theme.surface_app)
             .child(shown)
+            .children(closing)
             // In a panel, it's in the bar
             .when(!has_bar, |own| {
                 let (top, right) = ((frame::HEIGHT - ui::CONTROL_SIZE_TINY) / 2., self.beside_folder(window, cx));
                 own.children(self.draw_update(cx).map(|button| button.absolute().top(px(top)).right(right)))
             })
             .child(self.draw_folder(window, cx))
-            .children(self.draw_update_dialog())
+            .children(self.draw_update_dialog(cx))
             .children(frame::draw_buttons(window, |key| self.say(&format!("window.{key}")), close, cx))
-            .children(frame::draw_edges(window, cx))
-            .when(!self.toasts.is_empty(), |own| own.child(deferred(self.draw_toasts(window, cx)).with_priority(9)))
+            .when(!self.toasts.is_empty(), |own| own.child(deferred(self.draw_toasts(window, cx)).with_priority(9)));
+        self.touch.settle();
+        frame::around(own, window, cx)
     }
 }

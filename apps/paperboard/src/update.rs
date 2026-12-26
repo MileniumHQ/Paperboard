@@ -383,8 +383,7 @@ impl Shell {
     }
 
     fn act_on_update(&mut self, act: &Act, cx: &mut Context<Self>) {
-        self.updates.is_open = false;
-        cx.notify();
+        self.close_update(cx);
         match act {
             Act::Later => {}
             Act::Look => self.look_for_update(true, cx),
@@ -420,9 +419,12 @@ impl Shell {
     fn show_update(&mut self, cx: &mut Context<Self>) {
         cx.notify();
         let Some(modal) = self.update_dialog() else {
-            self.updates.is_open = false;
+            self.close_update(cx);
             return;
         };
+        if !self.updates.is_open {
+            return self.close_update(cx);
+        }
         let own = cx.weak_entity();
         let dialog = self.updates.dialog.get_or_insert_with(|| {
             let lang = self.lang.clone();
@@ -440,6 +442,14 @@ impl Shell {
             dialog.speak(self.lang.clone(), cx);
             dialog.show(modal, cx);
         });
+    }
+
+    fn close_update(&mut self, cx: &mut Context<Self>) {
+        self.updates.is_open = false;
+        if let Some(dialog) = &self.updates.dialog {
+            dialog.update(cx, PaperView::close);
+        }
+        cx.notify();
     }
 
     /// The same words and buttons as v0.5's `AppUpdateModal`.
@@ -497,8 +507,8 @@ impl Shell {
     }
 
     /// Over whatever the window shows.
-    pub fn draw_update_dialog(&self) -> Option<Div> {
-        let dialog = self.updates.dialog.as_ref().filter(|_| self.updates.is_open)?;
+    pub fn draw_update_dialog(&self, cx: &App) -> Option<Div> {
+        let dialog = self.updates.dialog.as_ref().filter(|dialog| !dialog.read(cx).is_gone())?;
         Some(div().absolute().inset_0().child(dialog.clone()))
     }
 
