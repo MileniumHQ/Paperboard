@@ -13,6 +13,7 @@ A feature that the rewrite doesn't have is left out of the page, not shown as a 
 | --- | --- | --- |
 | Colors, type, buttons, cards, lists, fields, menus, notices | Yes | |
 | Dialogs | Mostly | The window doesn't blur what's behind one, as GPUI can't. Some lines there break one word earlier. |
+| Motion | Mostly | See [status.md](status.md). In the window, a few rows of files, links and chips change at once under the pointer. |
 | The bar on top | Mostly | The folder button opens only this computer's folder. |
 | Notices of what failed | Mostly | "Details" for a long reason is only in the browser. |
 | Rows of settings | Mostly | 84px high in the window, 83px in the browser. |

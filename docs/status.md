@@ -218,7 +218,10 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   waits for the Blocks panel.
 - **Agents** (`papercrane mcp`): works with all panels that have blocks, also on other computers. Against v0.5, missing are
   its web address (over SSH, `ssh <host> papercrane mcp` does the same). Only tests and scripts have used it so far, no AI app.
-- **The window**: no shadow of its own on Linux. The Mac's menu bar (About, Quit, Copy and Paste, as in v0.5) was tried on an Intel Mac.
+- **Motion**: the window moves by the times and eases in PaperUI's `motion.css`, but can't make a part of it larger or smaller, so
+  what grows as it comes in only fades and rises. The logo doesn't turn at launch, notices leave at once, and the system's own
+  switch for less motion isn't read, only the one in Settings.
+- **The window**: its round corners and shadow are its own on Linux, tried on Wayland and X11. The Mac's menu bar (About, Quit, Copy and Paste, as in v0.5) was tried on an Intel Mac.
 - **PaperUI in Rust**: only the components in `packages/paper/src/component.rs`.
 
 ## Missing
