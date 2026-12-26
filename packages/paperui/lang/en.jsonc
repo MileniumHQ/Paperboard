@@ -109,6 +109,15 @@
         "noMatches": "No matches"
     },
     // PaperTokenInput: a text field that holds tokens, typed with "{"
+    "styledInput": {
+        "bold": "Bold",
+        "italic": "Italic",
+        "underline": "Underline",
+        "strikethrough": "Strikethrough",
+        // there's something to see there, but not to read
+        "hidden": "Obfuscated",
+        "clear": "Clear formatting"
+    },
     "tokenInput": {
         // the "{" list when there is nothing to put in
         "none": "Nothing to add yet",

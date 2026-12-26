@@ -1,0 +1,112 @@
+{
+    "trouble": {
+        "unreachable": "No se puede conectar con ella. Asegúrate de que esté encendida y en esta red.",
+        "wrongCode": {
+            "one": "Ese código no es correcto. Espera {count} segundo antes de volver a intentarlo.",
+            "other": "Ese código no es correcto. Espera {count} segundos antes de volver a intentarlo.",
+            "many": "Ese código no es correcto. Espera {count} de segundos antes de volver a intentarlo."
+        },
+        "wait": {
+            "one": "Espera {count} segundo antes de volver a intentarlo.",
+            "other": "Espera {count} segundos antes de volver a intentarlo.",
+            "many": "Espera {count} de segundos antes de volver a intentarlo."
+        },
+        "tooManyGuesses": "Demasiados códigos incorrectos. Muestra uno nuevo en esa computadora.",
+        "noCode": "Esa computadora no muestra ningún código, o ya no. Muestra uno nuevo allí.",
+        "noAddress": "Esa no es la dirección de una computadora.",
+        "itself": "Una computadora no se puede vincular consigo misma.",
+        "otherVersion": "Las dos computadoras tienen versiones de Paperboard que no se entienden. Actualiza ambas.",
+        "notHeardOf": "Todavía no sabe de esta computadora.",
+        "interrupted": "Una de las dos computadoras se quitó mientras tanto. Vincúlalas de nuevo.",
+        "tooLarge": "Lo que comparte esta computadora es demasiado grande para vincularla. Vincúlala desde la otra computadora."
+    },
+    "away": {
+        "unreachable": "No se puede conectar con {computer}",
+        "unreachableHint": "Puede que esté apagada o fuera de esta red. Paperboard sigue intentándolo.",
+        "outdated": "{computer} tiene otra versión de {panel}",
+        "outdatedHint": "Actualiza {panel} en ambas computadoras.",
+        "missing": "{computer} no tiene {panel}",
+        "disabled": "{panel} está desactivado en {computer}",
+        "disabledHint": "No se ejecutará nada allí hasta que lo actives. Su configuración y sus archivos quedan como los dejaste.",
+        "failed": "{panel} no responde en {computer}",
+        "failedHint": "Paperboard sigue intentándolo."
+    },
+    // why a file that was on its way didn't get there
+    "files": {
+        "gone": "Ya no está ahí.",
+        "slow": "No llegó nada durante un minuto, así que se detuvo.",
+        "changed": "Cambió mientras estaba en camino."
+    },
+    // why a block, such as "Send Message", can't do what a flow or an agent asked
+    "blocks": {
+        "noBlock": "Aquí no hay ningún bloque {block}.",
+        // {most} is a size, such as "10 MB"
+        "fileTooBig": "{name} es demasiado grande. Puede tener {most} como máximo.",
+        "stopped": "Se detuvo antes de terminar.",
+        "noInput": "No hay ninguna entrada llamada {input}.",
+        "needed": "Falta {input}.",
+        // {than} is a list of names
+        "notOneOf": "{input} tiene que ser una de estas opciones: {than}.",
+        "notWhole": "{input} tiene que ser un número entero.",
+        "tooSmall": "{input} no puede ser menor que {than}.",
+        "tooBig": "{input} no puede ser mayor que {than}.",
+        "tooLong": "{input} no puede tener más de {than} caracteres.",
+        "wrong": {
+            // {than} is one of the sentences below
+            "input": "{input}: {than}",
+            "any": "Aquí tiene que haber algo.",
+            "text": "Esto tiene que ser texto.",
+            "number": "Esto tiene que ser un número.",
+            "timestamp": "Esto tiene que ser una hora, en milisegundos.",
+            "duration": "Esto tiene que ser una duración, en milisegundos.",
+            "boolean": "Esto tiene que ser verdadero o falso.",
+            "color": "Esto tiene que ser un color como #3366ff.",
+            "url": "Esto tiene que ser una dirección web.",
+            "file": "Esto tiene que ser un archivo.",
+            "image": "Esto tiene que ser una imagen.",
+            "secret": "Esto tiene que ser un secreto.",
+            "list": "Esto tiene que ser una lista.",
+            "object": "Esto no es el tipo de cosa que va aquí."
+        }
+    },
+    "errors": {
+        "gone": "Ya no está ahí.",
+        "goneNamed": "“{name}” ya no está ahí.",
+        "notAllowed": "Paperboard no tiene permiso para hacer eso ahí.",
+        "readOnly": "Esa carpeta es de solo lectura.",
+        "diskFull": "No queda suficiente espacio libre en este disco.",
+        "system": "La computadora dice: {error}"
+    },
+    // how something is backed up
+    "backups": {
+        "howOften": "Frecuencia",
+        "everyHour": "Cada hora",
+        "everyDay": "Cada día",
+        "everyWeek": "Cada semana",
+        "keep": "Conservar",
+        "keepNote": "Las copias periódicas más antiguas se eliminan. Las copias hechas con Hacer copia ahora se conservan.",
+        "newest": {
+            "one": "La más reciente",
+            "many": "Las {count} más recientes",
+            "other": "Las {count} más recientes"
+        },
+        "everyDays": "Cada {days} días",
+        "everyHours": "Cada {hours} horas",
+        "where": "¿Dónde deben guardarse las copias de seguridad de {name}?",
+        "whereBody": "Lo que respalda se copia aquí desde {computer}. Una copia de seguridad que se queda en {computer} se pierde junto con ella.",
+        "whereHint": "Cada computadora que agregues también es una ubicación. Agrega un dispositivo de almacenamiento o almacenamiento en la nube en Configuración › Copias de seguridad.",
+        "use": "Usar esta ubicación",
+        "cancel": "Cancelar",
+        "later": "Aún no está lista"
+    },
+    "sizes": {
+        "bytes": {
+            "one": "{count} byte",
+            "other": "{count} bytes"
+        },
+        "kb": "{amount} KB",
+        "mb": "{amount} MB",
+        "gb": "{amount} GB",
+        "tb": "{amount} TB"
+    }
+}

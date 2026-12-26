@@ -1,0 +1,1046 @@
+/* Home, the bar over a panel, and a terminal's cells: what PaperUI has no component for */
+/* A dialog without a page of its own under it */
+.over {
+    position: fixed;
+    inset: 0;
+    display: flex;
+}
+
+.view {
+    /* What covers all of a panel stays under the bar */
+    contain: layout;
+    container-type: inline-size;
+    /* Where everything but the photos themselves begins and ends: further in on a wide page */
+    --photos-edge: clamp(var(--paper-uigap), 2cqi, var(--paper-uigap-double));
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+/* On a phone the open file covers the page around it too */
+.browser {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+}
+.browser .tools {
+    display: contents;
+}
+
+/* The controls of a map are over its edges, and what's between them is dragged */
+.map {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--paper-surface-inset);
+}
+
+.map canvas {
+    display: block;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    cursor: grab;
+    touch-action: none;
+}
+
+.map canvas.grabbed {
+    cursor: grabbing;
+}
+
+.map .controls {
+    position: absolute;
+    top: var(--paper-uigap);
+    left: var(--paper-uigap);
+    right: var(--paper-uigap);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--paper-uigap-half);
+    pointer-events: none;
+}
+
+.map .controls > * {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--paper-uigap-half);
+    pointer-events: auto;
+}
+
+/* The map can be seen behind it. Where it's as wide as that, its fields get smaller */
+.map .controls > .coords {
+    flex-wrap: nowrap;
+    gap: var(--paper-uigap-onefourth);
+    min-width: 0;
+    max-width: 100%;
+    padding: var(--paper-uigap-half);
+    border-radius: var(--paper-border-radius);
+    border: var(--paper-border-width) solid var(--paper-border);
+    background: color-mix(in srgb, var(--paper-surface-raised) 72%, transparent);
+    backdrop-filter: var(--paper-blur-medium);
+}
+
+.map .corner-notes {
+    position: absolute;
+    bottom: var(--paper-uigap);
+    left: var(--paper-uigap);
+    display: flex;
+    flex-direction: column;
+    gap: var(--paper-uigap-half);
+    max-width: var(--paper-size-panel-small);
+}
+
+.map .corner-notes [data-paper-error] {
+    background: var(--paper-surface-raised);
+}
+
+.map .nothing {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--paper-uigap);
+    text-align: center;
+    pointer-events: none;
+}
+
+.map .nothing [data-paper-error] {
+    pointer-events: auto;
+}
+
+/* On a phone, a place in a panel is a page of its own */
+.page {
+    background: var(--paper-surface);
+}
+
+/* It scrolls before anything in it gets smaller */
+.scrolls > * {
+    flex-shrink: 0;
+}
+
+.tiles {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: minmax(0, 1fr);
+    gap: var(--paper-border-width);
+    height: 100%;
+}
+
+.tiles > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+}
+
+.tiles img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+/* As a person among Drive's photos (`CollectionsView.module.css`) */
+.round {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    align-self: start;
+    justify-self: center;
+    gap: var(--paper-uigap-half);
+    width: var(--paper-size-field-small);
+    padding: 0;
+    border: none;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.round > span:first-child {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    aspect-ratio: 1;
+    overflow: hidden;
+    border-radius: 50%;
+    background: var(--paper-surface-inset);
+    color: var(--paper-text-faint);
+    font-size: var(--paper-icon-size-large);
+}
+
+.round > span:first-child > div {
+    position: absolute;
+    inset: 0;
+}
+
+.round img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+/* Inside the picture, or the edge of a row would cut it */
+.round:focus-visible {
+    outline: none;
+}
+
+.round:focus-visible > span:first-child::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 var(--paper-thickest-border-width) var(--paper-primary);
+}
+
+@media (hover: hover) {
+    .round:hover:not(:focus-visible) > span:first-child::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: 50%;
+        box-shadow: inset 0 0 0 var(--paper-thick-border-width) var(--paper-primary);
+    }
+}
+
+/* As the app's launcher (`Launcher.module.css`) */
+.home {
+    /* As tall as a window's title bar, which this has the controls of Home under */
+    --paperboard-titlebar-height: 38px;
+    /* What's above Home's first row: that, and its Edit button */
+    --home-top: calc(var(--paperboard-titlebar-height) + var(--paper-control-size-tiny) + var(--paper-uigap));
+    /* Where Home rests, and how far it rises */
+    --home-rest: calc(100% - var(--home-peek) - var(--home-top));
+    --home-rises: calc(var(--paper-long-transition) + var(--paper-short-transition));
+    position: relative;
+    height: 100%;
+    /* Hidden, it would still scroll to a widget that's found in the page or gets the keyboard */
+    overflow: clip;
+    isolation: isolate;
+    /* A swipe raises Home, and doesn't load the page again */
+    overscroll-behavior: none;
+}
+
+.front,
+.sheet {
+    position: absolute;
+    inset: 0;
+    transition:
+        transform var(--home-rises) var(--paper-ease-symmetric),
+        opacity var(--home-rises) var(--paper-ease-standard);
+}
+
+.front {
+    z-index: var(--paper-z-raised);
+}
+
+.raised .front {
+    transform: translateY(calc(var(--home-rest) * -1));
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* The launcher is drawn over it, so only the row that peeks can be pressed */
+.sheet {
+    display: flex;
+    transform: translateY(var(--home-rest));
+    pointer-events: none;
+}
+
+.raised .sheet {
+    z-index: calc(var(--paper-z-raised) + 1);
+    transform: none;
+    pointer-events: auto;
+}
+
+.peek-fade {
+    position: absolute;
+    inset: auto 0 0;
+    z-index: calc(var(--paper-z-raised) + 2);
+    height: var(--home-peek);
+    background: linear-gradient(to bottom, transparent, var(--paper-surface-app));
+    pointer-events: none;
+    transition: opacity var(--home-rises) var(--paper-ease-standard);
+}
+
+.raised .peek-fade {
+    opacity: 0;
+}
+
+.peek {
+    position: absolute;
+    inset: auto 0 0;
+    height: var(--home-peek);
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+}
+
+/* How large a widget is */
+.shape {
+    display: inline-block;
+    border-radius: var(--paper-thick-border-width);
+    background: currentColor;
+    opacity: var(--paper-opacity-disabled);
+}
+
+.start {
+    position: absolute;
+    /* A long grid ends above the version, not under it */
+    inset: 0 0 calc(var(--paper-uigap) * 4 + var(--home-peek));
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    overflow-y: auto;
+    padding: calc(var(--paper-uigap) * 5) var(--paper-uigap-double) 0;
+}
+
+.logo {
+    flex-shrink: 0;
+    width: min(100%, calc(var(--paper-uigap) * 20));
+}
+
+.logo svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+    color: var(--paper-text);
+}
+
+.panels {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--paper-uigap-double) var(--paper-uigap);
+    max-width: var(--paper-size-panel-large);
+    margin: auto;
+    padding: var(--paper-uigap-triple) 0;
+}
+
+.panel {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--paper-uigap-threefourths);
+    width: calc(var(--paper-uigap) * 10);
+    padding: var(--paper-uigap-half);
+    border: 0;
+    border-radius: var(--paper-border-radius);
+    background: none;
+    color: var(--paper-text);
+    font: inherit;
+    text-align: center;
+    cursor: pointer;
+}
+
+.place {
+    position: relative;
+}
+
+/* An app's badge, on its picture's corner */
+.corner {
+    position: absolute;
+    top: 0;
+    right: calc(50% - var(--paper-layered-icon-size, calc(var(--paper-uigap) * 7)) / 2 - var(--paper-uigap-half));
+}
+
+/* The badge is the whole button. The picture doesn't show through it */
+.problems.problems {
+    padding: 0;
+    background: var(--paper-surface-app);
+    border-radius: var(--paper-border-radius-half);
+}
+
+.problems.problems > * {
+    margin: 0;
+}
+
+.panel .name {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--paper-uigap-onefourth);
+    /* the mark beside a name doesn't wrap it */
+    margin-inline: calc(var(--paper-uigap-threefourths) * -1);
+}
+
+/* Someone has it not run here */
+.resting [data-paper-layered-icon] {
+    filter: grayscale(1);
+    opacity: var(--paper-opacity-disabled);
+}
+
+.resting .name {
+    color: var(--paper-text-subtle);
+}
+
+.panel .name .mark {
+    flex-shrink: 0;
+    font-size: 1em;
+}
+
+.coming {
+    visibility: hidden;
+}
+
+.version,
+.settings {
+    position: absolute;
+    bottom: calc(var(--paper-uigap-half) + var(--home-peek));
+    display: flex;
+    align-items: center;
+    height: var(--paper-control-size-small);
+}
+
+.version {
+    left: 0;
+    right: 0;
+    justify-content: center;
+    pointer-events: none;
+}
+
+.settings {
+    right: var(--paper-uigap-half);
+}
+
+.settings > * {
+    height: 100%;
+}
+
+/* A finger needs a bigger target than the text shows */
+@media (pointer: coarse) {
+    .version,
+    .settings {
+        bottom: var(--home-peek);
+        height: var(--paper-control-size-large);
+    }
+}
+
+@media (max-width: 600px) {
+    .home {
+        --paper-layered-icon-size: calc(var(--paper-uigap) * 5.5);
+    }
+
+    .start {
+        padding-inline: var(--paper-uigap);
+    }
+
+    .panels {
+        gap: var(--paper-uigap-sixfourths) 0;
+    }
+
+    .panel {
+        width: calc(var(--paper-uigap) * 8.5);
+    }
+
+    .version {
+        left: var(--paper-uigap);
+        justify-content: flex-start;
+    }
+}
+
+.status {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--paper-uigap-half);
+}
+
+.dot {
+    flex: none;
+    width: var(--paper-uigap-half);
+    height: var(--paper-uigap-half);
+    border-radius: 50%;
+}
+
+/* The window's own bar, over a panel */
+.bar {
+    height: 38px;
+    padding-left: var(--paper-uigap-half);
+    padding-right: var(--paper-uigap);
+}
+
+/* A panel's dialog covers the panel, and the bar over it stays in reach */
+:root:has(.view):not(:has(.home:not([hidden]))) body > [data-paperui-theme] > :has(> [role="dialog"][tabindex="-1"]) {
+    top: var(--paper-control-size-large);
+}
+
+:root:has(.bar):not(:has(.home:not([hidden]))) body > [data-paperui-theme] > :has(> [role="dialog"][tabindex="-1"]) {
+    top: 38px;
+}
+
+/* and is as tall as its share of the panel, not of the window (`PaperModal`). A file that's opened has all of it */
+@media (min-width: 600.02px) {
+    :root:has(.bar) body > [data-paperui-theme] > * > [role="dialog"][tabindex="-1"]:not([data-kind]) {
+        max-height: calc((100vh - 38px) * 0.85);
+    }
+}
+
+.rounded img {
+    border-radius: var(--paper-border-radius-half);
+}
+
+.cells {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+}
+
+/* Tabs wider than their strip scroll without a bar, and fade where there are more */
+.tabs {
+    --before: black;
+    --after: black;
+    mask-image: linear-gradient(
+        to right,
+        var(--before),
+        black var(--paper-uigap-double),
+        black calc(100% - var(--paper-uigap-double)),
+        var(--after)
+    );
+}
+
+.tabs.before {
+    --before: transparent;
+}
+
+.tabs.after {
+    --after: transparent;
+}
+
+.tabs > * {
+    scrollbar-width: none;
+}
+
+/* Both keep some room, wherever the line is dragged */
+.panes {
+    --line: clamp(var(--paper-size-field), var(--first) * 100%, 100% - var(--paper-size-field));
+}
+
+.panes > :first-child {
+    flex: 0 0 var(--line) !important;
+}
+
+.panes > :first-child:last-child {
+    flex: 1 !important;
+}
+
+.panes > :nth-child(2) {
+    border-top: var(--paper-border-width) solid var(--paper-border);
+}
+
+.panes.across > :nth-child(2) {
+    border-top: 0;
+    border-left: var(--paper-border-width) solid var(--paper-border);
+}
+
+.pane-line {
+    position: absolute;
+    inset-inline: 0;
+    top: calc(var(--line) - var(--paper-uigap-onefourth));
+    height: var(--paper-uigap-half);
+    cursor: row-resize;
+    touch-action: none;
+    z-index: 10;
+}
+
+.across > .pane-line {
+    inset: 0 auto 0 calc(var(--line) - var(--paper-uigap-onefourth));
+    width: var(--paper-uigap-half);
+    height: auto;
+    cursor: col-resize;
+}
+
+/* A phone, as `PaperPanel` has it */
+@media (max-width: 519.98px) {
+    .panes.across {
+        flex-direction: column !important;
+    }
+
+    .panes.across > :nth-child(2) {
+        border-top: var(--paper-border-width) solid var(--paper-border);
+        border-left: 0;
+    }
+
+    .across > .pane-line {
+        inset: calc(var(--line) - var(--paper-uigap-onefourth)) 0 auto 0;
+        width: auto;
+        height: var(--paper-uigap-half);
+        cursor: row-resize;
+    }
+
+    .wider {
+        display: none !important;
+    }
+}
+
+.styled {
+    line-height: var(--paper-leading-normal);
+}
+
+/* Colors with a shade for each theme */
+.shaded {
+    color-scheme: light;
+}
+
+[data-paperui-theme="dark"] .shaded {
+    color-scheme: dark;
+}
+
+/* What fills a dialog */
+.fill {
+    display: flex;
+    flex-direction: column;
+    height: min(var(--paper-size-panel-height), 60dvh);
+}
+
+.fill.tall {
+    height: min(var(--paper-size-panel-height-wide), 75dvh);
+}
+
+/* As the app's settings */
+.fill.places {
+    height: 75vh;
+}
+
+/* As the app's wizard, which is all of a phone */
+.fill.steps {
+    height: 448px;
+}
+
+@media (max-width: 600px) {
+    .fill.steps {
+        height: calc(100dvh - var(--paper-uigap) - 2 * var(--paper-border-width));
+    }
+}
+
+/* A list at the end of what a dialog shows, or over it on a phone */
+.aside {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    width: var(--paper-size-field-wide);
+    border-left: var(--paper-border-width) solid var(--paper-border-subtle);
+    background: var(--paper-surface);
+}
+
+.aside.above {
+    width: 100%;
+    max-height: 30%;
+    border-left: 0;
+    border-bottom: var(--paper-border-width) solid var(--paper-border-subtle);
+}
+
+.up-to {
+    flex: 0 1 var(--up-to);
+}
+
+@container (max-width: 560px) {
+    .wide-only {
+        display: none;
+    }
+
+    .up-to {
+        flex: 1;
+    }
+}
+
+/* A page of collections of photos, whose rows run on past its edges */
+.view .photo-page {
+    --page-edge: var(--photos-edge);
+    padding: var(--paper-uigap-sixfourths) var(--photos-edge) var(--paper-uigap-double);
+    gap: calc(var(--paper-uigap) * 2.5);
+    background: var(--paper-surface);
+}
+
+.quiet-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--paper-uigap);
+    min-height: var(--paper-control-size-small);
+}
+
+/* The words of its button end where the page does */
+.quiet-header > :last-child {
+    flex: none;
+    margin-inline-end: calc(var(--paper-uigap) * -1);
+}
+
+/* One step of a wizard, and the way on from it: PaperUI's own, without what goes from step to step */
+.step {
+    flex: 1;
+    min-height: 0;
+}
+
+.fills {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+}
+
+.way-on {
+    display: flex;
+    align-items: center;
+    padding: var(--paper-uigap);
+    border-top: var(--paper-border-width) solid var(--paper-border);
+}
+
+/* Both ends have as much room, so the dots are in the middle */
+.way-on > div:not(.dots) {
+    flex: 1;
+    display: flex;
+    gap: var(--paper-uigap-half);
+}
+
+.way-on > div:last-child {
+    justify-content: flex-end;
+}
+
+.dots {
+    display: flex;
+    align-items: center;
+    gap: var(--paper-uigap-half);
+}
+
+.dots > span {
+    width: var(--paper-uigap-half);
+    height: var(--paper-uigap-half);
+    border-radius: var(--paper-border-radius-pill);
+    background: var(--paper-border-strong);
+    transition:
+        width var(--paper-medium-transition) var(--paper-ease-emphasized),
+        background-color var(--paper-medium-transition);
+}
+
+.dots > .done {
+    background: var(--paper-primary);
+    opacity: var(--paper-opacity-muted);
+}
+
+.dots > .now {
+    width: var(--paper-uigap-sixfourths);
+    background: var(--paper-primary);
+}
+
+/* Something that can't be used until its computer answers */
+.away {
+    opacity: var(--paper-opacity-disabled);
+}
+
+.plain {
+    display: block;
+    max-width: 100%;
+    height: auto;
+}
+
+.plain.round {
+    border-radius: var(--paper-border-radius);
+}
+
+/* Pictures in a row, as in v0.5's Panel Library */
+.gallery {
+    display: flex;
+    align-items: center;
+    gap: var(--paper-uigap-half);
+}
+
+.gallery > button {
+    flex-shrink: 0;
+}
+
+.gallery > div {
+    display: flex;
+    flex: 1;
+    gap: var(--paper-uigap);
+    min-width: 0;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+}
+
+.gallery > div > button {
+    flex: 0 0 auto;
+    width: min(var(--paper-size-panel-medium), 85%);
+    padding: 0;
+    border: 0;
+    background: none;
+    scroll-snap-align: start;
+    cursor: zoom-in;
+}
+
+.gallery img {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+    object-position: top;
+    border: var(--paper-border-width) solid var(--paper-border-subtle);
+    border-radius: var(--paper-border-radius);
+    background: var(--paper-surface-inset);
+}
+
+/* A screenshot */
+.shot {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    object-fit: contain;
+    border-radius: var(--paper-border-radius);
+    border: var(--paper-border-width) solid var(--paper-border);
+}
+
+/* A picture as wide as its column, or what's there until there's one */
+.square {
+    width: 100%;
+    aspect-ratio: 1;
+    border-radius: var(--paper-border-radius);
+    background: var(--paper-surface-inset);
+}
+
+/* A file view, and the way to its folder */
+.files {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+}
+
+.files > .notes {
+    padding: var(--paper-uigap-half) var(--paper-uigap);
+    border-top: var(--paper-border-width) solid var(--paper-border);
+    color: var(--paper-text-muted);
+}
+
+.file-bar {
+    box-sizing: border-box;
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--paper-uigap-half);
+    padding: var(--paper-uigap-half) var(--paper-uigap-threefourths);
+    border-bottom: var(--paper-border-width) solid var(--paper-border-subtle);
+    background: var(--paper-surface);
+}
+
+.file-bar.tools {
+    min-height: calc(var(--paper-control-size-small) + var(--paper-uigap-half) * 2);
+}
+
+/* The words of its last button end where the photos do, as far as there's room */
+.file-bar.of-photos {
+    padding-inline: var(--photos-edge) max(var(--paper-uigap-half), var(--photos-edge) - var(--paper-uigap));
+}
+
+.file-bar.chips {
+    padding-block: var(--paper-uigap-threefourths);
+    overflow-x: auto;
+}
+
+.file-bar.chips > * {
+    flex: none;
+}
+
+.file-bar .modes {
+    display: flex;
+    flex: none;
+    align-items: center;
+    padding: var(--paper-uigap-sixth);
+    border-radius: var(--paper-border-radius);
+    background: var(--paper-surface-sunken);
+}
+
+.file-bar .modes.alone {
+    margin-right: auto;
+}
+
+.file-bar nav {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    min-width: 0;
+    overflow: hidden;
+}
+
+/* Those before it give way first, and the folder that's open stays whole longest */
+.file-bar nav button {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: var(--paper-size-field-wide);
+    color: var(--paper-text-muted);
+    font-weight: var(--paper-weight-semibold);
+}
+
+.file-bar nav button > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.file-bar nav button.current {
+    flex-shrink: 0;
+    color: var(--paper-text);
+    font-weight: var(--paper-weight-bold);
+}
+
+.file-bar .up,
+.file-bar .here {
+    display: none;
+}
+
+.file-bar .here {
+    flex: 1;
+    min-width: 0;
+}
+
+/* On a phone it's the folder's name, with a way back */
+@container (max-width: 560px) {
+    .file-bar nav {
+        display: none;
+    }
+
+    .file-bar:not(.top) .up {
+        display: inline-flex;
+    }
+
+    .file-bar:not(.top) .here {
+        display: block;
+    }
+}
+
+.dropHere {
+    background: var(--paper-selection);
+    box-shadow: inset 0 0 0 var(--paper-thick-border-width) var(--paper-primary);
+}
+
+/* Photos as squares */
+.photos {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden auto;
+    outline: none;
+    background: var(--paper-surface);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+}
+
+.photos section {
+    padding-bottom: var(--paper-uigap-sixfourths);
+}
+
+/* It stays in sight while its photos go by */
+.photos .part-name {
+    display: block;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding: var(--paper-uigap) var(--photos-edge) var(--paper-uigap-threefourths);
+    background: var(--paper-surface);
+}
+
+.photos svg {
+    display: block;
+    width: 100%;
+}
+
+.photos .rows {
+    display: grid;
+    grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+}
+
+/* The space between photos is inside each square, so that rows are as high as they are wide by their count */
+.photos [role="option"] {
+    position: relative;
+    aspect-ratio: 1;
+    box-sizing: border-box;
+    padding: var(--paper-border-width);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: padding var(--paper-tiny-transition) var(--paper-ease-standard);
+}
+
+.photos [role="option"] > div {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--paper-surface-inset);
+    font-size: var(--paper-icon-size-large);
+}
+
+.photos img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0;
+    transition: opacity var(--paper-tiny-transition) var(--paper-ease-standard);
+}
+
+.photos img.drawn {
+    opacity: 1;
+}
+
+.photos [role="option"].chosen {
+    padding: var(--paper-uigap-threefourths);
+    background: var(--paper-selection);
+}
+
+.photos .chosen > div {
+    border-radius: var(--paper-border-radius);
+}
+
+.photos:focus-visible .current::after {
+    content: "";
+    position: absolute;
+    inset: var(--paper-border-width);
+    box-shadow: inset 0 0 0 var(--paper-thickest-border-width) var(--paper-primary);
+    pointer-events: none;
+}
+
+.photos .check {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--paper-control-size-medium);
+    height: var(--paper-control-size-medium);
+    color: var(--paper-on-color);
+    font-size: var(--paper-icon-size-medium);
+    text-shadow: 0 0 var(--paper-uigap-half) var(--paper-scrim);
+    opacity: 0;
+    transition: opacity var(--paper-tiny-transition) var(--paper-ease-standard);
+}
+
+.photos.choosing .check,
+.photos .chosen .check {
+    opacity: 1;
+}
+
+/* Its tick is a hole in the icon, so what shows through it is white */
+.photos .chosen .check {
+    color: var(--paper-primary);
+    background: radial-gradient(circle, var(--paper-on-color) 25%, transparent 26%);
+    text-shadow: none;
+}
+
+@media (hover: hover) {
+    .photos [role="option"]:hover .check {
+        opacity: 1;
+    }
+}

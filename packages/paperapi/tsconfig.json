@@ -9,7 +9,7 @@
     "esModuleInterop": true,
     "strict": true,
     "isolatedModules": true,
-    "types": ["node"],
+    "types": ["node", "bun"],
     "noEmit": true
   },
   "include": ["src/**/*", "bin/**/*", "test/**/*"]

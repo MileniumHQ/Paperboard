@@ -1,0 +1,809 @@
+{
+    "common": {
+        "cancel": "Annuler",
+        "delete": "Supprimer",
+        "undo": "Annuler",
+        "tryAgain": "Réessayer",
+        "computerFailed": "{computer} : {error}"
+    },
+    "places": {
+        "own": "Mon lecteur",
+        "folders": "Dossiers",
+        "disks": "Lecteurs",
+        "link": "Lier un dossier",
+        "eject": "Éjecter",
+        "ejected": "Vous pouvez débrancher « {name} »",
+        "pulled": "« {name} » a été débranché",
+        "pulledFrom": "« {name} » a été débranché de {computer}",
+        "pulledNote": "Éjectez un disque avant de le débrancher pour ne rien perdre.",
+        "unlink": "Délier",
+        "unlinked": "« {name} » a été délié",
+        "stillOn": "Ses fichiers sont toujours sur {computer}.",
+        "stillHere": "Ses fichiers sont toujours sur cet ordinateur.",
+        "unreadable": "Impossible de lire les dossiers liés",
+        "away": "Non connecté",
+        "missing": "Absent pour l’instant",
+        "free": "{size} libres",
+        "missingTitle": "« {name} » est absent pour l’instant",
+        "missingNote": "Drive l’affichera de nouveau dès que {location} sera de retour.",
+        "unlinkTitle": "Délier « {name} »?",
+        "unlinkOn": "Ses fichiers restent sur {computer}.",
+        "unlinkHere": "Ses fichiers restent sur cet ordinateur.",
+        "unlinkBackups": {
+            "one": "{count} dossier qu’il contient n’est plus sauvegardé. Les sauvegardes faites jusqu’ici sont conservées.",
+            "other": "{count} dossiers qu’il contient ne sont plus sauvegardés. Les sauvegardes faites jusqu’ici sont conservées.",
+            "many": "{count} de dossiers qu’il contient ne sont plus sauvegardés. Les sauvegardes faites jusqu’ici sont conservées."
+        },
+        "unlinkTrash": "Ce qui se trouve dans sa corbeille reste dans un dossier caché là-bas, et réapparaît quand vous le liez de nouveau.",
+        "busy": {
+            "failed": "Quelque chose ne s’est pas terminé",
+            "uploading": {
+                "one": "Téléversement de {count} fichier",
+                "other": "Téléversement de {count} fichiers",
+                "many": "Téléversement de {count} de fichiers"
+            },
+            "copying": {
+                "one": "Copie de {count} élément",
+                "other": "Copie de {count} éléments",
+                "many": "Copie de {count} d’éléments"
+            },
+            "moving": {
+                "one": "Déplacement de {count} élément",
+                "other": "Déplacement de {count} éléments",
+                "many": "Déplacement de {count} d’éléments"
+            },
+            "restoring": {
+                "one": "Restauration de {count} élément",
+                "other": "Restauration de {count} éléments",
+                "many": "Restauration de {count} d’éléments"
+            }
+        }
+    },
+    "link": {
+        "link": "Lier",
+        "named": "Lier « {name} »",
+        "count": {
+            "one": "Lier {count} dossier",
+            "other": "Lier {count} dossiers"
+        },
+        "computers": "Ordinateurs",
+        "home": "Dossier personnel",
+        "empty": "Aucun dossier ici",
+        "emptyNote": "Vous pouvez quand même lier celui-ci.",
+        "note": {
+            "one": "Ses fichiers s’affichent dans Drive là où ils sont. Rien n’est copié ni déplacé.",
+            "other": "Leurs fichiers s’affichent dans Drive là où ils sont. Rien n’est copié ni déplacé.",
+            "many": "Leurs fichiers s’affichent dans Drive là où ils sont. Rien n’est copié ni déplacé."
+        },
+        "openComputer": "Ouvrez un ordinateur pour choisir ses dossiers.",
+        "label": "Dossiers dans {name}",
+        "noComputers": "Aucun ordinateur ne peut être interrogé pour l’instant",
+        "notConnected": "Les ordinateurs dotés de Drive ne sont pas connectés."
+    },
+    "files": {
+        "path": "Chemin du dossier",
+        "icons": "En icônes",
+        "list": "En liste",
+        "sortBy": "Trier par",
+        "sortName": "Nom",
+        "sortModified": "Modification",
+        "sortSize": "Taille",
+        "sortKind": "Type",
+        "ascending": "Croissant",
+        "descending": "Décroissant",
+        "emptyFolder": "Ce dossier est vide",
+        "emptyDrive": "Votre lecteur est vide",
+        "emptyPlace": "« {name} » est vide",
+        "emptyNote": "Déposez des fichiers ici, ou appuyez sur Téléverser.",
+        "newFolder": "Nouveau dossier",
+        "upload": "Téléverser",
+        "uploadFiles": "Téléverser des fichiers…",
+        "uploadFolder": "Téléverser un dossier…",
+        "open": "Ouvrir",
+        "rename": "Renommer",
+        "download": "Télécharger",
+        "downloadZip": "Télécharger en zip",
+        "cut": "Couper",
+        "copy": "Copier",
+        "paste": "Coller {what}",
+        "duplicate": "Dupliquer",
+        "reveal": "Afficher dans le dossier",
+        "trash": "Mettre à la corbeille",
+        "deleteTitle": "Supprimer {what} définitivement?",
+        "deleteBody": "{why} La suppression serait immédiate, avec tout son contenu. Cette action est irréversible.",
+        "view": "Affichage",
+        "data": "Données de Paperboard",
+        "trashed": "{what} a été mis à la corbeille",
+        "uploaded": {
+            "one": "{count} fichier téléversé",
+            "other": "{count} fichiers téléversés",
+            "many": "{count} de fichiers téléversés"
+        },
+        "restored": "{what} restauré",
+        "restoredKept": "Ce qui s’y trouvait avant a été conservé."
+    },
+    "recents": {
+        "title": "Récents",
+        "date": "Dernière ouverture",
+        "empty": "Aucun fichier récent",
+        "emptyNote": "Les fichiers que vous ouvrez ou ajoutez s’affichent ici.",
+        "failed": "Certains fichiers récents ne peuvent pas être affichés"
+    },
+    "starred": {
+        "title": "Favoris",
+        "badge": "Favori",
+        "empty": "Aucun favori",
+        "emptyNote": "Ajoutez des fichiers et des dossiers aux favoris pour les retrouver ici.",
+        "add": "Ajouter aux favoris",
+        "remove": "Retirer des favoris",
+        "failed": "Certains fichiers favoris ne peuvent pas être affichés"
+    },
+    "photos": {
+        "all": "Bibliothèque",
+        "count": {
+            "one": "{count} photo",
+            "other": "{count} photos",
+            "many": "{count} de photos"
+        },
+        "title": "Photos",
+        "select": "Sélectionner",
+        "choose": "Sélectionnez des photos",
+        "selected": {
+            "one": "{count} sélectionnée",
+            "other": "{count} sélectionnées",
+            "many": "{count} de sélectionnées"
+        },
+        "looking": "Recherche de photos",
+        "search": "Rechercher des photos",
+        "searchHint": "Dates, lieux, albums…",
+        "searchHintAll": "Personnes, lieux, dates, objets…",
+        "lastSummer": "l’été dernier",
+        "none": "Aucune photo de ce genre",
+        "noneNote": "Essayez d’autres mots.",
+        "noneYet": "Vos photos sont encore en train d’être parcourues.",
+        "empty": "Aucune photo pour l’instant",
+        "emptyNote": "Les photos de Drive, de vos disques et des dossiers que vous liez s’affichent ici.",
+        "taken": "Prise",
+        "place": "Lieu",
+        "camera": "Appareil photo",
+        "dimensions": "Dimensions",
+        "pixels": "{width} × {height}",
+        "goToYear": "Aller à une année",
+        "failed": "Certaines photos ne peuvent pas être affichées",
+        "ideas": "Suggestions"
+    },
+    "collections": {
+        "title": "Collections",
+        "days": "Jours récents",
+        "trips": "Voyages",
+        "places": "Lieux",
+        "more": "Autres",
+        "seeAll": "Tout voir",
+        "added": "Ajouts récents",
+        "copies": "Doublons",
+        "selectExtra": "Sélectionner les surplus",
+        "twoCities": "{one} et {other}",
+        "options": "Options"
+    },
+    "kinds": {
+        "title": "Types de contenu",
+        "selfies": "Égoportraits",
+        "portraits": "Portraits",
+        "panoramas": "Panoramas",
+        "screenshots": "Captures d’écran"
+    },
+    "recognize": {
+        "offer": "Trouvez des personnes, des animaux et plus encore",
+        "offerNote": "Drive peut regrouper les visages de vos photos pour que vous puissiez les nommer, et trouver une photo d’après son contenu, comme « chien sur la plage ». Chaque ordinateur qui a des photos télécharge {size}, puis les parcourt, ce qui peut prendre des heures. Tout reste sur vos ordinateurs.",
+        "turnOn": "Activer",
+        "options": "Options des personnes, des animaux et de la recherche",
+        "turnOff": "Désactiver la reconnaissance…",
+        "turnOffTitle": "Désactiver la reconnaissance?",
+        "turnOffNote": "Les visages que Drive a trouvés et les noms que vous avez donnés sont supprimés, la recherche ne trouve plus ce qu’il y a dans une photo, et chaque ordinateur récupère {size}. Vos photos restent.",
+        "turnOffShort": "Désactiver",
+        "onFailed": "Impossible d’activer la fonction partout",
+        "offFailed": "Impossible de désactiver la fonction partout",
+        "failed": "Certaines photos ne peuvent pas être parcourues",
+        "downloading": "Téléchargement : {percent} %",
+        "looking": {
+            "one": "{done} photo parcourue sur {count}",
+            "other": "{done} photos parcourues sur {count}",
+            "many": "{done} photos parcourues sur {count}"
+        }
+    },
+    "topics": {
+        "receipts": "Reçus",
+        "documents": "Documents",
+        "handwriting": "Écriture manuscrite",
+        "illustrations": "Illustrations",
+        "qrCodes": "Codes QR",
+        "maps": "Cartes"
+    },
+    "people": {
+        "label": "Personnes et animaux",
+        "someone": "Quelqu’un",
+        "aPet": "Un animal",
+        "addName": "Ajouter un nom",
+        "nameTitle": "Qui est-ce?",
+        "namePetTitle": "Quel animal est-ce?",
+        "renameTitle": "Renommer",
+        "name": "Nom",
+        "save": "Enregistrer",
+        "notThem": "Ce n’est pas {name}",
+        "unname": "Retirer le nom",
+        "hide": "Masquer",
+        "hiddenItem": "Personnes et animaux masqués…",
+        "hiddenTitle": "Personnes et animaux masqués",
+        "show": "Afficher",
+        "saveFailed": "Impossible d’enregistrer un nom partout",
+        "notFailed": "Impossible de retirer des photos de « {name} »"
+    },
+    "albums": {
+        "title": "Albums",
+        "none": "Sélectionnez des photos, puis ajoutez-les à un nouvel album.",
+        "add": "Ajouter à un album…",
+        "addTitle": {
+            "one": "Ajouter {count} photo à un album",
+            "other": "Ajouter {count} photos à un album",
+            "many": "Ajouter {count} de photos à un album"
+        },
+        "new": "Nouvel album",
+        "create": "Créer",
+        "name": "Nom de l’album",
+        "remove": "Retirer de l’album",
+        "renameTitle": "Renommer l’album",
+        "delete": "Supprimer l’album",
+        "deleteTitle": "Supprimer « {name} »?",
+        "deleteNote": "Ses photos restent dans Drive.",
+        "added": {
+            "one": "{count} photo ajoutée à « {name} »",
+            "other": "{count} photos ajoutées à « {name} »",
+            "many": "{count} de photos ajoutées à « {name} »"
+        }
+    },
+    "search": {
+        "title": "Rechercher",
+        "close": "Fermer la recherche",
+        "in": "Dans",
+        "everywhere": "Partout",
+        "away": "Hors ligne : {computers}",
+        "searching": "Recherche",
+        "empty": "Aucun résultat",
+        "emptyNote": "Aucun fichier ni dossier ne s’appelle « {words} ».",
+        "soFar": "Trouvés jusqu’ici : {count}",
+        "first": "Les {count} premiers sont affichés",
+        "found": "Trouvés : {count}",
+        "failed": "Tout n’a pas été recherché",
+        "label": "Résultats pour « {query} »",
+        "computerFailed": "Impossible de faire une recherche sur {computer} : {error}"
+    },
+    "trash": {
+        "title": "Corbeille",
+        "deleted": "Supprimé",
+        "putBack": "Remettre",
+        "delete": "Supprimer immédiatement…",
+        "empty": "Vider",
+        "isEmpty": "La corbeille est vide",
+        "emptyNote": "Ce que vous supprimez y reste 30 jours.",
+        "emptyTitle": "Vider la corbeille?",
+        "emptyAll": "Vider la corbeille…",
+        "summary": {
+            "one": "{count} élément, {size}",
+            "other": "{count} éléments, {size}",
+            "many": "{count} d’éléments, {size}"
+        },
+        "failed": "Une partie de la corbeille ne peut pas être affichée",
+        "emptyBody": {
+            "other": "Les {count} éléments qu’elle contient sont supprimés définitivement. Cette action est irréversible.",
+            "one": "L’élément qu’elle contient est supprimé définitivement. Cette action est irréversible.",
+            "many": "Les {count} d’éléments qu’elle contient sont supprimés définitivement. Cette action est irréversible."
+        },
+        "deleteOneBody": "Cette action est irréversible.",
+        "deleteManyBody": "Ils ne pourront plus être remis en place après cela.",
+        "openTitle": "« {name} » est dans la corbeille",
+        "openNote": "Remettez-le en place pour l’ouvrir.",
+        "wentBackNamed": "Remettre « {name} »",
+        "wentBack": {
+            "other": "Remettre {count} éléments",
+            "one": "Remettre {count} élément",
+            "many": "Remettre {count} d’éléments"
+        }
+    },
+    "guard": {
+        "menu": "Sauvegarder…",
+        "change": "Changer",
+        "title": "Sauvegarder « {name} »",
+        "titleOf": "Sauvegardes de « {name} »",
+        "about": "Tout ce qui se trouve dans « {name} » est copié selon un horaire, et seul ce qui a changé est copié de nouveau. Vous pouvez parcourir les versions antérieures et récupérer ce dont vous avez besoin.",
+        "aFolder": "Un dossier",
+        "begin": "Sauvegarder",
+        "now": "Sauvegarder maintenant",
+        "stop": "Arrêter",
+        "begun": "« {name} » est en cours de sauvegarde",
+        "stopped": "« {name} » n’est plus sauvegardé",
+        "stoppedNote": "Les sauvegardes existantes restent sous Sauvegardes.",
+        "going": "Sauvegarde en cours…",
+        "goingFar": "Sauvegarde en cours… {percent} %",
+        "lastFailed": "La dernière sauvegarde a échoué : {error}",
+        "last": "Dernière sauvegarde : {when}.",
+        "lastWithout": {
+            "one": "Dernière sauvegarde : {when}, sans {count} fichier qui ne peut pas être lu.",
+            "many": "Dernière sauvegarde : {when}, sans {count} de fichiers qui ne peuvent pas être lus.",
+            "other": "Dernière sauvegarde : {when}, sans {count} fichiers qui ne peuvent pas être lus."
+        },
+        "next": "Prochaine : {when}.",
+        "nextSoon": "La prochaine est sur le point de commencer.",
+        "noMore": "Ce dossier n’est plus sauvegardé.",
+        "backups": "Sauvegardes…",
+        "backingUp": "Sauvegarde en cours…",
+        "stopTitle": "Arrêter la sauvegarde de « {name} »?",
+        "stopBody": "Aucune nouvelle sauvegarde n’est faite. Les sauvegardes existantes sont conservées, sous Sauvegardes dans la barre latérale.",
+        "failing": {
+            "one": "{count} dossier n’a pas pu être sauvegardé",
+            "other": "{count} dossiers n’ont pas pu être sauvegardés",
+            "many": "{count} de dossiers n’ont pas pu être sauvegardés"
+        },
+        "badge": "Sauvegardé",
+        "lastFailedTitle": "La dernière sauvegarde a échoué",
+        "keptIn": "Conservées dans",
+        "location": "{name} : {detail}",
+        "chooseLocation": "Choisissez où vont ses sauvegardes.",
+        "choose": "Choisir",
+        "keep": "Conserver",
+        "keepNote": "Les anciennes sauvegardes planifiées sont supprimées. Celles faites avec Sauvegarder maintenant sont conservées."
+    },
+    "backups": {
+        "title": "Sauvegardes",
+        "unreadable": "Impossible de lire ce qui est sauvegardé sur {computer}",
+        "forget": "Supprimer toutes les sauvegardes…",
+        "forgetTitle": "Supprimer toutes les sauvegardes de « {name} »?",
+        "forgetBody": "Ce qui ne se trouve que dans ces sauvegardes est perdu. Cette action est irréversible.",
+        "folders": "Dossiers sauvegardés",
+        "label": "Dossiers sauvegardés"
+    },
+    "versions": {
+        "menu": "Versions antérieures…",
+        "title": "Versions antérieures de « {name} »",
+        "asOf": "Au {time}",
+        "reading": "Lecture des sauvegardes",
+        "none": "Il n’y a aucune version antérieure",
+        "noneNote": "Ce dossier n’est plus sauvegardé.",
+        "nothingThen": "Il n’y avait rien ici à ce moment-là",
+        "nothingNew": "Rien de nouveau",
+        "added": "{size} ajoutés",
+        "byHand": "Faite à la main",
+        "damaged": "Endommagée",
+        "deleted": "Supprimé depuis",
+        "changed": "Modifié depuis",
+        "restore": "Restaurer",
+        "restoreAll": "Tout restaurer",
+        "remove": "Retirer…",
+        "removeTitle": "Retirer cette sauvegarde?",
+        "removeBody": "« {name} » est retiré de {location} définitivement. Cette action est irréversible.",
+        "removeNow": "Retirer",
+        "button": "Versions antérieures",
+        "label": "Versions antérieures",
+        "noBackups": "Aucune sauvegarde pour l’instant",
+        "noBackupsNote": "La première sera faite dans un instant.",
+        "unreadable": "Les sauvegardes ne peuvent pas être affichées",
+        "unreadableWhere": "{where} ne peut pas être lu pour l’instant.",
+        "someUnread": "Certaines sauvegardes ne peuvent pas être affichées",
+        "restoreCopy": "Restaurer une copie"
+    },
+    "jobs": {
+        "copying": "Copie de {what}",
+        "moving": "Déplacement de {what}",
+        "uploading": "Téléversement de « {name} »",
+        "restoring": "Restauration de {what}",
+        "dismiss": "Ignorer",
+        "uploadingMany": {
+            "other": "Téléversement de {count} fichiers",
+            "one": "Téléversement de {count} fichier",
+            "many": "Téléversement de {count} de fichiers"
+        }
+    },
+    "failed": {
+        "guard": "Impossible de sauvegarder « {name} »",
+        "restore": "Impossible de restaurer {what}",
+        "remove": "Impossible de retirer « {name} »",
+        "star": "Impossible d’ajouter {what} aux favoris",
+        "make": "Impossible de créer un dossier",
+        "rename": "Impossible de renommer « {name} »",
+        "delete": "Impossible de supprimer {what}",
+        "putBack": "Impossible de remettre {what}",
+        "copy": "Impossible de copier {what}",
+        "move": "Impossible de déplacer {what}",
+        "leave": "Les originaux sont restés où ils étaient",
+        "upload": "Impossible de téléverser « {name} »",
+        "stop": "Impossible d’arrêter {what}",
+        "link": "Impossible de lier « {name} »",
+        "unlink": "Impossible de délier « {name} »",
+        "eject": "Impossible d’éjecter « {name} »",
+        "guardStop": "Impossible d’arrêter la sauvegarde de « {name} »",
+        "guardChange": "Impossible d’enregistrer la façon dont il est sauvegardé",
+        "guardPlace": "Impossible de changer la destination des sauvegardes",
+        "unstar": "Impossible de retirer {what} des favoris",
+        "uploadMany": "Impossible de téléverser le dossier",
+        "addToAlbum": "Impossible d’ajouter à « {name} »",
+        "takeFromAlbum": "Impossible de retirer de « {name} »",
+        "renameAlbum": "Impossible de renommer « {name} »",
+        "deleteAlbum": "Impossible de supprimer « {name} »"
+    },
+    "errors": {
+        "noFace": "Personne n’a été trouvé à cet endroit dans « {name} ».",
+        "recognitionLeftover": "Drive ne peut pas supprimer ce qu’il a créé pour trouver des personnes et des choses dans les photos",
+        "pickOnDisk": "Choisissez un dossier sur l’un de ses disques.",
+        "cantSweep": "Drive ne peut pas retirer de la corbeille ce qui est ancien",
+        "cantLook": "Drive ne peut pas voir quels disques sont branchés",
+        "cantWatch": "Drive ne peut pas surveiller les changements de « {name} »",
+        "backupFailed": "« {name} » n’a pas pu être sauvegardé",
+        "notGuarded": "Ce dossier n’est pas sauvegardé.",
+        "guardedAlready": "Ce dossier est déjà sauvegardé.",
+        "stillGuarded": "Ce dossier est encore sauvegardé. Arrêtez d’abord sa sauvegarde.",
+        "albumDeleted": "L’album « {name} » a été supprimé.",
+        "emptyNow": "« {name} » est vide; il n’a donc pas été sauvegardé.",
+        "notPruned": "Il a été sauvegardé, mais les anciennes sauvegardes n’ont pas été supprimées : {error}",
+        "nothingThen": "Il n’y a rien à restaurer ici",
+        "placeGone": "Cet emplacement n’est plus dans Drive.",
+        "placeAway": "« {name} » n’est pas ici pour l’instant.",
+        "inDrive": "« {name} » fait partie des fichiers propres à Drive : ils sont déjà dans Drive.",
+        "inData": "« {name} » se trouve dans le dossier de données de Paperboard.",
+        "isDisk": "« {name} » est un disque : il est déjà sous Lecteurs.",
+        "isLinked": "« {name} » est déjà lié.",
+        "diskBusy": "Quelque chose utilise encore ses fichiers. Fermez-le, puis réessayez.",
+        "notEjectable": "Ce n’est pas un disque que cet ordinateur peut éjecter.",
+        "noEjecting": "Cet ordinateur n’a pas d’outil pour éjecter des disques.",
+        "keptUnreadable": "Impossible de lire {file} : {error}",
+        "placesUnreadable": "Les dossiers liés ne peuvent pas être lus : {error}",
+        "noLocation": "Choisissez d’abord où vont les sauvegardes.",
+        "backupHours": "Les sauvegardes ont lieu toutes les {hours} heures.",
+        "keepRange": "Conservez de 1 à {max} sauvegardes.",
+        "tooMuchText": "« {name} » dépasse {size} Mo, soit plus de texte qu’un bloc n’en lit.",
+        "notText": "« {name} » n’est pas un fichier texte.",
+        "locationUnreadable": "{location} ne peut pas être lu pour l’instant : {error}",
+        "notBackedUp": "« {name} » n’est pas sauvegardé.",
+        "notPlace": "« {name} » n’est pas un emplacement de Drive.",
+        "notPaired": "Cet ordinateur n’est pas jumelé à celui-ci.",
+        "foundTooMany": "Plus de {max} fichiers et dossiers ont ces mots dans leur nom. Cherchez avec plus de mots, ou dans un seul dossier.",
+        "notInBackedUp": "« {name} » n’est pas dans un dossier sauvegardé.",
+        "noBackupsYet": "« {name} » n’a pas encore de sauvegardes.",
+        "noBackupThen": "« {name} » n’a aucune sauvegarde de cette date.",
+        "itemNotInTrash": "« {name} » n’est pas dans la corbeille.",
+        "folderNotLinked": "« {name} » n’est pas lié.",
+        "noDiskAt": "Aucun disque n’est branché à « {folder} »."
+    },
+    "blocks": {
+        "categories": {
+            "drive": "Drive"
+        },
+        "names": {
+            "computer": "Ordinateur",
+            "file": "Fichier",
+            "folder": "Dossier",
+            "hours": "Heures",
+            "item": "Élément",
+            "keep": "Conserver",
+            "modified": "Dernière modification",
+            "name": "Nom",
+            "parent": "Dossier parent",
+            "path": "Chemin",
+            "place": "Emplacement",
+            "size": "Taille (octets)",
+            "text": "Texte",
+            "time": "Heure",
+            "words": "Mots"
+        },
+        "choices": {},
+        "type": {
+            "item": {
+                "name": "Élément de Drive",
+                "description": "Un fichier ou un dossier du lecteur, par son chemin depuis la racine du lecteur, comme Photos/plage.jpg",
+                "with": {
+                    "folder": "Est un dossier"
+                },
+                "about": {
+                    "size": "La taille d’un fichier en octets; 0 pour un dossier",
+                    "parent": "Le dossier où il se trouve; vide à la racine du lecteur"
+                }
+            },
+            "place": {
+                "name": "Emplacement",
+                "description": "Un emplacement qu’affiche Drive, par son dossier sur cet ordinateur : les fichiers propres à Drive, un disque branché ou un dossier lié"
+            },
+            "computer": {
+                "name": "Ordinateur",
+                "description": "L’un des ordinateurs jumelés à celui-ci, ou celui-ci"
+            }
+        },
+        "command": {
+            "create-folder": {
+                "name": "Créer un dossier",
+                "text": "Créer un dossier nommé {name} dans {folder}",
+                "description": "Crée un dossier; laissez vide le dossier où il va pour la racine du lecteur"
+            },
+            "copy": {
+                "name": "Copier l’élément",
+                "text": "Copier {item} de {computer} dans le dossier {folder}",
+                "description": "Copie un fichier ou un dossier dans un dossier, depuis le lecteur de cet ordinateur ou d’un autre; s’il y en a un du même nom, il est conservé et la copie est numérotée",
+                "gives": "Élément copié",
+                "about": {
+                    "computer": "À qui appartient le lecteur où il se trouve; celui de cet ordinateur si omis"
+                }
+            },
+            "restore": {
+                "name": "Restaurer depuis une sauvegarde",
+                "text": "Restaurer {item} tel qu’il était à {time}",
+                "description": "Remet un fichier ou un dossier d’un dossier sauvegardé tel que le tenait sa sauvegarde la plus récente à cette heure, et met à la corbeille ce qui s’y trouve maintenant; la sauvegarde la plus récente quand l’heure est 0 ou omise"
+            },
+            "rename": {
+                "name": "Renommer l’élément",
+                "text": "Renommer {item} en {name}",
+                "description": "Donne un nouveau nom à un fichier ou à un dossier, dans le dossier où il se trouve",
+                "with": {
+                    "name": "Nouveau nom"
+                }
+            },
+            "move": {
+                "name": "Déplacer l’élément",
+                "text": "Déplacer {item} dans le dossier {folder}",
+                "description": "Déplace un fichier ou un dossier dans un autre dossier; laissez le dossier vide pour la racine du lecteur"
+            },
+            "delete": {
+                "name": "Mettre à la corbeille",
+                "text": "Mettre {item} à la corbeille",
+                "description": "Met un fichier ou un dossier à la corbeille, où il reste 30 jours"
+            },
+            "star": {
+                "name": "Ajouter l’élément aux favoris",
+                "text": "Ajouter {item} aux favoris",
+                "description": "Ajoute un fichier ou un dossier aux favoris, pour qu’il s’affiche dans Favoris"
+            },
+            "unstar": {
+                "name": "Retirer des favoris",
+                "text": "Retirer {item} des favoris",
+                "description": "Retire un fichier ou un dossier des favoris"
+            },
+            "put-back": {
+                "name": "Remettre depuis la corbeille",
+                "text": "Remettre {item} depuis la corbeille",
+                "description": "Remet un fichier ou un dossier supprimé là où il était; le plus récent, si la corbeille en contient plusieurs de cet endroit"
+            },
+            "delete-immediately": {
+                "name": "Supprimer immédiatement",
+                "text": "Supprimer {item} immédiatement",
+                "description": "Supprime définitivement quelque chose de la corbeille; le plus récent, si la corbeille en contient plusieurs de cet endroit"
+            },
+            "empty-trash": {
+                "name": "Vider la corbeille",
+                "text": "Vider la corbeille",
+                "description": "Supprime définitivement tout ce qui se trouve dans la corbeille du lecteur"
+            },
+            "protect-folder": {
+                "name": "Sauvegarder un dossier",
+                "text": "Sauvegarder le dossier {folder} toutes les {hours} heures, en conservant {keep} sauvegardes",
+                "description": "Sauvegarde un dossier toutes les tant d’heures (1, 3, 6, 12, 24 ou 168) et conserve les sauvegardes les plus récentes; laissez le dossier vide pour tout le lecteur"
+            },
+            "unprotect-folder": {
+                "name": "Arrêter la sauvegarde d’un dossier",
+                "text": "Arrêter la sauvegarde du dossier {folder}",
+                "description": "Ne fait plus de sauvegardes d’un dossier; celles qui existent sont conservées"
+            },
+            "change-backup-schedule": {
+                "name": "Modifier l’horaire de sauvegarde",
+                "text": "Sauvegarder plutôt le dossier {folder} toutes les {hours} heures, en conservant {keep} sauvegardes",
+                "description": "Sauvegarde un dossier déjà sauvegardé selon un horaire toutes les tant d’heures (1, 3, 6, 12, 24 ou 168) et conserve ce nombre de sauvegardes parmi les plus récentes"
+            },
+            "back-up-now": {
+                "name": "Sauvegarder un dossier maintenant",
+                "text": "Sauvegarder le dossier {folder} maintenant",
+                "description": "Fait maintenant une sauvegarde d’un dossier sauvegardé selon un horaire"
+            },
+            "link-folder": {
+                "name": "Lier un dossier",
+                "text": "Lier le dossier {folder} à Drive",
+                "description": "Affiche dans la barre latérale de Drive un dossier de cet ordinateur, par son chemin complet; ses fichiers restent où ils sont"
+            },
+            "unlink-folder": {
+                "name": "Délier un dossier",
+                "text": "Délier le dossier {folder} de Drive",
+                "description": "Cesse d’afficher dans Drive un dossier lié, par son chemin complet; ses fichiers restent où ils sont"
+            },
+            "eject-disk": {
+                "name": "Éjecter le disque",
+                "text": "Éjecter le disque à {folder}",
+                "description": "Libère un disque pour qu’il puisse être retiré, par le dossier où se trouvent ses fichiers, tel que le fournit Quand un disque est branché"
+            },
+            "write-text-file": {
+                "name": "Écrire un fichier texte",
+                "text": "Écrire {text} dans le fichier {file}",
+                "description": "Écrit du texte dans un fichier, en remplaçant son contenu, et crée les dossiers de son chemin"
+            },
+            "save-file": {
+                "name": "Enregistrer le fichier",
+                "text": "Enregistrer {file} sous {path}",
+                "description": "Enregistre un fichier fourni par un autre bloc, comme l’exportation d’un monde, en remplaçant ce qui s’y trouvait, et crée les dossiers de son chemin",
+                "about": {
+                    "path": "Où il va, avec son nom; la racine du lecteur, sous le nom propre du fichier, si omis"
+                }
+            }
+        },
+        "value": {
+            "files-in-folder": {
+                "name": "Fichiers du dossier",
+                "text": "Fichiers du dossier {folder}",
+                "description": "Les fichiers et les dossiers d’un dossier du lecteur, les dossiers d’abord; laissez le dossier vide pour la racine du lecteur"
+            },
+            "find-files": {
+                "name": "Trouver des fichiers",
+                "text": "Fichiers nommés {words} dans le dossier {folder}",
+                "description": "Les fichiers et les dossiers dont le nom contient ces mots, dans un dossier et tout ce qu’il contient; laissez le dossier vide pour tout le lecteur"
+            },
+            "backed-up-folders": {
+                "name": "Dossiers sauvegardés",
+                "text": "Dossiers sauvegardés",
+                "description": "Les dossiers du lecteur sauvegardés selon un horaire"
+            },
+            "starred-items": {
+                "name": "Éléments favoris",
+                "text": "Éléments favoris",
+                "description": "Les fichiers et les dossiers favoris du lecteur, le dernier ajouté d’abord"
+            },
+            "recent-files": {
+                "name": "Fichiers récents",
+                "text": "Fichiers récents",
+                "description": "Les fichiers du lecteur ouverts ou ajoutés récemment, le dernier d’abord"
+            },
+            "trash": {
+                "name": "Éléments de la corbeille",
+                "text": "Éléments de la corbeille",
+                "description": "Ce qui se trouve dans la corbeille du lecteur, selon l’endroit où chacun était, le dernier supprimé d’abord"
+            },
+            "zip": {
+                "name": "Zip d’un élément",
+                "text": "Zip de {item}",
+                "description": "Un fichier ou un dossier du lecteur compressé dans un zip, à remettre à un autre bloc ou à enregistrer"
+            },
+            "file": {
+                "name": "Fichier",
+                "text": "Fichier {file}",
+                "description": "Un fichier du lecteur, à remettre à un autre bloc : une image pour l’icône d’un serveur ou un monde à importer"
+            },
+            "text-of-file": {
+                "name": "Texte d’un fichier",
+                "text": "Texte du fichier {file}",
+                "description": "Ce que dit un fichier texte du lecteur"
+            }
+        },
+        "event": {
+            "disk-plugged-in": {
+                "name": "Quand un disque est branché",
+                "text": "Quand un disque est branché",
+                "description": "Se déclenche quand un disque est branché à cet ordinateur, comme une clé USB ou une carte SD",
+                "with": {
+                    "name": "Nom du disque branché",
+                    "folder": "Dossier du disque branché"
+                },
+                "about": {
+                    "folder": "L’endroit où se trouvent ses fichiers sur cet ordinateur"
+                }
+            },
+            "disk-unplugged": {
+                "name": "Quand un disque est débranché",
+                "text": "Quand un disque est débranché",
+                "description": "Se déclenche quand un disque quitte cet ordinateur, éjecté ou retiré",
+                "with": {
+                    "name": "Nom du disque débranché",
+                    "folder": "Dossier du disque débranché"
+                },
+                "about": {
+                    "folder": "L’endroit où se trouvaient ses fichiers sur cet ordinateur"
+                }
+            },
+            "file-added": {
+                "name": "Quand un fichier est ajouté",
+                "text": "Quand un fichier est ajouté à {place}",
+                "description": "Se déclenche quand un fichier est ajouté aux fichiers propres à Drive, à un disque ou à un dossier lié : enregistré, copié ou déplacé là, une fois complet; se déclenche pour chaque fichier d’un dossier déplacé",
+                "with": {
+                    "file": "Chemin du fichier ajouté",
+                    "name": "Nom du fichier ajouté",
+                    "place": "Emplacement du fichier ajouté",
+                    "item": "Élément Drive ajouté"
+                },
+                "about": {
+                    "file": "Où il se trouve sur cet ordinateur",
+                    "item": "Le fichier, quand il fait partie des fichiers propres à Drive"
+                }
+            },
+            "file-changed": {
+                "name": "Quand un fichier change",
+                "text": "Quand un fichier change dans {place}",
+                "description": "Se déclenche quand un fichier des fichiers propres à Drive, d’un disque ou d’un dossier lié est enregistré de nouveau",
+                "with": {
+                    "file": "Chemin du fichier modifié",
+                    "name": "Nom du fichier modifié",
+                    "place": "Emplacement du fichier modifié",
+                    "item": "Élément Drive modifié"
+                },
+                "about": {
+                    "file": "Où il se trouve sur cet ordinateur",
+                    "item": "Le fichier, quand il fait partie des fichiers propres à Drive"
+                }
+            },
+            "file-removed": {
+                "name": "Quand un fichier est retiré",
+                "text": "Quand un fichier est retiré de {place}",
+                "description": "Se déclenche quand un fichier quitte les fichiers propres à Drive, un disque ou un dossier lié : supprimé, mis à la corbeille ou déplacé ailleurs; se déclenche pour chaque fichier d’un dossier qui part",
+                "with": {
+                    "file": "Chemin du fichier retiré",
+                    "name": "Nom du fichier retiré",
+                    "place": "Emplacement du fichier retiré"
+                },
+                "about": {
+                    "file": "Où il se trouvait sur cet ordinateur"
+                }
+            }
+        }
+    },
+    "undo": {
+        "trash": "Impossible d’annuler la mise à la corbeille de {what}",
+        "move": "Impossible d’annuler le déplacement de {what}",
+        "copy": "Impossible d’annuler la copie de {what}",
+        "rename": "Impossible d’annuler le renommage de « {name} »",
+        "make": "Impossible d’annuler la création de « {name} »",
+        "cannotTrash": "{why} Supprimez-le vous-même si vous n’en voulez plus."
+    },
+    "widgets": {
+        "storage": {
+            "name": "Stockage",
+            "description": "L’espace qui reste sur les disques de vos ordinateurs"
+        },
+        "recents": {
+            "name": "Fichiers récents",
+            "description": "Les fichiers ouverts ou ajoutés dernièrement"
+        },
+        "starred": {
+            "name": "Favoris",
+            "description": "Les fichiers et dossiers marqués d’une étoile"
+        },
+        "drop": {
+            "name": "Déposer des fichiers",
+            "description": "Les fichiers que vous y déposez, ou que vous y choisissez, vont dans Drive"
+        }
+    },
+    "widget": {
+        "loading": "Chargement…",
+        "open": "Ouvrir Drive",
+        "ofTotalNamed": "{name} · sur {total}",
+        "ofTotal": "sur {total}",
+        "storage": "Stockage",
+        "disks": {
+            "other": "{count} disques",
+            "one": "{count} disque",
+            "many": "{count} de disques"
+        },
+        "recentFiles": "Fichiers récents",
+        "starredEmptyNote": "Ajoutez des fichiers et des dossiers aux favoris dans Drive pour les garder ici.",
+        "folder": "Dossier",
+        "dropFiles": "Déposez des fichiers",
+        "addFiles": "Ajouter des fichiers à Drive"
+    },
+    "add": {
+        "folders": {
+            "one": "un dossier",
+            "other": "{count} dossiers",
+            "many": "{count} de dossiers"
+        },
+        "files": {
+            "one": "un fichier",
+            "other": "{count} fichiers",
+            "many": "{count} de fichiers"
+        },
+        "foldersAndFiles": "{folders} et {files}",
+        "title": "Ajouter {what} à Drive",
+        "add": "Ajouter",
+        "addTo": "Ajouter à « {name} »",
+        "noPlaces": "Aucun emplacement ne peut recevoir de fichiers pour l’instant",
+        "noFoldersNote": "Ils peuvent quand même aller ici.",
+        "places": "Emplacements"
+    }
+}

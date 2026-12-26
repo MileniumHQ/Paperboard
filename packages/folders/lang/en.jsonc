@@ -1,0 +1,52 @@
+{
+    // the name of a zip of several items, before ".zip"
+    "archive": "Archive",
+    "named": "“{name}”",
+    "items": {
+        "one": "{count} item",
+        "other": "{count} items"
+    },
+    // the question when something goes where its name is taken, and its buttons
+    "taken": {
+        "titleNamed": "“{name}” is already there",
+        "title": {
+            "other": "{count} items are already there"
+        },
+        "body": {
+            "one": "Keep both, and the one you're adding gets a number after its name, or replace the one that's there.",
+            "other": "Keep both, and the ones you're adding get a number after their names, or replace the ones that are there."
+        },
+        "replace": "Replace",
+        "keepBoth": "Keep Both",
+        "cancel": "Cancel"
+    },
+    "errors": {
+        "notFolder": "“{name}” isn't a folder.",
+        "notFile": "“{name}” isn't a file.",
+        "changedSince": "It changed after you opened it.",
+        "notPath": "“{name}” isn't a path.",
+        "emptyName": "A name can't be empty.",
+        "ownName": "“{name}” can't be a name.",
+        "slashes": "A name can't have “/” or “\\” in it.",
+        "invisible": "A name can't have control characters in it.",
+        "longName": "That name is too long.",
+        "outside": "“{name}” leads out of this folder.",
+        "paperboard": "Paperboard's data folder can't be opened or changed here.",
+        "whole": "That's the whole folder.",
+        "taken": "There's already something called “{name}” there.",
+        "noTrash": "This place can't keep a trash.",
+        "noTrashFor": "“{name}” can't go to the trash.",
+        "notInTrash": "That isn't in the trash anymore.",
+        "holdsPaperboard": "“{name}” holds Paperboard's data folder.",
+        "holdsTrash": "“{name}” has a trash of its own. Empty it first.",
+        "holdsArriving": "Something is still on its way into “{name}”.",
+        "unreadableName": "“{name}” has a name that can't be read.",
+        "inItself": "“{name}” can't go inside itself.",
+        "noRoom": "There isn't enough free space left on this disk.",
+        "noLinks": "“{name}” is a link, which this computer can't keep. Copy it instead.",
+        "changed": "It changed while it was being copied.",
+        "stopped": "It was stopped.",
+        // {name} is a file's, {why} one of these sentences
+        "ofFile": "{name}: {why}"
+    }
+}

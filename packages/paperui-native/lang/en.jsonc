@@ -1,0 +1,304 @@
+{
+    "close": "Close",
+    "back": "Back",
+    "dismiss": "Dismiss",
+    "copied": "Copied",
+    "details": "Details",
+    "noChooser": "Couldn't open a file chooser",
+    "edit": {
+        "cut": "Cut"
+    },
+    "terminal": {
+        "copy": "Copy",
+        "paste": "Paste",
+        "find": "Find…",
+        "copyOutput": "Copy Last Output",
+        "previousPrompt": "Previous Prompt",
+        "nextPrompt": "Next Prompt",
+        "copyOutputFailed": "Couldn't copy the last output",
+        "noOutput": "No command has finished in this shell yet. bash, zsh, fish and PowerShell mark their commands; sh and cmd don't.",
+        "outputRefused": "The clipboard refused the output.",
+        "outputCopied": "Last output copied",
+        "cancel": "Cancel",
+        "copied": "Selection copied",
+        "copyFailed": "Couldn't copy",
+        "nothingSelected": "Nothing is selected. Select text on the screen, then copy.",
+        "copyRefused": "The clipboard refused the selection.",
+        "pasteFailed": "Couldn't paste",
+        "clipboardUnreadable": "The clipboard couldn't be read here. Paste with {shortcut} instead."
+    },
+    "tabs": {
+        "alongTop": "Tabs along the top",
+        "downSide": "Tabs down the side"
+    },
+    "console": {
+        "selectAll": "Select All"
+    },
+    "select": {
+        "placeholder": "Select…",
+        "search": "Search",
+        "noMatches": "No matches"
+    },
+    "files": {
+        "up": "Enclosing folder",
+        "saveFailed": "Couldn't save the file",
+        "openFailed": "Couldn't open this folder",
+        "tryAgain": "Try again",
+        "empty": "This folder is empty",
+        "name": "Name",
+        "modified": "Modified",
+        "size": "Size",
+        // the column of the folder each file is in
+        "place": "Where",
+        // the column of what kind of file each is
+        "kind": "Kind",
+        "items": {
+            "one": "{count} item",
+            "other": "{count} items"
+        },
+        // under the pointer while files are dragged
+        "more": "{name} and {count} more",
+        // these are inside a sentence, or begin one with a capital; {time} is one of the two below
+        "today": "today at {time}",
+        "yesterday": "yesterday at {time}",
+        "tomorrow": "tomorrow at {time}",
+        // {hour24} is the hour of 24, for languages that have no morning and afternoon
+        "morning": "{hour}:{minute} AM",
+        "afternoon": "{hour}:{minute} PM",
+        // this year, and another
+        "date": "{month} {day}",
+        "dateOfYear": "{month} {day}, {year}",
+        // {date} is one of the two above
+        "dateAt": "{date} at {time}",
+        "dateAndTime": "{date}, {time}",
+        "dateAndClock": "{date} · {time}",
+        "plainDate": "{month}/{day}/{year}",
+        // a file over the page
+        "preview": {
+            // why comes under it
+            "failed": "Couldn't open {name}",
+            "damaged": "It may be damaged.",
+            "again": "Try again",
+            // with the app that the computer has for it
+            "open": "Open",
+            "details": "Details",
+            "zoomIn": "Zoom in",
+            "zoomOut": "Zoom out",
+            "fit": "Fit",
+            "fitWidth": "Fit width",
+            // a text that's written in
+            "save": "Save",
+            "loadAgain": "Load Again",
+            "changed": "This file changed after you opened it. Saving puts your text in its place.",
+            // the question when someone leaves a text with changes, and its buttons
+            "unsaved": "Save Your Changes?",
+            "willBeLost": "Your changes to “{name}” will be lost if you don't save them.",
+            "dontSave": "Don't Save",
+            // under a text of which only the start is shown
+            "cut": "Showing the first {size} MB.",
+            "firstRows": "Showing the first {count} rows.",
+            "someRows": "Showing {shown} of {total} rows."
+        },
+        "months": {"1": "Jan", "2": "Feb", "3": "Mar", "4": "Apr", "5": "May", "6": "Jun", "7": "Jul", "8": "Aug", "9": "Sep", "10": "Oct", "11": "Nov", "12": "Dec"},
+        "wholeMonths": {"1": "January", "2": "February", "3": "March", "4": "April", "5": "May", "6": "June", "7": "July", "8": "August", "9": "September", "10": "October", "11": "November", "12": "December"},
+        // the photos under it were taken then
+        "monthOfYear": "{month} {year}",
+        // a day without its time, on its own
+        "wholeDays": {"1": "Monday", "2": "Tuesday", "3": "Wednesday", "4": "Thursday", "5": "Friday", "6": "Saturday", "7": "Sunday"},
+        "days": {"1": "Mon", "2": "Tue", "3": "Wed", "4": "Thu", "5": "Fri", "6": "Sat", "7": "Sun"},
+        "thisDay": "today",
+        "lastDay": "yesterday",
+        "dayOf": "{weekday}, {date}",
+        // days of one month
+        "daysOf": "{month} {day} – {last}, {year}",
+        "fromTo": "{from} – {to}",
+        "kinds": {
+            "folder": "Folder",
+            "image": "Image",
+            "video": "Video",
+            "audio": "Audio",
+            "pdf": "PDF document",
+            "model": "3D model",
+            "markdown": "Markdown document",
+            "code": "Code",
+            "text": "Text",
+            "document": "Document",
+            "spreadsheet": "Spreadsheet",
+            "presentation": "Presentation",
+            "font": "Font",
+            "archive": "Archive",
+            // {extension} is the file's, such as "ISO"
+            "extension": "{extension} file",
+            "file": "File"
+        },
+        "browser": {
+            "refresh": "Refresh files",
+            "tree": "{root} files",
+            "unsaved": "Unsaved changes",
+            "loading": "Loading…",
+            "empty": "This folder is empty",
+            "saving": "Saving…",
+            "actions": "File actions",
+            "reload": "Reload from disk",
+            "chooseTitle": "Choose a file",
+            "chooseHint": "Pick a file on the left to view or edit it.",
+            "opening": "Opening…",
+            "openFailed": "Couldn't open {name}",
+            "contents": "Contents of {name}",
+            "unavailable": "This file can't be shown here",
+            "cursor": "Ln {line}, Col {column}",
+            "languages": {
+                "plainText": "Plain text",
+                "properties": "Properties",
+                "shell": "Shell",
+                "config": "Config",
+                "log": "Log"
+            },
+            "revert": "Revert changes",
+            "wordWrap": "Word wrap",
+            "lineNumbers": "Line numbers",
+            "copyPath": "Copy path",
+            "pathCopied": "Path copied",
+            "saved": "Saved",
+            "changedElsewhere": "{name} was changed elsewhere",
+            "saveTitle": "Save changes to {name}?",
+            "discard": "Discard",
+            "saveHint": "Your changes will be lost if you don't save them.",
+            "tooLarge": "{name} is larger than 2 MB, too big to open here.",
+            "notText": "{name} is not UTF-8 text (it may be a binary file), so it cannot be opened here.",
+            "openAgain": "Open the file again before saving it.",
+            "notSaved": "The file couldn't be saved.",
+            "save": "Save"
+        },
+        "path": "Folder path",
+        "view": "View",
+        "icons": "As icons",
+        "list": "As list",
+        "chosen": {
+            "one": "{count} selected",
+            "other": "{count} selected"
+        },
+        "longDate": "{month} {day}, {year}"
+    },
+    "keys": {
+        "Delete": "Delete",
+        "Enter": "Enter",
+        "Shift": "Shift"
+    },
+    "map": {
+        // a small button after two fields for a place
+        "go": "Go",
+        "numbersOnly": "Numbers only",
+        "tileFailed": "Couldn't draw a map tile"
+    },
+    "shortcut": "Ctrl+Shift+{key}",
+    "styled": {
+        "bold": "Bold",
+        "italic": "Italic",
+        "underline": "Underline",
+        "strikethrough": "Strikethrough",
+        // there's something to see there, but not to read
+        "hidden": "Obfuscated",
+        "clear": "Clear formatting"
+    },
+    // the row of keys over a phone's keyboard: what is on each, and its name for a screen reader
+    "phoneKeys": {
+        "label": "Keys",
+        "hide": "Hide keyboard",
+        "esc": "Esc",
+        "escName": "Escape",
+        "tab": "Tab",
+        "ctrl": "Ctrl",
+        "ctrlName": "Control",
+        "left": "Left",
+        "down": "Down",
+        "up": "Up",
+        "right": "Right",
+        "copyName": "Copy the selection, or the last command's output",
+        "alt": "Alt",
+        "pipe": "Pipe",
+        "tilde": "Tilde",
+        "slash": "Slash",
+        "dash": "Dash",
+        "home": "Home",
+        "end": "End",
+        "pageUp": "PgUp",
+        "pageUpName": "Page up",
+        "pageDown": "PgDn",
+        "pageDownName": "Page down"
+    },
+    "find": {
+        "placeholder": "Find",
+        "at": "{place} of {count}",
+        "label": "Find in this terminal",
+        "noMatches": "No matches",
+        "previous": "Previous match",
+        "next": "Next match",
+        "close": "Close find"
+    },
+    "paste": {
+        "title": {
+            "one": "Paste {count} line?",
+            "other": "Paste {count} lines?"
+        },
+        "body": {
+            "one": "It runs as a command as soon as it lands.",
+            "other": "Each line runs as a command as soon as it lands."
+        }
+    },
+    "home": {
+        "edit": "Edit",
+        "done": "Done",
+        "add": "Add widgets",
+        // a phone has Home in pages
+        "pages": "Pages",
+        "page": "Page {page} of {pages}",
+        "gallery": "Widget gallery",
+        "back": "Back to all widgets",
+        // {size} is the widget's size, like "2×1"
+        "movable": "{name}, {size}. Drag or use arrow keys to move, Delete to remove.",
+        "remove": "Remove {name} from Home",
+        // the rows of a widget that there's no room for
+        "more": {
+            "one": "+{count} more",
+            "other": "+{count} more"
+        }
+    },
+    "symbolInput": {
+        // the field's name when it has no label, and the picker's
+        "label": "Icon",
+        "tabs": {
+            "icon": "Icon",
+            "emoji": "Emoji",
+            "monogram": "Monogram"
+        },
+        "search": "Search",
+        "noResults": "Nothing matches “{query}”",
+        // the emoji groups, as headings in the grid and on the buttons that jump to them
+        "sections": {
+            "smileys": "Smileys & emotion",
+            "people": "People & body",
+            "animals": "Animals & nature",
+            "food": "Food & drink",
+            "travel": "Travel & places",
+            "activities": "Activities",
+            "objects": "Objects",
+            "symbols": "Symbols",
+            "flags": "Flags"
+        },
+        "tone": "Skin tone",
+        "tones": {
+            "default": "Default",
+            "light": "Light",
+            "mediumLight": "Medium-light",
+            "medium": "Medium",
+            "mediumDark": "Medium-dark",
+            "dark": "Dark"
+        },
+        // a monogram: a few letters drawn as an icon
+        "letters": "Letters",
+        // {count} is the most letters a monogram holds (3)
+        "lettersHint": "Use up to {count} letters or numbers",
+        "use": "Use"
+    }
+}

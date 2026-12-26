@@ -366,19 +366,20 @@
 }
 
 /* In a PaperButtonGroup: a segment of the group's track. It fills the
-   track's height inside its inset, bare whatever its variant; the pressed
-   one is lifted onto the surface as the one that holds. Last in the file,
-   so it wins over the variants and tiny's own pressed fill. */
-.PaperButton.grouped {
+   track's height inside its inset, bare whatever its variant; the group's
+   knob lies under the pressed one, which stands as far up as that. Last in
+   the file, so it wins over the variants and tiny's own pressed fill. */
+.PaperButton.grouped,
+.PaperButton.grouped[aria-pressed="true"],
+.PaperButton.grouped[aria-pressed="true"]:active:not([data-paper-press-out]) {
+    position: relative;
     height: 100%;
     background: transparent;
     color: var(--paper-text-subtle);
     box-shadow: none;
+    padding-bottom: var(--paper-thick-border-width);
     border-radius: calc(var(--paper-control-radius) - var(--paper-button-group-inset, 0px));
-    transition:
-        background var(--paper-short-transition),
-        color var(--paper-short-transition),
-        box-shadow var(--paper-short-transition);
+    transition: color var(--paper-short-transition);
 }
 
 .PaperButton.grouped.size-tiny {
@@ -388,7 +389,7 @@
 .PaperButton.grouped.icon {
     width: auto;
     height: 100%;
-    aspect-ratio: 1;
+    aspect-ratio: 1.25;
 }
 
 .PaperButton.grouped [class*="PaperIcon"] {
@@ -398,27 +399,18 @@
 @media (hover: hover) {
     .PaperButton.grouped:not(.disabled):hover {
         opacity: 1;
+        background: transparent;
         color: var(--paper-text);
-        background: color-mix(in srgb, var(--paper-contrast) 6%, transparent);
     }
 }
 
 .PaperButton.grouped:active:not([data-paper-press-out]) {
     transform: none;
-    background: color-mix(in srgb, var(--paper-contrast) 10%, transparent);
+    background: transparent;
+    color: var(--paper-text);
 }
 
 .PaperButton.grouped[aria-pressed="true"],
 .PaperButton.grouped[aria-pressed="true"]:active:not([data-paper-press-out]) {
-    background: var(--paper-surface-raised);
     color: var(--paper-text);
-    box-shadow:
-        var(--paper-element-shadow),
-        0 0 0 var(--paper-border-width) var(--paper-border);
-}
-
-@media (hover: hover) {
-    .PaperButton.grouped[aria-pressed="true"]:not(.disabled):hover {
-        background: var(--paper-surface-raised);
-    }
 }

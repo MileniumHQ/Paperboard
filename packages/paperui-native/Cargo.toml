@@ -1,0 +1,18 @@
+[package]
+name = "paperui"
+description = "Draws PaperUI components in a window of their own"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+paper.workspace = true
+pictures.workspace = true
+alacritty_terminal = { version = "0.26", default-features = false }
+futures-channel = "0.3"
+gpui.workspace = true
+jiff = "0.2"
+pulldown-cmark = { version = "0.13", default-features = false }
+serde.workspace = true
+serde_json.workspace = true
+unicode-segmentation = "1"

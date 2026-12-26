@@ -1,0 +1,46 @@
+/* the colors are light-dark() pairs, so they take the color scheme of the theme
+   they sit in, as styles/colors.css picks its ramp */
+.palette,
+.editable {
+    color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+    .palette,
+    .editable {
+        color-scheme: dark;
+    }
+}
+
+:is([data-paperui-theme="light"], [data-theme="light"]) :is(.palette, .editable) {
+    color-scheme: light;
+}
+
+:is([data-paperui-theme="dark"], [data-theme="dark"]) :is(.palette, .editable) {
+    color-scheme: dark;
+}
+
+.editable {
+    font-family: var(--paper-font-family-code);
+    line-height: var(--paper-leading-normal);
+    white-space: pre;
+    min-height: calc(var(--paper-styled-input-lines) * 1lh);
+    padding: var(--paper-uigap-onefourth) var(--paper-uigap-half);
+    border: var(--paper-border-width) solid var(--paper-border);
+    border-radius: var(--paper-border-radius-half);
+    overflow-x: auto;
+    overflow-y: hidden;
+    outline: none;
+    cursor: text;
+    -webkit-user-select: text;
+    user-select: text;
+}
+
+.editable:focus {
+    outline: var(--paper-focus-ring);
+}
+
+/* the real letters, so they can still be edited */
+.hidden {
+    filter: blur(var(--paper-uigap-sixth));
+}

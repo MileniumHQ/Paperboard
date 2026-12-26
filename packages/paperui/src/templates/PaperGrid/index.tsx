@@ -16,6 +16,11 @@ export interface PaperGridProps extends JSX.HTMLAttributes<HTMLDivElement> {
      * columns at its end. Ignored with columns.
      */
     fit?: boolean;
+    /**
+     * One row, each column `min` wide, which is scrolled across. In a
+     * PaperPage it runs on past the page's edges. Ignored with columns.
+     */
+    across?: boolean;
 }
 
 /**
@@ -27,21 +32,27 @@ export function PaperGrid(props: ParentProps<PaperGridProps>) {
         "min",
         "columns",
         "fit",
+        "across",
         "class",
         "classList",
         "style",
         "children",
     ]);
 
+    const isAcross = () => Boolean(local.across) && !local.columns;
+    const column = () => (local.min ? resolveSize(local.min) : getVarCss("grid-min"));
+
     const className = () =>
-        cx(styles.PaperGrid, local.class);
+        cx(styles.PaperGrid, isAcross() ? styles.across : "", local.class);
 
     const gridStyle = () => mergeStyle(
-        {
-            "grid-template-columns": local.columns
-                ? `repeat(${local.columns}, minmax(0, 1fr))`
-                : `repeat(${local.fit ? "auto-fit" : "auto-fill"}, minmax(min(100%, ${local.min ? resolveSize(local.min) : getVarCss("grid-min")}), 1fr))`,
-        },
+        isAcross()
+            ? { "grid-auto-columns": column() }
+            : {
+                  "grid-template-columns": local.columns
+                      ? `repeat(${local.columns}, minmax(0, 1fr))`
+                      : `repeat(${local.fit ? "auto-fit" : "auto-fill"}, minmax(min(100%, ${column()}), 1fr))`,
+              },
         local.style,
     );
 

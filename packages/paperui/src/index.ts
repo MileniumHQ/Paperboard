@@ -60,6 +60,7 @@ export * from "./components/PaperSeparator";
 export * from "./components/PaperSpacer";
 export * from "./motion/PaperStagger";
 export * from "./components/PaperStatTile";
+export * from "./components/PaperStyledInput";
 export * from "./components/PaperSwatch";
 export * from "./components/PaperTable";
 export * from "./components/PaperText";

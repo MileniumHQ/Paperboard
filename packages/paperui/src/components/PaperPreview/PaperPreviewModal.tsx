@@ -1,5 +1,5 @@
 import styles from "./PaperPreviewModal.module.css";
-import { createEffect, createMemo, createSignal, Index, on, onCleanup, Show, splitProps, type JSX } from "solid-js";
+import { children, createEffect, createMemo, createSignal, Index, on, onCleanup, Show, splitProps, type JSX } from "solid-js";
 import { ModalLayer } from "../PaperModal/layer";
 import { PaperButton } from "../PaperButton";
 import { PaperIcon } from "../PaperIcon";
@@ -27,6 +27,8 @@ export interface PaperPreviewModalProps extends PaperPreviewFile, Omit<JSX.HTMLA
     onStep?: (delta: 1 | -1) => void;
     /** Facts about the file, such as its size and where it is: a Details button shows them beside it, or under it on a narrow screen. */
     details?: readonly PaperPreviewDetail[];
+    /** Shown in place of the viewer, such as a PaperEditor for a text that's written in. Space doesn't close the preview then. */
+    children?: JSX.Element;
     /** Called once a closed preview has left the screen: what it showed may go now (a blob: URL revoked). */
     onExited?: () => void;
 }
@@ -44,7 +46,7 @@ export interface PaperPreviewModalProps extends PaperPreviewFile, Omit<JSX.HTMLA
 export function PaperPreviewModal(props: PaperPreviewModalProps) {
     const [local, file, rest] = splitProps(
         props,
-        ["open", "onClose", "actions", "details", "onError", "onStep", "onExited", "class"],
+        ["open", "onClose", "actions", "details", "onError", "onStep", "onExited", "class", "children"],
         ["src", "name", "type", "kind", "language", "size", "error"],
     );
     // the file as it was while open: a host that clears it as the preview
@@ -56,6 +58,7 @@ export function PaperPreviewModal(props: PaperPreviewModalProps) {
                 : last,
         { name: "" },
     );
+    const inPlace = children(() => local.children);
     const [detailsOut, setDetailsOut] = createSignal(false);
     const kind = () => {
         const f = shown();
@@ -65,6 +68,7 @@ export function PaperPreviewModal(props: PaperPreviewModalProps) {
     const onKeys = (e: KeyboardEvent) => {
         if (e.defaultPrevented) return;
         const at = e.target as HTMLElement;
+        if (e.key === " " && inPlace()) return;
         if (e.key === " " && !at.closest("input, textarea, video, audio")) {
             e.preventDefault();
             e.stopPropagation();
@@ -136,21 +140,23 @@ export function PaperPreviewModal(props: PaperPreviewModalProps) {
                     </div>
                     <div class={styles.body} onClick={closeOnSpace}>
                         <div class={styles.group} onClick={closeOnSpace}>
-                            <PaperPreview
-                                class={styles.preview}
-                                src={shown().src}
-                                name={shown().name}
-                                type={shown().type}
-                                kind={shown().kind}
-                                language={shown().language}
-                                size={shown().size}
-                                error={shown().error}
-                                onError={(message) => local.onError?.(message)}
-                                onStep={local.onStep}
-                                nativeVideo={prefersNativeVideo()}
-                                onNativeVideoClose={() => local.onClose?.()}
-                                onClick={closeOnSpace}
-                            />
+                            <Show when={!inPlace()} fallback={inPlace()}>
+                                <PaperPreview
+                                    class={styles.preview}
+                                    src={shown().src}
+                                    name={shown().name}
+                                    type={shown().type}
+                                    kind={shown().kind}
+                                    language={shown().language}
+                                    size={shown().size}
+                                    error={shown().error}
+                                    onError={(message) => local.onError?.(message)}
+                                    onStep={local.onStep}
+                                    nativeVideo={prefersNativeVideo()}
+                                    onNativeVideoClose={() => local.onClose?.()}
+                                    onClick={closeOnSpace}
+                                />
+                            </Show>
                         </div>
                         <Show when={shown().details?.length}>
                             <div class={styles.detailsSlot} classList={{ [styles.out]: detailsOut() }} inert={!detailsOut()}>

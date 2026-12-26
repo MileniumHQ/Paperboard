@@ -1,0 +1,17 @@
+# Paperboard shell integration for zsh: the user's own .zshenv
+__pb_zdotdir="$ZDOTDIR"
+if [[ "$PAPERBOARD_USER_ZDOTDIR_SET" == 1 ]]; then ZDOTDIR="$PAPERBOARD_USER_ZDOTDIR"; else ZDOTDIR="$HOME"; fi
+if [[ -f "$ZDOTDIR/.zshenv" ]]; then builtin source "$ZDOTDIR/.zshenv"; fi
+# a .zshenv can choose another folder for the rest
+if [[ "$ZDOTDIR" != "$HOME" || "$PAPERBOARD_USER_ZDOTDIR_SET" == 1 ]]; then
+    PAPERBOARD_USER_ZDOTDIR="$ZDOTDIR"
+    PAPERBOARD_USER_ZDOTDIR_SET=1
+fi
+if [[ -o interactive ]]; then
+    ZDOTDIR="$__pb_zdotdir"
+else
+    # a script reads no .zshrc: hand everything back now
+    if [[ "$PAPERBOARD_USER_ZDOTDIR_SET" == 1 ]]; then ZDOTDIR="$PAPERBOARD_USER_ZDOTDIR"; else unset ZDOTDIR; fi
+    unset PAPERBOARD_USER_ZDOTDIR PAPERBOARD_USER_ZDOTDIR_SET
+fi
+unset __pb_zdotdir

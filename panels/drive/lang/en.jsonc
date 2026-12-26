@@ -1,0 +1,815 @@
+{
+    "common": {
+        "cancel": "Cancel",
+        "delete": "Delete",
+        "undo": "Undo",
+        "tryAgain": "Try again",
+        "computerFailed": "{computer}: {error}"
+    },
+    "places": {
+        "own": "My Drive",
+        "folders": "Folders",
+        "disks": "Drives",
+        "link": "Link a folder",
+        "eject": "Eject",
+        "ejected": "“{name}” can be unplugged",
+        // taken out without ejecting it first
+        "pulled": "“{name}” was unplugged",
+        "pulledFrom": "“{name}” was unplugged from {computer}",
+        "pulledNote": "Eject a disk before you pull it out, so nothing is lost.",
+        "unlink": "Unlink",
+        "unlinked": "Unlinked “{name}”",
+        "stillOn": "Its files are still on {computer}.",
+        "stillHere": "Its files are still on this computer.",
+        // a notice whose text says why
+        "unreadable": "The linked folders can't be read",
+        "away": "Not connected",
+        "missing": "Not here right now",
+        // {size} is already written out, such as "12 GB"
+        "free": "{size} free",
+        "missingTitle": "“{name}” isn't here right now",
+        // {location} is where the folder is
+        "missingNote": "Drive shows it again once {location} is back.",
+        "unlinkTitle": "Unlink “{name}”?",
+        "unlinkOn": "Its files stay on {computer}.",
+        "unlinkHere": "Its files stay on this computer.",
+        "unlinkBackups": {
+            "one": "{count} folder in it stops being backed up. The backups made so far are kept.",
+            "other": "{count} folders in it stop being backed up. The backups made so far are kept."
+        },
+        "unlinkTrash": "What is in its trash stays in a hidden folder there, and shows when you link it again.",
+        "busy": {
+            "failed": "Something didn't finish",
+            "uploading": {
+                "one": "Uploading {count} file",
+                "other": "Uploading {count} files"
+            },
+            "copying": {
+                "one": "Copying {count} item",
+                "other": "Copying {count} items"
+            },
+            "moving": {
+                "one": "Moving {count} item",
+                "other": "Moving {count} items"
+            },
+            "restoring": {
+                "one": "Restoring {count} item",
+                "other": "Restoring {count} items"
+            }
+        }
+    },
+    "link": {
+        "link": "Link",
+        "named": "Link “{name}”",
+        "count": {
+            "one": "Link {count} folder",
+            "other": "Link {count} folders"
+        },
+        "computers": "Computers",
+        "home": "Home folder",
+        "empty": "No folders in here",
+        "emptyNote": "You can still link this one.",
+        "note": {
+            "one": "Its files show in Drive where they are. Nothing is copied or moved.",
+            "other": "Their files show in Drive where they are. Nothing is copied or moved."
+        },
+        "openComputer": "Open a computer to choose its folders.",
+        "label": "Folders in {name}",
+        "noComputers": "No computer can be asked now",
+        "notConnected": "The computers with Drive aren't connected."
+    },
+    "files": {
+        "path": "Folder path",
+        "icons": "As icons",
+        "list": "As list",
+        "sortBy": "Sort by",
+        "sortName": "Name",
+        "sortModified": "Modified",
+        "sortSize": "Size",
+        "sortKind": "Kind",
+        "ascending": "Ascending",
+        "descending": "Descending",
+        "emptyFolder": "This folder is empty",
+        "emptyDrive": "Your drive is empty",
+        "emptyPlace": "“{name}” is empty",
+        "emptyNote": "Drop files here, or press Upload.",
+        // also the name it gets on disk
+        "newFolder": "New folder",
+        "upload": "Upload",
+        "uploadFiles": "Upload files…",
+        "uploadFolder": "Upload folder…",
+        "open": "Open",
+        "rename": "Rename",
+        "download": "Download",
+        "downloadZip": "Download as Zip",
+        "cut": "Cut",
+        "copy": "Copy",
+        // {what} is a name in quotes, or how many they are
+        "paste": "Paste {what}",
+        "duplicate": "Duplicate",
+        "reveal": "Show in Folder",
+        "trash": "Move to Trash",
+        // {what} is a name in quotes, or how many they are
+        "deleteTitle": "Delete {what} for good?",
+        // {why} is a sentence saying why it can't go to the trash
+        "deleteBody": "{why} It would be deleted right away, with everything in it. This can't be undone.",
+        "view": "View",
+        "data": "Paperboard Data",
+        "trashed": "Moved {what} to the trash",
+        "uploaded": {
+            "one": "Uploaded {count} file",
+            "other": "Uploaded {count} files"
+        },
+        "restored": "Restored {what}",
+        "restoredKept": "What was there before was kept."
+    },
+    "recents": {
+        "title": "Recents",
+        // above dates
+        "date": "Last opened",
+        "empty": "No recent files",
+        "emptyNote": "Files you open or add show here.",
+        "failed": "Some recent files can't be shown"
+    },
+    "starred": {
+        "title": "Starred",
+        // read out for a file that has a star
+        "badge": "Starred",
+        "empty": "Nothing starred",
+        "emptyNote": "Star files and folders to find them here.",
+        "add": "Add to Starred",
+        "remove": "Remove from Starred",
+        "failed": "Some starred files can't be shown"
+    },
+    "photos": {
+        "all": "Library",
+        "count": {
+            "one": "{count} photo",
+            "other": "{count} photos"
+        },
+        "title": "Photos",
+        "select": "Select",
+        "choose": "Select photos",
+        "selected": {
+            "one": "{count} selected",
+            "other": "{count} selected"
+        },
+        "looking": "Looking for photos",
+        "search": "Search photos",
+        "searchHint": "Dates, places, albums…",
+        "searchHintAll": "People, places, dates, things…",
+        // a search to try, in words that are read as a date
+        "lastSummer": "last summer",
+        "none": "No photos like that",
+        "noneNote": "Try other words.",
+        "noneYet": "Your photos are still being looked through.",
+        "empty": "No photos yet",
+        "emptyNote": "Photos in Drive, on your disks and in the folders you link show here.",
+        // what a photo says of itself
+        "taken": "Taken",
+        "place": "Place",
+        "camera": "Camera",
+        "dimensions": "Dimensions",
+        "pixels": "{width} × {height}",
+        "goToYear": "Go to a year",
+        "failed": "Some photos can't be shown",
+        "ideas": "Suggestions"
+    },
+    "collections": {
+        "title": "Collections",
+        "days": "Recent Days",
+        "trips": "Trips",
+        "places": "Places",
+        // above a list with stars, new ones and duplicates
+        "more": "More",
+        "seeAll": "See All",
+        "added": "Recently Added",
+        "copies": "Duplicates",
+        // selects all but one of each set of duplicates
+        "selectExtra": "Select Extras",
+        // a trip to two cities
+        "twoCities": "{one} & {other}",
+        "options": "Options"
+    },
+    "kinds": {
+        "title": "Media Types",
+        "selfies": "Selfies",
+        "portraits": "Portraits",
+        "panoramas": "Panoramas",
+        "screenshots": "Screenshots"
+    },
+    "recognize": {
+        "offer": "Find people, pets and anything else",
+        // {size} is already written out, such as "681 MB"
+        "offerNote": "Drive can put the faces in your photos together, so you can name them, and find a photo by what’s in it, like “dog on a beach”. Each computer with photos downloads {size}, then looks through them, which can take hours. Everything stays on your computers.",
+        "turnOn": "Turn On",
+        "options": "People, pets and search options",
+        "turnOff": "Turn Off Recognition…",
+        "turnOffTitle": "Turn off recognition?",
+        "turnOffNote": "The faces Drive found and the names you gave are deleted, search stops finding what’s in a photo, and each computer gets {size} back. Your photos stay.",
+        "turnOffShort": "Turn Off",
+        "onFailed": "Couldn't turn this on everywhere",
+        "offFailed": "Couldn't turn this off everywhere",
+        "failed": "Some photos can't be looked through",
+        "downloading": "Downloading: {percent}%",
+        // {done} is how many of the photos have been looked at so far
+        "looking": {
+            "one": "{done} of {count} photo looked through",
+            "other": "{done} of {count} photos looked through"
+        }
+    },
+    "topics": {
+        "receipts": "Receipts",
+        "documents": "Documents",
+        "handwriting": "Handwriting",
+        "illustrations": "Illustrations",
+        "qrCodes": "QR Codes",
+        "maps": "Maps"
+    },
+    "people": {
+        "label": "People & Pets",
+        // read aloud for one without a name
+        "someone": "Someone",
+        "aPet": "A pet",
+        "addName": "Add Name",
+        "nameTitle": "Who is this?",
+        "namePetTitle": "Which pet is this?",
+        "renameTitle": "Rename",
+        "name": "Name",
+        "save": "Save",
+        "notThem": "This Isn’t {name}",
+        "unname": "Remove Name",
+        "hide": "Hide",
+        "hiddenItem": "Hidden People and Pets…",
+        "hiddenTitle": "Hidden people and pets",
+        "show": "Show",
+        "saveFailed": "Couldn't save a name everywhere",
+        "notFailed": "Couldn't take photos away from “{name}”"
+    },
+    "albums": {
+        "title": "Albums",
+        "none": "Select photos, then add them to a new album.",
+        "add": "Add to Album…",
+        "addTitle": {
+            "one": "Add {count} photo to an album",
+            "other": "Add {count} photos to an album"
+        },
+        "new": "New album",
+        "create": "Create",
+        "name": "Album name",
+        "remove": "Remove from Album",
+        "renameTitle": "Rename album",
+        "delete": "Delete Album",
+        "deleteTitle": "Delete “{name}”?",
+        "deleteNote": "Its photos stay in Drive.",
+        "added": {
+            "one": "Added {count} photo to “{name}”",
+            "other": "Added {count} photos to “{name}”"
+        }
+    },
+    "search": {
+        "title": "Search",
+        "close": "Close search",
+        // before the choice of search.everywhere or a folder's name
+        "in": "In",
+        "everywhere": "Everywhere",
+        // {computers} is a list of computer names
+        "away": "{computers} not connected",
+        "searching": "Searching",
+        "empty": "Nothing found",
+        "emptyNote": "No file or folder is called “{words}”.",
+        "soFar": "{count} found so far",
+        "first": "The first {count} found",
+        "found": "{count} found",
+        "failed": "Not everything was searched",
+        "label": "Found for “{query}”",
+        "computerFailed": "{computer} couldn't be searched: {error}"
+    },
+    "trash": {
+        "title": "Trash",
+        // before a date
+        "deleted": "Deleted",
+        "putBack": "Put Back",
+        "delete": "Delete Immediately…",
+        "empty": "Empty",
+        "isEmpty": "The trash is empty",
+        "emptyNote": "What you delete waits here for 30 days.",
+        "emptyTitle": "Empty the trash?",
+        "emptyAll": "Empty Trash…",
+        "summary": {
+            "one": "{count} item, {size}",
+            "other": "{count} items, {size}"
+        },
+        "failed": "Some of the trash can't be shown",
+        "emptyBody": {
+            "other": "The {count} items in it are deleted for good. This can't be undone."
+        },
+        "deleteOneBody": "This can't be undone.",
+        "deleteManyBody": "They can't be put back after this.",
+        "openTitle": "“{name}” is in the trash",
+        "openNote": "Put it back to open it.",
+        "wentBackNamed": "Put “{name}” back",
+        "wentBack": {
+            "other": "Put {count} items back"
+        }
+    },
+    "guard": {
+        "menu": "Back Up…",
+        "change": "Change",
+        "title": "Back up “{name}”",
+        "titleOf": "Backups of “{name}”",
+        "about": "Everything in “{name}” is copied on a schedule, and only what changed is copied again. You can look through earlier versions and bring back what you need.",
+        "aFolder": "A folder",
+        "begin": "Back Up",
+        "now": "Back Up Now",
+        "stop": "Stop",
+        "begun": "“{name}” is being backed up",
+        "stopped": "“{name}” isn't backed up anymore",
+        "stoppedNote": "The backups it has are still under Backups.",
+        "going": "Backing up…",
+        "goingFar": "Backing up… {percent}%",
+        "lastFailed": "The last backup failed: {error}",
+        // {when} is a time, such as "today at 9:41 AM"
+        "last": "Last backed up {when}.",
+        "lastWithout": {
+            "one": "Last backed up {when}, without {count} file that can't be read.",
+            "other": "Last backed up {when}, without {count} files that can't be read."
+        },
+        "next": "Next {when}.",
+        "nextSoon": "The next one is about to start.",
+        "noMore": "Not backed up anymore.",
+        "backups": "Backups…",
+        "backingUp": "Backing Up…",
+        "stopTitle": "Stop backing up “{name}”?",
+        "stopBody": "No new backups are made. The ones it has are kept, under Backups in the sidebar.",
+        "failing": {
+            "one": "{count} couldn't be backed up",
+            "other": "{count} couldn't be backed up"
+        },
+        "badge": "Backed up",
+        "lastFailedTitle": "The last backup failed",
+        "keptIn": "Kept in",
+        "location": "{name}: {detail}",
+        "chooseLocation": "Choose where its backups go.",
+        "choose": "Choose",
+        "keep": "Keep",
+        "keepNote": "Older scheduled backups are removed. Ones made with Back Up Now stay."
+    },
+    "backups": {
+        "title": "Backups",
+        "unreadable": "What's backed up on {computer} can't be read",
+        "forget": "Remove All Backups…",
+        "forgetTitle": "Remove all backups of “{name}”?",
+        "forgetBody": "Anything that's only in these backups is lost. This can't be undone.",
+        "folders": "Backed Up Folders",
+        "label": "Backed up folders"
+    },
+    "versions": {
+        "menu": "Earlier Versions…",
+        "title": "Earlier versions of “{name}”",
+        // above files. {when} is a time, such as "today at 9:41 AM"
+        "asOf": "As of {time}",
+        "reading": "Reading the backups",
+        "none": "There are no earlier versions",
+        "noneNote": "This folder isn't backed up anymore.",
+        "nothingThen": "Nothing was here then",
+        "nothingNew": "Nothing new",
+        // {size} is already written out, such as "4 MB"
+        "added": "{size} new",
+        "byHand": "Made by hand",
+        "damaged": "Damaged",
+        // read out for a file, beside it
+        "deleted": "Deleted since",
+        "changed": "Changed since",
+        "restore": "Restore",
+        "restoreAll": "Restore All",
+        "remove": "Remove…",
+        "removeTitle": "Remove this backup?",
+        "removeBody": "“{name}” is removed from {location} for good. This can't be undone.",
+        "removeNow": "Remove",
+        "button": "Earlier Versions",
+        "label": "Earlier versions",
+        "noBackups": "No backups yet",
+        "noBackupsNote": "The first one is made in a moment.",
+        "unreadable": "The backups can't be shown",
+        "unreadableWhere": "{where} can't be read right now.",
+        "someUnread": "Some backups can't be shown",
+        "restoreCopy": "Restore a Copy"
+    },
+    "jobs": {
+        // {what} is a name in quotes, or how many they are
+        "copying": "Copying {what}",
+        "moving": "Moving {what}",
+        "uploading": "Uploading “{name}”",
+        "restoring": "Restoring {what}",
+        "dismiss": "Dismiss",
+        "uploadingMany": {
+            "other": "Uploading {count} files"
+        }
+    },
+    "failed": {
+        // the title of a notice that says why
+        "guard": "Couldn't back up “{name}”",
+        "restore": "Couldn't restore {what}",
+        "remove": "Couldn't remove “{name}”",
+        "star": "Couldn't star {what}",
+        "make": "Couldn't make a folder",
+        "rename": "Couldn't rename “{name}”",
+        "delete": "Couldn't delete {what}",
+        "putBack": "Couldn't put back {what}",
+        "copy": "Couldn't copy {what}",
+        "move": "Couldn't move {what}",
+        "leave": "The originals are still where they were",
+        "upload": "Couldn't upload “{name}”",
+        "stop": "Couldn't stop {what}",
+        "link": "Couldn't link “{name}”",
+        "unlink": "Couldn't unlink “{name}”",
+        "eject": "Couldn't eject “{name}”",
+        "guardStop": "Couldn't stop backing up “{name}”",
+        "guardChange": "Couldn't save how it's backed up",
+        "guardPlace": "Couldn't change where backups go",
+        "unstar": "Couldn't remove the star from {what}",
+        "uploadMany": "Couldn't upload the folder",
+        "addToAlbum": "Couldn't add to “{name}”",
+        "takeFromAlbum": "Couldn't remove from “{name}”",
+        "renameAlbum": "Couldn't rename “{name}”",
+        "deleteAlbum": "Couldn't delete “{name}”"
+    },
+    "errors": {
+        "noFace": "No face was found there in “{name}”.",
+        "recognitionLeftover": "Drive can't delete what it made to find people and things in photos",
+        "pickOnDisk": "Pick a folder on one of its disks.",
+        "cantSweep": "Drive can't clear what is old from the trash",
+        "cantLook": "Drive can't see which disks are plugged in",
+        "cantWatch": "Drive can't watch “{name}” for changes",
+        "backupFailed": "“{name}” couldn't be backed up",
+        "notGuarded": "That folder isn't backed up.",
+        "guardedAlready": "That folder is backed up already.",
+        "stillGuarded": "That folder is still backed up. Stop that first.",
+        "albumDeleted": "The album “{name}” was deleted.",
+        "emptyNow": "“{name}” is empty, so it wasn't backed up.",
+        "notPruned": "It was backed up, but older backups weren't removed: {error}",
+        "nothingThen": "There's nothing to restore here",
+        "placeGone": "That place isn't in Drive anymore.",
+        "placeAway": "“{name}” isn't here right now.",
+        "inDrive": "“{name}” is in Drive's own files: they're under Drive already.",
+        "inData": "“{name}” is in Paperboard's data folder.",
+        "isDisk": "“{name}” is a disk: it's already under Drives.",
+        "isLinked": "“{name}” is already linked.",
+        "diskBusy": "Something is still using its files. Close it, then try again.",
+        "notEjectable": "It isn't a disk this computer can eject.",
+        "noEjecting": "This computer has no tool to eject disks with.",
+        // {file} is where it is on the computer
+        "keptUnreadable": "{file} can't be read: {error}",
+        "placesUnreadable": "The linked folders can't be read: {error}",
+        "noLocation": "Choose where backups go first.",
+        // {hours} is a list of numbers, such as "1, 3, 6"
+        "backupHours": "Backups run every {hours} hours.",
+        "keepRange": "Keep from 1 to {max} backups.",
+        // {size} is a number of megabytes
+        "tooMuchText": "“{name}” is over {size} MB, more text than a block reads.",
+        "notText": "“{name}” isn't a text file.",
+        "locationUnreadable": "{location} can't be read right now: {error}",
+        "notBackedUp": "“{name}” isn't backed up.",
+        "notPlace": "“{name}” isn't a place in Drive.",
+        "notPaired": "That computer isn't paired with this one.",
+        "foundTooMany": "More than {max} files and folders have these words in their names. Search with more of them, or in one folder.",
+        "notInBackedUp": "“{name}” isn't in a backed-up folder.",
+        "noBackupsYet": "“{name}” has no backups yet.",
+        "noBackupThen": "“{name}” has no backup from then.",
+        "itemNotInTrash": "“{name}” isn't in the trash.",
+        "folderNotLinked": "“{name}” isn't linked.",
+        "noDiskAt": "No disk is plugged in at “{folder}”."
+    },
+    // what flows and agents can do here. Each block has a name, what it says with its {gaps}, and names for what goes in those
+    "blocks": {
+        "categories": {
+            "drive": "Drive"
+        },
+        "names": {
+            "computer": "Computer",
+            "file": "File",
+            "folder": "Folder",
+            "hours": "Hours",
+            "item": "Item",
+            "keep": "Keep",
+            "modified": "Last Modified",
+            "name": "Name",
+            "parent": "Parent Folder",
+            "path": "Path",
+            "place": "Place",
+            "size": "Size (bytes)",
+            "text": "Text",
+            "time": "Time",
+            "words": "Words"
+        },
+        "choices": {},
+        "type": {
+            "item": {
+                "name": "Drive Item",
+                "description": "A file or folder in the drive, by its path from the drive's top, such as Photos/beach.jpg",
+                "with": {
+                    "folder": "Is Folder"
+                },
+                "about": {
+                    "size": "A file's size in bytes; 0 for a folder",
+                    "parent": "The folder it's in; empty at the drive's top"
+                }
+            },
+            "place": {
+                "name": "Place",
+                "description": "A place Drive shows, by its folder on this computer: Drive's own files, a disk plugged in, or a linked folder"
+            },
+            "computer": {
+                "name": "Computer",
+                "description": "One of the computers paired with this one, or this one"
+            }
+        },
+        "command": {
+            "create-folder": {
+                "name": "Create Folder",
+                "text": "Create a folder named {name} in {folder}",
+                "description": "Makes a folder; leave the folder it goes in empty for the drive's top"
+            },
+            "copy": {
+                "name": "Copy Item",
+                "text": "Copy {item} from {computer} into folder {folder}",
+                "description": "Copies a file or folder into a folder, from this computer's drive or another's; one of the same name stays, and the copy is numbered",
+                "gives": "Copied Item",
+                "about": {
+                    "computer": "Whose drive it's in; this computer's when left out"
+                }
+            },
+            "restore": {
+                "name": "Restore from Backup",
+                "text": "Restore {item} as it was at {time}",
+                "description": "Puts a file or folder of a backed-up folder back as its newest backup by that time held it, and moves what is there now to the trash; the newest backup when the time is 0 or left out"
+            },
+            "rename": {
+                "name": "Rename Item",
+                "text": "Rename {item} to {name}",
+                "description": "Gives a file or folder a new name, in the folder it's in",
+                "with": {
+                    "name": "New Name"
+                }
+            },
+            "move": {
+                "name": "Move Item",
+                "text": "Move {item} into folder {folder}",
+                "description": "Moves a file or folder into another folder; leave the folder empty for the drive's top"
+            },
+            "delete": {
+                "name": "Move to Trash",
+                "text": "Move {item} to the trash",
+                "description": "Moves a file or a folder to the trash, where it stays for 30 days"
+            },
+            "star": {
+                "name": "Star Item",
+                "text": "Star {item}",
+                "description": "Gives a file or folder a star, so it shows in Starred"
+            },
+            "unstar": {
+                "name": "Remove Star",
+                "text": "Remove the star from {item}",
+                "description": "Takes the star away from a file or folder"
+            },
+            "put-back": {
+                "name": "Put Back from Trash",
+                "text": "Put {item} back from the trash",
+                "description": "Puts a deleted file or folder back where it was; the newest, when the trash has several from there"
+            },
+            "delete-immediately": {
+                "name": "Delete Immediately",
+                "text": "Delete {item} immediately",
+                "description": "Deletes something in the trash for good; the newest, when the trash has several from there"
+            },
+            "empty-trash": {
+                "name": "Empty Trash",
+                "text": "Empty the trash",
+                "description": "Deletes everything in the drive's trash for good"
+            },
+            "protect-folder": {
+                "name": "Back Up a Folder",
+                "text": "Back up folder {folder} every {hours} hours, keeping {keep} backups",
+                "description": "Backs a folder up every so many hours (1, 3, 6, 12, 24 or 168) and keeps the newest backups; leave the folder empty for the whole drive"
+            },
+            "unprotect-folder": {
+                "name": "Stop Backing Up a Folder",
+                "text": "Stop backing up folder {folder}",
+                "description": "Makes no more backups of a folder; the ones it has stay"
+            },
+            "change-backup-schedule": {
+                "name": "Change Backup Schedule",
+                "text": "Back up folder {folder} every {hours} hours instead, keeping {keep} backups",
+                "description": "Backs a folder that is backed up on a schedule up every so many hours (1, 3, 6, 12, 24 or 168) and keeps that many of the newest"
+            },
+            "back-up-now": {
+                "name": "Back Up a Folder Now",
+                "text": "Back up folder {folder} now",
+                "description": "Makes a backup now of a folder that is backed up on a schedule"
+            },
+            "link-folder": {
+                "name": "Link Folder",
+                "text": "Link folder {folder} to Drive",
+                "description": "Shows a folder of this computer in Drive's sidebar, by its full path; its files stay where they are"
+            },
+            "unlink-folder": {
+                "name": "Unlink Folder",
+                "text": "Unlink folder {folder} from Drive",
+                "description": "Stops showing a linked folder in Drive, by its full path; its files stay where they are"
+            },
+            "eject-disk": {
+                "name": "Eject Disk",
+                "text": "Eject the disk at {folder}",
+                "description": "Lets a disk go so it can be pulled out, by the folder its files are in, as When a Disk Is Plugged In gives it"
+            },
+            "write-text-file": {
+                "name": "Write Text File",
+                "text": "Write {text} to file {file}",
+                "description": "Writes text to a file, replacing what it held, and makes the folders on its path"
+            },
+            "save-file": {
+                "name": "Save File",
+                "text": "Save {file} as {path}",
+                "description": "Saves a file another block gave, such as a world's export, replacing what was there, and makes the folders on its path",
+                "about": {
+                    "path": "Where it goes, with its name; the drive's top, under the file's own name, when left out"
+                }
+            }
+        },
+        "value": {
+            "files-in-folder": {
+                "name": "Files in Folder",
+                "text": "Files in folder {folder}",
+                "description": "The files and folders in a folder of the drive, folders first; leave the folder empty for the drive's top"
+            },
+            "find-files": {
+                "name": "Find Files",
+                "text": "Files named {words} in folder {folder}",
+                "description": "The files and folders whose names have these words, in a folder and all it holds; leave the folder empty for the whole drive"
+            },
+            "backed-up-folders": {
+                "name": "Backed-Up Folders",
+                "text": "Backed-up folders",
+                "description": "The folders of the drive that are backed up on a schedule"
+            },
+            "starred-items": {
+                "name": "Starred Items",
+                "text": "Starred items",
+                "description": "The files and folders of the drive with a star, the last one starred first"
+            },
+            "recent-files": {
+                "name": "Recent Files",
+                "text": "Recent files",
+                "description": "The files of the drive opened or brought in lately, the last first"
+            },
+            "trash": {
+                "name": "Items in the Trash",
+                "text": "Items in the trash",
+                "description": "What is in the drive's trash, by where each was, the last deleted first"
+            },
+            "zip": {
+                "name": "Zip of Item",
+                "text": "Zip of {item}",
+                "description": "A file or folder of the drive packed into one zip, to hand to another block or save"
+            },
+            "file": {
+                "name": "File",
+                "text": "File {file}",
+                "description": "A file in the drive, to hand to another block: a picture for a server's icon, or a world to import"
+            },
+            "text-of-file": {
+                "name": "Text of File",
+                "text": "Text of file {file}",
+                "description": "What a text file in the drive says"
+            }
+        },
+        "event": {
+            "disk-plugged-in": {
+                "name": "When a Disk Is Plugged In",
+                "text": "When a disk is plugged in",
+                "description": "Fires when a disk is plugged into this computer, such as a USB drive or an SD card",
+                "with": {
+                    "name": "Plugged-In Disk's Name",
+                    "folder": "Plugged-In Disk's Folder"
+                },
+                "about": {
+                    "folder": "Where its files are on this computer"
+                }
+            },
+            "disk-unplugged": {
+                "name": "When a Disk Is Unplugged",
+                "text": "When a disk is unplugged",
+                "description": "Fires when a disk leaves this computer, ejected or pulled out",
+                "with": {
+                    "name": "Unplugged Disk's Name",
+                    "folder": "Unplugged Disk's Folder"
+                },
+                "about": {
+                    "folder": "Where its files were on this computer"
+                }
+            },
+            "file-added": {
+                "name": "When a File Is Added",
+                "text": "When a file is added to {place}",
+                "description": "Fires when a file is added to Drive's own files, a disk or a linked folder: saved, copied or moved in, once it's whole; each file of a folder moved in fires",
+                "with": {
+                    "file": "Added File's Path",
+                    "name": "Added File's Name",
+                    "place": "Added File's Place",
+                    "item": "Added Drive Item"
+                },
+                "about": {
+                    "file": "Where it is on this computer",
+                    "item": "The file, when it's in Drive's own files"
+                }
+            },
+            "file-changed": {
+                "name": "When a File Changes",
+                "text": "When a file changes in {place}",
+                "description": "Fires when a file in Drive's own files, a disk or a linked folder is saved again",
+                "with": {
+                    "file": "Changed File's Path",
+                    "name": "Changed File's Name",
+                    "place": "Changed File's Place",
+                    "item": "Changed Drive Item"
+                },
+                "about": {
+                    "file": "Where it is on this computer",
+                    "item": "The file, when it's in Drive's own files"
+                }
+            },
+            "file-removed": {
+                "name": "When a File Is Removed",
+                "text": "When a file is removed from {place}",
+                "description": "Fires when a file leaves Drive's own files, a disk or a linked folder: deleted, put in the trash, or moved out; each file of a folder that goes fires",
+                "with": {
+                    "file": "Removed File's Path",
+                    "name": "Removed File's Name",
+                    "place": "Removed File's Place"
+                },
+                "about": {
+                    "file": "Where it was on this computer"
+                }
+            }
+        }
+    },
+    "undo": {
+        "trash": "Couldn't undo moving {what} to the trash",
+        "move": "Couldn't undo moving {what}",
+        "copy": "Couldn't undo copying {what}",
+        "rename": "Couldn't undo renaming “{name}”",
+        "make": "Couldn't undo making “{name}”",
+        "cannotTrash": "{why} Delete it yourself if you don't want it."
+    },
+    "widgets": {
+        "storage": {
+            "name": "Storage",
+            "description": "How much room is left on your computers' disks"
+        },
+        "recents": {
+            "name": "Recent files",
+            "description": "The files opened or added lately"
+        },
+        "starred": {
+            "name": "Starred",
+            "description": "The files and folders with a star"
+        },
+        "drop": {
+            "name": "Drop files",
+            "description": "Files dropped on it, or chosen from it, go into Drive"
+        }
+    },
+    "widget": {
+        "loading": "Loading…",
+        "open": "Open Drive",
+        "ofTotalNamed": "{name} · of {total}",
+        "ofTotal": "of {total}",
+        "storage": "Storage",
+        "disks": {
+            "other": "{count} disks"
+        },
+        "recentFiles": "Recent files",
+        "starredEmptyNote": "Star files and folders in Drive to keep them here.",
+        "folder": "Folder",
+        "dropFiles": "Drop files",
+        "addFiles": "Add files to Drive"
+    },
+    "add": {
+        "folders": {
+            "one": "a folder",
+            "other": "{count} folders"
+        },
+        "files": {
+            "one": "a file",
+            "other": "{count} files"
+        },
+        "foldersAndFiles": "{folders} and {files}",
+        "title": "Add {what} to Drive",
+        "add": "Add",
+        "addTo": "Add to “{name}”",
+        "noPlaces": "No place can take files now",
+        "noFoldersNote": "They can still go here.",
+        "places": "Places"
+    }
+}

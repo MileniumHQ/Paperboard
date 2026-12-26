@@ -5,6 +5,8 @@
 .env.local
 *.local
 node_modules/
+# what Cargo builds, and v0.5's code for the tests
+/target/
 dist/
 dist-ssr/
 out/

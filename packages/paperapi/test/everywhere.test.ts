@@ -1,5 +1,5 @@
 // What the page holds of other computers when answers come late, seen on the
-// wire: the real daemons' part is apps/paperboard/tests/withDaemon/everywhere.test.ts.
+// wire.
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { defineContract } from "../src/contract";
 import { onComputer } from "../src/computers";

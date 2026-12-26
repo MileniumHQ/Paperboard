@@ -1,0 +1,23 @@
+{
+    // why something at a service on the internet didn't work; {name} is what someone calls the place, such as "Google Drive"
+    "errors": {
+        "away": "“{name}” can't be reached right now.",
+        "signInEnded": "You're signed out of “{name}”. Sign in again in Settings, under Backups.",
+        "otherAccount": "That's not the account “{name}” was signed in to before.",
+        // {folder} is the name of a folder
+        "trashed": "The folder “{folder}” is in the trash of “{name}”. Take it out of there first.",
+        "full": "“{name}” is full.",
+        "tooMany": "“{name}” holds more files than Paperboard can look through.",
+        "notSecure": "That isn't an address that begins with https://.",
+        "denied": "Access wasn't allowed.",
+        "tooLate": "Nobody signed in for too long.",
+        "busy": "Another program on this computer is in the way. Close other copies of Paperboard and try again."
+    },
+    // the browser tab after signing in; {name} is a service such as "Dropbox"
+    "page": {
+        "done": "{name} is connected",
+        "doneNote": "You can close this tab and go back to Paperboard.",
+        "failed": "{name} wasn't connected",
+        "failedNote": "Close this tab and try again in Paperboard."
+    }
+}

@@ -31,6 +31,8 @@ import { ml_kem768, x25519Pair, x25519Shared } from "./hybrid";
 
 /** the largest encrypted frame either side accepts, before base64url */
 export const SESSION_MAX_FRAME_BYTES = 1024 * 1024;
+/** a frame that starts with this holds bytes, which a computer from v0.6 talks in; any other holds JSON */
+const BYTES = 0;
 /** how long a session may go without an authenticated heartbeat */
 export const SESSION_IDLE_MS = 45_000;
 
@@ -144,7 +146,7 @@ function counterIv(direction: number, seq: number): Uint8Array<ArrayBuffer> {
 let openSession: (keys: SessionKeys, role: "client" | "daemon", opts: SessionOptions, pass?: BrowserPass | null) => Promise<Session>;
 
 interface SessionOptions {
-    /** each message the peer sends, in order, once its ready has come */
+    /** each message the peer sends, in order, once its ready has come: bytes come as a Uint8Array */
     dispatch: (body: unknown) => void;
     /** hands a wire message to the relay; called in order */
     transmit: (message: SessionWire) => void;
@@ -233,6 +235,11 @@ export class Session {
             } catch {
                 throw new CloudContractError("bad_proof", "frame.ciphertext", "a frame that doesn't decrypt");
             }
+            if (plain[0] === BYTES && this.#peerReady) {
+                this.#dispatch(plain.subarray(1));
+                this.#lastHeard = Math.max(this.#lastHeard, now);
+                return;
+            }
             const inner = parseJson(new TextDecoder("utf-8", { fatal: true }).decode(plain), SESSION_MAX_FRAME_BYTES, "frame");
             if (!this.#peerReady) {
                 this.#peerPass = decode(sessionReady, inner, "frame").pass ?? null;
@@ -247,13 +254,13 @@ export class Session {
         }
     }
 
-    #enqueueSend(inner: object): Promise<void> {
+    #enqueueSend(inner: object | Uint8Array): Promise<void> {
         const next = this.#sending.then(async () => {
             this.#check();
             try {
                 const seq = this.#sendSeq++;
                 const iv = counterIv(this.#sendDir, seq);
-                const plain = new TextEncoder().encode(JSON.stringify(inner));
+                const plain = inner instanceof Uint8Array ? concatBytes(Uint8Array.of(BYTES), inner) : new TextEncoder().encode(JSON.stringify(inner));
                 if (plain.length > SESSION_MAX_FRAME_BYTES) throw new CloudContractError("malformed", "message", "too large for one frame");
                 const ciphertext = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: iv }, this.#keys.send, plain));
                 this.#transmit({ type: "session:frame", seq, ciphertext: base64UrlEncode(ciphertext) });
@@ -266,10 +273,10 @@ export class Session {
         return next;
     }
 
-    /** one message to the peer; refused until the peer's ready came */
+    /** one message to the peer, bytes as they are and anything else as JSON; refused until the peer's ready came */
     send(body: unknown): Promise<void> {
         if (!this.#peerReady) return Promise.reject(new CloudContractError("bad_proof", "session", "the other end isn't ready"));
-        return this.#enqueueSend({ kind: "message", body });
+        return this.#enqueueSend(body instanceof Uint8Array ? body : { kind: "message", body });
     }
 
     /** the heartbeat to send at least every SESSION_IDLE_MS / 3 */

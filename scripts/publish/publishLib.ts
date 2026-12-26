@@ -67,26 +67,17 @@ export function archOf(t: Target): Arch {
     return t.endsWith("arm64") ? "arm64" : "x64";
 }
 
-export const BUN_TARGET_MAP: Record<Target, string> = {
-    "linux-x64": "bun-linux-x64",
-    "linux-arm64": "bun-linux-arm64",
-    "macos-x64": "bun-darwin-x64",
-    "macos-arm64": "bun-darwin-arm64",
-    "windows-x64": "bun-windows-x64",
-};
-
-// `bun build --compile` embeds the runtime of the Bun that runs it, so a
-// release ships whatever Bun the publisher has installed. The root
+// Bun builds the page that Papercrane carries, and packs a release. The root
 // package.json `packageManager` pin is the version CI gates against; the
-// publisher refuses to compile with any other. Returns the refusal message,
-// or null when the running Bun is the pinned one.
+// publisher refuses to run with any other. Returns the refusal message, or
+// null when the running Bun is the pinned one.
 export function bunPinMismatch(packageManager: unknown, running: string): string | null {
     const match =
         typeof packageManager === "string" ? /^bun@(\d+\.\d+\.\d+)$/.exec(packageManager) : null;
     if (!match) return `package.json packageManager must pin an exact Bun (bun@x.y.z), got ${JSON.stringify(packageManager)}`;
     const pinned = match[1];
     if (running === pinned) return null;
-    return `release binaries embed the running Bun: pinned bun@${pinned}, running bun@${running}. Install Bun ${pinned} before publishing.`;
+    return `Releases are made with bun@${pinned}, and this is bun@${running}. Install Bun ${pinned} before publishing.`;
 }
 
 // One repo, one release line: a version's tag is `v<version>` and its single
@@ -172,25 +163,38 @@ export function paperboardPackages(target: Target, version: string): {
     }));
 }
 
-// Whether a published Paperboard file is what the app updates itself with.
+// A panel's archive on a release, by the ID in its manifest.
+export function panelFileName(id: string, target: Target): string {
+    return `panel-${id}-${target}.tar.gz`;
+}
+
+// Whether a published Paperboard file is what v0.5's app updates itself with.
 export function isUpdatePayload(file: string): boolean {
     return !PACKAGE_EXTENSIONS.some((ext) => file.endsWith(`.${ext}`));
 }
 
 // The files the download index records from a release. A family of packages
-// (the Linux deb and rpm, the Windows MSI) is expected only on a release that
-// ships it, so a release made before one still re-indexes; a release with
-// some of a family is missing the rest.
+// (the Linux deb and rpm, the Windows MSI, the panels) is expected only on a
+// release that ships it, so a release made before one still re-indexes; a
+// release with some of a family is missing the rest.
+export interface ReleaseAsset {
+    app: DlApp | "panel";
+    target: Target;
+    file: string;
+}
+
 export function expectedReleaseAssets(
     onRelease: ReadonlySet<string>,
     version: string,
-): { app: DlApp; target: Target; file: string }[] {
-    const families = (["linux", "windows"] as const).map((os) =>
+    panelIds: string[] = [],
+): ReleaseAsset[] {
+    const panels = panelIds.flatMap((id) => ALL_TARGETS.map((target) => ({ app: "panel" as const, target, file: panelFileName(id, target) })));
+    const families: ReleaseAsset[][] = (["linux", "windows"] as const).map((os) =>
         ALL_TARGETS.filter((target) => osOf(target) === os).flatMap((target) =>
             paperboardPackages(target, version).map((pkg) => ({ app: "pb" as DlApp, target, file: pkg.releaseFile })),
         ),
     );
-    const packages = families.filter((family) => family.some((pkg) => onRelease.has(pkg.file))).flat();
+    const packages = [...families, panels].filter((family) => family.some((pkg) => onRelease.has(pkg.file))).flat();
     return [
         ...ALL_TARGETS.map((target) => ({ app: "pb" as DlApp, target, file: assetFileName("pb", target) })),
         ...packages,
@@ -198,7 +202,7 @@ export function expectedReleaseAssets(
     ];
 }
 
-// What building the Linux packages needs beyond electron-builder itself,
+// What building the Linux packages needs beyond Rust and Bun,
 // named before a Linux build starts rather than after the AppImage is built.
 export function missingLinuxPackageTools(which: (cmd: string) => string | null): string | null {
     return which("rpmbuild")
@@ -206,7 +210,7 @@ export function missingLinuxPackageTools(which: (cmd: string) => string | null):
         : "Building the Linux rpm needs rpmbuild: install rpm (Debian, Ubuntu), rpm-tools (Arch) or rpm-build (Fedora).";
 }
 
-// The app keys a release build carries (apps/paperboard/src/main/env.d.ts),
+// The app keys a release build carries (packages/online/build.rs),
 // from apps/paperboard/.env.local on a computer or the release workflow's
 // secrets. A build without one would ship a feature that can't work, such as
 // Google Drive backups with no client to sign in with.
@@ -299,6 +303,12 @@ export function buildCraneIndex(
 }
 
 // URL-shape guards: the worker's own (services/origami/src/downloadUrl.ts)
+// A release's version is three numbers: the app compares nothing else of it
+// (apps/daemon/src/group/look.rs), so one with more would never be newer.
+export function isReleaseVersion(v: string): boolean {
+    return /^\d+\.\d+\.\d+$/.test(v);
+}
+
 export function isValidVersionSegment(v: string): boolean {
     return VERSION_SEGMENT.test(v);
 }
@@ -343,14 +353,17 @@ export function mergeVersionRecord(
     return { latest: version, versions };
 }
 
-// electron-updater feed (paperboard only): one feed per OS covering all
-// architectures of that OS, so no feed clobbers another. File URLs point
-// at the dl "latest" alias, which 302s to the current GitHub assets.
+// The app's update feed: one per OS covering all architectures of that OS, so
+// no feed clobbers another. File URLs point at the dl "latest" alias, which
+// 302s to the current GitHub assets. v0.5 reads it with electron-updater, and
+// newer apps with apps/daemon/src/app_update.rs, which wants each file
+// signed. It's JSON in a file named .yml, as JSON is YAML too.
 export interface YmlEntry {
     target: Target;
     file: string;
     sha512: string;
     size: number;
+    signature: string;
 }
 
 // One electron-updater feed per channel file the updater requests. macOS
@@ -383,21 +396,11 @@ export function buildLatestYml(
     releaseDate: string,
 ): { key: string; text: string } {
     if (!entries.length) throw new Error(`No update artifacts for ${feed}`);
-    const yamlLines = [`version: ${version}`, `files:`];
-    for (const e of entries) {
-        yamlLines.push(
-            `  - url: ${dlFileUrl("pb", "latest", e.file)}`,
-            `    sha512: ${e.sha512}`,
-            `    size: ${e.size}`,
-        );
-    }
-    const primary = entries[0];
-    yamlLines.push(
-        `path: ${dlFileUrl("pb", "latest", primary.file)}`,
-        `sha512: ${primary.sha512}`,
-        `releaseDate: '${releaseDate}'`,
-    );
-    return { key: r2YmlKey(feed), text: yamlLines.join("\n") };
+    // v0.5 takes the first file that it can use, and names it by these two
+    const ordered = [...entries].sort((a, b) => Number(isUpdatePayload(b.file)) - Number(isUpdatePayload(a.file)));
+    const files = ordered.map(({ file, sha512, size, signature }) => ({ url: dlFileUrl("pb", "latest", file), sha512, size, signature }));
+    const feedFile = { version, files, path: files[0]!.url, sha512: files[0]!.sha512, releaseDate };
+    return { key: r2YmlKey(feed), text: JSON.stringify(feedFile, null, 2) };
 }
 
 // The checksum list the install scripts read (packages/npx/

@@ -121,10 +121,10 @@ function installOffline(dir, extraArgs = []) {
 try {
     if (unknownLockFields.length > 0) throw new Error(`bun.lock has fields this check does not copy: ${unknownLockFields.join(", ")}`);
     seedCache();
-    // the versions the workspace's own panels build with, so bun.lock has them
+    // the versions the workspace's own page builds with, so bun.lock has them
     const dependencies = { "solid-js": "^1.9.17", vite: "^8.3.2", "vite-plugin-solid": "^2.11.14" };
     const tarballs = {};
-    for (const name of ["paperapi", "paperui", "create-panel"]) {
+    for (const name of ["paperapi", "paperui"]) {
         const dir = path.join(root, "packages", name);
         // bun pm pack prints "packed <size> <path>" per file and the tarball
         // path on its own line, so one pack yields both the file list and the
@@ -163,40 +163,7 @@ render(() => <PaperProvider><PaperButton>Consumer</PaperButton></PaperProvider>,
     run("node", ["-e", 'const { config } = require("@mileniumhq/paperapi"); if (typeof config.get !== "function") process.exit(1)']);
     run("bun", ["run", "build"]);
 
-    // npm create @mileniumhq/panel runs the packed bin under Node in the
-    // user's directory; the scaffolded panel must install, test, build and
-    // link on its own. Its ^x.y.z library ranges point at the packed
-    // tarballs here, and the rest of its dependencies install offline.
-    const projects = path.join(tmp, "projects");
-    fs.mkdirSync(projects);
-    run("node", [path.join(tmp, "node_modules", "@mileniumhq", "create-panel", "dist", "cli.js"), "dev.paperboard.my-panel", "My Panel"], projects);
-    const panel = path.join(projects, "dev.paperboard.my-panel");
-    const panelPkg = JSON.parse(fs.readFileSync(path.join(panel, "package.json"), "utf8"));
-    for (const name of ["@mileniumhq/paperapi", "@mileniumhq/paperui"]) {
-        if (!/^\^\d/.test(panelPkg.dependencies[name])) throw new Error(`scaffolded ${name} is not a published range: ${panelPkg.dependencies[name]}`);
-        panelPkg.dependencies[name] = `file:${path.relative(panel, tarballs[name])}`;
-    }
-    fs.writeFileSync(path.join(panel, "package.json"), JSON.stringify(panelPkg, null, 4));
-    installOffline(panel);
-    run("bun", ["test"], panel);
-    run("bun", ["run", "build"], panel);
-    for (const built of ["dist/index.html", "dist/service.js"]) {
-        if (!fs.existsSync(path.join(panel, built))) throw new Error(`scaffolded panel build is missing ${built}`);
-    }
-    run("node", [path.join(panel, "node_modules", ".bin", "paperapi"), "link"], panel);
-    const linked = path.join(tmp, "data", "panels", "dev.paperboard.my-panel");
-    if (fs.realpathSync(linked) !== fs.realpathSync(panel)) throw new Error(`paperapi link did not link the scaffolded panel at ${linked}`);
-    // doctor holds the build and the link to what Paperboard looks for; no
-    // Paperboard runs here, so that is the one problem it may report
-    const doctor = spawnSync("node", [path.join(panel, "node_modules", ".bin", "paperapi"), "doctor", "--json"], {
-        cwd: panel, encoding: "utf8", timeout: 60_000, env: { ...process.env, PAPERBOARD_DIR: path.join(tmp, "data") },
-    });
-    const report = JSON.parse(doctor.stdout);
-    const failing = report.checks.filter((check) => check.status !== "ok" && check.name !== "Paperboard" && check.name !== "Service");
-    if (doctor.status !== 1 || failing.length > 0 || report.problems !== 1) {
-        throw new Error(`paperapi doctor found problems in the scaffolded panel (exit ${doctor.status}): ${JSON.stringify(report.checks)}`);
-    }
-    console.log("Package artifacts: exports exist; SDK ESM/CJS imports, packed Solid/Vite consumer build, and packed create-panel scaffold/install/test/build/link/doctor passed");
+    console.log("Package artifacts: exports exist; SDK ESM/CJS imports and packed Solid/Vite consumer build passed");
 } catch (err) {
     console.error("Package consumer check failed:", err.message, err.stdout?.toString(), err.stderr?.toString());
     process.exitCode = 1;

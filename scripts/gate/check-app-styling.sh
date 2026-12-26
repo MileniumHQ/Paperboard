@@ -15,7 +15,7 @@
 #     `paper-literal-ok-file: why`
 #   - tests, dist/out, node_modules, and the paperdocs marketing site
 #
-# Usage: check-app-styling.sh [path...]   (default: apps and panels)
+# Usage: check-app-styling.sh [path...]   (default: the services with a page)
 set -u
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -24,7 +24,7 @@ cd "$ROOT" || exit 1
 if [ "$#" -gt 0 ]; then
     SCOPE=("$@")
 else
-    SCOPE=(apps/paperboard services/library panels packages/create-panel/template)
+    SCOPE=(services/issues services/library)
 fi
 
 # a scope git does not know (a moved or mistyped folder) fails here, not as

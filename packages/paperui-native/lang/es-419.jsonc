@@ -1,0 +1,283 @@
+{
+    "close": "Cerrar",
+    "back": "Volver",
+    "dismiss": "Descartar",
+    "copied": "Copiado",
+    "details": "Detalles",
+    "noChooser": "No se pudo abrir el selector de archivos",
+    "edit": {
+        "cut": "Cortar"
+    },
+    "terminal": {
+        "copy": "Copiar",
+        "paste": "Pegar",
+        "find": "Buscar…",
+        "copyOutput": "Copiar última salida",
+        "previousPrompt": "Prompt anterior",
+        "nextPrompt": "Prompt siguiente",
+        "copyOutputFailed": "No se pudo copiar la última salida",
+        "noOutput": "Aún no ha terminado ningún comando en este shell. bash, zsh, fish y PowerShell marcan sus comandos; sh y cmd no.",
+        "outputRefused": "El portapapeles rechazó la salida.",
+        "outputCopied": "Última salida copiada",
+        "cancel": "Cancelar",
+        "copied": "Selección copiada",
+        "copyFailed": "No se pudo copiar",
+        "nothingSelected": "No hay nada seleccionado. Selecciona texto en la pantalla y luego copia.",
+        "copyRefused": "El portapapeles rechazó la selección.",
+        "pasteFailed": "No se pudo pegar",
+        "clipboardUnreadable": "No se pudo leer el portapapeles aquí. Pega con {shortcut} en su lugar."
+    },
+    "tabs": {
+        "alongTop": "Pestañas arriba",
+        "downSide": "Pestañas al costado"
+    },
+    "console": {
+        "selectAll": "Seleccionar todo"
+    },
+    "select": {
+        "placeholder": "Selecciona…",
+        "search": "Buscar",
+        "noMatches": "Sin resultados"
+    },
+    "files": {
+        "up": "Carpeta contenedora",
+        "saveFailed": "No se pudo guardar el archivo",
+        "openFailed": "No se pudo abrir esta carpeta",
+        "tryAgain": "Intentar de nuevo",
+        "empty": "Esta carpeta está vacía",
+        "name": "Nombre",
+        "modified": "Modificado",
+        "size": "Tamaño",
+        "place": "Ubicación",
+        "kind": "Tipo",
+        "items": {
+            "one": "{count} elemento",
+            "other": "{count} elementos",
+            "many": "{count} de elementos"
+        },
+        "more": "{name} y {count} más",
+        "today": "hoy, {time}",
+        "yesterday": "ayer, {time}",
+        "tomorrow": "mañana, {time}",
+        "morning": "{hour}:{minute} a.m.",
+        "afternoon": "{hour}:{minute} p.m.",
+        "date": "{day} {month}",
+        "dateOfYear": "{day} {month} {year}",
+        "dateAt": "{date}, {time}",
+        "dateAndTime": "{date}, {time}",
+        "dateAndClock": "{date} · {time}",
+        "plainDate": "{day}/{month}/{year}",
+        "preview": {
+            "failed": "No se pudo abrir {name}",
+            "damaged": "Puede que esté dañado.",
+            "again": "Intentar de nuevo",
+            "open": "Abrir",
+            "details": "Detalles",
+            "zoomIn": "Acercar",
+            "zoomOut": "Alejar",
+            "fit": "Ajustar",
+            "fitWidth": "Ajustar al ancho",
+            "save": "Guardar",
+            "loadAgain": "Cargar de nuevo",
+            "changed": "Este archivo cambió después de que lo abriste. Si guardas, tu texto lo reemplaza.",
+            "unsaved": "¿Guardar los cambios?",
+            "willBeLost": "Tus cambios en “{name}” se perderán si no los guardas.",
+            "dontSave": "No guardar",
+            "cut": "Mostrando los primeros {size} MB.",
+            "firstRows": "Mostrando las primeras {count} filas.",
+            "someRows": "Mostrando {shown} de {total} filas."
+        },
+        "months": {"1": "ene", "2": "feb", "3": "mar", "4": "abr", "5": "may", "6": "jun", "7": "jul", "8": "ago", "9": "sep", "10": "oct", "11": "nov", "12": "dic"},
+        "wholeMonths": {"1": "enero", "2": "febrero", "3": "marzo", "4": "abril", "5": "mayo", "6": "junio", "7": "julio", "8": "agosto", "9": "septiembre", "10": "octubre", "11": "noviembre", "12": "diciembre"},
+        "monthOfYear": "{month} de {year}",
+        "wholeDays": {"1": "lunes", "2": "martes", "3": "miércoles", "4": "jueves", "5": "viernes", "6": "sábado", "7": "domingo"},
+        "days": {"1": "lun", "2": "mar", "3": "mié", "4": "jue", "5": "vie", "6": "sáb", "7": "dom"},
+        "thisDay": "hoy",
+        "lastDay": "ayer",
+        "dayOf": "{weekday}, {date}",
+        "daysOf": "{day}–{last} {month} {year}",
+        "fromTo": "{from} – {to}",
+        "kinds": {
+            "folder": "Carpeta",
+            "image": "Imagen",
+            "video": "Video",
+            "audio": "Audio",
+            "pdf": "Documento PDF",
+            "model": "Modelo 3D",
+            "markdown": "Documento Markdown",
+            "code": "Código",
+            "text": "Texto",
+            "document": "Documento",
+            "spreadsheet": "Hoja de cálculo",
+            "presentation": "Presentación",
+            "font": "Fuente",
+            "archive": "Archivo comprimido",
+            "extension": "Archivo {extension}",
+            "file": "Archivo"
+        },
+        "browser": {
+            "refresh": "Actualizar archivos",
+            "tree": "Archivos de {root}",
+            "unsaved": "Cambios sin guardar",
+            "loading": "Cargando…",
+            "empty": "Esta carpeta está vacía",
+            "saving": "Guardando…",
+            "actions": "Acciones del archivo",
+            "reload": "Recargar desde el disco",
+            "chooseTitle": "Elige un archivo",
+            "chooseHint": "Elige un archivo a la izquierda para verlo o editarlo.",
+            "opening": "Abriendo…",
+            "openFailed": "No se pudo abrir {name}",
+            "contents": "Contenido de {name}",
+            "unavailable": "Este archivo no se puede mostrar aquí",
+            "cursor": "Ln {line}, Col {column}",
+            "languages": {
+                "plainText": "Texto sin formato",
+                "properties": "Propiedades",
+                "shell": "Shell",
+                "config": "Configuración",
+                "log": "Registro"
+            },
+            "revert": "Revertir cambios",
+            "wordWrap": "Ajuste de línea",
+            "lineNumbers": "Números de línea",
+            "copyPath": "Copiar ruta",
+            "pathCopied": "Ruta copiada",
+            "saved": "Guardado",
+            "changedElsewhere": "{name} se modificó en otro lugar",
+            "saveTitle": "¿Guardar los cambios en {name}?",
+            "discard": "Descartar",
+            "saveHint": "Perderás los cambios si no los guardas.",
+            "tooLarge": "{name} pesa más de 2 MB, demasiado para abrirlo aquí.",
+            "notText": "{name} no es texto UTF-8 (puede ser un archivo binario), así que no se puede abrir aquí.",
+            "openAgain": "Abre el archivo de nuevo antes de guardarlo.",
+            "notSaved": "No se pudo guardar el archivo.",
+            "save": "Guardar"
+        },
+        "path": "Ruta de la carpeta",
+        "view": "Vista",
+        "icons": "Como íconos",
+        "list": "Como lista",
+        "chosen": {
+            "one": "{count} seleccionada",
+            "other": "{count} seleccionadas",
+            "many": "{count} de seleccionadas"
+        },
+        "longDate": "{day} de {month} de {year}"
+    },
+    "keys": {
+        "Delete": "Supr",
+        "Enter": "Intro",
+        "Shift": "Mayús"
+    },
+    "map": {
+        // a small button after two fields for a place
+        "go": "Ir",
+        "numbersOnly": "Solo números",
+        "tileFailed": "No se pudo dibujar un mosaico del mapa"
+    },
+    "shortcut": "Ctrl+Shift+{key}",
+    "styled": {
+        "bold": "Negrita",
+        "italic": "Cursiva",
+        "underline": "Subrayado",
+        "strikethrough": "Tachado",
+        "hidden": "Ofuscado",
+        "clear": "Borrar formato"
+    },
+    "phoneKeys": {
+        "label": "Teclas",
+        "hide": "Ocultar teclado",
+        "esc": "Esc",
+        "escName": "Escape",
+        "tab": "Tab",
+        "ctrl": "Ctrl",
+        "ctrlName": "Control",
+        "left": "Izquierda",
+        "down": "Abajo",
+        "up": "Arriba",
+        "right": "Derecha",
+        "copyName": "Copiar la selección o la salida del último comando",
+        "alt": "Alt",
+        "pipe": "Barra vertical",
+        "tilde": "Tilde",
+        "slash": "Barra",
+        "dash": "Guion",
+        "home": "Inicio",
+        "end": "Fin",
+        "pageUp": "RePág",
+        "pageUpName": "Retroceder página",
+        "pageDown": "AvPág",
+        "pageDownName": "Avanzar página"
+    },
+    "find": {
+        "placeholder": "Buscar",
+        "at": "{place} de {count}",
+        "label": "Buscar en esta terminal",
+        "noMatches": "Sin resultados",
+        "previous": "Resultado anterior",
+        "next": "Resultado siguiente",
+        "close": "Cerrar búsqueda"
+    },
+    "paste": {
+        "title": {
+            "one": "¿Pegar {count} línea?",
+            "other": "¿Pegar {count} líneas?",
+            "many": "¿Pegar {count} de líneas?"
+        },
+        "body": {
+            "one": "Se ejecuta como comando en cuanto se pega.",
+            "other": "Cada línea se ejecuta como comando en cuanto se pega.",
+            "many": "Cada línea se ejecuta como comando en cuanto se pega."
+        }
+    },
+    "home": {
+        "edit": "Editar",
+        "done": "Listo",
+        "add": "Agregar widgets",
+        "pages": "Páginas",
+        "page": "Página {page} de {pages}",
+        "gallery": "Galería de widgets",
+        "back": "Volver a todos los widgets",
+        "movable": "{name}, {size}. Arrastra o usa las flechas para moverlo, Suprimir para quitarlo.",
+        "remove": "Quitar {name} de Inicio",
+        "more": {
+            "one": "+{count} más",
+            "many": "+{count} más",
+            "other": "+{count} más"
+        }
+    },
+    "symbolInput": {
+        "label": "Ícono",
+        "tabs": {
+            "icon": "Ícono",
+            "emoji": "Emoji",
+            "monogram": "Monograma"
+        },
+        "search": "Buscar",
+        "noResults": "Nada coincide con “{query}”",
+        "sections": {
+            "smileys": "Caras y emociones",
+            "people": "Personas y cuerpo",
+            "animals": "Animales y naturaleza",
+            "food": "Comida y bebida",
+            "travel": "Viajes y lugares",
+            "activities": "Actividades",
+            "objects": "Objetos",
+            "symbols": "Símbolos",
+            "flags": "Banderas"
+        },
+        "tone": "Tono de piel",
+        "tones": {
+            "default": "Predeterminado",
+            "light": "Claro",
+            "mediumLight": "Claro medio",
+            "medium": "Medio",
+            "mediumDark": "Oscuro medio",
+            "dark": "Oscuro"
+        },
+        "letters": "Letras",
+        "lettersHint": "Usa hasta {count} letras o números",
+        "use": "Usar"
+    }
+}

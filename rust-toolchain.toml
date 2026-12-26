@@ -1,0 +1,6 @@
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["clippy", "rustfmt"]
+# What a Mac's small Linux loads is for Intel (packages/linux/low)
+targets = ["x86_64-unknown-linux-gnu"]

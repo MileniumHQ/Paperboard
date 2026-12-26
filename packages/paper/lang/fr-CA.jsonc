@@ -1,0 +1,112 @@
+{
+    "trouble": {
+        "unreachable": "Impossible de le joindre. Assurez-vous qu’il est allumé et sur ce réseau.",
+        "wrongCode": {
+            "one": "Ce code n’est pas le bon. Attendez {count} seconde avant de réessayer.",
+            "other": "Ce code n’est pas le bon. Attendez {count} secondes avant de réessayer.",
+            "many": "Ce code n’est pas le bon. Attendez {count} de secondes avant de réessayer."
+        },
+        "wait": {
+            "one": "Attendez {count} seconde avant de réessayer.",
+            "other": "Attendez {count} secondes avant de réessayer.",
+            "many": "Attendez {count} de secondes avant de réessayer."
+        },
+        "tooManyGuesses": "Trop de codes incorrects. Affichez-en un nouveau sur cet ordinateur.",
+        "noCode": "Cet ordinateur n’affiche aucun code, ou plus maintenant. Affichez-en un nouveau là-bas.",
+        "noAddress": "Ce n’est pas l’adresse d’un ordinateur.",
+        "itself": "Un ordinateur ne peut pas être jumelé avec lui-même.",
+        "otherVersion": "Les deux ordinateurs ont des versions de Paperboard qui ne se comprennent pas. Mettez les deux à jour.",
+        "notHeardOf": "Il ne connaît pas encore cet ordinateur.",
+        "interrupted": "Un des deux ordinateurs a été retiré entre-temps. Jumelez-les de nouveau.",
+        "tooLarge": "Ce que partage cet ordinateur est trop volumineux pour le jumelage. Jumelez-le depuis l’autre ordinateur."
+    },
+    "away": {
+        "unreachable": "Impossible de joindre {computer}",
+        "unreachableHint": "L’ordinateur est peut-être éteint ou hors de ce réseau. Paperboard continue d’essayer.",
+        "outdated": "{computer} a une autre version de {panel}",
+        "outdatedHint": "Mettez à jour {panel} sur les deux ordinateurs.",
+        "missing": "{computer} n’a pas {panel}",
+        "disabled": "{panel} est désactivé sur {computer}",
+        "disabledHint": "Rien ne s’exécute là-bas tant que vous ne l’activez pas. Ses paramètres et ses fichiers restent comme vous les avez laissés.",
+        "failed": "{panel} ne répond pas sur {computer}",
+        "failedHint": "Paperboard continue d’essayer."
+    },
+    // why a file that was on its way didn't get there
+    "files": {
+        "gone": "Il n’est plus là.",
+        "slow": "Rien n’est arrivé pendant une minute, alors le transfert a été arrêté.",
+        "changed": "Il a changé pendant le transfert."
+    },
+    // why a block, such as "Send Message", can't do what a flow or an agent asked
+    "blocks": {
+        "noBlock": "Il n’y a pas de bloc {block} ici.",
+        // {most} is a size, such as "10 MB"
+        "fileTooBig": "{name} est trop volumineux. La limite est de {most}.",
+        "stopped": "Ça s’est arrêté avant la fin.",
+        "noInput": "Il n’y a pas d’entrée nommée {input}.",
+        "needed": "Il manque {input}.",
+        // {than} is a list of names
+        "notOneOf": "{input} doit être l’un de ces choix : {than}.",
+        "notWhole": "{input} doit être un nombre entier.",
+        "tooSmall": "{input} ne peut pas être inférieur à {than}.",
+        "tooBig": "{input} ne peut pas être supérieur à {than}.",
+        "tooLong": "{input} ne peut pas dépasser {than} caractères.",
+        "wrong": {
+            // {than} is one of the sentences below
+            "input": "{input} : {than}",
+            "any": "Il faut quelque chose ici.",
+            "text": "Il faut du texte ici.",
+            "number": "Il faut un nombre ici.",
+            "timestamp": "Il faut une heure ici, en millisecondes.",
+            "duration": "Il faut une durée ici, en millisecondes.",
+            "boolean": "Il faut vrai ou faux ici.",
+            "color": "Il faut une couleur ici, comme #3366ff.",
+            "url": "Il faut une adresse Web ici.",
+            "file": "Il faut un fichier ici.",
+            "image": "Il faut une image ici.",
+            "secret": "Il faut un secret ici.",
+            "list": "Il faut une liste ici.",
+            "object": "Ce n’est pas le genre de chose qui va ici."
+        }
+    },
+    "errors": {
+        "gone": "Il n’est plus là.",
+        "goneNamed": "« {name} » n’est plus là.",
+        "notAllowed": "Paperboard n’a pas la permission de faire cela à cet endroit.",
+        "readOnly": "Ce dossier est en lecture seule.",
+        "diskFull": "Il ne reste pas assez d’espace libre sur ce disque.",
+        "system": "L’ordinateur indique : {error}"
+    },
+    // how something is backed up
+    "backups": {
+        "howOften": "Fréquence",
+        "everyHour": "Toutes les heures",
+        "everyDay": "Tous les jours",
+        "everyWeek": "Toutes les semaines",
+        "keep": "Conserver",
+        "keepNote": "Les sauvegardes périodiques plus anciennes sont supprimées. Les sauvegardes faites avec Sauvegarder maintenant sont conservées.",
+        "newest": {
+            "one": "La plus récente",
+            "many": "Les {count} plus récentes",
+            "other": "Les {count} plus récentes"
+        },
+        "everyDays": "Tous les {days} jours",
+        "everyHours": "Toutes les {hours} heures",
+        "where": "Où doivent aller les sauvegardes de {name}?",
+        "whereBody": "Ce qu’il sauvegarde est copié ici depuis {computer}. Une sauvegarde conservée sur {computer} même est perdue avec lui.",
+        "whereHint": "Chaque ordinateur que vous ajoutez est aussi un emplacement. Ajoutez un périphérique de stockage ou un stockage infonuagique dans Paramètres › Sauvegardes.",
+        "use": "Utiliser cet emplacement",
+        "cancel": "Annuler",
+        "later": "Pas encore prêt"
+    },
+    "sizes": {
+        "bytes": {
+            "one": "{count} octet",
+            "other": "{count} octets"
+        },
+        "kb": "{amount} Ko",
+        "mb": "{amount} Mo",
+        "gb": "{amount} Go",
+        "tb": "{amount} To"
+    }
+}

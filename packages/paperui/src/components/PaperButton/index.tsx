@@ -141,6 +141,18 @@ export function PaperButton(props: PaperButtonProps) {
     // in a group, it is one of the group's segments, at the group's size
     const group = usePaperButtonGroup();
     const size = () => (group ? group.size() : (local.size ?? "medium"));
+    const [element, setElement] = createSignal<HTMLButtonElement>();
+    if (group) {
+        createEffect(
+            on([element, () => String(props["aria-pressed"]) === "true"], ([own, pressed]) => {
+                if (own) group.hold(own, pressed);
+            }),
+        );
+        onCleanup(() => {
+            const own = element();
+            if (own) group.hold(own, false);
+        });
+    }
 
     const content = children(() => local.children);
     // an icon button given its glyph's name as text
@@ -187,7 +199,10 @@ export function PaperButton(props: PaperButtonProps) {
             target={local.target}
             rel={local.rel}
             {...rest}
-            ref={local.ref}
+            ref={(own: HTMLButtonElement) => {
+                setElement(own);
+                if (typeof local.ref === "function") local.ref(own);
+            }}
             class={className()}
             classList={local.classList}
             style={mergeStyle(roleStyle(), local.style)}

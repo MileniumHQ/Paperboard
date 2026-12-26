@@ -1,0 +1,49 @@
+{
+    "archive": "Archive",
+    "named": "« {name} »",
+    "items": {
+        "one": "{count} élément",
+        "other": "{count} éléments"
+    },
+    "taken": {
+        "titleNamed": "« {name} » existe déjà ici",
+        "title": {
+            "other": "{count} éléments existent déjà ici"
+        },
+        "body": {
+            "one": "Conservez les deux, et celui que vous ajoutez reçoit un numéro après son nom, ou remplacez celui qui s’y trouve.",
+            "other": "Conservez les deux, et ceux que vous ajoutez reçoivent un numéro après leur nom, ou remplacez ceux qui s’y trouvent."
+        },
+        "replace": "Remplacer",
+        "keepBoth": "Conserver les deux",
+        "cancel": "Annuler"
+    },
+    "errors": {
+        "notFolder": "« {name} » n’est pas un dossier.",
+        "notFile": "« {name} » n’est pas un fichier.",
+        "changedSince": "Il a changé après son ouverture.",
+        "notPath": "« {name} » n’est pas un chemin.",
+        "emptyName": "Un nom ne peut pas être vide.",
+        "ownName": "« {name} » ne peut pas être un nom.",
+        "slashes": "Un nom ne peut pas contenir « / » ni « \\ ».",
+        "invisible": "Un nom ne peut pas contenir de caractères de contrôle.",
+        "longName": "Ce nom est trop long.",
+        "outside": "« {name} » mène à l’extérieur de ce dossier.",
+        "paperboard": "Le dossier de données de Paperboard ne peut pas être ouvert ni modifié ici.",
+        "whole": "C’est tout le dossier.",
+        "taken": "Quelque chose s’appelle déjà « {name} » là-bas.",
+        "noTrash": "Cet emplacement ne peut pas avoir de corbeille.",
+        "noTrashFor": "« {name} » ne peut pas aller à la corbeille.",
+        "notInTrash": "Cela n’est plus dans la corbeille.",
+        "holdsPaperboard": "« {name} » contient le dossier de données de Paperboard.",
+        "holdsTrash": "« {name} » a sa propre corbeille. Videz-la d’abord.",
+        "holdsArriving": "Quelque chose est encore en route vers « {name} ».",
+        "unreadableName": "« {name} » a un nom illisible.",
+        "inItself": "« {name} » ne peut pas aller dans lui-même.",
+        "noRoom": "Il ne reste pas assez d’espace libre sur ce disque.",
+        "noLinks": "« {name} » est un lien, que cet ordinateur ne peut pas conserver. Copiez-le plutôt.",
+        "changed": "Il a changé pendant sa copie.",
+        "stopped": "Il a été arrêté.",
+        "ofFile": "{name} : {why}"
+    }
+}

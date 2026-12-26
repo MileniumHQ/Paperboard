@@ -52,7 +52,7 @@ The report is at the end, between the ${report.start} and ${report.end} markers$
 
 The user ran Paperboard ${context.appVersion}. Read the code at the tag v${context.appVersion} first, then check whether main still has the problem; if main already fixed it, say so in the issue and stop there.
 
-Name where it lives: the app (apps/paperboard), the server daemon (apps/daemon, or its Go supervisor in apps/daemon/supervisor), a panel by its name and id (like Blocks, dev.paperboard.blocks), PaperAPI, PaperUI, the docs site, or a service (Origami, Library, Arilink, Panel APIs, Issues). Say whether it looks like it only happens on one OS.
+Name where it lives: the app (apps/paperboard), the server daemon (apps/daemon), a panel by its name and id (like Drive, dev.paperboard.drive), PaperAPI, PaperUI, the docs site, or a service (Origami, Library, Arilink, Panel APIs, Issues). Say whether it looks like it only happens on one OS.
 
 ## 2. Open the issue
 
