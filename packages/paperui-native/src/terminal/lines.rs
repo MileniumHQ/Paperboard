@@ -122,7 +122,7 @@ struct Cell {
 impl Cell {
     /// Fills an arm, or empties it, up to the edge on its side.
     fn fill(&mut self, at: usize, over: i32, wide: i32, light: i32, fill: bool) {
-        let is_flat = at % 2 == 0;
+        let is_flat = at.is_multiple_of(2);
         let (length, breadth) = if is_flat { self.size } else { (self.size.1, self.size.0) };
         // Every cell has a light line in the same place, whatever else is around that
         let band = |of: i32, wide: i32| {
@@ -218,7 +218,7 @@ mod tests {
                     // The same as a whole line has there
                     let whole = [["─", "━", "═"], ["│", "┃", "║"]][at % 2][usize::from(arm.max(1)) - 1].chars().next().unwrap();
                     let whole = draw(whole, (width, height));
-                    let whole = if at % 2 == 0 { whole.iter().map(|line| line.as_bytes()[0] as char).collect() } else { whole[0].clone() };
+                    let whole = if at.is_multiple_of(2) { whole.iter().map(|line| line.as_bytes()[0] as char).collect() } else { whole[0].clone() };
                     assert!(arm == 0 || line == whole, "{char} {at}: {line:?} {whole:?}");
                 }
             }
