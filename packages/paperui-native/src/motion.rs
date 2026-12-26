@@ -139,7 +139,20 @@ impl Touch {
         let (press, lift) = (turn.clone(), turn.clone());
         own.on_hover(move |is_over, _, cx| turn(f32::from(u8::from(*is_over)), cx))
             .on_mouse_down(MouseButton::Left, move |_, _, cx| press(pressed, cx))
-            .on_mouse_up(MouseButton::Left, move |_, _, cx| lift(1., cx))
+            // Before the click, which may keep the event to itself
+            .capture_any_mouse_up(move |event, _, cx| {
+                if event.button == MouseButton::Left {
+                    lift(1., cx);
+                }
+            })
+    }
+
+    /// Something else is there now, which the pointer may be on, but which nobody has pressed.
+    pub fn replaced(&self, id: &ElementId) {
+        if let Some((going, _)) = self.all.borrow_mut().get_mut(id) {
+            let over = f32::from(u8::from(going.to != 0.));
+            *going = Going { from: over, to: over, since: None };
+        }
     }
 
     /// Forgets those that weren't drawn since the last time, which nothing leaves anymore.

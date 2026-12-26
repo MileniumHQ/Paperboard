@@ -2088,8 +2088,18 @@ impl Pen<'_, '_> {
             since.is_some()
         });
         let able = !button.disabled && !button.busy;
-        let share = if able { self.view.touch.share(&at.id(), self.window) } else { 0. };
         let sinks = button.effect && fill.is_some();
+        // Such as Stop where Start was
+        let face = (button.children.clone(), button.variant, sinks);
+        let measured = self.window.use_keyed_state(at.child("measured").id(), self.cx, |_, _| (face.clone(), Rc::new(Cell::new(Size::default()))));
+        let measured = measured.update(self.cx, |own, _| {
+            if own.0 != face {
+                *own = (face, Rc::default());
+                self.view.touch.replaced(&at.id());
+            }
+            own.1.clone()
+        });
+        let share = if able { self.view.touch.share(&at.id(), self.window) } else { 0. };
         let hovered = share.clamp(0., 1.);
         let (ground, ink, pressed, shrinks) = match (fill, button.variant) {
             (Some(fill), _) => {
@@ -2121,7 +2131,6 @@ impl Pen<'_, '_> {
                 (tint(theme.contrast, 0.08 * share), ink, PRESSED_TINT, shrinks)
             }
         };
-        let measured = self.window.use_keyed_state(at.child("measured").id(), self.cx, |_, _| Rc::new(Cell::new(Size::default()))).read(self.cx).clone();
         let shrinks = if sinks || measured.get().width == px(0.) { 0. } else { shrinks };
         let [height, padding, text, glyph] = [height, padding, text, glyph].map(|own| own * self.tiled.zoom * (1. - shrinks));
         let marked = spins || button.done;
