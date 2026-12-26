@@ -256,8 +256,8 @@ mod tests {
         let path = home.path().join("steamcmd.sh");
         // Has everything but item 13
         let words = r#"#!/bin/sh
-into=$2
 while [ $# -gt 0 ]; do
+    if [ "$1" = +force_install_dir ]; then into=$2; fi
     if [ "$1" = +workshop_download_item ]; then
         if [ "$3" = 13 ]; then
             echo "ERROR! Download item 13 failed (File Not Found)."
