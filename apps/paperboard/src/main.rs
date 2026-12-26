@@ -15,11 +15,14 @@ mod startup;
 mod tray;
 mod update;
 
-use std::env;
+use std::{env, time::Duration};
 
 use gpui::*;
 use shell::Shell;
 use tray::Tray;
+
+/// When the icon beside the clock comes. The window is there by then.
+const TRAY: Duration = Duration::from_millis(500);
 
 fn main() {
     // An update is asked for it before it takes the place of this. An AppImage may say something of its own before that
@@ -55,10 +58,16 @@ fn main() {
         }
         let shell = cx.new(Shell::new);
         Shell::show(&shell, cx);
-        match Tray::new(&shell, cx) {
-            Ok(tray) => shell.update(cx, |shell, _| shell.has_tray(tray)),
-            Err(error) => eprintln!("paperboard: no icon beside the clock: {error:#}"),
-        }
+        // It takes a moment, which the window would wait for
+        let own = shell.clone();
+        cx.spawn(async move |cx| {
+            cx.background_executor().timer(TRAY).await;
+            cx.update(|cx| match Tray::new(&own, cx) {
+                Ok(tray) => own.update(cx, |shell, _| shell.has_tray(tray)),
+                Err(error) => eprintln!("paperboard: no icon beside the clock: {error:#}"),
+            });
+        })
+        .detach();
         #[cfg(target_os = "macos")]
         menu::init(&shell, cx);
         cx.set_global(Own(shell));
