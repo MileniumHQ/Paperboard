@@ -162,10 +162,11 @@ impl Shell {
         });
         let own = panel.to_string();
         let focus = focus_of(format!("problems of {panel}"), window, cx);
+        let words = self.say_of("problems.count", &[("name", &self.name_of(panel)), ("count", &count)]);
         let button = div()
             .id("problems")
             .role(Role::Button)
-            .aria_label(self.say_of("problems.count", &[("name", &self.name_of(panel)), ("count", &count)]))
+            .aria_label(words.clone())
             .aria_expanded(is_open)
             // The tile under it isn't pointed at
             .block_mouse_except_scroll()
@@ -176,7 +177,8 @@ impl Shell {
             .text_size(px(ui::TEXT_SIZE_2))
             .cursor_pointer()
             .track_focus(&focus.clone().tab_stop(true))
-            .hover(move |style| style.bg(tint(theme.contrast, 0.08)))
+            .tooltip(ui::hint(&words))
+            .map(|own| self.touch.warms(own, "problems", window, |own, share| own.bg(tint(theme.contrast, 0.08 * share))))
             // Its margins are for when it's among words
             .child(div().mx(px(-ui::UIGAP_ONEFOURTH)).child(ui::badge(&badge, theme)))
             .children(seen)
@@ -196,14 +198,14 @@ impl Shell {
         let several = self.problems.lines.len() > 1;
         let screen = ui::inside(window).size;
         let origin = ui::inside(window).origin;
-        let rows = self.problems.of(panel).enumerate().map(|(place, (line, own))| {
+        let rows = self.problems.of(panel).map(|(line, own)| {
             let time = dates::time(own.at, &self.lang);
             let hint = [several.then_some(&line.name), Some(&time), Some(&own.message)].into_iter().flatten().filter(|part| !part.is_empty());
             let hint = hint.map(String::as_str).collect::<Vec<_>>().join(" · ");
             let (view, problem) = (line.view, json!(own));
-            let focus = focus_of(format!("dismiss {}/{}/{}", line.view, own.panel, own.key), window, cx);
+            let id = SharedString::from(format!("dismiss {}/{}/{}", line.view, own.panel, own.key));
             let close = div()
-                .id(("dismiss", place))
+                .id(id.clone())
                 .role(Role::Button)
                 .aria_label(self.say_of("problems.dismiss", &[("title", &own.title)]))
                 .flex_none()
@@ -212,10 +214,9 @@ impl Shell {
                 .justify_center()
                 .size(px(ui::CONTROL_SIZE_TINY))
                 .rounded(px(ui::BORDER_RADIUS_HALF))
-                .text_color(theme.text_subtle)
                 .cursor_pointer()
-                .track_focus(&focus.clone().tab_stop(true))
-                .hover(move |style| style.bg(tint(theme.contrast, 0.08)))
+                .map(|own| ui::Ring::stop(own, id.clone(), theme, window, cx))
+                .map(|own| self.touch.tints(own, id, theme, window))
                 .child(icon("close", ui::ICON_SIZE_SMALL))
                 .on_click(cx.listener(move |shell, _, _, _| {
                     let inputs = Map::from_iter([("problem".to_string(), problem.clone())]);
@@ -229,7 +230,7 @@ impl Shell {
                 .items_start()
                 .gap(px(ui::UIGAP_HALF))
                 .child(div().flex_1().min_w_0().flex().flex_col().child(title).child(hint))
-                .child(ui::Ring::on(close, &focus, theme, window))
+                .child(close)
         });
         // In the middle of the button that opened it, as far as the window has room, and over it when there's more there
         let (seen, height) = self.problems.seen.get();
@@ -290,6 +291,8 @@ impl Shell {
                 }
             }));
         let share = ui::motion::toward("problems come", 0., 1., ui::SHORT_TRANSITION, ui::EASE_EMPHASIZED, window, cx);
+        let from = if above { ui::UIGAP_ONEFOURTH } else { -ui::UIGAP_ONEFOURTH };
+        let list = list.top(top + px(from * (1. - share)));
         Some(deferred(if share < 1. { list.opacity(share) } else { list }).with_priority(1))
     }
 }

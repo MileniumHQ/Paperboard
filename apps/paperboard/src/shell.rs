@@ -10,8 +10,9 @@ use base64::{Engine, prelude::BASE64_STANDARD as BASE64};
 use futures_channel::oneshot;
 use gpui::{prelude::FluentBuilder, *};
 use paper::{
-    Action, Control, Frame, FrameKind, HOME, LoaderStatus, Loss, Moving, Node, Opening, PROTOCOL, PanelInfo, PaperButton, PaperButtonVariant, PaperEmptyState,
-    PaperFlex, PaperProgress, PaperSpacing, PaperText, PaperTextPreset, Preferences, SETTINGS, ToastVariant, ViewMessage, files, is_own,
+    Action, Control, Frame, FrameKind, HOME, LoaderStatus, Loss, Moving, Node, Opening, PROTOCOL, PanelInfo, PaperButton, PaperButtonVariant, PaperCode,
+    PaperCollapsible, PaperEmptyState, PaperFlex, PaperProgress, PaperSpacing, PaperText, PaperTextPreset, Preferences, SETTINGS, ToastVariant, ViewMessage,
+    files, is_own,
     lang::{Strings, in_words},
     link::Sender,
     nodes, place, strings,
@@ -934,7 +935,7 @@ impl Shell {
     }
 
     /// Opens the folder that `open_folder` says, from the window's corner whatever it shows.
-    fn draw_folder(&self, window: &Window, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn draw_folder(&self, window: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {
         let theme = Theme::now(cx);
         div()
             .id("folder")
@@ -948,11 +949,10 @@ impl Shell {
             .justify_center()
             .size(px(ui::CONTROL_SIZE_TINY))
             .rounded(px(ui::BORDER_RADIUS_HALF))
-            .text_color(theme.text)
             .cursor_pointer()
             .occlude()
-            .tab_index(0)
-            .focus_visible(move |style| style.bg(tint(theme.primary, 0.14)))
+            .tooltip(ui::hint(&self.say("openFolder")))
+            .map(|own| ui::Ring::stop(own, "folder", theme, window, cx))
             .map(|own| self.touch.tints(own, "folder", theme, window))
             .child(icon("folder_open", ui::ICON_SIZE_SMALL))
             .on_click(cx.listener(|shell, _, _, cx| shell.open_folder(cx)))
@@ -981,12 +981,9 @@ impl Shell {
             .justify_center()
             .size(px(if narrow { ui::FIELD_SIZE_MEDIUM } else { ui::CONTROL_SIZE_TINY }))
             .rounded(px(if narrow { ui::CONTROL_RADIUS } else { ui::BORDER_RADIUS_HALF }))
-            .text_color(if narrow { theme.text } else { theme.text_subtle })
             .cursor_pointer()
-            .tab_index(0)
-            .focus_visible(move |style| style.bg(tint(theme.primary, 0.14)))
+            .map(|own| ui::Ring::stop(own, "back", theme, window, cx))
             .map(|own| self.touch.tints(own, "back", theme, window))
-            .hover(move |style| style.text_color(theme.text))
             .child(icon("arrow_back", glyph))
             // A press on it doesn't move the window, and the keyboard stays with the panel
             .occlude()
@@ -1010,7 +1007,7 @@ impl Shell {
             .child(back)
             .children(picture)
             .child(self.draw_trail(open, narrow, cx))
-            .children(self.draw_update(cx))
+            .children(self.draw_update(window, cx))
     }
 
     /// The panel that's open, over the launcher as that fades away. One that takes a while to show something has its icon in
@@ -1087,6 +1084,16 @@ impl Shell {
                 ToastVariant::Warning => ("warning", theme.warning),
                 ToastVariant::Danger => ("error", theme.danger),
             };
+            // An error's first line says what went wrong, and what a tool printed is below that
+            let (line, rest) = toast.message.trim().split_once('\n').unwrap_or((&toast.message, ""));
+            let rest = (!rest.trim().is_empty()).then(|| {
+                window.use_keyed_state(("details", id), cx, |_, cx| {
+                    let mut own = PaperView::new(self.lang.clone(), |_, _| {}, cx);
+                    let code = PaperCode { wrap: true, children: rest.trim_end().into() };
+                    own.show(PaperCollapsible { title: self.say("details"), children: vec![code.into()], ..Default::default() }.into(), cx);
+                    own
+                })
+            });
             let words = div()
                 .flex_1()
                 .min_w_0()
@@ -1095,9 +1102,10 @@ impl Shell {
                 .gap(px(ui::UIGAP_ONEFOURTH))
                 .pt(px(ui::UIGAP_ONEFOURTH))
                 .child(div().text_size(px(ui::TEXT_SIZE_4)).font_weight(FontWeight::SEMIBOLD).child(toast.title.clone()))
-                .when(!toast.message.is_empty(), |words| {
-                    words.child(div().text_size(px(ui::TEXT_SIZE_2)).text_color(theme.text_subtle).child(toast.message.clone()))
+                .when(!line.is_empty(), |words| {
+                    words.child(div().text_size(px(ui::TEXT_SIZE_2)).text_color(theme.text_subtle).child(line.trim_end().to_string()))
                 })
+                .children(rest)
                 .children(toast.action.as_ref().map(|(view, words, on)| {
                     let (view, on) = (*view, on.clone());
                     let button = div()
@@ -1116,8 +1124,8 @@ impl Shell {
                         .bg(theme.primary)
                         .text_color(theme.on_primary)
                         .cursor_pointer()
-                        .hover(|style| style.opacity(0.8))
-                        .active(|style| style.opacity(1.))
+                        .map(|own| ui::Ring::stop(own, ("offer", id), theme, window, cx))
+                        .map(|own| self.touch.warms(own, ("offer", id), window, |own, share| own.opacity(1. - 0.2 * share)))
                         .child(words.clone())
                         .on_click(cx.listener(move |shell, _, _, cx| {
                             shell.dismiss(id, cx);
@@ -1133,8 +1141,9 @@ impl Shell {
                 .justify_center()
                 .size(px(ui::CONTROL_SIZE_TINY))
                 .rounded(px(ui::BORDER_RADIUS_HALF))
-                .text_color(theme.text_subtle)
                 .cursor_pointer()
+                .tooltip(ui::hint(&self.say("window.close")))
+                .map(|own| ui::Ring::stop(own, ("close", id), theme, window, cx))
                 .map(|own| self.touch.tints(own, ("close", id), theme, window))
                 .child(icon("close", ui::ICON_SIZE_SMALL))
                 .on_click(cx.listener(move |shell, _, _, cx| shell.dismiss(id, cx)));
@@ -1144,6 +1153,8 @@ impl Shell {
                 .role(Role::Alert)
                 .occlude()
                 .relative()
+                // The wheel on it isn't for what's under it
+                .on_scroll(|_, _, cx| cx.stop_propagation())
                 // A move: one that shows up under a pointer that rests there isn't being read
                 .on_mouse_move(cx.listener(move |shell, _, _, cx| shell.hold_toast(id, true, cx)))
                 .on_hover(cx.listener(move |shell, over: &bool, _, cx| {
@@ -1259,7 +1270,7 @@ impl Render for Shell {
             // In a panel, it's in the bar
             .when(!has_bar, |own| {
                 let (top, right) = ((frame::HEIGHT - ui::CONTROL_SIZE_TINY) / 2., self.beside_folder(window, cx));
-                own.children(self.draw_update(cx).map(|button| button.absolute().top(px(top)).right(right)))
+                own.children(self.draw_update(window, cx).map(|button| button.absolute().top(px(top)).right(right)))
             })
             .child(self.draw_folder(window, cx))
             .children(self.draw_update_dialog(cx))

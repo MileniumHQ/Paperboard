@@ -11,12 +11,12 @@ use std::{
 
 use anyhow::{Context as _, Result, ensure};
 use futures_channel::oneshot;
-use gpui::*;
+use gpui::{prelude::FluentBuilder, *};
 use paper::{
     Action, AppUpdate, ModalSize, Node, PaperButton, PaperButtonVariant, PaperError, PaperFlex, PaperModal, PaperSpacing, PaperText, ViewMessage,
     lang::in_words, nodes, problem::Problem,
 };
-use paperui::{self as ui, Out, PaperView, Theme, tint};
+use paperui::{self as ui, Out, PaperView, Theme};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -513,7 +513,7 @@ impl Shell {
     }
 
     /// At the right of the window's strip, once there's something to say.
-    pub fn draw_update(&self, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
+    pub fn draw_update(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
         let theme = Theme::now(cx);
         let words = match self.updates.state {
             State::Nothing => return None,
@@ -535,12 +535,10 @@ impl Shell {
             .font_family(ui::FONT_ROUNDED)
             .font_weight(FontWeight::MEDIUM)
             .text_size(px(ui::TEXT_SIZE_2))
-            .text_color(theme.text_subtle)
             .cursor_pointer()
             .occlude()
-            .tab_index(0)
-            .focus_visible(move |style| style.bg(tint(theme.primary, 0.14)))
-            .hover(move |style| style.bg(tint(theme.contrast, 0.08)))
+            .map(|own| ui::Ring::stop(own, "update", theme, window, cx))
+            .map(|own| self.touch.tints(own, "update", theme, window))
             .child(words)
             .on_click(cx.listener(|shell, _, _, cx| {
                 shell.updates.is_open = true;

@@ -9,7 +9,6 @@ use paper::{HOME, SETTINGS, is_own};
 use paperui::{
     self as ui, Theme, icon,
     motion::{SINKS, risen},
-    tint,
 };
 
 use crate::{
@@ -213,8 +212,7 @@ impl Shell {
                 .p(px(ui::UIGAP_HALF))
                 .rounded(px(ui::BORDER_RADIUS))
                 .cursor_pointer()
-                .tab_index(0)
-                .focus_visible(move |style| style.bg(tint(theme.primary, 0.14)))
+                .map(|own| ui::Ring::stop(own, touched.clone(), theme, window, cx))
                 .map(|own| self.touch.follow(own, &touched, SINKS, window))
                 .child(ui::layered(self.face(panel), px(ui::UIGAP * picture), lifts, theme, window))
                 .child(
@@ -262,15 +260,14 @@ impl Shell {
             .p(px(ui::UIGAP_HALF))
             .rounded(px(ui::BORDER_RADIUS))
             .cursor_pointer()
-            .tab_index(0)
-            .focus_visible(move |style| style.bg(tint(theme.primary, 0.14)))
+            .map(|own| ui::Ring::stop(own, "library", theme, window, cx))
             .map(|own| self.touch.follow(own, &"library".into(), SINKS, window))
             .map(|own| self.arrive(own, added, window, cx))
             .child(ui::layered(ui::Face::Dotted("add"), px(ui::UIGAP * picture), lifts, theme, window))
             .on_click(cx.listener(|shell, _, _, cx| shell.open(SETTINGS.into(), "library".into(), cx)));
         tiles.push(library);
         let version = self.version_label(env!("CARGO_PKG_VERSION"));
-        let link = |id: &'static str, symbol: &'static str, at: &'static str| {
+        let mut link = |id: &'static str, symbol: &'static str, at: &'static str| {
             div()
                 .id(id)
                 .role(Role::Button)
@@ -284,8 +281,7 @@ impl Shell {
                 .font_family(ui::FONT_ROUNDED)
                 .font_weight(FontWeight::MEDIUM)
                 .cursor_pointer()
-                .tab_index(0)
-                .focus_visible(move |style| style.bg(tint(theme.primary, 0.14)))
+                .map(|own| ui::Ring::stop(own, id, theme, window, cx))
                 .map(|own| self.touch.tints(own, id, theme, window))
                 .child(icon(symbol, ui::ICON_SIZE_SMALL))
                 .child(self.say(id))
