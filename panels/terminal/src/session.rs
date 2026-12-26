@@ -113,6 +113,8 @@ impl Session {
         self.live.doing = Doing::default();
         let command = shell::command(tab.shell.as_deref(), tab.cwd.as_deref().map(Path::new), scripts)?;
         self.have(Kept::start(&self.id, &command, Some(size))?);
+        // Its keeper says which program it is a moment later
+        self.live.program = Path::new(command.get_program()).file_stem().unwrap_or_default().to_string_lossy().into_owned();
         Ok(())
     }
 

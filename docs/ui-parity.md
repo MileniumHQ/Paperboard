@@ -27,6 +27,9 @@ On 2026-12-25 each PaperUI component was also read beside its version for the wi
 - "…" in the crumbs on a phone goes to one place instead of a menu of all of them.
 - The loader in a row of a list doesn't show how far it is. No panel sends that yet.
 - Labels over sections have no space between their letters, as GPUI has none.
+- What the window has and v0.5 and browsers don't: tabs and other rows that can be moved fade in, and close the gap that one of them leaves.
+  A text that's only shown has colors, numbers and a bar that finds words, which browsers have themselves. "Edit" on Home waits until
+  "Settings" is gone, in both.
 - Not read yet: the sizes of headings in Markdown, the dialog that picks a file, and the button of `PaperInput`'s pickers.
 
 ## Home

@@ -25,7 +25,7 @@ use crate::{
     finding::{Acts, Went, bar as bar_of, places},
     lines::{Edit, indent, new_line},
     mix,
-    motion::{EASE, toward},
+    motion::{EASE, risen, toward},
     scroll::{Scrolled, bar, rolls},
     styled::highlight,
     tint,
@@ -1303,6 +1303,8 @@ impl Render for Input {
             }
             cx.stop_propagation();
         }));
+        let share = toward("finds", 0., 1., t::SHORT_TRANSITION, t::EASE_EMPHASIZED, window, cx);
+        let over = risen(over.relative(), share, -t::UIGAP_HALF);
         div().size_full().flex().flex_col().child(over).child(div().flex_1().min_h_0().w_full().child(field)).into_any_element()
     }
 }

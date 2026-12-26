@@ -17,6 +17,12 @@ pub(crate) struct Order {
     /// Where each is while none is moved.
     places: Rc<RefCell<HashMap<usize, Bounds<Pixels>>>>,
     held: Option<Held>,
+    /// One that was here has gone: its place, how much room it leaves, and since when.
+    gone: Option<(usize, Pixels, Instant)>,
+    /// One that has just come, and since when.
+    came: Option<(String, Instant)>,
+    /// Whether they lie side by side.
+    across: bool,
     /// The press that's on, or has just ended, was a drag and no click.
     pub ends: bool,
 }
@@ -40,7 +46,36 @@ impl Order {
         if is_late || self.values != values {
             self.held = None;
         }
+        if self.values != values && !self.values.is_empty() {
+            let place = |of: &[String], than: &[String]| (0..of.len()).find(|place| of.get(*place) != than.get(*place)).unwrap_or_default();
+            let is_without =
+                |own: &[String], place: usize, other: &[String]| own.len() == other.len() + 1 && [&own[..place], &own[place + 1..]].concat() == other;
+            let (left, new) = (place(&self.values, &values), place(&values, &self.values));
+            self.gone = is_without(&self.values, left, &values).then(|| (left, self.room(left), Instant::now()));
+            self.came = is_without(&values, new, &self.values).then(|| (values[new].clone(), Instant::now()));
+        }
         self.values = values;
+    }
+
+    /// How far the next one is from this one, or how large it is when it's the last.
+    fn room(&self, place: usize) -> Pixels {
+        let (places, axis) = (self.places.borrow(), if self.across { Axis::Horizontal } else { Axis::Vertical });
+        let Some(own) = places.get(&place) else { return px(0.) };
+        let next = places.get(&(place + 1)).map(|next| next.origin.along(axis) - own.origin.along(axis));
+        next.filter(|room| *room > px(0.)).unwrap_or(own.size.along(axis))
+    }
+
+    /// How much of its room is still there for one that has gone, and how much of one has come.
+    fn turns(&self, place: usize) -> (Pixels, f32) {
+        let share = |since: &Instant| t::EASE_EMPHASIZED.at((since.elapsed().as_secs_f32() / t::MID_TRANSITION.as_secs_f32()).min(1.));
+        let left = self.gone.as_ref().filter(|(from, ..)| *from <= place).map_or(px(0.), |(_, room, since)| *room * (1. - share(since)));
+        let came = self.came.as_ref().filter(|(value, _)| self.values.get(place) == Some(value)).map_or(1., |(_, since)| share(since));
+        (left, came)
+    }
+
+    fn is_turning(&self) -> bool {
+        let is_on = |since: Instant| since.elapsed() < t::MID_TRANSITION;
+        self.gone.as_ref().is_some_and(|(.., since)| is_on(*since)) || self.came.as_ref().is_some_and(|(_, since)| is_on(*since))
     }
 
     fn hold(&mut self, from: usize, at: Pixels, across: Axis) {
@@ -109,15 +144,22 @@ impl Pen<'_, '_> {
     /// An item that can be dragged along its list.
     pub(super) fn moved(&mut self, own: Stateful<Div>, order: &Entity<Order>, item: &PaperListItem, across: bool, at: Place) -> AnyElement {
         let axis = if across { Axis::Horizontal } else { Axis::Vertical };
+        order.update(self.cx, |own, _| own.across = across);
         let state = order.read(self.cx);
         let Some(place) = state.values.iter().position(|own| *own == item.value) else { return own.into_any_element() };
         let ((shift, is_held), rests, places) = (state.shift(place), state.held.as_ref().is_none_or(|own| !own.moves), state.places.clone());
+        let turning = state.is_turning() && !crate::is_still(self.cx);
+        let (left, came) = if turning { state.turns(place) } else { (px(0.), 1.) };
+        if turning {
+            self.window.request_animation_frame();
+        }
         let time = if rests { Duration::ZERO } else { PARTS };
         let glides = toward(at.child("shift").id(), 0., f32::from(shift), time, t::EASE_STANDARD, self.window, self.cx);
-        let shift = if is_held { shift } else { px(glides) };
+        let shift = if is_held { shift } else { px(glides) + left };
+        let own = own.when(came < 1., |own| own.opacity(came));
         let note = canvas(
             move |bounds, _, _| {
-                if rests {
+                if rests && !turning {
                     places.borrow_mut().insert(place, bounds);
                 }
             },
