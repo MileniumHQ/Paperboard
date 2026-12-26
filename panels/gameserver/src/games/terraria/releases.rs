@@ -71,7 +71,7 @@ impl Releases for Vanilla {
     }
 
     fn runs_on(&self) -> Option<Runtime> {
-        lacks_xna().then_some(Runtime::Xna)
+        if cfg!(target_os = "macos") { Some(Runtime::Linux) } else { lacks_xna().then_some(Runtime::Xna) }
     }
 
     fn place(&self, version: &str, name: &str) -> Option<String> {

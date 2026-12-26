@@ -83,7 +83,7 @@ impl Runs for Palworld {
 
     fn hosts(&self) -> Option<Hosts> {
         let systems = &[("linux", "Linux"), ("windows", "Windows")];
-        Some(Hosts { server: "palworld.server", systems, processors: &["x86_64"], processor: "hosts.processor" })
+        Some(Hosts { server: "palworld.server", systems, processors: &["x86_64"], processor: "hosts.processor", on_a_mac: false })
     }
 
     fn install(&self, job: Job) -> Pending<Map<String, Value>> {

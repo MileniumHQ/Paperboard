@@ -54,7 +54,9 @@ use crate::{
     list::Saved,
     older,
     restore::{Journal, Restoring},
-    words::{self, Choice, Facts, Land, Level, Live, Lock, Look, Moved, Naming, NewPack, Newest, Order, Player, Setup, Shop, Staging, Status, Step, Who},
+    words::{
+        self, Choice, Facts, Land, Level, Live, Lock, Look, Moved, Naming, NewPack, Newest, Order, Player, Runtime, Setup, Shop, Staging, Status, Step, Who,
+    },
     world_files::Upload,
 };
 use addons::{Shelf, Shelved};
@@ -511,6 +513,9 @@ impl Server {
         if let Some(why) = runs.refuses(std::env::consts::OS, std::env::consts::ARCH, &self.lang) {
             bail!(why);
         }
+        if let Some(why) = runs.is_in_linux(&choice.software).then(|| games::no_linux(&self.lang)).flatten() {
+            bail!(why);
+        }
         self.wanted = Some(choice.clone());
         let (was, folder, lang) = (self.saved.clone(), self.folder.clone(), self.lang.clone());
         let (endpoints, packages, given) = (panel.endpoints().clone(), panel.packages(), given.map(|own| (own, panel.fetcher())));
@@ -703,7 +708,15 @@ impl Server {
         }
         let mut facts = self.facts.clone();
         facts.own.extend(beside.iter().map(|(own, port, _)| (own.id.into(), (*port).into())));
-        let launch = runs.launch(&self.its(), &facts, moved.map(|moved| moved.to))?;
+        let mut launch = runs.launch(&self.its(), &facts, moved.map(|moved| moved.to))?;
+        if runs.is_in_linux(self.saved.text("software")) {
+            let linux = games::linux();
+            if !linux::is_here(&linux) {
+                bail!(Lacks::Runtime(Runtime::Linux));
+            }
+            let ports: Vec<u16> = [to].into_iter().chain(also.iter().copied()).collect();
+            launch.command = linux::within(&linux, &launch.command, &linux::Given { folders: &[&self.folder], ports: &ports })?;
+        }
         let mut own = runs.begins(&self.its(), &facts);
         own.extend(beside.iter().map(|(own, port, _)| (own.id.into(), (*port).into())));
         self.have(Kept::start(&self.saved.id, &launch.command, runs.terminal())?);

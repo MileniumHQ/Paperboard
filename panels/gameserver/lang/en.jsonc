@@ -3775,6 +3775,8 @@
         "otherSoftware": "This server runs {current}. Create a new server for {wanted}."
     },
     "hosts": {
+        "rosetta": "This Mac needs Rosetta for that. Run softwareupdate --install-rosetta in the Terminal, then try again.",
+        "oldMac": "This version of macOS can't run servers that are made for Linux. Update it, or use another computer.",
         "unsupported": "{computer} can't run {game} yet",
         "processor": "The {server} only runs on {architectures} computers.",
         "system": "The {server} runs on {systems}, not {system}."

@@ -17,6 +17,8 @@ for manifest in panels/*/manifest.json; do
     mkdir -p "$folder"
     cp "$manifest" "$panel"/*.png "$folder/"
     ln -sf "$out/$(basename "$panel")" "$folder/"
+    # What macOS only lets a program do that's signed for it
+    if [ "$(uname)" = Darwin ] && [ -f "$panel/entitlements.plist" ]; then codesign --force --sign - --entitlements "$panel/entitlements.plist" "$out/$(basename "$panel")"; fi
 done
 if [ "${1:-}" != web ]; then exec "$out/paperboard"; fi
 for part in packages/paperapi packages/paperui apps/web; do (cd "$part" && bun run build); done

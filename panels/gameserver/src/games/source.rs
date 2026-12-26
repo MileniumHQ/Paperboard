@@ -131,7 +131,13 @@ pub struct Source {
 
 pub static GARRYS_MOD: Source = Source {
     app: App { id: 4020, name: "Garry's Mod", branch: "x86-64", program: if cfg!(windows) { "srcds_win64.exe" } else { "bin/linux64/srcds" } },
-    hosts: Hosts { server: "source.garrysMod", systems: &[("linux", "Linux"), ("windows", "Windows")], processors: &["x86_64"], processor: "hosts.processor" },
+    hosts: Hosts {
+        server: "source.garrysMod",
+        systems: &[("linux", "Linux"), ("windows", "Windows")],
+        processors: &["x86_64"],
+        processor: "hosts.processor",
+        on_a_mac: false,
+    },
     folder: "garrysmod",
     libraries: &["bin/linux64", "linux64", ""],
     lends: &[],
@@ -159,6 +165,7 @@ pub static TEAM_FORTRESS_2: Source = Source {
         systems: &[("linux", "Linux"), ("windows", "Windows")],
         processors: &["x86_64"],
         processor: "hosts.processor",
+        on_a_mac: false,
     },
     folder: "tf",
     libraries: &["bin/linux64"],
@@ -201,7 +208,7 @@ pub static TEAM_FORTRESS_2: Source = Source {
 
 pub static COUNTER_STRIKE_2: Source = Source {
     app: App { id: 730, name: "Counter-Strike 2", branch: "public", program: "game/bin/linuxsteamrt64/cs2" },
-    hosts: Hosts { server: "source.counterStrike2", systems: &[("linux", "Linux")], processors: &["x86_64"], processor: "hosts.processor" },
+    hosts: Hosts { server: "source.counterStrike2", systems: &[("linux", "Linux")], processors: &["x86_64"], processor: "hosts.processor", on_a_mac: false },
     folder: "game/csgo",
     libraries: &["game/bin/linuxsteamrt64"],
     lends: &[],
@@ -248,8 +255,8 @@ impl Runs for Source {
     }
 
     fn hosts(&self) -> Option<Hosts> {
-        let Hosts { server, systems, processors, processor } = self.hosts;
-        Some(Hosts { server, systems, processors, processor })
+        let Hosts { server, systems, processors, processor, on_a_mac } = self.hosts;
+        Some(Hosts { server, systems, processors, processor, on_a_mac })
     }
 
     fn install(&self, job: Job) -> Pending<Map<String, Value>> {

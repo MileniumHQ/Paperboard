@@ -85,7 +85,7 @@ impl Steam {
         let mut lines = Vec::new();
         let words = ["+login", "anonymous", "+app_info_update", "1", "+app_info_print", &id, "+quit"].map(String::from);
         let ended = self.program.run(&words, run::ASKING, |line| lines.push(line.to_string())).await?;
-        let found = said::newest(&lines, app.id, app.branch, std::env::consts::OS);
+        let found = said::newest(&lines, app.id, app.branch, if cfg!(target_os = "macos") { "linux" } else { std::env::consts::OS });
         found.with_context(|| ended.with(self.say("noInfo", &[("app", &app.id), ("branch", &app.branch)])))
     }
 

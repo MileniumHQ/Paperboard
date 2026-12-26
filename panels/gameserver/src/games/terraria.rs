@@ -63,7 +63,12 @@ impl Runs for Terraria {
 
     fn hosts(&self) -> Option<Hosts> {
         let systems = &[("linux", "Linux"), ("windows", "Windows")];
-        Some(Hosts { server: "terraria.server", systems, processors: &["x86_64"], processor: "hosts.processor" })
+        Some(Hosts { server: "terraria.server", systems, processors: &["x86_64"], processor: "hosts.processor", on_a_mac: true })
+    }
+
+    /// What it runs on is there for each of them.
+    fn is_everywhere(&self, software: &str) -> bool {
+        software == MODDED
     }
 
     fn addons(&self) -> Option<&'static dyn Addons> {

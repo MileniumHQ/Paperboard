@@ -4,13 +4,19 @@
 // pinned below; every download is hashed and any change refuses the whole
 // record. A changed bootstrap requires a reviewed source update.
 // Version is the newest pinned bootstrap date, not a Steam runtime version.
-// Only x64 hosts are advertised: the macOS binary is x86-only and Rosetta
-// availability on arm64 is not guaranteed. Linux's binary needs 32-bit libc.
+// The macOS binary is x64-only. On arm64 it needs Rosetta, which Game Server
+// checks for before it asks for this. Linux's binary needs 32-bit libc.
 // Consumers must copy the bootstrap to a mutable workspace before running:
 // SteamCMD self-updates in its own directory, never in the package store.
 import { fetchHashed } from "./lib/download";
 import { runUpdater, settle } from "./lib/cli";
 import { assertValidRecord, PLATFORM_KEYS, type PackageRecipe, type PackageRecord, type PlatformKey, type PlatformDownload } from "./lib/records";
+
+const MACOS = {
+    file: "steamcmd_osx.tar.gz",
+    sha256: "8ecc17c8988e5acadcc78e631c48490f76150f2dfaa6cf8d7b4b67b097bd753b",
+    recipe: { unpack: "tar", take: { "bin/steamcmd": "steamcmd", "bin/steamcmd.sh": "steamcmd.sh", "bin/crashhandler.dylib": "crashhandler.dylib", "bin/Frameworks": "Frameworks" } },
+} satisfies { file: string; sha256: string; recipe: PackageRecipe };
 
 export const STEAMCMD_BUILDS: Partial<Record<PlatformKey, { file: string; sha256: string; recipe: PackageRecipe }>> = {
     "linux-x64": {
@@ -18,11 +24,8 @@ export const STEAMCMD_BUILDS: Partial<Record<PlatformKey, { file: string; sha256
         sha256: "cebf0046bfd08cf45da6bc094ae47aa39ebf4155e5ede41373b579b8f1071e7c",
         recipe: { unpack: "tar", take: { "bin/steamcmd.sh": "steamcmd.sh", "bin/linux32": "linux32" } },
     },
-    "macos-x64": {
-        file: "steamcmd_osx.tar.gz",
-        sha256: "8ecc17c8988e5acadcc78e631c48490f76150f2dfaa6cf8d7b4b67b097bd753b",
-        recipe: { unpack: "tar", take: { "bin/steamcmd": "steamcmd", "bin/steamcmd.sh": "steamcmd.sh", "bin/crashhandler.dylib": "crashhandler.dylib", "bin/Frameworks": "Frameworks" } },
-    },
+    "macos-x64": MACOS,
+    "macos-arm64": MACOS,
     "windows-x64": {
         file: "steamcmd.zip",
         sha256: "7669b170dee42db8ee2273775ed7dfb2d173bdba1b849f70d2c7b379290bce13",

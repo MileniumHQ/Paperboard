@@ -198,6 +198,10 @@
             {
                 "name": "Arch Linux",
                 "detail": "Downloading the curl library Team Fortress 2 needs on Linux, from the Arch Linux archive"
+            },
+            {
+                "name": "Alpine Linux and GitHub",
+                "detail": "Downloading the small Linux that runs Factorio, Terraria and Valheim servers on a Mac"
             }
         ],
         "credits": [
@@ -220,6 +224,10 @@
             {
                 "name": "Microsoft .NET",
                 "detail": "The runtime tModLoader runs on"
+            },
+            {
+                "name": "Alpine Linux and Debian",
+                "detail": "The small Linux that runs Factorio, Terraria and Valheim servers on a Mac"
             },
             {
                 "name": "SteamCMD",
@@ -249,7 +257,7 @@
         "requirements": [
             {
                 "name": "Computer",
-                "detail": "Minecraft on Linux, macOS or Windows. Terraria, Palworld, TF2, Garry's Mod and Rust on Linux or Windows, x64. CS2, Valheim and Factorio on Linux, x64"
+                "detail": "Minecraft on Linux, macOS or Windows. Terraria on macOS, or on Linux or Windows, x64. Valheim and Factorio on macOS, or on Linux, x64. Palworld, TF2, Garry's Mod and Rust on Linux or Windows, x64. CS2 on Linux, x64"
             },
             {
                 "name": "Storage",
@@ -364,6 +372,10 @@
                     {
                         "name": "Arch Linux",
                         "detail": "Descargar la biblioteca curl que Team Fortress 2 necesita en Linux, desde el archivo de Arch Linux"
+                    },
+                    {
+                        "name": "Alpine Linux y GitHub",
+                        "detail": "Descargar el pequeño Linux que ejecuta los servidores de Factorio, Terraria y Valheim en una Mac"
                     }
                 ],
                 "credits": [
@@ -386,6 +398,10 @@
                     {
                         "name": "Microsoft .NET",
                         "detail": "El runtime sobre el que funciona tModLoader"
+                    },
+                    {
+                        "name": "Alpine Linux y Debian",
+                        "detail": "El pequeño Linux que ejecuta los servidores de Factorio, Terraria y Valheim en una Mac"
                     },
                     {
                         "name": "SteamCMD",
@@ -415,7 +431,7 @@
                 "requirements": [
                     {
                         "name": "Computadora",
-                        "detail": "Minecraft en Linux, macOS o Windows. Terraria, Palworld, TF2, Garry's Mod y Rust en Linux o Windows, x64. CS2, Valheim y Factorio en Linux, x64"
+                        "detail": "Minecraft en Linux, macOS o Windows. Terraria en macOS, o en Linux o Windows, x64. Valheim y Factorio en macOS, o en Linux, x64. Palworld, TF2, Garry's Mod y Rust en Linux o Windows, x64. CS2 en Linux, x64"
                     },
                     {
                         "name": "Almacenamiento",
@@ -530,6 +546,10 @@
                     {
                         "name": "Arch Linux",
                         "detail": "Télécharger la bibliothèque curl dont Team Fortress 2 a besoin sous Linux, depuis l’archive d’Arch Linux"
+                    },
+                    {
+                        "name": "Alpine Linux et GitHub",
+                        "detail": "Télécharger le petit Linux qui exécute les serveurs Factorio, Terraria et Valheim sur un Mac"
                     }
                 ],
                 "credits": [
@@ -552,6 +572,10 @@
                     {
                         "name": "Microsoft .NET",
                         "detail": "L’environnement d’exécution sur lequel tourne tModLoader"
+                    },
+                    {
+                        "name": "Alpine Linux et Debian",
+                        "detail": "Le petit Linux qui exécute les serveurs Factorio, Terraria et Valheim sur un Mac"
                     },
                     {
                         "name": "SteamCMD",
@@ -581,7 +605,7 @@
                 "requirements": [
                     {
                         "name": "Ordinateur",
-                        "detail": "Minecraft sous Linux, macOS ou Windows. Terraria, Palworld, TF2, Garry's Mod et Rust sous Linux ou Windows, x64. CS2, Valheim et Factorio sous Linux, x64"
+                        "detail": "Minecraft sous Linux, macOS ou Windows. Terraria sous macOS, ou sous Linux ou Windows, x64. Valheim et Factorio sous macOS, ou sous Linux, x64. Palworld, TF2, Garry's Mod et Rust sous Linux ou Windows, x64. CS2 sous Linux, x64"
                     },
                     {
                         "name": "Stockage",

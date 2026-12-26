@@ -25,7 +25,7 @@ use super::{
 };
 use crate::{
     WORDS,
-    words::{Facts, Moved},
+    words::{Facts, Moved, Runtime},
 };
 
 const PORT: u16 = 34197;
@@ -65,6 +65,10 @@ impl Releases for Headless {
         })
     }
 
+    fn runs_on(&self) -> Option<Runtime> {
+        cfg!(target_os = "macos").then_some(Runtime::Linux)
+    }
+
     fn place(&self, _version: &str, name: &str) -> Option<String> {
         name.starts_with("factorio/").then(|| name.into())
     }
@@ -99,7 +103,7 @@ impl Runs for Factorio {
     }
 
     fn hosts(&self) -> Option<Hosts> {
-        Some(Hosts { server: "factorio.server", systems: &[("linux", "Linux")], processors: &["x86_64"], processor: "factorio.notArm" })
+        Some(Hosts { server: "factorio.server", systems: &[("linux", "Linux")], processors: &["x86_64"], processor: "factorio.notArm", on_a_mac: true })
     }
 
     fn first(&self, _folder: &Path, taken: &HashSet<u16>) -> Result<Map<String, Value>> {

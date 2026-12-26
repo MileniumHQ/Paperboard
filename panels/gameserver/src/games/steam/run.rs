@@ -27,6 +27,8 @@ const NAME: &str = if cfg!(windows) { "steamcmd.exe" } else { "steamcmd.sh" };
 /// What the one for Linux starts, and what that needs from the system.
 const INNER: &str = "linux32/steamcmd";
 const LOADER: &str = "/lib/ld-linux.so.2";
+/// What it gets is for the system that runs it, which is the small Linux on a Mac.
+const FOR: &[&str] = if cfg!(target_os = "macos") { &["+@sSteamCmdForcePlatformType", "linux"] } else { &[] };
 /// How long an answer may take, and all of a server.
 pub const ASKING: Duration = Duration::from_secs(1800);
 pub const GETTING: Duration = Duration::from_secs(6 * 3600);
@@ -81,6 +83,11 @@ impl Drop for Running {
 
 impl Program {
     pub async fn get(packages: &Packages, lang: &str) -> Result<Self> {
+        // The one for a Mac is for Intel
+        if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+            let went = Command::new("/usr/bin/arch").args(["-x86_64", "/usr/bin/true"]).stderr(Stdio::null()).status().await?;
+            ensure!(went.success(), WORDS.get(lang, "hosts.rosetta", &[]));
+        }
         let from = packages.get(PACKAGE, lang, |_| {}).await.map_err(Error::msg)?.join("bin");
         let own = Panel::data().join(OWN);
         let (home, path) = (own.join("home"), own.join("steamcmd").join(NAME));
@@ -112,7 +119,7 @@ impl Program {
 
     async fn once(&self, words: &[String], within: Duration, heard: &mut impl FnMut(&str)) -> Result<Ended> {
         let mut command = Command::new(&self.path);
-        command.args(words).current_dir(self.path.parent().context("it's in no folder")?).env("HOME", &self.home);
+        command.args(FOR).args(words).current_dir(self.path.parent().context("it's in no folder")?).env("HOME", &self.home);
         command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         #[cfg(unix)]
         command.process_group(0);

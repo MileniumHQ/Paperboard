@@ -50,7 +50,7 @@ impl Runs for Valheim {
     }
 
     fn hosts(&self) -> Option<Hosts> {
-        Some(Hosts { server: "valheim.server", systems: &[("linux", "Linux")], processors: &["x86_64"], processor: "hosts.processor" })
+        Some(Hosts { server: "valheim.server", systems: &[("linux", "Linux")], processors: &["x86_64"], processor: "hosts.processor", on_a_mac: true })
     }
 
     fn refuses(&self, system: &str, processor: &str, lang: &str) -> Option<String> {
@@ -58,8 +58,6 @@ impl Runs for Valheim {
         if (system, processor) == ("windows", "x86_64") {
             return Some(WORDS.get(lang, "valheim.notWindows", &[]));
         }
-        // A Mac with another processor could run it on neither account, and that one it can't change
-        let system = if ["", "x86_64"].contains(&processor) { system } else { "linux" };
         self.hosts()?.refuse(system, processor, lang)
     }
 

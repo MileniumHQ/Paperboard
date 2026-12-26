@@ -3781,6 +3781,8 @@
         "otherSoftware": "Este servidor ejecuta {current}. Crea un servidor nuevo para {wanted}."
     },
     "hosts": {
+        "rosetta": "Para eso, esta Mac necesita Rosetta. Ejecuta softwareupdate --install-rosetta en la Terminal e inténtalo de nuevo.",
+        "oldMac": "Esta versión de macOS no puede ejecutar servidores hechos para Linux. Actualízala o usa otra computadora.",
         "unsupported": "{computer} aún no puede ejecutar {game}",
         "processor": "El {server} solo se ejecuta en computadoras {architectures}.",
         "system": "El {server} se ejecuta en {systems}, no en {system}."

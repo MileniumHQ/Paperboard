@@ -38,7 +38,7 @@ mod words;
 mod world_files;
 mod worlds;
 
-use std::{collections::HashMap, process::ExitCode, sync::LazyLock, time::Duration};
+use std::{collections::HashMap, env, process::ExitCode, sync::LazyLock, time::Duration};
 
 use anyhow::Result;
 use paper::{
@@ -101,8 +101,16 @@ struct GameServer {
     due: Option<Duration>,
 }
 
+fn main() -> ExitCode {
+    let mut words = env::args().skip(1);
+    if words.next().is_some_and(|own| own == linux::COMMAND) {
+        return linux::main(words);
+    }
+    serve()
+}
+
 #[tokio::main(flavor = "current_thread")]
-async fn main() -> ExitCode {
+async fn serve() -> ExitCode {
     match run().await {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {

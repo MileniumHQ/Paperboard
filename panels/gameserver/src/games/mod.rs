@@ -27,7 +27,12 @@ use std::{
 
 use anyhow::{Result, anyhow, bail};
 use fetch::Check;
-use paper::{ConsoleLineType, PackageState, PaperBadgeVariant, PaperRole, StyledColor, StyledFormat, files::Fetcher, panel::Packages, styled::Styled};
+use paper::{
+    ConsoleLineType, PackageState, PaperBadgeVariant, PaperRole, StyledColor, StyledFormat,
+    files::Fetcher,
+    panel::{Packages, Panel},
+    styled::Styled,
+};
 use serde_json::{Map, Value};
 
 #[cfg(test)]
@@ -134,6 +139,8 @@ pub struct Hosts {
     pub processors: &'static [&'static str],
     /// The key of what's said about another processor.
     pub processor: &'static str,
+    /// Whether the one for Linux was tried in the small Linux that a Mac can have.
+    pub on_a_mac: bool,
 }
 
 impl Hosts {
@@ -141,7 +148,7 @@ impl Hosts {
     pub fn refuse(&self, system: &str, processor: &str, lang: &str) -> Option<String> {
         let server = WORDS.get(lang, self.server, &[]);
         // The computer hasn't said yet
-        if system.is_empty() || processor.is_empty() {
+        if system.is_empty() || processor.is_empty() || system == "macos" && self.on_a_mac {
             return None;
         }
         if !self.systems.iter().any(|(own, _)| *own == system) {
@@ -263,8 +270,31 @@ pub struct Job {
 /// Hears how something goes.
 pub type Told = Box<dyn Fn(Setup) + Send + Sync>;
 
+/// Where the small Linux is that a Mac runs servers in, which are only made for that.
+pub fn linux() -> PathBuf {
+    Panel::data().join(".linux")
+}
+
+/// Why this Mac can't have one.
+pub fn no_linux(lang: &str) -> Option<String> {
+    let lacks = linux::can().err()?;
+    Some(WORDS.get(lang, if lacks == linux::Lacks::Rosetta { "hosts.rosetta" } else { "hosts.oldMac" }, &[]))
+}
+
 /// Where it is, once it's here.
 pub async fn get_runtime(packages: &Packages, own: Runtime, lang: &str, news: &(dyn Fn(Setup) + Send + Sync)) -> Result<PathBuf> {
+    let failed = |why: &dyn fmt::Display| anyhow!(WORDS.get(lang, "launch.noRuntime", &[("name", &own), ("error", why)]));
+    if own == Runtime::Linux {
+        let folder = linux();
+        if !linux::is_here(&folder) {
+            let going = |now: fetch::Progress| news(Setup::Going { step: Step::Runtime { own, here: false }, share: share(now.bytes, now.of), of: now.of });
+            linux::get(&folder, going).await.map_err(|error| match error.downcast_ref::<fetch::Trouble>() {
+                Some(trouble) => failed(&trouble.say(lang)),
+                None => failed(&format!("{error:#}")),
+            })?;
+        }
+        return Ok(folder);
+    }
     let going = |state| {
         news(match state {
             PackageState::Getting { bytes, of } => Setup::Going { step: Step::Runtime { own, here: false }, share: share(bytes, of), of },
@@ -272,7 +302,7 @@ pub async fn get_runtime(packages: &Packages, own: Runtime, lang: &str, news: &(
         });
     };
     let went = packages.get(&own.package(), lang, going).await;
-    went.map_err(|why| anyhow!(WORDS.get(lang, "launch.noRuntime", &[("name", &own), ("error", &why)])))
+    went.map_err(|why| failed(&why))
 }
 
 /// Out of 100.
@@ -905,6 +935,14 @@ pub trait Runs: Sync {
     /// Why it doesn't run on a computer with these, if it doesn't.
     fn refuses(&self, system: &str, processor: &str, lang: &str) -> Option<String> {
         self.hosts()?.refuse(system, processor, lang)
+    }
+    /// Whether this software of it runs on every system.
+    fn is_everywhere(&self, _software: &str) -> bool {
+        false
+    }
+    /// Whether that has a small Linux of its own here.
+    fn is_in_linux(&self, software: &str) -> bool {
+        cfg!(target_os = "macos") && self.hosts().is_some_and(|own| own.on_a_mac) && !self.is_everywhere(software)
     }
     /// Whether this version of the game came before that one, whose worlds it may not open.
     fn is_older(&self, _version: &str, _than: &str) -> bool {

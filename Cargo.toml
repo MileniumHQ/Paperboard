@@ -7,6 +7,7 @@ members = [
     "packages/disks",
     "packages/fetch",
     "packages/folders",
+    "packages/linux",
     "packages/online",
     "packages/paper",
     "packages/paperui-native",
@@ -30,6 +31,7 @@ backups = { path = "packages/backups" }
 disks = { path = "packages/disks" }
 fetch = { path = "packages/fetch" }
 folders = { path = "packages/folders" }
+linux = { path = "packages/linux" }
 online = { path = "packages/online" }
 paper = { path = "packages/paper" }
 paperui = { path = "packages/paperui-native" }

@@ -138,6 +138,8 @@ pub enum Runtime {
     VisualCpp,
     /// A library of Debian's, for games on other Linux.
     CurlGnutls,
+    /// All of one, for games that only run there, on a Mac. It's no package.
+    Linux,
 }
 
 impl Runtime {
@@ -148,6 +150,7 @@ impl Runtime {
             Self::Xna => "xna-framework".into(),
             Self::VisualCpp => "vc-runtime".into(),
             Self::CurlGnutls => "libcurl-gnutls".into(),
+            Self::Linux => "linux".into(),
         }
     }
 }
@@ -160,6 +163,7 @@ impl std::fmt::Display for Runtime {
             Self::Xna => write!(f, "XNA Framework"),
             Self::VisualCpp => write!(f, "Visual C++"),
             Self::CurlGnutls => write!(f, "libcurl-gnutls"),
+            Self::Linux => write!(f, "Linux"),
         }
     }
 }

@@ -2,6 +2,7 @@
 // from (apps/daemon/src/library.rs). A release makes them for every target,
 // and scripts/dev/registry.ts serves the ones that were just built.
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "fs";
+import { execFileSync } from "child_process";
 import { join } from "path";
 import * as tar from "tar";
 import type { PackageRecord, PlatformDownload, PlatformKey } from "../../services/origami/scripts/lib/records";
@@ -30,6 +31,9 @@ export function packPanel({ dir, manifest }: Panel, programs: string, windows: b
     mkdirSync(folder, { recursive: true });
     copyFileSync(join(programs, program), join(folder, program));
     chmodSync(join(folder, program), 0o755);
+    // What macOS only lets a program do that's signed for it
+    const entitlements = join(dir, "entitlements.plist");
+    if (process.platform === "darwin" && existsSync(entitlements)) execFileSync("codesign", ["--force", "--sign", "-", "--entitlements", entitlements, join(folder, program)]);
     copyFileSync(join(dir, manifest.icon), join(folder, manifest.icon));
     // Its page in the library stays there
     const { store: _, ...own } = manifest;
