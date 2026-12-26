@@ -17,7 +17,7 @@ const EASE: Ease = Ease(0.42, 0., 0.58, 1.);
 /// What comes within this long of the last is the same gesture.
 const GESTURE: Duration = Duration::from_millis(150);
 /// The room that a bar takes, and how far its thumb is from the edges of that.
-const GUTTER: f32 = 15.;
+pub(crate) const GUTTER: f32 = 15.;
 const INSET: f32 = 3.;
 
 /// The turns of the wheel that haven't got there yet.

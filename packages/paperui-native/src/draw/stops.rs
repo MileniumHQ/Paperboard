@@ -33,6 +33,12 @@ impl Ring {
         }
     }
 
+    /// Something of the window itself that Tab gets to, and that has its corners already.
+    pub fn stop(own: Stateful<Div>, id: impl Into<ElementId>, theme: Theme, window: &mut Window, cx: &mut App) -> Stateful<Div> {
+        let focus = window.use_keyed_state((id.into(), "focus"), cx, |_, cx| cx.focus_handle()).read(cx).clone();
+        Self::on(own.track_focus(&focus.clone().tab_stop(true)), &focus, theme, window)
+    }
+
     /// Around something that has its border and its corners already.
     fn around<T: ParentElement + Styled>(self, mut own: T) -> T {
         let style = own.style();

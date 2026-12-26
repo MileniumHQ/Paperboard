@@ -9,7 +9,7 @@ use std::{
 
 use gpui::{App, Div, ElementId, MouseButton, Stateful, Styled, Window, prelude::*, px};
 
-use crate::{Theme, is_still, tint, tokens::SHORT_TRANSITION};
+use crate::{Theme, is_still, mix, tint, tokens::SHORT_TRANSITION};
 
 /// CSS's `cubic-bezier`.
 #[derive(Clone, Copy)]
@@ -122,10 +122,10 @@ impl Touch {
         self.follow(own, &id, 1., window)
     }
 
-    /// PaperUI's text button, which has no ground until it's touched.
+    /// PaperUI's small text button, which has no ground until it's touched, and brightens then.
     pub fn tints(&self, own: Stateful<Div>, id: impl Into<ElementId>, theme: Theme, window: &Window) -> Stateful<Div> {
         let id = id.into();
-        let own = own.bg(tint(theme.contrast, 0.08 * self.share(&id, window)));
+        let own = own.text_color(mix(theme.text, self.over(&id, window), theme.text_subtle)).bg(tint(theme.contrast, 0.08 * self.share(&id, window)));
         self.follow(own, &id, 0.14 / 0.08, window)
     }
 
@@ -150,7 +150,6 @@ impl Touch {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use crate::tokens::{EASE_EMPHASIZED, EASE_STANDARD, EASE_SYMMETRIC};
 
     #[test]

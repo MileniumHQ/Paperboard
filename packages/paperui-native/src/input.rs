@@ -1008,7 +1008,7 @@ impl Input {
             .when(line > 0. && own.label.is_empty() && !own.disabled, |field| {
                 let height = line * if is_small { t::THICK_BORDER_WIDTH } else { t::THICKEST_BORDER_WIDTH };
                 let color = if wrong { theme.danger } else { theme.primary };
-                field.child(edge(Axis::Horizontal, height, Corners::all(px(t::CONTROL_RADIUS - t::BORDER_WIDTH)), color))
+                field.child(edge(Axis::Horizontal, height, |_, _| Corners::all(px(t::CONTROL_RADIUS - t::BORDER_WIDTH)), color))
             })
     }
 }

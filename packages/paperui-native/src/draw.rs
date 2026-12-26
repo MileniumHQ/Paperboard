@@ -20,7 +20,7 @@ pub use loader::loader;
 pub use stops::Ring;
 
 use std::{
-    cell::Cell,
+    cell::{Cell, RefCell},
     collections::{HashMap, HashSet},
     f32::consts::{FRAC_PI_2, TAU},
     hash::{DefaultHasher, Hash, Hasher},
@@ -119,6 +119,8 @@ pub(crate) struct Pen<'a, 'b> {
     overs: Vec<Layer>,
     /// The one that's drawn now is on its way out.
     leaves: bool,
+    /// Inside the edges of those whose round corners cut what's in them.
+    cards: Rc<RefCell<Vec<Bounds<Pixels>>>>,
 }
 
 /// A menu or dialog, to go on drawing it for a moment when it isn't shown anymore.
@@ -180,6 +182,7 @@ impl PaperView {
             tiled: widgets::Tiled::default(),
             overs: Vec::new(),
             leaves: false,
+            cards: Rc::default(),
         };
         let before = std::mem::take(&mut pen.view.overs);
         let width = crate::inside(pen.window).size.width;
@@ -318,6 +321,11 @@ pub fn shadow(y: f32, blur: f32, spread: f32, color: impl Into<Hsla>) -> BoxShad
     BoxShadow { color: color.into(), offset: point(px(0.), px(y)), blur_radius: px(blur), spread_radius: px(spread), inset: false }
 }
 
+/// The ring in a place that takes what's dragged over it.
+pub(crate) fn drop_ring(theme: Theme) -> BoxShadow {
+    BoxShadow { inset: true, ..shadow(0., 0., t::THICK_BORDER_WIDTH, theme.primary) }
+}
+
 /// `--paper-element-shadow`.
 pub(crate) fn element_shadow() -> BoxShadow {
     shadow(2., 4., 0., rgba(0x0000000d))
@@ -396,7 +404,8 @@ fn round_stroke(width: Pixels) -> PathBuilder {
 }
 
 /// `chevron_right`, turned by this many quarters. A letter can't be.
-fn chevron(size: f32, turn: f32, color: Rgba) -> impl IntoElement {
+pub(crate) fn chevron(size: f32, turn: f32, color: impl Into<Hsla>) -> impl IntoElement {
+    let color = color.into();
     let paint = move |bounds: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
         let (sin, cos) = (turn * FRAC_PI_2).sin_cos();
         let unit = size / 24.;
@@ -614,6 +623,47 @@ impl Pen<'_, '_> {
     fn scroll(&mut self, at: Place) -> ScrollHandle {
         self.seen.insert(at.id());
         self.view.scrolls.entry(at.id()).or_default().clone()
+    }
+
+    /// Something whose round corners cut what's in it, which GPUI only does along straight lines.
+    fn cuts(&self) -> impl IntoElement {
+        let cards = self.cards.clone();
+        canvas(move |bounds, _, _| cards.borrow_mut().push(bounds), |_, _, _, _| {}).absolute().inset_0()
+    }
+
+    /// How round what's painted there is, for the corners of the card that it's in and of the window.
+    fn cut(&self) -> impl Fn(Bounds<Pixels>, &Window) -> Corners<Pixels> + 'static {
+        let cards = self.cards.clone();
+        move |own, window| {
+            let mut round = corners_of(own, window);
+            let near = |a: Pixels, b: Pixels| (a - b).abs() < px(1.);
+            for card in cards.borrow().iter() {
+                let (top, bottom) = (near(own.top(), card.top()), near(own.bottom(), card.bottom()));
+                let (left, right) = (near(own.left(), card.left()), near(own.right(), card.right()));
+                for (is_there, corner) in [
+                    (top && left, &mut round.top_left),
+                    (top && right, &mut round.top_right),
+                    (bottom && left, &mut round.bottom_left),
+                    (bottom && right, &mut round.bottom_right),
+                ] {
+                    if is_there {
+                        *corner = px(t::BORDER_RADIUS - t::BORDER_WIDTH);
+                    }
+                }
+            }
+            round
+        }
+    }
+
+    /// The color behind something in a card, or behind all that's seen of what's scrolled there.
+    fn lies(&self, color: impl Into<Hsla>, scroll: Option<ScrollHandle>) -> impl IntoElement {
+        let (color, cut, is_whole) = (color.into(), self.cut(), scroll.is_none());
+        let paint = move |bounds: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
+            let own = scroll.as_ref().map_or(bounds, ScrollHandle::bounds).intersect(&window.content_mask().bounds);
+            window.paint_quad(fill(own, color).corner_radii(cut(own, window)));
+        };
+        // One that's scrolled isn't part of what is, which it would make longer
+        canvas(|_, _, _| {}, paint).absolute().when(is_whole, Styled::inset_0)
     }
 
     fn rolls(&mut self, own: Stateful<Div>, axis: Axis, scroll: &ScrollHandle, at: Place) -> Stateful<Div> {
@@ -963,7 +1013,7 @@ impl Pen<'_, '_> {
             })
             .child(words);
         let row = div().flex().flex_wrap().items_center().gap(px(t::UIGAP_HALF));
-        let row = match alone {
+        let row = match alone || self.slim {
             true => row.flex_1().min_w_0().children(actions.into_iter().map(|action| div().flex().flex_col().flex_auto().min_w_0().child(action))),
             false => row.children(actions),
         };
@@ -1302,6 +1352,7 @@ impl Pen<'_, '_> {
         let copy = PaperCopyButton { text: own.children.clone(), title: self.view.say("terminal.copy"), ..Default::default() };
         let copy = self.copy_button(&copy, at.child("copy"));
         let scroll = self.scroll(at);
+        let beside = if own.wrap && scroll.max_offset().y > px(0.5) { crate::scroll::GUTTER } else { 0. };
         let words = div()
             .flex()
             .flex_none()
@@ -1331,7 +1382,7 @@ impl Pen<'_, '_> {
                 }
                 false => code.child(self.rolls(div().id(at.id()).flex().child(words), Axis::Horizontal, &scroll, at)),
             })
-            .child(div().absolute().top(px(t::UIGAP_HALF)).right(px(t::UIGAP_HALF)).child(copy))
+            .child(div().absolute().top(px(t::UIGAP_HALF)).right(px(t::UIGAP_HALF + beside)).child(copy))
             .into_any_element()
     }
 
@@ -1483,6 +1534,17 @@ impl Pen<'_, '_> {
             })
             .collect();
         let step = width + px(t::UIGAP);
+        // Where a button brings it, from where, and since when
+        let goes = self.window.use_keyed_state(at.child("goes").id(), self.cx, |_, _| None::<(Pixels, Pixels, Instant)>);
+        if let Some((from, to, since)) = *goes.read(self.cx) {
+            let along = if crate::is_still(self.cx) { 1. } else { (since.elapsed().as_secs_f32() / t::MID_TRANSITION.as_secs_f32()).min(1.) };
+            scroll.set_offset(point(from + (to - from) * t::EASE_SYMMETRIC.at(along), scroll.offset().y));
+            if along < 1. {
+                self.window.request_animation_frame();
+            } else {
+                goes.update(self.cx, |own, _| *own = None);
+            }
+        }
         let mut arrow = |symbol: &str, title: &String, disabled: bool, by: Pixels| {
             let button = PaperButton {
                 icon: true,
@@ -1492,10 +1554,14 @@ impl Pen<'_, '_> {
                 children: vec![PaperIcon { symbol: symbol.into(), ..Default::default() }.into()],
                 ..Default::default()
             };
-            let (scroll, view) = (scroll.clone(), self.cx.entity_id());
+            let (scroll, goes, view) = (scroll.clone(), goes.clone(), self.cx.entity_id());
             self.button_that(&button, at.child(symbol), move |_, cx| {
-                let x = (scroll.offset().x + by).clamp(-scroll.max_offset().x, px(0.));
-                scroll.set_offset(point(x, scroll.offset().y));
+                goes.update(cx, |own, _| {
+                    let now = scroll.offset().x;
+                    // To where one begins
+                    let next = (((own.map_or(now, |own| own.1) + by) / step).round() * step).clamp(-scroll.max_offset().x, px(0.));
+                    *own = Some((now, next, Instant::now()));
+                });
                 cx.notify(view);
             })
         };
@@ -1529,7 +1595,7 @@ impl Pen<'_, '_> {
             return shown.children(inside).into_any_element();
         }
         let Some(picture) = picture else { return div().into_any_element() };
-        let (whole, line) = (picture.size() / f32::from(own.scale.unwrap_or(1).max(1)), px(t::BORDER_WIDTH));
+        let whole = picture.size() / f32::from(own.scale.unwrap_or(1).max(1));
         if own.plain {
             // Not its own width and at most all there is: what's around it would then be as high as if it had its own width
             let mut shown = div().id(at.id()).role(Role::Image).aria_label(own.alt.clone()).flex_none().w_full().max_w(whole.width);
@@ -1537,18 +1603,33 @@ impl Pen<'_, '_> {
             let corners = if own.round { Corners::all(px(t::BORDER_RADIUS)) } else { Corners::default() };
             return shown.child(picture.cover(corners)).into_any_element();
         }
-        let frame = div()
-            .absolute()
-            .inset(-line)
-            .rounded(px(t::BORDER_RADIUS))
-            .border(line)
-            .border_color(self.theme.border)
-            .child(picture.cover(Corners::all(px(t::BORDER_RADIUS) - line)));
-        // Its line is around what there's room for
-        let mut shown =
-            div().id(at.id()).role(Role::Image).aria_label(own.alt.clone()).relative().flex_none().my(line).w(whole.width).max_w_full().child(frame);
+        // A press shows it larger
+        let open = self.window.use_keyed_state(at.child("larger").id(), self.cx, |_, _| false);
+        let turn = |to: bool| {
+            let open = open.clone();
+            move |cx: &mut App| {
+                open.update(cx, |own, cx| {
+                    *own = to;
+                    cx.notify();
+                });
+            }
+        };
+        let (opens, closes) = (turn(true), turn(false));
+        let larger = open.read(self.cx).then(|| {
+            let shown = PaperImage { plain: true, scale: None, ..own.clone() };
+            let modal =
+                PaperModal { title: own.alt.clone(), size: ModalSize::Full, on_close: Action::new(true), children: nodes![shown], ..Default::default() };
+            let act = std::mem::replace(&mut self.act, view::Act(Rc::new(move |_, cx| closes(cx))));
+            let drawn = self.node(&modal.into(), at.child("modal"));
+            self.act = act;
+            drawn
+        });
+        let stop = self.stop(at);
+        let mut shown = div().id(at.id()).role(Role::Button).aria_label(own.alt.clone()).relative().flex_none().w(whole.width).max_w_full();
         shown.style().aspect_ratio = Some(whole.width / whole.height);
-        shown.into_any_element()
+        let shown = shown.rounded(px(t::BORDER_RADIUS)).cursor_pointer().on_click(move |_, _, cx| opens(cx)).map(|own| stop.on(own));
+        let shown = self.warms(shown, at, |own, share| own.opacity(1. - (1. - t::OPACITY_SOFT) * share));
+        div().flex().flex_col().min_w_0().child(shown.child(picture.cover(Corners::all(px(t::BORDER_RADIUS))))).children(larger).into_any_element()
     }
 
     fn table(&mut self, own: &PaperTable, at: Place) -> AnyElement {
@@ -1577,8 +1658,16 @@ impl Pen<'_, '_> {
         let last = rows.len().saturating_sub(1);
         let cell = || div().flex_basis(px(0.)).px(px(t::UIGAP_THREEFOURTHS)).py(px(t::UIGAP_HALF));
         let lines = rows.iter().enumerate().map(|(place, (label, words, children))| {
-            let label = cell().flex().items_center().flex_grow(name).flex_shrink_0().min_w(px(name)).child(SharedString::from(*label));
-            let label = label.font_weight(FontWeight(t::WEIGHT_BOLD)).text_color(theme.text_muted).bg(theme.surface).whitespace_nowrap();
+            let label = cell()
+                .relative()
+                .child(self.lies(theme.surface, None))
+                .flex()
+                .items_center()
+                .flex_grow(name)
+                .flex_shrink_0()
+                .min_w(px(name))
+                .child(SharedString::from(*label));
+            let label = label.font_weight(FontWeight(t::WEIGHT_BOLD)).text_color(theme.text_muted).whitespace_nowrap();
             let line = at.child("line").child(place);
             let own = cell().flex_grow(value).flex_shrink(1.).min_w_0().bg(tint(theme.contrast, 0.03 * self.view.touch.over(&line.id(), self.window)));
             let own = match children {
@@ -1598,7 +1687,8 @@ impl Pen<'_, '_> {
             .border_1()
             .border_color(theme.border)
             .bg(theme.surface_raised)
-            .overflow_hidden();
+            .overflow_hidden()
+            .child(self.cuts());
         own.text_size(px(t::TEXT_SIZE_2)).children(lines).into_any_element()
     }
 
@@ -1747,6 +1837,7 @@ impl Pen<'_, '_> {
             .bg(accent.map_or(surface.into(), |accent| mix(accent, 0.05, theme.surface)))
             .p(space(card.padding.unwrap_or(PaperSpacing::Full)))
             .gap(space(card.gap))
+            .child(self.cuts())
             .children(children)
             .when(!on.is_none(), |own| own.cursor_pointer().on_click(move |_, _, cx| act.send(&on, Value::Null, cx)))
             .into_any_element()
@@ -1882,7 +1973,7 @@ impl Pen<'_, '_> {
         };
         let button = (!own.action.is_empty()).then(|| self.button(&button, at.child("act")));
         let details = (!rest.trim().is_empty()).then(|| {
-            let code = PaperCode { children: rest.into(), wrap: true, ..Default::default() };
+            let code = PaperCode { children: rest.into(), wrap: true };
             let own = PaperCollapsible { title: self.view.say("details"), children: nodes![code], ..Default::default() };
             div().w_full().text_left().child(self.collapsible(&own, at.child("details")))
         });
@@ -2366,17 +2457,14 @@ impl Pen<'_, '_> {
                 let color = if menu || list.standalone { theme.surface } else { theme.surface_inset };
                 match &scroll {
                     _ if list.standalone => own.bg(color),
-                    // What's in a list that's scrolled moves with it, and is counted
-                    Some(scroll) => {
-                        let round = corners_of(scroll.bounds(), self.window);
-                        own.bg(color).rounded_bl(round.bottom_left).rounded_br(round.bottom_right)
-                    }
-                    None => own.child(ground(color)),
+                    scroll => own.child(self.lies(color, scroll.clone())),
                 }
             })
             .when(menu, |own| own.p(px(t::UIGAP_HALF)).gap(px(if across { t::UIGAP_HALF } else { t::UIGAP_ONEFOURTH })))
             .when(menu && across && !list.borderless, |own| own.border_b_1().border_color(theme.border))
-            .when(list.standalone, |own| own.border_1().border_color(theme.border).rounded(px(t::BORDER_RADIUS)).overflow_hidden().flex_none())
+            .when(list.standalone, |own| {
+                own.border_1().border_color(theme.border).rounded(px(t::BORDER_RADIUS)).overflow_hidden().flex_none().child(self.cuts())
+            })
             .when(!across && !list.standalone && !list.borderless && !alone, |own| own.border_r_1().border_color(theme.border))
             .children(children)
             .children(moves)
@@ -2495,7 +2583,7 @@ impl Pen<'_, '_> {
                 // The lines lie over the rows next to it, and take no room of their own
                 false => {
                     let line = || div().absolute().left_0().right_0().h(px(t::BORDER_WIDTH)).bg(theme.border);
-                    own.bg(mix(theme.contrast, 0.03 * share, theme.surface_raised))
+                    own.child(self.lies(mix(theme.contrast, 0.03 * share, theme.surface_raised), None))
                         .when(!first, |own| own.child(line().top(px(-t::BORDER_WIDTH))))
                         .when(!(list.standalone && last), |own| own.child(line().bottom(px(-t::BORDER_WIDTH))))
                 }
@@ -2504,9 +2592,7 @@ impl Pen<'_, '_> {
             .when(list.standalone && last, |own| own.rounded_b(corner))
             .when(item.disabled, |own| own.opacity(t::OPACITY_DISABLED).cursor_not_allowed())
             .when(chosen > 0. && !menu, |own| {
-                let (top, bottom) = (if list.standalone && first { corner } else { px(0.) }, if list.standalone && last { corner } else { px(0.) });
-                let corners = Corners { top_left: top, top_right: top, bottom_left: bottom, bottom_right: bottom };
-                own.child(edge(if across { Axis::Horizontal } else { Axis::Vertical }, t::THICKEST_BORDER_WIDTH * chosen, corners, theme.primary))
+                own.child(edge(if across { Axis::Horizontal } else { Axis::Vertical }, t::THICKEST_BORDER_WIDTH * chosen, self.cut(), theme.primary))
             })
             .children(front)
             .child(
@@ -3003,8 +3089,10 @@ impl Pen<'_, '_> {
 }
 
 /// A line along the bottom of something, or down its left side, cut by its round corners.
-pub(crate) fn edge(axis: Axis, width: f32, corners: Corners<Pixels>, color: Rgba) -> impl IntoElement {
-    let paint = move |whole: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
+pub(crate) fn edge(axis: Axis, width: f32, cut: impl Fn(Bounds<Pixels>, &Window) -> Corners<Pixels> + 'static, color: Rgba) -> impl IntoElement {
+    let paint = move |bounds: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
+        let whole = bounds.intersect(&window.content_mask().bounds);
+        let corners = cut(whole, window);
         let line = match axis {
             Axis::Horizontal => Bounds::from_corners(point(whole.left(), whole.bottom() - px(width)), whole.bottom_right()),
             Axis::Vertical => Bounds::from_corners(whole.origin, point(whole.left() + px(width), whole.bottom())),
