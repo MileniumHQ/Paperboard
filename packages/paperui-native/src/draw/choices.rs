@@ -162,20 +162,18 @@ impl Pen<'_, '_> {
             .flex()
             .flex_none()
             .w_full()
-            .gap(px(t::UIGAP_HALF + DEPTH))
+            .gap(px(t::UIGAP_HALF))
             .map(|own| if across { own.flex_wrap() } else { own.flex_col() })
-            // Of the border around the chosen one, and of what they lie on
+            // Of the border around the chosen one
             .pt(px(t::BORDER_WIDTH))
             .pl(px(t::BORDER_WIDTH))
-            .pr(px(DEPTH))
-            .pb(px(DEPTH))
             .children(children)
             .into_any_element()
     }
 
     pub(super) fn selector_item(&mut self, item: &PaperSelectorItem, list: &PaperSelector, at: Place) -> AnyElement {
         let theme = self.theme;
-        let stop = self.stop(at);
+        let mut stop = self.stop(at);
         let across = list.direction == Direction::Horizontal;
         let chosen = !item.value.is_empty() && item.value == list.value;
         let to = f32::from(u8::from(chosen));
@@ -194,25 +192,18 @@ impl Pen<'_, '_> {
         let title = div().text_size(px(t::TEXT_SIZE_3)).font_weight(FontWeight::MEDIUM).when(across, |own| own.whitespace_nowrap());
         let words = div().text_size(px(t::TEXT_SIZE_1)).font_weight(FontWeight::SEMIBOLD).text_color(theme.text_subtle);
         let (act, on, value) = (self.act.clone(), list.on_value_change.clone(), item.value.clone());
-        div()
-            .id(at.id())
-            .role(Role::RadioButton)
-            .aria_label(item.children.clone())
-            .aria_toggled(if chosen { Toggled::True } else { Toggled::False })
+        let face = div()
             .flex()
+            .flex_1()
             .items_center()
-            .map(|own| if across { own.flex_1().min_w_auto() } else { own.w_full() })
             .gap(px(t::UIGAP_THREEFOURTHS))
             .p(px(t::UIGAP))
             .rounded(px(t::BORDER_RADIUS))
             .border_1()
             .border_color(edge)
-            .bg(mix(theme.contrast, 0.03 * touched, theme.surface_raised))
+            .bg(theme.surface_raised)
             // The border is twice as wide, without moving what's in it
-            .shadow(match chosen {
-                true => vec![raised(edge), shadow(0., 0., t::BORDER_WIDTH * share, edge)],
-                false => vec![raised(edge)],
-            })
+            .when(chosen, |own| own.shadow(vec![shadow(0., 0., t::BORDER_WIDTH * share, edge)]))
             // A symbol doesn't make it any higher
             .when(!icons.is_empty(), |own| {
                 own.child(div().flex_none().flex().items_center().text_color(theme.primary_ink).when(plain, |own| own.h_0()).children(icons))
@@ -225,10 +216,19 @@ impl Pen<'_, '_> {
                     .when(!across, |own| own.min_w_0())
                     .child(title.child(SharedString::from(&item.children)))
                     .when(!item.description.is_empty(), |own| own.child(words.child(styled(&item.description, &theme)))),
-            )
+            );
+        div()
+            .id(at.id())
+            .role(Role::RadioButton)
+            .aria_label(item.children.clone())
+            .aria_toggled(if chosen { Toggled::True } else { Toggled::False })
+            .flex()
+            .map(|own| if across { own.flex_1().min_w_auto() } else { own.w_full() })
+            .child(sheet(edge, t::BORDER_RADIUS))
+            .child(stop.shows_on(lifted(face, touched, self.window)))
             .map(|own| match item.disabled {
                 true => own.opacity(t::OPACITY_DISABLED).cursor_not_allowed(),
-                false => self.touched(stop.on(own).cursor_pointer(), at).on_click(move |_, _, cx| {
+                false => self.view.touch.follow(stop.on(own).cursor_pointer(), &at.id(), PRESSED, self.window).on_click(move |_, _, cx| {
                     if !chosen {
                         act.send(&on, value.clone(), cx);
                     }

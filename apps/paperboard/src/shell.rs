@@ -233,7 +233,7 @@ impl Shell {
             launcher: ScrollHandle::new(),
             arrives: None,
             tiles: Rc::default(),
-            touch: Touch::default(),
+            touch: Touch::by(ui::EASE_STANDARD),
             leaving: Vec::new(),
             notice,
             failed: false,
@@ -1047,7 +1047,7 @@ impl Shell {
             let at = from + (middle - from) * flies;
             let bar = ui::progress("loading".into(), None, Theme::now(cx).primary, Theme::now(cx));
             let bar = div().absolute().top(side + px(ui::UIGAP_DOUBLE)).left((side - px(ui::SIZE_FIELD)) / 2.).w(px(ui::SIZE_FIELD)).child(bar);
-            let face = ui::layered(self.face(panel), side, 0., Theme::now(cx));
+            let face = ui::layered(self.face(panel), side, 0., Theme::now(cx), window);
             div().absolute().left(at.x).top(at.y).size(side).opacity(waits).child(face).when(open.since.elapsed() >= PATIENCE, |own| own.child(bar))
         });
         let bar = self.draw_bar(open, window, cx).top(px(-frame::HEIGHT * (1. - strip))).opacity(strip);

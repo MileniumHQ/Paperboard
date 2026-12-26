@@ -231,7 +231,7 @@ impl Shell {
                 .tab_index(0)
                 .focus_visible(move |style| style.bg(tint(theme.primary, 0.14)))
                 .map(|own| self.touch.follow(own, &touched, SINKS, window))
-                .child(self.tile_of(&panel.id, ui::layered(self.face(panel), px(ui::UIGAP * picture), lifts, theme)))
+                .child(self.tile_of(&panel.id, ui::layered(self.face(panel), px(ui::UIGAP * picture), lifts, theme, window)))
                 .child(
                     div()
                         .mx(px(-ui::UIGAP_THREEFOURTHS))
@@ -281,7 +281,7 @@ impl Shell {
             .focus_visible(move |style| style.bg(tint(theme.primary, 0.14)))
             .map(|own| self.touch.follow(own, &"library".into(), SINKS, window))
             .map(|own| self.arrive(own, added, window, cx))
-            .child(ui::layered(ui::Face::Dotted("add"), px(ui::UIGAP * picture), lifts, theme))
+            .child(ui::layered(ui::Face::Dotted("add"), px(ui::UIGAP * picture), lifts, theme, window))
             .on_click(cx.listener(|shell, _, _, cx| shell.open(SETTINGS.into(), "library".into(), cx)));
         tiles.push(library);
         let version = self.version_label(env!("CARGO_PKG_VERSION"));

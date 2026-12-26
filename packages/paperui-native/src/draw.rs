@@ -315,30 +315,29 @@ fn element_shadow() -> BoxShadow {
     shadow(2., 6., 1., rgba(0x00000033))
 }
 
-/// The sheet under something that can be pressed, which it seems to lie on. It takes `DEPTH` of
-/// room at the right and below.
-fn raised(color: impl Into<Hsla>) -> BoxShadow {
-    BoxShadow { offset: point(px(DEPTH), px(DEPTH)), ..shadow(0., 0., 0., color) }
-}
-
 const DEPTH: f32 = t::EFFECT_DEPTH;
 
-/// PaperUI's `PaperEffect`, by how much it's touched: it lifts by a border's width under the pointer, and a press takes it down
-/// to what it lies on, which stays where it is. What's pressed is around it and doesn't move, or a press at its edge would miss.
-fn lifted(own: Div, color: Rgba, share: f32) -> Div {
-    let away = -px(t::BORDER_WIDTH * share);
-    let lies_on = BoxShadow { offset: point(px(DEPTH) - away, px(DEPTH) - away), ..shadow(0., 0., 0., color) };
-    own.mr(px(DEPTH)).mb(px(DEPTH)).left(away).top(away).shadow(vec![lies_on])
+/// PaperUI's `PaperEffect`, as it looks: a sheet that never moves, and what lies on it, which slides over it. This is the sheet.
+/// What's around both is what's pressed, and doesn't move either, or a press at its edge would miss.
+fn sheet(color: impl Into<Hsla>, round: f32) -> Div {
+    div().absolute().top(px(DEPTH)).left(px(DEPTH)).right_0().bottom_0().rounded(px(round)).bg(color.into())
+}
+
+/// And this what lies on it, by how much it's touched: it lifts by a border's width under the pointer, and a press takes it down.
+/// Only by whole pixels: GPUI rounds each part of it by itself, so in between they'd come apart.
+fn lifted(own: Div, share: f32, window: &Window) -> Div {
+    let away = window.pixel_snap(px(-t::BORDER_WIDTH * share));
+    own.mr(px(DEPTH)).mb(px(DEPTH)).left(away).top(away)
 }
 
 /// What takes it all the way down.
 const PRESSED: f32 = -DEPTH / t::BORDER_WIDTH;
 
-/// A menu's rows, whose icons change with them under the pointer.
-/// How tall the app's wizards are.
 /// How near to its end something still counts as being there.
 const NEAR: f32 = 24.;
+/// How tall the app's wizards are.
 const WIZARD: f32 = 448.;
+/// A menu's rows, whose icons change with them under the pointer.
 const MENU_ROW: &str = "menu-row";
 
 /// Opens a page in the browser, if it's one that `terminal::opens`.
@@ -490,11 +489,11 @@ pub enum Face {
 /// A panel's icon at the size of an app's: `PaperLayeredIcon`. Its picture is a tile on another, 75
 /// of its 875 further along, and the one in front moves with what's of `group`: under the pointer
 /// it lifts a third of that, and a press takes it all the way down. `share` is how much it's touched.
-pub fn layered(face: Face, side: Pixels, share: f32, theme: Theme) -> Div {
+pub fn layered(face: Face, side: Pixels, share: f32, theme: Theme, window: &Window) -> Div {
     let own = div().relative().flex_none().size(side);
     let (depth, round) = (side * (75. / 875.), side * (150. / 875.));
     let front = |face: AnyElement| {
-        let away = depth * (share / -3.);
+        let away = window.pixel_snap(depth * (share / -3.));
         div().absolute().top(away).left(away).size(side).child(face)
     };
     let (symbol, behind, surface, ink, is_dotted) = match face {
@@ -1188,6 +1187,7 @@ impl Pen<'_, '_> {
         let chosen = card.selected == Some(true);
         let able = !card.disabled && !on.is_none();
         let share = if able { self.view.touch.share(&at.id(), self.window) } else { 0. };
+        let outline = if able { self.view.touch.over(&at.id(), self.window) } else { 0. };
         let sinks = able && card.effect != Some(false);
         let face = div()
             .relative()
@@ -1196,12 +1196,12 @@ impl Pen<'_, '_> {
             .flex_grow(1.)
             .rounded(px(t::BORDER_RADIUS))
             .border_1()
-            .border_color(mix(theme.primary, if chosen { 1. } else { share.clamp(0., 1.) }, theme.border))
+            .border_color(mix(theme.primary, if chosen { 1. } else { outline }, theme.border))
             .bg(theme.surface_raised)
             .when(has_banner, |own| own.child(picture))
             .child(body)
             .when(!over.is_empty(), |own| own.child(badge_of.children(over)))
-            .when(sinks, |own| lifted(own, theme.border_strong, share));
+            .when(sinks, |own| lifted(own, share, self.window));
         div()
             .id(at.id())
             .role(Role::Button)
@@ -1210,6 +1210,7 @@ impl Pen<'_, '_> {
             .flex()
             .flex_col()
             .flex_grow(1.)
+            .when(sinks, |own| own.child(sheet(theme.border_strong, t::BORDER_RADIUS)))
             .child(stop.shows_on(face))
             .when(card.disabled, |own| own.opacity(0.5))
             .when(able, |own| {
@@ -2026,6 +2027,7 @@ impl Pen<'_, '_> {
         let able = !button.disabled && !button.busy;
         let share = if able { self.view.touch.share(&at.id(), self.window) } else { 0. };
         let sinks = button.effect && fill.is_some();
+        let round = if tiny { t::BORDER_RADIUS_HALF } else { t::CONTROL_RADIUS };
         let words: String = button.children.iter().filter_map(|node| if let Node::Text(text) = node { Some(text.as_str()) } else { None }).collect();
         let places = (!button.key.is_empty()).then(|| (self.view.places.clone(), button.key.clone()));
         let ground = match fill {
@@ -2040,7 +2042,7 @@ impl Pen<'_, '_> {
             .justify_center()
             .h(px(height))
             .map(|own| if button.icon { own.w(px(height)) } else { own.px(px(padding)).gap(px(t::UIGAP_HALF)) })
-            .rounded(px(if tiny { t::BORDER_RADIUS_HALF } else { t::CONTROL_RADIUS }))
+            .rounded(px(round))
             .font_family(FONT_ROUNDED)
             .font_weight(FontWeight::MEDIUM)
             .text_size(px(text))
@@ -2051,7 +2053,7 @@ impl Pen<'_, '_> {
                 (None, PaperButtonVariant::Outline) => own.border_1().border_color(theme.border).text_color(theme.text_subtle),
                 (None, _) => own.text_color(if tiny { theme.text_subtle } else { theme.text }),
             })
-            .when(sinks, |own| lifted(own, if able { deep(&theme, button.variant) } else { theme.border_strong }, share))
+            .when(sinks, |own| lifted(own, share, self.window))
             .children(children);
         div()
             .id(at.id())
@@ -2062,6 +2064,7 @@ impl Pen<'_, '_> {
             .flex()
             .flex_none()
             .when(button.full_width, |own| own.w_full())
+            .when(sinks, |own| own.child(sheet(if able { deep(&theme, button.variant) } else { theme.border_strong }, round)))
             .child(stop.shows_on(face))
             .when(!able, |own| own.opacity(t::OPACITY_DISABLED).cursor_not_allowed())
             .when(able, |own| {

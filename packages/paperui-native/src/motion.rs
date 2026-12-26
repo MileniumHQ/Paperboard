@@ -9,10 +9,7 @@ use std::{
 
 use gpui::{App, Div, ElementId, MouseButton, Stateful, Styled, Window, prelude::*, px};
 
-use crate::{
-    Theme, is_still, tint,
-    tokens::{EASE_STANDARD, SHORT_TRANSITION},
-};
+use crate::{Theme, is_still, tint, tokens::SHORT_TRANSITION};
 
 /// CSS's `cubic-bezier`.
 #[derive(Clone, Copy)]
@@ -29,6 +26,9 @@ impl Ease {
         curve(self.1, self.3, low)
     }
 }
+
+/// CSS's `ease`, which PaperUI's transitions have where they name none.
+const EASE: Ease = Ease(0.25, 0.1, 0.25, 1.);
 
 /// A number on its way to another one.
 #[derive(Clone, Copy)]
@@ -80,19 +80,39 @@ pub fn risen<E: Styled>(own: E, share: f32, from: f32) -> E {
 pub const SINKS: f32 = -3.;
 
 /// What the pointer is on, and what it has just left: those change over a moment.
-#[derive(Clone, Default)]
-pub struct Touch(Rc<RefCell<HashMap<ElementId, (Going, bool)>>>);
+#[derive(Clone)]
+pub struct Touch {
+    all: Rc<RefCell<HashMap<ElementId, (Going, bool)>>>,
+    ease: Ease,
+}
+
+impl Default for Touch {
+    fn default() -> Self {
+        Self::by(EASE)
+    }
+}
 
 impl Touch {
+    pub fn by(ease: Ease) -> Self {
+        Self { all: Rc::default(), ease }
+    }
+
     /// 1 for what's under the pointer, `pressed` for what's held down, and 0 for the rest.
     pub fn share(&self, id: &ElementId, window: &Window) -> f32 {
-        let mut all = self.0.borrow_mut();
+        let mut all = self.all.borrow_mut();
         let Some((going, seen)) = all.get_mut(id) else { return 0. };
         *seen = true;
         if going.moves(SHORT_TRANSITION) {
             window.request_animation_frame();
         }
-        going.now(SHORT_TRANSITION, EASE_STANDARD)
+        going.now(SHORT_TRANSITION, self.ease)
+    }
+
+    /// How much of it shows that the pointer is on it, which it goes on showing while it's held down.
+    pub fn over(&self, id: &ElementId, window: &Window) -> f32 {
+        let share = self.share(id, window);
+        let is_held = self.all.borrow().get(id).is_some_and(|(going, _)| going.to < 0. || going.from < 0. && going.to > 0.);
+        if is_held { 1. } else { share.clamp(0., 1.) }
     }
 
     /// PaperUI's text button, which has no ground until it's touched.
@@ -103,10 +123,10 @@ impl Touch {
     }
 
     pub fn follow<E: IntoElement + StatefulInteractiveElement>(&self, own: E, id: &ElementId, pressed: f32, window: &Window) -> E {
-        let (all, id, view) = (self.0.clone(), id.clone(), window.current_view());
+        let (all, ease, id, view) = (self.all.clone(), self.ease, id.clone(), window.current_view());
         let turn = move |to: f32, cx: &mut App| {
             let going = Going { from: 0., to: 0., since: None };
-            all.borrow_mut().entry(id.clone()).or_insert((going, true)).0.turn(to, SHORT_TRANSITION, EASE_STANDARD, cx);
+            all.borrow_mut().entry(id.clone()).or_insert((going, true)).0.turn(to, SHORT_TRANSITION, ease, cx);
             cx.notify(view);
         };
         let (press, lift) = (turn.clone(), turn.clone());
@@ -117,14 +137,14 @@ impl Touch {
 
     /// Forgets those that weren't drawn since the last time, which nothing leaves anymore.
     pub fn settle(&self) {
-        self.0.borrow_mut().retain(|_, (going, seen)| std::mem::take(seen) && (going.to != 0. || going.moves(SHORT_TRANSITION)));
+        self.all.borrow_mut().retain(|_, (going, seen)| std::mem::take(seen) && (going.to != 0. || going.moves(SHORT_TRANSITION)));
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tokens::{EASE_EMPHASIZED, EASE_SYMMETRIC};
+    use crate::tokens::{EASE_EMPHASIZED, EASE_STANDARD, EASE_SYMMETRIC};
 
     #[test]
     fn eases_begin_and_end_where_they_should() {
