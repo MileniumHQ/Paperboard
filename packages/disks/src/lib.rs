@@ -1,7 +1,7 @@
 //! The disks that are plugged into this computer: USB drives, memory cards, and a second disk for
 //! someone's files. Neither the one the system runs from, nor what a system mounts for itself.
 //!
-//! Only Linux says which there are so far. Elsewhere there are none.
+//! Windows doesn't say which there are so far, so it has none.
 use std::{io, path::PathBuf};
 
 use sha2::{Digest, Sha256};
@@ -10,7 +10,11 @@ use sha2::{Digest, Sha256};
 mod linux;
 #[cfg(target_os = "linux")]
 use linux as system;
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "macos")]
+mod mac;
+#[cfg(target_os = "macos")]
+use mac as system;
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 mod system {
     use super::*;
 
