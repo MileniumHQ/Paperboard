@@ -227,6 +227,11 @@
         visibility var(--paper-short-transition);
 }
 
+/* Settings leaves its place first */
+.raised .toolbar {
+    transition-delay: var(--paper-mid-transition);
+}
+
 .home:not(.raised) .toolbar {
     opacity: 0;
     visibility: hidden;

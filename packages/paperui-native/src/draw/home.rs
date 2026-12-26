@@ -74,14 +74,17 @@ impl Pen<'_, '_> {
         rows.sort_unstable();
         rows.dedup();
         let rise = self.view.canvas.rise;
-        if rise.moves(rows.len() as u32) {
+        let rises = rise.moves(rows.len() as u32);
+        if rises {
             self.window.request_animation_frame();
         }
+        // Only its first row is in view until then, and what others show would move for nobody
+        let peeks = !rise.is_up && !rises;
 
         let before = (self.tabs, self.hints);
         (self.tabs, self.hints) = (self.tabs && rise.is_up, self.hints && rise.is_up);
         let mut drawn = Vec::new();
-        for (tile, (key, x, y, _)) in tiles.iter().zip(&placed) {
+        for (tile, (key, x, y, _)) in tiles.iter().zip(&placed).filter(|(_, (_, _, y, _))| !peeks || rows.first() == Some(y)) {
             let row = rows.iter().position(|own| own == y).unwrap_or_default() as u32;
             let share = rise.share(row);
             let corner = point(*x as f32 * ground.cell, (*y as f32 + (1. - share) * row as f32) * ground.cell);
@@ -140,6 +143,8 @@ impl Pen<'_, '_> {
 
         let shows = f32::from(u8::from(rise.is_up));
         let shows = toward(at.child("shows").id(), shows, shows, t::SHORT_TRANSITION, t::EASE_STANDARD, self.window, self.cx);
+        // Settings leaves its place first
+        let shows = shows * ((rise.share(0) - 0.7) / 0.3).clamp(0., 1.);
         let edit = (!own.editing && !own.on_edit.is_none() && shows > 0.).then(|| {
             let children = nodes![PaperIcon { symbol: "edit".into(), ..Default::default() }, self.view.say("home.edit")];
             let button =

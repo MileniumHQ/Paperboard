@@ -1447,6 +1447,8 @@ pub struct WidgetRoom {
     pub rows: u32,
     /// Someone can see it now.
     pub seen: bool,
+    /// Only the top of its first row is in view, under something else.
+    pub peeks: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

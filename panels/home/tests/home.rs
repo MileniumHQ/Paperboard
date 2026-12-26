@@ -22,7 +22,7 @@ fn press(window: &Window, words: &str) {
 async fn look(window: &mut Window, across: u32) {
     window.open();
     window.until(|own| !own.all("PaperWidgetGrid").is_empty()).await;
-    do_with_grid(window, "onRoom", json!(WidgetRoom { across, rows: 6, seen: true, phone: false }));
+    do_with_grid(window, "onRoom", json!(WidgetRoom { across, rows: 6, seen: true, ..Default::default() }));
     window.until(|own| !own.all("PaperWidgetTile").is_empty() || shows(own, "Home")).await;
 }
 

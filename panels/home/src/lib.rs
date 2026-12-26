@@ -265,11 +265,13 @@ impl Home {
             wanted.langs.insert(window.lang.clone());
             wanted.places.insert((own.clone(), PAPERBOARD.into()));
             let online: Vec<_> = shown.computers().filter(|(.., online)| *online).map(|(id, ..)| id).collect();
+            let first = items.iter().map(|item| item.y).min();
             for item in items.iter().filter(|item| online.contains(&&*item.computer_id)) {
                 wanted.places.insert((item.computer_id.clone(), PAPERBOARD.into()));
                 if item.source == From::Panel {
                     wanted.places.insert((item.computer_id.clone(), item.panel_id.clone()));
-                } else if ["cpu", "memory", "disk", "network", "uptime", "panels"].contains(&&*item.widget_id) {
+                } else if (!window.room.peeks || Some(item.y) == first) && ["cpu", "memory", "disk", "network", "uptime", "panels"].contains(&&*item.widget_id)
+                {
                     *wanted.usage.entry(item.computer_id.clone()).or_default() |= ["cpu", "memory", "panels"].contains(&&*item.widget_id);
                 }
             }

@@ -119,7 +119,7 @@ export function WidgetGrid(props: { node: Node }) {
     const order = createMemo(() => new Map([...new Set(tiles().map((tile) => tile.y))].sort((a, b) => a - b).map((y, order) => [y, order])));
 
     // The panel hears how much room there is
-    const told = createMemo(() => JSON.stringify({ phone: phone(), across: across(room()), rows: phone() ? ground().rows : 0, seen: seen() }));
+    const told = createMemo(() => JSON.stringify({ phone: phone(), across: across(room()), rows: phone() ? ground().rows : 0, seen: seen(), peeks: !raised() }));
     createEffect(on([told, () => room().width > 0], ([told, isMeasured]) => isMeasured && view.tell(props.node.onRoom, JSON.parse(told))));
     createEffect(() => setRow(ground().cell * ground().scale));
 

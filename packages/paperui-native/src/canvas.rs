@@ -114,7 +114,7 @@ pub struct Canvas {
 impl Canvas {
     /// Tells the panel how much room there is, once that's another one.
     pub fn tell(&mut self, on: &Action, across: u32, act: &Act, cx: &mut App) {
-        let room = WidgetRoom { across, seen: self.seen, ..Default::default() };
+        let room = WidgetRoom { across, seen: self.seen, peeks: !self.rise.is_up, ..Default::default() };
         if self.told.as_ref().is_none_or(|(_, told)| *told != room) {
             self.told = Some((on.clone(), room.clone()));
             act.send(on, json!(room), cx);
