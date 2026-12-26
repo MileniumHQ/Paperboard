@@ -9,7 +9,7 @@ use paper::{Adding, ComputerInfo, Control, Frame, FrameKind, Loss, Opening, Trou
 /// The others, once `wanted` is true of them.
 async fn others(app: &mut Peer, wanted: impl Fn(&[ComputerInfo]) -> bool) -> Vec<ComputerInfo> {
     let fits = |news: Control| if let Control::Computers { others, .. } = news { Some(others).filter(|others| wanted(others)) } else { None };
-    match app.computers.clone().and_then(&fits) {
+    match app.computers.clone().and_then(fits) {
         Some(others) => others,
         None => app.news(fits).await,
     }
