@@ -462,7 +462,8 @@ impl Pen<'_, '_> {
             false => own.bottom(px(-TAIL)),
         });
         let keys = state.clone();
-        let bubble = div()
+        let comes = toward(at.child("comes").id(), 0., 1., t::SHORT_TRANSITION, t::EASE_EMPHASIZED, self.window, self.cx);
+        let bubble = risen(div(), comes, if under { -t::UIGAP_THIRD } else { t::UIGAP_THIRD })
             .id(at.child("bubble").id())
             .role(Role::Dialog)
             .aria_label(self.view.say("symbolInput.label"))

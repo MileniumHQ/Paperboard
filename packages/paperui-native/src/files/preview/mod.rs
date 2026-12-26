@@ -551,8 +551,9 @@ impl Render for Preview {
                     let text = text.read(cx).whole();
                     cx.write_to_clipboard(ClipboardItem::new_string(text));
                 });
-                let page = paper(theme).relative().h(height).p(px(t::UIGAP)).bg(theme.surface).child(own.clone());
-                let page = page.child(div().absolute().top(px(t::UIGAP_HALF)).right(px(t::UIGAP_HALF)).child(copy));
+                let page = paper(theme).relative().h(height).py(px(t::UIGAP)).pl(px(t::UIGAP)).bg(theme.surface).child(own.clone());
+                // Its scroll bar is at the edge, and this beside it
+                let page = page.child(div().absolute().top(px(t::UIGAP_HALF)).right(px(t::UIGAP_HALF + crate::scroll::GUTTER)).child(copy));
                 column(t::SIZE_PANEL_WIDE).child(page).children(cut(note, theme)).into_any_element()
             }
             Shown::Writing(own) => {

@@ -311,9 +311,11 @@ impl Pen<'_, '_> {
                 let (input, told) = (text.input.clone(), view.clone());
                 let focused = input.read(self.cx).focus_handle(self.cx).is_focused(self.window);
                 let own = div().size_full().overflow_hidden().rounded(px(t::BORDER_RADIUS)).border_1().bg(theme.surface_sunken);
+                let to = f32::from(u8::from(focused));
+                let lit = toward(at.child("lit").id(), to, to, t::MEDIUM_TRANSITION, t::EASE_STANDARD, self.window, self.cx);
                 let own = own
                     .id(at.child("text").id())
-                    .border_color(if focused { theme.border_emphasis } else { theme.border })
+                    .border_color(mix(theme.border_emphasis, lit, theme.border))
                     .on_key_down(move |event, window, cx| told.update(cx, |own, cx| own.typing_key(event, window, cx)))
                     .child(input);
                 // As far from it as it's wide

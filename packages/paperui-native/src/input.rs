@@ -253,6 +253,8 @@ pub struct Input {
     /// How far a line too long for the field has moved.
     scroll: Pixels,
     selecting: bool,
+    /// After Escape, Tab leaves code instead of moving it.
+    tab_leaves: bool,
     /// It had the keyboard when it was last drawn.
     used: bool,
 }
@@ -287,6 +289,7 @@ impl Input {
             bounds: Bounds::default(),
             scroll: px(0.),
             selecting: false,
+            tab_leaves: false,
             used: false,
         }
     }
@@ -887,7 +890,11 @@ impl Input {
             .id("field")
             .role(Role::MultilineTextInput)
             .aria_label(self.name.clone())
-            .key_context("Input lines code")
+            .key_context(if self.tab_leaves { "Input lines" } else { "Input lines code" })
+            .on_key_down(cx.listener(|own, event: &KeyDownEvent, _, cx| {
+                own.tab_leaves = event.keystroke.key == "escape";
+                cx.notify();
+            }))
             .track_focus(&self.focus)
             .size_full()
             // So that it's as wide as its longest line
@@ -1036,6 +1043,7 @@ impl Render for Input {
         let theme = Theme::now(cx);
         let focused = self.focus.is_focused(window);
         if std::mem::replace(&mut self.used, focused) && !focused {
+            self.tab_leaves = false;
             self.done(cx);
             cx.emit(Typed::Left);
         }

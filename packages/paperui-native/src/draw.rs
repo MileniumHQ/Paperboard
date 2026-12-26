@@ -1240,6 +1240,7 @@ impl Pen<'_, '_> {
             .border_1()
             .border_color(mix(theme.primary, if chosen { 1. } else { outline }, theme.border))
             .bg(theme.surface_raised)
+            .when(chosen, |own| own.shadow(vec![shadow(0., 0., t::BORDER_WIDTH, theme.primary)]))
             .when(has_banner, |own| own.child(picture))
             .child(body)
             .when(!over.is_empty(), |own| own.child(badge_of.children(over)))
