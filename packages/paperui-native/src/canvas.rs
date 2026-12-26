@@ -6,7 +6,7 @@ use std::{
 };
 
 use gpui::{App, Bounds, Context, Pixels, Point, ScrollHandle, Size, Task, point, px};
-use paper::{Action, PaperWidgetTile, WidgetAdded, WidgetMoved, WidgetRoom, WidgetSize};
+use paper::{Action, Node, PaperWidgetTile, WidgetAdded, WidgetMoved, WidgetRoom, WidgetSize};
 use serde_json::json;
 
 use crate::{EASE_SYMMETRIC, PaperView, is_still, view::Act};
@@ -97,6 +97,10 @@ pub struct Canvas {
     pub grid: Rc<Cell<Bounds<Pixels>>>,
     pub drag: Option<Drag>,
     pub selected: Option<String>,
+    /// The widgets there were when one was added, which is chosen once it's there.
+    added: Option<Vec<String>>,
+    /// What the gallery last showed, for as long as it takes to leave.
+    pub gallery: Vec<Node>,
     /// What was let go somewhere else, and isn't shown there yet.
     dropped: Option<(WidgetMoved, Instant)>,
     tick: Option<Task<()>>,
@@ -125,6 +129,14 @@ impl Canvas {
 
     pub fn hold_new(&mut self, key: String, size: WidgetSize, at: Point<Pixels>) {
         self.drag = Some(Drag { key, is_new: true, size, grab: point(size.w as f32 / 2., HELD), from: at, at, moves: false });
+    }
+
+    /// Chooses what was added, now that these are there.
+    pub fn settle(&mut self, tiles: &[Tile]) {
+        let known = |own: &&Tile| self.added.as_ref().is_some_and(|all| !all.contains(&own.0));
+        if let Some((key, ..)) = tiles.iter().find(known) {
+            (self.selected, self.added) = (Some(key.clone()), None);
+        }
     }
 
     /// Where a widget is shown, which may be known here sooner than in what the panel said.
@@ -287,7 +299,8 @@ impl PaperView {
         self.moved(WidgetMoved { key: drag.key, x, y }, on_move, cx);
     }
 
-    pub(crate) fn add(&self, key: &str, at: Option<(u32, u32)>, ground: &Ground, on: &Action, cx: &mut App) {
+    pub(crate) fn add(&mut self, key: &str, at: Option<(u32, u32)>, ground: &Ground, on: &Action, cx: &mut App) {
+        self.canvas.added = Some(ground.tiles.iter().map(|(key, ..)| key.clone()).collect());
         self.act().send(on, json!(WidgetAdded { key: key.into(), at, across: ground.across.min(ground.seen), page: 0 }), cx);
     }
 
@@ -302,6 +315,7 @@ impl PaperView {
 
     fn moved(&mut self, moved: WidgetMoved, on: &Action, cx: &mut Context<Self>) {
         self.act().send(on, json!(moved), cx);
+        self.canvas.selected = Some(moved.key.clone());
         self.canvas.dropped = Some((moved, Instant::now()));
         cx.notify();
     }

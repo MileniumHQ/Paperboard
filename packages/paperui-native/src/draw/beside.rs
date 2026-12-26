@@ -257,7 +257,7 @@ impl Pen<'_, '_> {
         if share >= 1. {
             return column().relative().child(page.invisible()).child(over);
         }
-        let over = column().relative().left(relative(1. - share)).occlude().shadow(vec![element_shadow()]).child(over);
+        let over = column().relative().left(relative(1. - share)).occlude().shadow(vec![heavy_shadow()]).child(over);
         column().relative().overflow_hidden().child(page).child(over)
     }
 
@@ -303,7 +303,7 @@ impl Pen<'_, '_> {
         let inside = div().flex().flex_col().flex_none().p(px(t::UIGAP)).children(children);
         let away = relative(1. - slid.share);
         let page = div().id(at.id()).absolute().top_0().bottom_0().left(away).w_full().occlude().flex().flex_col().child(ground(self.theme.surface));
-        let page = page.when(slid.share < 1., |own| own.shadow(vec![element_shadow()]));
+        let page = page.when(slid.share < 1., |own| own.shadow(vec![heavy_shadow()]));
         self.rolls(page.child(inside), Axis::Vertical, &scroll, at).into_any_element()
     }
 
@@ -323,10 +323,11 @@ impl Pen<'_, '_> {
     pub(super) fn chip(&mut self, own: &PaperChip, at: At) -> AnyElement {
         let (theme, stop) = (self.theme, self.stop(at));
         let (act, on) = (self.act.clone(), own.on_click.clone());
-        let (background, border, ink): (Hsla, Hsla, Hsla) = match own.selected {
-            true => (tint(theme.primary, 0.12), tint(theme.primary, 0.4), theme.primary_ink.into()),
-            false => (theme.surface_raised.into(), theme.border.into(), theme.text_subtle.into()),
-        };
+        let (to, over) = (f32::from(u8::from(own.selected)), self.view.touch.over(&at.id(), self.window));
+        let chosen = toward(at.child("chosen").id(), to, to, t::TINY_TRANSITION, EASE, self.window, self.cx);
+        let background = mix(tint(theme.primary, 0.12), chosen, mix(theme.surface_inset, over, theme.surface_raised));
+        let border = mix(tint(theme.primary, 0.4), chosen, theme.border);
+        let ink = mix(theme.primary_ink, chosen, mix(theme.text, over, theme.text_subtle));
         div()
             .id(at.id())
             .role(Role::Button)
@@ -348,7 +349,7 @@ impl Pen<'_, '_> {
             .whitespace_nowrap()
             .cursor_pointer()
             .map(|own| stop.on(own))
-            .when(!own.selected, |own| own.hover(move |style| style.bg(theme.surface_inset).text_color(theme.text)))
+            .map(|own| self.touched(own, at))
             .on_click(move |_, _, cx| act.send(&on, Value::Null, cx))
             .when(!own.icon.is_empty(), |chip| chip.child(icon(own.icon.clone(), t::TEXT_SIZE_2)))
             .children(own.shape.map(|shape| {

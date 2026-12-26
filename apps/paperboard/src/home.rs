@@ -142,20 +142,15 @@ impl Shell {
         );
         let strip = frame::moves(div().id("strip")).absolute().top_0().left_0().right_0().h(px(frame::HEIGHT));
         let whole = div().relative().size_full().overflow_hidden().child(listens.absolute());
-        if rise.is_up {
-            return whole.children(front).child(strip).children(sheet);
-        }
         let below = |own: Div| own.absolute().left_0().right_0().bottom_0().h(px(peek));
         let clear = Hsla { a: 0., ..theme.surface_app.into() };
         let fade = linear_gradient(180., linear_color_stop(clear, 0.), linear_color_stop(theme.surface_app, 1.));
+        let fade = (share < 1.).then(|| below(div()).child(ui::ground(fade)).opacity(1. - share));
+        if rise.is_up {
+            return whole.children(front).child(strip).children(sheet).children(fade);
+        }
         let peeks = below(div()).id("peek").cursor_pointer().on_click(cx.listener(|shell, _, _, cx| shell.raise(true, cx)));
-        whole
-            .children(sheet)
-            .child(div().absolute().inset_0().occlude())
-            .child(strip)
-            .children(front)
-            .child(below(div()).child(ui::ground(fade)).opacity(1. - share))
-            .when(peek > 0., |own| own.child(peeks))
+        whole.children(sheet).child(div().absolute().inset_0().occlude()).child(strip).children(front).children(fade).when(peek > 0., |own| own.child(peeks))
     }
 
     /// The versions before 1.0 are betas that go by their second number: 0.6.0 is "Beta 6", and 0.6.0-exp is "Beta 6 Exp".
@@ -179,16 +174,6 @@ impl Shell {
         }
         window.request_animation_frame();
         risen(own, ui::EASE_EMPHASIZED.at(waited.as_secs_f32() / ui::LONG_TRANSITION.as_secs_f32()), ui::UIGAP_QUADRUPLE)
-    }
-
-    /// Where a panel's icon is on the launcher, which it flies from as the panel opens.
-    fn tile_of(&self, id: &str, tile: Div) -> Div {
-        let (tiles, own) = (self.tiles.clone(), id.to_string());
-        let note = move |bounds: Bounds<Pixels>, _: &mut Window, _: &mut App| {
-            tiles.borrow_mut().insert(own, bounds);
-        };
-        let is_away = self.open.as_ref().is_some_and(|open| open.panel == id);
-        tile.child(canvas(note, |_, _, _, _| {}).absolute().inset_0()).when(is_away, Styled::invisible)
     }
 
     /// The logo and every panel, over what peeks from below.
@@ -231,7 +216,7 @@ impl Shell {
                 .tab_index(0)
                 .focus_visible(move |style| style.bg(tint(theme.primary, 0.14)))
                 .map(|own| self.touch.follow(own, &touched, SINKS, window))
-                .child(self.tile_of(&panel.id, ui::layered(self.face(panel), px(ui::UIGAP * picture), lifts, theme, window)))
+                .child(ui::layered(self.face(panel), px(ui::UIGAP * picture), lifts, theme, window))
                 .child(
                     div()
                         .mx(px(-ui::UIGAP_THREEFOURTHS))

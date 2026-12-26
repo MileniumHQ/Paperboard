@@ -1,9 +1,7 @@
 //! The window around the panels.
 use std::{
-    cell::RefCell,
     collections::HashMap,
     fmt::Display,
-    rc::Rc,
     sync::LazyLock,
     time::{Duration, Instant},
 };
@@ -76,8 +74,6 @@ pub struct Open {
     pub saving: usize,
     pub paper: Entity<PaperView>,
     since: Instant,
-    /// Where its icon was on the launcher that it was opened from.
-    from: Option<Bounds<Pixels>>,
     /// Its panel stopped.
     lost: bool,
 }
@@ -170,8 +166,6 @@ pub struct Shell {
     pub launcher: ScrollHandle,
     /// Since when the launcher is there.
     pub arrives: Option<Instant>,
-    /// Where the icons on it are.
-    pub tiles: Rc<RefCell<HashMap<String, Bounds<Pixels>>>>,
     pub touch: Touch,
     /// Those that were closed while something is being saved or fetched by them.
     leaving: Vec<Open>,
@@ -232,7 +226,6 @@ impl Shell {
             wheel: Wheel::default(),
             launcher: ScrollHandle::new(),
             arrives: None,
-            tiles: Rc::default(),
             touch: Touch::by(ui::EASE_STANDARD),
             leaving: Vec::new(),
             notice,
@@ -740,11 +733,10 @@ impl Shell {
 
     /// Shows a panel, at a place in it that it knows by this name.
     pub fn open(&mut self, panel: String, at: String, cx: &mut Context<Self>) {
-        let from = if self.open.is_none() { self.tiles.borrow().get(&panel).copied() } else { None };
         let Some(open) = self.view_of(panel, at, cx) else { return };
         self.problems.open = None;
         self.put_away(cx);
-        self.open = Some(Open { from, ..open });
+        self.open = Some(open);
         self.wake(cx);
         cx.notify();
     }
@@ -775,7 +767,7 @@ impl Shell {
             PaperView::new(self.lang.clone(), say, cx)
         });
         self.control(&Control::OpenView(Opening { view, panel: panel.clone(), lang: self.lang.clone(), at: at.clone(), ..Default::default() }));
-        Some(Open { panel, view, at, files, changing: HashMap::new(), saving: 0, paper, since: Instant::now(), from: None, lost: false })
+        Some(Open { panel, view, at, files, changing: HashMap::new(), saving: 0, paper, since: Instant::now(), lost: false })
     }
 
     fn go_back(&mut self, _: &GoBack, window: &mut Window, cx: &mut Context<Self>) {
@@ -1021,15 +1013,14 @@ impl Shell {
             .children(self.draw_update(cx))
     }
 
-    /// The panel that's open. Until it shows something its icon is in the middle, where it flies to from the launcher, which
-    /// fades away behind it.
+    /// The panel that's open, over the launcher as that fades away. One that takes a while to show something has its icon in
+    /// the middle until it does.
     fn draw_open(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let Some((view, is_empty)) = self.open.as_ref().map(|open| (open.view, open.paper.read(cx).is_empty() && !open.lost)) else { return div() };
         let mut along = |name: &'static str, from: f32, to: f32, time, ease| toward((name, view), from, to, time, ease, window, cx);
         let there = f32::from(u8::from(!is_empty));
         let comes = along("comes", 0., there, ui::MEDIUM_TRANSITION, ui::EASE_EMPHASIZED);
         let waits = along("waits", 1., 1. - there, ui::SHORT_TRANSITION, ui::EASE_STANDARD);
-        let flies = along("flies", 0., 1., ui::MEDIUM_TRANSITION, ui::EASE_EMPHASIZED);
         let strip = along("strip", 0., 1., ui::MID_TRANSITION, ui::EASE_EMPHASIZED);
         let leaves = along("leaves", 1., 0., ui::SHORT_TRANSITION, ui::EASE_STANDARD);
         let launcher = (leaves > 0. && self.gone.is_none()).then(|| self.draw_home(window, cx).absolute().inset_0().opacity(leaves));
@@ -1039,16 +1030,12 @@ impl Shell {
             true => div().size_full().child(self.notice.clone()),
             false => risen(div().size_full(), comes, ui::UIGAP).child(open.paper.clone()),
         };
-        let icon = self.panels.iter().find(|panel| panel.id == open.panel).filter(|_| waits > 0.).map(|panel| {
-            let side = px(ui::UIGAP * 7.);
-            let inside = ui::inside(window);
-            let middle = point((inside.size.width - side) / 2., (inside.size.height - side) / 2.);
-            let from = open.from.map_or(middle, |from| from.origin - inside.origin);
-            let at = from + (middle - from) * flies;
+        let slow = waits > 0. && open.since.elapsed() >= PATIENCE;
+        let icon = self.panels.iter().find(|panel| panel.id == open.panel).filter(|_| slow).map(|panel| {
+            let face = ui::layered(self.face(panel), px(ui::UIGAP * 7.), 0., Theme::now(cx), window);
             let bar = ui::progress("loading".into(), None, Theme::now(cx).primary, Theme::now(cx));
-            let bar = div().absolute().top(side + px(ui::UIGAP_DOUBLE)).left((side - px(ui::SIZE_FIELD)) / 2.).w(px(ui::SIZE_FIELD)).child(bar);
-            let face = ui::layered(self.face(panel), side, 0., Theme::now(cx), window);
-            div().absolute().left(at.x).top(at.y).size(side).opacity(waits).child(face).when(open.since.elapsed() >= PATIENCE, |own| own.child(bar))
+            let own = div().absolute().inset_0().flex().flex_col().items_center().justify_center().gap(px(ui::UIGAP_DOUBLE)).opacity(waits);
+            own.child(face).child(div().w(px(ui::SIZE_FIELD)).child(bar))
         });
         let bar = self.draw_bar(open, window, cx).top(px(-frame::HEIGHT * (1. - strip))).opacity(strip);
         let page = div().absolute().inset_0().flex().flex_col().child(bar).child(div().flex_1().min_h_0().child(inside));

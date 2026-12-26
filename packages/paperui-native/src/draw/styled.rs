@@ -109,8 +109,9 @@ impl Pen<'_, '_> {
             .size(px(t::CONTROL_SIZE_TINY))
             .rounded(px(t::BORDER_RADIUS_HALF))
             .cursor_pointer()
-            .when(on, |own| own.bg(tint(theme.contrast, 0.14)))
-            .hover(move |style| style.bg(tint(theme.contrast, 0.08)));
+            .map(|own| {
+                self.warms(own, at, |own, share| own.bg(if on { mix(theme.contrast, 0.08 * share, theme.primary) } else { tint(theme.contrast, 0.08 * share) }))
+            });
         stop.on(own)
             .when(self.hints, |own| own.tooltip(hint(&color.name)))
             .on_click(move |_, window, cx| input.update(cx, |input, cx| input.turn(|look| look.ink = Some(ink), window, cx)))

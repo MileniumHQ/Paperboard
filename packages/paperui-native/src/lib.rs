@@ -111,14 +111,15 @@ impl Theme {
 }
 
 /// CSS's `color-mix(in srgb, a share, b)`.
-pub fn mix(a: Rgba, share: f32, b: Rgba) -> Hsla {
+pub fn mix(a: impl Into<Rgba>, share: f32, b: impl Into<Rgba>) -> Hsla {
+    let (a, b): (Rgba, Rgba) = (a.into(), b.into());
     let alpha = a.a * share + b.a * (1. - share);
     let part = |a_part: f32, b_part: f32| if alpha == 0. { 0. } else { (a_part * a.a * share + b_part * b.a * (1. - share)) / alpha };
     Rgba { r: part(a.r, b.r), g: part(a.g, b.g), b: part(a.b, b.b), a: alpha }.into()
 }
 
 /// The same, with nothing on the other side.
-pub fn tint(color: Rgba, share: f32) -> Hsla {
+pub fn tint(color: impl Into<Rgba>, share: f32) -> Hsla {
     mix(color, share, rgba(0))
 }
 

@@ -1,4 +1,6 @@
 //! The bar over files, the one at the top of what a dialog shows, and buttons on one track.
+use std::cell::Cell;
+
 use super::{files::Takes, *};
 use crate::files::{Carried, SPRING};
 
@@ -116,8 +118,7 @@ impl Pen<'_, '_> {
         let (stop, act, on, value) = (self.stop(at), self.act.clone(), own.on_navigate.clone(), crumb.value.clone());
         let (hold, held) =
             ((self.act.clone(), on.clone(), value.clone()), self.window.use_keyed_state(at.child("held").id(), self.cx, |_, _| None::<Task<()>>));
-        stop.on(step)
-            .hover(move |style| style.bg(tint(theme.contrast, 0.08)))
+        self.warms(stop.on(step), at, |own, share| own.bg(tint(theme.contrast, 0.08 * share)))
             .on_click(move |_, _, cx| act.send(&on, value.clone(), cx))
             // Files held over it open it
             .on_drag_move(move |event: &DragMoveEvent<Carried>, _, cx| {
@@ -198,50 +199,91 @@ impl Pen<'_, '_> {
             ControlSize::Medium => (t::FIELD_SIZE_MEDIUM, t::UIGAP_SIXFOURTHS, t::TEXT_SIZE_3),
             ControlSize::Large => (t::FIELD_SIZE_LARGE, t::UIGAP_DOUBLE, t::TEXT_SIZE_4),
         };
+        let glyph = if text == t::TEXT_SIZE_2 { t::ICON_SIZE_SMALL } else { t::ICON_SIZE_MEDIUM };
+        const INSET: f32 = t::THICKEST_BORDER_WIDTH;
         let round = if own.size == ControlSize::Tiny { t::BORDER_RADIUS_HALF } else { t::CONTROL_RADIUS };
+        let held = Rc::new(Cell::new(None));
         let mut buttons = Vec::new();
         for (place, node) in own.children.iter().enumerate() {
             let Node::PaperButton(button) = node else { continue };
             let at = at.child(place);
             let words: String = button.children.iter().filter_map(|node| if let Node::Text(text) = node { Some(text.as_str()) } else { None }).collect();
-            let (stop, act, on, pressed) = (self.stop(at), self.act.clone(), button.on_click.clone(), button.pressed == Some(true));
+            let (act, on, pressed) = (self.act.clone(), button.on_click.clone(), button.pressed == Some(true));
+            let to = f32::from(u8::from(pressed));
+            let ink = toward(at.child("ink").id(), to, to, t::SHORT_TRANSITION, EASE, self.window, self.cx);
+            let ink = ink.max(self.view.touch.over(&at.id(), self.window));
+            let children = button.children.iter().enumerate().map(|(place, node)| match node {
+                Node::PaperIcon(own) => self.icon(own, glyph, at.child(place)),
+                node => self.node(node, at.child(place)),
+            });
+            let children: Vec<_> = children.collect();
+            let noted = held.clone();
             let own = div()
                 .id(at.id())
                 .role(Role::Button)
                 .aria_label(if words.is_empty() { button.title.clone() } else { words })
                 .aria_toggled(if pressed { Toggled::True } else { Toggled::False })
+                .relative()
                 .flex()
                 .items_center()
+                .justify_center()
+                .gap(px(t::UIGAP_HALF))
                 .h_full()
+                // The words stand as far up as the knob under them
+                .pb(px(t::THICK_BORDER_WIDTH))
                 .px(px(padding))
-                .rounded(px(round - t::THICK_BORDER_WIDTH))
+                .rounded(px(round - INSET))
                 .font_family(FONT_ROUNDED)
                 .font_weight(FontWeight::MEDIUM)
                 .text_size(px(text))
+                .text_color(mix(theme.text, ink, theme.text_subtle))
                 .whitespace_nowrap()
                 .cursor_pointer()
-                .map(|own| match pressed {
-                    true => own
-                        .bg(theme.surface_raised)
-                        .text_color(theme.text)
-                        .shadow(vec![shadow(2., 4., 0., rgba(0x0000000d)), shadow(0., 0., t::BORDER_WIDTH, theme.border)]),
-                    false => own.text_color(theme.text_subtle).hover(move |style| style.bg(tint(theme.contrast, 0.06)).text_color(theme.text)),
-                })
-                .children(self.nodes(&button.children, at));
-            buttons.push(stop.on(own).on_click(move |_, _, cx| act.send(&on, Value::Null, cx)));
+                .when(pressed, |own| own.child(canvas(move |bounds, _, _| noted.set(Some(bounds)), |_, _, _, _| {}).absolute().inset_0()))
+                .when(self.hints && !button.title.is_empty(), |own| own.tooltip(hint(&button.title)))
+                .children(children);
+            let own = self.stop(at).on(own);
+            let own = self.view.touch.follow(own, &at.id(), 1., self.window);
+            buttons.push(own.on_click(move |_, _, cx| act.send(&on, Value::Null, cx)));
         }
         div()
             .id(at.id())
             .role(Role::Group)
             .aria_label(own.label.clone())
+            .relative()
             .flex()
             .flex_none()
             .h(px(height))
-            .gap(px(t::THICK_BORDER_WIDTH))
-            .p(px(t::THICK_BORDER_WIDTH))
+            .p(px(INSET))
             .rounded(px(round))
             .bg(theme.surface_inset)
+            .child(div().absolute().inset_0().rounded(px(round)).border_1().border_color(theme.border))
+            .child(knob(at.child("knob"), held, round - INSET, theme))
             .children(buttons)
             .into_any_element()
     }
+}
+
+/// What lies under the pressed one of a few buttons, which was `held` before this is painted. Like a toggle's it slides, lies flat
+/// as it does, and rises again once it's there.
+fn knob(at: Place, held: Rc<Cell<Option<Bounds<Pixels>>>>, round: f32, theme: Theme) -> impl IntoElement {
+    let (id, flat) = (at.id(), at.child("flat").id());
+    let paint = move |track: Bounds<Pixels>, (), window: &mut Window, cx: &mut App| {
+        let Some(own) = held.get() else { return };
+        let mut goes = |side: &'static str, to: Pixels| {
+            let to = f32::from(to);
+            px(toward((id.clone(), side), to, to, SLIDES, t::EASE_SLIDE, window, cx))
+        };
+        let (left, width) = (goes("left", own.left() - track.left()), goes("width", own.size.width));
+        let slides = left != own.left() - track.left() || width != own.size.width;
+        let to = f32::from(u8::from(slides));
+        let flat = toward(flat, to, to, t::SHORT_TRANSITION, EASE, window, cx);
+        let (depth, down) = (px(t::THICK_BORDER_WIDTH), window.pixel_snap(px(t::THICK_BORDER_WIDTH * flat)));
+        let corner = point(window.pixel_snap(track.left() + left), own.top());
+        let face = Bounds::new(corner, size(window.pixel_snap(width), own.size.height - depth));
+        window.paint_quad(fill(face + point(px(0.), depth), theme.border_strong).corner_radii(px(round)));
+        let face = quad(face + point(px(0.), down), px(round), theme.surface_raised, px(t::BORDER_WIDTH), theme.border_strong, BorderStyle::Solid);
+        window.paint_quad(face);
+    };
+    canvas(|_, _, _| {}, paint).absolute().inset_0()
 }

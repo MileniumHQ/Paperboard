@@ -480,7 +480,7 @@ impl Pen<'_, '_> {
             .border_color(theme.border)
             .bg(theme.surface_raised)
             .text_size(px(t::TEXT_SIZE_3))
-            .shadow(vec![shadow(2., 6., 1., rgba(0x00000033))])
+            .shadow(vec![heavy_shadow()])
             .child(tabs)
             .child(page)
             .child(point_at);

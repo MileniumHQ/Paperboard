@@ -250,7 +250,8 @@ pub fn bar(own: Scrolled, axis: Axis, id: impl Into<ElementId>, window: &mut Win
             }
         });
     };
-    (px(if is_there { GUTTER } else { 0. }), canvas(find, paint).absolute().top_0().left_0().into_any_element())
+    // Without a place of its own it's where the content begins, so padding isn't counted twice
+    (px(if is_there { GUTTER } else { 0. }), canvas(find, paint).absolute().into_any_element())
 }
 
 /// How far a press beside the thumb goes: a little less than what's in view.

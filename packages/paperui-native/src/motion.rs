@@ -115,6 +115,13 @@ impl Touch {
         if is_held { 1. } else { share.clamp(0., 1.) }
     }
 
+    /// Has the pointer on it change how it looks, by how much of that has come.
+    pub fn warms<E: IntoElement + StatefulInteractiveElement>(&self, own: E, id: impl Into<ElementId>, window: &Window, by: impl FnOnce(E, f32) -> E) -> E {
+        let id = id.into();
+        let own = by(own, self.over(&id, window));
+        self.follow(own, &id, 1., window)
+    }
+
     /// PaperUI's text button, which has no ground until it's touched.
     pub fn tints(&self, own: Stateful<Div>, id: impl Into<ElementId>, theme: Theme, window: &Window) -> Stateful<Div> {
         let id = id.into();

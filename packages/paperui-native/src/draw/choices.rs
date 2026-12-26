@@ -9,6 +9,11 @@ const TALLEST: f32 = t::SIZE_PANEL_HEIGHT_SMALL * 0.75;
 const ROW: f32 = t::CONTROL_SIZE_MEDIUM;
 /// With a line under what it's called.
 const TALL_ROW: f32 = ROW + t::UIGAP;
+/// Between two of them.
+const GAP: f32 = t::UIGAP_ONEFOURTH;
+/// How narrow a menu gets, and how many of its longest words are measured for how wide it is.
+const NARROWEST: f32 = 160.;
+const LONGEST: usize = 12;
 
 /// What only the window knows of a menu to choose from.
 struct Select {
@@ -37,13 +42,15 @@ impl Select {
         self.scroll.scroll_to_item(self.picked, ScrollStrategy::Center);
         self.search = own.searchable.then(|| {
             let field = PaperInput {
-                size: ControlSize::Small,
                 r#type: InputType::Search,
-                icon: "search".into(),
                 placeholder: if own.search_placeholder.is_empty() { words } else { own.search_placeholder.clone() },
                 ..Default::default()
             };
-            let field = cx.new(|cx| Input::new(&field, cx));
+            let field = cx.new(|cx| {
+                let mut field = Input::new(&field, cx);
+                field.is_strip = true;
+                field
+            });
             cx.subscribe_in(&field, window, |own, _, typed, window, cx| match typed {
                 Typed::Changed => {
                     own.picked = 0;
@@ -109,6 +116,8 @@ impl Pen<'_, '_> {
         let (act, on) = (self.act.clone(), own.on_change.clone());
         let to = f32::from(u8::from(checked));
         let share = toward(at.child("checks").id(), to, to, t::SHORT_TRANSITION, t::EASE_STANDARD, self.window, self.cx);
+        let grows = 0.4 + 0.6 * toward(at.child("grows").id(), to, to, t::SHORT_TRANSITION, t::EASE_EMPHASIZED, self.window, self.cx);
+        let over = if disabled { 0. } else { self.view.touch.over(&at.id(), self.window) };
         let square = div()
             .flex_none()
             .size(px(t::ICON_SIZE_SMALL))
@@ -117,9 +126,9 @@ impl Pen<'_, '_> {
             .justify_center()
             .rounded(px(t::BORDER_RADIUS_HALF))
             .border_1()
-            .border_color(mix(theme.primary, share, theme.border_strong))
+            .border_color(mix(theme.primary, share, mix(theme.border_emphasis, over, theme.border_strong)))
             .bg(mix(theme.primary, share, theme.surface_inset))
-            .when(share > 0., |own| own.child(icon("check", t::TEXT_SIZE_3).text_color(theme.on_primary).opacity(share)));
+            .when(share > 0., |own| own.child(icon("check", t::TEXT_SIZE_3 * grows).text_color(theme.on_primary).opacity(share)));
         let label = (!own.label.is_empty()).then(|| {
             let line = div().text_size(px(t::TEXT_SIZE_2)).line_height(relative(1.25)).font_weight(FontWeight(t::WEIGHT_SEMIBOLD));
             line.child(SharedString::from(&own.label))
@@ -142,7 +151,7 @@ impl Pen<'_, '_> {
             .child(words)
             .map(|own| match disabled {
                 true => own.opacity(t::OPACITY_DISABLED).cursor_not_allowed(),
-                false => stop.on(own).cursor_pointer().on_click(move |_, _, cx| act.send(&on, !checked, cx)),
+                false => self.touched(stop.on(own), at).cursor_pointer().on_click(move |_, _, cx| act.send(&on, !checked, cx)),
             })
             .into_any_element()
     }
@@ -150,9 +159,19 @@ impl Pen<'_, '_> {
     pub(super) fn selector(&mut self, own: &PaperSelector, at: Place) -> AnyElement {
         let across = own.direction == Direction::Horizontal;
         let mut children = Vec::new();
+        let items = own.children.iter().filter_map(|node| if let Node::PaperSelectorItem(own) = node { Some(own) } else { None });
+        let all: Vec<_> = items.filter(|own| !own.disabled).map(|own| (own.value.clone(), at.child(&own.value))).collect();
+        // Tab gets to one of them, and the arrow keys to the others
+        let holder = all.iter().find(|(value, _)| *value == own.value).or(all.first()).map(|(value, _)| value.clone());
+        let tabs = self.tabs;
         for (place, node) in own.children.iter().enumerate() {
             children.push(match node {
-                Node::PaperSelectorItem(item) => self.selector_item(item, own, at.child(&item.value)),
+                Node::PaperSelectorItem(item) => {
+                    self.tabs = tabs && holder.as_ref() == Some(&item.value);
+                    let drawn = self.selector_item(item, own, at.child(&item.value));
+                    self.tabs = tabs;
+                    drawn
+                }
                 node => self.node(node, at.child(place)),
             });
         }
@@ -168,6 +187,7 @@ impl Pen<'_, '_> {
             .pt(px(t::BORDER_WIDTH))
             .pl(px(t::BORDER_WIDTH))
             .children(children)
+            .map(|row| self.roves(row, &all, &own.value, &own.on_value_change))
             .into_any_element()
     }
 
@@ -280,6 +300,17 @@ impl Pen<'_, '_> {
                 state.update(cx, |state, cx| state.open(&own, words.clone(), window, cx));
             }
         };
+        let keys = {
+            let (state, own, words) = (state.clone(), own.clone(), self.view.say("select.search"));
+            move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
+                if matches!(event.keystroke.key.as_str(), "up" | "down") {
+                    cx.stop_propagation();
+                    state.update(cx, |state, cx| state.open(&own, words.clone(), window, cx));
+                }
+            }
+        };
+        let used = f32::from(u8::from(open || focus.is_focused(self.window)));
+        let used = toward(at.child("used").id(), used, used, t::MEDIUM_TRANSITION, EASE, self.window, self.cx);
         let to = if open { 3. } else { 1. };
         let turn = toward(at.child("turns").id(), to, to, t::SHORT_TRANSITION, t::EASE_STANDARD, self.window, self.cx);
         let button = div()
@@ -298,10 +329,9 @@ impl Pen<'_, '_> {
             .border_1()
             .map(|button| {
                 if own.label.is_empty() {
-                    return button.border_color(if open { theme.primary } else { theme.border }).bg(theme.surface_raised);
+                    return button.border_color(theme.border).bg(theme.surface_raised);
                 }
-                let edge = Edge::Used(f32::from(u8::from(open)));
-                button.border_color(transparent_black()).children(name(&own.label, edge, t::CONTROL_RADIUS, theme.surface_raised, theme))
+                button.border_color(transparent_black()).children(name(&own.label, Edge::Used(used), t::CONTROL_RADIUS, theme.surface_raised, theme))
             })
             .text_size(px(t::TEXT_SIZE_3))
             .font_weight(FontWeight::MEDIUM)
@@ -311,7 +341,7 @@ impl Pen<'_, '_> {
             .child(place.absolute().inset_0())
             .map(|button| match own.disabled {
                 true => button.opacity(0.45).cursor_not_allowed(),
-                false => button.cursor_pointer().on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default()).on_click(press),
+                false => button.cursor_pointer().on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default()).on_click(press).on_key_down(keys),
             });
         let button = Ring::on(button, &focus, theme, self.window);
         div()
@@ -354,47 +384,56 @@ impl Pen<'_, '_> {
             let words = div().px(px(t::UIGAP_THREEFOURTHS)).py(px(t::UIGAP_HALF)).text_size(px(t::TEXT_SIZE_2)).text_color(theme.text_subtle);
             words.child(self.view.say("select.noMatches"))
         });
-        let over = mix(theme.contrast, 0.06, theme.surface_raised);
-        let height = (items.len() as f32 * row).min(TALLEST);
+        let wide = self.widest(&items.iter().map(|(words, ..)| words[0].clone()).collect::<Vec<_>>());
+        let height = (items.len() as f32 * (row + GAP)).min(TALLEST);
         let subtle = theme.text_subtle;
         let (gutter, bar) = bar(Scrolled::Part(scroll.0.borrow().base_handle.clone()), Axis::Vertical, at.child("bar").id(), self.window, self.cx);
-        let rows = {
-            let state = state.clone();
-            uniform_list(at.child("rows").id(), items.len(), move |range, _, _| {
-                let option = |place: usize| {
-                    let ([words, symbol, about], picture, disabled, chosen) = items[place].clone();
-                    let state = state.clone();
-                    div()
-                        .id(place)
-                        .role(Role::ListBoxOption)
-                        .aria_label(words.clone())
-                        .aria_selected(chosen)
-                        .flex()
-                        .items_center()
-                        .gap(px(t::UIGAP_THREEFOURTHS))
-                        .w_full()
-                        .h(px(row))
-                        .px(px(t::UIGAP_THREEFOURTHS))
-                        .rounded(px(t::BORDER_RADIUS_HALF))
-                        .map(|own| match disabled {
-                            true => own.opacity(0.45).cursor_not_allowed(),
-                            false => own.cursor_pointer().when(place == picked, |own| own.bg(over)).hover(move |style| style.bg(over)),
-                        })
-                        .children(picture.map(|own| div().flex_none().size(px(t::ICON_SIZE_MEDIUM)).child(own.cover(Corners::default()))))
-                        .when(!symbol.is_empty(), |own| own.child(icon(symbol, t::ICON_SIZE_MEDIUM).text_color(theme.primary_ink)))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .child(div().truncate().child(words))
-                                .when(!about.is_empty(), |own| own.child(div().truncate().text_size(px(t::TEXT_SIZE_1)).text_color(subtle).child(about))),
-                        )
-                        .when(chosen, |own| own.child(icon("check", t::ICON_SIZE_SMALL).text_color(theme.primary)))
-                        .on_click(move |_, window, cx| state.update(cx, |state, cx| state.choose(place, window, cx)))
-                };
-                range.map(option).collect::<Vec<_>>()
-            })
-        };
+        let rows =
+            {
+                let state = state.clone();
+                uniform_list(at.child("rows").id(), items.len(), move |range, window, cx| {
+                    let option =
+                        |place: usize| {
+                            let ([words, symbol, about], picture, disabled, chosen) = items[place].clone();
+                            let (state, hovered) = (state.clone(), state.clone());
+                            let lit = f32::from(u8::from(place == picked && !disabled));
+                            let lit = toward(("lit", place), lit, lit, t::TINY_TRANSITION, EASE, window, cx);
+                            let own =
+                                div()
+                                    .id(place)
+                                    .role(Role::ListBoxOption)
+                                    .aria_label(words.clone())
+                                    .aria_selected(chosen)
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(t::UIGAP_THREEFOURTHS))
+                                    .w_full()
+                                    .h(px(row))
+                                    .px(px(t::UIGAP_THREEFOURTHS))
+                                    .rounded(px(t::BORDER_RADIUS_HALF))
+                                    .map(|own| match disabled {
+                                        true => own.opacity(0.45).cursor_not_allowed(),
+                                        false => own.cursor_pointer().bg(tint(theme.contrast, 0.06 * lit)).on_hover(move |is_over, _, cx| {
+                                            if *is_over {
+                                                hovered.update(cx, |state, cx| {
+                                                    state.picked = place;
+                                                    cx.notify();
+                                                });
+                                            }
+                                        }),
+                                    })
+                                    .children(picture.map(|own| div().flex_none().size(px(t::ICON_SIZE_MEDIUM)).child(own.cover(Corners::default()))))
+                                    .when(!symbol.is_empty(), |own| own.child(icon(symbol, t::ICON_SIZE_MEDIUM).text_color(theme.primary_ink)))
+                                    .child(div().flex_1().min_w_0().child(div().truncate().child(words)).when(!about.is_empty(), |own| {
+                                        own.child(div().truncate().text_size(px(t::TEXT_SIZE_1)).text_color(subtle).child(about))
+                                    }))
+                                    .when(chosen, |own| own.child(icon("check", t::ICON_SIZE_SMALL).text_color(theme.primary)))
+                                    .on_click(move |_, window, cx| state.update(cx, |state, cx| state.choose(place, window, cx)));
+                            div().w_full().h(px(row + GAP)).child(own)
+                        };
+                    range.map(option).collect::<Vec<_>>()
+                })
+            };
         let keys = state.clone();
         let menu = div()
             .id(at.child("menu").id())
@@ -406,17 +445,17 @@ impl Pen<'_, '_> {
             .flex()
             .flex_col()
             .gap(px(t::UIGAP_ONEFOURTH))
-            .w(bounds.size.width)
+            .w(wide.clamp(bounds.size.width.max(px(NARROWEST)), bounds.size.width.max(px(t::SIZE_MENU_MAX))))
             .p(px(t::UIGAP_HALF))
             .rounded(px(t::BORDER_RADIUS))
             .border_1()
             .border_color(theme.border)
             .bg(theme.surface_raised)
-            .shadow(vec![element_shadow()])
+            .shadow(vec![heavy_shadow()])
             .children(field)
             .children(none)
-            .child(div().relative().w_full().h(px(height)).child(rows.track_scroll(&scroll).size_full().pr(gutter)).child(bar));
-        let menu = risen(menu, self.share_of(at.child("menu")), -t::UIGAP_THIRD);
+            // The last one has a gap after it too
+            .child(div().relative().w_full().h(px(height)).mb(px(-GAP)).child(rows.track_scroll(&scroll).size_full().pr(gutter)).child(bar));
         // Above it, when there's more room
         let menu = anchored().attach(bounds, Anchor::BottomLeft).offset(point(px(0.), px(t::UIGAP_ONEFOURTH))).child(menu);
         let size = crate::inside(self.window).size;
@@ -431,6 +470,19 @@ impl Pen<'_, '_> {
             .child(deferred(anchored().position(inside(self.window).origin).child(cover)).with_priority(2))
             .child(deferred(menu).with_priority(3))
             .into_any_element()
+    }
+
+    /// How wide a menu of these is.
+    fn widest(&self, all: &[SharedString]) -> Pixels {
+        let mut longest: Vec<_> = all.iter().collect();
+        longest.sort_unstable_by_key(|words| std::cmp::Reverse(words.len()));
+        let run = TextStyle { font_family: FONT.into(), ..Default::default() }.to_run(0);
+        let wide = |words: &SharedString| {
+            let run = TextRun { len: words.len(), ..run.clone() };
+            self.window.text_system().shape_line(words.clone(), px(t::TEXT_SIZE_3), &[run], None).width()
+        };
+        let around = t::UIGAP_HALF * 2. + t::UIGAP_THREEFOURTHS * 4. + t::ICON_SIZE_MEDIUM + t::ICON_SIZE_SMALL + t::UIGAP;
+        longest.into_iter().take(LONGEST).map(wide).fold(px(0.), Pixels::max) + px(around)
     }
 
     pub(super) fn progress(&mut self, own: &PaperProgress, at: Place) -> AnyElement {

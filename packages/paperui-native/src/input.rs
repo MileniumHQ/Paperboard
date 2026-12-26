@@ -1,5 +1,10 @@
 //! Text being typed: a line of it, a few whose words have looks, or a whole file.
-use std::{collections::VecDeque, ops::Range, rc::Rc};
+use std::{
+    collections::VecDeque,
+    ops::Range,
+    rc::Rc,
+    time::{Duration, Instant},
+};
 
 use gpui::{prelude::FluentBuilder, *};
 use paper::{
@@ -159,6 +164,8 @@ const UNDONE_BYTES: usize = 32 * 1024 * 1024;
 const UNHEARD: usize = 200;
 /// The width of the caret.
 const CARET: Pixels = px(2.);
+/// How long it's there, and then how long it isn't.
+const BLINK: Duration = Duration::from_millis(500);
 
 pub enum Typed {
     Changed,
@@ -194,9 +201,6 @@ struct Code {
     wraps: bool,
     /// Its lines have their numbers beside them.
     numbered: bool,
-    page: ScrollHandle,
-    /// The caret has moved, and is to be in view.
-    follow: bool,
     /// How wide the numbers of its lines are, with what's around them.
     gutter: Pixels,
     laid: Option<Laid>,
@@ -217,6 +221,15 @@ pub struct Input {
     pub own: PaperInput,
     looks: Option<Looks>,
     code: Option<Code>,
+    /// How far one with several lines is scrolled.
+    page: ScrollHandle,
+    /// The caret has moved, and is to be in view.
+    follow: bool,
+    /// Since when it's at this place in a text this long, and what turns it off and on.
+    rests: (Instant, usize, usize),
+    blinks: Option<Task<()>>,
+    /// Without a border: the first line of a menu, which it searches.
+    pub is_strip: bool,
     /// What it's for, as far as something around it says so.
     pub name: String,
     pub text: String,
@@ -253,6 +266,11 @@ impl Input {
             own: own.clone(),
             looks: None,
             code: None,
+            page: ScrollHandle::new(),
+            follow: false,
+            rests: (Instant::now(), 0, 0),
+            blinks: None,
+            is_strip: false,
             name: String::new(),
             said: text.clone(),
             told: VecDeque::new(),
@@ -306,8 +324,7 @@ impl Input {
     /// All of a file. `name` says what kind it is.
     pub fn code(name: &str, text: String, cx: &mut Context<Self>) -> Self {
         let mut input = Self::new(&PaperInput::default(), cx);
-        input.code =
-            Some(Code { language: Language::of(name), wraps: true, numbered: true, page: ScrollHandle::new(), follow: false, gutter: px(0.), laid: None });
+        input.code = Some(Code { language: Language::of(name), wraps: true, numbered: true, gutter: px(0.), laid: None });
         input.name = name.into();
         input.put(text, Vec::new());
         (input.from, input.caret) = (0, 0);
@@ -469,12 +486,6 @@ impl Input {
         }
     }
 
-    fn follow(&mut self) {
-        if let Some(code) = &mut self.code {
-            code.follow = true;
-        }
-    }
-
     fn undo(&mut self, back: bool, window: &Window, cx: &mut Context<Self>) {
         let now = self.before_now();
         let (from, to) = if back { (&mut self.undo, &mut self.redo) } else { (&mut self.redo, &mut self.undo) };
@@ -489,7 +500,7 @@ impl Input {
 
     fn changed(&mut self, window: &Window, cx: &mut Context<Self>) {
         self.unlay();
-        self.follow();
+        self.follow = true;
         window.notify_text_input_changed(&self.focus);
         cx.emit(Typed::Changed);
         cx.notify();
@@ -522,7 +533,7 @@ impl Input {
         if let Some(looks) = &mut self.looks {
             looks.next = None;
         }
-        self.follow();
+        self.follow = true;
         window.notify_text_selection_changed(&self.focus);
         cx.notify();
     }
@@ -669,7 +680,7 @@ impl Input {
 
     /// As many lines as are in view, but for one.
     fn page(&self) -> f32 {
-        let height = self.code.as_ref().map_or(self.bounds.size.height, |own| own.page.bounds().size.height);
+        let height = if self.looks.is_some() { self.bounds.size.height } else { self.page.bounds().size.height };
         (height / self.line_height.max(px(1.)) - 1.).floor().max(1.)
     }
 
@@ -889,8 +900,8 @@ impl Input {
             .text_size(px(t::TEXT_SIZE_2))
             .text_color(theme.text)
             .child(Line(cx.entity()));
-        let across = (!code.wraps).then(|| bar(Scrolled::Part(code.page.clone()), Axis::Horizontal, "bar across", window, cx).1);
-        rolls(own.children(across), Axis::Vertical, &code.page, "bar", window, cx).when(!code.wraps, |own| own.overflow_x_scroll())
+        let across = (!code.wraps).then(|| bar(Scrolled::Part(self.page.clone()), Axis::Horizontal, "bar across", window, cx).1);
+        rolls(own.children(across), Axis::Vertical, &self.page, "bar", window, cx).when(!code.wraps, |own| own.overflow_x_scroll())
     }
 
     fn draw_styled(&self, label: &str, focused: bool, theme: Theme, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -936,6 +947,16 @@ impl Input {
             return self.draw_styled(&looks.own.label, focused, theme, cx);
         }
         let used = f32::from(u8::from(focused));
+        if self.is_strip {
+            let below = mix(theme.primary, toward("line", used, used, t::SHORT_TRANSITION, EASE, window, cx), theme.border);
+            let own = div().id("field").role(Role::SearchInput).aria_label(own.placeholder.clone()).key_context("Input").track_focus(&self.focus);
+            let own = own.w_full().px(px(t::UIGAP_THREEFOURTHS)).py(px(t::UIGAP_HALF)).border_b_1().border_color(below);
+            return own.text_size(px(t::TEXT_SIZE_2)).cursor(CursorStyle::IBeam).child(Line(cx.entity()));
+        }
+        let lines = own.rows.map(|rows| {
+            let page = div().id("page").relative().w_full().h(px(f32::from(rows) * size * t::LEADING_NORMAL)).child(Line(cx.entity()));
+            rolls(page, Axis::Vertical, &self.page, "bar", window, cx)
+        });
         let edges = toward("edges", used, used, t::MEDIUM_TRANSITION, EASE, window, cx);
         let line = toward("line", used, used, t::SHORT_TRANSITION, EASE, window, cx);
         // An icon stands nearer to the edge, which counts from outside the border
@@ -957,9 +978,7 @@ impl Input {
             .gap(px(t::UIGAP_ONEFOURTH + t::BORDER_WIDTH))
             .w_full()
             .map(|field| match own.rows {
-                Some(rows) => {
-                    field.items_start().py(px(t::UIGAP_THREEFOURTHS)).min_h(px(f32::from(rows) * size * t::LEADING_NORMAL + t::UIGAP_THREEFOURTHS * 2.))
-                }
+                Some(_) => field.items_start().py(px(t::UIGAP_THREEFOURTHS)),
                 None => field.h(px(height)),
             })
             .px(px(padding))
@@ -982,12 +1001,33 @@ impl Input {
             .when(!own.icon.is_empty(), |field| {
                 field.child(icon(own.icon.clone(), if is_small { t::ICON_SIZE_SMALL } else { t::ICON_SIZE_MEDIUM }).text_color(theme.text_faint))
             })
-            .child(div().flex_1().min_w_0().child(Line(cx.entity())))
+            .child(match lines {
+                Some(lines) => div().flex_1().min_w_0().child(lines),
+                None => div().flex_1().min_w_0().child(Line(cx.entity())),
+            })
             .when(line > 0. && own.label.is_empty() && !own.disabled, |field| {
                 let height = line * if is_small { t::THICK_BORDER_WIDTH } else { t::THICKEST_BORDER_WIDTH };
                 let color = if wrong { theme.danger } else { theme.primary };
                 field.child(edge(Axis::Horizontal, height, Corners::all(px(t::CONTROL_RADIUS - t::BORDER_WIDTH)), color))
             })
+    }
+}
+
+impl Input {
+    /// The caret goes off and on while it's left where it is.
+    fn blink(&mut self, focused: bool, window: &Window, cx: &mut Context<Self>) {
+        if self.rests.1 != self.caret || self.rests.2 != self.text.len() || !focused {
+            self.rests = (Instant::now(), self.caret, self.text.len());
+        }
+        let turns = focused && window.is_window_active();
+        self.blinks = turns.then(|| {
+            let left = BLINK.as_millis() - self.rests.0.elapsed().as_millis() % BLINK.as_millis();
+            cx.spawn(async move |own, cx| {
+                cx.background_executor().timer(Duration::from_millis(left as u64)).await;
+                // quiet: the field is gone by now
+                let _ = own.update(cx, |_, cx| cx.notify());
+            })
+        });
     }
 }
 
@@ -999,6 +1039,7 @@ impl Render for Input {
             self.done(cx);
             cx.emit(Typed::Left);
         }
+        self.blink(focused, window, cx);
         let field = match &self.code {
             Some(code) => self.draw_code(code, theme, window, cx),
             None => self.draw(focused, theme, window, cx),
@@ -1169,20 +1210,19 @@ impl Input {
     fn show_caret(&mut self, window: &mut Window) {
         let (place, start, top) = (self.place(self.caret), self.bounds.origin.x, self.bounds.origin.y);
         let caret = place.y;
-        let Some(code) = self.code.as_mut().filter(|own| own.follow) else { return };
-        code.follow = false;
-        let (view, room) = (code.page.bounds(), px(t::UIGAP_HALF));
+        if !std::mem::take(&mut self.follow) {
+            return;
+        }
+        let (view, room) = (self.page.bounds(), if self.code.is_some() { px(t::UIGAP_HALF) } else { px(0.) });
         let (above, below) = (view.top() + room - (top + caret), top + caret + self.line_height + room - view.bottom());
         let by = if above > px(0.) { above } else { -below.max(px(0.)) };
-        let (left, right) = (view.left() + code.gutter + room - (start + place.x), start + place.x + CARET + px(t::UIGAP) - view.right());
-        let aside = match () {
-            () if code.wraps => px(0.),
-            () if left > px(0.) => left,
-            () => -right.max(px(0.)),
-        };
+        let aside = self.code.as_ref().filter(|own| !own.wraps).map_or(px(0.), |code| {
+            let (left, right) = (view.left() + code.gutter + room - (start + place.x), start + place.x + CARET + px(t::UIGAP) - view.right());
+            if left > px(0.) { left } else { -right.max(px(0.)) }
+        });
         if by != px(0.) || aside != px(0.) {
-            let at = code.page.offset();
-            code.page.set_offset(point((at.x + aside).min(px(0.)), (at.y + by).min(px(0.))));
+            let at = self.page.offset();
+            self.page.set_offset(point((at.x + aside).min(px(0.)), (at.y + by).min(px(0.))));
             window.on_next_frame(|window, _| window.refresh());
         }
     }
@@ -1217,11 +1257,12 @@ impl Element for Line {
             });
             return (id, said);
         }
-        let Some(looks) = &input.looks else {
+        let rows = input.looks.as_ref().map(|looks| looks.own.lines.unwrap_or(3) as f32).or(input.own.rows.map(f32::from));
+        let Some(rows) = rows else {
             let style = Style { size: size(relative(1.).into(), said.line_height.into()), ..Default::default() };
             return (window.request_layout(style, [], cx), said);
         };
-        let (own, least) = (said.clone(), said.line_height * looks.own.lines.unwrap_or(3) as f32);
+        let (own, least) = (said.clone(), said.line_height * rows);
         let style = Style { size: size(relative(1.).into(), Length::Auto), ..Default::default() };
         let id = window.request_measured_layout(style, move |known, room, window, _| {
             let width = known.width.or(if let AvailableSpace::Definite(width) = room.width { Some(width) } else { None });
@@ -1252,6 +1293,9 @@ impl Element for Line {
             let wraps = !input.is_field();
             input.lines = Rc::new(said.lay_out(wraps.then_some(bounds.size.width), window));
             (input.line_height, input.bounds) = (said.line_height, bounds);
+            if input.own.rows.is_some() {
+                input.show_caret(window);
+            }
             // Keeps the caret in view, and no room free at the end while there's text out of view
             let (caret, width) = (input.place(input.caret).x, input.lines.first().map_or(px(0.), |line| line.width()));
             let most = if wraps || input.text.is_empty() { px(0.) } else { (width + CARET - bounds.size.width).max(px(0.)) };
@@ -1271,13 +1315,13 @@ impl Element for Line {
     ) {
         let input = self.0.read(cx);
         let (focus, lines, height, theme) = (input.focus.clone(), input.lines.clone(), input.line_height, Theme::now(cx));
-        let (bounds, code) = (input.bounds, input.code.as_ref().map(|own| (own.gutter, own.numbered, own.page.bounds().left())));
+        let (bounds, code) = (input.bounds, input.code.as_ref().map(|own| (own.gutter, own.numbered, input.page.bounds().left())));
         let marked = if code.is_some() { tint(theme.primary, 0.28) } else { theme.selection.into() };
         // The numbers stay while what's beside them is scrolled
         let shown = code.map_or(whole, |(gutter, _, left)| Bounds::from_corners(point(left + gutter, whole.top()), whole.bottom_right()));
         let numbers = code.filter(|own| own.1).map(|(gutter, _, left)| left + gutter - px(t::UIGAP_THREEFOURTHS));
         let origin = bounds.origin - point(input.scroll, px(0.));
-        let (selection, caret) = (input.selection(), input.place(input.caret));
+        let (selection, caret, rests) = (input.selection(), input.place(input.caret), input.rests.0);
         let (from, to) = (input.place(selection.start), input.place(selection.end));
         let focused = focus.is_focused(window);
         window.handle_input(&focus, ElementInputHandler::new(bounds, self.0.clone()), cx);
@@ -1312,7 +1356,7 @@ impl Element for Line {
                 }
                 top.y = bottom;
             }
-            if focused && selection.is_empty() {
+            if focused && selection.is_empty() && (rests.elapsed().as_millis() / BLINK.as_millis()).is_multiple_of(2) {
                 let (wide, ink) = if code.is_some() { (CARET / 2., theme.text) } else { (CARET, theme.primary) };
                 window.paint_quad(fill(Bounds::new(origin + caret, size(wide, height)), ink));
             }

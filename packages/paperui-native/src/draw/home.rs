@@ -53,8 +53,16 @@ impl Pen<'_, '_> {
         let covered = (!own.gallery.is_empty()).then_some(GALLERY + t::UIGAP);
         let mut ground = Ground::new(room, &placed, own.editing, covered.map(|own| own - ROOM));
         ground.gallery = covered.map(|own| whole.width - own);
+        // It makes room for the gallery over a moment, and for another size of the window at once
+        let id = |name: &str| at.child(name).child(room.width.to_bits()).id();
+        let (base, tall) = (ground.cell / ground.scale, ground.rows as f32 * ground.cell);
+        for (name, own) in [("scale", &mut ground.scale), ("left", &mut ground.left)] {
+            *own = toward(id(name), *own, *own, t::MID_TRANSITION, t::EASE_SYMMETRIC, self.window, self.cx);
+        }
+        ground.cell = base * ground.scale;
         let ground = Rc::new(ground);
         let state = &mut self.view.canvas;
+        state.settle(&placed);
         (state.cell, state.done) = (ground.cell, own.editing.then(|| own.on_done.clone()));
         if !own.editing {
             (state.drag, state.selected) = (None, None);
@@ -104,18 +112,22 @@ impl Pen<'_, '_> {
                 });
             },
         );
-        let lands = self.view.canvas.drag.as_ref().and_then(|drag| {
-            let (x, y, is_free) = ground.target(drag, self.view.canvas.grid.get().origin)?;
-            let (edge, inside) = if is_free { (theme.primary_deep, tint(theme.primary, 0.4)) } else { (theme.danger_deep, tint(theme.danger, 0.25)) };
-            let shape = self.cells(point(x as f32 * ground.cell, y as f32 * ground.cell), drag.size, &ground);
-            Some(shape.border(px(t::THICKEST_BORDER_WIDTH)).border_color(edge).bg(inside))
+        let grid = self.view.canvas.grid.get().origin;
+        let lands = self.view.canvas.drag.as_ref().and_then(|drag| Some((ground.target(drag, grid)?, drag.size)));
+        let lands = lands.map(|((x, y, is_free), size)| {
+            let mut glide = |name: &str, to: f32, time| toward(at.child(name).id(), to, to, time, t::EASE_STANDARD, self.window, self.cx);
+            let [x, y] = [("across", x), ("down", y)].map(|(name, to)| glide(name, to as f32, t::SHORT_TRANSITION) * ground.cell);
+            let free = glide("free", f32::from(u8::from(is_free)), t::TINY_TRANSITION);
+            let shape = self.cells(point(x, y), size, &ground).border(px(t::THICKEST_BORDER_WIDTH));
+            let inside = tint(mix(theme.primary, free, theme.danger), 0.25 + 0.15 * free);
+            shape.border_color(mix(theme.primary_deep, free, theme.danger_deep)).bg(inside)
         });
         let stage = div()
             .relative()
             .flex_none()
             .ml(px(ground.left))
             .w(px(ground.across as f32 * ground.cell))
-            .h(px(ground.rows as f32 * ground.cell))
+            .h(px(tall))
             .when(own.editing, |own| own.child(dots(ground.cell, ground.scale, theme)))
             .child(follows.absolute().inset_0())
             .children(drawn)
@@ -126,12 +138,14 @@ impl Pen<'_, '_> {
 
         let bar = rise.is_up.then(|| bar(Scrolled::Part(scroll), Axis::Vertical, at.child("bar").id(), self.window, self.cx).1);
 
-        let edit = (!own.editing && !own.on_edit.is_none() && rise.is_up).then(|| {
+        let shows = f32::from(u8::from(rise.is_up));
+        let shows = toward(at.child("shows").id(), shows, shows, t::SHORT_TRANSITION, t::EASE_STANDARD, self.window, self.cx);
+        let edit = (!own.editing && !own.on_edit.is_none() && shows > 0.).then(|| {
             let children = nodes![PaperIcon { symbol: "edit".into(), ..Default::default() }, self.view.say("home.edit")];
             let button =
                 PaperButton { size: ControlSize::Tiny, variant: PaperButtonVariant::Text, on_click: own.on_edit.clone(), children, ..Default::default() };
             let button = self.button(&button, at.child("edit"));
-            div().absolute().top(px(self.view.canvas.strip)).right(px(ROOM)).opacity(rise.share(0)).child(button)
+            div().absolute().top(px(self.view.canvas.strip)).right(px(ROOM)).opacity(shows).child(button)
         });
         let center = (!own.center.is_empty()).then(|| {
             let middle = div().absolute().inset_0().flex().items_center().justify_center().p(px(ROOM));
@@ -141,8 +155,14 @@ impl Pen<'_, '_> {
             let sheet = div().absolute().left(px(t::UIGAP)).bottom(px(t::UIGAP)).w(px(t::SIZE_MENU_MAX)).rounded(px(t::BORDER_RADIUS)).occlude();
             sheet.bg(theme.surface_raised).shadow(vec![element_shadow()]).children(self.nodes(&own.note, at.child("note")))
         });
-        let gallery: Vec<_> = own.gallery.iter().filter_map(|node| if let Node::PaperWidgetGallery(own) = node { Some(own) } else { None }).collect();
-        let gallery: Vec<_> = gallery.into_iter().map(|gallery| self.widget_gallery(gallery, &own.on_done, at.child("gallery"))).collect();
+        let (is_open, time) = if own.gallery.is_empty() { (0., t::SHORT_TRANSITION) } else { (1., t::MID_TRANSITION) };
+        let slid = toward(at.child("slid").id(), 0., is_open, time, t::EASE_EMPHASIZED, self.window, self.cx);
+        if is_open > 0. || slid <= 0. {
+            self.view.canvas.gallery.clone_from(&own.gallery);
+        }
+        let gallery = self.view.canvas.gallery.clone();
+        let gallery = gallery.iter().filter_map(|node| if let Node::PaperWidgetGallery(own) = node { Some(own) } else { None });
+        let gallery: Vec<_> = gallery.map(|gallery| self.widget_gallery(gallery, &own.on_done, slid, at.child("gallery"))).collect();
         (self.tabs, self.hints) = before;
         let ghost = self.ghost(own, &ground, at.child("ghost"));
         self.home = None;
@@ -181,8 +201,10 @@ impl Pen<'_, '_> {
         let children = self.nodes(children, at);
         self.tiled = before;
         let theme = self.theme;
+        let comes = toward(at.child("comes").id(), 0., 1., t::MEDIUM_TRANSITION, t::EASE_STANDARD, self.window, self.cx);
+        let children = div().size_full().opacity(comes).children(children);
         let card = div().w(px(within(own.w) * scale)).h(px(within(own.h) * scale)).rounded(px(t::BORDER_RADIUS * scale)).overflow_hidden();
-        card.bg(theme.surface_raised).border_1().border_color(theme.border).children(children)
+        card.bg(theme.surface_raised).border_1().border_color(theme.border).child(children)
     }
 
     fn widget_tile(&mut self, tile: &PaperWidgetTile, corner: Point<f32>, on_remove: &Action, is_edited: bool, at: Place) -> Div {
@@ -259,7 +281,9 @@ impl Pen<'_, '_> {
             .cursor_pointer()
             .occlude()
             .map(|own| stop.on(own))
-            .hover(move |style| style.bg(mix(theme.contrast, 0.08, theme.surface_raised)))
+            .map(|own| {
+                self.view.touch.warms(own, at.child("remove").id(), self.window, |own, share| own.bg(mix(theme.contrast, 0.08 * share, theme.surface_raised)))
+            })
             .child(icon("remove", t::ICON_SIZE_SMALL))
             .on_click(move |_, _, cx| act.send(&on, key.clone(), cx));
         let out = px(-t::THICK_BORDER_WIDTH * 2.);
@@ -285,11 +309,11 @@ impl Pen<'_, '_> {
         let (of, children) = found?;
         (self.tabs, self.hints) = (false, false);
         let card = self.widget_card(of, ground.cell, ground.scale, &children, at).border_color(theme.primary);
-        let card = card.shadow(vec![shadow(16., 32., 0., rgba(0x0000008c))]);
+        let card = card.shadow(vec![heavy_shadow()]);
         Some(div().absolute().left(corner.x).top(corner.y).child(card).into_any_element())
     }
 
-    fn widget_gallery(&mut self, own: &PaperWidgetGallery, on_done: &Action, at: Place) -> AnyElement {
+    fn widget_gallery(&mut self, own: &PaperWidgetGallery, on_done: &Action, slid: f32, at: Place) -> AnyElement {
         let theme = self.theme;
         let button = |variant, on: &Action, children| PaperButton { size: ControlSize::Small, variant, on_click: on.clone(), children, ..Default::default() };
         let back = (!own.on_back.is_none()).then(|| {
@@ -312,7 +336,7 @@ impl Pen<'_, '_> {
             .aria_label(self.view.say("home.gallery"))
             .absolute()
             .top(px(self.view.canvas.strip))
-            .right(px(t::UIGAP))
+            .right(px(t::UIGAP - (1. - slid) * (GALLERY + t::UIGAP)))
             .bottom(px(t::UIGAP))
             .w(px(GALLERY))
             .flex()

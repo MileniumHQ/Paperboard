@@ -3,6 +3,7 @@
     "back": "Back",
     "dismiss": "Dismiss",
     "copied": "Copied",
+    "details": "Details",
     "noChooser": "Couldn't open a file chooser",
     "terminal": {
         "copy": "Copy",

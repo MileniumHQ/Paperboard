@@ -87,8 +87,7 @@ fn on_circle(middle: Point<Pixels>, far: Pixels, turn: f32) -> Point<Pixels> {
     middle + point(far * angle.cos(), far * angle.sin())
 }
 
-fn paint_line(points: impl IntoIterator<Item = Point<Pixels>>, width: Pixels, color: impl Into<Background>, window: &mut Window) {
-    let mut path = PathBuilder::stroke(width);
+fn paint_line(points: impl IntoIterator<Item = Point<Pixels>>, mut path: PathBuilder, color: impl Into<Background>, window: &mut Window) {
     for (place, at) in points.into_iter().enumerate() {
         if place == 0 { path.move_to(at) } else { path.line_to(at) }
     }
@@ -176,7 +175,7 @@ impl Pen<'_, '_> {
                 .absolute()
                 .inset_0()
                 .cursor_pointer()
-                .hover(move |style| style.bg(theme.surface_inset))
+                .map(|own| self.warms(own, at.child("press"), |own, share| own.bg(tint(theme.surface_inset, share))))
                 .map(|own| stop.on(own))
                 .on_click(move |_, _, cx| act.send(&on, Value::Null, cx))
         });
@@ -261,7 +260,7 @@ impl Pen<'_, '_> {
                     .px(self.z(t::UIGAP_THIRD))
                     .rounded(self.z(t::BORDER_RADIUS_HALF))
                     .cursor_pointer()
-                    .hover(move |style| style.bg(theme.surface_inset))
+                    .map(|own| self.warms(own, place, |own, share| own.bg(tint(theme.surface_inset, share))))
                     .map(|own| stop.on(own))
                     .on_click(move |_, _, cx| {
                         cx.stop_propagation();
@@ -313,14 +312,18 @@ impl Pen<'_, '_> {
             line.child(div().flex_1().min_w_0().truncate().child(SharedString::from(&part.label))).child(detail)
         }));
         let side = if is_tall { (body.height - named.len() as f32 * LINE - gap).max(0.) } else { body.height };
-        let shares: Vec<_> = parts.iter().filter(|part| part.color.is_some()).map(|part| (part.share, color(part))).collect();
+        let shares = parts.iter().filter(|part| part.color.is_some()).enumerate().map(|(place, part)| {
+            let id = at.child("share").child(place).id();
+            (toward(id, part.share, part.share, t::MID_TRANSITION, t::EASE_SYMMETRIC, self.window, self.cx), color(part))
+        });
+        let shares: Vec<_> = shares.collect();
         let paint = move |bounds: Bounds<Pixels>, (): (), window: &mut Window, _: &mut App| {
             let thick = bounds.size.width * RING;
             let far = (bounds.size.width - thick) / 2.;
             let mut arc = |from: f32, share: f32, color: Hsla| {
                 let steps = (share * 72.).ceil().max(1.) as usize;
                 let points = (0..=steps).map(|step| on_circle(bounds.center(), far, from + share * step as f32 / steps as f32));
-                paint_line(points, thick, color, window);
+                paint_line(points, PathBuilder::stroke(thick), color, window);
             };
             arc(0., 1., tint(theme.contrast, 0.08));
             let (mut from, is_alone) = (0., shares.len() < 2);
@@ -372,7 +375,7 @@ impl Pen<'_, '_> {
                         window.paint_path(path, tint(*color, 0.14));
                     }
                 }
-                paint_line(points, width, *color, window);
+                paint_line(points, round_stroke(width), *color, window);
             }
         };
         let said = own.lines.iter().map(|line| format!("{} {}", line.label, line.detail)).collect::<Vec<_>>().join(", ");
@@ -405,7 +408,7 @@ impl Pen<'_, '_> {
             .p(self.z(PAD))
             .line_height(relative(t::LEADING_SNUG))
             .cursor_pointer()
-            .hover(move |style| style.bg(theme.surface_inset))
+            .map(|own| self.warms(own, at, |own, share| own.bg(tint(theme.surface_inset, share))))
             .map(|own| stop.on(own))
             .on_click(move |_, _, cx| act.press(&on, Some(FileKind::File), cx))
             .on_drop(move |paths: &ExternalPaths, _, cx| dropped.offer(&onto, None, Handed::Paths(paths.paths().to_vec()), cx))
@@ -457,7 +460,7 @@ impl Pen<'_, '_> {
             window.paint_quad(quad(disc, part(48.3), theme.surface, part(0.6), theme.border_subtle, BorderStyle::Solid));
             let line = |turn: f32, from: f32, to: f32, wide: f32, color: Rgba, window: &mut Window| {
                 let ends = [from, to].map(|own| on_circle(middle, part(own), turn));
-                paint_line(ends, part(wide), color, window);
+                paint_line(ends, PathBuilder::stroke(part(wide)), color, window);
                 if wide > 0.5 {
                     ends.into_iter().for_each(|at| paint_dot(at, part(wide), color, window));
                 }
