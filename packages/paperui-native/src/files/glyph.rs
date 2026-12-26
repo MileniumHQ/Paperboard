@@ -25,8 +25,8 @@ fn badge_of(folder: &str) -> Option<&'static str> {
     })
 }
 
-/// One with a small picture of it is that. `on_primary` is for one in a row that's chosen, where a blue folder wouldn't be seen.
-pub fn glyph(row: &FileRow, picture: Option<Picture>, size: f32, on_primary: bool, theme: Theme) -> Div {
+/// One with a small picture of it is that, by how much of it has come. `on_primary` is for one in a row that's chosen, where a blue folder wouldn't be seen.
+pub fn glyph(row: &FileRow, picture: Option<(Picture, f32)>, size: f32, on_primary: bool, theme: Theme) -> Div {
     let own = div().relative().flex_none().size(px(size)).flex().items_center().justify_center();
     let small = size < 40.;
     let own = if row.kind == FileKind::Folder {
@@ -37,8 +37,8 @@ pub fn glyph(row: &FileRow, picture: Option<Picture>, size: f32, on_primary: boo
             let ink = mix(theme.primary_deep, 0.7, rgba(0x000000ff)).opacity(0.55);
             icon(symbol, wide).absolute().left(px((size - wide) / 2.)).top(px(size * 0.58 - wide / 2.)).text_color(ink)
         }))
-    } else if let Some(picture) = picture {
-        own.child(photo(picture, size, small, theme))
+    } else if let Some((picture, comes)) = picture {
+        own.child(photo(picture, size, small, theme).opacity(comes))
     } else {
         own.child(sheet(row, size, small, on_primary, theme))
     };

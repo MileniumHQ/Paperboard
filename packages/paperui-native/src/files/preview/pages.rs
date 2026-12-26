@@ -4,7 +4,7 @@ use std::{cell::Cell, collections::HashMap, rc::Rc};
 
 use gpui::{prelude::FluentBuilder, *};
 
-use super::{readout, tool, tools};
+use super::{readout, tool, tools, tools_near};
 use crate::{
     Picture, WORDS,
     scroll::{Scrolled, bar as scroll_bar},
@@ -185,9 +185,9 @@ impl Render for Pages {
             |_, _, _, _| {},
         );
         let say = |key: &str| WORDS.get(&self.lang, &format!("files.preview.{key}"), &[]);
-        let button = |symbol, words, able, does: fn(&mut Self, &mut Context<Self>)| {
+        let mut button = |symbol, words, able, does: fn(&mut Self, &mut Context<Self>)| {
             let view = cx.entity();
-            tool(symbol, &say(words), theme.text, able, move |_, cx| view.update(cx, does)).into_any_element()
+            tool(symbol, &say(words), theme.text, able, window, cx, move |_, cx| view.update(cx, does)).into_any_element()
         };
         let bar = tools(
             theme,
@@ -201,7 +201,8 @@ impl Render for Pages {
             ],
         );
         let scrolls = scroll_bar(Scrolled::Part(self.scroll.clone()), Axis::Vertical, "scrolls", window, cx).1;
-        div()
+        let own = div()
+            .id("around pages")
             .relative()
             .size_full()
             .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
@@ -219,7 +220,7 @@ impl Render for Pages {
                     .on_pinch(cx.listener(|own, event: &PinchEvent, _, cx| own.zoom_to(Some(own.scale() * (1. + event.delta)), Some(event.position), cx)))
                     .child(div().relative().w(whole.width).h(whole.height).children(pages)),
             )
-            .child(bar)
-            .child(scrolls)
+            .child(scrolls);
+        tools_near(own, bar, window, cx)
     }
 }

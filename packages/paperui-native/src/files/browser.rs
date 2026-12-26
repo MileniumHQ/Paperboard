@@ -19,8 +19,9 @@ use super::{
 };
 use crate::{
     Out, WORDS,
-    draw::{icon, loader},
+    draw::{chevron, drop_ring, icon, loader},
     input::{Input, Typed},
+    motion::toward,
     tint,
     tokens::{self as t, Theme},
     view::{Act, Send},
@@ -775,8 +776,10 @@ impl FileBrowser {
             (true, false) => "folder",
             _ => symbol(row.name()),
         };
+        let to = f32::from(u8::from(is_open));
+        let turned = toward(SharedString::from(format!("turns {}", row.path)), to, to, t::SHORT_TRANSITION, t::EASE_STANDARD, window, cx);
         let front = div().flex().flex_none().w(px(t::ICON_SIZE_SMALL)).justify_center().text_color(theme.text_faint);
-        let front = front.when(is_folder, |own| own.child(icon(if is_open { "keyboard_arrow_down" } else { "chevron_right" }, t::ICON_SIZE_SMALL)));
+        let front = front.when(is_folder, |own| own.child(chevron(t::ICON_SIZE_SMALL, turned, theme.text_faint)));
         let (path, kind) = (row.path.clone(), row.kind);
         let about = FileRef { list: self.own.list.clone(), path: path.clone(), kind };
         let carried = Carried { files: [about.clone()].into(), words: row.name().to_string().into(), at: Point::default() };
@@ -795,7 +798,7 @@ impl FileBrowser {
                 let edge = div().absolute().left_0().top_0().bottom_0().w(px(t::THICK_BORDER_WIDTH)).bg(theme.primary);
                 own.bg(tint(theme.primary, 0.14)).child(edge)
             })
-            .when(over, |own| own.bg(theme.selection))
+            .when(over, |own| own.bg(theme.selection).shadow(vec![drop_ring(theme)]))
             .when(!self.own.on_put.is_none(), |own| own.on_drag(carried, |carried, at, _, cx| cx.new(|_| Carried { at, ..carried.clone() })))
             .when(led, |own| own.child(div().absolute().inset_0().border(px(t::THICK_BORDER_WIDTH)).border_color(theme.primary)))
             .on_click(cx.listener(move |own, _, _, cx| own.press(&path, kind, cx)))

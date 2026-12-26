@@ -29,8 +29,8 @@ impl Pen<'_, '_> {
         let (can, does) = (copies.clone(), copies);
         let (carried_act, carried_on, carried_folder) = (act.clone(), on.clone(), folder.clone());
         own.can_drop(move |own, window, _| own.downcast_ref::<Carried>().is_none_or(|own| can(own, window.modifiers()).is_some()))
-            .drag_over::<Carried>(move |style, _, _, _| style.bg(theme.selection))
-            .drag_over::<ExternalPaths>(move |style, _, _, _| style.bg(theme.selection))
+            .drag_over::<Carried>(move |style, _, _, _| style.bg(theme.selection).shadow(vec![drop_ring(theme)]))
+            .drag_over::<ExternalPaths>(move |style, _, _, _| style.bg(theme.selection).shadow(vec![drop_ring(theme)]))
             .on_drop(move |own: &Carried, window, cx| {
                 if let Some(copy) = does(own, window.modifiers()) {
                     let put = FilesPut { folder: carried_folder.clone(), files: own.files.to_vec(), copy, ..Default::default() };

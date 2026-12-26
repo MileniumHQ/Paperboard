@@ -9,9 +9,10 @@ use std::{
 use gpui::*;
 use pictures::Drawing;
 
-use super::{readout, tool, tools};
+use super::{readout, tool, tools, tools_near};
 use crate::{
     Picture, WORDS,
+    motion::toward,
     tokens::{self as t, Theme},
 };
 
@@ -200,7 +201,7 @@ impl Render for Photo {
             },
         );
         let say = |key: &str| WORDS.get(&self.lang, &format!("files.preview.{key}"), &[]);
-        let button = |symbol, words, able, factor: Option<f32>| {
+        let mut button = |symbol, words, able, factor: Option<f32>| {
             let view = cx.entity();
             let press = move |_: &mut Window, cx: &mut App| {
                 view.update(cx, |own, cx| match factor {
@@ -208,7 +209,7 @@ impl Render for Photo {
                     None => own.send(FIT, false, cx),
                 })
             };
-            tool(symbol, &say(words), theme.text, able, press).into_any_element()
+            tool(symbol, &say(words), theme.text, able, window, cx, press).into_any_element()
         };
         let is_fitted = self.goal.scale <= 1.;
         let bar = tools(
@@ -225,9 +226,9 @@ impl Render for Photo {
             _ if is_fitted => CursorStyle::PointingHand,
             _ => CursorStyle::OpenHand,
         };
-        div()
+        let comes = toward("comes", 0., 1., t::TINY_TRANSITION, t::EASE_STANDARD, window, cx);
+        let own = div()
             .id("photo")
-            .group("photo")
             .relative()
             .size_full()
             .overflow_hidden()
@@ -243,7 +244,7 @@ impl Render for Photo {
             .on_mouse_up(MouseButton::Left, cx.listener(Self::let_go))
             .on_scroll(cx.listener(Self::scrolled))
             .on_pinch(cx.listener(|own, event: &PinchEvent, _, cx| own.zoom(1. + event.delta, Some(event.position), true, cx)))
-            .child(drawn.size_full())
-            .child(bar.invisible().group_hover("photo", |style| style.visible()))
+            .child(div().size_full().opacity(comes).child(drawn.size_full()));
+        tools_near(own, bar, window, cx)
     }
 }

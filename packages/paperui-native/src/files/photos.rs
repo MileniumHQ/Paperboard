@@ -10,6 +10,7 @@ use super::{listing::Listed, shape::Shape, view::FileView};
 use crate::{
     dates::{moment, month},
     draw::icon,
+    motion::toward,
     tint,
     tokens::{self as t, Theme},
 };
@@ -59,15 +60,25 @@ pub fn photos_edge(width: Pixels) -> Pixels {
 
 impl FileView {
     /// `at` is its square, and `is_current` whether the keys go on from it.
-    pub(super) fn draw_photo(&self, at: Stateful<Div>, item: &Listed, chosen: bool, is_current: bool, theme: Theme) -> Stateful<Div> {
+    pub(super) fn draw_photo(&self, at: Stateful<Div>, item: &Listed, chosen: bool, is_current: bool, window: &mut Window, cx: &mut App) -> Stateful<Div> {
+        let theme = Theme::now(cx);
         let (small, choosing) = (self.small(item), self.is_choosing());
-        let round = px(if chosen { t::BORDER_RADIUS } else { 0. });
+        let mut along = |name: &'static str, first: f32, to: bool| {
+            let to = f32::from(u8::from(to));
+            toward((SharedString::from(format!("{name} {}", item.key.1)), item.key.0), first.min(to), to, t::TINY_TRANSITION, t::EASE_STANDARD, window, cx)
+        };
+        let shrinks = along("shrinks", 1., chosen);
+        let round = px(t::BORDER_RADIUS * shrinks);
         let picture = div().size_full().flex().items_center().justify_center().rounded(round).bg(theme.surface_inset);
         let picture = match small {
-            Some(Some(small)) => picture.child(small.cover(Corners::all(round))),
+            Some(Some(small)) => {
+                let comes = along("comes", 0., true);
+                picture.child(div().size_full().opacity(comes).child(small.cover(Corners::all(round))))
+            }
             Some(None) => picture.child(icon("broken_image", t::ICON_SIZE_LARGE).text_color(theme.text_faint)),
             None => picture,
         };
+        let ticked = along("ticked", 1., chosen || choosing);
         let check = div().absolute().top_0().left_0().size(px(t::CONTROL_SIZE_MEDIUM)).flex().items_center().justify_center();
         let check = if chosen {
             // Its tick is a hole in the icon, so what shows through it is white
@@ -77,13 +88,13 @@ impl FileView {
             // Dark around it, as the photo may be as light as it is
             let edge = div().absolute().size(px(t::ICON_SIZE_MEDIUM)).rounded_full().bg(tint(theme.scrim, 0.3));
             let own = check.child(edge).child(icon("radio_button_unchecked", t::ICON_SIZE_MEDIUM).text_color(theme.on_color));
-            own.when(!choosing, |own| own.invisible().group_hover("photo", Styled::visible))
+            own.opacity(ticked).group_hover("photo", |style| style.opacity(1.))
         };
         let ring = || div().absolute().inset(px(t::BORDER_WIDTH)).border(px(t::THICKEST_BORDER_WIDTH)).border_color(theme.primary);
         at.group("photo")
             .cursor_pointer()
-            .p(px(if chosen { t::UIGAP_THREEFOURTHS } else { t::BORDER_WIDTH }))
-            .when(chosen, |own| own.bg(theme.selection))
+            .p(px(t::BORDER_WIDTH + (t::UIGAP_THREEFOURTHS - t::BORDER_WIDTH) * shrinks))
+            .when(shrinks > 0., |own| own.bg(Hsla::from(theme.selection).opacity(shrinks)))
             .child(picture)
             .child(check)
             .when(is_current, |own| own.child(ring()))

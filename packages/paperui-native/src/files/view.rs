@@ -29,10 +29,10 @@ use super::{
 use crate::{
     Out, PaperView, Picture, WORDS,
     dates::{date, long_date},
-    draw::{hint, icon},
+    draw::{chevron, hint, icon},
     input::{Input, Typed},
     mix,
-    motion::toward,
+    motion::{Ease, risen, toward},
     scroll::{Scrolled, bar},
     tint,
     tokens::{self as t, Theme},
@@ -472,7 +472,13 @@ impl FileView {
         let anchor = self.anchor.clone().unwrap_or_else(|| key.clone());
         let (Some(from), Some(to)) = (self.find(&anchor), self.find(&key)) else { return self.choose(vec![key], cx) };
         let between = &self.items[from.min(to)..=from.max(to)];
-        self.chosen = between.iter().filter(|item| !item.row.disabled).map(|item| item.key.clone()).collect();
+        let between = between.iter().filter(|item| !item.row.disabled).map(|item| item.key.clone()).collect::<HashSet<_>>();
+        // Photos that were chosen before stay so
+        if self.is_photos() {
+            self.chosen.extend(between);
+        } else {
+            self.chosen = between;
+        }
         (self.lead, self.anchor) = (Some(key), Some(anchor));
         self.bring_lead();
         cx.notify();
@@ -1157,11 +1163,14 @@ impl FileView {
         }
     }
 
-    fn picture_of(&self, item: &Listed) -> Option<Picture> {
-        self.small(item).flatten()
+    /// With how much of it has come.
+    fn picture_of(&self, item: &Listed, window: &mut Window, cx: &mut App) -> Option<(Picture, f32)> {
+        let picture = self.small(item).flatten()?;
+        let id = (SharedString::from(format!("comes {}", item.key.1)), item.key.0);
+        Some((picture, toward(id, 0., 1., t::SHORT_TRANSITION, t::EASE_STANDARD, window, cx)))
     }
 
-    fn draw_item(&self, place: usize, carried: Option<&Carried>, focused: bool, theme: Theme, cx: &mut Context<Self>) -> AnyElement {
+    fn draw_item(&self, place: usize, carried: Option<&Carried>, focused: bool, theme: Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let (item, shape) = (&self.items[place], &self.shape);
         let (bounds, icons) = (shape.at(place), self.own.mode != FileViewMode::List);
         let (chosen, row) = (self.chosen.contains(&item.key), &item.row);
@@ -1192,10 +1201,14 @@ impl FileView {
                 })
             });
         if self.is_photos() {
-            return self.draw_photo(own, item, chosen, focused && self.lead.as_ref() == Some(&item.key), theme).into_any_element();
+            return self.draw_photo(own, item, chosen, focused && self.lead.as_ref() == Some(&item.key), window, cx).into_any_element();
         }
-        if icons { self.draw_tile(own, item, chosen, over, focused, theme, cx) } else { self.draw_row(own, place, chosen, over, focused, theme, cx) }
-            .into_any_element()
+        if icons {
+            self.draw_tile(own, item, chosen, over, focused, theme, window, cx)
+        } else {
+            self.draw_row(own, place, chosen, over, focused, theme, window, cx)
+        }
+        .into_any_element()
     }
 
     /// Where someone types a new name, or the name.
@@ -1218,12 +1231,24 @@ impl FileView {
     }
 
     #[expect(clippy::too_many_arguments, reason = "they're what one looks like")]
-    fn draw_tile(&self, own: Stateful<Div>, item: &Listed, chosen: bool, over: bool, focused: bool, theme: Theme, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn draw_tile(
+        &self,
+        own: Stateful<Div>,
+        item: &Listed,
+        chosen: bool,
+        over: bool,
+        focused: bool,
+        theme: Theme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         let size = self.shape.icon;
         let around = div().relative().flex_none().size(px(size + t::UIGAP)).flex().items_center().justify_center().rounded(px(t::BORDER_RADIUS));
-        let picture = around.when(chosen, |own| own.bg(theme.surface_element)).when(over, |own| own.bg(theme.selection).child(outline(theme))).child(glyph(
+        let to = f32::from(u8::from(chosen));
+        let lit = toward((SharedString::from(format!("lit {}", item.key.1)), item.key.0), to, to, t::TINY_TRANSITION, t::EASE_STANDARD, window, cx);
+        let picture = around.bg(Hsla::from(theme.surface_element).opacity(lit)).when(over, |own| own.bg(theme.selection).child(outline(theme))).child(glyph(
             &item.row,
-            self.picture_of(item),
+            self.picture_of(item, window, cx),
             size,
             false,
             theme,
@@ -1261,15 +1286,26 @@ impl FileView {
     }
 
     #[expect(clippy::too_many_arguments, reason = "they're what one looks like")]
-    fn draw_row(&self, own: Stateful<Div>, place: usize, chosen: bool, over: bool, focused: bool, theme: Theme, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn draw_row(
+        &self,
+        own: Stateful<Div>,
+        place: usize,
+        chosen: bool,
+        over: bool,
+        focused: bool,
+        theme: Theme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         let (item, narrow) = (&self.items[place], self.width < px(NARROW));
         let (row, lit) = (&item.row, chosen && focused);
         let muted = if lit { theme.on_primary.into() } else { Hsla::from(theme.text_muted) };
         let when = date(row.modified, &self.lang);
         let much = amount(row, &self.lang);
         let arrow = (self.is_tree() && row.kind == FileKind::Folder && !row.disabled).then(|| {
-            let symbol = if self.shown.is_open(&item.key) { "keyboard_arrow_down" } else { "chevron_right" };
-            icon(symbol, t::TEXT_SIZE_4).text_color(muted)
+            let to = f32::from(u8::from(self.shown.is_open(&item.key)));
+            let id = (SharedString::from(format!("turns {}", item.key.1)), item.key.0);
+            chevron(t::TEXT_SIZE_4, toward(id, to, to, t::TINY_TRANSITION, t::EASE_STANDARD, window, cx), muted)
         });
         let name = |name: SharedString| {
             let line = div().id("name").truncate().font_weight(FontWeight::MEDIUM);
@@ -1288,7 +1324,7 @@ impl FileView {
             .pr(px(t::UIGAP_HALF))
             .pl(px(Self::arrow(item.depth).start))
             .child(div().flex_none().w(px(t::ICON_SIZE_SMALL)).flex().justify_center().children(arrow))
-            .child(glyph(row, self.picture_of(item), LIST_ICON, lit, theme))
+            .child(glyph(row, self.picture_of(item, window, cx), LIST_ICON, lit, theme))
             .child(div().flex_1().min_w_0().flex().flex_col().child(self.draw_name(item, name, cx)).children(below));
         let last = if row.place.is_empty() { kind(row, &self.lang) } else { row.place.clone() };
         let cell = |words: String| div().truncate().text_size(px(t::TEXT_SIZE_2)).text_color(muted).child(words);
@@ -1437,7 +1473,7 @@ impl Render for FileView {
         self.get_smalls(more, window.scale_factor(), cx);
         self.settle_preview(window, cx);
         let drawn: Vec<_> = match self.width > px(0.) {
-            true => near.map(|place| self.draw_item(place, carried.as_ref(), focused, theme, cx)).collect(),
+            true => near.map(|place| self.draw_item(place, carried.as_ref(), focused, theme, window, cx)).collect(),
             false => Vec::new(),
         };
         let (gutter, bar) = bar(Scrolled::Part(self.scroll.clone()), Axis::Vertical, "bar", window, cx);
@@ -1498,7 +1534,15 @@ impl Render for FileView {
             )
             .child(bar);
         let is_open = f32::from(u8::from(self.preview.is_some()));
-        let share = toward("preview-share", 0., is_open, t::SHORT_TRANSITION, t::EASE_EMPHASIZED, window, cx);
+        let share = toward(
+            "preview-share",
+            0.,
+            is_open,
+            t::SHORT_TRANSITION,
+            if self.preview.is_some() { t::EASE_EMPHASIZED } else { Ease(0.42, 0., 1., 1.) },
+            window,
+            cx,
+        );
         if self.preview.is_some() || share == 0. {
             self.left = None;
         }
@@ -1515,7 +1559,7 @@ impl Render for FileView {
             .when(whole, |own| own.child(outline(theme).rounded_none()))
             .child(self.above.clone())
             .children(over.map(|own| {
-                let own = div().opacity(share).child(own);
+                let own = risen(div(), share, t::UIGAP_HALF).child(own);
                 deferred(anchored().position(crate::inside(window).origin + point(px(0.), self.top)).child(own)).with_priority(1)
             }))
     }

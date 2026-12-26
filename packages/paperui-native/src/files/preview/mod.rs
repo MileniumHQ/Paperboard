@@ -6,7 +6,7 @@ pub mod photo;
 mod sheet;
 pub mod writing;
 
-use std::rc::Rc;
+use std::{rc::Rc, time::Instant};
 
 use gpui::{prelude::FluentBuilder, *};
 use paper::{
@@ -25,7 +25,8 @@ use crate::{
     FONT, PaperView, WORDS,
     console::Console,
     dates::{exact, read},
-    draw::{hint, icon, loader, rim},
+    draw::{element_shadow, hint, icon, loader, rim},
+    motion::{EASE, toward},
     tint,
     tokens::{self as t, Theme},
 };
@@ -60,7 +61,8 @@ pub enum Does {
 }
 
 enum Shown {
-    Loading,
+    /// Since when.
+    Loading(Instant),
     /// It's what `card` says.
     Card,
     Photo(Entity<Photo>),
@@ -162,7 +164,7 @@ impl Preview {
             ask: false,
             answered: false,
             saving: Task::ready(()),
-            shown: Shown::Loading,
+            shown: Shown::Loading(Instant::now()),
             getting: Task::ready(()),
             learning: Task::ready(()),
         }
@@ -254,7 +256,7 @@ impl Preview {
         let kinds =
             matches!(reads, Some(Reads::Text | Reads::Document)) || reads.is_none() && matches!(look(&self.row).kind, "file" | "code" | "text" | "markdown");
         let writes = self.writes && kinds && self.row.size.is_some_and(|size| size <= WRITTEN_MOST);
-        self.shown = Shown::Loading;
+        self.shown = Shown::Loading(Instant::now());
         self.set_tools(cx);
         if reads.is_none() && !writes {
             return self.show_kind(cx);
@@ -397,6 +399,7 @@ impl Preview {
             .py(px(t::UIGAP_HALF))
             .rounded(px(t::BORDER_RADIUS))
             .bg(theme.surface_raised)
+            .shadow(vec![element_shadow()])
             .text_size(px(t::TEXT_SIZE_2))
             .children(lines)
     }
@@ -430,7 +433,18 @@ async fn make(reads: Reads, file: Vec<u8>, is_cut: bool, cx: &AsyncApp) -> pictu
 }
 
 /// A small button that isn't the panel's, over what's shown.
-fn tool(symbol: &'static str, words: &str, ink: Rgba, able: bool, press: impl Fn(&mut Window, &mut App) + 'static) -> Stateful<Div> {
+fn tool(
+    symbol: &'static str,
+    words: &str,
+    ink: Rgba,
+    able: bool,
+    window: &mut Window,
+    cx: &mut App,
+    press: impl Fn(&mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    let over = window.use_keyed_state((symbol, 0_usize), cx, |_, _| false);
+    let to = f32::from(u8::from(able && *over.read(cx)));
+    let share = toward((symbol, 1_usize), to, to, t::SHORT_TRANSITION, EASE, window, cx);
     div()
         .id(symbol)
         .role(Role::Button)
@@ -444,12 +458,13 @@ fn tool(symbol: &'static str, words: &str, ink: Rgba, able: bool, press: impl Fn
         .text_color(ink)
         .child(icon(symbol, t::ICON_SIZE_SMALL))
         .tooltip(hint(words))
+        .on_hover(move |is_over, _, cx| turn(&over, *is_over, cx))
         .on_mouse_down(MouseButton::Left, |_, window, cx| {
             // So that what has the keyboard keeps it
             window.prevent_default();
             cx.stop_propagation();
         })
-        .map(|own| if able { own.cursor_pointer().hover(move |style| style.bg(tint(ink, 0.12))) } else { own.opacity(t::OPACITY_MUTED) })
+        .map(|own| if able { own.cursor_pointer().bg(tint(ink, 0.12 * share)) } else { own.opacity(t::OPACITY_MUTED) })
         .when(able, |own| own.on_click(move |_, window, cx| press(window, cx)))
 }
 
@@ -468,6 +483,21 @@ fn tools(theme: Theme, children: impl IntoIterator<Item = AnyElement>) -> Div {
         .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
         .children(children);
     div().absolute().left_0().right_0().bottom(px(t::UIGAP)).flex().justify_center().child(bar)
+}
+
+/// Has them show while the pointer is on what they're for.
+fn tools_near(own: Stateful<Div>, tools: Div, window: &mut Window, cx: &mut App) -> Stateful<Div> {
+    let is_near = window.use_keyed_state("near", cx, |_, _| false);
+    let share = toward("tools", 0., f32::from(u8::from(*is_near.read(cx))), t::SHORT_TRANSITION, t::EASE_STANDARD, window, cx);
+    let own = own.on_hover(move |is_over, _, cx| turn(&is_near, *is_over, cx));
+    own.when(share > 0., |own| own.child(tools.opacity(share)))
+}
+
+fn turn(own: &Entity<bool>, to: bool, cx: &mut App) {
+    own.update(cx, |own, cx| {
+        *own = to;
+        cx.notify();
+    });
 }
 
 /// How large it's shown, and the like.
@@ -506,14 +536,18 @@ impl Render for Preview {
         let narrow = size.width < px(NARROW);
         let rim = rim(size.width);
         let shown = match &mut self.shown {
-            Shown::Loading => loader("loading".into(), paper::LoaderStatus::Indeterminate, t::CONTROL_SIZE_LARGE, None, theme, window, cx),
+            Shown::Loading(since) if since.elapsed() < t::TINY_TRANSITION => {
+                window.request_animation_frame();
+                div().into_any_element()
+            }
+            Shown::Loading(_) => loader("loading".into(), paper::LoaderStatus::Indeterminate, t::CONTROL_SIZE_LARGE, None, theme, window, cx),
             Shown::Card => column(t::SIZE_PANEL_SMALL).child(paper(theme).child(self.card.clone())).into_any_element(),
             Shown::Photo(own) => div().size_full().child(own.clone()).into_any_element(),
             Shown::Pages(own) => div().size_full().child(own.clone()).into_any_element(),
             Shown::Text(own, lines, note) => {
                 let height = own.read(cx).line() * *lines as f32 + px(t::UIGAP * 2. + 2.);
                 let text = own.clone();
-                let copy = tool("content_copy", &WORDS.get(&self.lang, "terminal.copy", &[]), theme.text_muted, true, move |_, cx| {
+                let copy = tool("content_copy", &WORDS.get(&self.lang, "terminal.copy", &[]), theme.text_muted, true, window, cx, move |_, cx| {
                     let text = text.read(cx).whole();
                     cx.write_to_clipboard(ClipboardItem::new_string(text));
                 });
@@ -530,7 +564,7 @@ impl Render for Preview {
             Shown::Sheet(own) => own.draw(theme, window, cx).into_any_element(),
         };
         let view = cx.entity();
-        let details = tool("info", &self.say("details"), theme.on_color, true, move |_, cx| {
+        let details = tool("info", &self.say("details"), theme.on_color, true, window, cx, move |_, cx| {
             view.update(cx, |own, cx| {
                 own.has_details = !own.has_details;
                 cx.notify();
@@ -540,7 +574,18 @@ impl Render for Preview {
         let name = div().flex_1().min_w_0().truncate().text_size(px(t::TEXT_SIZE_3)).font_weight(FontWeight::SEMIBOLD).child(name);
         let top = div().flex().flex_none().items_center().gap(px(t::UIGAP_HALF)).text_color(theme.on_color).child(name);
         let top = top.child(details.when(self.has_details, |own| own.bg(theme.primary))).child(self.buttons.clone());
-        let body = div().flex().flex_1().min_h_0().gap(px(t::UIGAP)).when(narrow, |own| own.flex_col());
+        let body = div().flex().flex_1().min_h_0().when(narrow, |own| own.flex_col().gap(px(t::UIGAP)));
+        // The room for them grows as they slide in
+        let is_wide = f32::from(u8::from(self.has_details));
+        let share = toward("details", is_wide, is_wide, t::MID_TRANSITION, t::EASE_EMPHASIZED, window, cx);
+        let details = (share > 0.).then(|| {
+            let own = self.draw_details(theme, narrow).opacity(share).on_any_mouse_down(|_, _, cx| cx.stop_propagation());
+            if narrow {
+                return own;
+            }
+            let wide = t::SIZE_SIDEBAR * 2. + t::UIGAP;
+            div().flex_none().w(px(wide * share)).child(div().relative().w(px(wide)).pl(px(t::UIGAP)).left(px(t::UIGAP * (1. - share))).child(own))
+        });
         let body = body.child(div().flex().flex_1().min_w_0().min_h_0().items_center().justify_center().child(shown));
         let owner = self.owner.clone();
         div()
@@ -573,7 +618,7 @@ impl Render for Preview {
                     .child(crate::ground(theme.scrim))
                     .child(top)
                     .children(self.ask.then(|| self.asking.clone()))
-                    .child(body.when(self.has_details, |own| own.child(self.draw_details(theme, narrow).on_any_mouse_down(|_, _, cx| cx.stop_propagation())))),
+                    .child(body.children(details)),
             )
     }
 }
