@@ -14,7 +14,7 @@ use tokio::{
     sync::{Semaphore, mpsc::UnboundedSender, watch},
 };
 
-use crate::{News, Over, Window, icon, own::Own, paperboard::Paperboard};
+use crate::{News, Over, Window, icon, own::Own, paperboard::Paperboard, upload};
 
 /// How many pictures are on their way at once.
 const AT_ONCE: usize = 8;
@@ -128,6 +128,8 @@ struct Entry<'a> {
     version: &'a str,
     icon: String,
     here: bool,
+    /// Someone added it from a file of their own.
+    uploaded: bool,
     published: Option<&'a Published>,
     store: Option<&'a Store>,
 }
@@ -224,6 +226,10 @@ impl Library {
             .flatten()
             .filter_map(|(id, published)| {
                 let (here, record) = (parts().find(|part| part.info.id == *id).map(|part| &part.info), &published.record);
+                // Nothing that's published is about that one
+                if here.is_some_and(|info| info.uploaded) {
+                    return None;
+                }
                 let of = |own: fn(&'a PanelInfo, &str) -> &'a str| here.map_or("", |info| own(info, lang));
                 (here.is_some() || !published.version.is_empty()).then(|| Entry {
                     id,
@@ -233,13 +239,14 @@ impl Library {
                     version: or(of(|info, _| &info.version), &published.version),
                     icon: own.icon(id).map(String::from).or_else(|| self.pictures.get(&record.icon_url).cloned().flatten()).unwrap_or_default(),
                     here: here.is_some(),
+                    uploaded: false,
                     store: lang::closest(&published.stores, lang),
                     published: Some(published),
                 })
             })
             .collect();
         // One that only this person has
-        let others = parts().map(|part| &part.info).filter(|info| self.shelf.as_ref().is_some_and(|shelf| !shelf.contains_key(&info.id)));
+        let others = parts().map(|part| &part.info).filter(|info| self.shelf.as_ref().is_some_and(|shelf| info.uploaded || !shelf.contains_key(&info.id)));
         all.extend(others.map(|info| Entry {
             id: &info.id,
             name: info.name_in(lang),
@@ -248,6 +255,7 @@ impl Library {
             version: &info.version,
             icon: own.icon(&info.id).unwrap_or_default().into(),
             here: true,
+            uploaded: info.uploaded,
             published: None,
             store: None,
         }));
@@ -359,7 +367,7 @@ impl Library {
         }
     }
 
-    pub fn draw(&self, window: &Window, own: &Own) -> Vec<Node> {
+    pub fn draw(&self, panel: &Panel, window: &Window, own: &Own) -> Vec<Node> {
         let place = &window.library;
         let entries = self.entries(own, &window.lang);
         let entry = entries.iter().find(|own| Some(own.id) == place.panel.as_deref());
@@ -413,6 +421,7 @@ impl Library {
             on_back: if entry.is_some() { Action::new(crate::Act::GoUp) } else { Action::default() },
             on_close: Action::new(crate::Act::Close),
             children,
+            footer: if entry.is_none() { window.upload.footer(window) } else { Vec::new() },
             ..Default::default()
         };
         let looks = entry.zip(place.looks).and_then(|(entry, looks)| self.shots(window, entry).into_iter().nth(looks));
@@ -424,7 +433,7 @@ impl Library {
             children: nodes![PaperImage { src: own.src, dark: own.dark, alt: own.alt, plain: true, ..Default::default() }],
             ..Default::default()
         });
-        [Some(modal), larger].into_iter().flatten().map(Node::from).collect()
+        [Some(modal), larger, window.upload.draw(panel, window)].into_iter().flatten().map(Node::from).collect()
     }
 
     fn picture(&self, address: &str) -> String {
@@ -454,7 +463,10 @@ impl Library {
         let badge = if self.adding.contains_key(entry.id) {
             Some(PaperBadge { variant: PaperBadgeVariant::Monochrome, children: window.say("library.addingBadge"), ..Default::default() })
         } else {
-            entry.here.then(|| PaperBadge { variant: PaperBadgeVariant::Monochrome, icon: "check".into(), children: window.say("library.added") })
+            entry.here.then(|| {
+                let (icon, words) = if entry.uploaded { ("upload_file", "library.uploaded") } else { ("check", "library.added") };
+                PaperBadge { variant: PaperBadgeVariant::Monochrome, icon: icon.into(), children: window.say(words) }
+            })
         };
         PaperMediaCard {
             key: entry.id.into(),
@@ -516,6 +528,9 @@ impl Library {
             ..Default::default()
         };
         let mut children = nodes![hero];
+        if entry.uploaded {
+            children.push(upload::notice(window).into());
+        }
         let shots = self.shots(window, entry);
         if !shots.is_empty() {
             let gallery = PaperGallery {

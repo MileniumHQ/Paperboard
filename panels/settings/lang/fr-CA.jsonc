@@ -260,6 +260,7 @@
         "thanks": "Merci de nous en avoir informés."
     },
     "library": {
+        "uploaded": "Téléversé",
         "open": "Ouvrir",
         "add": "Ajouter",
         "adding": "Ajout de {name}",
@@ -292,6 +293,22 @@
         "unknown": "Inconnue",
         "latest": "Dernière",
         "updated": "Mis à jour"
+    },
+    "upload": {
+        "pick": "Téléverser un panneau",
+        "addTitle": "Ajouter {name}?",
+        "replaceTitle": "Remplacer {name}?",
+        "add": "Ajouter le panneau",
+        "adding": "Ajout...",
+        "replace": "Remplacer",
+        "replacing": "Remplacement...",
+        "by": "dit être de {name}",
+        "versions": "v{old} à v{new}",
+        "noticeTitle": "Paperboard n’a pas vérifié ce panneau",
+        "notice": "Il peut faire tout ce que peut votre compte sur cet ordinateur : lire, modifier et supprimer vos fichiers, utiliser votre réseau et exécuter d’autres programmes. Tous les panneaux le peuvent, et c’est pourquoi nous vérifions ceux de la bibliothèque. Personne n’a vérifié celui-ci, alors utilisez-le seulement si vous faites confiance à la personne qui l’a fait.",
+        "onlyHere": "Il est ajouté à cet ordinateur seulement.",
+        "readFailed": "Impossible de lire ce panneau",
+        "addFailed": "Impossible d’ajouter le panneau"
     },
     "panels": {
         "restart": "Redémarrer le panneau",

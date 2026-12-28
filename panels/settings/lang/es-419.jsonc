@@ -260,6 +260,7 @@
         "thanks": "Gracias por avisarnos."
     },
     "library": {
+        "uploaded": "Subido",
         "open": "Abrir",
         "add": "Agregar",
         "adding": "Agregando {name}",
@@ -292,6 +293,22 @@
         "unknown": "Desconocido",
         "latest": "Última",
         "updated": "Actualizado"
+    },
+    "upload": {
+        "pick": "Subir panel",
+        "addTitle": "¿Agregar {name}?",
+        "replaceTitle": "¿Reemplazar {name}?",
+        "add": "Agregar panel",
+        "adding": "Agregando...",
+        "replace": "Reemplazar",
+        "replacing": "Reemplazando...",
+        "by": "dice ser de {name}",
+        "versions": "v{old} a v{new}",
+        "noticeTitle": "Paperboard no revisó este panel",
+        "notice": "Puede hacer todo lo que puede tu cuenta en esta computadora: leer, cambiar y eliminar tus archivos, usar tu red y ejecutar otros programas. Todos los paneles pueden, y por eso revisamos los de la biblioteca. Nadie revisó este, así que úsalo solo si confías en quien lo hizo.",
+        "onlyHere": "Se agrega solo a esta computadora.",
+        "readFailed": "No se pudo leer ese panel",
+        "addFailed": "No se pudo agregar el panel"
     },
     "panels": {
         "restart": "Reiniciar panel",

@@ -262,6 +262,7 @@
         "thanks": "Thanks for telling us."
     },
     "library": {
+        "uploaded": "Uploaded",
         "open": "Open",
         "add": "Add",
         "adding": "Adding {name}",
@@ -294,6 +295,22 @@
         "unknown": "Unknown",
         "latest": "Latest",
         "updated": "Updated"
+    },
+    "upload": {
+        "pick": "Upload Panel",
+        "addTitle": "Add {name}?",
+        "replaceTitle": "Replace {name}?",
+        "add": "Add Panel",
+        "adding": "Adding...",
+        "replace": "Replace",
+        "replacing": "Replacing...",
+        "by": "says it's by {name}",
+        "versions": "v{old} to v{new}",
+        "noticeTitle": "Paperboard hasn't checked this panel",
+        "notice": "It can do anything your account can on this computer: read, change and delete your files, use your network, and run other programs. Every panel can, and we review the ones in the library for that reason. Nobody reviewed this one, so only use it if you trust whoever made it.",
+        "onlyHere": "It's added to this computer only.",
+        "readFailed": "Couldn't read that panel",
+        "addFailed": "Couldn't add the panel"
     },
     "panels": {
         "restart": "Restart Panel",

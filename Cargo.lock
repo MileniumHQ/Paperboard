@@ -6779,8 +6779,10 @@ dependencies = [
  "serde",
  "serde_json",
  "sysinfo 0.37.2",
+ "tempfile",
  "testkit",
  "tokio",
+ "zip",
 ]
 
 [[package]]

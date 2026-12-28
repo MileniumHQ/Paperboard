@@ -10,12 +10,14 @@ mod paperboard;
 mod places;
 mod report;
 mod updates;
+mod upload;
 
 use std::{collections::HashMap, fmt::Display, process::ExitCode, sync::LazyLock};
 
 use paper::{
     Control, Direction, ListVariant, ModalSize, Node, PaperFlex, PaperIcon, PaperList, PaperListItem, PaperModal, PaperPage, PaperPanel, Toast, ToastVariant,
     ViewMessage,
+    files::FromWindows,
     lang::Strings,
     nodes,
     panel::{Event, Panel},
@@ -40,6 +42,7 @@ enum Act {
     Own(own::Act),
     Help(help::Act),
     Library(library::Act),
+    Upload(upload::Act),
     Panel(panels::Act),
     Updates(updates::Act),
     Account(account::Act),
@@ -51,6 +54,8 @@ enum News {
     /// For the window that asked, as is the last.
     Panel(u64, panels::Heard),
     Updates(u64, updates::Outcome),
+    /// Of the upload with this number. The window's offer isn't needed anymore when it's named.
+    Upload(u64, u64, String, upload::Heard),
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
@@ -96,6 +101,7 @@ struct Window {
     is_here: bool,
     over: Over,
     library: library::Place,
+    upload: upload::Dialog,
     account: account::Place,
     page: Page,
     /// The ID of the one whose own page is open, in `Computers`.
@@ -202,10 +208,14 @@ pub async fn main() -> ExitCode {
     let (news, mut asked) = mpsc::unbounded_channel();
     let (mut library, mut updates, mut paperboard) = (Library::new(&mut panel, news.clone()), Updates::default(), Paperboard::new(news));
     let mut account = Account::new(&mut panel);
+    let mut files = FromWindows::default();
     let mut windows: HashMap<u64, Window> = HashMap::new();
     loop {
         let event = select! {
-            event = panel.next() => event,
+            event = panel.next() => match event.map(|event| files.hear(&panel, event)) {
+                Some(None) => continue,
+                event => event.flatten(),
+            },
             Some(news) = heard.recv() => {
                 places.on_news(&panel, &mut windows, news);
                 Some(Event::BackupPlaces)
@@ -226,6 +236,12 @@ pub async fn main() -> ExitCode {
                 match news {
                     News::Library(heard) => library.on_news(&mut panel, &windows, &own, heard),
                     News::Panel(view, heard) => panels::on_news(&mut panel, &mut paperboard, &mut windows, &own, view, heard),
+                    News::Upload(view, number, offer, heard) => {
+                        if !offer.is_empty() {
+                            panel.say(view, &ViewMessage::Taken { offer, undone: false, why: String::new() });
+                        }
+                        upload::on_news(&mut panel, &mut paperboard, &mut windows, view, number, heard);
+                    }
                     News::Updates(view, outcome) => updates.on_news(&panel, &windows, view, outcome),
                 }
                 Some(Event::BackupPlaces)
@@ -239,7 +255,7 @@ pub async fn main() -> ExitCode {
                 (window.lang, window.is_here) = (lang, panel.is_here(view));
                 // A page's name, and a computer's ID after `computers/`
                 let (page, computer) = at.split_once('/').unwrap_or((&at, ""));
-                window.over = panels::Dialog::at(&mut panel, &mut paperboard, view, &window.lang, &at).map_or(Over::Settings, Over::Panel);
+                window.over = panels::Dialog::at(&mut panel, &mut paperboard, &own, view, &window.lang, &at).map_or(Over::Settings, Over::Panel);
                 if page == "library" {
                     window.over = Over::Library;
                     window.library = library::Place::new(computer);
@@ -274,6 +290,7 @@ pub async fn main() -> ExitCode {
                         Ok(Act::Own(act)) => own.act(&panel, view, window, act, &value),
                         Ok(Act::Help(act)) => help.act(&panel, &own, view, window, act, &value),
                         Ok(Act::Library(act)) => library.act(&mut panel, &mut paperboard, view, window, act, &value),
+                        Ok(Act::Upload(act)) => window.upload.act(&mut panel, &mut paperboard, view, &window.lang, act, value),
                         Ok(Act::Account(act)) => account.act(&panel, view, window, act, &value),
                         Ok(Act::Panel(act)) => {
                             if let Over::Panel(dialog) = &mut window.over {
@@ -299,7 +316,7 @@ pub async fn main() -> ExitCode {
         for (view, window) in &windows {
             let children = match &window.over {
                 Over::Settings => draw(&panel, window, &computers, &places, &own, &updates),
-                Over::Library => library.draw(window, &own),
+                Over::Library => library.draw(&panel, window, &own),
                 Over::Account => account.draw(window),
                 Over::Panel(dialog) => vec![dialog.draw(&panel, window, &own)],
             };
