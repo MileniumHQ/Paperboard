@@ -167,6 +167,7 @@ gstep packages "packed external consumers" bun "$ROOT/scripts/gate/check-package
 # same one check-solid.ts loads; the root package depends on none. ──────────
 gstep scripts "root scripts typecheck" run_in "$ROOT" bun packages/paperui/node_modules/typescript/bin/tsc -p scripts/tsconfig.json
 gstep scripts "root scripts tests" run_in "$ROOT" bun test --parallel scripts
+gstep global "components for panels in TypeScript" run_in "$ROOT" bun scripts/dev/panel-types.ts --check
 gstep scripts "root scripts code check" run_in "$ROOT" bun scripts/gate/check-solid.ts scripts
 
 # ── the page, which the daemon carries, so it's built before that ───────────

@@ -6,6 +6,13 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const root = join(import.meta.dir, "../..");
+/** With `--check`, says whether that's what is there already. */
+function write(file: string, text: string) {
+    if (!process.argv.includes("--check")) return writeFileSync(file, text);
+    if (readFileSync(file, "utf8").replaceAll("\r\n", "\n") === text) return;
+    console.error(`${file} isn't what component.rs says: run \`bun scripts/dev/panel-types.ts\``);
+    process.exitCode = 1;
+}
 const source = (name: string) => readFileSync(join(root, "packages/paper/src", name), "utf8");
 const [components, names] = [source("component.rs"), source("names.rs")];
 
@@ -109,7 +116,7 @@ const structs: string[] = [];
 for (const name of used) if (!choices.has(name) && !name.startsWith("Paper")) structs.push(shape(name, name, propsOf(between(components, `pub struct ${name} {`))));
 const enums = [...used].filter((name) => choices.has(name)).map((name) => `export type ${name} = ${choices.get(name)!.map((own) => JSON.stringify(own)).join(" | ")};\n`);
 
-writeFileSync(
+write(
     join(root, "apps/daemon/starter/components.ts"),
     `// PaperUI's components. Paperboard draws them: a panel only says which ones, and with what props.
 // Any prop can be left out. This file comes with Paperboard: don't change it.
@@ -178,7 +185,7 @@ function add(name: string) {
 }
 for (const name of everyProp.keys()) add(name);
 
-writeFileSync(
+write(
     join(root, "apps/web/src/defaults.ts"),
     `// Written by scripts/dev/panel-types.ts from packages/paper/src/component.rs. Don't edit it here.
 
