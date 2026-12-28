@@ -116,6 +116,7 @@ Before you write it, say in one sentence what the person opens the panel to find
 - The bar over the panel already has its name. Don't say it again at the top of the page. `PaperPageHeader` is for a page about one thing among several, such as one server, with how it is now and its buttons.
 - Don't count what's in view. Three rows don't need a tile that says 3.
 - Say each thing once. If a dot says that something works, the row doesn't also need an icon, a badge and a word for it.
+- Leave out what has nothing to say yet. Seven days with a zero each are noise: show the week once there is something in it.
 - What needs the person comes first in a list, then what they use most.
 - Keep a row to its name, one line, and one figure at its end. Its history, settings and rare actions belong on a page of its own that opens with a press.
 - Pick what fits the job. Not every panel is a list under a row of tiles: one large figure, a grid of pictures, two columns or a single button can be the whole page.
@@ -134,6 +135,7 @@ Everything is in a `PaperPage`, which scrolls and has the right width.
 | A few choices | `PaperSelector`. For many, `PaperSelectMenu`. |
 | Several pages | `PaperPanel`, with a `PaperList` of `variant: "menu"` as its `menu` |
 | Something new, or a question before a delete | `PaperModal`, with its buttons in `footer` |
+| One large figure or answer | `PaperText` with `size: 12` and `weight: 800` |
 | Side by side | `PaperFlex` with `direction: "row"`, a `gap` and `wrap` |
 | Nothing there yet | `PaperEmptyState`, saying what to do first |
 | Something is loading | `PaperLoader` with a `label` |
