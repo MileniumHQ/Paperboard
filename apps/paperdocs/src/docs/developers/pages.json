@@ -4,17 +4,21 @@
             "name": "Start here",
             "icon": "flag",
             "pages": {
+                "own-panel": {
+                    "name": "Make your own panel",
+                    "index": 0
+                },
                 "overview": {
                     "name": "Build a panel",
-                    "index": 0
+                    "index": 1
                 },
                 "first-panel": {
                     "name": "Your first panel",
-                    "index": 1
+                    "index": 2
                 },
                 "anatomy": {
                     "name": "Anatomy of a panel",
-                    "index": 2
+                    "index": 3
                 }
             }
         },

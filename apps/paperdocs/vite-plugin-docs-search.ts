@@ -113,6 +113,14 @@ function extractPage(
     return { title, headings, body: bodyParts.join(" ") };
 }
 
+/** A page that draws a Markdown file beside it with PaperMarkdown. */
+function extractMarkdown(source: string): { title: string; headings: string[]; body: string } {
+    const lines = source.replace(/^```[\s\S]*?^```$/gm, "").split("\n");
+    const under = (mark: string) => lines.filter((line) => line.startsWith(mark)).map((line) => line.slice(mark.length));
+    const body = lines.filter((line) => !line.startsWith("#")).join(" ");
+    return { title: under("# ")[0] ?? "", headings: under("## "), body: body.replace(/[`*|]|\]\([^)]*\)|\[/g, "").replace(/\s+/g, " ").trim() };
+}
+
 function buildIndex(root: string): SearchRecord[] {
     const docsRoot = join(root, "src", "docs");
     // Mirrors src/docs/docsIndex.ts: sections.json plus <section>/pages.json.
@@ -155,10 +163,11 @@ function buildIndex(root: string): SearchRecord[] {
         const rel = file.slice(docsRoot.length + 1).split("\\").join("/");
         const ref = refs.get(rel);
         if (!ref) continue;
-        const { title, headings, body } = extractPage(
-            readFileSync(file, "utf8"),
-            file,
-        );
+        const source = readFileSync(file, "utf8");
+        const markdown = /from "(\.\/[\w-]+\.md)\?raw"/.exec(source)?.[1];
+        const { title, headings, body } = markdown
+            ? extractMarkdown(readFileSync(join(file, "..", markdown), "utf8"))
+            : extractPage(source, file);
         records.push({
             section: ref.sectionKey,
             sectionName: ref.sectionName,

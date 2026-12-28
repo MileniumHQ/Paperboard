@@ -29,6 +29,20 @@ export default function PanelsDoc() {
                 When a computer can't get a panel, Paperboard says why under your panels and keeps trying.
             </PaperText>
 
+            <PaperText preset="subheader" as="h2" id="upload-a-panel">Upload a panel of your own</PaperText>
+            <PaperTextList ordered>
+                <li>Select the <b>+</b> after your panels, then <b>Upload Panel</b>, and choose the panel's .zip file.</li>
+                <li>Read what Paperboard says about it: its name, its version and what it can do.</li>
+                <li>Select <b>Add Panel</b>. For a panel you uploaded before, it says <b>Replace</b>.</li>
+            </PaperTextList>
+            <PaperText preset="body" as="p">
+                Nobody at Paperboard has checked an uploaded panel, and it can do anything your account can on this computer. Only upload one if you trust whoever made it.
+                It's added to the computer you upload it on, and it changes only when you upload it again. Its card and its page in the Panel Library say that it's uploaded.
+            </PaperText>
+            <PaperText preset="body" as="p">
+                To have an AI agent make one for you, see <PaperLink href="/docs/developers/agents/">Build with an agent</PaperLink>.
+            </PaperText>
+
             <PaperText preset="subheader" as="h2" id="disable-a-panel">Disable a panel on a computer</PaperText>
             <PaperText preset="body" as="p">
                 A small server may not need to run every panel. Right-click the panel and choose <b>Disable On</b>, then the computer. With one computer, choose <b>Disable Panel</b>.
