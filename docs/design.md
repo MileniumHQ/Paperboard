@@ -94,7 +94,7 @@ and nothing in it may depend on Rust:
 Panels are separate processes, not libraries in the app: one that crashes restarts alone, and one
 built with another version still works. The cost is one hop per event.
 
-There are no third-party panels, so v0.5's panel API isn't kept.
+v0.5's panel API isn't kept: it was for panels that were web pages.
 
 ## PaperUI is the spec
 
@@ -402,6 +402,9 @@ a panel or a user of blocks can be in any language.
   any other, on Papercrane's own socket, and made only from what panels offer. Its tools are looking, reading,
   running, and running what can't be undone, so an app can ask before some and not others. Each call is a connection
   of its own: dropping it stops what was asked.
+- **An agent makes a panel** with four more tools (`making.rs`): the guide, which is a page of PaperDocs, a panel to start from
+  (`apps/daemon/starter`), importing it, and using it as a person would. A window ignores props that it doesn't know, so these say
+  which ones are wrong, and what a person couldn't read. Cloud's apps don't have them, as they have no files on the computer.
 - **Where flows run** is the Blocks panel's program, which is a user of blocks like any other and keeps
   running while a flow is on. Its canvas is only a window on it.
 
@@ -494,6 +497,10 @@ hears why, and nothing is written over it.
 - **Updates come by themselves**: a look 20 seconds after the start and every 6 hours. One waits while a window shows the panel,
   and what its keepers hold goes on. A new version is started once, as a trial. If it doesn't come up, the one before is put back.
 - **One that's linked** (from `PAPERBOARD_PANELS`, or a link in the folder of panels) is someone's work: never updated or removed.
+- **One that someone made** (`apps/daemon/src/own_panels.rs`) comes from a folder or .zip on the computer. It's in a folder of its own,
+  `own-panels`, which is what tells it from the registry's: it isn't in the shared list, so it's on that computer only, and only its
+  next file replaces it. Its ID can't be one of Paperboard's or of a panel that's here, or it would get at what that one keeps.
+  Nobody reviewed it and nothing holds it back, so Settings says what it can do before it's added, and on its page from then on.
 - **v0.5's panels** in the folder count as wanted, so their versions for this Paperboard come in their place.
 - **All of this is asked with Paperboard's own blocks**, by Settings, by an AI and later by flows: one way in, on any computer.
   Settings draws the library, a tile's menu and what asks before a panel goes, as places in its view (`library`, `menu/<id>`,
