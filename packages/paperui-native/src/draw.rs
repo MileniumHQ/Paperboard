@@ -2775,7 +2775,8 @@ impl Pen<'_, '_> {
                     ModalSize::Full => px(height).min(window.height * 0.75),
                     _ => px(height).min(window.height * 0.6),
                 };
-                body.flex_none().h(height)
+                // It gives way to a footer
+                body.flex_initial().h(height)
             }
             false => self.rolls(body.gap(px(t::UIGAP)).p(px(t::UIGAP_DOUBLE)), Axis::Vertical, &scroll, at),
         };
