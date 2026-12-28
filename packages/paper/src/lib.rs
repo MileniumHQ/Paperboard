@@ -32,6 +32,8 @@ pub use names::*;
 
 #[cfg(test)]
 mod tests {
+    use serde_json::{Value, json};
+
     use super::*;
 
     #[test]
@@ -41,6 +43,24 @@ mod tests {
         let text = serde_json::to_string(&sent).unwrap();
         assert!(text.contains(r#""PaperButton":{"#) && text.contains(r#""onClick":"close","children":[{"Text":"Close"}]"#), "{text}");
         assert_eq!(serde_json::from_str::<ViewMessage>(&text).unwrap(), sent);
+    }
+
+    /// The page in a browser fills those in by itself.
+    #[test]
+    fn the_page_has_the_same_defaults() {
+        let written = std::fs::read_to_string("../../apps/web/src/defaults.ts").unwrap().replace("\r\n", "\n");
+        let part = |start: &str| -> Value { serde_json::from_str(written.split_once(start).unwrap().1.split_once(";\n").unwrap().0).unwrap() };
+        let defaults = part("DEFAULTS: Record<string, Record<string, unknown>> = ");
+        let mut count = 0;
+        for (name, props) in defaults.as_object().unwrap() {
+            let Ok(node) = serde_json::from_value::<Node>(json!({ name: {} })) else { continue };
+            let there = serde_json::from_value::<Node>(json!({ name: props })).unwrap();
+            let has = |own: &Value| own.as_object().unwrap().keys().cloned().collect::<Vec<_>>();
+            let whole = &serde_json::to_value(&node).unwrap()[name];
+            assert!(there == node && has(whole) == has(props), "{name} has changed: run `bun scripts/dev/panel-types.ts`");
+            count += 1;
+        }
+        assert!(count > 70, "{count}");
     }
 
     #[test]

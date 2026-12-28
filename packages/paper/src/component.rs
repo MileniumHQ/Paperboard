@@ -818,12 +818,15 @@ props! {
         children: Vec<Node>,
     }
     PaperListItem {
+        /// What tells it from the others.
         value: String,
         icon: String,
         /// Instead of an icon, such as a `PaperAvatar`.
         front: Vec<Node>,
         loader_status: Option<LoaderStatus>,
+        /// Only said on hover. Its name is in `children`.
         title: String,
+        /// A line under its name.
         description: String,
         /// A second line under that.
         more: String,
@@ -842,6 +845,7 @@ props! {
         on_put: Action,
         /// Files of these lists move there, unless the keys ask for a copy. Others are copied.
         moves: Vec<String>,
+        /// Its name.
         children: String,
         /// Controls at the end of the row.
         actions: Vec<Node>,

@@ -1,5 +1,7 @@
-// Writes PaperUI's components as someone who makes a panel of their own in TypeScript uses them, from
-// packages/paper/src/component.rs. Run it after changing those: `bun scripts/dev/panel-types.ts`.
+// Writes what TypeScript has of PaperUI's components on the wire, from packages/paper/src/component.rs. Run it after
+// changing those: `bun scripts/dev/panel-types.ts`.
+// - apps/daemon/starter/components.ts: the components, for someone who makes a panel of their own.
+// - apps/web/src/defaults.ts: what a prop is when a panel leaves it out, for the page.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -114,13 +116,13 @@ writeFileSync(
 
 /** What a component gives, for another one's \`children\`. */
 export type Node = Record<string, unknown>;
-/** Text can stand among components, and what's false, null or undefined is left out. */
+/** Text can stand among components, and what's false, null, undefined or empty is left out. */
 export type Children = Child[];
 export type Child = Node | string | false | null | undefined | Child[];
 
 function make<Props extends object>(name: string, holds: string[]) {
     const nodes = (all: Children): Node[] =>
-        all.flat(Infinity as 1).flatMap((own) => (own === false || own === null || own === undefined ? [] : [typeof own === "string" ? { Text: own } : (own as Node)]));
+        all.flat(Infinity as 1).flatMap((own) => (own === false || own === null || own === undefined || own === "" ? [] : [typeof own === "string" ? { Text: own } : (own as Node)]));
     return (props: Props = {} as Props): Node => {
         const own = { ...props } as Record<string, unknown>;
         for (const key of holds) if (own[key] !== undefined) own[key] = nodes([own[key]].flat() as Children);
@@ -131,4 +133,59 @@ function make<Props extends object>(name: string, holds: string[]) {
 ${enums.join("")}
 ${[...structs, ...out].join("\n")}
 ${made.join("")}`,
+);
+
+// ── what's left out ──
+
+const usual = new Map([...names.matchAll(/pub enum (\w+) \{([\s\S]*?)\n\}/g)].map(([, name, body]) => [name!, /#\[default\]\s+#\[serde\(rename = "([^"]+)"/.exec(body!)![1]!]));
+/** The struct in a prop's type, which can leave out something as well. */
+const insideOf = (kind: string) => /^(?:Option<|Vec<)*(\w+)>*$/.exec(kind)![1]!;
+const isStruct = (kind: string) => !["Node", "Action", "WidgetSize"].includes(kind) && (components.includes(`pub struct ${kind} {`) || kind.startsWith("Paper")) && !usual.has(kind);
+
+function without(kind: string): unknown {
+    if (kind.startsWith("Option<") || kind === "Action") return null;
+    if (kind.startsWith("Vec<")) return [];
+    if (kind.startsWith("BTreeMap<")) return {};
+    if (kind === "String") return "";
+    if (kind === "bool") return false;
+    if (/^[uif]\d+$|^usize$/.test(kind)) return 0;
+    if (kind === "WidgetSize") return "1x1";
+    if (kind === "ConsoleLineType") return "output";
+    if (kind.startsWith("[")) {
+        const [, of, count] = /^\[(\w+); (\d+)\]$/.exec(kind)!;
+        return Array(Number(count)).fill(without(of!));
+    }
+    if (choices.has(kind)) return usual.get(kind) ?? choices.get(kind)![0];
+    // What a struct has is filled in like anything else
+    if (isStruct(kind)) return {};
+    throw new Error(`panel-types.ts doesn't know what a ${kind} is when it's left out`);
+}
+
+const everyProp = new Map<string, Prop[]>();
+for (const [, name, body] of all.matchAll(/^ {4}(Paper\w+) \{\n([\s\S]*?)^ {4}\}$/gm)) everyProp.set(name!, propsOf(body!));
+const defaults: Record<string, Record<string, unknown>> = {};
+const inside: Record<string, Record<string, string>> = {};
+function add(name: string) {
+    if (defaults[name]) return;
+    const props = everyProp.get(name) ?? propsOf(between(components, `pub struct ${name} {`));
+    defaults[name] = Object.fromEntries(props.map((prop) => [prop.name, without(prop.kind)]));
+    for (const prop of props) {
+        const of = prop.kind.includes(" ") ? "" : insideOf(prop.kind);
+        if (!of || !isStruct(of)) continue;
+        (inside[name] ??= {})[prop.name] = of;
+        add(of);
+    }
+}
+for (const name of everyProp.keys()) add(name);
+
+writeFileSync(
+    join(root, "apps/web/src/defaults.ts"),
+    `// Written by scripts/dev/panel-types.ts from packages/paper/src/component.rs. Don't edit it here.
+
+/** What each prop is when a panel leaves it out. */
+export const DEFAULTS: Record<string, Record<string, unknown>> = ${JSON.stringify(defaults, null, 4)};
+
+/** The props that hold something with props of its own. */
+export const INSIDE: Record<string, Record<string, string>> = ${JSON.stringify(inside, null, 4)};
+`,
 );
