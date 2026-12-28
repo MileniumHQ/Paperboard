@@ -28,7 +28,12 @@ use tokio::{
 };
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
-use crate::{FileInfo, FileOffered, FilesOffered, Frame, FrameKind, ViewMessage, link::Sender, message::WORDS};
+use crate::{
+    FileInfo, FileOffered, FilesOffered, Frame, FrameKind, ViewMessage,
+    link::Sender,
+    message::WORDS,
+    panel::{Event, Panel},
+};
 
 /// One end of a stream: a view or line, and its number there.
 pub type At = (u64, u32);
@@ -430,6 +435,17 @@ impl Files {
         });
     }
 
+    /// The same for good: what came from there doesn't go on.
+    pub fn lose(&mut self, sender: &Sender, view: u64) {
+        self.passing.retain(|own| {
+            let stays = own.at.is_none_or(|at| at.0 != view);
+            if !stays {
+                own.tell(sender, Piece::Failed(say(&own.wanted.lang, "gone")));
+            }
+            stays
+        });
+    }
+
     /// False when it isn't about a file.
     pub fn hear(&mut self, sender: &Sender, view: u64, message: &ViewMessage) -> bool {
         let to = |stream: u32| move |own: &Passing| matches!(own.wanted.to, To::Stream(at) if at == (view, stream));
@@ -492,6 +508,34 @@ impl Files {
 
     fn from(&self, at: At) -> Option<usize> {
         self.passing.iter().position(|own| own.at == Some(at))
+    }
+}
+
+/// Gets what windows offer, by `everywhere::offered`, for a panel without `Everywhere`. It hears every event.
+#[derive(Default)]
+pub struct FromWindows(Files);
+
+impl FromWindows {
+    /// Gives back what isn't about a file.
+    pub fn hear(&mut self, panel: &Panel, event: Event) -> Option<Event> {
+        let sender = panel.sender();
+        match event {
+            Event::Wanted(wanted) => {
+                self.0.want(wanted);
+                self.0.begin(sender, |file| {
+                    let windows = file.split_once('/').and_then(|(_, name)| name.strip_prefix(WINDOWS)?.split_once('/'));
+                    windows.and_then(|(view, name)| Some(Way::By(view.parse().ok()?, OPENED, name.into()))).unwrap_or(Way::Never)
+                });
+                None
+            }
+            Event::Said { view, message } => (!self.0.hear(sender, view, &message)).then_some(Event::Said { view, message }),
+            Event::Stream { view, stream, bytes } => (!self.0.bytes(sender, (view, stream), &bytes)).then_some(Event::Stream { view, stream, bytes }),
+            Event::Closed { view } => {
+                self.0.lose(sender, view);
+                Some(Event::Closed { view })
+            }
+            event => Some(event),
+        }
     }
 }
 

@@ -21,7 +21,7 @@ use crate::{
     keep,
     library::{self, Listed},
     meter::Meter,
-    packages,
+    own_panels, packages,
 };
 
 static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
@@ -137,6 +137,13 @@ impl OwnBlocks {
                     None => return Some((Wish::Add, panel.into(), call.reply)),
                 }
             }
+            (Does::Run, "import-panel") => return Some((Wish::Import, call.inputs.text("path").into(), call.reply)),
+            (Does::Read, "panel-at") => {
+                let (from, folder, lang) = (PathBuf::from(call.inputs.text("path")), home.join(own_panels::FOLDER), call.lang.clone());
+                let here = panels.iter().map(|(own, _)| (own.id.clone(), own.clone())).collect();
+                call.reply.with(async move { own_panels::look(from, folder, here, lang.clone()).await.map_err(|error| packages::problem(&error).say(&lang)) });
+                return None;
+            }
             (Does::Run, "update-all") => return Some((Wish::UpdateAll, String::new(), call.reply)),
             (Does::Run, does) if let Some(wish) = Wish::of(does, &call.inputs) => match call.inputs.text("panel") {
                 // Another computer may have had it go from all of them just now, and what it kept is still here
@@ -148,6 +155,9 @@ impl OwnBlocks {
                 let (home, own, lang) = (home.to_path_buf(), panels.iter().find(|(own, _)| *id == *own.id).map(|(own, _)| own.clone()), call.lang.clone());
                 call.reply.with(async move {
                     let own = own.ok_or_else(|| gone(&lang, "panel", ""))?;
+                    if own.uploaded {
+                        return Ok(Value::Null);
+                    }
                     let newer = library::newer(&home, &own).await.map_err(|error| packages::problem(&error).say(&lang))?;
                     Ok(json!(newer.map(|version| version.to_string())))
                 });
@@ -162,7 +172,7 @@ impl OwnBlocks {
                 let (home, panels, lang) = (home.to_path_buf(), panels.iter().map(|(own, _)| own.clone()).collect::<Vec<_>>(), call.lang.clone());
                 call.reply.with(async move {
                     let mut all = Vec::new();
-                    for own in panels {
+                    for own in panels.into_iter().filter(|own| !own.uploaded) {
                         if library::newer(&home, &own).await.map_err(|error| packages::problem(&error).say(&lang))?.is_some() {
                             all.push(own.id);
                         }
@@ -191,6 +201,8 @@ impl OwnBlocks {
 #[derive(Clone, Copy, PartialEq)]
 pub enum Wish {
     Add,
+    /// The ID is where it is.
+    Import,
     /// With all that it keeps here, if that's true.
     Remove {
         data: bool,
@@ -276,7 +288,9 @@ fn offer() -> Offer {
         flag("running").asked(),
         number("programs").asked(),
         text("update").maybe().asked(),
+        flag("uploaded").asked(),
     ];
+    let found = [text("id"), text("name"), text("description"), text("publisher"), text("version"), text("replaces").maybe(), text("icon").maybe()];
     let listed = [text("name").asked(), text("description").asked(), text("version").asked(), flag("installed").asked()];
     let panels = [
         blocks::kind("panel", "text").icon("widgets").listed().with(fields),
@@ -286,6 +300,10 @@ fn offer() -> Offer {
         blocks::value("available-updates", "list<panel>").icon("update"),
         blocks::value("store-panels", "list<store-panel>").icon("storefront"),
         blocks::command("add-panel").icon("add_circle").with([field("panel", "store-panel")]).gives("panel"),
+        blocks::kind("found-panel", "object").icon("upload_file").with(found),
+        blocks::value("panel-at", "found-panel").icon("upload_file").with([text("path")]),
+        // It has a program of anyone's run, with all that this account may do
+        blocks::command("import-panel").icon("upload_file").with([text("path")]).gives("panel").dangerous(),
         blocks::command("remove-panel").icon("delete").with([own("panel"), flag("data").maybe()]).dangerous(),
         blocks::command("update-panel").icon("update").with([own("panel")]).gives("panel"),
         blocks::command("update-all").icon("update").gives("updates"),
@@ -332,6 +350,7 @@ fn answer(call: &Call, computers: &[ComputerInfo], panels: &[(PanelInfo, bool)])
                 "name" => json!(own.name_in(&call.lang)),
                 "version" => json!(own.version),
                 "enabled" => json!(!own.disabled),
+                "uploaded" => json!(own.uploaded),
                 _ => json!(runs),
             }
         }

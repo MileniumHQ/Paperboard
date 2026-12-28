@@ -1,0 +1,8 @@
+{
+    "id": "{{id}}",
+    "name": "{{name}}",
+    "description": "{{description}}",
+    "publisher": "",
+    "version": "0.1.0",
+    "program": "panel"
+}

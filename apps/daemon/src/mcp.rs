@@ -11,13 +11,14 @@ use std::{
     collections::{BTreeSet, HashMap},
     fmt::Write as _,
     io::{self, Write as _},
+    path::Path,
     rc::Rc,
     time::Duration,
 };
 
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 use paper::{
-    ComputerInfo, Control, Frame, FrameKind, Opening, PROTOCOL, PanelInfo, as_is,
+    ComputerInfo, Control, Frame, FrameKind, Loss, Opening, PROTOCOL, PanelInfo, as_is,
     blocks::{Block, BlockAnswer, BlockAsk, BlockNews, BlockWant, Choice, Field, Kind, Offer, PAPERBOARD, Project, item},
     link::{self, Sender},
     place,
@@ -31,10 +32,15 @@ use tokio::{
     time::{Instant, timeout_at},
 };
 
+use crate::{making, own_panels};
+
 /// The versions of MCP that this speaks, which are the same in what's used here. The newest is first.
 const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 /// How long panels have to say what they offer, which may start them.
 const WAIT: Duration = Duration::from_secs(30);
+/// How long a new panel has to show something, and then for what it gets first, such as from the web.
+const SHOWS: Duration = Duration::from_secs(10);
+const SETTLES: Duration = Duration::from_secs(2);
 /// How many blocks a search finds, and how many a list of one panel's has.
 const HITS: usize = 25;
 const LISTED: usize = 150;
@@ -47,7 +53,8 @@ const LONGEST: usize = 20_000;
 
 const INSTRUCTIONS: &str = "Paperboard runs panels (apps such as game servers, bots and file sync) on the user's computers, \
     and each offers blocks. Find blocks with search_blocks, see the ones you'll use in full before their first run, \
-    then use read_block or run_block. Times and durations are in milliseconds.";
+    then use read_block or run_block. Times and durations are in milliseconds. \
+    To make the user a panel of their own, begin with panel_guide.";
 
 /// Until the app closes its end.
 pub async fn run() -> Result<()> {
@@ -160,6 +167,32 @@ pub fn tools() -> Value {
             "Run a command that's marked dangerous: it deletes something for good, or runs whatever it's given in a shell. Only when the user asked for exactly this.",
             json!({ "readOnlyHint": false, "destructiveHint": true, "openWorldHint": true }),
         ),
+        {
+            "name": "panel_guide",
+            "description": "How to make a panel, from the docs. Read it before start_panel.",
+            "annotations": { "readOnlyHint": true, "openWorldHint": false },
+            "inputSchema": { "type": "object", "properties": {} },
+        },
+        {
+            "name": "start_panel",
+            "description": "Write a small working panel, in TypeScript, into a new folder on this computer.",
+            "annotations": { "readOnlyHint": false, "destructiveHint": false, "openWorldHint": false },
+            "inputSchema": { "type": "object", "required": ["folder", "id", "name"], "properties": {
+                "folder": { "type": "string", "description": "A full path. It must be new or empty." },
+                "id": { "type": "string", "description": "Such as local.notes. It can't change later." },
+                "name": { "type": "string" },
+                "description": { "type": "string", "description": "One short line." },
+            } },
+        },
+        {
+            "name": "import_panel",
+            "description": "Add a built panel to Paperboard on this computer, or replace the one added before, and see what its page shows. \
+                It runs with everything the user's account can do, so only import what the user asked for and whose code you know.",
+            "annotations": { "readOnlyHint": false, "destructiveHint": true, "openWorldHint": true },
+            "inputSchema": { "type": "object", "required": ["path"], "properties": {
+                "path": { "type": "string", "description": "The full path of its folder, or a .zip of that." },
+            } },
+        },
     ])
 }
 
@@ -171,10 +204,21 @@ struct Args {
     block: String,
     inputs: Map<String, Value>,
     computer: String,
+    path: String,
+    folder: String,
+    id: String,
+    name: String,
+    description: String,
 }
 
 async fn call(tool: &str, args: &Value) -> Result<String> {
     let args = if args.is_null() { Args::default() } else { Args::deserialize(args)? };
+    match tool {
+        "panel_guide" => return Ok(making::GUIDE.into()),
+        "start_panel" => return making::start(Path::new(&args.folder), &args.id, &args.name, &args.description),
+        "import_panel" => return import(&args.path).await,
+        _ => {}
+    }
     let kind = match tool {
         "search_blocks" => None,
         "read_block" => Some(Kind::Value),
@@ -228,6 +272,24 @@ async fn call(tool: &str, args: &Value) -> Result<String> {
     };
     let given = at.ask(vec![(panel.clone(), want)], None).await.pop().context("no answer")?.map_err(|why| anyhow!(why))?;
     Ok(present(given, if kind == Kind::Command { "Done." } else { "There's nothing." }))
+}
+
+/// Adds a panel, and says what a window would show of it.
+async fn import(path: &str) -> Result<String> {
+    let mut at = Paperboard::connect("").await?;
+    let own = PanelInfo { id: PAPERBOARD.into(), name: as_is("Paperboard"), ..Default::default() };
+    let want = BlockWant::Run { block: "command.import-panel".into(), inputs: [("path".to_string(), json!(path))].into_iter().collect() };
+    let id = at.ask(vec![(own, want)], None).await.pop().context("no answer")?.map_err(|why| anyhow!(why))?;
+    let id = id.as_str().context("no ID")?;
+    let log = place::home()?.join("logs").join(format!("{id}.log"));
+    let before = std::fs::metadata(&log).map_or(0, |own| own.len());
+    let shown = at.look(id).await;
+    let printed = own_panels::said_since(&log, before);
+    let printed = if printed.is_empty() { printed } else { format!("\n\nIt printed:\n{printed}") };
+    match shown {
+        Ok(root) => Ok(present(format!("{id} is in Paperboard. {}{printed}", making::told(&root)).into(), "")),
+        Err(why) => bail!("{id} is in Paperboard, but its page doesn't open: {why}{printed}"),
+    }
 }
 
 /// The tool that runs a command.
@@ -358,6 +420,41 @@ impl Paperboard {
             answers.iter_mut().filter(|answer| answer.is_none()).for_each(|answer| *answer = Some(Err(why.into())));
         }
         answers.into_iter().flatten().collect()
+    }
+
+    /// What a panel's page shows once it's had time to get what's in it.
+    async fn look(&mut self, panel: &str) -> Result<Value> {
+        let view = self.views;
+        self.views += 1;
+        self.sender.send(Frame::json(
+            FrameKind::Control,
+            0,
+            &Control::OpenView(Opening { view, panel: panel.into(), lang: "en".into(), ..Default::default() }),
+        ));
+        let (mut root, mut until) = (Value::Null, Instant::now() + SHOWS);
+        while let Ok(frame) = timeout_at(until, self.frames.recv()).await {
+            let frame = frame.context("Paperboard stopped.")?;
+            if (frame.kind, frame.view) == (FrameKind::View, view) {
+                let mut said: Value = frame.read_json()?;
+                if said["is"] == "show" {
+                    if root.is_null() {
+                        until = Instant::now() + SETTLES;
+                    }
+                    root = said["root"].take();
+                } else if said["is"] == "change"
+                    && let Some(part) = said["at"].as_str().map(String::from).and_then(|at| root.pointer_mut(&at))
+                {
+                    *part = said["to"].take();
+                }
+            } else if let Ok(Control::ViewLost { view: lost, why }) = frame.read_json()
+                && lost == view
+            {
+                bail!("{}", if let Loss::Failed { detail } = &why { detail } else { "its program ended." });
+            }
+        }
+        self.sender.send(Frame::json(FrameKind::Control, 0, &Control::CloseView { view }));
+        ensure!(!root.is_null(), "it showed nothing for {} seconds.", SHOWS.as_secs());
+        Ok(root)
     }
 
     /// Opens a line to a panel, and returns its place.

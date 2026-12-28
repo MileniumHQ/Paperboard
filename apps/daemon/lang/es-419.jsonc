@@ -5,6 +5,11 @@
             "panels": "Paneles"
         },
         "names": {
+            "id": "ID",
+            "description": "Descripción",
+            "publisher": "Editor",
+            "icon": "Ícono",
+            "path": "Ruta",
             "computer": "Computadora",
             "panel": "Panel",
             "problem": "Problema",
@@ -76,11 +81,13 @@
                     "running": "Se está ejecutando",
                     "enabled": "Está habilitado",
                     "programs": "Programas que ejecuta",
-                    "update": "Versión más reciente"
+                    "update": "Versión más reciente",
+                    "uploaded": "Es subido"
                 },
                 "about": {
                     "programs": "Cuántos servidores de juego, bots o terminales mantiene en marcha; se detienen al deshabilitarlo",
-                    "update": "La versión más reciente de la tienda; nada si está al día"
+                    "update": "La versión más reciente de la tienda; nada si está al día",
+                    "uploaded": "Agregado desde un archivo o una carpeta en lugar de la tienda"
                 }
             },
             "updates": {
@@ -96,6 +103,13 @@
                 "about": {
                     "held": "Los paneles abiertos en una ventana se actualizan cuando se cierra",
                     "linked": "Los paneles que se ejecutan desde su carpeta de origen no se actualizan"
+                }
+            },
+            "found-panel": {
+                "name": "Panel en un archivo",
+                "description": "Un panel en un archivo o una carpeta que aún no se agrega",
+                "with": {
+                    "replaces": "Reemplaza la versión"
                 }
             },
             "store-panel": {
@@ -122,6 +136,14 @@
                 "name": "Agregar panel",
                 "description": "Instala un panel de la tienda en todas las computadoras vinculadas",
                 "text": "Agregar el panel {panel}"
+            },
+            "import-panel": {
+                "name": "Importar panel",
+                "description": "Agrega un panel que no es de la tienda, desde su carpeta o un .zip en esta computadora, o reemplaza el que se agregó antes. Puede hacer todo lo que puede tu cuenta",
+                "text": "Importar el panel en {path}",
+                "about": {
+                    "path": "Una ruta completa"
+                }
             },
             "remove-panel": {
                 "name": "Quitar panel",
@@ -190,6 +212,14 @@
                 "name": "Problemas de paneles",
                 "description": "Lo que salió mal en los paneles de esta computadora, lo más reciente primero",
                 "text": "problemas de paneles"
+            },
+            "panel-at": {
+                "name": "Panel en una ruta",
+                "description": "El panel en un archivo o una carpeta de esta computadora, sin agregarlo",
+                "text": "panel en {path}",
+                "about": {
+                    "path": "Una ruta completa"
+                }
             },
             "installed-panels": {
                 "name": "Paneles instalados",
@@ -310,6 +340,23 @@
             "held": "Una ventana lo muestra. Se actualiza cuando se cierre.",
             "didNotStart": "La versión {version} no inició, así que no se usa.",
             "linked": "Se ejecuta desde la carpeta donde alguien trabaja en él, así que no se puede quitar aquí."
+        },
+        "own": {
+            "notThere": "No hay nada en {path} en esta computadora. Tiene que ser la ruta completa de una carpeta o un archivo .zip.",
+            "noManifest": "No contiene un manifest.json, así que no es un panel.",
+            "noArchive": "No se puede descomprimir: {error}. Un panel es un archivo .zip con un manifest.json adentro.",
+            "badManifest": "Su manifest.json no se puede usar: {error}.",
+            "badId": "{id} no puede ser el ID de un panel. Uno se ve como com.example.notes, en minúsculas.",
+            "reserved": "Los ID que empiezan con {prefix} son para los paneles de Paperboard. Su manifest.json necesita otro.",
+            "taken": "{name} ya tiene el ID {id} y no es un panel que hayas subido. El manifest.json de este necesita otro.",
+            "inTheWay": "Un panel que subiste tiene el mismo ID. Quita ese primero.",
+            "older": "Está hecho para una versión anterior de Paperboard, que ejecutaba los paneles de otra manera. Necesita un programa.",
+            "needsNewer": "Necesita Paperboard {needed} o posterior, y esta computadora tiene {running}.",
+            "noProgram": "Su manifest.json dice que su programa es {program}, y ese archivo no está.",
+            "notAFile": "{path} no es un archivo ni una carpeta, sino algo como un enlace. Un panel tiene que contener todos sus archivos.",
+            "ended": "Terminó antes de conectarse a Paperboard, así que no se usa.",
+            "tooSlow": "No se conectó a Paperboard a tiempo, así que no se usa.",
+            "said": "{why} Dijo:\n{said}"
         },
         "said": "{text}",
         "connection": {

@@ -240,6 +240,71 @@ async fn a_disabled_panel_does_not_run() {
     daemon.panel().await;
 }
 
+const MINE: &str = "com.example.mine";
+
+/// The folder of a panel that someone made.
+fn made(home: &Path, id: &str, version: &str, program: &str) -> String {
+    let folder = home.join("made").join(version);
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("manifest.json"), json!({ "id": id, "name": "Mine", "version": version, "program": PROGRAM }).to_string()).unwrap();
+    // That it can be run isn't said, as in many archives
+    fs::write(folder.join(PROGRAM), program).unwrap();
+    folder.to_str().unwrap().into()
+}
+
+fn import(path: &str) -> Value {
+    json!({ "is": "run", "block": "command.import-panel", "inputs": { "path": path } })
+}
+
+/// It's nowhere but here, only its maker changes it, and one that doesn't start takes nothing away.
+#[tokio::test]
+async fn a_panel_of_ones_own_is_added_replaced_and_removed() {
+    let registry = Registry::start();
+    // The registry having one with the same ID changes nothing
+    registry.put(MINE, "9.0.0", PANEL, json!({}));
+    let daemon = registry.daemon(|_| {});
+    let home = daemon.dir.path();
+    let at = |id: &str| home.join("own-panels").join(id);
+    let version = || {
+        let manifest = fs::read(at(MINE).join("manifest.json")).ok()?;
+        Some(serde_json::from_slice::<Value>(&manifest).unwrap()["version"].as_str().unwrap().to_string())
+    };
+    let (mut app, line) = blocks(&daemon).await;
+    let first = made(home, MINE, "1.0.0", PANEL);
+    let looks = json!({ "is": "read", "block": "value.panel-at", "inputs": { "path": first } });
+    let found = ask(&mut app, line, looks).await;
+    assert_eq!((&found["id"], &found["name"], &found["replaces"]), (&json!(MINE), &json!("Mine"), &Value::Null), "{found}");
+    assert_eq!(version(), None, "looking adds nothing");
+
+    let added = async { tokio::join!(ask(&mut app, line, import(&first)), daemon.panel_named(MINE)) }.await;
+    assert_eq!(added.0, MINE);
+    assert_eq!(version().unwrap(), "1.0.0");
+    assert!(lines(&daemon).iter().all(|own| !own.0.contains(MINE)), "other computers aren't told of it");
+    let uploaded = |id: &str| json!({ "is": "field", "block": "type.panel", "field": "uploaded", "value": id });
+    assert_eq!((ask(&mut app, line, uploaded(MINE)).await, ask(&mut app, line, uploaded(ID)).await), (json!(true), json!(false)));
+    let all = ask(&mut app, line, json!({ "is": "run", "block": "command.update-all", "inputs": {} })).await;
+    assert_eq!((all["updated"].clone(), version().unwrap()), (json!(0), "1.0.0".into()));
+
+    // One that ends says why, and the one before goes on
+    let broken = made(home, MINE, "1.1.0", if cfg!(windows) { "@echo no such module\r\n" } else { "#!/bin/sh\necho no such module\n" });
+    let went = tokio::join!(ask(&mut app, line, import(&broken)), daemon.panel_named(MINE));
+    assert!(went.0.as_str().unwrap().contains("ended before it connected") && went.0.as_str().unwrap().contains("no such module"), "{}", went.0);
+    assert_eq!(version().unwrap(), "1.0.0");
+    // The same version again counts as well
+    let went = tokio::join!(ask(&mut app, line, import(&first)), daemon.panel_named(MINE));
+    assert_eq!(went.0, MINE);
+
+    // It doesn't pass for another one
+    let taken = ask(&mut app, line, import(&made(home, ID, "2.0.0", PANEL))).await;
+    assert!(taken.as_str().unwrap().contains("dev.paperboard."), "{taken}");
+    let kept: Vec<_> = fs::read_dir(home.join("own-panels")).unwrap().map(|own| own.unwrap().file_name()).collect();
+    assert_eq!(kept, [MINE]);
+
+    assert_eq!(ask(&mut app, line, run("remove-panel", MINE)).await, Value::Null);
+    assert!(!at(MINE).exists() && home.join("files").join(MINE).is_dir());
+    assert!(lines(&daemon).iter().all(|own| !own.0.contains(MINE)));
+}
+
 /// Papercrane where it can be replaced, and what's beside it.
 #[cfg(unix)]
 fn replaceable(home: &Path, beside: &[(&str, String)]) {

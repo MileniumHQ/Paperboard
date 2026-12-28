@@ -23,10 +23,10 @@ const FORBIDDEN: i32 = -32003;
 /// What an app may be allowed, which is more than one tool each only by name.
 fn needed(tool: &str) -> Option<&'static str> {
     Some(match tool {
-        "search_blocks" => "discover",
+        "search_blocks" | "panel_guide" => "discover",
         "read_block" => "read",
         "run_block" => "run",
-        "run_dangerous_block" => "run_dangerous",
+        "run_dangerous_block" | "start_panel" | "import_panel" => "run_dangerous",
         _ => return None,
     })
 }

@@ -5,6 +5,11 @@
             "panels": "Panels"
         },
         "names": {
+            "id": "ID",
+            "description": "Description",
+            "publisher": "Publisher",
+            "icon": "Icon",
+            "path": "Path",
             "computer": "Computer",
             "panel": "Panel",
             "problem": "Problem",
@@ -76,11 +81,13 @@
                     "running": "Is Running",
                     "enabled": "Is Enabled",
                     "programs": "Programs It Runs",
-                    "update": "Newer Version"
+                    "update": "Newer Version",
+                    "uploaded": "Is Uploaded"
                 },
                 "about": {
                     "programs": "How many game servers, bots or terminals it keeps going; they stop when it is disabled",
-                    "update": "The store's newer version; nothing when it's up to date"
+                    "update": "The store's newer version; nothing when it's up to date",
+                    "uploaded": "Added from a file or folder instead of the store"
                 }
             },
             "updates": {
@@ -96,6 +103,13 @@
                 "about": {
                     "held": "Panels that are open in a window update once it's closed",
                     "linked": "Panels that run from their source folder aren't updated"
+                }
+            },
+            "found-panel": {
+                "name": "Panel in a File",
+                "description": "A panel in a file or folder that isn't added yet",
+                "with": {
+                    "replaces": "Replaces Version"
                 }
             },
             "store-panel": {
@@ -122,6 +136,14 @@
                 "name": "Add Panel",
                 "description": "Installs a panel from the store on every paired computer",
                 "text": "Add panel {panel}"
+            },
+            "import-panel": {
+                "name": "Import Panel",
+                "description": "Adds a panel that isn't from the store, from its folder or a .zip on this computer, or replaces the one added before. It can do anything your account can",
+                "text": "Import panel at {path}",
+                "about": {
+                    "path": "A full path"
+                }
             },
             "remove-panel": {
                 "name": "Remove Panel",
@@ -190,6 +212,14 @@
                 "name": "Panel Problems",
                 "description": "What went wrong in this computer's panels, the latest first",
                 "text": "panel problems"
+            },
+            "panel-at": {
+                "name": "Panel at Path",
+                "description": "The panel in a file or folder on this computer, without adding it",
+                "text": "panel at {path}",
+                "about": {
+                    "path": "A full path"
+                }
             },
             "installed-panels": {
                 "name": "Installed Panels",
@@ -311,6 +341,23 @@
             "held": "A window shows it. It updates once that's closed.",
             "didNotStart": "Version {version} didn't start, so it isn't used.",
             "linked": "It runs from the folder that someone works on, so it can't be removed here."
+        },
+        "own": {
+            "notThere": "There's nothing at {path} on this computer. It has to be the full path of a folder or .zip file.",
+            "noManifest": "There's no manifest.json in it, so it isn't a panel.",
+            "noArchive": "It can't be unpacked: {error}. A panel is a .zip file with a manifest.json in it.",
+            "badManifest": "Its manifest.json can't be used: {error}.",
+            "badId": "{id} can't be a panel's ID. One looks like com.example.notes, in small letters.",
+            "reserved": "IDs that begin with {prefix} are for Paperboard's own panels. Its manifest.json needs another one.",
+            "taken": "{name} already has the ID {id}, and isn't one that you uploaded. This one's manifest.json needs another.",
+            "inTheWay": "A panel that you uploaded has the same ID. Remove that one first.",
+            "older": "It's made for an older version of Paperboard, which ran panels in another way. It needs a program.",
+            "needsNewer": "It needs Paperboard {needed} or newer, and this computer has {running}.",
+            "noProgram": "Its manifest.json says that its program is {program}, and that file isn't in it.",
+            "notAFile": "{path} isn't a file or folder, such as a link to one. A panel has to have all of its files in it.",
+            "ended": "It ended before it connected to Paperboard, so it isn't used.",
+            "tooSlow": "It didn't connect to Paperboard in time, so it isn't used.",
+            "said": "{why} It said:\n{said}"
         },
         "said": "{text}",
         "connection": {

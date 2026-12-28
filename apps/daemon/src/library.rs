@@ -3,6 +3,9 @@
 //!
 //! The group's list says which there are (`panel/<id>`), so adding one here adds it everywhere, and so does removing
 //! it. It also says which version runs somewhere (`runs/<id>`), and whoever hears of a newer one looks for it.
+//!
+//! One that someone added from a file or folder of their own (`own_panels`) is on this computer only: that list doesn't
+//! have it, and only the same person's next file replaces it.
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs, io,
@@ -13,7 +16,7 @@ use std::{
 
 use anyhow::{Context, Result};
 use paper::{
-    PackageState, PanelInfo, Report, Words, is_own,
+    Loss, PackageState, PanelInfo, Report, Words, is_own,
     lang::Strings,
     place,
     problem::{self, Problem},
@@ -33,6 +36,7 @@ use crate::{
     hub::Event,
     keep,
     newer::Own,
+    own_panels,
     packages::{self, Offer},
     panels::{self, Found, Panel},
     ports,
@@ -49,10 +53,10 @@ const AGAIN: Duration = Duration::from_secs(60);
 const MOST: Duration = Duration::from_secs(60 * 60);
 
 /// Beside the panels: one on its way here, and what a new version replaces until it has started.
-const GETTING: &str = ".getting-";
+pub const GETTING: &str = ".getting-";
 const OLD: &str = ".old-";
 
-fn problem(key: &'static str) -> Problem {
+pub fn problem(key: &'static str) -> Problem {
     Problem::new(&WORDS, key)
 }
 
@@ -63,6 +67,8 @@ pub struct Here {
     folder: PathBuf,
     /// The IDs of those that someone works on.
     linked: BTreeSet<String>,
+    /// And of those that someone added themselves.
+    uploaded: BTreeSet<String>,
     /// Those from before v0.6, by what they're called. They need another program to run.
     older: BTreeMap<String, String>,
     /// Papercrane, when it's to keep itself at the newest version too.
@@ -72,7 +78,8 @@ pub struct Here {
 /// All panels: Paperboard's own, those in `linked`, and those that were installed.
 pub fn here(home: &Path, linked: Option<&Path>) -> Result<Here> {
     let folder = home.join("panels");
-    let mut here = Here { panels: panels::own().collect(), folder: folder.clone(), linked: BTreeSet::new(), older: BTreeMap::new(), own: None };
+    let mut here =
+        Here { panels: panels::own().collect(), folder: folder.clone(), linked: BTreeSet::new(), uploaded: BTreeSet::new(), older: BTreeMap::new(), own: None };
     let mut add = |found: Found, is_linked: bool| match found {
         Found::Older { id, name } if !is_linked => drop(here.older.insert(id, name)),
         Found::Older { id, .. } => eprintln!("papercrane: {id} is linked, and is made for an older version of Paperboard"),
@@ -100,6 +107,19 @@ pub fn here(home: &Path, linked: Option<&Path>) -> Result<Here> {
             add(found, is_linked);
         }
     }
+    let uploaded = home.join(own_panels::FOLDER);
+    if uploaded.is_dir() {
+        tidy(&uploaded).with_context(|| format!("can't clear up {}", uploaded.display()))?;
+        for found in panels::find(&uploaded)? {
+            let Found::Panel(mut panel) = found else { continue };
+            // Linking the same one is how someone works on it
+            if here.panels.iter().all(|own| own.info.id != panel.info.id) {
+                panel.info.uploaded = true;
+                here.uploaded.insert(panel.info.id.clone());
+                here.panels.push(*panel);
+            }
+        }
+    }
     here.older.retain(|id, _| !here.linked.contains(id));
     Ok(here)
 }
@@ -121,6 +141,8 @@ fn tidy(folder: &Path) -> io::Result<()> {
 pub enum Ask {
     /// It says how far it is on its way, from 0 to 1.
     Add(String, watch::Sender<f64>, oneshot::Sender<problem::Result<()>>),
+    /// The one in this folder or archive. Its ID is told.
+    Import(PathBuf, oneshot::Sender<problem::Result<String>>),
     /// With all it keeps on this computer, if that's true.
     Remove(String, bool, oneshot::Sender<problem::Result<()>>),
     /// The newest version of this one.
@@ -191,6 +213,7 @@ struct Library {
     /// Those that were installed, by ID, with their names.
     installed: BTreeMap<String, (Version, String)>,
     linked: BTreeSet<String>,
+    uploaded: BTreeSet<String>,
     older: BTreeMap<String, String>,
     held: BTreeMap<String, Ready>,
     /// Papercrane itself, which goes first: a panel may need the newer one. None when it's not for this one to do.
@@ -206,7 +229,7 @@ struct Library {
 /// Keeps them for as long as the daemon runs.
 pub fn keep(home: &Path, here: &Here, peers: Peers, events: mpsc::UnboundedSender<Event>) -> mpsc::UnboundedSender<Ask> {
     let (asks, mut asked) = mpsc::unbounded_channel();
-    let was_installed = |panel: &&Panel| !is_own(&panel.info.id) && !here.linked.contains(&panel.info.id);
+    let was_installed = |panel: &&Panel| !is_own(&panel.info.id) && !panel.info.uploaded && !here.linked.contains(&panel.info.id);
     let mut library = Library {
         home: home.into(),
         folder: here.folder.clone(),
@@ -214,6 +237,7 @@ pub fn keep(home: &Path, here: &Here, peers: Peers, events: mpsc::UnboundedSende
         events,
         installed: here.panels.iter().filter(was_installed).map(|own| (own.info.id.clone(), known(own))).collect(),
         linked: here.linked.clone(),
+        uploaded: here.uploaded.clone(),
         older: here.older.clone(),
         held: BTreeMap::new(),
         own: here.own.clone(),
@@ -242,6 +266,7 @@ pub fn keep(home: &Path, here: &Here, peers: Peers, events: mpsc::UnboundedSende
                         library.far = Some(far);
                         let _ = told.send(library.add(&id).await);
                     }
+                    Some(Ask::Import(from, told)) => drop(told.send(library.import(from).await)),
                     Some(Ask::Remove(id, data, told)) => drop(told.send(library.remove_everywhere(&id, data).await)),
                     Some(Ask::Update(id, far, told)) => {
                         library.far = Some(far);
@@ -304,7 +329,7 @@ impl Library {
     }
 
     fn due(&mut self) -> Result<Option<Due>> {
-        let has = |id: &String| self.installed.contains_key(id) || self.linked.contains(id);
+        let has = |id: &String| self.installed.contains_key(id) || self.linked.contains(id) || self.uploaded.contains(id);
         // Those from before there was such a list, and versions that are news to it
         for id in self.installed.keys().chain(self.older.keys()) {
             self.peers.name_panel(id, false)?;
@@ -423,6 +448,9 @@ impl Library {
         if !is_panel_id(id) {
             return Err(problem("library.notYet"));
         }
+        if self.uploaded.contains(id) {
+            return Err(problem("own.inTheWay"));
+        }
         if !self.installed.contains_key(id) && !self.linked.contains(id) {
             self.get(id).await?;
             self.done(id);
@@ -437,6 +465,9 @@ impl Library {
         }
         if !is_panel_id(id) {
             return Err(problem("library.notYet"));
+        }
+        if self.uploaded.contains(id) {
+            return self.remove(id, data).await;
         }
         self.peers.end_panel(id).map_err(|error| Problem::system(format!("{error:#}")))?;
         let went = self.remove(id, data).await;
@@ -501,64 +532,117 @@ impl Library {
         Ok(Some(Ready { folder, version }))
     }
 
-    /// Puts one that's ready in its place, unless a window shows the one that's there. One that doesn't start is
-    /// taken back out.
+    /// Puts one that's ready in its place, unless a window shows the one that's there.
     async fn place(&mut self, id: &str) -> problem::Result<Went> {
         if !self.ask(|told| Event::Hold(id.into(), false, told)).await {
             return Ok(Went::Held);
         }
         let Some(ready) = self.held.remove(id) else { return Ok(Went::UpToDate) };
-        let (to, old) = (self.folder.join(id), self.folder.join(format!("{OLD}{id}")));
-        let put = || {
-            clear(&old)?;
-            if to.exists() {
-                fs::rename(&to, &old)?;
-            }
-            fs::rename(&ready.folder, &to).or_else(|error| {
-                if old.exists() {
-                    fs::rename(&old, &to)?;
-                }
-                Err(error)
-            })?;
-            clear(&self.folder.join(format!("{GETTING}{id}")))
-        };
-        let put: io::Result<()> = put();
-        if let Err(error) = put {
-            self.tell(Event::Back(id.into()));
-            return Err(error.into());
-        }
-        let started = match read(&to, id) {
-            Ok(panel) => {
-                let known = known(&panel);
-                self.ask(|told| Event::Put(Box::new(panel), told)).await.then_some(known)
-            }
-            Err(why) => {
-                eprintln!("papercrane: {id} can't be used: {why:#}");
-                None
-            }
-        };
-        if let Some(known) = started {
-            // quiet: it's cleared away at the next start, if not now
-            let _ = clear(&old);
+        if let Ok(known) = self.swap(id, &self.folder, &ready.folder, self.installed.contains_key(id)).await? {
             self.installed.insert(id.into(), known);
             self.older.remove(id);
             return Ok(Went::Updated);
         }
         let why = problem("library.didNotStart").with("version", ready.version);
         self.refused.insert(id.into(), (ready.version, why.clone()));
+        Err(why)
+    }
+
+    /// Where a panel's folder is, or would be.
+    fn shelf_of(&self, id: &str) -> PathBuf {
+        if self.uploaded.contains(id) { self.home.join(own_panels::FOLDER) } else { self.folder.clone() }
+    }
+
+    /// Adds what someone made, or puts it in the place of what they added before. Windows that show that one lose it:
+    /// whoever tries what they work on doesn't want the last one.
+    async fn import(&mut self, from: PathBuf) -> problem::Result<String> {
+        let shelf = self.home.join(own_panels::FOLDER);
+        fs::create_dir_all(&shelf)?;
+        let getting = tempfile::Builder::new().prefix(GETTING).tempdir_in(&shelf)?;
+        let (folder, panel) = own_panels::bring(from, getting.path().join("panel")).await.map_err(|error| packages::problem(&error))?;
+        let id = panel.info.id;
+        let is_wanted = self.peers.panels().get(&id) == Some(&true);
+        if is_wanted || self.installed.contains_key(&id) || self.linked.contains(&id) || self.older.contains_key(&id) {
+            let name = self.installed.get(&id).map_or(&id, |own| &own.1);
+            return Err(problem("own.taken").with("name", name).with("id", &id));
+        }
+        let log = self.home.join("logs").join(format!("{id}.log"));
+        let before = fs::metadata(&log).map_or(0, |own| own.len());
+        self.ask(|told| Event::Hold(id.clone(), true, told)).await;
+        match self.swap(&id, &shelf, &folder, self.uploaded.contains(&id)).await? {
+            Ok(_) => {
+                self.uploaded.insert(id.clone());
+                Ok(id)
+            }
+            Err(why) => {
+                let said = [if let Loss::Failed { detail } = &why { detail } else { "" }, &own_panels::said_since(&log, before)].join("\n");
+                let key = if why == Loss::Slow { "own.tooSlow" } else { "own.ended" };
+                Err(match said.trim() {
+                    "" => problem(key),
+                    said => problem("own.said").because("why", problem(key)).with("said", said),
+                })
+            }
+        }
+    }
+
+    /// Has the panel in `new` take the place of the one on this shelf, which nothing runs of, and starts it. One that
+    /// doesn't start is taken back out, for the one before when there `was` one.
+    async fn swap(&self, id: &str, shelf: &Path, new: &Path, was: bool) -> problem::Result<Result<(Version, String), Loss>> {
+        let (to, old) = (shelf.join(id), shelf.join(format!("{OLD}{id}")));
+        let put = || {
+            clear(&old)?;
+            if to.exists() {
+                fs::rename(&to, &old)?;
+            }
+            fs::rename(new, &to).or_else(|error| {
+                if old.exists() {
+                    fs::rename(&old, &to)?;
+                }
+                Err(error)
+            })?;
+            clear(&shelf.join(format!("{GETTING}{id}")))
+        };
+        let put: io::Result<()> = put();
+        if let Err(error) = put {
+            self.tell(Event::Back(id.into()));
+            return Err(error.into());
+        }
+        let read = |folder: &Path| -> Result<Panel> {
+            let mut panel = read(folder, id)?;
+            panel.info.uploaded = shelf != self.folder;
+            Ok(panel)
+        };
+        let started = match read(&to) {
+            Ok(panel) => {
+                let known = known(&panel);
+                self.ask(|told| Event::Put(Box::new(panel), told)).await.map(|()| known)
+            }
+            Err(why) => {
+                eprintln!("papercrane: {id} can't be used: {why:#}");
+                Err(Loss::Failed { detail: format!("{why:#}") })
+            }
+        };
+        let why = match started {
+            Ok(known) => {
+                // quiet: it's cleared away at the next start, if not now
+                let _ = clear(&old);
+                return Ok(Ok(known));
+            }
+            Err(why) => why,
+        };
         self.ask(|told| Event::Hold(id.into(), true, told)).await;
         clear(&to)?;
-        if !self.installed.contains_key(id) {
-            if old.exists() {
-                fs::rename(&old, &to)?;
-            }
-            self.ask(|told| Event::Gone(id.into(), false, told)).await?;
-            return Err(why);
+        if old.exists() {
+            fs::rename(&old, &to)?;
         }
-        fs::rename(&old, &to)?;
-        let panel = read(&to, id).map_err(|error| Problem::system(format!("{error:#}")))?;
-        self.ask(|told| Event::Put(Box::new(panel), told)).await;
-        Err(why)
+        if was {
+            let panel = read(&to).map_err(|error| Problem::system(format!("{error:#}")))?;
+            // quiet: it ran before, and says itself what's wrong when it doesn't now
+            let _ = self.ask(|told| Event::Put(Box::new(panel), told)).await;
+        } else {
+            self.ask(|told| Event::Gone(id.into(), false, told)).await?;
+        }
+        Ok(Err(why))
     }
 
     /// Takes one away with what it runs, and with `data` all that it kept here too. Its backups stay.
@@ -566,8 +650,9 @@ impl Library {
         self.held.remove(id);
         self.ask(|told| Event::Hold(id.into(), true, told)).await;
         let went = self.clear_away(id, data).await;
-        if went.is_ok() || !self.folder.join(id).exists() {
+        if went.is_ok() || !self.shelf_of(id).join(id).exists() {
             self.installed.remove(id);
+            self.uploaded.remove(id);
             self.older.remove(id);
             self.ask(|told| Event::Gone(id.into(), data, told)).await?;
         } else {
@@ -580,6 +665,7 @@ impl Library {
         keep::end_of(&self.home.join("keep").join(id)).await?;
         clear(&self.folder.join(format!("{GETTING}{id}")))?;
         clear(&self.folder.join(id))?;
+        clear(&self.home.join(own_panels::FOLDER).join(id))?;
         ports::hold(&self.home, id, Vec::new())?;
         packages::let_go(&self.home.join("packages"), id, None)?;
         if data {

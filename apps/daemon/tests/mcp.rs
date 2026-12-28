@@ -230,3 +230,24 @@ async fn it_waits_for_paperboard_and_ends_with_its_app() {
     drop(agent.tells);
     assert!(timeout(Duration::from_secs(10), agent.program.wait()).await.expect("it goes on").unwrap().success());
 }
+
+/// From nothing to a panel that runs, with what the guide says to do.
+#[tokio::test]
+async fn an_agent_makes_a_panel() {
+    let daemon = Daemon::start(&[]);
+    daemon.connect().await;
+    let mut agent = Agent::start(daemon.dir.path());
+    assert!(agent.call("panel_guide", json!({})).await.unwrap().contains("import_panel"));
+    let folder = daemon.dir.path().join("work");
+    agent.call("start_panel", json!({ "folder": folder, "id": "local.notes", "name": "Notes" })).await.unwrap();
+    let program = if cfg!(windows) { "panel.exe" } else { "panel" };
+    let built =
+        Command::new("bun").args(["build", "--compile", "panel.ts", "--outfile", &format!("build/{program}")]).current_dir(&folder).output().await.unwrap();
+    assert!(built.status.success(), "{}", String::from_utf8_lossy(&built.stderr));
+    let import = json!({ "path": folder.join("build") });
+    assert!(agent.call("import_panel", import.clone()).await.unwrap_err().contains("no manifest.json"));
+    let manifest = std::fs::read_to_string(folder.join("manifest.json")).unwrap().replace("\"panel\"", &format!("\"{program}\""));
+    std::fs::write(folder.join("build/manifest.json"), manifest).unwrap();
+    let shown = agent.call("import_panel", import).await.unwrap();
+    assert!(shown.starts_with("local.notes is in Paperboard. Its page shows:\n") && shown.contains("No notes yet"), "{shown}");
+}

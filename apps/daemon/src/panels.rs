@@ -155,6 +155,7 @@ pub fn read(folder: &Path, id: Option<&str>) -> Result<Found> {
             icon: if icon.is_empty() { String::new() } else { format!("{:016x}", name.finish()) },
             blocks: manifest.blocks,
             disabled: false,
+            uploaded: false,
         },
         needs: Version::read(&manifest.min_paperboard),
         icon,

@@ -5,6 +5,11 @@
             "panels": "Panneaux"
         },
         "names": {
+            "id": "ID",
+            "description": "Description",
+            "publisher": "Éditeur",
+            "icon": "Icône",
+            "path": "Chemin",
             "computer": "Ordinateur",
             "panel": "Panneau",
             "problem": "Problème",
@@ -76,11 +81,13 @@
                     "running": "Est en cours d’exécution",
                     "enabled": "Est activé",
                     "programs": "Programmes qu’il exécute",
-                    "update": "Version plus récente"
+                    "update": "Version plus récente",
+                    "uploaded": "Est téléversé"
                 },
                 "about": {
                     "programs": "Combien de serveurs de jeu, de bots ou de terminaux il maintient en marche; ils s’arrêtent quand on le désactive",
-                    "update": "La version plus récente de la boutique; rien s’il est à jour"
+                    "update": "La version plus récente de la boutique; rien s’il est à jour",
+                    "uploaded": "Ajouté depuis un fichier ou un dossier plutôt que la boutique"
                 }
             },
             "updates": {
@@ -96,6 +103,13 @@
                 "about": {
                     "held": "Les panneaux ouverts dans une fenêtre se mettent à jour une fois celle-ci fermée",
                     "linked": "Les panneaux qui s’exécutent depuis leur dossier source ne sont pas mis à jour"
+                }
+            },
+            "found-panel": {
+                "name": "Panneau dans un fichier",
+                "description": "Un panneau dans un fichier ou un dossier qui n’est pas encore ajouté",
+                "with": {
+                    "replaces": "Remplace la version"
                 }
             },
             "store-panel": {
@@ -122,6 +136,14 @@
                 "name": "Ajouter un panneau",
                 "description": "Installe un panneau de la boutique sur tous les ordinateurs jumelés",
                 "text": "Ajouter le panneau {panel}"
+            },
+            "import-panel": {
+                "name": "Importer un panneau",
+                "description": "Ajoute un panneau qui ne vient pas de la boutique, depuis son dossier ou un .zip sur cet ordinateur, ou remplace celui ajouté auparavant. Il peut faire tout ce que peut votre compte",
+                "text": "Importer le panneau à {path}",
+                "about": {
+                    "path": "Un chemin complet"
+                }
             },
             "remove-panel": {
                 "name": "Retirer un panneau",
@@ -190,6 +212,14 @@
                 "name": "Problèmes des panneaux",
                 "description": "Ce qui a mal tourné dans les panneaux de cet ordinateur, le plus récent en premier",
                 "text": "problèmes des panneaux"
+            },
+            "panel-at": {
+                "name": "Panneau à un emplacement",
+                "description": "Le panneau dans un fichier ou un dossier de cet ordinateur, sans l’ajouter",
+                "text": "panneau à {path}",
+                "about": {
+                    "path": "Un chemin complet"
+                }
             },
             "installed-panels": {
                 "name": "Panneaux installés",
@@ -310,6 +340,23 @@
             "held": "Une fenêtre l’affiche. Il se met à jour dès qu’elle est fermée.",
             "didNotStart": "La version {version} n’a pas démarré et n’est donc pas utilisée.",
             "linked": "Il s’exécute à partir du dossier où quelqu’un y travaille et ne peut donc pas être retiré ici."
+        },
+        "own": {
+            "notThere": "Il n’y a rien à {path} sur cet ordinateur. Il faut le chemin complet d’un dossier ou d’un fichier .zip.",
+            "noManifest": "Il ne contient pas de manifest.json, donc ce n’est pas un panneau.",
+            "noArchive": "Impossible de le décompresser : {error}. Un panneau est un fichier .zip qui contient un manifest.json.",
+            "badManifest": "Son manifest.json est inutilisable : {error}.",
+            "badId": "{id} ne peut pas être l’ID d’un panneau. Un ID ressemble à com.example.notes, en minuscules.",
+            "reserved": "Les ID qui commencent par {prefix} sont réservés aux panneaux de Paperboard. Son manifest.json doit en avoir un autre.",
+            "taken": "{name} a déjà l’ID {id} et n’est pas un panneau que vous avez téléversé. Le manifest.json de celui-ci doit en avoir un autre.",
+            "inTheWay": "Un panneau que vous avez téléversé a le même ID. Retirez-le d’abord.",
+            "older": "Il est conçu pour une version antérieure de Paperboard, qui exécutait les panneaux autrement. Il lui faut un programme.",
+            "needsNewer": "Il lui faut Paperboard {needed} ou plus récent, et cet ordinateur a {running}.",
+            "noProgram": "Son manifest.json indique que son programme est {program}, et ce fichier n’y est pas.",
+            "notAFile": "{path} n’est ni un fichier ni un dossier, mais par exemple un lien. Un panneau doit contenir tous ses fichiers.",
+            "ended": "Il s’est terminé avant de se connecter à Paperboard, donc il n’est pas utilisé.",
+            "tooSlow": "Il ne s’est pas connecté à Paperboard à temps, donc il n’est pas utilisé.",
+            "said": "{why} Il a dit :\n{said}"
         },
         "said": "{text}",
         "connection": {

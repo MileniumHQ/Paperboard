@@ -121,8 +121,8 @@ pub enum Event {
     /// A panel is about to change on the disk: it ends, and doesn't start again before `Put` or `Back`. False when a
     /// window shows it, unless that's to count for nothing.
     Hold(String, bool, oneshot::Sender<bool>),
-    /// It's there, in this version, and starts. Whether it does is told.
-    Put(Box<Panel>, oneshot::Sender<bool>),
+    /// It's there, in this version, and starts. Whether it does is told, or why not.
+    Put(Box<Panel>, oneshot::Sender<Result<(), Loss>>),
     /// It's as it was.
     Back(String),
     /// It isn't there anymore. With `true` neither is what it kept.
@@ -185,7 +185,7 @@ struct Running {
     programs: u32,
     held: Held,
     /// Who waits for whether it starts.
-    trial: Option<oneshot::Sender<bool>>,
+    trial: Option<oneshot::Sender<Result<(), Loss>>>,
     /// It was removed. Its place stays, since others are told by theirs.
     gone: bool,
 }
@@ -591,7 +591,7 @@ impl Hub {
                 self.panels[panel].state = State::Running { conn: id };
                 if let Some(told) = self.panels[panel].trial.take() {
                     // quiet: the daemon is ending
-                    let _ = told.send(true);
+                    let _ = told.send(Ok(()));
                 }
                 self.greet(id, self.panels[panel].opener, String::new());
                 self.say(id, &self.computers());
@@ -1089,7 +1089,7 @@ impl Hub {
         }
     }
 
-    fn put(&mut self, panel: Panel, told: oneshot::Sender<bool>) {
+    fn put(&mut self, panel: Panel, told: oneshot::Sender<Result<(), Loss>>) {
         let known = self.panels.iter().position(|own| own.panel.info.id == panel.info.id);
         let place = known.unwrap_or(self.panels.len());
         match known {
@@ -1456,6 +1456,13 @@ impl Hub {
             }
             Wish::Enable | Wish::Disable => self.enable(&id, wish == Wish::Enable, reply),
             Wish::Add => self.ask_library(reply, |far, told| library::Ask::Add(id.clone(), far, told), id.clone().into()),
+            Wish::Import => {
+                let lang = reply.lang().to_string();
+                let (told, went) = oneshot::channel();
+                // quiet: the daemon is ending
+                let _ = self.library.send(library::Ask::Import(id.into(), told));
+                reply.with(async move { went.await.map_err(|error| error.to_string())?.map(Into::into).map_err(|why| why.say(&lang)) });
+            }
             Wish::Update => self.ask_library(reply, |far, told| library::Ask::Update(id.clone(), far, told), id.clone().into()),
             Wish::Remove { data } => self.ask_library(reply, |_, told| library::Ask::Remove(id, data, told), serde_json::Value::Null),
             Wish::UpdateAll => {
@@ -1656,7 +1663,7 @@ impl Hub {
         running.waiting.clear();
         if let Some(told) = running.trial.take() {
             // quiet: the daemon is ending
-            let _ = told.send(false);
+            let _ = told.send(Err(why.clone()));
         }
         let state = std::mem::replace(&mut running.state, State::Stopped);
         eprintln!("papercrane: {} {}", running.panel.info.id, if *why == Loss::Slow { "took too long to start" } else { "stopped" });
