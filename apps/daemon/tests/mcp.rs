@@ -240,14 +240,20 @@ async fn an_agent_makes_a_panel() {
     assert!(agent.call("panel_guide", json!({})).await.unwrap().contains("import_panel"));
     let folder = daemon.dir.path().join("work");
     agent.call("start_panel", json!({ "folder": folder, "id": "local.notes", "name": "Notes" })).await.unwrap();
-    let program = if cfg!(windows) { "panel.exe" } else { "panel" };
-    let built =
-        Command::new("bun").args(["build", "--compile", "panel.ts", "--outfile", &format!("build/{program}")]).current_dir(&folder).output().await.unwrap();
+    // What isn't built has no program
+    assert!(agent.call("import_panel", json!({ "path": folder })).await.is_err());
+    // What draws it comes from npm, and tests have no network
+    std::fs::remove_file(folder.join("icon.svg")).unwrap();
+    let built = Command::new("bun").arg("build.ts").current_dir(&folder).output().await.unwrap();
     assert!(built.status.success(), "{}", String::from_utf8_lossy(&built.stderr));
-    let import = json!({ "path": folder.join("build") });
-    assert!(agent.call("import_panel", import.clone()).await.unwrap_err().contains("no manifest.json"));
-    let manifest = std::fs::read_to_string(folder.join("manifest.json")).unwrap().replace("\"panel\"", &format!("\"{program}\""));
-    std::fs::write(folder.join("build/manifest.json"), manifest).unwrap();
-    let shown = agent.call("import_panel", import).await.unwrap();
+    let shown = agent.call("import_panel", json!({ "path": folder.join("build") })).await.unwrap();
     assert!(shown.starts_with("local.notes is in Paperboard. Its page shows:\n") && shown.contains("No notes yet"), "{shown}");
+
+    let steps = json!([{ "on": "New note", "value": "Buy milk" }, { "on": "New note", "value": "Call Ada" }, { "on": "Delete", "in": "Buy milk" }, { "on": "New note", "value": " " }]);
+    let used = agent.call("use_panel", json!({ "panel": "local.notes", "steps": steps })).await.unwrap();
+    assert!(used.contains("Call Ada") && !used.contains("Buy milk") && used.contains("a danger note: Write something first"), "{used}");
+    let missing = agent.call("use_panel", json!({ "panel": "local.notes", "steps": [{ "on": "Rename" }] })).await.unwrap_err();
+    assert!(missing.contains("nothing to use") && missing.contains("New note"), "{missing}");
+    // One that Paperboard reviewed has blocks for that, which say what can't be undone
+    assert!(agent.call("use_panel", json!({ "panel": ID, "steps": [] })).await.unwrap_err().contains("only for panels that were uploaded"));
 }

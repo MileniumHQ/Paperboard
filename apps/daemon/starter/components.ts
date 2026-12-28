@@ -3,13 +3,13 @@
 
 /** What a component gives, for another one's `children`. */
 export type Node = Record<string, unknown>;
-/** Text can stand among components, and what's false, null or undefined is left out. */
+/** Text can stand among components, and what's false, null, undefined or empty is left out. */
 export type Children = Child[];
 export type Child = Node | string | false | null | undefined | Child[];
 
 function make<Props extends object>(name: string, holds: string[]) {
     const nodes = (all: Children): Node[] =>
-        all.flat(Infinity as 1).flatMap((own) => (own === false || own === null || own === undefined ? [] : [typeof own === "string" ? { Text: own } : (own as Node)]));
+        all.flat(Infinity as 1).flatMap((own) => (own === false || own === null || own === undefined || own === "" ? [] : [typeof own === "string" ? { Text: own } : (own as Node)]));
     return (props: Props = {} as Props): Node => {
         const own = { ...props } as Record<string, unknown>;
         for (const key of holds) if (own[key] !== undefined) own[key] = nodes([own[key]].flat() as Children);
@@ -726,12 +726,15 @@ export interface PaperListProps {
 }
 
 export interface PaperListItemProps {
+    /** What tells it from the others. */
     value?: string;
     icon?: string;
     /** Instead of an icon, such as a `PaperAvatar`. */
     front?: Children;
     loaderStatus?: LoaderStatus;
+    /** Only said on hover. Its name is in `children`. */
     title?: string;
+    /** A line under its name. */
     description?: string;
     /** A second line under that. */
     more?: string;
@@ -750,6 +753,7 @@ export interface PaperListItemProps {
     onPut?: (value: any) => unknown;
     /** Files of these lists move there, unless the keys ask for a copy. Others are copied. */
     moves?: string[];
+    /** Its name. */
     children?: string;
     /** Controls at the end of the row. */
     actions?: Children;

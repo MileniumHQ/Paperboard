@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 875 875">
+    <!-- The tile, as every panel's: keep both shapes, and pick two colors, the darker one first -->
+    <path fill="#14532d" d="M75 225C75 142.157 142.157 75 225 75H725C807.843 75 875 142.157 875 225V650C875 774.264 774.264 875 650 875H225C142.157 875 75 807.843 75 725V225Z"/>
+    <rect fill="#16a34a" width="800" height="800" rx="150"/>
+    <!-- What the panel is about: one large, simple, white shape inside x and y 160 to 640 -->
+    <g fill="none" stroke="#fff" stroke-width="64" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M210 250H590M210 400H590M210 550H430"/>
+    </g>
+</svg>

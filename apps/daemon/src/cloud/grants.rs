@@ -26,7 +26,7 @@ fn needed(tool: &str) -> Option<&'static str> {
         "search_blocks" | "panel_guide" => "discover",
         "read_block" => "read",
         "run_block" => "run",
-        "run_dangerous_block" | "start_panel" | "import_panel" => "run_dangerous",
+        "run_dangerous_block" | "start_panel" | "import_panel" | "use_panel" => "run_dangerous",
         _ => return None,
     })
 }

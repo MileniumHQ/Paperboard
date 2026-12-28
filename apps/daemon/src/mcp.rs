@@ -41,6 +41,9 @@ const WAIT: Duration = Duration::from_secs(30);
 /// How long a new panel has to show something, and then for what it gets first, such as from the web.
 const SHOWS: Duration = Duration::from_secs(10);
 const SETTLES: Duration = Duration::from_secs(2);
+/// How long nothing has to change after something in a panel was used, and how long at most.
+const QUIET: Duration = Duration::from_millis(500);
+const LONG: Duration = Duration::from_secs(10);
 /// How many blocks a search finds, and how many a list of one panel's has.
 const HITS: usize = 25;
 const LISTED: usize = 150;
@@ -193,6 +196,20 @@ pub fn tools() -> Value {
                 "path": { "type": "string", "description": "The full path of its folder, or a .zip of that." },
             } },
         },
+        {
+            "name": "use_panel",
+            "description": "Try an uploaded panel as a person would, in a window of its own, and see what it shows then. What's done is real.",
+            "annotations": { "readOnlyHint": false, "destructiveHint": true, "openWorldHint": true },
+            "inputSchema": { "type": "object", "required": ["panel", "steps"], "properties": {
+                "panel": { "type": "string", "description": "Its ID." },
+                "steps": { "type": "array", "items": { "type": "object", "properties": {
+                    "on": { "type": "string", "description": "Words of what's pressed or filled in, such as Delete." },
+                    "in": { "type": "string", "description": "Words around it, such as its row's, when there are several." },
+                    "value": { "description": "What's typed or chosen." },
+                    "wait": { "type": "number", "description": "Or seconds to wait." },
+                } } },
+            } },
+        },
     ])
 }
 
@@ -209,6 +226,7 @@ struct Args {
     id: String,
     name: String,
     description: String,
+    steps: Vec<Value>,
 }
 
 async fn call(tool: &str, args: &Value) -> Result<String> {
@@ -217,6 +235,7 @@ async fn call(tool: &str, args: &Value) -> Result<String> {
         "panel_guide" => return Ok(making::GUIDE.into()),
         "start_panel" => return making::start(Path::new(&args.folder), &args.id, &args.name, &args.description),
         "import_panel" => return import(&args.path).await,
+        "use_panel" => return use_panel(&args.panel, args.steps).await,
         _ => {}
     }
     let kind = match tool {
@@ -281,14 +300,24 @@ async fn import(path: &str) -> Result<String> {
     let want = BlockWant::Run { block: "command.import-panel".into(), inputs: [("path".to_string(), json!(path))].into_iter().collect() };
     let id = at.ask(vec![(own, want)], None).await.pop().context("no answer")?.map_err(|why| anyhow!(why))?;
     let id = id.as_str().context("no ID")?;
-    let log = place::home()?.join("logs").join(format!("{id}.log"));
-    let before = std::fs::metadata(&log).map_or(0, |own| own.len());
-    let shown = at.look(id).await;
-    let printed = own_panels::said_since(&log, before);
-    let printed = if printed.is_empty() { printed } else { format!("\n\nIt printed:\n{printed}") };
+    let (shown, printed) = at.look(id, Vec::new()).await?;
     match shown {
-        Ok(root) => Ok(present(format!("{id} is in Paperboard. {}{printed}", making::told(&root)).into(), "")),
-        Err(why) => bail!("{id} is in Paperboard, but its page doesn't open: {why}{printed}"),
+        Ok(page) => Ok(present(format!("{id} is in Paperboard. {page}{printed}").into(), "")),
+        Err(why) => bail!("{id} is in Paperboard, but its page doesn't open: {why:#}{printed}"),
+    }
+}
+
+/// Uses a panel that someone made, and says what a window shows then. Others have blocks, which say what's dangerous.
+async fn use_panel(id: &str, steps: Vec<Value>) -> Result<String> {
+    let mut at = Paperboard::connect("").await?;
+    let own = PanelInfo { id: PAPERBOARD.into(), name: as_is("Paperboard"), ..Default::default() };
+    let want = BlockWant::Field { block: "type.panel".into(), field: "uploaded".into(), value: id.into() };
+    let is_uploaded = at.ask(vec![(own, want)], None).await.pop().context("no answer")?.map_err(|why| anyhow!(why))?;
+    ensure!(is_uploaded == true, "This is only for panels that were uploaded. Use the blocks of {id}.");
+    let (shown, printed) = at.look(id, steps).await?;
+    match shown {
+        Ok(page) => Ok(present(format!("{page}{printed}").into(), "")),
+        Err(why) => bail!("{why:#}{printed}"),
     }
 }
 
@@ -316,6 +345,14 @@ struct Line {
     panel: PanelInfo,
     /// What's said once it's there.
     waiting: Option<Vec<Frame>>,
+}
+
+/// A panel's page, as a window would have it.
+struct Page {
+    view: u64,
+    root: Value,
+    /// The passing ones that it gave.
+    notes: Vec<String>,
 }
 
 /// What a panel offers, or why that isn't known.
@@ -422,8 +459,16 @@ impl Paperboard {
         answers.into_iter().flatten().collect()
     }
 
-    /// What a panel's page shows once it's had time to get what's in it.
-    async fn look(&mut self, panel: &str) -> Result<Value> {
+    /// What a panel's page shows after these steps, and what its program printed meanwhile.
+    async fn look(&mut self, panel: &str, steps: Vec<Value>) -> Result<(Result<String>, String)> {
+        let log = place::home()?.join("logs").join(format!("{panel}.log"));
+        let before = std::fs::metadata(&log).map_or(0, |own| own.len());
+        let shown = self.go_through(panel, steps).await;
+        let printed = own_panels::said_since(&log, before);
+        Ok((shown, if printed.is_empty() { printed } else { format!("\n\nIt printed:\n{printed}") }))
+    }
+
+    async fn go_through(&mut self, panel: &str, steps: Vec<Value>) -> Result<String> {
         let view = self.views;
         self.views += 1;
         self.sender.send(Frame::json(
@@ -431,30 +476,59 @@ impl Paperboard {
             0,
             &Control::OpenView(Opening { view, panel: panel.into(), lang: "en".into(), ..Default::default() }),
         ));
-        let (mut root, mut until) = (Value::Null, Instant::now() + SHOWS);
+        let mut page = Page { view, root: Value::Null, notes: Vec::new() };
+        self.watch(&mut page, SHOWS, SHOWS).await?;
+        ensure!(!page.root.is_null(), "it showed nothing for {} seconds.", SHOWS.as_secs());
+        self.watch(&mut page, SETTLES, SETTLES).await?;
+        for (place, step) in steps.iter().enumerate() {
+            if let Some(wait) = step["wait"].as_f64() {
+                let wait = Duration::from_secs_f64(wait.clamp(0., 120.));
+                self.watch(&mut page, wait, wait).await?;
+                continue;
+            }
+            let (on, value) =
+                making::used(&page.root, &making::Step::deserialize(step)?).with_context(|| format!("Step {} wasn't done, nor what's after it", place + 1))?;
+            self.sender.send(Frame::json(FrameKind::View, view, &json!({ "is": "act", "on": on, "value": value })));
+            self.watch(&mut page, QUIET, LONG).await?;
+        }
+        self.sender.send(Frame::json(FrameKind::Control, 0, &Control::CloseView { view }));
+        let notes = if page.notes.is_empty() { String::new() } else { format!("It gave {}.\n\n", page.notes.join(", and ")) };
+        Ok(notes + &making::told(&page.root))
+    }
+
+    /// Takes in what a page shows, until nothing changed for so long, or it took too long. The first thing it shows ends it too.
+    async fn watch(&mut self, page: &mut Page, quiet: Duration, most: Duration) -> Result<()> {
+        let last = Instant::now() + most;
+        let mut until = last.min(Instant::now() + quiet);
         while let Ok(frame) = timeout_at(until, self.frames.recv()).await {
             let frame = frame.context("Paperboard stopped.")?;
-            if (frame.kind, frame.view) == (FrameKind::View, view) {
+            if (frame.kind, frame.view) == (FrameKind::View, page.view) {
                 let mut said: Value = frame.read_json()?;
-                if said["is"] == "show" {
-                    if root.is_null() {
-                        until = Instant::now() + SETTLES;
+                let is_first = page.root.is_null();
+                match said["is"].as_str() {
+                    Some("show") => page.root = said["root"].take(),
+                    Some("change") => {
+                        let part = said["at"].as_str().map(String::from).and_then(|at| page.root.pointer_mut(&at));
+                        *part.context("it changed something that it doesn't show")? = said["to"].take();
                     }
-                    root = said["root"].take();
-                } else if said["is"] == "change"
-                    && let Some(part) = said["at"].as_str().map(String::from).and_then(|at| root.pointer_mut(&at))
-                {
-                    *part = said["to"].take();
+                    Some("toast") => {
+                        let text = |key: &str| said[key].as_str().unwrap_or_default().to_string();
+                        let message = Some(text("message")).filter(|own| !own.is_empty()).map(|own| format!(" ({own})")).unwrap_or_default();
+                        page.notes.push(format!("a {} note: {}{message}", said["variant"].as_str().unwrap_or("info"), text("title")));
+                    }
+                    _ => continue,
                 }
-            } else if let Ok(Control::ViewLost { view: lost, why }) = frame.read_json()
-                && lost == view
+                if is_first && !page.root.is_null() {
+                    return Ok(());
+                }
+                until = last.min(Instant::now() + quiet);
+            } else if let Ok(Control::ViewLost { view, why }) = frame.read_json()
+                && view == page.view
             {
                 bail!("{}", if let Loss::Failed { detail } = &why { detail } else { "its program ended." });
             }
         }
-        self.sender.send(Frame::json(FrameKind::Control, 0, &Control::CloseView { view }));
-        ensure!(!root.is_null(), "it showed nothing for {} seconds.", SHOWS.as_secs());
-        Ok(root)
+        Ok(())
     }
 
     /// Opens a line to a panel, and returns its place.

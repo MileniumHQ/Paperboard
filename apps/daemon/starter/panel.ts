@@ -1,4 +1,4 @@
-import { PaperButton, PaperEmptyState, PaperIcon, PaperInput, PaperList, PaperListItem, PaperPage, PaperPageHeader } from "./components";
+import { PaperButton, PaperEmptyState, PaperIcon, PaperInput, PaperList, PaperListItem, PaperPage } from "./components";
 import { run, stored } from "./paperboard";
 
 // What the panel knows. It's the same in every window, and `stored` keeps it.
@@ -20,7 +20,6 @@ run({
     view: () =>
         PaperPage({
             children: [
-                PaperPageHeader({ icon: "edit_note", title: "{{name}}", subtitle: notes.value.length === 1 ? "1 note" : `${notes.value.length} notes` }),
                 PaperInput({ key: "new", label: "New note", placeholder: "Text", fullWidth: true, clears: true, onSubmit: add }),
                 notes.value.length
                     ? PaperList({
@@ -30,7 +29,7 @@ run({
                               PaperListItem({
                                   value: note.id,
                                   icon: "notes",
-                                  title: note.text,
+                                  children: note.text,
                                   actions: [
                                       PaperButton({ icon: true, variant: "text", title: "Delete", onClick: () => remove(note.id), children: [PaperIcon({ symbol: "delete" })] }),
                                   ],
