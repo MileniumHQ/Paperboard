@@ -9,6 +9,8 @@ const built = Bun.spawnSync(["bun", "build", "--compile", "--minify", "panel.ts"
 if (!built.success) process.exit(1);
 const icon = existsSync("icon.svg") ? "icon.png" : undefined;
 if (icon) {
+    // Or every panel would look like the next
+    if (readFileSync("icon.svg", "utf8").includes("M210 250H590M210 400H590M210 550H430")) console.warn("icon.svg is still the one it began with: draw what this panel is about.");
     const { Resvg } = await import("@resvg/resvg-js");
     writeFileSync(`build/${icon}`, new Resvg(readFileSync("icon.svg", "utf8"), { fitTo: { mode: "width", value: 512 } }).render().asPng());
 }

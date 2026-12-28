@@ -198,7 +198,7 @@ pub fn tools() -> Value {
         },
         {
             "name": "use_panel",
-            "description": "Try an uploaded panel as a person would, in a window of its own, and see what it shows then. What's done is real.",
+            "description": "Try an uploaded panel as a person would, and see what it shows then. Each call begins with a new window, so a dialog is opened and used in one. What's done is real.",
             "annotations": { "readOnlyHint": false, "destructiveHint": true, "openWorldHint": true },
             "inputSchema": { "type": "object", "required": ["panel", "steps"], "properties": {
                 "panel": { "type": "string", "description": "Its ID." },

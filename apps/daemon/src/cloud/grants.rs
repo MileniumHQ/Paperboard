@@ -20,13 +20,14 @@ const INVALID: i32 = -32001;
 /// It holds, but not for this.
 const FORBIDDEN: i32 = -32003;
 
-/// What an app may be allowed, which is more than one tool each only by name.
+/// What an app may be allowed, which is more than one tool each only by name. Making a panel isn't among it: that's done with
+/// files on this computer, which an app that's elsewhere doesn't have.
 fn needed(tool: &str) -> Option<&'static str> {
     Some(match tool {
-        "search_blocks" | "panel_guide" => "discover",
+        "search_blocks" => "discover",
         "read_block" => "read",
         "run_block" => "run",
-        "run_dangerous_block" | "start_panel" | "import_panel" | "use_panel" => "run_dangerous",
+        "run_dangerous_block" => "run_dangerous",
         _ => return None,
     })
 }
