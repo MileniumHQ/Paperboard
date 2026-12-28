@@ -7,7 +7,7 @@ import {
     PaperTextList,
 } from "@mileniumhq/paperui";
 
-const PROMPT = `Make me a Paperboard panel that keeps an eye on my websites. I add an address, it checks each one every minute, and I can see at a glance which are up. Add it to my Paperboard when it's done.`;
+const PROMPT = `Make me a Paperboard panel that helps me water my plants. I add each plant and how often it needs water, and it tells me which ones are due today. Add it to my Paperboard when it's done.`;
 
 export default function AgentsGuideDoc() {
     return (

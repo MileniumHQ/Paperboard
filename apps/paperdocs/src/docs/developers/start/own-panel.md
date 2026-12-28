@@ -112,7 +112,7 @@ run({
 
 Before you write it, say in one sentence what the person opens the panel to find out or to do. That comes first on the page, and largest. Everything else has to earn its place next to it, or goes.
 
-- Show the answer, not the parts of it. A panel that watches websites says which one is down before anything else, and nothing about those that are fine but their names and speed.
+- Show the answer, not the parts of it. A panel about a printer says that the paper ran out before anything else, and leaves its model number for the page behind.
 - The bar over the panel already has its name. Don't say it again at the top of the page. `PaperPageHeader` is for a page about one thing among several, such as one server, with how it is now and its buttons.
 - Don't count what's in view. Three rows don't need a tile that says 3.
 - Say each thing once. If a dot says that something works, the row doesn't also need an icon, a badge and a word for it.
