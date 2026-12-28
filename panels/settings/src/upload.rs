@@ -37,7 +37,7 @@ pub struct Found {
 pub enum Heard {
     /// The file is here, in this folder.
     Got(Result<Arc<TempDir>, String>),
-    Found(Arc<TempDir>, Result<Found, String>),
+    Found(Arc<TempDir>, Result<Box<Found>, String>),
     Added(Result<(), String>),
 }
 
@@ -49,7 +49,7 @@ enum State {
     Asks {
         /// It's deleted once nobody needs it.
         folder: Arc<TempDir>,
-        found: Found,
+        found: Box<Found>,
         picture: String,
         busy: bool,
     },
