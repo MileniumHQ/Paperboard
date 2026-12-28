@@ -81,6 +81,7 @@ fn walk(node: &Value, depth: usize, out: &mut String, wrong: &mut Vec<String>) {
             Err(error) => wrong.push(format!("`{prop}` of {name}: {error}")),
             Ok(Some(_)) if value.is_null() || *value == false || *value == "" => {}
             Ok(Some(_)) if handles => words.push(prop.clone()),
+            Ok(Some(_)) if prop == "value" && props.get("type") == Some(&json!("password")) => words.push("value=(not shown)".into()),
             Ok(Some(_)) => words.push(format!("{prop}={value}")),
         }
     }
@@ -173,6 +174,8 @@ mod tests {
         {
             assert!(told.contains(said), "{told}");
         }
+        let key = super::told(&json!({ "PaperInput": { "type": "password", "label": "Key", "value": "tok-4242" } }));
+        assert!(!key.contains("4242"), "{key}");
         assert!(super::told(&json!({ "PaperPage": { "children": [{ "PaperText": { "children": "Hi" } }] } })).starts_with("Its page shows:"));
     }
 
