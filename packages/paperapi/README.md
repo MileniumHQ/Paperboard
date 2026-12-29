@@ -18,6 +18,21 @@ with the credential it was granted; nothing is read from ambient state.
 bun add @mileniumhq/paperapi
 ```
 
+## Programs that aren't panels
+
+A script or an app of your own uses the panels on this computer, and on your
+others, through `@mileniumhq/paperapi/client`. It runs in Node, Bun and Deno:
+
+```ts
+import { connect } from "@mileniumhq/paperapi/client";
+
+const paperboard = await connect();
+await paperboard.run("dev.paperboard.terminal:command.new-tab", { name: "Logs" });
+paperboard.listen("dev.paperboard.terminal:event.tab-opened", {}, ({ name }) => console.log(name));
+```
+
+See https://paperboard.dev/docs/developers/scripts/.
+
 ## Quickstart: panel service
 
 A service is the part of a panel that keeps running while Paperboard's window
@@ -130,6 +145,10 @@ follows the terminal, `NO_COLOR` and `FORCE_COLOR`.
 
 | Command | What it does |
 | --- | --- |
+| `paperapi blocks [panel-id] [--json]` | List the panels that can be used, or one panel's blocks. This and the next three take `--computer <name>`. |
+| `paperapi run <panel:block> [inputs]` | Run a command with its inputs as one JSON object, and print its answer as JSON. One that can't be undone needs `--dangerous`. |
+| `paperapi read <panel:block> [inputs]` | Read a value, and print it as JSON. |
+| `paperapi listen <panel:block> [inputs]` | Print a line of JSON each time that an event happens or a value changes, until Ctrl+C. |
 | `paperapi link [panel-dir]` | Link a panel folder (default: here) into the data folder's `panels/`, so Paperboard runs it from your working copy. Refuses to replace an installed copy unless `--force`; the panel's data stays either way. |
 | `paperapi unlink <panel-id>` | Remove a development link. Never removes an installed panel. |
 | `paperapi links [--json]` | List development links, marking the ones whose folder is gone. |

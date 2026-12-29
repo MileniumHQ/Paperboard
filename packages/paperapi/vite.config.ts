@@ -17,6 +17,8 @@ export default defineConfig({
       entry: {
         index: path.resolve(import.meta.dirname, "src/index.ts"),
         net: path.resolve(import.meta.dirname, "src/net.ts"),
+        // for programs that aren't panels
+        client: path.resolve(import.meta.dirname, "src/client.ts"),
         fs: path.resolve(import.meta.dirname, "src/fs.ts"),
         // a panel's Vite config imports it, and Node loads that config: it
         // can't strip types from a package under node_modules
