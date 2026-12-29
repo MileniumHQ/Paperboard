@@ -55,7 +55,9 @@ const SHORT: usize = 90;
 const LONGEST: usize = 20_000;
 
 const INSTRUCTIONS: &str = "Paperboard runs panels (apps such as game servers, bots and file sync) on the user's computers, \
-    and each offers blocks. Find blocks with search_blocks, see the ones you'll use in full before their first run, \
+    and each offers blocks. \
+    So does Paperboard itself: ask here about it, its version and its computers too, not in a shell. \
+    Find blocks with search_blocks, see the ones you'll use in full before their first run, \
     then use read_block or run_block. Times and durations are in milliseconds. \
     What should happen later, repeatedly or whenever something else does takes a script: begin with script_guide. \
     To make the user a panel of their own, something to look at and press, begin with panel_guide.";

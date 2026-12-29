@@ -32,7 +32,7 @@ paperboard.listen(`${server}/event.player-joined`, {}, async () => {
 
 IDs, inputs and what an event tells differ by panel. Look up every block before you use it, with `search_blocks` or `paperapi blocks`. Don't guess one.
 
-| | |
+| Call | What it does |
 | --- | --- |
 | `run(block, inputs, { computer, progress, signal })` | Runs a command, and gives its answer once it's done |
 | `read(block, inputs, { computer, signal })` | Reads a value |
