@@ -57,7 +57,8 @@ const LONGEST: usize = 20_000;
 const INSTRUCTIONS: &str = "Paperboard runs panels (apps such as game servers, bots and file sync) on the user's computers, \
     and each offers blocks. Find blocks with search_blocks, see the ones you'll use in full before their first run, \
     then use read_block or run_block. Times and durations are in milliseconds. \
-    To make the user a panel of their own, begin with panel_guide.";
+    What should happen later, repeatedly or whenever something else does takes a script: begin with script_guide. \
+    To make the user a panel of their own, something to look at and press, begin with panel_guide.";
 
 /// Until the app closes its end.
 pub async fn run() -> Result<()> {
@@ -144,7 +145,7 @@ pub fn tools() -> Value {
         {
             "name": "search_blocks",
             "description": "Find what Paperboard can do. Panels (Game Server, Drive, Bot Creator and others) and Paperboard itself offer blocks: \
-                commands do something, values are read, and types say what these take and give. With nothing given: the computers, panels and projects. \
+                commands do something, values are read, scripts listen to events, and types say what these take and give. With nothing given: the computers, panels and projects. \
                 With `query`: the blocks that match. With `panel`: all of its blocks. With `block`: that one in full, with what its inputs can be now.",
             "annotations": { "readOnlyHint": true, "openWorldHint": false },
             "inputSchema": { "type": "object", "properties": {
@@ -170,6 +171,12 @@ pub fn tools() -> Value {
             "Run a command that's marked dangerous: it deletes something for good, or runs whatever it's given in a shell. Only when the user asked for exactly this.",
             json!({ "readOnlyHint": false, "destructiveHint": true, "openWorldHint": true }),
         ),
+        {
+            "name": "script_guide",
+            "description": "How a script uses blocks and listens to events, from the docs. Read it before writing one.",
+            "annotations": { "readOnlyHint": true, "openWorldHint": false },
+            "inputSchema": { "type": "object", "properties": {} },
+        },
         {
             "name": "panel_guide",
             "description": "How to make a panel, from the docs. Read it before start_panel.",
@@ -232,6 +239,7 @@ struct Args {
 async fn call(tool: &str, args: &Value) -> Result<String> {
     let args = if args.is_null() { Args::default() } else { Args::deserialize(args)? };
     match tool {
+        "script_guide" => return Ok(making::SCRIPTS.into()),
         "panel_guide" => return Ok(making::GUIDE.into()),
         "start_panel" => return making::start(Path::new(&args.folder), &args.id, &args.name, &args.description),
         "import_panel" => return import(&args.path).await,
@@ -267,7 +275,7 @@ async fn call(tool: &str, args: &Value) -> Result<String> {
     let (block, name) = all[0].find(entry)?;
     let id = &args.block;
     match (block.kind, kind) {
-        (Kind::Event, _) => bail!("{id} is an event. It starts flows in the Blocks panel, and can't be run."),
+        (Kind::Event, _) => bail!("{id} is an event, which can't be run. A script listens to it: see script_guide."),
         (Kind::Command, Kind::Value) => bail!("{id} is a command. Run it with {}.", runs(block)),
         (Kind::Value | Kind::Type, Kind::Command) => bail!("{id} doesn't do anything. Read it with read_block."),
         (Kind::Command, _) if runs(block) != tool && block.dangerous => {
@@ -599,7 +607,7 @@ impl Offered {
 
     /// The blocks that can be used now.
     fn blocks(&self) -> impl Iterator<Item = &Block> {
-        let usable = |block: &&Block| block.kind != Kind::Event && (block.set.is_empty() || block.kind == Kind::Type || !self.having(block).is_empty());
+        let usable = |block: &&Block| block.set.is_empty() || block.kind == Kind::Type || !self.having(block).is_empty();
         self.offer.iter().flat_map(|offer| &offer.blocks).filter(usable)
     }
 
@@ -814,14 +822,23 @@ async fn describe(at: &mut Paperboard, panels: &[PanelInfo], id: &str, known: &M
     match block.kind {
         Kind::Command if block.gives.is_empty() => _ = writeln!(out, "Run it with {}.", runs(block)),
         Kind::Command => _ = writeln!(out, "Run it with {}. It gives {}{}.", runs(block), block.gives, or_nothing(block.maybe)),
-        Kind::Value => _ = writeln!(out, "Read it with read_block. It's {}{}.", block.gives, or_nothing(block.maybe)),
-        Kind::Event => out += "It starts flows in the Blocks panel, and can't be run.\n",
+        Kind::Value => {
+            _ = writeln!(
+                out,
+                "Read it with read_block. It's {}{}.{}",
+                block.gives,
+                or_nothing(block.maybe),
+                if block.changes { " A script can listen to it." } else { "" }
+            )
+        }
+        Kind::Event => out += "A script listens to it: see script_guide. Inputs that are left out match anything.\n",
         Kind::Type => _ = writeln!(out, "Its values are {}{}", block.gives, now(usize::MAX).map_or(".".into(), |now| format!(", {now}"))),
     }
-    let given = if block.kind == Kind::Type { Some((&own, block)) } else { of_type(&block.gives) };
+    let given = if matches!(block.kind, Kind::Type | Kind::Event) { Some((&own, block)) } else { of_type(&block.gives) };
     if let Some((by, kind)) = given.filter(|(_, kind)| !kind.fields.is_empty()) {
         let (asked, inside): (Vec<_>, Vec<_>) = kind.fields.iter().partition(|field| field.asked);
-        for (words, fields) in [("has", inside), ("has more, to read with read_block", asked)] {
+        let has = if kind.kind == Kind::Event { "tells" } else { "has" };
+        for (words, fields) in [(has, inside), ("has more, to read with read_block", asked)] {
             if !fields.is_empty() {
                 _ = writeln!(out, "{}:{} {words}:", by.info.id, kind.id);
             }

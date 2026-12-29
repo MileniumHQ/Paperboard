@@ -8,6 +8,8 @@ use serde_json::{Map, Value, json};
 
 /// A page of PaperDocs, so that people and agents read the same.
 pub const GUIDE: &str = include_str!("../../paperdocs/src/docs/developers/start/own-panel.md");
+/// And one for what goes on without an agent.
+pub const SCRIPTS: &str = include_str!("../../paperdocs/src/docs/developers/start/scripts.md");
 
 const STARTER: [(&str, &str); 8] = [
     ("manifest.json", include_str!("../starter/manifest.json")),

@@ -402,6 +402,9 @@ a panel or a user of blocks can be in any language.
   any other, on Papercrane's own socket, and made only from what panels offer. Its tools are looking, reading,
   running, and running what can't be undone, so an app can ask before some and not others. Each call is a connection
   of its own: dropping it stops what was asked.
+- **Scripts and other apps** use them through `@mileniumhq/paperapi/client` (`packages/paperapi/src/client.ts`), on that same
+  socket, in Node, Bun or Deno. It connects again by itself and goes on listening. `paperapi blocks`, `run`, `read` and `listen` are
+  made with it. `script_guide` of the MCP is its page of PaperDocs.
 - **An agent makes a panel** with four more tools (`making.rs`): the guide, which is a page of PaperDocs, a panel to start from
   (`apps/daemon/starter`), importing it, and using it as a person would. A window ignores props that it doesn't know, so these say
   which ones are wrong, and what a person couldn't read. Cloud's apps don't have them, as they have no files on the computer.

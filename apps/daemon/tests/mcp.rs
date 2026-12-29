@@ -77,7 +77,7 @@ fn offer() -> Offer {
             blocks::command("long"),
             blocks::command("count").with([field("token", "secret")]).gives("number"),
             blocks::value("token", "secret"),
-            blocks::event("happened"),
+            blocks::event("happened").tells([text("what")]),
             blocks::kind("room", "text").listed().with([text("topic").asked()]),
         ],
     );
@@ -147,25 +147,26 @@ async fn an_agent_finds_blocks_and_runs_them() {
     let tools = agent.answer("tools/list", Value::Null).await;
     assert!(tools.to_string().len() < 5000, "{}", tools.to_string().len());
 
+    assert!(agent.call("script_guide", json!({})).await.unwrap().contains("@mileniumhq/paperapi/client"));
+
     // The panel starts for it
     agent.ask("tools/call", json!({ "name": "search_blocks", "arguments": {} })).await;
     let (stopped, mut stops) = tokio::sync::mpsc::unbounded_channel();
     tokio::spawn(serve(daemon.panel().await, stopped));
     let all = agent.hear().await["result"]["content"][0]["text"].to_string();
-    assert!(all.contains(&format!("{ID} — Test (7 blocks) [projects: a \\\"Seaside\\\", b \\\"Hilltop\\\"]")) && all.contains("dev.paperboard.self"), "{all}");
+    assert!(all.contains(&format!("{ID} — Test (8 blocks) [projects: a \\\"Seaside\\\", b \\\"Hilltop\\\"]")) && all.contains("dev.paperboard.self"), "{all}");
 
     let found = agent.call("search_blocks", json!({ "query": "knock hilltop" })).await.unwrap();
     assert!(found.starts_with(&format!("{ID} — Test\n  {{project}}/command.knock — The knock (room, way?) [projects: ")), "{found}");
     let listed = agent.call("search_blocks", json!({ "panel": "test" })).await.unwrap();
-    assert!(
-        listed.contains("command.wipe — The wipe DANGEROUS\n") && listed.contains("types: room") && !listed.contains("happened") && !listed.contains("siege"),
-        "{listed}"
-    );
-    let whole = agent.call("search_blocks", json!({ "block": "test:a/command.knock, test:room, test:command.none" })).await.unwrap();
+    assert!(listed.contains("command.wipe — The wipe DANGEROUS\n") && listed.contains("types: room") && !listed.contains("siege"), "{listed}");
+    let whole = agent.call("search_blocks", json!({ "block": "test:a/command.knock, test:room, test:event.happened, test:command.none" })).await.unwrap();
     for said in [
         "now one of: \"k\" (Kitchen)",
         "way: text \"Its way\"; \"softly\" when left out; one of: \"softly\", \"loudly\"",
         "topic: text — Its topic",
+        "A script listens to it: see script_guide.",
+        "happened tells:\n  what: text — Its what",
         "Test has no block command.none.",
     ] {
         assert!(whole.contains(said), "{whole}");

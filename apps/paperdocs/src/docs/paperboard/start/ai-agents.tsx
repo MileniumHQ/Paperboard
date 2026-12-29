@@ -30,6 +30,9 @@ export default function AiAgentsDoc() {
                 Other agents take the command <PaperCode>npx -y @mileniumhq/paperboard mcp</PaperCode> in their MCP settings.
             </PaperText>
             <PaperText preset="body" as="p">
+                For what should happen while the agent is gone, such as a message each time that a player joins, it can write a script. See <PaperLink href="/docs/developers/scripts/">Use Paperboard from a script</PaperLink>.
+            </PaperText>
+            <PaperText preset="body" as="p">
                 It can also make a new panel for you. See <PaperLink href="/docs/developers/agents/">Build with an agent</PaperLink>.
             </PaperText>
             <PaperText preset="body" as="p">
