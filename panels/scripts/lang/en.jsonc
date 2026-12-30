@@ -1,0 +1,178 @@
+{
+    "panel": "Small programs of your own that keep running, written by you or your agents",
+    "home": {
+        "title": "Scripts",
+        "subtitle": "They run for as long as Paperboard does",
+        "add": "Add a script",
+        "connect": "Connect an agent",
+        "emptyTitle": "No scripts yet",
+        "emptyDescription": "Ask your agent for one, like “greet everyone who joins my Minecraft server”. It shows up here and keeps running.",
+        "unreadable": "Couldn't read the scripts",
+        // {folder}: a folder's name
+        "unreadableFolder": "Couldn't read the script in “{folder}”"
+    },
+    // On a script, short
+    "status": {
+        "off": "Off",
+        "away": "Unreachable",
+        "starting": "Starting",
+        "running": "Running",
+        "stopping": "Stopping",
+        "failing": "Failing",
+        "done": "Ended"
+    },
+    "script": {
+        // {name}: whatever someone wrote, such as "Claude Opus 5.6 · Claude Code"
+        "madeBy": "Made by {name}",
+        "on": "On {computer}",
+        "added": "Added {date}",
+        "turnOn": "Turn on",
+        "turnOff": "Turn off",
+        "more": "More",
+        "restart": "Restart",
+        "describe": "Edit details",
+        "delete": "Delete",
+        "notRunning": "It isn't running",
+        "failedBefore": "It failed a moment ago",
+        "again": "It starts again by itself in a while.",
+        "quietTitle": "Nothing printed yet",
+        "quietDescription": "What the script prints shows up here.",
+        "offTitle": "It's off",
+        "offDescription": "Turn it on to run it. What it prints shows up here."
+    },
+    "edit": {
+        // {file}: a file's name
+        "addTitle": "Add {file}",
+        "describeTitle": "Details of {title}",
+        "title": "Title",
+        "titleHint": "Greet players",
+        "description": "What it does",
+        "descriptionHint": "Says hi to everyone who joins the server",
+        "madeBy": "Made by",
+        "madeByHint": "You, a friend, an agent",
+        "runsOn": "Runs on",
+        "noticeTitle": "Only add scripts you trust",
+        "notice": "Once it's on, a script can do anything your account can: read and delete files, use the internet, and control your panels.",
+        "add": "Add",
+        "save": "Save",
+        "cancel": "Cancel"
+    },
+    "delete": {
+        "title": "Delete {title}?",
+        "body": "It stops, and its folder is deleted with everything in it. This can't be undone.",
+        "sure": "Delete"
+    },
+    // Titles of what couldn't be done
+    "failed": {
+        "start": "Couldn't start the script",
+        "stop": "Couldn't stop the script",
+        "add": "Couldn't add the script",
+        "save": "Couldn't save the details",
+        "delete": "Couldn't delete the script",
+        "read": "Couldn't read the file"
+    },
+    // Lines among what a script prints
+    "log": {
+        // {program}: such as Bun or Python
+        "started": "Started with {program}",
+        "stopped": "Stopped",
+        "done": "It ended right away without an error, so it's done and turned off.",
+        // {why}: a sentence
+        "again": {
+            "one": "{why} Starts again in {count} second.",
+            "other": "{why} Starts again in {count} seconds."
+        }
+    },
+    "errors": {
+        "gone": "This script isn't there anymore.",
+        "noTitle": "A script needs a title.",
+        "badFile": "“{file}” can't be a script's file. It's a path inside the script's folder.",
+        // {languages}: several names with commas between
+        "noLanguage": "Paperboard doesn't know how to run {file}. It runs {languages}.",
+        "noAbout": "It has no script.json.",
+        "badFolder": "A script's folder is named with letters, digits, dots, dashes and underscores.",
+        "tooLarge": "A script's file can be 1 MB at most.",
+        "notText": "{file} isn't a text file.",
+        "noFile": "{file} isn't in its folder.",
+        // {programs}: one or several names with commas between
+        "noRunner": "{language} isn't on this computer. Install one of these, then turn the script on again: {programs}.",
+        "ended": "It ended with code {code}.",
+        // {why}: a sentence
+        "unstarted": "It couldn't start: {why}",
+        "failing": "{title} keeps failing",
+        "notKept": "Couldn't save a script",
+        "stopped": "It was turned off.",
+        "done": "It ended right away without an error. Scripts here are for what keeps running: run anything short yourself.",
+        "late": "It hasn't started yet. Look again in a moment."
+    },
+    "blocks": {
+        "categories": {
+            "scripts": "Scripts"
+        },
+        "names": {
+            "title": "Title",
+            "description": "What It Does",
+            "made-by": "Made By",
+            "language": "Language",
+            "status": "Status",
+            "trouble": "Why It Isn't Running",
+            "on": "Is On",
+            "folder": "Folder",
+            "file": "File",
+            "script": "Script",
+            "lines": "Lines",
+            "code": "Code"
+        },
+        "type": {
+            "script": {
+                "name": "Script",
+                "description": "A script that Paperboard keeps running, by its ID",
+                "about": {
+                    "status": "off, starting, running, stopping, failed or ended",
+                    "folder": "With the script's files, on its computer"
+                }
+            }
+        },
+        "value": {
+            "scripts": {
+                "name": "Scripts",
+                "description": "Every script on this computer"
+            },
+            "log": {
+                "name": "Script Log",
+                "description": "The last lines that a script printed"
+            }
+        },
+        "command": {
+            "add-script": {
+                "name": "Add a Script",
+                "description": "Keeps a new script on this computer, turned off until it's started",
+                "about": {
+                    "made-by": "Who or what wrote it. An agent gives its model and its app",
+                    "file": "What its file is called, such as greet.ts. What it ends in says the language",
+                    "code": "The whole file"
+                }
+            },
+            "describe-script": {
+                "name": "Edit a Script's Details",
+                "description": "Changes what's written about it. What's left out stays"
+            },
+            "start-script": {
+                "name": "Start a Script",
+                "description": "Turns it on, and says how that went once it has run for a moment. It starts with Paperboard from then on"
+            },
+            "stop-script": {
+                "name": "Stop a Script",
+                "description": "Turns it off, until it's started again"
+            },
+            "restart-script": {
+                "name": "Restart a Script",
+                "description": "Starts it again with what's in its folder now"
+            },
+            "delete-script": {
+                "name": "Delete a Script",
+                "description": "Stops it, and deletes its folder"
+            }
+        }
+    }
+}

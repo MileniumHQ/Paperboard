@@ -54,12 +54,17 @@ const CHOICES: usize = 100;
 const SHORT: usize = 90;
 const LONGEST: usize = 20_000;
 
+/// What panels hear that it's asked by.
+const BY: &str = "mcp";
+/// The panel that keeps scripts.
+const SCRIPTS: &str = "scripts";
+
 const INSTRUCTIONS: &str = "Paperboard runs panels (apps such as game servers, bots and file sync) on the user's computers, \
     and each offers blocks. \
     So does Paperboard itself: ask here about it, its version and its computers too, not in a shell. \
     Find blocks with search_blocks, see the ones you'll use in full before their first run, \
     then use read_block or run_block. Times and durations are in milliseconds. \
-    What should happen later, repeatedly or whenever something else does takes a script: begin with script_guide. \
+    What should happen later, repeatedly or whenever something else does takes a script, which Paperboard keeps running: begin with script_guide. \
     To make the user a panel of their own, something to look at and press, begin with panel_guide.";
 
 /// Until the app closes its end.
@@ -103,6 +108,11 @@ pub async fn run() -> Result<()> {
     Ok(())
 }
 
+/// The one whose blocks are Paperboard's own.
+fn itself() -> PanelInfo {
+    PanelInfo { id: PAPERBOARD.into(), name: as_is("Paperboard"), ..Default::default() }
+}
+
 fn say(message: &Value) -> io::Result<()> {
     let mut out = io::stdout().lock();
     writeln!(out, "{message}")?;
@@ -136,9 +146,9 @@ pub async fn answer(method: &str, params: &Value) -> Option<Value> {
 }
 
 pub fn tools() -> Value {
-    let block = json!({ "type": "string", "description": "A block's ID as search_blocks shows it: panel:entry." });
-    let inputs = json!({ "type": "object", "description": "Values by input." });
-    let computer = json!({ "type": "string", "description": "A computer's name or ID. This one when left out." });
+    let block = json!({ "type": "string", "description": "Its ID, as search_blocks shows it." });
+    let inputs = json!({ "type": "object", "description": "By input." });
+    let computer = json!({ "type": "string", "description": "Its name or ID. This one by default." });
     let uses = |name: &str, description: &str, hints: Value| {
         let properties = json!({ "block": block, "inputs": inputs, "computer": computer });
         json!({ "name": name, "description": description, "annotations": hints, "inputSchema": { "type": "object", "properties": properties, "required": ["block"] } })
@@ -146,76 +156,90 @@ pub fn tools() -> Value {
     json!([
         {
             "name": "search_blocks",
-            "description": "Find what Paperboard can do. Panels (Game Server, Drive, Bot Creator and others) and Paperboard itself offer blocks: \
-                commands do something, values are read, scripts listen to events, and types say what these take and give. With nothing given: the computers, panels and projects. \
-                With `query`: the blocks that match. With `panel`: all of its blocks. With `block`: that one in full, with what its inputs can be now.",
+            "description": "Find what Paperboard can do. Panels and Paperboard itself offer blocks: \
+                commands do something, values are read, scripts listen to events, types say what these take and give. With nothing: the computers, panels and projects. \
+                With `query`: blocks that match. With `panel`: all of its. With `block`: that one in full, with what its inputs can be now.",
             "annotations": { "readOnlyHint": true, "openWorldHint": false },
             "inputSchema": { "type": "object", "properties": {
-                "query": { "type": "string", "description": "Words to look for." },
+                "query": { "type": "string", "description": "Words." },
                 "panel": { "type": "string" },
-                "block": { "type": "string", "description": "IDs of blocks or types, with commas between." },
-                "inputs": { "type": "object", "description": "With `block`: inputs that are known, for choices that depend on them." },
+                "block": { "type": "string", "description": "IDs, with commas between." },
+                "inputs": { "type": "object", "description": "With `block`: known ones, for choices that depend on them." },
                 "computer": computer,
             } },
         },
         uses(
             "read_block",
-            "Read a value. Or read a field of something that a block gave (a server's status, a member's name): `block` is then its type, and `inputs` are `field` and `value`.",
-            json!({ "readOnlyHint": true, "openWorldHint": true }),
+            "Read a value. Or a field of something that a block gave (a server's status): `block` is then its type, and `inputs` are `field` and `value`.",
+            json!({ "readOnlyHint": true }),
         ),
         uses(
             "run_block",
-            "Run a command. Dangerous ones need run_dangerous_block.",
-            json!({ "readOnlyHint": false, "destructiveHint": false, "openWorldHint": true }),
+            "Run a command that isn't dangerous.",
+            json!({ "readOnlyHint": false, "destructiveHint": false }),
         ),
         uses(
             "run_dangerous_block",
-            "Run a command that's marked dangerous: it deletes something for good, or runs whatever it's given in a shell. Only when the user asked for exactly this.",
-            json!({ "readOnlyHint": false, "destructiveHint": true, "openWorldHint": true }),
+            "Run a command that's marked dangerous: it deletes for good, or runs whatever it's given. Only when the user asked for exactly this.",
+            json!({ "readOnlyHint": false, "destructiveHint": true }),
         ),
         {
             "name": "script_guide",
-            "description": "How a script uses blocks and listens to events, from the docs. Read it before writing one.",
+            "description": "How a script uses blocks. Read it before writing one.",
             "annotations": { "readOnlyHint": true, "openWorldHint": false },
             "inputSchema": { "type": "object", "properties": {} },
         },
         {
+            "name": "add_script",
+            "description": "Have Paperboard keep a script that goes on, in its Scripts tab. It's added turned off. Run short ones yourself.",
+            "annotations": { "readOnlyHint": false, "destructiveHint": true, "openWorldHint": false },
+            "inputSchema": { "type": "object", "required": ["title", "description", "file", "code", "model", "agent"], "properties": {
+                "title": { "type": "string" },
+                "description": { "type": "string", "description": "What it does." },
+                "file": { "type": "string", "description": "Such as greet.ts" },
+                "code": { "type": "string" },
+                "model": { "type": "string", "description": "The one you are." },
+                "agent": { "type": "string", "description": "The app you run in." },
+                "computer": computer,
+            } },
+        },
+        {
             "name": "panel_guide",
-            "description": "How to make a panel, from the docs. Read it before start_panel.",
+            "description": "How to make a panel. Read it before start_panel.",
             "annotations": { "readOnlyHint": true, "openWorldHint": false },
             "inputSchema": { "type": "object", "properties": {} },
         },
         {
             "name": "start_panel",
-            "description": "Write a small working panel, in TypeScript, into a new folder on this computer.",
+            "description": "Write a small working TypeScript panel into a new folder on this computer.",
             "annotations": { "readOnlyHint": false, "destructiveHint": false, "openWorldHint": false },
             "inputSchema": { "type": "object", "required": ["folder", "id", "name"], "properties": {
                 "folder": { "type": "string", "description": "A full path. It must be new or empty." },
                 "id": { "type": "string", "description": "Such as local.notes. It can't change later." },
                 "name": { "type": "string" },
-                "description": { "type": "string", "description": "One short line." },
+                "description": { "type": "string" },
             } },
         },
         {
             "name": "import_panel",
-            "description": "Add a built panel to Paperboard on this computer, or replace the one added before, and see what its page shows. \
-                It runs with everything the user's account can do, so only import what the user asked for and whose code you know.",
-            "annotations": { "readOnlyHint": false, "destructiveHint": true, "openWorldHint": true },
+            "description": "Add a built panel on this computer, or replace the one added before, and see what its page shows. \
+                It can do all that the user's account can, so only import what the user asked for and whose code you know.",
+            "annotations": { "readOnlyHint": false, "destructiveHint": true },
             "inputSchema": { "type": "object", "required": ["path"], "properties": {
-                "path": { "type": "string", "description": "The full path of its folder, or a .zip of that." },
+                "path": { "type": "string", "description": "Its folder's, or a .zip's. In full." },
             } },
         },
         {
             "name": "use_panel",
-            "description": "Try an uploaded panel as a person would, and see what it shows then. Each call begins with a new window, so a dialog is opened and used in one. What's done is real.",
-            "annotations": { "readOnlyHint": false, "destructiveHint": true, "openWorldHint": true },
+            "description": "Try an uploaded panel as a person would, and see what it shows. Each call begins with a new window. What's done is real.",
+            "annotations": { "readOnlyHint": false, "destructiveHint": true },
             "inputSchema": { "type": "object", "required": ["panel", "steps"], "properties": {
                 "panel": { "type": "string", "description": "Its ID." },
                 "steps": { "type": "array", "items": { "type": "object", "properties": {
-                    "on": { "type": "string", "description": "Words of what's pressed or filled in, such as Delete." },
-                    "in": { "type": "string", "description": "Words around it, such as its row's, when there are several." },
+                    "on": { "type": "string", "description": "Words of what's pressed or filled in." },
+                    "in": { "type": "string", "description": "Words around it, when there are several." },
                     "value": { "description": "What's typed or chosen." },
-                    "wait": { "type": "number", "description": "Or seconds to wait." },
+                    "wait": { "type": "number", "description": "Seconds to wait." },
                 } } },
             } },
         },
@@ -235,6 +259,11 @@ struct Args {
     id: String,
     name: String,
     description: String,
+    title: String,
+    file: String,
+    code: String,
+    model: String,
+    agent: String,
     steps: Vec<Value>,
 }
 
@@ -245,6 +274,7 @@ async fn call(tool: &str, args: &Value) -> Result<String> {
         "panel_guide" => return Ok(making::GUIDE.into()),
         "start_panel" => return making::start(Path::new(&args.folder), &args.id, &args.name, &args.description),
         "import_panel" => return import(&args.path).await,
+        "add_script" => return add_script(args).await,
         "use_panel" => return use_panel(&args.panel, args.steps).await,
         _ => {}
     }
@@ -254,10 +284,8 @@ async fn call(tool: &str, args: &Value) -> Result<String> {
         "run_block" | "run_dangerous_block" => Some(Kind::Command),
         _ => bail!("There's no tool {tool}."),
     };
-    let mut at = Paperboard::connect(&args.computer).await?;
-    let own = at.offers(&[PanelInfo { id: PAPERBOARD.into(), name: as_is("Paperboard"), ..Default::default() }]).await.pop().context("no answer")?;
-    let mut panels: Vec<_> = own.offer.as_ref().map_err(|why| anyhow!("{why}"))?.panels.iter().filter(|panel| panel.blocks).cloned().collect();
-    panels.push(own.info.clone());
+    let mut at = Paperboard::connect(&args.computer, BY).await?;
+    let mut panels = at.panels().await?;
     let Some(kind) = kind else {
         if !args.block.is_empty() {
             return in_full(&mut at, &panels, &args).await;
@@ -305,10 +333,9 @@ async fn call(tool: &str, args: &Value) -> Result<String> {
 
 /// Adds a panel, and says what a window would show of it.
 async fn import(path: &str) -> Result<String> {
-    let mut at = Paperboard::connect("").await?;
-    let own = PanelInfo { id: PAPERBOARD.into(), name: as_is("Paperboard"), ..Default::default() };
+    let mut at = Paperboard::connect("", BY).await?;
     let want = BlockWant::Run { block: "command.import-panel".into(), inputs: [("path".to_string(), json!(path))].into_iter().collect() };
-    let id = at.ask(vec![(own, want)], None).await.pop().context("no answer")?.map_err(|why| anyhow!(why))?;
+    let id = at.ask(vec![(itself(), want)], None).await.pop().context("no answer")?.map_err(|why| anyhow!(why))?;
     let id = id.as_str().context("no ID")?;
     let (shown, printed) = at.look(id, Vec::new()).await?;
     match shown {
@@ -319,10 +346,9 @@ async fn import(path: &str) -> Result<String> {
 
 /// Uses a panel that someone made, and says what a window shows then. Others have blocks, which say what's dangerous.
 async fn use_panel(id: &str, steps: Vec<Value>) -> Result<String> {
-    let mut at = Paperboard::connect("").await?;
-    let own = PanelInfo { id: PAPERBOARD.into(), name: as_is("Paperboard"), ..Default::default() };
+    let mut at = Paperboard::connect("", BY).await?;
     let want = BlockWant::Field { block: "type.panel".into(), field: "uploaded".into(), value: id.into() };
-    let is_uploaded = at.ask(vec![(own, want)], None).await.pop().context("no answer")?.map_err(|why| anyhow!(why))?;
+    let is_uploaded = at.ask(vec![(itself(), want)], None).await.pop().context("no answer")?.map_err(|why| anyhow!(why))?;
     ensure!(is_uploaded == true, "This is only for panels that were uploaded. Use the blocks of {id}.");
     let (shown, printed) = at.look(id, steps).await?;
     match shown {
@@ -331,13 +357,45 @@ async fn use_panel(id: &str, steps: Vec<Value>) -> Result<String> {
     }
 }
 
+/// Has Paperboard keep a script, which is for someone to start once what it needs is there.
+async fn add_script(args: Args) -> Result<String> {
+    let wants = [
+        ("title", &args.title),
+        ("description", &args.description),
+        ("file", &args.file),
+        ("code", &args.code),
+        ("model", &args.model),
+        ("agent", &args.agent),
+    ];
+    for (name, value) in wants {
+        ensure!(!value.trim().is_empty(), "Say its {name}.");
+    }
+    let mut at = Paperboard::connect(&args.computer, BY).await?;
+    let panel = named(&at.panels().await?, SCRIPTS)?.clone();
+    let by = format!("{} · {}", args.model.trim(), args.agent.trim());
+    let inputs = [("title", args.title), ("description", args.description), ("file", args.file), ("code", args.code), ("made-by", by)];
+    let inputs = inputs.into_iter().map(|(key, value)| (key.to_string(), json!(value))).collect();
+    let want = BlockWant::Run { block: "command.add-script".into(), inputs };
+    let id = at.ask(vec![(panel.clone(), want)], None).await.pop().context("no answer")?.map_err(|why| anyhow!(why))?;
+    let want = BlockWant::Field { block: "type.script".into(), field: "folder".into(), value: id.clone() };
+    let folder = at.ask(vec![(panel, want)], None).await.pop().context("no answer")?.map_err(|why| anyhow!(why))?;
+    let (id, folder) = (id.as_str().context("no ID")?, folder.as_str().context("no folder")?);
+    Ok(format!(
+        "Added {id}, which is off. It's in {folder}: install what it needs there. \
+        Then start it with run_block {SCRIPTS}:command.start-script {{\"script\": \"{id}\"}}, which says whether it runs. \
+        After you change its files, use {SCRIPTS}:command.restart-script."
+    ))
+}
+
 /// The tool that runs a command.
 fn runs(block: &Block) -> &'static str {
     if block.dangerous { "run_dangerous_block" } else { "run_block" }
 }
 
 /// Papercrane, for as long as one call takes, and what's asked of panels on one computer.
-struct Paperboard {
+pub struct Paperboard {
+    /// What asks, for the panels that are asked.
+    by: &'static str,
     sender: Sender,
     frames: mpsc::UnboundedReceiver<Frame>,
     /// This one first.
@@ -366,13 +424,21 @@ struct Page {
 }
 
 /// What a panel offers, or why that isn't known.
-struct Offered {
-    info: PanelInfo,
-    offer: Result<Offer, String>,
+pub struct Offered {
+    pub info: PanelInfo,
+    pub offer: Result<Offer, String>,
+}
+
+/// Why nothing more is heard.
+pub enum Ended {
+    /// It won't be heard again either.
+    Failed(String),
+    /// Papercrane is gone, such as for an update.
+    Stopped,
 }
 
 impl Paperboard {
-    async fn connect(computer: &str) -> Result<Self> {
+    pub async fn connect(computer: &str, by: &'static str) -> Result<Self> {
         let home = place::home()?;
         let (sender, mut reader) =
             link::connect(&place::socket(&home)).await.map_err(|_| anyhow!("Paperboard isn't running on this computer. Open it, then try again."))?;
@@ -386,7 +452,7 @@ impl Paperboard {
             }
         });
         sender.send(Frame::json(FrameKind::Control, 0, &Control::HelloApp { protocol: PROTOCOL, pass: String::new(), again: String::new() }));
-        let mut own = Self { sender, frames, computers: Vec::new(), computer: 0, views: 0, asks: 0, lines: Vec::new() };
+        let mut own = Self { by, sender, frames, computers: Vec::new(), computer: 0, views: 0, asks: 0, lines: Vec::new() };
         while own.computers.is_empty() {
             match own.frames.recv().await.context("Paperboard stopped.")?.read_json()? {
                 Control::Welcome { views, .. } => own.views = views,
@@ -410,14 +476,22 @@ impl Paperboard {
         Ok(own)
     }
 
-    async fn offers(&mut self, panels: &[PanelInfo]) -> Vec<Offered> {
+    /// Those with blocks on the computer that's asked. Paperboard itself is the last.
+    pub async fn panels(&mut self) -> Result<Vec<PanelInfo>> {
+        let own = self.offers(&[itself()]).await.pop().context("no answer")?;
+        let mut panels: Vec<_> = own.offer.map_err(|why| anyhow!(why))?.panels.into_iter().filter(|panel| panel.blocks).collect();
+        panels.push(own.info);
+        Ok(panels)
+    }
+
+    pub async fn offers(&mut self, panels: &[PanelInfo]) -> Vec<Offered> {
         let answers = self.ask(panels.iter().map(|panel| (panel.clone(), BlockWant::List)).collect(), Some(WAIT)).await;
         let read = |answer: Result<Value, String>| answer.and_then(|offer| Offer::deserialize(offer).map_err(|error| error.to_string()));
         panels.iter().zip(answers).map(|(info, answer)| Offered { info: info.clone(), offer: read(answer) }).collect()
     }
 
     /// Asks panels all of this at once. The answers are in the same order.
-    async fn ask(&mut self, wants: Vec<(PanelInfo, BlockWant)>, wait: Option<Duration>) -> Vec<Result<Value, String>> {
+    pub async fn ask(&mut self, wants: Vec<(PanelInfo, BlockWant)>, wait: Option<Duration>) -> Vec<Result<Value, String>> {
         let first = self.asks;
         self.asks += wants.len() as u32;
         let mut answers: Vec<Option<Result<Value, String>>> = vec![None; wants.len()];
@@ -467,6 +541,34 @@ impl Paperboard {
             answers.iter_mut().filter(|answer| answer.is_none()).for_each(|answer| *answer = Some(Err(why.into())));
         }
         answers.into_iter().flatten().collect()
+    }
+
+    /// Hands over what's told until that can't go on. A computer that's away for a while is waited for.
+    pub async fn listen(&mut self, panel: PanelInfo, want: BlockWant, mut heard: impl FnMut(Value) -> Result<()>) -> Result<Ended> {
+        let (name, view) = (panel.name_in("en").to_string(), self.views);
+        self.views += 1;
+        self.open_line(view, &panel.id);
+        while let Some(frame) = self.frames.recv().await {
+            if (frame.kind, frame.view) == (FrameKind::View, view) {
+                match frame.read_json::<BlockAnswer>()?.news {
+                    BlockNews::Happened { value } => heard(value)?,
+                    BlockNews::Failed { why } => return Ok(Ended::Failed(why)),
+                    _ => {}
+                }
+                continue;
+            }
+            match frame.read_json() {
+                // Again each time that it's back
+                Ok(Control::OpenView(own)) if own.view == view => {
+                    self.sender.send(Frame::json(FrameKind::View, view, &BlockAsk { ask: 0, lang: "en".into(), want: want.clone() }));
+                }
+                Ok(Control::ViewLost { view: lost, why: why @ Loss::NoPanel }) if lost == view => {
+                    return Ok(Ended::Failed(why.say("en", &name, &self.computers[self.computer].name).0));
+                }
+                _ => {}
+            }
+        }
+        Ok(Ended::Stopped)
     }
 
     /// What a panel's page shows after these steps, and what its program printed meanwhile.
@@ -543,12 +645,16 @@ impl Paperboard {
 
     /// Opens a line to a panel, and returns its place.
     fn open(&mut self, panel: PanelInfo) -> usize {
-        let computer = if self.computer == 0 { String::new() } else { self.computers[self.computer].id.clone() };
-        let open = Control::OpenView(Opening { view: self.views, panel: panel.id.clone(), computer, by: "mcp".into(), ..Default::default() });
-        self.sender.send(Frame::json(FrameKind::Control, 0, &open));
+        self.open_line(self.views, &panel.id);
         self.lines.push(Line { view: self.views, panel, waiting: Some(Vec::new()) });
         self.views += 1;
         self.lines.len() - 1
+    }
+
+    fn open_line(&self, view: u64, panel: &str) {
+        let computer = if self.computer == 0 { String::new() } else { self.computers[self.computer].id.clone() };
+        let open = Opening { view, panel: panel.into(), computer, by: self.by.into(), ..Default::default() };
+        self.sender.send(Frame::json(FrameKind::Control, 0, &Control::OpenView(open)));
     }
 
     /// What Papercrane itself says. Returns the view of a line that broke, and why.
@@ -577,7 +683,7 @@ impl Paperboard {
 // Finding
 
 /// The panel with this ID, the last part of one, or this name.
-fn named<'a>(panels: &'a [PanelInfo], name: &str) -> Result<&'a PanelInfo> {
+pub fn named<'a>(panels: &'a [PanelInfo], name: &str) -> Result<&'a PanelInfo> {
     let is = |panel: &&PanelInfo| {
         panel.id == name || panel.id.rsplit('.').next() == Some(name) || panel.name.values().any(|own| own.to_lowercase() == name.to_lowercase())
     };
@@ -586,14 +692,14 @@ fn named<'a>(panels: &'a [PanelInfo], name: &str) -> Result<&'a PanelInfo> {
 }
 
 /// The panel in an ID, and the rest of it.
-fn split<'a, 'b>(panels: &'a [PanelInfo], id: &'b str) -> Result<(&'a PanelInfo, &'b str)> {
+pub fn split<'a, 'b>(panels: &'a [PanelInfo], id: &'b str) -> Result<(&'a PanelInfo, &'b str)> {
     let (panel, entry) = id.split_once(':').with_context(|| format!("{id} isn't a block's ID. It's panel:entry, as search_blocks shows it."))?;
     Ok((named(panels, panel)?, entry))
 }
 
 impl Offered {
     /// A block and its whole name. A type is also found without its kind, as it's called in lists.
-    fn find(&self, entry: &str) -> Result<(&Block, String)> {
+    pub fn find(&self, entry: &str) -> Result<(&Block, String)> {
         let offer = self.offer.as_ref().map_err(|why| anyhow!("{why}"))?;
         let (project, bare) = entry.split_once('/').map_or((String::new(), entry), |(project, bare)| (format!("{project}/"), bare));
         let found = [entry.to_string(), format!("{project}type.{bare}")].into_iter().find_map(|name| Some((offer.find(&name)?.0, name)));
@@ -705,7 +811,7 @@ fn list(at: &Paperboard, all: &[Offered], query: &str) -> String {
     out + "An ID is panel:entry, or panel:type. {project} is one of the projects named beside it. See blocks in full with `block` before their first run."
 }
 
-fn line(own: &Offered, block: &Block) -> String {
+pub fn line(own: &Offered, block: &Block) -> String {
     let optional = |field: &Field| field.maybe || !field.default.is_null();
     let inputs: Vec<_> = block.inputs.iter().map(|field| format!("{}{}", field.key, if optional(field) { "?" } else { "" })).collect();
     let having = own.having(block);
@@ -863,16 +969,18 @@ fn choices(all: &[Choice]) -> String {
     if out.is_empty() { "nothing, there are none".into() } else { out.join(", ") }
 }
 
-/// What a block gave. What's secret in it is never shown.
-fn present(mut given: Value, nothing: &str) -> String {
-    fn mask(value: &mut Value) {
-        match value {
-            Value::Object(fields) if fields.len() == 1 && fields.get("secret").is_some_and(Value::is_string) => *value = "(a secret, which isn't shown)".into(),
-            Value::Object(fields) => fields.values_mut().for_each(mask),
-            Value::Array(items) => items.iter_mut().for_each(mask),
-            _ => {}
-        }
+/// Takes out what's secret, which is never shown.
+pub fn mask(value: &mut Value) {
+    match value {
+        Value::Object(fields) if fields.len() == 1 && fields.get("secret").is_some_and(Value::is_string) => *value = "(a secret, which isn't shown)".into(),
+        Value::Object(fields) => fields.values_mut().for_each(mask),
+        Value::Array(items) => items.iter_mut().for_each(mask),
+        _ => {}
     }
+}
+
+/// What a block gave.
+fn present(mut given: Value, nothing: &str) -> String {
     mask(&mut given);
     let text = match given {
         Value::Null => return nothing.into(),

@@ -240,6 +240,7 @@
         "gone": {
             "computer": "Esa computadora no está vinculada con esta.",
             "panel": "Esta computadora no tiene el panel {panel}.",
+            "builtIn": "{panel} es parte de Paperboard, así que no se puede eliminar ni actualizar por separado.",
             "alreadyInstalled": "{panel} ya está instalado.",
             "store": "La tienda no tiene el panel {panel}."
         },

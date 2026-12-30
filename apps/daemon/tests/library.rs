@@ -163,7 +163,11 @@ async fn a_panel_is_added_and_removed_for_all_computers() {
     assert_eq!(version(&daemon, OTHER), None);
     assert!(daemon.dir.path().join("files").join(OTHER).is_dir());
     assert!(lines(&daemon).iter().any(|own| own.0 == format!("panel/{OTHER}") && own.2));
-    assert_eq!(ask(&mut app, line, json!({ "is": "read", "block": "value.installed-panels" })).await, json!([ID]));
+    assert_eq!(ask(&mut app, line, json!({ "is": "read", "block": "value.installed-panels" })).await, json!(["scripts", ID]));
+    // That one is part of Paperboard
+    let data = json!({ "is": "run", "block": "command.remove-panel", "inputs": { "panel": "scripts", "data": true } });
+    let refused = ask(&mut app, line, data).await;
+    assert!(refused.as_str().unwrap().contains("part of Paperboard"), "{refused}");
     // Another computer may have removed it by now, and with it goes what this one kept
     let data = json!({ "is": "run", "block": "command.remove-panel", "inputs": { "panel": OTHER, "data": true } });
     assert_eq!(ask(&mut app, line, data).await, Value::Null);

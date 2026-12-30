@@ -22,6 +22,7 @@ fetch.workspace = true
 folders.workspace = true
 online.workspace = true
 paper.workspace = true
+scripts.workspace = true
 settings.workspace = true
 widgets.workspace = true
 anyhow.workspace = true

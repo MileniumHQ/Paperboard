@@ -1217,6 +1217,8 @@ pub struct PanelInfo {
     pub disabled: bool,
     /// It isn't from Paperboard's registry: someone added a file or folder of their own.
     pub uploaded: bool,
+    /// It comes and goes with Paperboard: it can't be removed, or updated by itself.
+    pub built_in: bool,
 }
 
 impl PanelInfo {

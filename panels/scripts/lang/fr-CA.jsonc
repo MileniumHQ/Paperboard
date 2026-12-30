@@ -1,0 +1,168 @@
+{
+    "panel": "Vos propres petits programmes qui restent en marche, écrits par vous ou vos agents",
+    "home": {
+        "title": "Scripts",
+        "subtitle": "Ils tournent tant que Paperboard est ouvert",
+        "add": "Ajouter un script",
+        "connect": "Connecter un agent",
+        "emptyTitle": "Aucun script pour l’instant",
+        "emptyDescription": "Demandez-en un à votre agent, comme « salue tous ceux qui rejoignent mon serveur Minecraft ». Il apparaît ici et reste en marche.",
+        "unreadable": "Impossible de lire les scripts",
+        "unreadableFolder": "Impossible de lire le script de « {folder} »"
+    },
+    "status": {
+        "off": "Désactivé",
+        "away": "Injoignable",
+        "starting": "Démarrage",
+        "running": "En marche",
+        "stopping": "Arrêt",
+        "failing": "En échec",
+        "done": "Terminé"
+    },
+    "script": {
+        "madeBy": "Créé par {name}",
+        "on": "Sur {computer}",
+        "added": "Ajouté le {date}",
+        "turnOn": "Activer",
+        "turnOff": "Désactiver",
+        "more": "Plus",
+        "restart": "Redémarrer",
+        "describe": "Modifier les détails",
+        "delete": "Supprimer",
+        "notRunning": "Il ne tourne pas",
+        "failedBefore": "Il a échoué il y a un instant",
+        "again": "Il redémarre de lui-même dans un moment.",
+        "quietTitle": "Rien d’affiché pour l’instant",
+        "quietDescription": "Ce que le script affiche apparaît ici.",
+        "offTitle": "Il est désactivé",
+        "offDescription": "Activez-le pour le lancer. Ce qu’il affiche apparaît ici."
+    },
+    "edit": {
+        "addTitle": "Ajouter {file}",
+        "describeTitle": "Détails de {title}",
+        "title": "Titre",
+        "titleHint": "Saluer les joueurs",
+        "description": "Ce qu’il fait",
+        "descriptionHint": "Salue tous ceux qui rejoignent le serveur",
+        "madeBy": "Créé par",
+        "madeByHint": "Vous, un proche, un agent",
+        "runsOn": "Tourne sur",
+        "noticeTitle": "N’ajoutez que des scripts de confiance",
+        "notice": "Une fois activé, un script peut faire tout ce que peut votre compte : lire et supprimer des fichiers, utiliser Internet et contrôler vos panneaux.",
+        "add": "Ajouter",
+        "save": "Enregistrer",
+        "cancel": "Annuler"
+    },
+    "delete": {
+        "title": "Supprimer {title}?",
+        "body": "Il s’arrête, et son dossier est supprimé avec tout ce qu’il contient. Cette action est irréversible.",
+        "sure": "Supprimer"
+    },
+    "failed": {
+        "start": "Impossible de démarrer le script",
+        "stop": "Impossible d’arrêter le script",
+        "add": "Impossible d’ajouter le script",
+        "save": "Impossible d’enregistrer les détails",
+        "delete": "Impossible de supprimer le script",
+        "read": "Impossible de lire le fichier"
+    },
+    "log": {
+        "started": "Démarré avec {program}",
+        "stopped": "Arrêté",
+        "done": "Il s’est terminé aussitôt sans erreur; il est donc considéré comme fini et désactivé.",
+        "again": {
+            "one": "{why} Redémarre dans {count} seconde.",
+            "many": "{why} Redémarre dans {count} de secondes.",
+            "other": "{why} Redémarre dans {count} secondes."
+        }
+    },
+    "errors": {
+        "gone": "Ce script n’est plus là.",
+        "noTitle": "Un script a besoin d’un titre.",
+        "badFile": "« {file} » ne peut pas être le fichier d’un script. C’est un chemin dans le dossier du script.",
+        "noLanguage": "Paperboard ne sait pas exécuter {file}. Il exécute {languages}.",
+        "noAbout": "Il n’a pas de script.json.",
+        "badFolder": "Le nom du dossier d’un script se compose de lettres, de chiffres, de points, de traits d’union et de traits de soulignement.",
+        "tooLarge": "Le fichier d’un script peut faire 1 Mo au maximum.",
+        "notText": "{file} n’est pas un fichier texte.",
+        "noFile": "{file} n’est pas dans son dossier.",
+        "noRunner": "{language} n’est pas sur cet ordinateur. Installez l’un de ceux-ci, puis réactivez le script : {programs}.",
+        "ended": "Il s’est terminé avec le code {code}.",
+        "unstarted": "Il n’a pas pu démarrer : {why}",
+        "failing": "{title} échoue sans arrêt",
+        "notKept": "Impossible d’enregistrer un script",
+        "stopped": "Il a été désactivé.",
+        "done": "Il s’est terminé aussitôt sans erreur. Les scripts d’ici sont faits pour rester en marche : exécutez vous-même ce qui est court.",
+        "late": "Il n’a pas encore démarré. Regardez de nouveau dans un moment."
+    },
+    "blocks": {
+        "categories": {
+            "scripts": "Scripts"
+        },
+        "names": {
+            "title": "Titre",
+            "description": "Ce qu’il fait",
+            "made-by": "Créé par",
+            "language": "Langage",
+            "status": "État",
+            "trouble": "Pourquoi il ne tourne pas",
+            "on": "Est activé",
+            "folder": "Dossier",
+            "file": "Fichier",
+            "script": "Script",
+            "lines": "Lignes",
+            "code": "Code"
+        },
+        "type": {
+            "script": {
+                "name": "Script",
+                "description": "Un script que Paperboard garde en marche, selon son ID",
+                "about": {
+                    "status": "désactivé, en démarrage, en marche, en arrêt, en échec ou terminé",
+                    "folder": "Avec les fichiers du script, sur son ordinateur"
+                }
+            }
+        },
+        "value": {
+            "scripts": {
+                "name": "Scripts",
+                "description": "Tous les scripts de cet ordinateur"
+            },
+            "log": {
+                "name": "Journal d’un script",
+                "description": "Les dernières lignes affichées par un script"
+            }
+        },
+        "command": {
+            "add-script": {
+                "name": "Ajouter un script",
+                "description": "Garde un nouveau script sur cet ordinateur, désactivé jusqu’à son démarrage",
+                "about": {
+                    "made-by": "Qui ou quoi l’a écrit. Un agent donne son modèle et son application",
+                    "file": "Le nom de son fichier, comme greet.ts. Son extension indique le langage",
+                    "code": "Le fichier au complet"
+                }
+            },
+            "describe-script": {
+                "name": "Modifier les détails d’un script",
+                "description": "Change ce qui est écrit à son sujet. Ce que vous omettez reste tel quel"
+            },
+            "start-script": {
+                "name": "Démarrer un script",
+                "description": "L’active et dit comment ça s’est passé après un moment de marche. Il démarre ensuite avec Paperboard"
+            },
+            "stop-script": {
+                "name": "Arrêter un script",
+                "description": "Le désactive jusqu’à son prochain démarrage"
+            },
+            "restart-script": {
+                "name": "Redémarrer un script",
+                "description": "Le démarre de nouveau avec ce que contient son dossier maintenant"
+            },
+            "delete-script": {
+                "name": "Supprimer un script",
+                "description": "L’arrête et supprime son dossier"
+            }
+        }
+    }
+}

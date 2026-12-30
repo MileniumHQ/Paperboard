@@ -56,7 +56,7 @@ jobs:
             echo "The description's Gate line must be gate targets separated by spaces, got: $named" >&2
             exit 1
           else
-            of_programs='rust|platform|paperboard|daemon|botcreator|drive|gameserver|home|settings|terminal'
+            of_programs='rust|platform|paperboard|daemon|botcreator|drive|gameserver|home|scripts-panel|settings|terminal'
             programs="$(printf '%s\n' $named | grep -xE "$of_programs" | paste -sd ' ' -)"
             others="$(printf '%s\n' $named | grep -vxE "$of_programs" | paste -sd ' ' -)"
             jobs='[]'

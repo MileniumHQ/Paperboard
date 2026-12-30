@@ -41,7 +41,8 @@ async fn paperboard_says_what_it_is_on_every_computer() {
     at_a.say(&line(views, PAPERBOARD, ""));
     begins(&mut at_a, views).await;
     let offer = ask(&mut at_a, views, json!({ "is": "list" })).await;
-    assert_eq!((&offer["is"], &offer["value"]["panels"][0]["id"]), (&json!("happened"), &json!(ID)));
+    let panels: Vec<_> = offer["value"]["panels"].as_array().unwrap().iter().map(|own| own["id"].as_str().unwrap()).collect();
+    assert_eq!((&offer["is"], &panels[..]), (&json!("happened"), &["scripts", ID][..]));
     let own = ask(&mut at_a, views, json!({ "is": "read", "block": "value.this-computer" })).await["value"].take();
     let field = |field: &str, value: &Value| json!({ "is": "field", "block": "type.computer", "field": field, "value": value });
     assert_eq!(ask(&mut at_a, views, field("this", &own)).await, json!({ "is": "done", "value": true }));

@@ -1,0 +1,170 @@
+//! What agents and scripts can do with scripts.
+use std::time::{Duration, Instant};
+
+use paper::blocks::{self, Call, Choice, Does, Offer, Reply, flag, number, own, text};
+use serde_json::{Value, json};
+
+use crate::{
+    Scripts, WORDS,
+    life::Life,
+    problem,
+    saved::{self, Script},
+    words::{Change, Status},
+};
+
+/// How long one has to run before whoever started it hears that it does.
+const RUNS: Duration = Duration::from_secs(3);
+/// And how long that may take, with all that comes before.
+const LATEST: Duration = Duration::from_secs(30);
+/// How many of its last lines are told when it doesn't.
+const LINES: usize = 20;
+
+/// Someone waits to hear whether a script runs.
+pub struct Wait {
+    id: String,
+    until: Instant,
+    reply: Reply,
+}
+
+pub fn offer(lang: &str) -> Offer {
+    let mut all = Offer::default();
+    let about = [text("title").asked(), text("description").asked(), text("made-by").asked(), text("language").asked()];
+    let now = [text("status").asked(), text("trouble").maybe().asked(), flag("on").asked(), text("folder").asked(), text("file").asked()];
+    let words = || [text("title").longest(saved::TITLE), text("description").longest(saved::WORDS), text("made-by").longest(saved::WORDS)];
+    let all_of_it = [
+        blocks::kind("script", "text").icon("code").listed().with(about).with(now),
+        blocks::value("scripts", "list<script>").icon("code").changes(),
+        blocks::value("log", "text").icon("terminal").with([own("script"), number("lines").default(100).within(1., 1000.).whole()]),
+        // Whatever is in it runs with all that this account may do, once it's started
+        blocks::command("add-script").icon("add").with(words()).with([text("file"), text("code")]).gives("script").dangerous(),
+        blocks::command("describe-script").icon("edit").with([own("script")]).with(words().map(|field| field.maybe())),
+        blocks::command("start-script").icon("play_arrow").with([own("script")]),
+        blocks::command("stop-script").icon("stop").with([own("script")]),
+        blocks::command("restart-script").icon("restart_alt").with([own("script")]),
+        blocks::command("delete-script").icon("delete").with([own("script")]).dangerous(),
+    ];
+    all.add("scripts", "code", "", all_of_it);
+    all.say(lang, &WORDS)
+}
+
+fn status(life: &Life) -> &'static str {
+    match life.status {
+        Status::Off => "off",
+        Status::Starting => "starting",
+        Status::Running => "running",
+        Status::Stopping => "stopping",
+        Status::Waiting => "failed, starts again soon",
+        Status::Done => "ended by itself",
+    }
+}
+
+impl Scripts {
+    pub fn answer(&mut self, call: Call) {
+        let Call { does, id, inputs, lang, reply, .. } = call;
+        let find = |id: &str| self.lives.iter().find(|own| own.about.id == id).ok_or_else(|| problem("gone").say(&lang));
+        let answer = match (&does, id.as_str()) {
+            (Does::Read, "scripts") => Ok(self.lives.iter().map(|own| own.about.id.clone()).collect()),
+            (Does::Values, _) => {
+                Ok(self.lives.iter().map(|own| json!(Choice { label: own.about.title.clone(), value: own.about.id.clone().into() })).collect())
+            }
+            (Does::Read, _) => find(inputs.text("script")).map(|own| own.console.last_words(inputs.number("lines").unwrap_or_default() as usize).into()),
+            (Does::Field(field, script), _) => find(script.as_str().unwrap_or_default()).map(|own| {
+                let shown = own.shown();
+                match field.as_str() {
+                    "title" => json!(own.about.title),
+                    "description" => json!(own.about.description),
+                    "made-by" => json!(own.about.made_by),
+                    "language" => json!(crate::language::of(&own.about.file).map_or("", |own| own.name)),
+                    "status" => json!(status(own)),
+                    "trouble" => json!(own.trouble.as_ref().map(|own| own.problem().say(&lang))),
+                    "on" => json!(own.about.on),
+                    "folder" => json!(shown.folder),
+                    _ => json!(own.about.file),
+                }
+            }),
+            (Does::Run, command) => {
+                let words = |key: &str| inputs.text(key).to_string();
+                let id = words("script");
+                let change = match command {
+                    "add-script" => {
+                        let about = Script {
+                            title: words("title"),
+                            description: words("description"),
+                            made_by: words("made-by"),
+                            file: words("file"),
+                            ..Default::default()
+                        };
+                        Change::Add { about, code: words("code") }
+                    }
+                    "describe-script" => {
+                        let known = match find(&id) {
+                            Ok(own) => &own.about,
+                            Err(why) => return reply.fail(why),
+                        };
+                        let or = |key: &str, known: &str| inputs.get(key).and_then(Value::as_str).unwrap_or(known).to_string();
+                        let (title, description, made_by) = (or("title", &known.title), or("description", &known.description), or("made-by", &known.made_by));
+                        Change::Describe { id, title, description, made_by }
+                    }
+                    "start-script" => Change::Turn { id, on: true },
+                    "stop-script" => Change::Turn { id, on: false },
+                    "restart-script" => Change::Restart { id },
+                    _ => Change::Delete { id },
+                };
+                let starts = match &change {
+                    Change::Turn { id, on: true } | Change::Restart { id } => Some(id.clone()),
+                    _ => None,
+                };
+                match (self.change(change).map_err(|why| why.say(&lang)), starts) {
+                    (Ok(_), Some(id)) => return self.waits.push(Wait { id, until: Instant::now() + LATEST, reply }),
+                    (went, _) => went,
+                }
+            }
+            _ => Ok(Value::Null),
+        };
+        reply.answer(answer);
+    }
+
+    /// Tells whoever started a script how that went, once it's known. Returns when to look again.
+    pub fn tell_waiting(&mut self) -> Option<Instant> {
+        let mut next: Option<Instant> = None;
+        for wait in std::mem::take(&mut self.waits) {
+            let lang = wait.reply.lang().to_string();
+            let Some(life) = self.lives.iter().find(|own| own.about.id == wait.id) else {
+                wait.reply.fail(problem("gone").say(&lang));
+                continue;
+            };
+            let is_late = wait.until <= Instant::now();
+            let why = match (life.status, life.runs_for()) {
+                (_, Some(time)) if time >= RUNS => {
+                    wait.reply.done(Value::Null);
+                    continue;
+                }
+                (Status::Off, _) => problem("stopped"),
+                (Status::Done, _) => problem("done"),
+                (Status::Waiting, _) if let Some(trouble) = &life.trouble => trouble.problem(),
+                _ if is_late => problem("late"),
+                (_, time) => {
+                    let look = time.map_or(wait.until, |time| Instant::now() + RUNS.saturating_sub(time)).min(wait.until);
+                    next = Some(next.map_or(look, |own| own.min(look)));
+                    self.waits.push(wait);
+                    continue;
+                }
+            };
+            let said = life.console.last_words(LINES);
+            wait.reply.fail(format!("{}\n\n{said}", why.say(&lang)).trim_end());
+        }
+        next
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn they_are_whole_and_have_words() {
+        for lang in ["en", "es", "fr"] {
+            assert_eq!(offer(lang).mistakes(), Vec::<String>::new());
+        }
+    }
+}

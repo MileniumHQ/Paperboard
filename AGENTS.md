@@ -64,7 +64,7 @@ Paperboard has gates relevant to each individual part of the codebase. `bun run 
 - Apps: `paperboard` (desktop app), `daemon` (server daemon), `web` (the page in a browser), `paperdocs` (docs site)
 - Services: `origami` (registry), `library` (panel store), `arilink` (pbd.lc short links), `panelapis` (panel APIs), `issues` (issue reports)
 - Packages: `paperapi`, `paperui`, `npx` (the npx launcher), `release`, `packages` (the packed libraries as a consumer gets them)
-- Panels: `botcreator`, `drive`, `gameserver`, `home`, `settings`, `terminal`
+- Panels: `botcreator`, `drive`, `gameserver`, `home`, `scripts-panel`, `settings`, `terminal`
 - Rust: `rust` (every crate at once: the app, daemon, panels and the packages they share)
 - Repo: `scripts` (root scripts), `global` (repo-wide checks), `platform` (what `npx` does with the system)
 

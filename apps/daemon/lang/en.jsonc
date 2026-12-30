@@ -240,6 +240,7 @@
         "gone": {
             "computer": "That computer isn't paired with this one.",
             "panel": "This computer doesn't have the panel {panel}.",
+            "builtIn": "{panel} is part of Paperboard, so it can't be removed or updated by itself.",
             "alreadyInstalled": "{panel} is already installed.",
             "store": "The store has no panel {panel}."
         },

@@ -218,7 +218,7 @@ impl Library {
     }
 
     fn entries<'a>(&'a self, own: &'a Own, lang: &str) -> Vec<Entry<'a>> {
-        let parts = || own.parts().iter().filter(|part| part.info.id != PAPERBOARD_ITSELF && !is_own(&part.info.id));
+        let parts = || own.parts().iter().filter(|part| part.info.id != PAPERBOARD_ITSELF && !part.info.built_in);
         let or = |own: &'a str, other: &'a str| if own.is_empty() { other } else { own };
         let mut all: Vec<_> = self
             .shelf

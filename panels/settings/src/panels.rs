@@ -53,6 +53,8 @@ pub struct Dialog {
     computer: String,
     /// It's on this computer only, whatever the others have by the same ID.
     is_uploaded: bool,
+    /// It can't be removed.
+    is_built_in: bool,
     busy: bool,
     /// Nothing is asked, so nothing is shown.
     quiet: bool,
@@ -68,8 +70,9 @@ impl Dialog {
     /// The menu of a panel at `menu/<panel>`, and at `enable/<panel>` what someone sees who opens one that's disabled.
     pub fn at(panel: &mut Panel, paperboard: &mut Paperboard, parts: &Own, view: u64, lang: &str, place: &str) -> Option<Self> {
         let (what, id) = place.split_once('/')?;
-        let is_uploaded = parts.parts().iter().any(|part| part.info.id == id && part.info.uploaded);
-        let own = Self { what: What::Enable, id: id.into(), computer: panel.own().id.clone(), is_uploaded, busy: false, quiet: false };
+        let info = parts.parts().iter().map(|part| &part.info).find(|own| own.id == id);
+        let (is_uploaded, is_built_in) = info.map_or((false, false), |own| (own.uploaded, own.built_in));
+        let own = Self { what: What::Enable, id: id.into(), computer: panel.own().id.clone(), is_uploaded, is_built_in, busy: false, quiet: false };
         match what {
             "enable" => Some(own),
             "menu" => {
@@ -189,11 +192,10 @@ impl Dialog {
             });
             PaperContextMenuSub { icon: "power_off".into(), label: window.say("panels.disableOn"), children: on.collect() }.into()
         };
-        let children = nodes![
-            PaperContextMenuItem { disabled: is(own), ..item("refresh", "restart", Act::Restart) },
-            turn,
-            PaperContextMenuItem { danger: true, ..item("delete", "remove", Act::Remove) }
-        ];
+        let mut children = nodes![PaperContextMenuItem { disabled: is(own), ..item("refresh", "restart", Act::Restart) }, turn];
+        if !self.is_built_in {
+            children.push(PaperContextMenuItem { danger: true, ..item("delete", "remove", Act::Remove) }.into());
+        }
         PaperContextMenu { key: "menu".into(), on_close: act(Act::Left), children, ..Default::default() }.into()
     }
 

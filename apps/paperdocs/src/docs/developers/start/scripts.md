@@ -1,25 +1,22 @@
 # Use Paperboard from a script
 
-A script or an app of your own can use every panel on your computers through its blocks: start a game server, read who's online, or act when someone joins. An agent with Paperboard's MCP gets this page when a request needs a script.
+A script can use every panel on your computers through its blocks: start a game server, read who's online, or act when someone joins. Paperboard keeps it running, in the **Scripts** tab. An agent with Paperboard's MCP gets this page when a request needs a script.
 
 ## When it takes a script
 
 - **Something once, now:** no script. An agent runs the block itself.
-- **Something later, repeatedly, or whenever something happens:** a script.
+- **Something short that takes a few steps:** the agent runs that by itself. It has no place in the tab.
+- **Something later, repeatedly, or whenever something happens:** a script in the tab, such as a bot in a Minecraft server.
 - **Something to look at or press:** a [panel of your own](/docs/developers/own-panel/).
 
 ## Write it
 
-Paperboard runs on the same computer. The client works in Node, Bun and Deno:
+It can be TypeScript, JavaScript, Python, Shell, PowerShell, Ruby, Lua, PHP, Go or Rust. What runs it has to be on that computer: Bun, Deno or Node.js for the first two.
 
-```sh
-npm install @mileniumhq/paperapi
-```
-
-This one tells a server's players how many are online, each time that one joins:
+For TypeScript and JavaScript, Paperboard puts `paperboard.ts` beside the script, so there's nothing to install. This one tells a server's players how many are online, each time that one joins:
 
 ```ts
-import { connect } from "@mileniumhq/paperapi/client";
+import { connect } from "./paperboard.ts";
 
 const paperboard = await connect();
 const server = "dev.paperboard.gameserver:survival";
@@ -30,7 +27,7 @@ paperboard.listen(`${server}/event.player-joined`, {}, async () => {
 });
 ```
 
-IDs, inputs and what an event tells differ by panel. Look up every block before you use it, with `search_blocks` or `paperapi blocks`. Don't guess one.
+IDs, inputs and what an event tells differ by panel. Look up every block before you use it, with `search_blocks` or `papercrane blocks`. Don't guess one.
 
 | Call | What it does |
 | --- | --- |
@@ -46,27 +43,41 @@ IDs, inputs and what an event tells differ by panel. Look up every block before 
 - `computer` is the name or ID of another of your computers. Without it, it's this one.
 - Inputs of `listen` narrow it down: only events with those values are heard.
 - Times and durations are in milliseconds.
-- What fails throws a `PaperboardError` whose message is for people. Let the script end with it, unless it can do something about it.
+- What fails throws a `PaperboardError` whose message is for people. Let the script end with it, unless it can do something about it: Paperboard shows why it ended, and starts it again.
 - `listen` goes on by itself after Paperboard was updated or a computer was away. What happened meanwhile isn't told, so read the value again if that matters.
-- The script ends by itself once nothing is asked or listened to.
 - A secret comes as `{ secret: "…" }`. Never print or save it.
 
-## Without JavaScript
+## In other languages
 
-The same from a shell, or from any language that can run a command. Each prints JSON:
+The `papercrane` command does the same, and scripts in the tab always have it. Each prints JSON:
 
 ```sh
-npx -p @mileniumhq/paperapi paperapi blocks dev.paperboard.gameserver
-npx -p @mileniumhq/paperapi paperapi read dev.paperboard.self:value.computers
-npx -p @mileniumhq/paperapi paperapi run dev.paperboard.terminal:command.new-tab '{"name":"Logs"}'
-npx -p @mileniumhq/paperapi paperapi listen dev.paperboard.terminal:event.tab-opened
+papercrane blocks dev.paperboard.gameserver
+papercrane read dev.paperboard.self:value.computers
+papercrane run dev.paperboard.terminal:command.new-tab '{"name":"Logs"}'
+papercrane listen dev.paperboard.terminal:event.tab-opened
 ```
 
-A command that can't be undone needs `--dangerous`. `--computer` names another computer.
+`listen` prints a line each time. A command that can't be undone needs `--dangerous`. `--computer` names another computer.
 
-## Try it, then say how it runs
+## Have Paperboard keep it
 
-1. Run the script and make the thing happen that it waits for. If that would disturb someone, such as a message to players, ask first.
-2. Paperboard doesn't start scripts. Tell the person where the script is, how to start it, and that it stops with the terminal or the computer. Have the system start it only if they want that.
+An agent adds it with `add_script`, and says which model and agent it is. A person presses **Add a script** in the tab and picks the file.
 
-A script can do all that your account can, so read one before you run it.
+1. Add it. It's turned off, and the answer says which folder it's in.
+2. Install what else it needs in that folder, such as with `bun add mineflayer`. Python uses the `.venv` that's there.
+3. Start it with `scripts:command.start-script`. It answers once the script has run for three seconds, or says why it didn't, with the last lines it printed.
+4. Make the thing happen that it waits for, and read `scripts:value.log`. If that would disturb someone, such as a message to players, ask first.
+
+After a change to its files, use `scripts:command.restart-script`.
+
+- It runs whenever Paperboard does, in its own folder. What it saves there stays.
+- When it ends, it's started again: after five seconds at first, then later each time.
+- One that ends within a minute without an error counts as done, and is turned off.
+- What it prints is its log in the tab. Say what it does there, and never a secret.
+
+A script can do all that your account can, so read one before you turn it on.
+
+## From an app of your own
+
+What isn't a script in the tab gets the same client from npm, as `@mileniumhq/paperapi/client`. It works in Node, Bun and Deno, on a computer that runs Paperboard.
