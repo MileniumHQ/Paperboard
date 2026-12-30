@@ -9,7 +9,6 @@ import { requirePanelId } from "../src/panelIdentity";
 import { runMonitor } from "../src/cli/monitor";
 import { runDoctor } from "../src/cli/doctor";
 import { runCall, runRestart } from "../src/cli/call";
-import { runBlocks, runCommand, runListen, runRead } from "../src/cli/blocks";
 import { panelsDir } from "../src/cli/paths";
 import { CliError, EXIT_OK, EXIT_USAGE, Output, shownPath, usageError } from "../src/cli/output";
 import packageJson from "../package.json";
@@ -61,7 +60,7 @@ function interrupted(): Promise<void> {
 const program = new Command();
 program
     .name("paperapi")
-    .description("Use Paperboard's panels, and build your own. Docs: https://paperboard.dev/docs/developers/")
+    .description("Build, run and watch Paperboard panels. Docs: https://paperboard.dev/docs/developers/")
     .version(packageJson.version)
     .showHelpAfterError()
     .exitOverride((err: CommanderError) => {
@@ -69,34 +68,6 @@ program
         process.exit(err.exitCode === 0 ? EXIT_OK : EXIT_USAGE);
     })
     .addHelpText("after", "\nEvery command works on the Paperboard data folder in PAPERBOARD_DIR (default ~/.paperboard).");
-
-const COMPUTER = ["-c, --computer <name>", "another of your computers, by name or ID"] as const;
-
-program
-    .command("blocks [panel-id]")
-    .description("List the panels that can be used, or one panel's blocks")
-    .option(...COMPUTER)
-    .option("--json", "print all there is to know as JSON")
-    .action(command((panel: string | undefined, opts: { computer?: string; json?: boolean }) => runBlocks(panel, opts, output)));
-
-program
-    .command("run <block> [inputs]")
-    .description("Run a command, such as dev.paperboard.terminal:command.new-tab, with its inputs as JSON, and print its answer")
-    .option(...COMPUTER)
-    .option("--dangerous", "run it also when it can't be undone")
-    .action(command((block: string, inputs: string | undefined, opts: { computer?: string; dangerous?: boolean }) => runCommand(block, inputs, opts, output)));
-
-program
-    .command("read <block> [inputs]")
-    .description("Read a value, and print it as JSON")
-    .option(...COMPUTER)
-    .action(command((block: string, inputs: string | undefined, opts: { computer?: string }) => runRead(block, inputs, opts, output)));
-
-program
-    .command("listen <block> [inputs]")
-    .description("Print a line of JSON each time that an event happens or a value changes, until Ctrl+C")
-    .option(...COMPUTER)
-    .action(command((block: string, inputs: string | undefined, opts: { computer?: string }) => runListen(block, inputs, opts, output, interrupted())));
 
 program
     .command("link [panel-dir]")
