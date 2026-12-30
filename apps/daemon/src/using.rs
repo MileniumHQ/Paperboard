@@ -52,7 +52,8 @@ pub async fn blocks(panel: Option<&str>, at: &At, json: bool) -> Result<ExitCode
     } else {
         offer.projects.iter().for_each(|own| println!("project {}  {}", own.id, own.name));
         offer.blocks.iter().for_each(|block| println!("{}", line(block)));
-        eprintln!("A block's ID is {0}:block, or {0}:project/block.", own.info.id);
+        let of_projects = if offer.projects.is_empty() { String::new() } else { format!(", or {}:project/block", own.info.id) };
+        eprintln!("A block's ID is {}:block{of_projects}.", own.info.id);
     }
     Ok(ExitCode::SUCCESS)
 }

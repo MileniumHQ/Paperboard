@@ -7,8 +7,10 @@
 //!
 //! - There are four kinds: a command does something, a value is read, an event tells that something
 //!   happened, and a type says what the others take and give.
-//! - A block is named `kind.id`, or `project/kind.id` when it's about one of the panel's projects, such
-//!   as a server or a bot.
+//! - A block goes by its ID, which only one command, value or event of a panel has. A type is named
+//!   `type.id`. What one is about, such as a server, is among its inputs.
+//! - Only Bot Creator still has blocks of a project, which are named `project/id`. Each has a set, and
+//!   can be used in the projects that have that.
 //! - What's said of one is English, in the code beside it: agents and scripts read it. Errors are in the
 //!   language of whoever asks, as they can end up before a person.
 //! - Types are `text`, `number`, `boolean`, `timestamp` and `duration` (milliseconds), `color`
@@ -154,7 +156,7 @@ pub struct WidgetOption {
     pub choices: Vec<Choice>,
 }
 
-/// Something of the panel's that blocks are about, such as one server.
+/// Something of the panel's that blocks are about, such as one bot. Only Bot Creator has these.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Project {
@@ -174,14 +176,6 @@ pub enum Kind {
     Type,
 }
 
-impl Kind {
-    const ALL: [(Self, &str); 4] = [(Self::Command, "command"), (Self::Value, "value"), (Self::Event, "event"), (Self::Type, "type")];
-
-    fn word(self) -> &'static str {
-        Self::ALL.iter().find(|(kind, _)| *kind == self).map_or("", |(_, word)| word)
-    }
-}
-
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Block {
@@ -190,6 +184,9 @@ pub struct Block {
     /// Empty for one of the panel as a whole. Otherwise it's used in a project that has this set.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub set: String,
+    /// What it can be used with, when that's not all there is of the panel's: the names of some servers.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub group: String,
     /// What there's to know that its ID doesn't say.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub description: String,
@@ -211,7 +208,7 @@ pub struct Block {
     /// A value that can be listened to.
     #[serde(skip_serializing_if = "no")]
     pub changes: bool,
-    /// A type whose values can be asked for.
+    /// A type whose values can be asked for. Those that aren't in `all` are only Bot Creator's.
     #[serde(skip_serializing_if = "no")]
     pub listed: bool,
     /// All that there are of a type now, by name. An input of it has to be one of these.
@@ -254,9 +251,6 @@ pub struct Field {
     /// Of a type: it isn't in the value, and is asked for. Only Bot Creator has these.
     #[serde(skip_serializing_if = "no")]
     pub asked: bool,
-    /// Asking for it takes a project.
-    #[serde(skip_serializing_if = "no")]
-    pub in_project: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -396,6 +390,11 @@ impl Block {
         Self { listed: true, all: Some(all.into_iter().collect()), ..self }
     }
 
+    /// It can't be used with others than these, which are named with commas between.
+    pub fn only_for(self, names: impl Into<String>) -> Self {
+        Self { group: names.into(), ..self }
+    }
+
     /// The field that has its ID, of a type that has one.
     fn known_by(&self) -> Option<&str> {
         self.fields.iter().find(|field| self.gives == "text" && !field.asked).map(|field| field.key.as_str())
@@ -403,7 +402,7 @@ impl Block {
 
     /// Its name within its panel or project.
     pub fn entry(&self) -> String {
-        format!("{}.{}", self.kind.word(), self.id)
+        if self.kind == Kind::Type { format!("type.{}", self.id) } else { self.id.clone() }
     }
 }
 
@@ -454,10 +453,6 @@ impl Field {
 
     pub fn asked(self) -> Self {
         Self { asked: true, ..self }
-    }
-
-    pub fn in_project(self) -> Self {
-        Self { asked: true, in_project: true, ..self }
     }
 }
 
@@ -731,31 +726,27 @@ impl Blocks {
     }
 
     /// Whether anyone wants to hear of this one with these values. `project` is empty for the panel's own.
-    pub fn heard(&self, project: &str, entry: &str, values: &Value) -> bool {
-        self.listeners.iter().any(|own| own.is(project, entry, values))
+    pub fn heard(&self, project: &str, event: &str, values: &Value) -> bool {
+        self.listeners.iter().any(|own| own.is(project, event, values))
     }
 
     /// An event of this ID happened.
     pub fn happened(&self, project: &str, event: &str, values: &Value) {
-        self.tell(project, &format!("event.{event}"), values);
+        for own in self.listeners.iter().filter(|own| own.is(project, event, values)) {
+            own.to.tell(BlockNews::Happened { value: values.clone() });
+        }
     }
 
     /// A value of this ID isn't what it was.
     pub fn changed(&self, project: &str, value: &str) {
-        self.tell(project, &format!("value.{value}"), &Value::Null);
-    }
-
-    fn tell(&self, project: &str, entry: &str, values: &Value) {
-        for own in self.listeners.iter().filter(|own| own.is(project, entry, values)) {
-            own.to.tell(BlockNews::Happened { value: values.clone() });
-        }
+        self.happened(project, value, &Value::Null);
     }
 }
 
 impl Listener {
-    fn is(&self, project: &str, entry: &str, values: &Value) -> bool {
+    fn is(&self, project: &str, id: &str, values: &Value) -> bool {
         let (own, name) = self.block.split_once('/').unwrap_or(("", &self.block));
-        own == project && name == entry && self.only.iter().all(|(key, only)| values.get(key) == Some(only))
+        own == project && name == id && self.only.iter().all(|(key, only)| values.get(key) == Some(only))
     }
 
     fn offers(&mut self, offer: Offer) {
@@ -795,14 +786,21 @@ fn understand(want: BlockWant, offer: &Offer, lang: &str) -> Result<Understood, 
         BlockWant::Read { block, inputs } => call(Does::Read, &block, Kind::Value, inputs),
         BlockWant::Values { block } if let Some((Block { all: Some(all), .. }, _)) = offer.find(&block) => Ok(Understood::Known(json!(all))),
         BlockWant::Values { block } => call(Does::Values, &block, Kind::Type, Map::new()),
-        BlockWant::Choices { block, input, inputs } => {
-            let (found, project) = find(offer, &block, &[Kind::Command, Kind::Value, Kind::Event], lang)?;
+        BlockWant::Choices { block, input, mut inputs } => {
+            let (found, project) = find(offer, &block, &[Kind::Command, Kind::Value], lang)?;
             found.inputs.iter().find(|own| own.key == input && own.asks).ok_or_else(|| none(&block))?;
-            Ok(Understood::Call { does: Does::Choices(input), project: project.into(), id: found.entry(), inputs, gives: None })
+            for field in &found.inputs {
+                if let Some(given) = inputs.get_mut(&field.key)
+                    && let Some(id) = offer.known(field, given, lang)?
+                {
+                    *given = id;
+                }
+            }
+            Ok(Understood::Call { does: Does::Choices(input), project: project.into(), id: found.id.clone(), inputs, gives: None })
         }
         BlockWant::Field { block, field, value } => {
             let (found, project) = find(offer, &block, &[Kind::Type], lang)?;
-            let own = found.fields.iter().find(|own| own.key == field && (!own.in_project || !project.is_empty())).ok_or_else(|| none(&block))?;
+            let own = found.fields.iter().find(|own| own.key == field).ok_or_else(|| none(&block))?;
             if let Some(why) = offer.problem(&found.id, &value, lang) {
                 return Err(why);
             }
@@ -827,7 +825,7 @@ pub struct Call {
     pub does: Does,
     /// Empty for the panel's own.
     pub project: String,
-    /// The block's, with its kind before it when it's asked for choices.
+    /// The block's.
     pub id: String,
     pub inputs: Inputs,
     pub lang: String,
@@ -1071,7 +1069,7 @@ mod tests {
         let kick = [own("player"), text("reason").longest(5).maybe(), text("mode").one_of(["soft", "hard"]).default("soft")];
         let more = [number("times").whole().within(1., 3.).maybe(), field("key", "secret").maybe()];
         all.add("server", [command("kick").with(kick).with(more).gives("list<player>"), event("joined").tells([own("player")])]);
-        all.add("", [value("players", "list<player>").changes(), kind("player", "object").with([text("name"), flag("online").in_project()])]);
+        all.add("", [value("players", "list<player>").changes(), kind("player", "object").with([text("name"), flag("online").asked()])]);
         all
     }
 
@@ -1087,7 +1085,7 @@ mod tests {
         }
 
         async fn why(&mut self, inputs: Value) -> String {
-            assert!(self.ask(1, json!({ "is": "run", "block": "s1/command.kick", "inputs": inputs })).is_none());
+            assert!(self.ask(1, json!({ "is": "run", "block": "s1/kick", "inputs": inputs })).is_none());
             self.hears().await["why"].as_str().unwrap().into()
         }
     }
@@ -1102,7 +1100,7 @@ mod tests {
     fn a_good_offer_has_no_mistakes_and_a_bad_one_does() {
         assert_eq!(offer("en").mistakes(), Vec::<String>::new());
         let mut bad = Offer::default();
-        bad.add("", [command("one").gives("nothing"), event("two"), event("two")]);
+        bad.add("", [command("one").gives("nothing"), event("two"), value("two", "text")]);
         assert_eq!(bad.mistakes().len(), 2, "{:?}", bad.mistakes());
     }
 
@@ -1117,20 +1115,18 @@ mod tests {
         assert_eq!(line.why(json!({ "player": ann, "mode": "odd" })).await, "mode has to be one of these: soft, hard.");
         assert_eq!(line.why(json!({ "player": ann, "times": 1.5 })).await, "times has to be a whole number.");
         assert_eq!(line.why(json!({ "player": ann, "times": 4 })).await, "times can't be more than 3.");
-        assert!(line.ask(1, json!({ "is": "read", "block": "s2/value.players" })).is_none());
-        assert_eq!(line.hears().await["why"], "There's no block s2/value.players here.");
+        assert!(line.ask(1, json!({ "is": "read", "block": "s2/players" })).is_none());
+        assert_eq!(line.hears().await["why"], "There's no block s2/players here.");
 
-        let call = line.ask(2, json!({ "is": "run", "block": "s1/command.kick", "inputs": { "player": ann, "key": "k", "reason": "" } })).unwrap();
+        let call = line.ask(2, json!({ "is": "run", "block": "s1/kick", "inputs": { "player": ann, "key": "k", "reason": "" } })).unwrap();
         assert_eq!((call.project.as_str(), call.id.as_str(), call.does), ("s1", "kick", Does::Run));
         assert_eq!((call.inputs.text("mode"), call.inputs.secret("key"), call.inputs.get("reason")), ("soft", "k", None));
         call.reply.done(json!([{ "name": 1 }]));
         assert_eq!(line.hears().await["is"], "failed", "it gave something else than it said");
-        drop(line.ask(2, json!({ "is": "read", "block": "value.players" })).unwrap());
+        drop(line.ask(2, json!({ "is": "read", "block": "players" })).unwrap());
         assert_eq!(line.hears().await["why"], "It stopped before it was done.");
         let field = |block: &str| json!({ "is": "field", "block": block, "field": "online", "value": ann });
-        assert!(line.ask(2, field("type.player")).is_none(), "it takes a project");
-        line.hears().await;
-        line.ask(2, field("s1/type.player")).unwrap().reply.done(true);
+        line.ask(2, field("type.player")).unwrap().reply.done(true);
         assert_eq!(line.hears().await, json!({ "is": "done", "value": true }));
     }
 
@@ -1144,7 +1140,7 @@ mod tests {
         };
         let mut line = line();
         let mut say = |all: &[(&str, &str)], server: Value| {
-            let asked = json!({ "ask": 1, "lang": "en", "want": { "is": "run", "block": "command.start", "inputs": { "server": server } } });
+            let asked = json!({ "ask": 1, "lang": "en", "want": { "is": "run", "block": "start", "inputs": { "server": server } } });
             line.0.hear(Said::Asked(7, line.1.clone(), asked), |_| offer(all))
         };
         let all = [("Survival", "s-1"), ("Lobby", "s-2"), ("lobby", "s-3")];
@@ -1170,7 +1166,7 @@ mod tests {
     #[tokio::test]
     async fn work_that_nobody_waits_for_is_stopped() {
         let mut line = line();
-        let read = json!({ "is": "read", "block": "value.players" });
+        let read = json!({ "is": "read", "block": "players" });
         let (working, stopped) = oneshot::channel::<()>();
         line.ask(1, read.clone()).unwrap().reply.with(async move {
             let _working = working;
@@ -1186,14 +1182,14 @@ mod tests {
     async fn listeners_hear_what_they_asked_for() {
         let mut line = line();
         let (ann, bo) = (json!({ "name": "Ann" }), json!({ "name": "Bo" }));
-        line.ask(1, json!({ "is": "listen", "block": "s1/event.joined", "inputs": { "player": ann } }));
-        line.ask(2, json!({ "is": "listen", "block": "value.players" }));
+        line.ask(1, json!({ "is": "listen", "block": "s1/joined", "inputs": { "player": ann } }));
+        line.ask(2, json!({ "is": "listen", "block": "players" }));
         line.ask(3, json!({ "is": "list" }));
         assert_eq!(line.hears().await["value"]["projects"][0]["id"], "s1");
         assert!(
-            line.0.heard("s1", "event.joined", &json!({ "player": ann }))
-                && !line.0.heard("s1", "event.joined", &json!({ "player": bo }))
-                && !line.0.heard("", "event.joined", &Value::Null)
+            line.0.heard("s1", "joined", &json!({ "player": ann }))
+                && !line.0.heard("s1", "joined", &json!({ "player": bo }))
+                && !line.0.heard("", "joined", &Value::Null)
         );
         line.0.happened("s1", "joined", &json!({ "player": bo }));
         line.0.happened("s1", "joined", &json!({ "player": ann }));
@@ -1206,6 +1202,6 @@ mod tests {
         assert_eq!(line.hears().await["is"], "failed");
         assert_eq!(line.hears().await["value"]["projects"], json!([]));
         line.0.hear(Said::Ended(7), offer);
-        assert!(!line.0.heard("", "value.players", &Value::Null));
+        assert!(!line.0.heard("", "players", &Value::Null));
     }
 }

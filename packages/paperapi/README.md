@@ -27,8 +27,8 @@ others, through `@mileniumhq/paperapi/client`. It runs in Node, Bun and Deno:
 import { connect } from "@mileniumhq/paperapi/client";
 
 const paperboard = await connect();
-await paperboard.run("dev.paperboard.terminal:command.new-tab", { name: "Logs" });
-paperboard.listen("dev.paperboard.terminal:event.tab-opened", {}, ({ name }) => console.log(name));
+await paperboard.run("dev.paperboard.terminal:new-tab", { name: "Logs" });
+paperboard.listen("dev.paperboard.terminal:tab-opened", {}, ({ name }) => console.log(name));
 ```
 
 See https://paperboard.dev/docs/developers/scripts/.

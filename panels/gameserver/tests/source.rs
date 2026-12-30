@@ -155,14 +155,6 @@ fn tf2(settings: Value) -> Host {
     source("team-fortress-2", 232_250, put_tf2, settings)
 }
 
-async fn run(app: &mut Window, command: &str, inputs: Value) -> Result<Value, String> {
-    app.run(&format!("one/command.{command}"), inputs).await
-}
-
-async fn read(app: &mut Window, value: &str) -> Value {
-    app.read(&format!("one/value.{value}"), json!({})).await.unwrap()
-}
-
 async fn reads(app: &mut Window, value: &str, wanted: Value) {
     let mut own = Value::Null;
     for _ in 0..500 {
@@ -217,7 +209,7 @@ async fn a_server_starts_as_it_is_set_and_its_password_stays_nowhere() {
 
     // It writes down what it's set to at each map
     run(app, "change-map", json!({"map": "gm_flatgrass"})).await.unwrap();
-    reads(app, "current-map", json!("gm_flatgrass")).await;
+    reads(app, "maps.current", json!("gm_flatgrass")).await;
     run(app, "say", json!({"message": "Hall\u{f6}chen"})).await.unwrap();
     while !read(app, "console-output").await.as_str().unwrap().contains("Console: Hall\u{f6}chen") {
         tokio::time::sleep(Duration::from_millis(20)).await;
@@ -236,7 +228,7 @@ async fn a_server_starts_as_it_is_set_and_its_password_stays_nowhere() {
     let logs = ["0", "1"].map(|own| text(a.server.join(format!("logs/L-2026-12-24-{own}.log"))));
     assert!(logs.iter().all(|own| own.contains("\"sv_password\" = \"*********\"")), "{logs:?}");
     // The next one starts there
-    assert_eq!(app.read("one/value.option", json!({"option": "map"})).await.unwrap(), json!("gm_flatgrass"));
+    assert_eq!(read(app, "options.map").await, json!("gm_flatgrass"));
 }
 
 #[tokio::test]
@@ -246,7 +238,7 @@ async fn players_and_bans_are_kept_as_v0_5_did() {
     let mut app = a.computer.window().await;
     let app = &mut app;
     let who = |name: &str| json!({ "player": name });
-    assert_eq!(read(app, "banned-players").await, json!(["Rude"]));
+    assert_eq!(read(app, "players.banned").await, json!(["Rude"]));
     run(app, "start-server", json!({})).await.unwrap();
     assert_eq!(text(install.join("garrysmod/cfg/banned_user.cfg")), "banid 0 STEAM_0:0:9\n");
 
@@ -261,14 +253,14 @@ async fn players_and_bans_are_kept_as_v0_5_did() {
         ],
     )
     .await;
-    reads(app, "online-players", json!(["Ash", "x<9> \"y\" <b>"])).await;
-    reads(app, "bots", json!(1)).await;
+    reads(app, "servers.players", json!(["Ash", "x<9> \"y\" <b>"])).await;
+    reads(app, "figures.bots", json!(1)).await;
     run(app, "kick-player", who("Bot01")).await.unwrap();
-    reads(app, "bots", json!(0)).await;
+    reads(app, "figures.bots", json!(0)).await;
 
     run(app, "ban-player", who("Ash")).await.unwrap();
     run(app, "unban-player", who("Rude")).await.unwrap();
-    assert_eq!(read(app, "banned-players").await, json!(["Ash"]));
+    assert_eq!(read(app, "players.banned").await, json!(["Ash"]));
     assert_eq!(text(install.join("garrysmod/cfg/banned_user.cfg")), "banid 0 STEAM_0:1:7\n");
     let bans: Value = serde_json::from_str(&text(a.server.join("bans.json"))).unwrap();
     assert_eq!((&bans[0]["steamId"], &bans[0]["name"], bans.as_array().unwrap().len()), (&json!("STEAM_0:1:7"), &json!("Ash"), 1));
@@ -291,7 +283,7 @@ async fn an_update_keeps_what_is_the_owners() {
     let app = &mut app;
     run(app, "start-server", json!({})).await.unwrap();
     run(app, "stop-server", json!({})).await.unwrap();
-    run(app, "update-server", json!({})).await.unwrap();
+    run(app, "install-software", json!({})).await.unwrap();
     assert_eq!(read(app, "update").await, json!({"installed": "27", "latest": "27", "available": false}));
     run(app, "start-server", json!({})).await.unwrap();
     // A copy of what's written meanwhile would be half of it, so the backup says what it has
@@ -306,11 +298,11 @@ async fn an_update_keeps_what_is_the_owners() {
     assert_eq!(text(game.join("sv.db")), "all they have");
 
     // A new one comes from Steam alone
-    let new = app.run("command.create-server", json!({"game": "garrys-mod", "name": "New"})).await.unwrap();
+    let new = app.run("create-server", json!({"game": "garrys-mod", "name": "New"})).await.unwrap();
     let new = new.as_str().unwrap().to_string();
-    app.run(&format!("{new}/command.update-server"), json!({})).await.unwrap();
-    app.run(&format!("{new}/command.start-server"), json!({})).await.unwrap();
-    app.run(&format!("{new}/command.stop-server"), json!({})).await.unwrap();
+    app.run("install-software", of(&new, json!({}))).await.unwrap();
+    app.run("start-server", of(&new, json!({}))).await.unwrap();
+    app.run("stop-server", of(&new, json!({}))).await.unwrap();
 }
 
 #[tokio::test]
@@ -321,7 +313,7 @@ async fn a_server_plays_the_maps_that_are_chosen_for_it() {
     let mut app = a.computer.window().await;
     let app = &mut app;
     let set = |maps: &[&str]| json!({ "maps": maps });
-    assert_eq!(read(app, "map-rotation").await, json!(["pl_upward", "workshop/454118349"]));
+    assert_eq!(read(app, "maps.rotation").await, json!(["pl_upward", "workshop/454118349"]));
     run(app, "start-server", json!({})).await.unwrap();
 
     let wanted = format!("-game tf -console -ip 0.0.0.0 -port {} -nohltv +maxplayers 24 +sv_lan 0 +exec paperboard_secrets.cfg +map ctf_2fort", a.port);
@@ -340,10 +332,10 @@ async fn a_server_plays_the_maps_that_are_chosen_for_it() {
     run(app, "set-map-rotation", set(&["pl_badwater", "ctf_2fort"])).await.unwrap();
     assert_eq!(cycle(text(cfg.join("paperboard_mapcycle.txt"))), ["pl_badwater", "ctf_2fort"]);
     run(app, "remove-workshop-map", json!({"map": "workshop/454118349"})).await.unwrap();
-    assert_eq!(read(app, "workshop-maps").await, json!([]));
+    assert_eq!(read(app, "maps.workshop").await, json!([]));
 
-    run(app, "reset-map-rotation", json!({})).await.unwrap();
-    assert_eq!(read(app, "map-rotation").await, json!(["ctf_2fort", "pl_upward"]));
+    run(app, "set-map-rotation", json!({})).await.unwrap();
+    assert_eq!(read(app, "maps.rotation").await, json!(["ctf_2fort", "pl_upward"]));
     assert!(!cfg.join("paperboard_mapcycle.txt").exists() && !text(cfg.join("server.cfg")).contains("mapcyclefile"));
     run(app, "stop-server", json!({})).await.unwrap();
     let ran = text(install.join("ran"));
@@ -378,7 +370,7 @@ async fn sourcemod_keeps_what_someone_did_with_it() {
     put_program(&a.server.join("cfg/sourcemod/sourcemod.cfg"), "mine");
     let mut app = a.computer.window().await;
     let app = &mut app;
-    let turn = |plugin: &str, on: bool| json!({ "plugin": plugin, "on": on });
+    let turn = |plugin: &str, on: bool| json!({ "file": plugin, "on": on });
 
     // Off, it has the game load nothing
     run(app, "start-server", json!({})).await.unwrap();
@@ -388,7 +380,7 @@ async fn sourcemod_keeps_what_someone_did_with_it() {
     assert_eq!((text(admins.clone()), text(a.server.join("cfg/sourcemod/sourcemod.cfg"))), ("// Mine\n\"[U:1:9]\" \"bce\"\n".into(), "mine".into()));
     // It would try this one too, and fail
     assert!(!a.server.join("addons/metamod.vdf").exists());
-    assert_eq!(read(app, "plugins").await, json!(["funvotes.smx", "mapchooser.smx"]));
+    assert_eq!(read(app, "plugins.file").await, json!(["funvotes.smx", "mapchooser.smx"]));
     fs::write(a.server.join("addons/sourcemod/plugins/broken.smx"), "FFPS").unwrap();
     run(app, "set-plugin", turn("broken.smx", false)).await.unwrap();
 
@@ -401,13 +393,13 @@ async fn sourcemod_keeps_what_someone_did_with_it() {
     let why = run(app, "set-plugin", turn("broken.smx", true)).await.unwrap_err();
     assert!(why.contains("Native \"Nope\" was not found."), "{why}");
     for own in ["funvotes.smx", "../../../../players.json"] {
-        assert!(run(app, "remove-plugin", json!({ "plugin": own })).await.is_err(), "{own}");
+        assert!(run(app, "delete-plugin", json!({ "file": own })).await.is_err(), "{own}");
     }
-    run(app, "remove-plugin", json!({"plugin": "broken.smx"})).await.unwrap();
-    assert_eq!(read(app, "plugins").await, json!(["funvotes.smx", "mapchooser.smx"]));
+    run(app, "delete-plugin", json!({"file": "broken.smx"})).await.unwrap();
+    assert_eq!(read(app, "plugins.file").await, json!(["funvotes.smx", "mapchooser.smx"]));
 
     run(app, "make-admin", json!({"player": "[U:1:15]"})).await.unwrap();
-    assert_eq!(read(app, "admins").await, json!(["[U:1:15]"]));
+    assert_eq!(read(app, "players.admin").await, json!(["[U:1:15]"]));
     assert_eq!(text(admins.clone()), "// Mine\n\"[U:1:9]\" \"bce\"\n\"[U:1:15]\" \"99:z\"\n");
     assert!(run(app, "make-admin", json!({"player": "[U:1:1]\" \"z"})).await.is_err());
 
@@ -415,7 +407,7 @@ async fn sourcemod_keeps_what_someone_did_with_it() {
     run(app, "stop-server", json!({})).await.unwrap();
     let ran = text(install.join("ran"));
     assert!(ran.contains("sm plugins unload funvotes.smx\n") && ran.contains("sm_reloadadmins"), "{ran}");
-    run(app, "update-server", json!({})).await.unwrap();
+    run(app, "install-software", json!({})).await.unwrap();
     run(app, "start-server", json!({})).await.unwrap();
     run(app, "stop-server", json!({})).await.unwrap();
     assert!(!install.join("tf/addons").is_symlink() && !install.join("tf/cfg/sourcemod").is_symlink());
@@ -453,11 +445,11 @@ async fn counter_strike_2_is_set_and_told_its_own_way() {
     while !read(app, "console-output").await.as_str().unwrap().contains("Rude is banned and was put out as they joined.") {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    reads(app, "online-players", json!(["Ash"])).await;
+    reads(app, "servers.players", json!(["Ash"])).await;
     run(app, "ban-player", json!({"player": "Ash"})).await.unwrap();
     assert!(run(app, "change-map", json!({"map": "de_dust2_vanity"})).await.is_err());
     run(app, "change-map", json!({"map": "de_inferno"})).await.unwrap();
-    reads(app, "current-map", json!("de_inferno")).await;
+    reads(app, "maps.current", json!("de_inferno")).await;
     run(app, "stop-server", json!({})).await.unwrap();
     let ran = text(install.join("ran"));
     let kicks: Vec<_> = ran.lines().filter(|own| own.starts_with("kickid") || own.contains("banid")).collect();

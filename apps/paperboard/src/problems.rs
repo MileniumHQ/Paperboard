@@ -1,5 +1,5 @@
 //! What went wrong in the panels of every computer, on their tiles. Each computer's comes over a line to
-//! Paperboard's own blocks there, as a flow would use it.
+//! Paperboard's own blocks there, as a script would use it.
 use std::{cell::Cell, rc::Rc};
 
 use gpui::{prelude::FluentBuilder, *};
@@ -13,7 +13,7 @@ use serde_json::{Map, json};
 
 use crate::shell::Shell;
 
-const PROBLEMS: &str = "value.problems";
+const PROBLEMS: &str = "problems";
 /// Between the list and the window's edges.
 const EDGE: f32 = 8.;
 /// How far inside the list the middle of its tail stays.
@@ -220,7 +220,7 @@ impl Shell {
                 .child(icon("close", ui::ICON_SIZE_SMALL))
                 .on_click(cx.listener(move |shell, _, _, _| {
                     let inputs = Map::from_iter([("problem".to_string(), problem.clone())]);
-                    shell.ask_line(view, BlockWant::Run { block: "command.dismiss-problem".into(), inputs });
+                    shell.ask_line(view, BlockWant::Run { block: "dismiss-problem".into(), inputs });
                 }));
             let title = div().text_size(px(ui::TEXT_SIZE_4)).font_weight(FontWeight::SEMIBOLD).child(own.title.clone());
             let hint = div().text_size(px(ui::TEXT_SIZE_2)).text_color(theme.text_subtle).child(hint);

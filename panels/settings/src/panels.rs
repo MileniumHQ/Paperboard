@@ -72,7 +72,7 @@ fn known(
     lang: &str,
     id: &str,
 ) -> impl Future<Output = Result<Value, String>> + Send + use<> {
-    let want = BlockWant::Read { block: "value.panels".into(), inputs: Default::default() };
+    let want = BlockWant::Read { block: "panels".into(), inputs: Default::default() };
     let (all, id) = (paperboard.ask(panel, on, lang, want, watch::Sender::new(0.)), id.to_string());
     async move { Ok(all.await?.as_array().into_iter().flatten().find(|own| own["id"] == *id).cloned().unwrap_or_default()) }
 }

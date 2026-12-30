@@ -42,7 +42,7 @@ impl Paperboard {
         far: watch::Sender<f64>,
     ) -> impl Future<Output = Result<Value, String>> + Send + use<> {
         let inputs = if let Value::Object(inputs) = inputs { inputs } else { Default::default() };
-        self.ask(panel, on, lang, BlockWant::Run { block: format!("command.{command}"), inputs }, far)
+        self.ask(panel, on, lang, BlockWant::Run { block: command.into(), inputs }, far)
     }
 
     pub fn ask(

@@ -1,4 +1,4 @@
-//! Servers as flows and agents use them, without a window.
+//! Servers as scripts and agents use them, without a window.
 #![cfg(unix)]
 mod common;
 
@@ -9,12 +9,29 @@ use paper::Control;
 use serde_json::{Value, json};
 use testkit::{Computer, Window, service};
 
+/// These inputs, and which server it's about.
+fn of(server: &str, mut inputs: Value) -> Value {
+    inputs["server"] = server.into();
+    inputs
+}
+
 async fn run(app: &mut Window, command: &str, inputs: Value) -> Result<Value, String> {
-    app.run(&format!("one/command.{command}"), inputs).await
+    app.run(command, of("one", inputs)).await
 }
 
 async fn read(app: &mut Window, value: &str, inputs: Value) -> Result<Value, String> {
-    app.read(&format!("one/value.{value}"), inputs).await
+    app.read(value, of("one", inputs)).await
+}
+
+/// One of the things that are told of the only server.
+async fn told(app: &mut Window, what: &str) -> Value {
+    app.read("servers", none()).await.unwrap()[0][what].take()
+}
+
+/// The names of the players of whom this is so.
+async fn who(app: &mut Window, is: &str) -> Vec<String> {
+    let all = read(app, "players", none()).await.unwrap();
+    all.as_array().unwrap().iter().filter(|own| own[is] == true).map(|own| own["name"].as_str().unwrap().into()).collect()
 }
 
 /// Reads this until it is so, as the server prints things in its own time.
@@ -40,39 +57,42 @@ async fn a_server_starts_talks_and_ends_by_blocks() {
     let a = host("a");
     let mut app = a.computer.window().await;
     let app = &mut app;
-    assert_eq!(app.read("value.servers", none()).await, Ok(json!(["one"])));
-    assert_eq!(app.field("type.server", "name", &json!("one")).await, Ok(json!("Server a")));
-    assert!(app.read("value.server", json!({ "server": "two" })).await.is_err());
+    let all = app.read("servers", none()).await.unwrap();
+    assert_eq!((&all[0]["id"], &all[0]["name"], &all[0]["status"], &all[0]["players"]), (&json!("one"), &json!("Server a"), &json!("offline"), &json!([])));
+    assert_eq!(app.read("eula", json!({ "server": "server A" })).await.unwrap()["accepted"], false);
+    let why = app.read("eula", json!({ "server": "two" })).await.unwrap_err();
+    assert_eq!(why, "server: there's no two. There are: Server a (one).");
 
-    // Nobody accepts Mojang's terms but the person the flow is of
+    // Nobody accepts Mojang's terms but the person themselves
     let why = run(app, "start-server", none()).await.unwrap_err();
     assert!(why.contains("Ask the user") && why.contains("accept-eula") && read(app, "eula", none()).await.unwrap()["accepted"] == false, "{why}");
     run(app, "accept-eula", none()).await.unwrap();
     assert_eq!(read(app, "eula", none()).await.unwrap()["accepted"], true);
 
-    let [started, stopped, crashed] = ["started", "stopped", "crashed"].map(|own| app.listen(&format!("one/event.server-{own}"), none()));
-    let (any, other) = (app.listen("event.server-started", json!({ "server": "one" })), app.listen("event.server-started", json!({ "server": "two" })));
-    let (joined, left) = (app.listen("one/event.player-joined", none()), app.listen("one/event.player-left", none()));
-    let (hello, all) = (app.listen("one/event.chat-message", json!({ "message": "hello" })), app.listen("one/event.chat-message", none()));
+    let [started, stopped, crashed] = ["started", "stopped", "crashed"].map(|own| app.listen(&format!("server-{own}"), none()));
+    let named = app.listen("server-started", json!({ "server": "Server a" }));
+    let (joined, left) = (app.listen("player-joined", none()), app.listen("player-left", none()));
+    let (hello, all) = (app.listen("chat-message", json!({ "message": "hello" })), app.listen("chat-message", none()));
 
     // It's online when that's done
-    assert_eq!(app.run("command.start-server", json!({ "server": "one" })).await, Ok(NONE));
-    assert_eq!(read(app, "server-status", none()).await, Ok(json!("online")));
-    assert_eq!((app.told(started).await, app.told(any).await), (Ok(none()), Ok(json!({ "server": "one" }))));
+    assert_eq!(run(app, "start-server", none()).await, Ok(NONE));
+    assert_eq!(told(app, "status").await, "online");
+    assert_eq!((app.told(started).await, app.told(named).await), (Ok(of("one", none())), Ok(of("one", none()))));
     run(app, "start-server", none()).await.unwrap();
 
     run(app, "run-command", json!({ "command": "Ash joined the game" })).await.unwrap();
-    assert_eq!(app.told(joined).await, Ok(json!({ "player": "Ash" })));
-    assert_eq!((read(app, "online-players", none()).await, read(app, "player-count", none()).await), (Ok(json!(["Ash"])), Ok(json!(1))));
+    assert_eq!(app.told(joined).await, Ok(of("one", json!({ "player": "Ash" }))));
+    assert_eq!(told(app, "players").await, json!(["Ash"]));
+    assert_eq!(who(app, "online").await, ["Ash"]);
     for words in ["bye", "hello there"] {
         run(app, "run-command", json!({ "command": format!("<Ash> {words}") })).await.unwrap();
     }
-    assert_eq!(app.told(all).await, Ok(json!({ "player": "Ash", "message": "bye" })));
-    assert_eq!(app.told(all).await, Ok(json!({ "player": "Ash", "message": "hello there" })));
+    assert_eq!(app.told(all).await, Ok(of("one", json!({ "player": "Ash", "message": "bye" }))));
+    assert_eq!(app.told(all).await, Ok(of("one", json!({ "player": "Ash", "message": "hello there" }))));
     run(app, "run-command", json!({ "command": "<Ash> hello" })).await.unwrap();
-    assert_eq!(app.told(hello).await, Ok(json!({ "player": "Ash", "message": "hello" })));
+    assert_eq!(app.told(hello).await, Ok(of("one", json!({ "player": "Ash", "message": "hello" }))));
     run(app, "kick-player", json!({ "player": "Ash", "reason": "Rude" })).await.unwrap();
-    assert_eq!(app.told(left).await, Ok(json!({ "player": "Ash" })));
+    assert_eq!(app.told(left).await, Ok(of("one", json!({ "player": "Ash" }))));
 
     run(app, "say", json!({ "message": "Good night" })).await.unwrap();
     becomes(app, "console-output", json!({ "lines": 3 }), |own| own.as_str().unwrap().ends_with("[Server] Good night")).await;
@@ -84,20 +104,28 @@ async fn a_server_starts_talks_and_ends_by_blocks() {
 
     // A restart is no stop to who hears of those
     run(app, "restart-server", none()).await.unwrap();
-    assert_eq!(app.told(started).await, Ok(none()));
+    assert_eq!(app.told(started).await, Ok(of("one", none())));
     run(app, "stop-server", none()).await.unwrap();
-    assert_eq!((read(app, "server-status", none()).await, app.told(stopped).await), (Ok(json!("offline")), Ok(none())));
+    assert_eq!((told(app, "status").await, app.told(stopped).await), (json!("offline"), Ok(of("one", none()))));
+    let why = read(app, "why-stopped", none()).await.unwrap();
+    assert_eq!((&why["crashed"], &why["exit-code"], &why["crash-report"]), (&json!(false), &json!(0), &NONE), "{why}");
     assert!(run(app, "restart-server", none()).await.unwrap_err().contains("not online"));
     assert!(run(app, "say", json!({ "message": "Hi" })).await.is_err());
 
-    run(app, "set-restart-after-crash", json!({ "restart": false })).await.unwrap();
+    run(app, "set-automation", json!({ "restart-after-crash": false, "daily-restart": "04:00" })).await.unwrap();
     run(app, "start-server", none()).await.unwrap();
+    fs::create_dir_all(a.server.join("crash-reports")).unwrap();
+    fs::write(a.server.join("crash-reports/crash-1-server.txt"), "Out of dirt").unwrap();
     run(app, "run-command", json!({ "command": "crash" })).await.unwrap();
-    assert_eq!((app.told(stopped).await, app.told(crashed).await), (Ok(none()), Ok(none())));
-    let of = |own: &Window, ask: u32| own.answers.iter().filter(|answer| answer["ask"] == ask).count();
-    assert_eq!((of(app, stopped), of(app, crashed), of(app, other)), (0, 0, 0), "{:?}", app.answers);
+    assert_eq!((app.told(stopped).await, app.told(crashed).await), (Ok(of("one", none())), Ok(of("one", none()))));
+    let more = |own: &Window, ask: u32| own.answers.iter().filter(|answer| answer["ask"] == ask).count();
+    assert_eq!((more(app, stopped), more(app, crashed)), (0, 0), "{:?}", app.answers);
+    let why = read(app, "why-stopped", none()).await.unwrap();
+    assert!(why["crashed"] == true && why["stopped"].as_u64() > Some(0) && why["crash-report"]["text"] == "Out of dirt", "{why}");
+    assert!(why["last-lines"].as_str().unwrap().contains("Ash joined the game"), "{why}");
 
-    run(app, "set-daily-restart", json!({ "hour": "04:00" })).await.unwrap();
+    // Minecraft's own can't
+    assert!(run(app, "set-automation", json!({ "automatic-updates": true })).await.unwrap_err().contains("install-software"));
     let automation = read(app, "automation", none()).await.unwrap();
     assert_eq!((&automation["restart-after-crash"], &automation["daily-restart"]), (&json!(false), &json!("04:00")));
 }
@@ -109,33 +137,33 @@ async fn a_server_is_backed_up_and_comes_back_by_blocks() {
     let app = &mut app;
     let world = a.server.join("world.dat");
     fs::write(&world, "first").unwrap();
-    let finished = app.listen("one/event.backup-finished", none());
+    let finished = app.listen("backup-finished", none());
     assert_eq!(read(app, "backups", none()).await, Ok(json!([])));
 
     let made = run(app, "back-up", none()).await.unwrap();
-    assert_eq!((&made["name"], app.told(finished).await), (&json!("Blocks backup"), Ok(json!({ "backup": made }))));
+    assert_eq!((&made["name"], app.told(finished).await), (&NONE, Ok(of("one", json!({ "backup": made })))));
     fs::write(&world, "second").unwrap();
     let second = run(app, "back-up", json!({ "name": "Before the party" })).await.unwrap();
     assert_eq!(read(app, "backups", none()).await, Ok(json!([second, made])));
 
     assert_eq!(run(app, "restore-backup", json!({ "backup": made })).await, Ok(made.clone()));
     assert_eq!(fs::read_to_string(&world).unwrap(), "first");
-    let wrong = json!({ "backup": { "id": "no", "name": null, "created": 0, "size": 0 } });
-    assert_eq!(run(app, "delete-backup", wrong).await, Err("This server has no such backup. Read backups for those it has".into()));
-    run(app, "delete-backup", json!({ "backup": made })).await.unwrap();
+    assert_eq!(run(app, "delete-backup", json!({ "backup": "no" })).await, Err("This server has no such backup. Read backups for those it has".into()));
+    run(app, "delete-backup", json!({ "backup": made["id"] })).await.unwrap();
     assert_eq!(read(app, "backups", none()).await, Ok(json!([second])));
 
     // Another of the last one
-    let copy = app.run("command.create-server-from-backup", json!({ "name": "Copy", "server": "one" })).await.unwrap();
-    assert_eq!(app.read("value.servers", none()).await, Ok(json!(["one", copy])));
+    let copy = app.run("create-server-from-backup", json!({ "name": "Copy", "server": "one" })).await.unwrap();
+    assert_eq!(app.read("servers", none()).await.unwrap()[1]["id"], copy);
     let folder = a.server.with_file_name(copy.as_str().unwrap());
     assert_eq!(fs::read_to_string(folder.join("world.dat")).unwrap(), "second");
-    app.run("command.remove-server", json!({ "server": copy })).await.unwrap();
-    assert_eq!(app.read("value.servers", none()).await, Ok(json!(["one"])));
+    app.run("remove-server", json!({ "server": copy })).await.unwrap();
+    assert_eq!(app.read("servers", none()).await.unwrap().as_array().unwrap().len(), 1);
 
     assert_eq!(read(app, "routine-backups", none()).await, Ok(NONE));
     assert!(run(app, "set-routine-backups", json!({ "hours": 5, "keep": 2 })).await.is_err());
-    let routine = run(app, "set-routine-backups", json!({ "hours": 6, "keep": 2 })).await.unwrap();
+    run(app, "set-routine-backups", json!({ "hours": 6, "keep": 2 })).await.unwrap();
+    let routine = read(app, "routine-backups", none()).await.unwrap();
     assert_eq!((&routine["every-hours"], &routine["keep"]), (&json!(6), &json!(2)));
     run(app, "stop-routine-backups", none()).await.unwrap();
     assert_eq!(read(app, "routine-backups", none()).await, Ok(NONE));
@@ -163,31 +191,32 @@ async fn players_rules_worlds_and_files_are_changed_by_blocks() {
 
     // Players
     run(app, "whitelist-player", json!({ "player": "ash" })).await.unwrap();
-    assert_eq!(read(app, "whitelisted-players", none()).await, Ok(json!(["Ash"])));
+    assert_eq!(who(app, "whitelisted").await, ["Ash"]);
     run(app, "unwhitelist-player", json!({ "player": "Ash" })).await.unwrap();
-    assert_eq!(read(app, "whitelisted-players", none()).await, Ok(json!([])));
+    assert!(who(app, "whitelisted").await.is_empty());
     run(app, "ban-player", json!({ "player": "Birch" })).await.unwrap();
-    assert_eq!(read(app, "banned-players", none()).await, Ok(json!(["Birch"])));
-    assert!(run(app, "op-player", json!({ "player": "nobody" })).await.unwrap_err().contains("No Minecraft account"));
-    assert_eq!(read(app, "player-by-uuid", json!({ "uuid": old.replace('-', "") })).await, Ok(json!("Cedar")));
+    assert_eq!(who(app, "banned").await, ["Birch"]);
+    assert!(run(app, "make-admin", json!({ "player": "nobody" })).await.unwrap_err().contains("No Minecraft account"));
+    let all = read(app, "players", none()).await.unwrap();
+    assert_eq!(all.as_array().unwrap().iter().find(|own| own["name"] == "Cedar").unwrap()["id"], old);
     let cedar = json!({
         "player": "Cedar", "play-time": 60_000, "deaths": 2, "mob-kills": 0, "player-kills": 0, "jumps": 7, "blocks-mined": 11, "distance": 2500,
     });
     assert_eq!(read(app, "player-statistics", none()).await, Ok(json!([cedar])));
-    assert_eq!(read(app, "statistics-of", json!({ "player": "cedar" })).await, Ok(cedar));
+    assert_eq!(read(app, "player-statistics", json!({ "player": "cedar" })).await, Ok(json!([cedar])));
 
     // Rules
-    assert_eq!(read(app, "game-rule", json!({ "rule": "keep_inventory" })).await, Ok(json!("false")));
+    assert_eq!(read(app, "game-rules", none()).await.unwrap()["keep_inventory"], false);
     assert!(run(app, "set-game-rule", json!({ "rule": "keep_inventory", "value": "maybe" })).await.unwrap_err().contains("can't be maybe"));
     run(app, "set-game-rule", json!({ "rule": "keep_inventory", "value": "True" })).await.unwrap();
-    assert_eq!(read(app, "game-rule", json!({ "rule": "keep_inventory" })).await, Ok(json!("true")));
+    assert_eq!(read(app, "game-rules", none()).await.unwrap()["keep_inventory"], true);
 
     // Worlds
     let packed = run(app, "export-world", json!({ "world": "world" })).await.unwrap();
     assert_eq!(packed["type"], "application/zip");
     run(app, "import-world", json!({ "file": packed, "world": "Old one" })).await.unwrap();
     run(app, "switch-world", json!({ "world": "old one" })).await.unwrap();
-    assert_eq!(read(app, "active-world", none()).await, Ok(json!("Old one")));
+    assert_eq!(read(app, "worlds", none()).await.unwrap()[0]["name"], "Old one");
     assert!(run(app, "switch-world", json!({ "world": "No" })).await.unwrap_err().contains("create-world"));
     run(app, "create-world", json!({ "world": "New", "seed": "12" })).await.unwrap();
     assert!(run(app, "export-world", json!({ "world": "New" })).await.unwrap_err().contains("next start"));
@@ -197,10 +226,9 @@ async fn players_rules_worlds_and_files_are_changed_by_blocks() {
     assert_eq!(names, [("New", &json!(true), &json!(false)), ("Old one", &json!(false), &json!(true))]);
 
     // Options, and what's in its folder
-    let seed = read(app, "option", json!({ "option": "motd" })).await;
-    assert_eq!(seed, Ok(json!("Hi from a")));
+    assert_eq!(read(app, "options", none()).await.unwrap()["motd"], "Hi from a");
     run(app, "set-option", json!({ "option": "max-players", "value": "7" })).await.unwrap();
-    assert_eq!(read(app, "option", json!({ "option": "max-players" })).await, Ok(json!(7)));
+    assert_eq!(read(app, "options", none()).await.unwrap()["max-players"], 7);
     assert!(run(app, "set-option", json!({ "option": "max-players", "value": "many" })).await.unwrap_err().contains("can't be many"));
     assert!(run(app, "set-option", json!({ "option": "no", "value": 1 })).await.unwrap_err().contains("no option"));
     fs::create_dir_all(a.server.join("plugins/Travel")).unwrap();
@@ -247,23 +275,24 @@ async fn servers_and_what_they_run_are_made_by_blocks() {
     fs::write(computer.dir.path().join("local/endpoints.json"), urls.to_string()).unwrap();
     let mut app = computer.window().await;
     let app = &mut app;
-    let id = app.run("command.create-server", json!({ "game": "minecraft", "name": "Mine" })).await.unwrap();
+    let new = |version: &str| json!({ "game": "minecraft", "name": "Mine", "software": "paper", "version": version });
+    assert!(app.run("create-server", new("1.21.3")).await.is_err(), "that isn't what its maker published");
+    assert_eq!(app.read("servers", none()).await, Ok(json!([])), "it isn't left behind");
+    assert!(app.run("create-server", json!({ "game": "valheim", "name": "No", "software": "paper" })).await.unwrap_err().contains("runs on: steam"));
+    let id = app.run("create-server", new("1.21.4")).await.unwrap();
     let id = id.as_str().unwrap();
-    let to = |own: &str| format!("{id}/{own}");
-    assert!(app.run(&to("command.accept-eula"), none()).await.is_err(), "it has no files yet");
+    assert_eq!((told(app, "software").await, told(app, "version").await), (json!("Paper"), json!("1.21.4")));
     let software = |own: &str, version: &str| json!({ "software": own, "version": version });
-    assert!(app.run(&to("command.install-software"), software("paper", "1.21.3")).await.is_err(), "that isn't what its maker published");
-    app.run(&to("command.install-software"), software("paper", "1.21.4")).await.unwrap();
-    app.run(&to("command.accept-eula"), none()).await.unwrap();
-    assert!(app.read(&to("value.modpack"), none()).await.is_err(), "Paper takes none");
+    app.run("accept-eula", of(id, none())).await.unwrap();
+    assert!(app.read("modpack", of(id, none())).await.unwrap_err().contains("no block modpack"), "Paper takes none");
 
-    app.run(&to("command.install-software"), software("fabric", "1.21.4")).await.unwrap();
-    assert!(app.run(&to("command.install-modpack"), json!({ "modpack": "island", "version": "9" })).await.unwrap_err().contains("no version 9"));
-    app.run(&to("command.install-modpack"), json!({ "modpack": "island", "version": "1" })).await.unwrap();
+    app.run("install-software", of(id, software("fabric", "1.21.4"))).await.unwrap();
+    assert!(app.run("install-modpack", of(id, json!({ "modpack": "island", "version": "9" }))).await.unwrap_err().contains("no version 9"));
+    app.run("install-modpack", of(id, json!({ "modpack": "island", "version": "1" }))).await.unwrap();
     let pack = json!({ "title": "Island Pack", "version": "1", "minecraft": "1.21.4" });
-    assert_eq!(app.read(&to("value.modpack"), none()).await, Ok(pack));
-    app.run(&to("command.remove-modpack"), none()).await.unwrap();
-    assert_eq!(app.read(&to("value.modpack"), none()).await, Ok(NONE));
+    assert_eq!(app.read("modpack", of(id, none())).await, Ok(pack));
+    app.run("remove-modpack", of(id, none())).await.unwrap();
+    assert_eq!(app.read("modpack", of(id, none())).await, Ok(NONE));
     let second = fetch::bytes(&format!("{island}/files/2.mrpack")).await.unwrap();
     let here = app.hear(|news| if let Control::Computers { own, .. } = news { Some(own.id.clone()) } else { None }).await;
     let file = |own: &[u8]| {
@@ -271,15 +300,15 @@ async fn servers_and_what_they_run_are_made_by_blocks() {
         fs::write(&path, own).unwrap();
         json!({ "file": { "name": "a.mrpack", "type": "application/zip", "size": own.len(), "path": path, "computer": here } })
     };
-    assert!(app.run(&to("command.upload-modpack"), file(b"no zip")).await.unwrap_err().contains("damaged"));
-    app.run(&to("command.upload-modpack"), file(&second)).await.unwrap();
-    assert_eq!(app.read(&to("value.modpack"), none()).await.unwrap()["version"], "2");
+    assert!(app.run("upload-modpack", of(id, file(b"no zip"))).await.unwrap_err().contains("damaged"));
+    app.run("upload-modpack", of(id, file(&second))).await.unwrap();
+    assert_eq!(app.read("modpack", of(id, none())).await.unwrap()["version"], "2");
 
-    app.run("command.rename-server", json!({ "server": id, "name": "Ours" })).await.unwrap();
-    assert_eq!(app.field("type.server", "name", &json!(id)).await, Ok(json!("Ours")));
-    app.run("command.remove-server", json!({ "server": id })).await.unwrap();
-    assert_eq!(app.read("value.servers", none()).await, Ok(json!([])));
-    assert!(app.run(&to("command.start-server"), none()).await.is_err());
+    app.run("rename-server", json!({ "server": id, "name": "Ours" })).await.unwrap();
+    assert_eq!(told(app, "name").await, "Ours");
+    app.run("remove-server", json!({ "server": id })).await.unwrap();
+    assert_eq!(app.read("servers", none()).await, Ok(json!([])));
+    assert!(app.run("start-server", of(id, none())).await.is_err());
 }
 
 #[tokio::test]
@@ -318,27 +347,27 @@ async fn plugins_and_packs_are_installed_by_blocks() {
     let app = &mut app;
 
     let travel = json!({ "file": "travel-2.jar", "name": "Travel", "version": "2.0" });
-    assert_eq!(run(app, "install-plugin", json!({ "plugin": "fast-travel" })).await, Ok(travel.clone()));
+    run(app, "install-plugin", json!({ "plugin": "fast-travel" })).await.unwrap();
     assert_eq!(read(app, "plugins", none()).await, Ok(json!([travel])));
     assert!(run(app, "install-plugin", json!({ "plugin": "fast-travel", "version": "7" })).await.unwrap_err().contains("no version 7"));
-    assert!(run(app, "delete-plugin", json!({ "file": "../server.jar" })).await.is_err());
-    run(app, "delete-plugin", json!({ "file": "travel-2.jar" })).await.unwrap();
+    assert!(run(app, "remove-plugin", json!({ "file": "../server.jar" })).await.is_err());
+    run(app, "remove-plugin", json!({ "file": "travel-2.jar" })).await.unwrap();
 
-    // Files that a flow has, from where they are
+    // Files that a script has, from where they are
     let here = app.hear(|news| if let Control::Computers { own, .. } = news { Some(own.id.clone()) } else { None }).await;
     let file = |name: &str, content: Vec<u8>| {
         fs::write(home.join(name), &content).unwrap();
         json!({ "name": name, "type": "application/zip", "size": content.len(), "path": home.join(name), "computer": here })
     };
     run(app, "upload-plugin", json!({ "file": file("own.jar", plugin("Own", "1")) })).await.unwrap();
-    assert_eq!(run(app, "uninstall-plugins", none()).await, Ok(json!(1)));
+    run(app, "remove-all-plugins", none()).await.unwrap();
     soon(|| fs::read_dir(a.server.join("plugins")).unwrap().next().is_none()).await;
     let pack = zipped(&[("pack.mcmeta", r#"{"pack": {"pack_format": 61, "description": "Hills"}}"#), ("data/a/b.json", "{}")]);
     fs::create_dir_all(a.server.join("world/datapacks")).unwrap();
     run(app, "upload-datapack", json!({ "file": file("hills.zip", pack) })).await.unwrap();
-    assert_eq!(read(app, "datapacks", none()).await.unwrap()[0]["name"], "hills.zip");
-    assert!(run(app, "remove-datapack", json!({ "datapack": "no.zip" })).await.is_err());
-    run(app, "remove-datapack", json!({ "datapack": "hills.zip" })).await.unwrap();
+    assert_eq!(read(app, "datapacks", none()).await.unwrap()[0]["file"], "hills.zip");
+    assert!(run(app, "remove-datapack", json!({ "file": "no.zip" })).await.is_err());
+    run(app, "remove-datapack", json!({ "file": "hills.zip" })).await.unwrap();
     assert_eq!(read(app, "datapacks", none()).await, Ok(json!([])));
 }
 
@@ -356,7 +385,7 @@ async fn what_software_keeps_in_its_own_files_is_set_by_blocks() {
 
     let tnt = |value: Value| json!({ "setting": "spigot.max-tnt-per-tick", "value": value });
     let choices = async |app: &mut Window, input: &str, setting: &str| {
-        let want = json!({ "is": "choices", "block": "one/command.set-crossplay-setting", "input": input, "inputs": { "setting": setting } });
+        let want = json!({ "is": "choices", "block": "set-crossplay-setting", "input": input, "inputs": { "server": "Server a", "setting": setting } });
         let ask = app.want(want);
         app.told(ask).await.unwrap()
     };
@@ -367,21 +396,22 @@ async fn what_software_keeps_in_its_own_files_is_set_by_blocks() {
 
     run(app, "set-loader-setting", tnt("20".into())).await.unwrap();
     assert!(fs::read_to_string(&spigot).unwrap().contains("max-tnt-per-tick: 20\n"));
-    assert_eq!(read(app, "loader-setting", json!({ "setting": "spigot.max-tnt-per-tick" })).await, Ok("20".into()));
+    assert_eq!(read(app, "loader-settings", none()).await.unwrap()["spigot.max-tnt-per-tick"], 20);
     assert!(run(app, "set-loader-setting", tnt("many".into())).await.unwrap_err().contains("can't be many"));
     // One whose file isn't there yet
-    assert!(read(app, "loader-setting", json!({ "setting": "paper.anti-xray" })).await.unwrap_err().contains("paper.anti-xray"));
+    let missing = json!({ "setting": "paper.anti-xray", "value": "true" });
+    assert!(run(app, "set-loader-setting", missing).await.unwrap_err().contains("paper.anti-xray"));
 
     let port = |value: u16| json!({ "setting": "geyser.port", "value": value.to_string() });
-    assert_eq!(read(app, "crossplay", none()).await, Ok(false.into()));
-    assert_eq!(read(app, "crossplay-setting", json!({ "setting": "geyser.port" })).await, Ok("19132".into()));
+    assert_eq!(read(app, "crossplay", none()).await.unwrap()["on"], false);
+    assert_eq!(read(app, "crossplay", none()).await.unwrap()["settings"]["geyser.port"], 19132);
     assert!(run(app, "set-crossplay-setting", port(a.port)).await.unwrap_err().contains("the Java server's port"));
     run(app, "set-crossplay-setting", port(19000)).await.unwrap();
-    assert_eq!(read(app, "crossplay-setting", json!({ "setting": "geyser.port" })).await, Ok("19000".into()));
+    assert_eq!(read(app, "crossplay", none()).await.unwrap()["settings"]["geyser.port"], 19000);
     fs::write(geyser.join("floodgate.jar"), plugin("floodgate", "2")).unwrap();
-    assert_eq!(read(app, "crossplay", none()).await, Ok(true.into()));
+    assert_eq!(read(app, "crossplay", none()).await.unwrap()["on"], true);
     run(app, "set-crossplay", json!({ "on": false })).await.unwrap();
-    assert_eq!((read(app, "crossplay", none()).await, geyser.join("geyser.jar").exists()), (Ok(false.into()), false));
+    assert_eq!((&read(app, "crossplay", none()).await.unwrap()["on"], geyser.join("geyser.jar").exists()), (&json!(false), false));
 }
 
 #[tokio::test]
@@ -389,7 +419,7 @@ async fn what_goes_wrong_with_nobody_there_is_told_until_it_s_right_again() {
     let mut a = host("a");
     let settings = a.computer.dir.path().join("configs").join(format!("{ID}.json"));
     let mut app = a.computer.window().await;
-    let finished = app.listen("one/event.backup-finished", none());
+    let finished = app.listen("backup-finished", none());
     run(&mut app, "set-routine-backups", json!({ "hours": 6, "keep": 2 })).await.unwrap();
     // The first one is made at once
     app.told(finished).await.unwrap();
@@ -399,7 +429,7 @@ async fn what_goes_wrong_with_nobody_there_is_told_until_it_s_right_again() {
     fs::write(&settings, "{").unwrap();
     a.computer.again();
     let mut app = a.computer.window().await;
-    assert_eq!(app.read("value.servers", none()).await, Ok(json!([])));
+    assert_eq!(app.read("servers", none()).await, Ok(json!([])));
     assert_eq!(app.problems().await.as_array().unwrap().len(), 1);
     assert_eq!(fs::read(&settings).unwrap(), b"{", "it isn't written over");
     drop(app);

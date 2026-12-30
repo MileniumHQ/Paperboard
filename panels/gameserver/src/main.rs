@@ -56,7 +56,7 @@ use tokio::{sync::mpsc, time::sleep};
 
 use crate::{
     addons::{Browsing, Doing},
-    blocks::Flows,
+    blocks::Waiting,
     catalog::{Catalog, Found, MANY, SOME},
     choosing::Choosing,
     listing::{icon_of, without_codes},
@@ -93,7 +93,7 @@ struct GameServer {
     asked: HashMap<u64, Asker<Then>>,
     last_ticket: u64,
     blocks: Blocks,
-    flows: Flows,
+    waiting: Waiting,
     /// Hears of what was in files that someone picked.
     picked: mpsc::UnboundedSender<Picked>,
     /// When to find out again what someone looks at.
@@ -143,7 +143,7 @@ async fn run() -> Result<()> {
         asked: HashMap::new(),
         last_ticket: 0,
         blocks: Blocks::default(),
-        flows: Flows::new(wishes),
+        waiting: Waiting::new(wishes),
         due: None,
     };
     // Whoever asks first finds the servers too
@@ -169,7 +169,7 @@ async fn run() -> Result<()> {
             for (ticket, went) in answers {
                 match own.asked.remove(&ticket) {
                     Some(asker) => own.went(asker, went),
-                    None => own.flows.answer(ticket, went),
+                    None => own.waiting.answer(ticket, went),
                 }
             }
             own.settle();
@@ -282,14 +282,14 @@ impl GameServer {
         self.panel.hold_ports(self.own.holds());
         let state = self.own.state(&self.panel);
         self.all.own_is(&self.panel, state);
-        self.tell_flows();
+        self.tell_waiting();
         for (view, window) in &self.windows {
             self.all.look(&self.panel, *view, window.looks(self.all.computers()));
         }
         let here = self.panel.own().id.clone();
         self.tiles.iter().for_each(|(view, tile)| self.all.look(&self.panel, *view, tile.looks(&here)));
         let looks = self.all.looks();
-        let wanted = looks.iter().chain(self.flows.looks()).cloned().collect();
+        let wanted = looks.iter().chain(self.waiting.looks()).cloned().collect();
         self.due = self.own.watch(&self.panel, &wanted).into_iter().chain(due).min();
         for look in looks {
             if let Some(seen) = self.own.seen(&look, self.all.computers()[0].seen(&look).is_some()) {
@@ -298,8 +298,8 @@ impl GameServer {
         }
         self.own.told();
         let queries = self.windows.values().flat_map(|window| window.queries(self.all.computers()).into_iter().map(|own| (own, window.lang.clone())));
-        self.catalog.want(&self.panel, queries.chain(self.flows.queries()));
-        self.show_flows();
+        self.catalog.want(&self.panel, queries.chain(self.waiting.queries()));
+        self.show_waiting();
         self.catalog.icons().for_each(|own| self.own.images.want(own, || Some(looking(server::icon(own.into()), self.own.lang.clone()))));
         self.art.web = self.catalog.icons().map(|own| (own.into(), self.own.images.of(own))).collect();
         for (view, window) in &mut self.windows {

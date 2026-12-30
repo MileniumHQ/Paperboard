@@ -73,6 +73,7 @@ fn offer() -> Offer {
             blocks::command("echo").with([text("said")]).gives("text"),
             blocks::command("wipe").about("The wipe").dangerous(),
             blocks::command("long"),
+            blocks::command("sweep").only_for("Attic, Cellar"),
             blocks::command("count").with([field("token", "secret")]).gives("number"),
             blocks::command("weigh").with([field("file", "file")]).gives("number"),
             blocks::value("token", "secret"),
@@ -152,81 +153,81 @@ async fn an_agent_finds_blocks_and_runs_them() {
     let (stopped, mut stops) = tokio::sync::mpsc::unbounded_channel();
     tokio::spawn(serve(daemon.panel().await, stopped));
     let all = agent.hear().await["result"]["content"][0]["text"].to_string();
-    assert!(all.contains(&format!("{ID} — Test (9 blocks) [projects: a \\\"Seaside\\\", b \\\"Hilltop\\\"]")) && all.contains("dev.paperboard.self"), "{all}");
+    assert!(all.contains(&format!("{ID} — Test (10 blocks) [projects: a \\\"Seaside\\\", b \\\"Hilltop\\\"]")) && all.contains("dev.paperboard.self"), "{all}");
 
     let found = agent.call("search_blocks", json!({ "query": "knock hilltop" })).await.unwrap();
     assert!(
         found.starts_with(&format!(
-            "{ID} — Test\n[projects: a \"Seaside\", b \"Hilltop\"]\n Run:\n  {{project}}/command.knock(room, way?: softly|loudly = \"softly\") — The knock\n"
+            "{ID} — Test\n[projects: a \"Seaside\", b \"Hilltop\"]\n Run:\n  {{project}}/knock(room, way?: softly|loudly = \"softly\" (Its way)) — The knock\n"
         )),
         "{found}"
     );
     // By an input, and by what one can be
     for words in ["way", "loudly"] {
-        assert!(agent.call("search_blocks", json!({ "query": words })).await.unwrap().contains("command.knock"));
+        assert!(agent.call("search_blocks", json!({ "query": words })).await.unwrap().contains("knock"));
     }
     assert!(!agent.call("search_blocks", json!({ "query": "echo said" })).await.unwrap().contains("knock"), "it has none of them");
     let listed = agent.call("search_blocks", json!({ "panel": "test" })).await.unwrap();
-    assert!(listed.contains("command.wipe DANGEROUS — The wipe\n") && listed.contains(" Types:\n  type.room\n") && !listed.contains("siege"), "{listed}");
-    let whole = agent.call("search_blocks", json!({ "block": "test:a/command.knock, test:room, test:event.happened, test:command.none" })).await.unwrap();
+    assert!(listed.contains("wipe DANGEROUS — The wipe\n") && listed.contains(" Types:\n  type.room\n") && !listed.contains("siege"), "{listed}");
+    assert!(listed.contains("[only: Attic, Cellar]\n Run:\n  sweep\n"), "{listed}");
+    let whole = agent.call("search_blocks", json!({ "block": "test:a/knock, test:room, test:happened, test:none" })).await.unwrap();
     for said in [
         "now one of: \"k\" (Kitchen)",
         "way: text; \"softly\" when left out; one of: softly, loudly — Its way",
         "topic: text\n",
         "A script listens to it: see script_guide.",
         "happened tells:\n  what: text\n",
-        "Test has no block command.none.",
+        "Test has no block none.",
     ] {
         assert!(whole.contains(said), "{whole}");
     }
 
-    assert_eq!(agent.call("run_block", json!({ "block": "test:command.echo", "inputs": { "said": "hi" } })).await.unwrap(), "heard hi");
+    assert_eq!(agent.call("run_block", json!({ "block": "test:echo", "inputs": { "said": "hi" } })).await.unwrap(), "heard hi");
     // Some apps give the inputs as text, and a file here is known by its path
     let file = daemon.dir.path().join("a.txt");
     std::fs::write(&file, "seven b").unwrap();
-    let weigh = |path: &Path| json!({ "block": "test:command.weigh", "inputs": json!({ "file": path }).to_string() });
+    let weigh = |path: &Path| json!({ "block": "test:weigh", "inputs": json!({ "file": path }).to_string() });
     assert_eq!(agent.call("run_block", weigh(&file)).await.unwrap(), "7");
     for (wrong, why) in [("a.txt", "isn't a full path"), ("/no/such", "can't be read"), ("/", "isn't a file")] {
         assert!(agent.call("run_block", weigh(Path::new(wrong))).await.unwrap_err().contains(why));
     }
-    let failed = agent.call("run_block", json!({ "block": "test:b/command.knock", "inputs": { "room": "k" } })).await;
+    let failed = agent.call("run_block", json!({ "block": "test:b/knock", "inputs": { "room": "k" } })).await;
     assert_eq!(failed.unwrap_err(), "Nobody's home in b, softly.");
     let field = json!({ "block": "test:room", "inputs": { "field": "topic", "value": "k" } });
     assert_eq!(agent.call("read_block", field).await.unwrap(), "topic of \"k\"");
 
     // What can't be undone has its own tool, and only that
-    let wipe = json!({ "block": "test:command.wipe" });
+    let wipe = json!({ "block": "test:wipe" });
     assert!(agent.call("run_block", wipe.clone()).await.unwrap_err().contains("run_dangerous_block"));
     assert!(agent.call("read_block", wipe.clone()).await.unwrap_err().contains("run_dangerous_block"));
-    assert!(agent.call("run_dangerous_block", json!({ "block": "test:command.long" })).await.unwrap_err().contains("isn't dangerous"));
+    assert!(agent.call("run_dangerous_block", json!({ "block": "test:long" })).await.unwrap_err().contains("isn't dangerous"));
     assert_eq!(agent.call("run_dangerous_block", wipe.clone()).await.unwrap(), "Done.");
 
     // Several in order. What fails ends it, and what can't be run is told before anything is
     let steps = |all: Value| json!({ "steps": all });
-    let echo = |said: &str| json!({ "block": "test:command.echo", "inputs": { "said": said } });
-    let read = json!({ "block": "test:value.token" });
-    let all =
-        agent.call("run_block", steps(json!([echo("hi"), read, echo("$1"), { "block": "test:command.count", "inputs": { "token": "$2" } }]))).await.unwrap();
+    let echo = |said: &str| json!({ "block": "test:echo", "inputs": { "said": said } });
+    let read = json!({ "block": "test:token" });
+    let all = agent.call("run_block", steps(json!([echo("hi"), read, echo("$1"), { "block": "test:count", "inputs": { "token": "$2" } }]))).await.unwrap();
     let lines: Vec<_> = all.lines().collect();
-    assert!(lines[0] == "1. test:command.echo: heard hi" && lines[2] == "3. test:command.echo: heard heard hi" && lines[3].ends_with(": 8"), "{all}");
+    assert!(lines[0] == "1. test:echo: heard hi" && lines[2] == "3. test:echo: heard heard hi" && lines[3].ends_with(": 8"), "{all}");
     assert!(!all.contains("4242"), "{all}");
-    let knock = json!({ "block": "test:b/command.knock", "inputs": { "room": "k" } });
+    let knock = json!({ "block": "test:b/knock", "inputs": { "room": "k" } });
     let failed = agent.call("run_block", steps(json!([echo("hi"), knock, echo("no")]))).await.unwrap_err();
-    assert!(failed.starts_with("Step 2 (test:b/command.knock) failed: Nobody's home in b, softly.\nWhat's after it wasn't run."), "{failed}");
-    assert!(failed.ends_with("1. test:command.echo: heard hi"), "{failed}");
-    for wrong in [json!([echo("hi"), wipe]), json!([echo("hi"), { "block": "test:command.none" }]), json!([echo("$1"), echo("hi")])] {
+    assert!(failed.starts_with("Step 2 (test:b/knock) failed: Nobody's home in b, softly.\nWhat's after it wasn't run."), "{failed}");
+    assert!(failed.ends_with("1. test:echo: heard hi"), "{failed}");
+    for wrong in [json!([echo("hi"), wipe]), json!([echo("hi"), { "block": "test:none" }]), json!([echo("$1"), echo("hi")])] {
         assert!(agent.call("run_block", steps(wrong)).await.unwrap_err().starts_with("Nothing was run, as step "));
     }
-    assert!(agent.call("run_dangerous_block", steps(json!([echo("hi"), wipe]))).await.unwrap().ends_with("2. test:command.wipe: Done."));
+    assert!(agent.call("run_dangerous_block", steps(json!([echo("hi"), wipe]))).await.unwrap().ends_with("2. test:wipe: Done."));
 
     // A secret goes in, and never comes out
-    assert_eq!(agent.call("run_block", json!({ "block": "test:command.count", "inputs": { "token": "abc12" } })).await.unwrap(), "5");
-    assert!(!agent.call("read_block", json!({ "block": "test:value.token" })).await.unwrap().contains("4242"));
+    assert_eq!(agent.call("run_block", json!({ "block": "test:count", "inputs": { "token": "abc12" } })).await.unwrap(), "5");
+    assert!(!agent.call("read_block", json!({ "block": "test:token" })).await.unwrap().contains("4242"));
 
-    agent.ask("tools/call", json!({ "name": "run_block", "arguments": { "block": "test:command.long" } })).await;
+    agent.ask("tools/call", json!({ "name": "run_block", "arguments": { "block": "test:long" } })).await;
     let long = agent.asks;
     // It's under way once another one that was asked later is done
-    agent.call("run_block", json!({ "block": "test:command.echo", "inputs": { "said": "hi" } })).await.unwrap();
+    agent.call("run_block", json!({ "block": "test:echo", "inputs": { "said": "hi" } })).await.unwrap();
     agent.tell(&json!({ "jsonrpc": "2.0", "method": "notifications/cancelled", "params": { "requestId": long } }).to_string()).await;
     timeout(Duration::from_secs(10), stops.recv()).await.expect("it goes on").unwrap();
     assert_eq!(agent.answer("ping", Value::Null).await, json!({}));
@@ -245,7 +246,7 @@ async fn it_reaches_other_computers_and_says_when_one_is_away() {
     let other = at_a.news(|news| if let Control::Computers { others, .. } = news { others.into_iter().next() } else { None }).await.id;
 
     let mut agent = Agent::start(a.dir.path());
-    let there = json!({ "block": "self:value.computers", "computer": other });
+    let there = json!({ "block": "self:computers", "computer": other });
     assert!(agent.call("read_block", there.clone()).await.unwrap().contains(&other));
     b.process.kill().unwrap();
     b.process.wait().unwrap();
@@ -257,7 +258,7 @@ async fn it_reaches_other_computers_and_says_when_one_is_away() {
 async fn it_waits_for_paperboard_and_ends_with_its_app() {
     let dir = tempfile::tempdir().unwrap();
     let mut agent = Agent::start(dir.path());
-    let read = json!({ "block": "self:value.computers" });
+    let read = json!({ "block": "self:computers" });
     assert!(agent.call("read_block", read.clone()).await.unwrap_err().contains("isn't running"));
     let daemon = Daemon::start_in(dir, &[]);
     daemon.connect().await;
@@ -280,13 +281,13 @@ async fn an_agent_adds_a_script() {
     let folder = daemon.dir.path().join("files/settings/scripts/greeter");
     assert!(added.starts_with("Added greeter, which is off.") && added.contains(folder.to_str().unwrap()), "{added}");
     let own = json!({ "script": "greeter" });
-    assert!(agent.call("read_block", json!({ "block": "settings:value.scripts" })).await.unwrap().contains("Tester 1 · Test Agent"));
-    assert_eq!(agent.call("run_block", json!({ "block": "settings:command.start-script", "inputs": own })).await.unwrap(), "Done.");
+    assert!(agent.call("read_block", json!({ "block": "settings:scripts" })).await.unwrap().contains("Tester 1 · Test Agent"));
+    assert_eq!(agent.call("run_block", json!({ "block": "settings:start-script", "inputs": own })).await.unwrap(), "Done.");
 
     // The same from a shell, which has to say that it means it
     let shell = |more: &'static [&'static str]| {
         let mut command = Command::new(env!("CARGO_BIN_EXE_papercrane"));
-        command.args(["run", "settings:command.delete-script", r#"{"script":"greeter"}"#]).args(more).env("PAPERBOARD_DIR", daemon.dir.path());
+        command.args(["run", "settings:delete-script", r#"{"script":"greeter"}"#]).args(more).env("PAPERBOARD_DIR", daemon.dir.path());
         async move { command.output().await.unwrap() }
     };
     let refused = shell(&[]).await;

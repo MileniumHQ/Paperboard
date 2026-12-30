@@ -43,7 +43,7 @@ async fn a_script_uses_blocks_and_goes_on_listening_after_paperboard_was_away() 
     let mut lines = BufReader::new(script.stdout.take().unwrap()).lines();
     let version = format!("version {}", env!("CARGO_PKG_VERSION"));
     for said in [
-        "failed There's no block event.nothing",
+        "failed There's no block nothing",
         &version,
         "refused ",
         "missing There's no panel com.example.none",

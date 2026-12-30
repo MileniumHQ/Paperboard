@@ -173,7 +173,7 @@ pub enum Next {
     Restored(Box<(Restoring, Journal)>),
 }
 
-/// What a flow can begin with.
+/// What a script can wait for.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Happened {
     Started,
@@ -239,6 +239,8 @@ pub struct Server {
     steam: Latest,
     /// It said that it crashed. Its exit code may still be a good one.
     crashed: bool,
+    /// How its last run ended, since the panel started.
+    pub over: Option<Over>,
     /// What was typed in its terminal, which that shows.
     typed: VecDeque<String>,
     /// What it was busy with in the line before.
@@ -261,12 +263,26 @@ pub struct Server {
     ground: Drawn,
     /// Whoever waits until it has saved.
     savers: Vec<u64>,
-    /// What flows may wait for, since the last time.
+    /// What scripts may wait for, since the last time.
     pub happened: Vec<Happened>,
     /// How orders went, by their ticket.
     pub answers: Vec<(u64, Result<Value, String>)>,
     news: mpsc::Sender<News>,
     pub lang: String,
+}
+
+/// In milliseconds since 1970.
+fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64
+}
+
+/// How a run ended.
+#[derive(Clone, Copy)]
+pub struct Over {
+    pub crashed: bool,
+    /// Of its program, when that ran at all.
+    pub code: Option<u32>,
+    pub at: u64,
 }
 
 impl Server {
@@ -304,6 +320,7 @@ impl Server {
             updates: Updates::default(),
             steam: Latest::default(),
             crashed: false,
+            over: None,
             typed: VecDeque::new(),
             progress: None,
             crashes: Vec::new(),
@@ -1066,7 +1083,7 @@ impl Server {
                 live.status = Status::Online;
                 // A new world is there by now
                 self.atlas.stale();
-                live.since = SystemTime::now().duration_since(UNIX_EPOCH).ok().map(|since| since.as_millis() as u64);
+                live.since = Some(now());
                 greets = !past;
                 if let Err(error) = runs.ready(&self.folder) {
                     self.console.add(ConsoleLineType::Error, &format!("{error:#}"));
@@ -1349,6 +1366,7 @@ impl Server {
         }
         let crashed = was.status != Status::Stopping && (self.crashed || code != Some(0));
         self.say(if crashed { ConsoleLineType::Warn } else { ConsoleLineType::Info }, "console.stopped", &[]);
+        self.over = Some(Over { crashed, code, at: now() });
         self.happened.push(Happened::Stopped);
         if crashed {
             self.happened.push(Happened::Crashed);

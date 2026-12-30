@@ -1,20 +1,24 @@
-//! All that flows and agents can do with servers. What each one does is in `blocks.rs`.
-use paper::blocks::{Block, Choice, Field, Offer, Project, command, event, field, flag, kind, number, own, text, value, widget};
-use serde_json::Value;
+//! All that agents and scripts can do with servers. What each one does is in `blocks.rs`.
+use paper::blocks::{Block, Choice, Field, Offer, command, event, field, flag, kind, number, own, text, value, widget};
 
 use crate::{
     WORDS,
     games::{
         self, Runs,
-        options::{Field as Setting, Kind, Page},
+        options::{Kind, Page},
     },
     widgets::{CONSOLE, MESSAGE, PLAYERS, SERVER, STATUS},
-    words::Server,
+    words::{Server, Status},
 };
 
-/// Which blocks one of a server has, besides those of every server and those of its game.
-fn sets(server: &Server) -> Vec<String> {
-    let runs: Option<&dyn Runs> = games::find(&server.game).and_then(|own| own.runs);
+/// A block, and which servers have it: those with one of these sets, or all of them without any.
+type Of = (&'static [&'static str], Block);
+const EVERY: &[&str] = &[];
+
+/// Which sets a server has: its game, and what goes for more than one.
+fn sets(server: &Server) -> Vec<&'static str> {
+    let Some(game) = games::find(&server.game) else { return Vec::new() };
+    let runs: Option<&dyn Runs> = game.runs;
     let software = &server.choice.software;
     let takes = runs.filter(|_| server.is_set_up).and_then(|own| own.addons()).is_some_and(|own| {
         let mods = own.mods();
@@ -26,8 +30,7 @@ fn sets(server: &Server) -> Vec<String> {
     let loader = set_up.and_then(|own| own.loader(software)).is_some_and(|own| !own.is_empty());
     let crossplay = set_up.is_some_and(|own| own.crossplay(software).is_some());
     let updates = runs.is_some_and(|own| own.updates());
-    let roster = runs.is_some_and(|own| own.players().plain().is_some());
-    let kicks = roster && runs.is_some_and(|own| own.players().kicks());
+    let kicks = runs.is_some_and(|own| own.players().kicks());
     let saves = runs.and_then(|own| own.worlds()).is_some_and(|own| own.ending().is_some());
     let map = set_up.is_some_and(|own| own.map(&server.facts.version).is_some());
     let levels = runs.is_some_and(|own| own.levels().is_some());
@@ -43,651 +46,440 @@ fn sets(server: &Server) -> Vec<String> {
         (map, "map"),
         (updates, "updates"),
         (kicks, "kicks"),
-        (roster, "roster"),
         (saves, "saves"),
         (levels, "levels"),
         (cycles, "cycles"),
-    ]
-    .into_iter()
-    .filter(|(has, _)| *has)
-    .map(|(_, set)| set.to_string());
-    ["server".into(), server.game.clone()].into_iter().chain(family.into_iter().chain(beside).map(String::from)).chain(more).collect()
+    ];
+    [game.id].into_iter().chain(family).chain(beside).chain(more.into_iter().filter(|(has, _)| *has).map(|(_, set)| set)).collect()
 }
 
-/// What blocks see of these servers. One that isn't here yet can't be used.
-pub fn projects(servers: &[Server]) -> Vec<Project> {
-    let one = |own: &Server| Project { id: own.id.clone(), name: own.name.clone(), sets: sets(own) };
-    servers.iter().filter(|own| !own.arriving).map(one).collect()
+fn has(server: &Server, sets_of: &[&str]) -> bool {
+    sets_of.is_empty() || sets(server).iter().any(|own| sets_of.contains(own))
+}
+
+/// All that an offer depends on.
+pub fn shape(servers: &[Server]) -> Vec<(&str, &str, Vec<&'static str>)> {
+    here(servers).map(|own| (own.id.as_str(), own.name.as_str(), sets(own))).collect()
+}
+
+/// Those that can be used. One that isn't here yet can't be.
+fn here(servers: &[Server]) -> impl Iterator<Item = &Server> {
+    servers.iter().filter(|own| !own.arriving)
+}
+
+fn names<'a>(all: impl Iterator<Item = &'a Server>) -> String {
+    all.map(|own| own.name.as_str()).collect::<Vec<_>>().join(", ")
 }
 
 /// What there is with these servers, in a language.
-pub fn offer(projects: &[Project], lang: &str) -> Offer {
-    let mut all = Offer { projects: projects.into(), ..Default::default() };
-    types(&mut all);
-    servers(&mut all);
-    server(&mut all);
-    minecraft(&mut all);
-    alike(&mut all);
-    factorio(&mut all);
-    terraria(&mut all);
-    valheim(&mut all);
-    palworld(&mut all);
-    rust(&mut all);
-    source(&mut all);
+pub fn offer(servers: &[Server], lang: &str) -> Offer {
+    let mut all = Offer::default();
+    let of_all = || here(servers).map(|own| Choice::new(&own.name, own.id.clone()));
+    all.add("", types());
+    all.add("", [server_type().among(of_all())]);
+    all.add("", panel());
+    for (sets, block) in blocks(servers) {
+        let having = || here(servers).filter(|own| has(own, sets));
+        if having().next().is_some() {
+            let is_all = having().count() == here(servers).count();
+            all.add("", [if is_all { block } else { block.only_for(names(having())) }]);
+        }
+    }
     // Not each game has a list of servers with a message
-    let lists = |own: &&Project| own.sets.iter().filter_map(|set| games::find(set)?.runs?.listing()).next().is_some();
-    let choice = |own: &Project| Choice { label: own.name.clone(), value: own.id.clone().into() };
+    let lists = |own: &&Server| games::find(&own.game).and_then(|own| own.runs?.listing()).is_some();
     all.widgets = vec![
-        widget(STATUS, &[(2, 1), (2, 2)]).asks(SERVER, projects.iter().map(choice)),
-        widget(PLAYERS, &[(2, 2)]).asks(SERVER, projects.iter().map(choice)),
-        widget(CONSOLE, &[(4, 1)]).asks(SERVER, projects.iter().map(choice)),
-        widget(MESSAGE, &[(4, 1)]).asks(SERVER, projects.iter().filter(lists).map(choice)),
+        widget(STATUS, &[(2, 1), (2, 2)]).asks(SERVER, of_all()),
+        widget(PLAYERS, &[(2, 2)]).asks(SERVER, of_all()),
+        widget(CONSOLE, &[(4, 1)]).asks(SERVER, of_all()),
+        widget(MESSAGE, &[(4, 1)]).asks(SERVER, here(servers).filter(lists).map(|own| Choice::new(&own.name, own.id.clone()))),
     ];
     all.say(lang, &WORDS)
 }
 
-fn types(all: &mut Offer) {
-    all.add(
-        "",
-        [
-            kind("player", "text").with([flag("online").about("On this server, right now").in_project()]).listed(),
-            kind("backup", "object").with([
-                text("id"),
-                text("name").about("A backup nobody named has none").maybe(),
-                field("created", "timestamp"),
-                number("size"),
-            ]),
-            kind("log-file", "object").with([text("name"), number("size"), field("modified", "timestamp")]),
-            kind("automation", "object").about("What a server does on its own").with([
-                flag("restart-after-crash"),
-                text("daily-restart").about("The hour it restarts each day, as 04:00; none when it doesn't").maybe(),
-                flag("automatic-updates").about("Always off for a game that can't update itself"),
-                text("time-zone").about("The computer's, which the daily restart hour is on"),
-            ]),
-            kind("routine-backups", "object").about("The backups a server makes on its own, every so many hours").with([
-                number("every-hours"),
-                number("keep"),
-                field("next", "timestamp").about("When the next one is due"),
-            ]),
-            kind("world", "object").with([
-                text("name"),
-                flag("active").about("The world the server starts with"),
-                flag("generated").about("False until the server first starts with it"),
-                flag("nether").about("Only a Minecraft world has one").maybe(),
-                flag("end").about("Only a Minecraft world has one").maybe(),
-            ]),
-            kind("eula", "object").about("The agreement a game's maker requires before its server runs").with([
-                text("name"),
-                text("holder").about("Who it is with"),
-                text("address").about("Where its text is"),
-                flag("accepted"),
-            ]),
-            kind("plugin", "object").with([text("file"), text("name"), text("version")]),
-            kind("datapack", "object").with([
-                text("name").about("Its file or folder in the world's datapacks folder"),
-                text("title").about("Empty for a datapack Paperboard did not install"),
-                text("version").about("Empty for a datapack Paperboard did not install"),
-            ]),
-            kind("modpack", "object").with([text("title"), text("version"), text("minecraft")]),
-            kind("player-statistics", "object").with([
-                own("player"),
-                field("play-time", "duration"),
-                number("deaths"),
-                number("mob-kills"),
-                number("player-kills"),
-                number("jumps"),
-                number("blocks-mined"),
-                number("distance"),
-            ]),
-            kind("update", "object").about("Whether a newer build of a server's game is out").with([
-                text("installed").about("The build the server has; none before its first install").maybe(),
-                text("latest").about("The newest build there is"),
-                flag("available").about("True when the server has an older build than the newest"),
-            ]),
-            kind("server", "text")
-                .about("One of the panel's game servers")
-                .with([
-                    text("name").asked(),
-                    text("game").about("The game it runs, as Minecraft").asked(),
-                    text("status").about("offline, starting, online, stopping or restarting").asked(),
-                ])
-                .listed(),
-        ],
-    );
+/// The names of the servers that have this block, when this one doesn't.
+pub fn instead(servers: &[Server], server: &Server, id: &str) -> Option<String> {
+    let (sets, _) = blocks(servers).into_iter().find(|(_, own)| own.id == id)?;
+    (!has(server, sets)).then(|| names(here(servers).filter(|own| has(own, sets))))
 }
 
-/// The servers themselves.
-fn servers(all: &mut Offer) {
-    let games = games::all().iter().filter(|own| own.runs.is_some()).map(|own| own.id.into()).collect();
-    all.add(
-        "",
-        [
-            command("create-server")
-                .about("Adds a server for the game. It's set up, with its software and version, in the panel or with its own blocks")
-                .with([Field { choices: games, ..text("game") }, text("name").longest(100)])
-                .gives("server"),
-            command("create-server-from-backup")
-                .about("Adds a server with the files and settings of the newest backup of a server, which may have been on another computer")
-                .with([text("name").longest(100), text("server").asks()])
-                .gives("server"),
-            command("rename-server").with([own("server"), text("name").longest(100)]),
-            command("remove-server")
-                .about("Stops the server and removes it from the panel. Its files and backups are kept. Refused while something is still running on it")
-                .with([own("server")]),
-            command("start-server").about("Launches the server; done once it is online, and fails when it stops before that").with([own("server")]),
-            command("stop-server").about("Saves and stops the server; done once it is offline").with([own("server")]),
-            command("restart-server").about("Stops the running server and starts it again").with([own("server")]),
-            value("servers", "list<server>").about("Every server in the panel, in the order the panel lists them").changes(),
-            value("server", "server").with([own("server")]),
-            event("server-started").about("Runs once a server has finished starting").tells([own("server")]),
-            event("server-stopped").about("Runs when a server's process ends, however it ended").tells([own("server")]),
-            event("server-crashed").about("Runs when a server stops without being asked to").tells([own("server")]),
-        ],
-    );
+pub fn status(own: &Server) -> &'static str {
+    match own.live.status {
+        Status::Offline => "offline",
+        Status::Starting => "starting",
+        Status::Online => "online",
+        Status::Stopping => "stopping",
+        Status::Restarting => "restarting",
+    }
 }
 
-/// What every server has.
-fn server(all: &mut Offer) {
-    all.add(
-        "server",
-        [
-            command("start-server").about("Launches the server; done once it is online, and fails when it stops before that"),
-            command("stop-server").about("Saves and stops the server; done once it is offline"),
-            command("restart-server").about("Stops the running server and starts it again"),
-            command("save-world").about("Writes the running world to disk, once the server confirms it"),
-            command("run-command").about("Runs a console command on the server").with([text("command")]),
-            value("server-status", "text").about("offline, starting, online, stopping or restarting").changes(),
-            event("server-started").about("Runs once the server has finished starting"),
-            event("server-stopped").about("Runs when the server's process ends, however it ended"),
-            event("server-crashed").about("Runs when the server stops without being asked to"),
-        ],
-    );
-    all.add(
-        "server",
-        [
-            command("say").about("Says a message to everyone in the game").with([text("message").longest(500)]),
-            event("chat-message").tells([own("player"), text("message")]),
-        ],
-    );
-    all.add(
-        "server",
-        [
-            command("back-up").about("Backs the server up to where its backups go").with([text("name").maybe().longest(128)]).gives("backup"),
-            command("restore-backup")
-                .about("Puts the server's files and settings back as they were in one of its backups. A running server is stopped for it")
-                .with([own("backup")])
-                .gives("backup")
-                .dangerous(),
-            command("delete-backup")
-                .about("Deletes one of the server's backups from where its backups go. It can't be brought back")
-                .with([own("backup")])
-                .dangerous(),
-            command("set-routine-backups")
-                .about("Backs the server up every so many hours, keeping the newest few of those; the backups someone makes are never deleted. Its backups need somewhere to go first")
-                .with([number("hours").one_of([1, 3, 6, 12, 24, 48, 168]), number("keep").whole().within(1., 100.)])
-                .gives("routine-backups"),
-            command("stop-routine-backups").about("Stops the server's routine backups. The ones it made are kept"),
-            value("backups", "list<backup>").about("The server's backups, newest first"),
-            value("routine-backups", "routine-backups")
-                .about("How often the server backs itself up, how many of those it keeps, and when the next is due; none while it doesn't")
-                .maybe(),
-            event("backup-finished")
-                .about("Runs once a backup of the server is saved where its backups go: one made with Back Up Now, Back Up the Server or the routine schedule")
-                .tells([own("backup")]),
-            event("backup-failed")
-                .about("Runs when a backup of the server made with Back Up Now, Back Up the Server or the routine schedule could not be made")
-                .tells([text("error")]),
-        ],
-    );
-    all.add(
-        "server",
-        [
-            command("set-restart-after-crash").about("Whether the server starts again on its own after it crashes").with([flag("restart")]),
-            command("set-daily-restart").about("The hour a running server restarts each day, on the computer's clock. Players are warned before it does").with(
-                [text("hour").one_of([
-                    "never", "00:00", "01:00", "02:00", "03:00", "04:00", "05:00", "06:00", "07:00", "08:00", "09:00", "10:00", "11:00", "12:00", "13:00",
-                    "14:00", "15:00", "16:00", "17:00", "18:00", "19:00", "20:00", "21:00", "22:00", "23:00",
-                ])],
-            ),
-            value("automation", "automation").about("Whether the server restarts after a crash, the hour it restarts each day, and whether it updates itself"),
-        ],
-    );
-    all.add(
-        "server",
-        [
-            command("set-option")
-                .about("Changes one of the server's options, as the Options tab does; some apply at once, the rest when the server next starts")
-                .with([text("option").asks(), field("value", "any")]),
-            value("option", "any").about("What one of the server's options is set to, as the Options tab shows it").with([text("option").asks()]),
-        ],
-    );
-    all.add(
-        "server",
-        [
-            command("write-file")
-                .about("Replaces the text of one of the server's text files; the file must already be there")
-                .with([text("text"), text("file")]),
-            value("files", "list<text>")
-                .about("The paths of the files and folders in a folder of the server, folders first; an empty folder name is the server folder")
-                .with([text("folder").maybe()]),
-            value("file-text", "text").about("The text of one of the server's files, such as server.properties; at most 2 MB").with([text("file")]),
-        ],
-    );
-    all.add(
-        "server",
-        [
-            value("player-count", "number").changes(),
-            value("online-players", "list<player>").changes(),
-            event("player-joined").tells([own("player")]),
-            event("player-left").tells([own("player")]),
-        ],
-    );
-    all.add(
-        "server",
-        [
-            value("log-files", "list<log-file>").about("The server's log files, newest first"),
-            value("log", "text").about("What a log file says: the end of a long one, all of an archived one").with([text("file")]),
-            value("console-output", "text")
-                .about("The last lines the server's console showed, oldest first")
-                .with([number("lines").whole().within(1., 1000.).default(50)]),
-        ],
-    );
+fn server_type() -> Block {
+    kind("server", "text").with([
+        text("id"),
+        text("name"),
+        text("game"),
+        text("status").about("offline, starting, online, stopping or restarting"),
+        text("software").maybe().about("None before it's installed, and so is its version"),
+        text("version").maybe(),
+        field("players", "list<text>").about("Who's on now"),
+        number("most-players").maybe(),
+        text("trouble").maybe().about("What's wrong with its files"),
+    ])
 }
 
-fn install_software(game: &str) -> Block {
-    let software = games::find(game).and_then(|own| own.runs).into_iter().flat_map(|own| own.software());
-    let choices = software.map(|own| own.id.into()).collect();
-    let version = text("version").longest(64).follows(&["software"]).any_value();
-    command("install-software")
-        .about("Installs a server software for a Minecraft version over this one; the server must be stopped")
-        .with([Field { choices, ..text("software") }, version])
+fn types() -> Vec<Block> {
+    vec![
+        kind("player", "object").with([
+            text("name"),
+            text("id").maybe().about("What the game knows them by"),
+            flag("online"),
+            flag("admin"),
+            flag("whitelisted"),
+            flag("banned"),
+        ]),
+        kind("stop", "object").with([
+            flag("crashed").maybe().about("None when it didn't stop since Paperboard started"),
+            number("exit-code").maybe(),
+            field("stopped", "timestamp").maybe(),
+            text("last-lines").about("Of its console"),
+            field("crash-report", "crash-report").maybe().about("The newest one, which can be of an earlier crash"),
+        ]),
+        kind("crash-report", "object").with([text("file"), field("modified", "timestamp"), text("text")]),
+        kind("backup", "text").with([text("id"), text("name").maybe(), field("created", "timestamp"), number("size")]),
+        kind("log-file", "object").with([text("name"), number("size"), field("modified", "timestamp")]),
+        kind("automation", "object").with([
+            flag("restart-after-crash"),
+            text("daily-restart").maybe().about("When, as 04:00"),
+            flag("automatic-updates"),
+            text("time-zone").about("The computer's, which the daily restart goes by"),
+        ]),
+        kind("routine-backups", "object").with([number("every-hours"), number("keep"), field("next", "timestamp")]),
+        kind("world", "object").with([
+            text("name"),
+            flag("active").about("The one the server starts with"),
+            flag("generated").about("False until the server first starts with it"),
+            flag("nether").about("Of Minecraft's, as is the End"),
+            flag("end"),
+        ]),
+        kind("eula", "object").with([text("name"), text("holder").about("Who it is with"), text("address"), flag("accepted")]),
+        kind("add-on", "object").with([text("file"), text("name"), text("version").maybe(), flag("on").maybe().about("Only told of SourceMod's")]),
+        kind("modpack", "object").with([text("title"), text("version"), text("minecraft")]),
+        kind("player-statistics", "object").with([
+            text("player"),
+            field("play-time", "duration"),
+            number("deaths"),
+            number("mob-kills"),
+            number("player-kills"),
+            number("jumps"),
+            number("blocks-mined"),
+            number("distance"),
+        ]),
+        kind("update", "object").with([text("installed").maybe(), text("latest"), flag("available")]),
+        kind("maps", "object").with([
+            field("all", "list<text>").about("Those it can play, with the Workshop's"),
+            text("current").maybe().about("What a running server plays, once it said so"),
+            field("rotation", "list<text>").about("What it goes through in order, in a game that does"),
+            field("workshop", "list<text>").about("Those added from the Steam Workshop"),
+        ]),
+        kind("crossplay", "object").with([flag("on"), field("settings", "any").about("By their ID")]),
+        kind("figures", "object").with([
+            number("server-fps").maybe().about("The frames a second it simulates"),
+            number("in-game-days").maybe(),
+            number("entities").maybe(),
+            number("bots").maybe(),
+        ]),
+    ]
 }
 
-/// What one of Minecraft has.
-fn minecraft(all: &mut Offer) {
-    all.add(
-        "minecraft",
-        [
-            command("kick-player").about("Disconnects a player from the server, with a reason they see").with([own("player"), text("reason").maybe()]),
-            command("ban-player").about("Bans a player from the server, with a reason they see").with([own("player"), text("reason").maybe()]),
-            command("pardon-player").with([own("player")]),
-            command("kill-player").with([own("player")]),
-            command("op-player").with([own("player")]),
-            command("deop-player").with([own("player")]),
-            command("whitelist-player").with([own("player")]),
-            command("unwhitelist-player").with([own("player")]),
-            command("delete-player-data")
-                .about("Moves a player's inventory, position, advancements and statistics to the trash; they start over on their next join")
-                .with([own("player")]),
-            value("whitelisted-players", "list<player>"),
-            value("operators", "list<player>"),
-            value("banned-players", "list<player>"),
-            value("player-by-uuid", "player").about("The player a UUID belongs to, from the server's player files").with([text("uuid")]),
-            value("player-statistics", "list<player-statistics>").about("Every player's statistics in the active world, as of its last save"),
-            value("statistics-of", "player-statistics").about("A player's statistics in the active world, as of its last save").with([own("player")]),
-            value("player-head", "image")
-                .about("A picture of a player's head, from their skin; none when their skin can't be found")
-                .with([own("player")])
-                .maybe(),
-        ],
-    );
-    all.add(
-        "minecraft",
-        [
-            command("set-game-rule").about("Sets a game rule now, or for the next start when the server is offline").with([text("rule").asks(), text("value")]),
-            value("game-rule", "text").about("A game rule's value, as the running server last reported it").with([text("rule").asks()]),
-        ],
-    );
-    all.add(
-        "minecraft",
-        [
-            command("switch-world").about("Makes a world on this server the one it starts with; the server must be stopped").with([text("world")]),
-            command("create-world")
-                .about("Makes a new world the one the server starts with; it generates on the next start")
-                .with([text("world"), text("seed").maybe()]),
-            command("delete-world").about("Moves a world, with its Nether and End, to the trash; the server must be stopped").with([text("world")]),
-            command("reset-world").about("Moves the active world to the trash, so the next start generates it fresh"),
-            command("export-world")
-                .about("Zips a world with its Nether and End, as Worlds' Download does, to hand to another block")
-                .with([text("world").asks()])
-                .gives("file"),
-            command("import-world")
-                .about("Adds a world from a zip, as Worlds' Upload does; it's played once Switch World picks it")
-                .with([own("file"), text("world").longest(64)]),
-            value("worlds", "list<world>"),
-            value("active-world", "text").about("The name of the world the server starts with"),
-        ],
-    );
-    all.add(
-        "minecraft",
-        [
-            install_software("minecraft"),
-            command("set-server-icon")
-                .about("Sets the picture players see beside the server in their server list from a PNG, made 64 by 64 as the game shows it")
-                .with([field("icon", "image")]),
-            command("remove-server-icon").about("Takes the server's icon away, so players see the game's own"),
-            command("accept-eula").about(
-                "Agrees to the Minecraft End User License Agreement (https://aka.ms/MinecraftEULA) for this server. Running it is agreeing to Mojang's terms",
-            ),
-            value("server-icon", "image").about("The picture players see beside the server in their server list; none when it has none").maybe(),
-            value("eula", "eula").about("The Minecraft End User License Agreement, and whether it is accepted; the server starts only once it is"),
-        ],
-    );
-    all.add(
-        "minecraft",
-        [
-            command("install-datapack")
-                .about("Installs a build of a Modrinth datapack for this server's Minecraft version into the active world, the newest unless one is picked")
-                .with([
-                    text("datapack").about("Its id or the name in its Modrinth address, such as terralith"),
-                    text("version").about("A version Modrinth lists for it on this server; the newest when left out").maybe().follows(&["datapack"]),
-                ])
-                .gives("datapack"),
-            command("remove-datapack")
-                .about("Moves a datapack out of the active world into the trash")
-                .with([text("datapack").about("Its name, as Datapacks lists it")]),
-            command("upload-datapack").about("Adds a datapack from its zip file to the active world, as the Datapacks tab's Upload does").with([own("file")]),
-            value("datapacks", "list<datapack>").about("The datapacks in the active world"),
-        ],
-    );
-    all.add(
-        "minecraft",
-        [
-            command("set-resource-pack")
-                .about("Offers players a build of a Modrinth resource pack for this server's Minecraft version when they join, the newest unless one is picked, in place of the one it offered")
-                .with([text("pack").about("Its id or the name in its Modrinth address"), text("version").about("A version Modrinth lists for it on this server; the newest when left out").maybe().follows(&["pack"])]),
-            command("set-resource-pack-address")
-                .about("Offers players the resource pack at an address when they join, in place of the one it offered")
-                .with([field("address", "url")]),
-            command("remove-resource-pack").about("Stops offering players a resource pack when they join"),
-            value("resource-pack", "url")
-                .about("The address of the resource pack players are offered when they join; none when it offers none")
-                .maybe(),
-        ],
-    );
-    all.add(
-        "plugins",
-        [
-            command("install-plugin")
-                .about("Installs a build of a Modrinth plugin or mod for this server's software and Minecraft version, the newest unless one is picked; it loads when the server next starts")
-                .with([text("plugin").about("Its id or the name in its Modrinth address, such as essentialsx"), text("version").about("A version Modrinth lists for it on this server; the newest when left out").maybe().follows(&["plugin"])])
-                .gives("plugin"),
-            command("delete-plugin").about("Moves a plugin's file to the trash").with([text("file")]),
-            command("uninstall-plugins").about("Moves every plugin and mod to the trash, and gives how many went").gives("number"),
-            command("upload-plugin")
-                .about("Adds a plugin or mod from its jar file, as the Plugins tab's Upload does; it loads when the server next starts")
-                .with([own("file")]),
-            value("plugins", "list<plugin>"),
-        ],
-    );
-    all.add(
-        "modpacks",
-        [
-            command("install-modpack")
-                .about("Installs a Modrinth modpack in place of the server's mods, while the server is stopped; with no version, its newest")
-                .with([
-                    text("modpack").about("Its id or the name in its Modrinth address"),
-                    text("version").about("A version Modrinth lists for it on this server; the newest when left out").maybe().follows(&["modpack"]),
-                ]),
-            command("remove-modpack").about("Moves the modpack's files to the trash, keeping the server software, while the server is stopped"),
-            command("upload-modpack")
-                .about("Installs a modpack from its .mrpack file in place of the server's mods, as the Modpack tab's Upload does, while the server is stopped")
-                .with([own("file")]),
-            value("modpack", "modpack").about("The modpack the server runs; none when it runs none").maybe(),
-        ],
-    );
-    let place = [number("x").whole(), number("z").whole(), text("dimension").one_of(["overworld", "the_nether", "the_end"]).default("overworld")];
-    all.add(
-        "map",
-        [value("map-picture", "image")
-            .about("A picture of the active world from above, the 512 by 512 blocks around a spot, as the Map tab draws it; none where nobody has been")
-            .with(place)
-            .maybe()],
-    );
-    let setting = || [text("setting").asks(), text("value").follows(&["setting"]).any_value()];
-    all.add(
-        "loader",
-        [
-            command("set-loader-setting")
-                .about("Changes one of the server's loader settings, as the Loader tab does; it applies when the server next starts")
-                .with(setting()),
-            value("loader-setting", "text").about("What one of the server's loader settings is, as the Loader tab shows it").with([text("setting").asks()]),
-        ],
-    );
-    all.add(
-        "crossplay",
-        [
-            command("set-crossplay-setting")
-                .about("Changes one of the server's crossplay settings, as the Crossplay tab does; it applies when the server next starts")
-                .with(setting()),
-            command("set-crossplay")
-                .about("Turns crossplay on, installing Geyser and Floodgate, or off, moving them to the trash, as the Crossplay tab does; it applies when the server next starts")
-                .with([flag("on")]),
-            value("crossplay-setting", "text")
-                .about("What one of the server's crossplay settings is, as the Crossplay tab shows it")
-                .with([text("setting").asks()]),
-            value("crossplay", "boolean").about("Whether Bedrock players can join, as the Crossplay tab's switch shows it"),
-        ],
-    );
+/// What takes no server, or any that there is.
+fn panel() -> Vec<Block> {
+    let runs = || games::all().iter().filter_map(|own| Some((own.id, own.runs?)));
+    vec![
+        value("servers", "list<server>").changes(),
+        command("create-server")
+            .about("Adds a server and installs it: the newest version of what its game usually runs on, unless it's said. The user has to accept a game's agreement before it starts: see eula")
+            .with([
+                text("name").longest(100),
+                text("game").one_of(runs().map(|(id, _)| id)),
+                text("software").maybe().one_of(software(runs().map(|(_, own)| own))),
+                text("version").maybe().longest(64),
+            ])
+            .gives("server"),
+        command("create-server-from-backup")
+            .about("Adds a server from the newest backup of one, which may be another computer's")
+            .with([text("name").longest(100), text("server").asks()])
+            .gives("server"),
+    ]
 }
 
-/// What several games have in the same way.
-fn alike(all: &mut Offer) {
-    all.add("kicks", [command("kick-player").about("Disconnects a player from the server").with([own("player")])]);
-    all.add(
-        "roster",
-        [
-            command("ban-player").about("Bans a player from the server, and disconnects them if they're on it").with([own("player")]),
-            command("unban-player").about("Lets a banned player join again").with([own("player")]),
-            value("banned-players", "list<player>").about("The players banned from the server, as the Players tab lists them"),
-        ],
-    );
-    all.add(
-        "saves",
-        [
-            command("switch-world").about("Makes a world on this server the one it starts with; the server must be stopped").with([text("world").asks()]),
-            command("delete-world").about("Moves a world to the trash; the server must be stopped").with([text("world").asks()]),
-            command("import-world")
-                .about("Adds a world from its file, as Worlds uploads one; without a name it's named as the world names itself")
-                .with([own("file"), text("world").longest(64).maybe()]),
-            value("worlds", "list<world>"),
-            value("active-world", "text").about("The name of the world the server starts with; none before it has one").maybe(),
-            value("world-file", "file").about("A world's file, as Worlds downloads it").with([text("world").asks()]),
-        ],
-    );
-    let map = || text("map").asks().any_value();
-    all.add(
-        "levels",
-        [
-            value("maps", "list<text>").about("The maps the server can play: the ones installed, and the Steam Workshop maps added to it"),
-            value("current-map", "text").about("The map the running server plays now"),
-            value("map-picture", "image").about("A map's picture, as the Overview shows it; none for a map the game has no picture of").with([map()]).maybe(),
-            command("change-map").about("Changes the map the server plays, at once on a running server, and makes it the one it starts on").with([map()]),
-        ],
-    );
-    all.add(
-        "cycles",
-        [
-            value("map-rotation", "list<text>").about("The maps the server plays through in order, then starts over, as the Maps tab lists them"),
-            value("workshop-maps", "list<text>").about("The Steam Workshop maps added to the server, by the names the server plays them by"),
-            command("set-map-rotation")
-                .about("Makes these maps the ones the server plays through, in order, as the Maps tab does; a running server takes them at its next map")
-                .with([field("maps", "list<text>")]),
-            command("reset-map-rotation").about("Hands the rotation back to the game's own map cycle, as the Maps tab's reset does"),
-            command("add-workshop-map")
-                .about("Adds a Steam Workshop map, as the Maps tab does, so the server can change to it and cycle through it; gives the map's name")
-                .with([text("item").about("Its Steam Workshop id or link").asks().any_value()])
-                .gives("text"),
-            command("remove-workshop-map")
-                .about("Takes a Steam Workshop map off the server, as the Maps tab does; refused while the server starts on it, cycles through it or plays it")
-                .with([text("map").asks()]),
-        ],
-    );
-    all.add(
-        "updates",
-        [
-            command("update-server").about(
-                "Installs the newest build of the game, as the Updates tab does, or its first one on a server made from Blocks; the server must be stopped",
-            ),
-            value("update", "update").about("The build the server has, the newest one, and whether it's behind"),
-        ],
-    );
-    all.add(
-        "updates",
-        [command("set-automatic-updates")
-            .about(
-                "Whether the server installs a newer build before each start, restarting a running server for one. Only for games that can update themselves",
-            )
-            .with([flag("update")])],
-    );
+/// What `create-world` asks of these games, which is what their pages of a new world do.
+fn new_world(servers: &[Server]) -> Vec<Field> {
+    let mut all: Vec<Field> = Vec::new();
+    for game in games::all().iter().filter(|game| here(servers).any(|own| own.game == game.id)) {
+        let Some(runs) = game.runs.filter(|own| own.worlds().is_some_and(|own| own.ending().is_some())) else { continue };
+        let say = |id: &str, part: &str| games::words("en", "options", game.id, &format!("{id}.{part}"), &[]).unwrap_or_default();
+        for own in runs.fields("", "").into_iter().filter(|own| own.page == Page::NewWorld) {
+            let key = key_of(own.id);
+            if Some(own.id) == runs.worlds().map(|own| own.option()) || key == SEED {
+                continue;
+            }
+            let (field, can_be) = match own.kind {
+                Kind::Switch { .. } => (flag(&key), String::new()),
+                Kind::Pick { of, .. } => {
+                    let called: Vec<_> = of.iter().map(|id| format!("{id} {}", say(own.id, id))).collect();
+                    // What says enough by itself isn't named too
+                    let is_number = of.iter().all(|id| id.parse::<u8>().is_ok());
+                    (text(&key).one_of(of.iter().copied()), if is_number { format!(": {}", called.join(", ")) } else { String::new() })
+                }
+                _ => continue,
+            };
+            all.push(field.maybe().about(format!("{}'s {}{can_be}", game.name, say(own.id, "name").to_lowercase())));
+        }
+    }
+    all
 }
 
-/// What blocks call an option, such as `space-age`.
+/// What a new world is made from.
+pub const SEED: &str = "seed";
+
+/// What an option is called among a new world's inputs, such as `space-age`.
 pub fn key_of(option: &str) -> String {
     option.chars().flat_map(|own| own.is_ascii_uppercase().then_some('-').into_iter().chain([own.to_ascii_lowercase()])).collect()
 }
 
-/// What `create-world` asks of a game, which is what its page of a new world does.
-fn new_world(game: &str) -> Vec<Field> {
-    let Some(runs) = games::find(game).and_then(|own| own.runs) else { return Vec::new() };
-    let Some(worlds) = runs.worlds() else { return Vec::new() };
-    let say = |id: &str, part: &str| games::words("en", "options", game, &format!("{id}.{part}"), &[]);
-    let one = |own: Setting| {
-        let key = key_of(own.id);
-        let field = match own.kind {
-            Kind::Switch { usual } => flag(&key).default(usual),
-            Kind::Number { least, most, usual } => number(&key).whole().within(least as f64, most as f64).default(usual),
-            Kind::Decimal { least, most, usual } | Kind::Slider { least, most, usual, .. } => number(&key).within(least, most).default(usual),
-            Kind::Pick { of, usual } => text(&key).one_of(of.iter().copied()).default(usual),
-            Kind::Text { optional, longest, usual } => {
-                Field { maybe: optional, ..text(&key).longest(longest).default(if optional { Value::Null } else { usual.into() }) }
-            }
-            Kind::Secret { .. } | Kind::Message => return None,
-        };
-        Some(field.about(say(own.id, "about").or_else(|| say(own.id, "name"))?))
-    };
-    let own = runs.fields("", "").into_iter().filter(|own| own.page == Page::NewWorld && own.id != worlds.option()).filter_map(one);
-    [text("world").longest(64)].into_iter().chain(own).collect()
+/// All that there is of single servers.
+fn blocks(servers: &[Server]) -> Vec<Of> {
+    let server = || own("server");
+    let on = |id: &str| command(id).with([server()]);
+    let of = |id: &str, gives: &str| value(id, gives).with([server()]);
+    let tells = |id: &str| event(id).tells([server()]);
+    let who = || text("player");
+    let version = |of: &str| text("version").maybe().about("The newest that fits when left out").follows(&["server", of]);
+    let mut all: Vec<Of> = Vec::new();
+    let mut add = |sets, blocks: Vec<Block>| all.extend(blocks.into_iter().map(|block| (sets, block)));
+
+    add(
+        EVERY,
+        vec![
+            on("start-server").about("Done once it's online, and fails when it stops before that"),
+            on("stop-server").about("Saves its world first. Done once it's offline"),
+            on("restart-server").about("Only one that's online"),
+            of("why-stopped", "stop").about("What's known of the last time it stopped or crashed"),
+            on("save-world"),
+            on("run-command").about("Runs a command in its console").with([text("command")]),
+            of("console-output", "text").about("The last lines of its console").with([number("lines").whole().within(1., 1000.).default(50)]),
+            on("say").about("Says it to everyone in the game").with([text("message").longest(500)]),
+            on("rename-server").with([text("name").longest(100)]),
+            on("remove-server").about("Stops it and takes it off the list. Its files and backups are kept"),
+            on("install-software")
+                .about("Installs another version or software on a stopped server, which keeps its world and settings. The newest of what it has, with neither")
+                .with([
+                    text("software").maybe().one_of(software(here(servers).filter_map(|own| games::find(&own.game)?.runs))),
+                    text("version").maybe().longest(64).follows(&["server"]).any_value(),
+                ]),
+            tells("server-started"),
+            tells("server-stopped").about("However it ended"),
+            tells("server-crashed").about("It stopped without being asked to"),
+            tells("chat-message").tells([who(), text("message")]),
+            tells("player-joined").tells([who()]),
+            tells("player-left").tells([who()]),
+        ],
+    );
+    add(
+        EVERY,
+        vec![
+            on("back-up").with([text("name").maybe().longest(128)]).gives("backup"),
+            of("backups", "list<backup>").about("The newest first"),
+            on("restore-backup").about("Puts its files and settings back as they were. A running server is stopped for it").with([own("backup")]).dangerous(),
+            on("delete-backup").with([own("backup")]).dangerous(),
+            on("set-routine-backups")
+                .about("Backs it up every so many hours, and keeps the newest few of those. Those that someone made are never deleted")
+                .with([number("hours").one_of([1, 3, 6, 12, 24, 48, 168]), number("keep").whole().within(1., 100.)]),
+            on("stop-routine-backups").about("Keeps those it made"),
+            of("routine-backups", "routine-backups").maybe(),
+            tells("backup-finished").tells([own("backup")]),
+            tells("backup-failed").tells([text("error")]),
+            on("set-automation").about("What it does by itself. What's left out stays").with([
+                flag("restart-after-crash").maybe(),
+                text("daily-restart").maybe().about("An hour on the computer's clock, such as 04:00, or never"),
+                flag("automatic-updates").maybe().about("Before each start, and it restarts for one. Not in every game"),
+            ]),
+            of("automation", "automation"),
+        ],
+    );
+    add(
+        EVERY,
+        vec![
+            of("options", "any")
+                .about("What each of its options is, by ID: difficulty, game mode, port, most players and so on. Of a secret, whether it's set"),
+            on("set-option")
+                .about("Changes one of its options, such as its difficulty. Some apply at once, the rest at its next start")
+                .with([text("option").follows(&["server"]), field("value", "any").follows(&["server", "option"])]),
+            of("files", "list<text>").about("What's in a folder of its, or in its own").with([text("folder").maybe()]),
+            of("file-text", "text").about("At most 2 MB").with([text("file")]),
+            on("write-file").about("Replaces the text of a file that's there").with([text("file"), text("text")]),
+            of("log-files", "list<log-file>").about("The newest first"),
+            of("log", "text").about("The end of one of its log files").with([text("file")]),
+        ],
+    );
+    add(EVERY, vec![of("players", "list<player>").about("Everyone who played on it or is on one of its lists")]);
+    add(&["kicks"], vec![on("kick-player").with([who(), text("reason").maybe()])]);
+    add(EVERY, vec![on("ban-player").with([who(), text("reason").maybe()]), on("unban-player").with([who()])]);
+    add(&["minecraft", "factorio", "valheim", "sourcemod"], vec![on("make-admin").with([who()]), on("remove-admin").with([who()])]);
+    add(
+        &["minecraft", "factorio", "valheim"],
+        vec![
+            on("whitelist-player").about("In Valheim, only those on the list can join once anyone is on it").with([who()]),
+            on("unwhitelist-player").with([who()]),
+        ],
+    );
+    add(
+        &["minecraft"],
+        vec![
+            on("kill-player").with([who()]),
+            on("delete-player-data").about("Moves their inventory, position, advancements and statistics to the trash").with([who()]),
+            of("player-statistics", "list<player-statistics>").about("In the active world, as of its last save").with([who().maybe()]),
+            of("player-head", "image").maybe().about("A picture, from their skin").with([who()]),
+            of("game-rules", "any").about("What each is, as the running server last said"),
+            on("set-game-rule").with([text("rule").follows(&["server"]), text("value")]),
+        ],
+    );
+    add(
+        &["minecraft", "saves"],
+        vec![
+            of("worlds", "list<world>"),
+            on("switch-world").about("Which one it starts with. The server must be stopped").with([text("world").follows(&["server"])]),
+            on("create-world")
+                .about("Makes a new world, which the stopped server starts with from then on")
+                .with([text("world").longest(64), text(SEED).maybe().longest(100)])
+                .with(new_world(servers)),
+            on("delete-world")
+                .about("Moves it to the trash. The server must be stopped. It makes a new one when that was the active one")
+                .with([text("world").follows(&["server"])]),
+            on("export-world").about("Gives it as one file").with([text("world").follows(&["server"])]).gives("file"),
+            on("import-world")
+                .about("Adds a world from its file, or a .zip in Minecraft. switch-world has it played")
+                .with([own("file"), text("world").longest(64).maybe()]),
+        ],
+    );
+    add(
+        &["minecraft"],
+        vec![
+            of("eula", "eula").about("What the game's maker requires before the server runs"),
+            on("accept-eula")
+                .about("Agrees to the Minecraft End User License Agreement (https://aka.ms/MinecraftEULA). Only once the user said that they accept it"),
+            of("server-icon", "image").maybe().about("What players see in their server list"),
+            on("set-server-icon").about("From a PNG").with([field("icon", "image")]),
+            on("remove-server-icon"),
+            of("datapacks", "list<add-on>").about("In the active world"),
+            on("install-datapack").with([modrinth("datapack"), version("datapack")]).gives("add-on"),
+            on("upload-datapack").about("From its .zip").with([own("file")]),
+            on("remove-datapack").about("Moves it to the trash").with([text("file")]),
+            of("resource-pack", "url").maybe().about("What players are offered when they join"),
+            on("set-resource-pack").with([text("pack").about("Its Modrinth ID or slug, or the address of any other"), version("pack")]),
+            on("remove-resource-pack"),
+        ],
+    );
+    let plugin =
+        || text("plugin").about("Its Modrinth ID or slug, such as essentialsx, or its Steam Workshop ID for Terraria").asks().follows(&["server"]).any_value();
+    add(
+        &["plugins", "mods", "sourcemod"],
+        vec![of("plugins", "list<add-on>").about("Its plugins and mods"), on("upload-plugin").about("Adds a plugin or mod from its file").with([own("file")])],
+    );
+    add(
+        &["plugins", "mods"],
+        vec![
+            on("install-plugin").about("Installs a plugin or mod, and what that needs. It loads at the next start").with([plugin(), version("plugin")]),
+            on("remove-plugin").about("Moves a plugin or mod to the trash").with([text("file")]),
+        ],
+    );
+    add(&["mods"], vec![on("update-plugins").about("Gets the newest of each mod. It gives the names of those that changed").gives("list<text>")]);
+    add(&["plugins"], vec![on("remove-all-plugins").about("Moves every plugin and mod to the trash")]);
+    add(
+        &["sourcemod"],
+        vec![
+            of("sourcemod", "boolean").about("Whether SourceMod loads at the next start"),
+            on("set-sourcemod").about("Turns SourceMod on, which downloads it the first time, or off").with([flag("on")]),
+            on("set-plugin").about("Turns one of SourceMod's plugins on or off").with([text("file").follows(&["server"]), flag("on")]),
+            on("delete-plugin").about("Deletes a plugin that was added to SourceMod").with([text("file").follows(&["server"])]).dangerous(),
+        ],
+    );
+    add(
+        &["modpacks"],
+        vec![
+            of("modpack", "modpack").maybe(),
+            on("install-modpack").about("In place of its mods, on a stopped server").with([modrinth("modpack"), version("modpack")]),
+            on("upload-modpack").about("The same from an .mrpack file").with([own("file")]),
+            on("remove-modpack").about("Moves its files to the trash, on a stopped server"),
+        ],
+    );
+    add(
+        &["map", "levels", "rust"],
+        vec![
+            of("map-picture", "image")
+                .maybe()
+                .about("Of its map from above: around a spot in Minecraft, all of it in Rust once it was drawn, or a map's own picture in others")
+                .with([
+                    number("x").maybe().whole(),
+                    number("z").maybe().whole(),
+                    text("dimension").maybe().one_of(["overworld", "the_nether", "the_end"]),
+                    text("map").maybe().about("In a game with several. The current one when left out"),
+                ]),
+        ],
+    );
+    add(&["levels"], vec![of("maps", "maps"), on("change-map").about("At once on a running server, which starts on it from then on too").with([text("map")])]);
+    add(
+        &["cycles"],
+        vec![
+            on("set-map-rotation").about("Which maps it plays in order. The game's own cycle when left out").with([field("maps", "list<text>").maybe()]),
+            on("add-workshop-map")
+                .about("Gives the map's name")
+                .with([text("item").about("Its Steam Workshop ID or link").follows(&["server"]).any_value()])
+                .gives("text"),
+            on("remove-workshop-map").with([text("map")]),
+        ],
+    );
+    add(
+        &["rust"],
+        vec![
+            on("draw-map").about("Has the running server draw its map").gives("image"),
+            on("wipe-map")
+                .about("Moves the map to the trash, and the next start makes another. The server must be stopped")
+                .with([flag("blueprints").about("Also what players learned")]),
+        ],
+    );
+    let setting = || [text("setting").follows(&["server"]), text("value").follows(&["server", "setting"]).any_value()];
+    add(
+        &["loader"],
+        vec![
+            of("loader-settings", "any").about("Those of its software, such as Paper's, by ID"),
+            on("set-loader-setting").about("Applies at the next start").with(setting()),
+        ],
+    );
+    add(
+        &["crossplay"],
+        vec![
+            of("crossplay", "crossplay").about("Whether Bedrock players can join"),
+            on("set-crossplay").about("Installs Geyser and Floodgate, or moves them to the trash. Applies at the next start").with([flag("on")]),
+            on("set-crossplay-setting").about("Applies at the next start").with(setting()),
+        ],
+    );
+    add(&["updates"], vec![of("update", "update").about("Whether there's a newer one. install-software gets it")]);
+    add(&["palworld", "rust", "source"], vec![of("figures", "figures").about("How a running server is doing")]);
+    add(&["valheim"], vec![of("join-code", "text").maybe().about("What players join a running server with, while its crossplay is on")]);
+    all
 }
 
-fn factorio(all: &mut Offer) {
-    all.add(
-        "factorio",
-        [
-            command("make-admin").about("Makes a player an admin: they can kick, ban and run the server's commands").with([own("player")]),
-            command("remove-admin").about("Takes a player's admin rights away").with([own("player")]),
-            command("whitelist-player").about("Adds a player to the whitelist, which decides who joins while Whitelist is on in Options").with([own("player")]),
-            command("unwhitelist-player").about("Takes a player off the whitelist").with([own("player")]),
-            value("admins", "list<player>").about("The players on Factorio's admin list"),
-            value("whitelisted-players", "list<player>").about("The players on Factorio's whitelist"),
-        ],
-    );
-    all.add( "factorio", [command("create-world").about("Makes a new world the one the server starts with, with the settings New World asks for; it's generated now, which takes a while. The server must be stopped").with(new_world("factorio"))]);
+fn modrinth(key: &str) -> Field {
+    text(key).about("Its Modrinth ID or slug")
 }
 
-fn terraria(all: &mut Offer) {
-    all.add("terraria", [install_software("terraria")]);
-    all.add( "terraria", [command("create-world").about("Makes a new world the one the server starts with, with the settings New World asks for; it generates on the next start. The server must be stopped").with(new_world("terraria"))]);
-    all.add( "terraria", [command("set-message-of-the-day").about("The message players see when they join, as the Overview sets it: a running server takes it at once, except an empty one, which waits for the next start").with([text("message").maybe()])]);
-    all.add(
-        "mods",
-        [
-            command("install-mod")
-                .about("Installs a Steam Workshop mod and the mods it needs, as Mods does; a running server takes it at its next start")
-                .with([text("mod").about("Its Steam Workshop id").any_value()]),
-            command("update-mods")
-                .about("Downloads the newest upload of every Steam Workshop mod, as Mods does; a running server takes it at its next start")
-                .gives("list<text>"),
-            command("remove-mod")
-                .about("Uninstalls a mod, unless another mod needs it; a running server takes it at its next start")
-                .with([text("mod").about("Its file in Mods")]),
-            command("add-mod-file")
-                .about("Adds a .tmod file, as uploading one in Mods does; a running server takes it at its next start")
-                .with([own("file")])
-                .gives("list<text>"),
-            value("mods", "list<text>").about("The files of the mods the server has, as Mods lists them"),
-        ],
-    );
-}
-
-fn valheim(all: &mut Offer) {
-    all.add(
-        "valheim",
-        [
-            command("make-admin").about("Lets a player use Valheim's admin console: kick, ban and the rest").with([own("player")]),
-            command("remove-admin").about("Takes a player's admin console away").with([own("player")]),
-            command("permit-player").about("Adds a player to the permitted list. Once the list has anyone on it, only they can join").with([own("player")]),
-            command("unpermit-player").about("Takes a player off the permitted list; with nobody left on it, anyone can join").with([own("player")]),
-            value("admins", "list<player>").about("The players on Valheim's admin list"),
-            value("permitted-players", "list<player>").about("The players on Valheim's permitted list; when it has anyone, only they can join"),
-        ],
-    );
-    all.add( "valheim", [value("join-code", "text").about("The code players join the running server with, while crossplay is on; none while it's offline, before Valheim gives it one, or with crossplay off").maybe()]);
-}
-
-fn palworld(all: &mut Offer) {
-    all.add("palworld", [value("server-fps", "number").about("The frames a second the running server simulates, on average, as the Overview shows them")]);
-    all.add("palworld", [value("in-game-days", "number").about("How many days have passed in the running server's world")]);
-}
-
-fn rust(all: &mut Offer) {
-    all.add(
-        "rust",
-        [
-            value("server-fps", "number").about("The frames a second the running server simulates, as the Overview shows them"),
-            value("entities", "number").about("How many entities the running server's world holds, as the Overview counts them"),
-        ],
-    );
-    let learned = flag("blueprints");
-    all.add(
-        "rust",
-        [
-            command("draw-map").about("Has the running server draw its map from above, as the Map tab does, and gives the picture").gives("image"),
-            command("wipe-map")
-                .about("Moves the map, and the blueprints if chosen, to the trash and picks a new seed, as Wipe does, so the next start makes a fresh map; the server must be stopped")
-                .with([learned]),
-            value("map-size", "number").about("The size of the map the server plays, in metres; the Map size option sets it"),
-            value("map-seed", "number").about("The number the server makes its map from; the Map seed option sets it"),
-            value("map-picture", "image").about("The map from above, as the Map tab shows it; none until the server has drawn it").maybe(),
-        ],
-    );
-}
-
-fn source(all: &mut Offer) {
-    all.add(
-        "source",
-        [value("bots", "number").about("How many bots are on the running server, as the Overview counts them; the Bots option sets how many it fills up to")],
-    );
-    all.add(
-        "sourcemod",
-        [
-            value("admins", "list<text>").about("SourceMod's admins, by name where the server has seen them and by Steam id otherwise"),
-            command("make-admin").about("Makes a player a SourceMod admin with every right, as the Players tab does").with([own("player")]),
-            command("remove-admin").about("Takes a player's SourceMod admin rights away").with([own("player")]),
-        ],
-    );
-    let (plugin, on) = (|| text("plugin").asks(), || flag("on"));
-    all.add(
-        "sourcemod",
-        [
-            value("sourcemod", "boolean").about("Whether SourceMod loads when the server next starts"),
-            value("plugins", "list<text>")
-                .about("The files of SourceMod's plugins, on or off, as Mods lists them; none while SourceMod's files are missing"),
-            command("set-sourcemod")
-                .about("Turns SourceMod on, downloading it the first time, or off, as Mods does; a running server takes it at its next start")
-                .with([on()]),
-            command("set-plugin")
-                .about("Turns a SourceMod plugin on or off, as Mods does; a running server with SourceMod loaded takes it at once")
-                .with([plugin(), on()]),
-            command("remove-plugin")
-                .about("Deletes a plugin that was added to SourceMod; one SourceMod comes with can only be turned off. A running server with SourceMod loaded takes it at once")
-                .with([plugin()]),
-            command("add-plugin-file")
-                .about("Adds a compiled SourceMod plugin (.smx), as uploading one in Mods does; SourceMod must be on. A running server with SourceMod loaded takes it at once")
-                .with([own("file")])
-                .gives("list<text>"),
-        ],
-    );
+/// What these games can run on, for those where that's a choice.
+fn software(games: impl Iterator<Item = &'static dyn Runs>) -> Vec<&'static str> {
+    let mut all = Vec::new();
+    for own in games.map(|own| own.software()).filter(|own| own.len() > 1).flatten() {
+        all.extend((!all.contains(&own.id)).then_some(own.id));
+    }
+    all
 }
 
 #[cfg(test)]
@@ -698,13 +490,23 @@ mod tests {
     fn every_block_is_whole() {
         let of = |game: &str, id: &str, software: &str| {
             let choice = crate::words::Choice { software: software.into(), ..Default::default() };
-            Server { id: id.into(), name: id.into(), game: game.into(), is_set_up: true, choice, ..Default::default() }
+            Server { id: id.into(), name: id.to_uppercase(), game: game.into(), is_set_up: true, choice, ..Default::default() }
         };
         let server = |id: &str, software: &str| of("minecraft", id, software);
-        let all = projects(&[server("a", "paper"), server("b", "vanilla"), server("c", "fabric"), of("terraria", "d", "tmodloader")]);
-        let sets: Vec<Vec<&str>> = all.iter().map(|own| own.sets[2..].iter().map(String::as_str).collect()).collect();
-        assert_eq!(sets, [vec!["plugins", "loader", "crossplay"], vec![], vec!["plugins", "modpacks", "crossplay"], vec!["mods", "kicks", "roster", "saves"]]);
-        assert_eq!(offer(&all, "en").mistakes(), Vec::<String>::new());
+        let all = [server("a", "paper"), server("b", "vanilla"), server("c", "fabric"), of("terraria", "d", "tmodloader")];
+        let sets: Vec<Vec<&str>> = all.iter().map(sets).collect();
+        let kicks = vec!["minecraft", "kicks"];
+        assert_eq!(sets[0], ["minecraft", "plugins", "loader", "crossplay", "kicks"]);
+        assert_eq!((&sets[1], &sets[2][1..], &sets[3][1..]), (&kicks, &["plugins", "modpacks", "crossplay", "kicks"][..], &["mods", "kicks", "saves"][..]));
+        // Of each game, and of none
+        let each: Vec<_> = games::all().iter().map(|own| of(own.id, own.id, own.runs.map_or("", |own| own.software()[0].id))).collect();
+        for servers in [&all[..], &each, &[]] {
+            assert_eq!(offer(servers, "en").mistakes(), Vec::<String>::new());
+        }
+        let own = offer(&all, "en");
+        let group = |id: &str| own.blocks.iter().find(|block| block.id == id).map(|own| own.group.as_str());
+        assert_eq!([group("back-up"), group("install-plugin"), group("install-modpack"), group("wipe-map")], [Some(""), Some("A, C, D"), Some("C"), None]);
+        assert_eq!((instead(&all, &all[1], "install-plugin"), instead(&all, &all[0], "install-plugin")), (Some("A, C, D".into()), None));
     }
 
     #[test]

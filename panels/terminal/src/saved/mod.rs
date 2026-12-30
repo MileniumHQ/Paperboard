@@ -1,4 +1,4 @@
-//! Commands that someone keeps, to run them from the panel, Home or a flow. The list is the same on every computer, and
+//! Commands that someone keeps, to run them from the panel, Home or a script. The list is the same on every computer, and
 //! each has its own runs of them.
 mod list;
 mod run;

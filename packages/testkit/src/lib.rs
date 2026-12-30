@@ -360,7 +360,7 @@ impl Window {
         let line = Control::OpenView(Opening { view, panel: PAPERBOARD.into(), by: "tests".into(), ..Default::default() });
         self.control(&line);
         self.asks += 1;
-        self.sender.send(Frame::json(FrameKind::View, view, &json!({ "ask": self.asks, "want": { "is": "read", "block": "value.problems" } })));
+        self.sender.send(Frame::json(FrameKind::View, view, &json!({ "ask": self.asks, "want": { "is": "read", "block": "problems" } })));
         let problems = self.told(self.asks).await.unwrap();
         self.control(&Control::CloseView { view });
         problems

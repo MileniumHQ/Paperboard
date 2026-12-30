@@ -166,7 +166,7 @@ pub fn tools() -> Value {
         {
             "name": "search_blocks",
             "description": "Find what Paperboard can do. Panels and Paperboard itself offer blocks: \
-                commands do something, values are read, scripts listen to events, types say what these take and give. With nothing: the computers, panels and projects. \
+                commands do something, values are read, scripts listen to events, types say what these take and give. With nothing: the computers and panels. \
                 With `query`: blocks that match. With `panel`: all of its. With `block`: what its inputs can be now, for those with a *.",
             "annotations": { "readOnlyHint": true, "openWorldHint": false },
             "inputSchema": { "type": "object", "properties": {
@@ -179,7 +179,7 @@ pub fn tools() -> Value {
         },
         uses(
             "read_block",
-            "Read a value. Or a field of something that a block gave (a server's status): `block` is then its type, and `inputs` are `field` and `value`.",
+            "Read a value.",
             json!({ "readOnlyHint": true }),
         ),
         uses(
@@ -334,7 +334,7 @@ async fn search(agent: &Agent, args: Args) -> Result<String> {
 /// Adds a panel, and says what a window would show of it.
 async fn import(path: &str) -> Result<String> {
     let mut at = Paperboard::connect("", BY).await?;
-    let want = BlockWant::Run { block: "command.import-panel".into(), inputs: [("path".to_string(), json!(path))].into_iter().collect() };
+    let want = BlockWant::Run { block: "import-panel".into(), inputs: [("path".to_string(), json!(path))].into_iter().collect() };
     let id = at.ask_one(itself(), want, |_| {}).await?;
     let id = id.as_str().context("no ID")?;
     let (shown, printed) = at.look(id, Vec::new()).await?;
@@ -347,7 +347,7 @@ async fn import(path: &str) -> Result<String> {
 /// Uses a panel that someone made, and says what a window shows then. Others have blocks, which say what's dangerous.
 async fn use_panel(id: &str, steps: Vec<Value>) -> Result<String> {
     let mut at = Paperboard::connect("", BY).await?;
-    let known = at.one_of(itself(), "value.panels", id).await?;
+    let known = at.one_of(itself(), "panels", id).await?;
     ensure!(known["uploaded"] == true, "This is only for panels that were uploaded. Use the blocks of {id}.");
     let (shown, printed) = at.look(id, steps).await?;
     match shown {
@@ -375,15 +375,15 @@ async fn add_script(args: Args) -> Result<String> {
     let by = format!("{} · {}", args.model.trim(), args.agent.trim());
     let inputs = [("title", args.title), ("icon", args.icon), ("description", args.description), ("file", args.file), ("code", args.code), ("made-by", by)];
     let inputs = inputs.into_iter().map(|(key, value)| (key.to_string(), json!(value))).collect();
-    let want = BlockWant::Run { block: "command.add-script".into(), inputs };
+    let want = BlockWant::Run { block: "add-script".into(), inputs };
     let id = at.ask_one(panel.clone(), want, |_| {}).await?;
     let id = id.as_str().context("no ID")?;
-    let known = at.one_of(panel, "value.scripts", id).await?;
+    let known = at.one_of(panel, "scripts", id).await?;
     let folder = known["folder"].as_str().context("no folder")?;
     Ok(format!(
         "Added {id}, which is off. It's in {folder}: install what it needs there. \
-        Then start it with run_block {SETTINGS}:command.start-script {{\"script\": \"{id}\"}}, which says whether it runs. \
-        After you change its files, use {SETTINGS}:command.restart-script."
+        Then start it with run_block {SETTINGS}:start-script {{\"script\": \"{id}\"}}, which says whether it runs. \
+        After you change its files, use {SETTINGS}:restart-script."
     ))
 }
 
@@ -726,14 +726,19 @@ impl Offered {
         let offer = self.offer.as_ref().map_err(|why| anyhow!("{why}"))?;
         let (project, bare) = entry.split_once('/').map_or((String::new(), entry), |(project, bare)| (format!("{project}/"), bare));
         let found = [entry.to_string(), format!("{project}type.{bare}")].into_iter().find_map(|name| Some((offer.find(&name)?.0, name)));
-        let hint = if project.is_empty() { " One of a project is named panel:project/entry." } else { "" };
+        let hint = if project.is_empty() && !offer.projects.is_empty() { " One of a project is named panel:project/block." } else { "" };
         found.with_context(|| format!("{} has no block {entry}.{hint} Find it with search_blocks.", self.info.name_in("en")))
     }
 
-    /// The projects that have a block.
+    /// The projects that have a block, in Bot Creator.
     fn having(&self, block: &Block) -> Vec<&Project> {
         let has = |own: &&Project| !block.set.is_empty() && block.kind != Kind::Type && own.sets.contains(&block.set);
         self.offer.iter().flat_map(|offer| &offer.projects).filter(has).collect()
+    }
+
+    /// What a block can be used with, when that's not all there is.
+    fn whose(&self, block: &Block) -> String {
+        if block.group.is_empty() { projects(&self.having(block)) } else { format!("[only: {}]", block.group) }
     }
 
     /// The blocks that can be used now.
@@ -744,10 +749,14 @@ impl Offered {
 
     /// How many of these words a block has, and then how well they fit.
     fn score(&self, block: &Block, words: &[&str]) -> (usize, usize) {
-        let projects: String = self.having(block).iter().map(|own| format!("{} {} ", own.id, own.name)).collect();
         let inputs: String = block.inputs.iter().map(|own| format!("{} {} ", own.key, joined(&own.choices, " "))).collect();
-        let places =
-            [(block.id.clone(), 4), (format!("{} {}", self.info.id, self.info.name_in("en")), 2), (projects, 2), (inputs, 2), (block.description.clone(), 1)];
+        let places = [
+            (block.id.clone(), 4),
+            (format!("{} {}", self.info.id, self.info.name_in("en")), 2),
+            (self.whose(block), 2),
+            (inputs, 2),
+            (block.description.clone(), 1),
+        ];
         let places = places.map(|(text, weight)| (text.to_lowercase(), weight));
         // Where a word begins: "server" is in "game-server", but "to" isn't in "stop"
         let has = |text: &str, word: &str| text.split(|own: char| !own.is_alphanumeric()).any(|own| own.starts_with(word.strip_suffix('s').unwrap_or(word)));
@@ -815,7 +824,7 @@ fn list(at: &Paperboard, all: &[Offered], query: &str) -> String {
         let here: Vec<&Block> = shown.iter().filter(|(_, by, _)| by.info.id == own.info.id).map(|(_, _, block)| *block).collect();
         let mut groups: Vec<String> = Vec::new();
         for block in &here {
-            let whose = projects(&own.having(block));
+            let whose = own.whose(block);
             groups.extend((block.kind != Kind::Type && !groups.contains(&whose)).then_some(whose));
         }
         for whose in groups {
@@ -823,15 +832,22 @@ fn list(at: &Paperboard, all: &[Offered], query: &str) -> String {
                 _ = writeln!(out, "{whose}");
             }
             for (kind, title) in [(Kind::Command, "Run"), (Kind::Value, "Read"), (Kind::Event, "Events, for scripts")] {
-                let of = here.iter().filter(|block| block.kind == kind && projects(&own.having(block)) == whose);
+                let of = here.iter().filter(|block| block.kind == kind && own.whose(block) == whose);
                 let lines: String = of.map(|block| format!("  {}\n", line(block))).collect();
                 if !lines.is_empty() {
                     _ = write!(out, " {title}:\n{lines}");
                 }
             }
         }
-        let used: BTreeSet<&str> = here.iter().flat_map(|block| kinds_in(block)).collect();
-        let types = own.blocks().filter(|own| own.kind == Kind::Type && (used.contains(own.id.as_str()) || here.iter().any(|block| block.id == own.id)));
+        // Those that are used by others, or were looked for
+        let types: Vec<&Block> = own.blocks().filter(|own| own.kind == Kind::Type).collect();
+        let is_sought = |block: &&&Block| block.kind != Kind::Type || !sought.is_empty();
+        let mut used: BTreeSet<&str> = here.iter().filter(is_sought).flat_map(|block| kinds_in(block).chain([block.id.as_str()])).collect();
+        for _ in 0..2 {
+            let inside: Vec<_> = types.iter().filter(|own| used.contains(own.id.as_str())).flat_map(|own| kinds_in(own)).collect();
+            used.extend(inside);
+        }
+        let types = types.into_iter().filter(|own| used.contains(own.id.as_str()));
         let types: String = types.map(|block| format!("  {}\n", line(block))).collect();
         if !types.is_empty() {
             _ = write!(out, " Types:\n{types}");
@@ -848,9 +864,12 @@ fn list(at: &Paperboard, all: &[Offered], query: &str) -> String {
     if found.len() > most {
         _ = writeln!(out, "{} more weren't shown: say more words, or a `panel`.", found.len() - most);
     }
-    let about = "An ID is panel:entry, with one of the projects named above it for {project}. What has a ? can be left out. \
-        What has a * is one of those that search_blocks shows with `block`.";
-    capped(out, LONGEST - about.len()) + about
+    let of_projects = out.contains("{project}/");
+    let about = format!(
+        "An ID is panel:block{}. What has a ? can be left out. What has a * is one of those that search_blocks shows with `block`.",
+        if of_projects { ", with one of the projects named above it for {project}" } else { "" }
+    );
+    capped(out, LONGEST - about.len()) + &about
 }
 
 /// The types that a block takes and gives.
@@ -887,7 +906,8 @@ fn field(own: &Field) -> String {
     };
     let usual = if own.default.is_null() { String::new() } else { format!(" = {}", own.default) };
     let (maybe, asks) = (if own.maybe || !own.default.is_null() { "?" } else { "" }, if own.asks { "*" } else { "" });
-    if is_named_so { format!("{}{maybe}{asks}", own.key) } else { format!("{}{maybe}{asks}: {kind}{usual}", own.key) }
+    let about = if own.description.is_empty() { String::new() } else { format!(" ({})", own.description) };
+    if is_named_so { format!("{}{maybe}{asks}{about}", own.key) } else { format!("{}{maybe}{asks}: {kind}{usual}{about}", own.key) }
 }
 
 /// Each of the blocks that are named, with what its inputs can be now.
@@ -953,6 +973,9 @@ async fn describe(at: &mut Paperboard, panels: &[PanelInfo], id: &str, known: &M
     if project.is_none() && !block.set.is_empty() && block.kind != Kind::Type {
         _ = writeln!(out, "It's of a project. {}", projects(&own.having(block)));
     }
+    if !block.group.is_empty() {
+        _ = writeln!(out, "Only for {}.", block.group);
+    }
     if !block.inputs.is_empty() {
         out += "Inputs:\n";
     }
@@ -1003,13 +1026,12 @@ async fn describe(at: &mut Paperboard, panels: &[PanelInfo], id: &str, known: &M
     if let Some((by, kind)) = given.filter(|(_, kind)| !kind.fields.is_empty()) {
         let (asked, inside): (Vec<_>, Vec<_>) = kind.fields.iter().partition(|field| field.asked);
         let has = if kind.kind == Kind::Event { "tells" } else { "has" };
-        for (words, fields) in [(has, inside), ("has more, to read with read_block", asked)] {
+        for (words, fields) in [(has, inside), ("has more, which read_block gives for this type with `field` and `value`", asked)] {
             if !fields.is_empty() {
                 _ = writeln!(out, "{}:{} {words}:", by.info.id, kind.id);
             }
             for field in fields {
-                let place = if field.in_project { ", of a project: panel:project/type" } else { "" };
-                _ = writeln!(out, "  {}: {}{}{place}{}", field.key, field.kind, or_nothing(field.maybe), about(field));
+                _ = writeln!(out, "  {}: {}{}{}", field.key, field.kind, or_nothing(field.maybe), about(field));
             }
         }
     }

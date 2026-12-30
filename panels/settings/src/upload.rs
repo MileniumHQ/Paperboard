@@ -208,7 +208,7 @@ pub fn on_news(panel: &mut Panel, paperboard: &mut Paperboard, windows: &mut Has
         Heard::Got(Ok(folder)) => {
             let own = panel.own().clone();
             let Value::Object(inputs) = input(&folder) else { return };
-            let want = BlockWant::Read { block: "value.panel-at".into(), inputs };
+            let want = BlockWant::Read { block: "panel-at".into(), inputs };
             let (found, news) = (paperboard.ask(panel, &own, &window.lang, want, watch::Sender::new(0.)), paperboard.news.clone());
             tokio::spawn(async move {
                 let found = found.await.and_then(|found| serde_json::from_value(found).map_err(|error| error.to_string()));

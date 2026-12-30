@@ -86,7 +86,7 @@ impl Source {
     fn ask(&mut self, panel: &Panel, asked: Asked, lang: &str) {
         let Some(line) = self.line else { return };
         self.asks += 1;
-        let read = |block: &str| BlockWant::Read { block: format!("value.{block}"), inputs: Map::new() };
+        let read = |block: &str| BlockWant::Read { block: block.into(), inputs: Map::new() };
         let want = match &asked {
             Asked::Offer(_) => BlockWant::List,
             Asked::Usage => read("system-usage"),

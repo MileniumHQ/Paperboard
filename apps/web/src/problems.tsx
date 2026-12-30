@@ -8,7 +8,7 @@ import { bytesOf, jsonOf, pack, VIEW, type Frame } from "./wire";
 import { clockTime, lang, say } from "./words";
 
 const PAPERBOARD = "dev.paperboard.self";
-const PROBLEMS = "value.problems";
+const PROBLEMS = "problems";
 
 interface Problem {
     panel: string;
@@ -96,7 +96,7 @@ export function followProblems(link: { say(message: object): void; send(bytes: U
         /** This computer's name. */
         here: () => lines[0]?.name ?? "",
         dismiss({ view, name: _, ...problem }: Placed) {
-            ask(view, { is: "run", block: "command.dismiss-problem", inputs: { problem } });
+            ask(view, { is: "run", block: "dismiss-problem", inputs: { problem } });
         },
     };
 }

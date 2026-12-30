@@ -83,7 +83,7 @@ pub enum News {
     Tick,
 }
 
-/// What happens here that flows can hear of: an event of Drive's, and its values.
+/// What happens here that scripts can hear of: an event of Drive's, and its values.
 pub type Happened = (&'static str, Value);
 
 pub enum JobNews {
@@ -167,7 +167,7 @@ pub struct Own {
     pub past: Past,
     watches: HashMap<String, Watch>,
     pub happened: Vec<Happened>,
-    /// Zips that were made for flows.
+    /// Zips that were made for blocks.
     pub given: PathBuf,
     /// Where backups can be kept, and where they are.
     keeps: Vec<BackupPlace>,
@@ -844,7 +844,7 @@ impl Own {
         }
     }
 
-    /// Does what a flow wants, or has done it. `News` says how it went, as for a page.
+    /// Does what a block asks for, or has done it. `News` says how it went, as for a page.
     pub fn take(&mut self, step: Step, lang: String, own: &str, ticket: Ticket) {
         match step {
             Step::To(to) => self.apply(Change { lang, to }, own, ticket),
@@ -877,7 +877,7 @@ impl Own {
         self.jobs.remove(at).shown.failed
     }
 
-    /// Watches the places that flows want to hear of, by where they are.
+    /// Watches the places that scripts want to hear of, by where they are.
     pub fn watch(&mut self, is_heard: impl Fn(&str) -> bool) {
         let here = |own: &Spot| self.found.get(&own.id).is_some_and(|found| found.folder.is_some());
         let wanted: HashMap<_, _> = self.spots().into_iter().filter(|own| here(own) && is_heard(&shown(&own.root))).map(|own| (own.id, own.root)).collect();

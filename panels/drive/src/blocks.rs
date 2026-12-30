@@ -127,10 +127,10 @@ fn item_value(path: &str, row: &FileRow) -> Value {
 /// Who hears how something went.
 pub enum For {
     Page(Asker<Then>),
-    Flow(Reply, Answer),
+    Block(Reply, Answer),
 }
 
-/// What a flow makes of it.
+/// What the block answers with it.
 pub enum Answer {
     Done,
     /// Where it is, or where the first is.
@@ -241,7 +241,7 @@ impl Drive {
                     "restore" => Answer::Came(Some(inputs.text("item").into()), lang.clone()),
                     _ => Answer::Done,
                 };
-                let ticket = self.ticket(For::Flow(reply, answer));
+                let ticket = self.ticket(For::Block(reply, answer));
                 match way {
                     Way::Now(step) => self.own.take(step, lang, &self.all.computers()[0].info.id, ticket),
                     Way::After(work) => self.own.after(work, lang, ticket),

@@ -138,7 +138,7 @@ pub struct At {
 
 #[derive(Args)]
 pub struct BlockUse {
-    /// Such as dev.paperboard.terminal:command.new-tab
+    /// Such as dev.paperboard.terminal:new-tab
     pub block: String,
     /// One JSON object, such as '{"name": "Logs"}'
     #[arg(default_value = "{}", hide_default_value = true, value_parser = inputs)]

@@ -8,11 +8,11 @@ use serde_json::{Value, json};
 use testkit::{Computer, Window, pair};
 
 async fn run(app: &mut Window, command: &str, inputs: Value) -> Result<Value, String> {
-    app.run(&format!("command.{command}"), inputs).await
+    app.run(command, inputs).await
 }
 
 async fn read(app: &mut Window, value: &str, inputs: Value) -> Result<Value, String> {
-    app.read(&format!("value.{value}"), inputs).await
+    app.read(value, inputs).await
 }
 
 /// The paths of what this gives.
@@ -163,8 +163,8 @@ async fn files_that_come_and_go_are_told() {
     let places = read(app, "places", json!({})).await.unwrap();
     assert!(places.as_array().unwrap().iter().any(|own| own["path"] == json!(folder) && own["name"] == name && own["kind"] == "folder"), "{places}");
 
-    let added = app.listen("event.file-added", json!({ "place": name }));
-    let anywhere = app.listen("event.file-added", json!({}));
+    let added = app.listen("file-added", json!({ "place": name }));
+    let anywhere = app.listen("file-added", json!({}));
     // It takes a moment until it's watched, so there's a new one until one is told
     let mut number = 0;
     let told = loop {

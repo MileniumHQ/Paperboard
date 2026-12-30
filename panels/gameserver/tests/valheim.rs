@@ -83,14 +83,14 @@ async fn players_are_known_by_their_accounts_and_lists_keep_what_someone_wrote()
     run(app, "start-server", json!({})).await.unwrap();
     assert_eq!(read(app, "join-code").await, Value::Null);
     say(&a.server, &[format!("Got connection SteamID {BJORN}"), "Got character ZDOID from Bjorn : 5:1".into()]);
-    while read(app, "online-players").await != json!(["Bjorn"]) {
+    while read(app, "servers.players").await != json!(["Bjorn"]) {
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
 
     run(app, "ban-player", who("Bjorn")).await.unwrap();
     assert_eq!(fs::read_to_string(list("bannedlist.txt")).unwrap(), format!("// Mine\nRude One\n76561198000000009\nSteam_{BJORN}\n"));
     run(app, "unban-player", who("Rude One")).await.unwrap();
-    assert_eq!(read(app, "banned-players").await, json!(["Bjorn", "76561198000000009"]));
+    assert_eq!(read(app, "players.banned").await, json!(["Bjorn", "76561198000000009"]));
     run(app, "unban-player", who("Bjorn")).await.unwrap();
     assert_eq!(fs::read_to_string(list("bannedlist.txt")).unwrap(), "// Mine\n76561198000000009\n");
 
@@ -99,27 +99,27 @@ async fn players_are_known_by_their_accounts_and_lists_keep_what_someone_wrote()
     assert!(why.contains("platform id"), "{why}");
     assert!(run(app, "make-admin", who("// Mine")).await.is_err());
     run(app, "make-admin", who("Bjorn")).await.unwrap();
-    run(app, "permit-player", who("Xbox_2535")).await.unwrap();
+    run(app, "whitelist-player", who("Xbox_2535")).await.unwrap();
     assert_eq!(fs::read_to_string(list("adminlist.txt")).unwrap(), format!("// List admin players ID  ONE per line\nSteam_{BJORN}\n"));
-    assert_eq!((read(app, "admins").await, read(app, "permitted-players").await), (json!(["Bjorn"]), json!(["Xbox_2535"])));
+    assert_eq!((read(app, "players.admin").await, read(app, "players.whitelisted").await), (json!(["Bjorn"]), json!(["Xbox_2535"])));
 
     // Two with one name are told apart
     say(&a.server, &["Got connection SteamID 76561198000000002".into(), "Got character ZDOID from bjorn : 9:1".into()]);
     let both = json!([format!("Bjorn (Steam_{BJORN})"), "bjorn (Steam_76561198000000002)"]);
-    while read(app, "online-players").await != both {
+    while read(app, "servers.players").await != both {
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
     run(app, "remove-admin", who(both[0].as_str().unwrap())).await.unwrap();
-    assert_eq!(read(app, "admins").await, json!([]));
+    assert_eq!(read(app, "players.admin").await, json!([]));
 
     // A backup has the world that it saves as it stops. It starts again once that's copied, which the backup's answer
     // doesn't wait for
     run(app, "back-up", json!({})).await.unwrap();
     assert!(list("worlds_local/Old/saved").exists());
-    while read(app, "server-status").await != json!("online") {
+    while read(app, "servers.status").await != json!("online") {
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
-    assert_eq!(read(app, "online-players").await, json!([]));
+    assert_eq!(read(app, "servers.players").await, json!([]));
     run(app, "stop-server", json!({})).await.unwrap();
 }
 
@@ -130,7 +130,7 @@ async fn steam_gets_a_new_server_and_the_newest_build() {
     let mut app = a.computer.window().await;
     let app = &mut app;
     assert_eq!(read(app, "update").await, json!({"installed": "26", "latest": "27", "available": true}));
-    run(app, "set-automatic-updates", json!({"update": true})).await.unwrap();
+    run(app, "set-automation", json!({"automatic-updates": true})).await.unwrap();
     run(app, "start-server", json!({})).await.unwrap();
     assert_eq!(read(app, "update").await, json!({"installed": "27", "latest": "27", "available": false}));
     assert!(read(app, "console-output").await.as_str().unwrap().contains("Updated to build 27"));
@@ -139,14 +139,13 @@ async fn steam_gets_a_new_server_and_the_newest_build() {
     // What Steam couldn't get isn't started, and a new one is there once it could
     let newest = home.join("files").join(ID).join(".steam/steamcmd/newest");
     fs::write(&newest, "none").unwrap();
-    let new = app.run("command.create-server", json!({"game": "valheim", "name": "New"})).await.unwrap();
-    let new = new.as_str().unwrap().to_string();
-    let why = app.run(&format!("{new}/command.update-server"), json!({})).await.unwrap_err();
-    assert!(!why.is_empty());
+    let new = json!({"game": "valheim", "name": "New"});
+    let why = app.run("create-server", new.clone()).await.unwrap_err();
+    assert!(!why.is_empty() && app.read("servers", json!({})).await.unwrap().as_array().unwrap().len() == 1);
     fs::write(&newest, "28").unwrap();
-    run(app, "update-server", json!({})).await.unwrap();
-    app.run(&format!("{new}/command.update-server"), json!({})).await.unwrap();
-    app.run(&format!("{new}/command.start-server"), json!({})).await.unwrap();
-    assert_eq!(app.read(&format!("{new}/value.update"), json!({})).await.unwrap()["installed"], "28");
-    app.run(&format!("{new}/command.stop-server"), json!({})).await.unwrap();
+    run(app, "install-software", json!({})).await.unwrap();
+    let new = app.run("create-server", new).await.unwrap().as_str().unwrap().to_string();
+    app.run("start-server", of(&new, json!({}))).await.unwrap();
+    assert_eq!(app.read("update", of(&new, json!({}))).await.unwrap()["installed"], "28");
+    app.run("stop-server", of(&new, json!({}))).await.unwrap();
 }

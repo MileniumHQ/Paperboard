@@ -128,7 +128,7 @@ interface Line {
 /** The panel in a block's ID, and the block's name there. */
 function split(id: string): [string, string] {
     const at = id.indexOf(":");
-    if (at < 1 || at === id.length - 1) throw new PaperboardError(`"${id}" isn't a block's ID. It's panel:block, such as ${PAPERBOARD}:value.computers.`);
+    if (at < 1 || at === id.length - 1) throw new PaperboardError(`"${id}" isn't a block's ID. It's panel:block, such as ${PAPERBOARD}:computers.`);
     return [id.slice(0, at), id.slice(at + 1)];
 }
 
@@ -187,7 +187,7 @@ export class Paperboard {
         return (await this.ask(panel, { is: "list" }, where)) as Offer;
     }
 
-    /** Runs a command, such as `dev.paperboard.gameserver:survival/command.start`, and gives its answer once it's done. */
+    /** Runs a command, such as `dev.paperboard.gameserver:start-server`, and gives its answer once it's done. */
     async run(block: string, inputs: Inputs = {}, how: Running = {}): Promise<unknown> {
         const [panel, name] = split(block);
         return this.ask(panel, { is: "run", block: name, inputs }, how);
