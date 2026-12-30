@@ -6,11 +6,12 @@ use std::{
         Arc, Mutex, PoisonError,
         atomic::{AtomicU32, Ordering::Relaxed},
     },
+    time::Duration,
 };
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tokio::sync::mpsc;
+use tokio::{sync::mpsc, task::JoinSet, time::sleep};
 
 use crate::{
     Action, BackupAt, BackupFile, BackupInfo, BackupNews, BackupPlace, BackupPlaceKind, BackupWant, Control, Direction, Frame, FrameKind, ModalSize, NewPlace,
@@ -23,6 +24,8 @@ pub const HOURS: [u32; 7] = [1, 3, 6, 12, 24, 48, 168];
 /// How many can be kept, to choose from, and the most that can.
 const KEEPS: [u32; 8] = [1, 2, 3, 5, 7, 10, 14, 30];
 pub const MOST: u32 = 100;
+/// When a place that couldn't be read is looked at again.
+const AGAIN: Duration = Duration::from_secs(5);
 
 /// It can be sent wherever it's needed. The panel has to read its events meanwhile.
 #[derive(Clone)]
@@ -145,6 +148,25 @@ impl Backups {
         found
     }
 
+    /// Finds `versions` for whoever looks at them, and again for as long as some can't be read. `heard` gets
+    /// each. Dropping what's returned ends it.
+    pub fn follow(&self, target: Option<String>, kept: Vec<String>, lang: String, heard: impl Fn(Versions) + Send + 'static) -> JoinSet<()> {
+        let own = self.clone();
+        let mut following = JoinSet::new();
+        following.spawn(async move {
+            loop {
+                let versions = own.versions(target.clone(), &kept, &lang).await;
+                let is_whole = versions.unread.is_empty();
+                heard(versions);
+                if is_whole {
+                    return;
+                }
+                sleep(AGAIN).await;
+            }
+        });
+        following
+    }
+
     /// Removes the oldest of a target with this label at a place, until only so many are there.
     pub async fn prune(&self, target: &str, place: &str, label: &str, keep: u32, lang: &str) -> Result<(), NoBackup> {
         let found = self.versions(Some(target.into()), &[place.into()], lang).await;
@@ -226,7 +248,7 @@ impl Drop for Asking<'_> {
 
 /// The backups that someone looks at. They're found again whenever they may be different.
 pub struct Looked<L> {
-    all: HashMap<L, (u64, Option<Versions>)>,
+    all: HashMap<L, (u64, Option<Versions>, JoinSet<()>)>,
     last: u64,
 }
 
@@ -237,23 +259,23 @@ impl<L> Default for Looked<L> {
 }
 
 impl<L: Clone + Eq + Hash> Looked<L> {
-    /// These are all that anyone looks at now. `find` begins to find those that are new, with a number for `heard`.
-    pub fn look(&mut self, looks: HashSet<L>, mut find: impl FnMut(&L, u64)) {
+    /// These are all that anyone looks at now. `find` begins to `follow` those that are new, with a number for `heard`.
+    pub fn look(&mut self, looks: HashSet<L>, mut find: impl FnMut(&L, u64) -> JoinSet<()>) {
         self.all.retain(|look, _| looks.contains(look));
         for look in looks {
             if !self.all.contains_key(&look) {
                 self.last += 1;
-                find(&look, self.last);
-                self.all.insert(look, (self.last, None));
+                let following = find(&look, self.last);
+                self.all.insert(look, (self.last, None, following));
             }
         }
     }
 
-    pub fn again(&mut self, mut find: impl FnMut(&L, u64)) {
-        for (look, (number, _)) in &mut self.all {
+    pub fn again(&mut self, mut find: impl FnMut(&L, u64) -> JoinSet<()>) {
+        for (look, (number, _, following)) in &mut self.all {
             self.last += 1;
             *number = self.last;
-            find(look, *number);
+            *following = find(look, *number);
         }
     }
 

@@ -18,7 +18,7 @@ use serde_json::{Map, Value, json};
 use tokio::{
     io::AsyncWriteExt,
     sync::{Semaphore, mpsc, watch},
-    task::spawn_blocking,
+    task::{JoinSet, spawn_blocking},
 };
 
 use crate::{
@@ -828,15 +828,14 @@ struct Finds<'a> {
 }
 
 impl Finds<'_> {
-    fn versions(&self, look: &(String, String), number: u64) {
-        let (backups, heard, look) = (self.backups.clone(), self.heard.clone(), look.clone());
+    fn versions(&self, look: &(String, String), number: u64) -> JoinSet<()> {
+        let (heard, look) = (self.heard.clone(), look.clone());
         let kept = self.servers.iter().find(|own| own.saved.id == look.0).map(|own| own.saved.backed_up_to.clone()).unwrap_or_default();
-        tokio::spawn(async move {
-            let target = Some(look.0.clone()).filter(|id| id != ALL);
-            let versions = backups.versions(target, &kept, &look.1).await;
+        let target = Some(look.0.clone()).filter(|id| id != ALL);
+        self.backups.follow(target, kept, look.1.clone(), move |versions| {
             // quiet: the panel is ending
-            let _ = heard.send(OfBackups::Found(look, number, versions));
-        });
+            let _ = heard.send(OfBackups::Found(look.clone(), number, versions));
+        })
     }
 }
 
