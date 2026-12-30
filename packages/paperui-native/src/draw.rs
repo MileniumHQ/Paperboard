@@ -2523,6 +2523,7 @@ impl Pen<'_, '_> {
         let chosen = toward(at.child("chosen").id(), to, to, t::SHORT_TRANSITION, t::EASE_STANDARD, self.window, self.cx);
         let lit = if menu { chosen.max(share) } else { 1. };
         let ink = mix(theme.primary_ink, lit, theme.text_faint);
+        let line = self.window.text_style().line_height.to_pixels(px(t::TEXT_SIZE_1).into(), self.window.rem_size());
         let front = match item.loader_status {
             // As wide as the icon it stands for, so the words of all rows start at one line
             Some(status) => {
@@ -2622,9 +2623,9 @@ impl Pen<'_, '_> {
                         own.child(
                             div()
                                 .flex()
-                                .items_center()
                                 .gap(px(t::UIGAP_HALF))
-                                .children(item.status.map(|role| dot(theme.role(role))))
+                                // In the middle of the first line, however many there are
+                                .children(item.status.map(|role| div().flex_none().flex().items_center().h(line).child(dot(theme.role(role)))))
                                 .text_size(px(t::TEXT_SIZE_1))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(theme.text_subtle)
