@@ -46,7 +46,7 @@ async fn a_server_starts_talks_and_ends_by_blocks() {
 
     // Nobody accepts Mojang's terms but the person the flow is of
     let why = run(app, "start-server", none()).await.unwrap_err();
-    assert!(why.contains("Accept the EULA") && read(app, "eula", none()).await.unwrap()["accepted"] == false, "{why}");
+    assert!(why.contains("Ask the user") && why.contains("accept-eula") && read(app, "eula", none()).await.unwrap()["accepted"] == false, "{why}");
     run(app, "accept-eula", none()).await.unwrap();
     assert_eq!(read(app, "eula", none()).await.unwrap()["accepted"], true);
 
@@ -121,7 +121,7 @@ async fn a_server_is_backed_up_and_comes_back_by_blocks() {
     assert_eq!(run(app, "restore-backup", json!({ "backup": made })).await, Ok(made.clone()));
     assert_eq!(fs::read_to_string(&world).unwrap(), "first");
     let wrong = json!({ "backup": { "id": "no", "name": null, "created": 0, "size": 0 } });
-    assert_eq!(run(app, "delete-backup", wrong).await, Err("Give a backup of this server".into()));
+    assert_eq!(run(app, "delete-backup", wrong).await, Err("This server has no such backup. Read backups for those it has".into()));
     run(app, "delete-backup", json!({ "backup": made })).await.unwrap();
     assert_eq!(read(app, "backups", none()).await, Ok(json!([second])));
 
@@ -188,7 +188,7 @@ async fn players_rules_worlds_and_files_are_changed_by_blocks() {
     run(app, "import-world", json!({ "file": packed, "world": "Old one" })).await.unwrap();
     run(app, "switch-world", json!({ "world": "old one" })).await.unwrap();
     assert_eq!(read(app, "active-world", none()).await, Ok(json!("Old one")));
-    assert!(run(app, "switch-world", json!({ "world": "No" })).await.unwrap_err().contains("Create World"));
+    assert!(run(app, "switch-world", json!({ "world": "No" })).await.unwrap_err().contains("create-world"));
     run(app, "create-world", json!({ "world": "New", "seed": "12" })).await.unwrap();
     assert!(run(app, "export-world", json!({ "world": "New" })).await.unwrap_err().contains("next start"));
     run(app, "delete-world", json!({ "world": "world" })).await.unwrap();

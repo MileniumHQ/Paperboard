@@ -3,13 +3,16 @@
 use std::{io::Write as _, process::ExitCode, time::Duration};
 
 use anyhow::{Result, anyhow, bail, ensure};
-use paper::blocks::{BlockWant, Kind};
+use paper::{
+    PanelInfo,
+    blocks::{Block, BlockWant, Kind},
+};
 use serde_json::{Map, Value, json};
 use tokio::time::sleep;
 
 use crate::{
     cli::{At, BlockUse},
-    mcp::{Ended, Offered, Paperboard, line, mask, named, split},
+    mcp::{Ended, Offered, Paperboard, line, mask, named, open_files, split},
 };
 
 /// How long it waits before it looks for Paperboard again, such as while that's updated.
@@ -55,7 +58,7 @@ pub async fn blocks(panel: Option<&str>, at: &At, json: bool) -> Result<ExitCode
 }
 
 /// The panel that a block is of, and the block's whole name there, once it's known to be of this kind.
-async fn find(paperboard: &mut Paperboard, id: &str, fits: impl Fn(Kind) -> bool, dangerous: bool) -> Result<(paper::PanelInfo, String)> {
+async fn find(paperboard: &mut Paperboard, id: &str, fits: impl Fn(Kind) -> bool, dangerous: bool) -> Result<(PanelInfo, Block, String)> {
     let panels = paperboard.panels().await?;
     let (panel, entry) = split(&panels, id)?;
     let own = paperboard.offers(std::slice::from_ref(panel)).await.remove(0);
@@ -69,13 +72,15 @@ async fn find(paperboard: &mut Paperboard, id: &str, fits: impl Fn(Kind) -> bool
     };
     ensure!(fits(block.kind), "{id} is for something else: {does}");
     ensure!(dangerous || !block.dangerous, "{id} is dangerous: it can't be undone. Run it with --dangerous if that's what you want");
-    Ok((panel.clone(), name))
+    Ok((panel.clone(), block.clone(), name))
 }
 
 async fn ask(what: BlockUse, kind: Kind, dangerous: bool, want: impl FnOnce(String, Map<String, Value>) -> BlockWant) -> Result<ExitCode> {
     let mut paperboard = connect(&what.at).await?;
-    let (panel, block) = find(&mut paperboard, &what.block, |own| own == kind, dangerous).await?;
-    let given = paperboard.ask_one(panel, want(block, what.inputs), |_| {}).await?;
+    let (panel, block, name) = find(&mut paperboard, &what.block, |own| own == kind, dangerous).await?;
+    let mut inputs = what.inputs;
+    open_files(&mut inputs, &block.inputs, paperboard.here())?;
+    let given = paperboard.ask_one(panel, want(name, inputs), |_| {}).await?;
     print(given, true)?;
     Ok(ExitCode::SUCCESS)
 }
@@ -91,7 +96,7 @@ pub async fn read(what: BlockUse) -> Result<ExitCode> {
 /// Until someone stops it, also after Paperboard was updated.
 pub async fn listen(what: BlockUse) -> Result<ExitCode> {
     let mut paperboard = connect(&what.at).await?;
-    let (panel, block) = find(&mut paperboard, &what.block, |own| matches!(own, Kind::Event | Kind::Value), true).await?;
+    let (panel, _, block) = find(&mut paperboard, &what.block, |own| matches!(own, Kind::Event | Kind::Value), true).await?;
     let want = BlockWant::Listen { block, inputs: what.inputs };
     loop {
         match paperboard.listen(panel.clone(), want.clone(), |value| print(value, false)).await? {

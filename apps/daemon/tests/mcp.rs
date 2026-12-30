@@ -76,6 +76,7 @@ fn offer() -> Offer {
             blocks::command("wipe").dangerous(),
             blocks::command("long"),
             blocks::command("count").with([field("token", "secret")]).gives("number"),
+            blocks::command("weigh").with([field("file", "file")]).gives("number"),
             blocks::value("token", "secret"),
             blocks::event("happened").tells([text("what")]),
             blocks::kind("room", "text").listed().with([text("topic").asked()]),
@@ -113,6 +114,7 @@ async fn serve(mut panel: Peer, stopped: tokio::sync::mpsc::UnboundedSender<()>)
         let answer = match (&call.does, call.id.as_str()) {
             (Does::Run, "echo") => Ok(json!(format!("heard {}", call.inputs.text("said")))),
             (Does::Run, "count") => Ok(json!(call.inputs.get("token").unwrap()["secret"].as_str().unwrap().len())),
+            (Does::Run, "weigh") => Ok(json!(call.inputs.file("file").unwrap().size)),
             (Does::Run, "knock") => Err(format!("Nobody's home in {}, {}.", call.project, call.inputs.text("way"))),
             (Does::Read, "token") => Ok(json!({ "secret": "tok-4242" })),
             (Does::Values, "room") => Ok(json!([Choice { label: "Kitchen".into(), value: "k".into() }])),
@@ -138,6 +140,8 @@ async fn an_agent_finds_blocks_and_runs_them() {
     let mut agent = Agent::start(daemon.dir.path());
     let hello = agent.answer("initialize", json!({ "protocolVersion": "2025-06-18", "capabilities": {} })).await;
     assert_eq!((&hello["protocolVersion"], &hello["serverInfo"]["name"]), (&json!("2025-06-18"), &json!("paperboard")));
+    let begins: String = hello["instructions"].as_str().unwrap().chars().take(512).collect();
+    assert!(["search_blocks", "run_block", "script_guide", "panel_guide"].iter().all(|own| begins.contains(own)), "{begins}");
     agent.tell(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#).await;
     agent.tell("{").await;
     assert_eq!(agent.hear().await["error"]["code"], -32700);
@@ -154,10 +158,15 @@ async fn an_agent_finds_blocks_and_runs_them() {
     let (stopped, mut stops) = tokio::sync::mpsc::unbounded_channel();
     tokio::spawn(serve(daemon.panel().await, stopped));
     let all = agent.hear().await["result"]["content"][0]["text"].to_string();
-    assert!(all.contains(&format!("{ID} — Test (8 blocks) [projects: a \\\"Seaside\\\", b \\\"Hilltop\\\"]")) && all.contains("dev.paperboard.self"), "{all}");
+    assert!(all.contains(&format!("{ID} — Test (9 blocks) [projects: a \\\"Seaside\\\", b \\\"Hilltop\\\"]")) && all.contains("dev.paperboard.self"), "{all}");
 
     let found = agent.call("search_blocks", json!({ "query": "knock hilltop" })).await.unwrap();
     assert!(found.starts_with(&format!("{ID} — Test\n  {{project}}/command.knock — The knock (room, way?) [projects: ")), "{found}");
+    // By an input, and by what one can be
+    for words in ["way", "loudly"] {
+        assert!(agent.call("search_blocks", json!({ "query": words })).await.unwrap().contains("command.knock"));
+    }
+    assert!(!agent.call("search_blocks", json!({ "query": "echo said" })).await.unwrap().contains("knock"), "it has none of them");
     let listed = agent.call("search_blocks", json!({ "panel": "test" })).await.unwrap();
     assert!(listed.contains("command.wipe — The wipe DANGEROUS\n") && listed.contains("types: room") && !listed.contains("siege"), "{listed}");
     let whole = agent.call("search_blocks", json!({ "block": "test:a/command.knock, test:room, test:event.happened, test:command.none" })).await.unwrap();
@@ -173,6 +182,14 @@ async fn an_agent_finds_blocks_and_runs_them() {
     }
 
     assert_eq!(agent.call("run_block", json!({ "block": "test:command.echo", "inputs": { "said": "hi" } })).await.unwrap(), "heard hi");
+    // Some apps give the inputs as text, and a file here is known by its path
+    let file = daemon.dir.path().join("a.txt");
+    std::fs::write(&file, "seven b").unwrap();
+    let weigh = |path: &Path| json!({ "block": "test:command.weigh", "inputs": json!({ "file": path }).to_string() });
+    assert_eq!(agent.call("run_block", weigh(&file)).await.unwrap(), "7");
+    for (wrong, why) in [("a.txt", "isn't a full path"), ("/no/such", "can't be read"), ("/", "isn't a file")] {
+        assert!(agent.call("run_block", weigh(Path::new(wrong))).await.unwrap_err().contains(why));
+    }
     let failed = agent.call("run_block", json!({ "block": "test:b/command.knock", "inputs": { "room": "k" } })).await;
     assert_eq!(failed.unwrap_err(), "Nobody's home in b, softly.");
     let field = json!({ "block": "test:room", "inputs": { "field": "topic", "value": "k" } });

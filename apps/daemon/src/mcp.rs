@@ -9,6 +9,7 @@
 //! takes longer than a call can is kept by its `Agent`.
 use std::{
     cell::RefCell,
+    cmp::Reverse,
     collections::{BTreeSet, HashMap},
     fmt::Write as _,
     io::{self, Write as _},
@@ -20,7 +21,7 @@ use std::{
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use paper::{
     ComputerInfo, Control, Frame, FrameKind, Loss, Opening, PROTOCOL, PanelInfo, SETTINGS, as_is,
-    blocks::{Block, BlockAnswer, BlockAsk, BlockNews, BlockWant, Choice, Field, Kind, Offer, PAPERBOARD, Project, item},
+    blocks::{Block, BlockAnswer, BlockAsk, BlockFile, BlockNews, BlockWant, Choice, Field, Kind, Offer, PAPERBOARD, Project, item},
     link::{self, Sender},
     place,
 };
@@ -34,7 +35,7 @@ use tokio::{
 };
 
 use crate::{
-    doing::{Agent, Step},
+    doing::{Agent, Step, or_in_text},
     making, own_panels,
 };
 
@@ -49,7 +50,7 @@ const SETTLES: Duration = Duration::from_secs(2);
 const QUIET: Duration = Duration::from_millis(500);
 const LONG: Duration = Duration::from_secs(10);
 /// How many blocks a search finds, and how many a list of one panel's has.
-const HITS: usize = 25;
+const HITS: usize = 10;
 const LISTED: usize = 150;
 /// How many projects of a panel, and how many choices, are named.
 const NAMED: usize = 12;
@@ -61,13 +62,13 @@ pub const LONGEST: usize = 20_000;
 /// What panels hear that it's asked by.
 pub const BY: &str = "mcp";
 
-const INSTRUCTIONS: &str = "Paperboard runs panels (apps such as game servers, bots and file sync) on the user's computers, \
-    and each offers blocks. \
-    So does Paperboard itself: ask here about it, its version and its computers too, not in a shell. \
-    Find blocks with search_blocks, see the ones you'll use in full before their first run, \
-    then use read_block or run_block. Times and durations are in milliseconds. \
-    What should happen later, repeatedly or whenever something else does takes a script, which Paperboard keeps running: begin with script_guide. \
-    To make the user a panel of their own, something to look at and press, begin with panel_guide.";
+/// Some apps read only the first 512 characters.
+const INSTRUCTIONS: &str = "Paperboard runs panels (game servers, file sync, terminals and more) on the user's computers. \
+    They and Paperboard itself offer blocks: find them with search_blocks, then use read_block, run_block and run_dangerous_block. \
+    Ask here about Paperboard and its computers too, not in a shell. \
+    What should happen later, repeatedly or whenever something else does takes a script: begin with script_guide. \
+    To make the user a panel of their own, something to look at and press, begin with panel_guide.\n\
+    Times and durations are in milliseconds.";
 
 /// Until the app closes its end.
 pub async fn run() -> Result<()> {
@@ -272,6 +273,7 @@ struct Args {
     query: String,
     panel: String,
     block: String,
+    #[serde(deserialize_with = "or_in_text")]
     inputs: Map<String, Value>,
     computer: String,
     path: String,
@@ -314,7 +316,7 @@ async fn call(agent: &Rc<Agent>, tool: &str, args: &Value) -> Result<String> {
 }
 
 async fn search(agent: &Agent, args: Args) -> Result<String> {
-    agent.may_give(&args.inputs)?;
+    agent.may_give(&args.inputs, &[])?;
     let mut at = Paperboard::connect(&args.computer, BY).await?;
     let mut panels = at.panels().await?;
     if !args.block.is_empty() {
@@ -482,6 +484,11 @@ impl Paperboard {
         let mut panels: Vec<_> = own.offer.map_err(|why| anyhow!(why))?.panels.into_iter().filter(|panel| panel.blocks).collect();
         panels.push(own.info);
         Ok(panels)
+    }
+
+    /// This computer's ID, whichever is asked.
+    pub fn here(&self) -> &str {
+        &self.computers[0].id
     }
 
     pub async fn offers(&mut self, panels: &[PanelInfo]) -> Vec<Offered> {
@@ -731,23 +738,26 @@ impl Offered {
         self.offer.iter().flat_map(|offer| &offer.blocks).filter(usable)
     }
 
-    /// How well a block fits these words: how many of them it has comes first, then where.
-    fn score(&self, block: &Block, words: &[&str]) -> usize {
+    /// How many of these words a block has, and then how well they fit.
+    fn score(&self, block: &Block, words: &[&str]) -> (usize, usize) {
         let category = self.offer.iter().flat_map(|offer| &offer.categories).find(|own| own.id == block.category).map_or("", |own| &own.name);
         let projects: String = self.having(block).iter().map(|own| format!("{} {} ", own.id, own.name)).collect();
+        let inputs: String = block.inputs.iter().map(|own| format!("{} {} ", own.key, choices(&own.choices))).collect();
         let places = [
             (block.name.clone(), 4),
             (block.id.clone(), 3),
             (category.into(), 2),
             (format!("{} {}", self.info.id, self.info.name_in("en")), 2),
             (projects, 2),
+            (inputs, 2),
             (block.description.clone(), 1),
         ];
         let places = places.map(|(text, weight)| (text.to_lowercase(), weight));
         // Where a word begins: "server" is in "game-server", but "to" isn't in "stop"
-        let has = |text: &str, word: &str| text.split(|own: char| !own.is_alphanumeric()).any(|own| own.starts_with(word));
+        let has = |text: &str, word: &str| text.split(|own: char| !own.is_alphanumeric()).any(|own| own.starts_with(word.strip_suffix('s').unwrap_or(word)));
         let of = |word: &&str| places.iter().filter(|(text, _)| has(text, word)).map(|(_, weight)| weight).sum::<usize>();
-        words.iter().map(of).map(|weight| if weight > 0 { 100 + weight } else { 0 }).sum()
+        let fits: Vec<usize> = words.iter().map(of).filter(|weight| *weight > 0).collect();
+        (fits.len(), fits.iter().sum())
     }
 }
 
@@ -790,8 +800,12 @@ fn list(at: &Paperboard, all: &[Offered], query: &str) -> String {
     let long: Vec<&str> = words.iter().filter(|word| word.chars().count() > 2).copied().collect();
     let words = &if long.is_empty() { words } else { long };
     let blocks = all.iter().flat_map(|own| own.blocks().map(move |block| (own.score(block, words), own, block)));
-    let mut found: Vec<_> = blocks.filter(|(score, ..)| words.is_empty() || *score > 0).collect();
-    found.sort_by_key(|(score, ..)| usize::MAX - score);
+    let mut found: Vec<_> = blocks.filter(|((has, _), ..)| words.is_empty() || *has > 0).collect();
+    // Those with every word, if there are any
+    if found.iter().any(|((has, _), ..)| *has == words.len()) {
+        found.retain(|((has, _), ..)| *has == words.len());
+    }
+    found.sort_by_key(|(score, ..)| Reverse(*score));
     let most = if words.is_empty() { LISTED } else { HITS };
     let shown = &found[..found.len().min(most)];
 
@@ -820,7 +834,10 @@ fn list(at: &Paperboard, all: &[Offered], query: &str) -> String {
     if found.len() > most {
         _ = writeln!(out, "{} more weren't shown: say more words, or a `panel`.", found.len() - most);
     }
-    out + "An ID is panel:entry, or panel:type. {project} is one of the projects named beside it. See blocks in full with `block` before their first run."
+    capped(
+        out + "An ID is panel:entry, or panel:type. {project} is one of the projects named beside it. See blocks in full with `block` before their first run.",
+        LONGEST,
+    )
 }
 
 pub fn line(own: &Offered, block: &Block) -> String {
@@ -932,7 +949,7 @@ async fn describe(at: &mut Paperboard, panels: &[PanelInfo], id: &str, known: &M
         facts.extend(field.longest.map(|longest| format!("at most {longest} characters")));
         facts.extend(match field.kind.as_str() {
             "secret" => Some("as text".into()),
-            "file" | "image" => Some("a file as a block gave it".into()),
+            "file" | "image" => Some("a file as a block gave it, or its full path on this computer".into()),
             _ => None,
         });
         let about = if field.description.is_empty() { String::new() } else { format!(" — {}", field.description) };
@@ -989,6 +1006,24 @@ pub fn mask(value: &mut Value) {
         Value::Array(items) => items.iter_mut().for_each(mask),
         _ => {}
     }
+}
+
+/// The inputs that take a file.
+pub fn by_path(fields: &[Field]) -> impl Iterator<Item = &str> {
+    fields.iter().filter(|own| matches!(own.kind.as_str(), "file" | "image")).map(|own| own.key.as_str())
+}
+
+/// A file on this computer can be given by its full path.
+pub fn open_files(inputs: &mut Map<String, Value>, fields: &[Field], here: &str) -> Result<()> {
+    for key in by_path(fields) {
+        let Some(Value::String(path)) = inputs.get(key) else { continue };
+        let file = Path::new(path);
+        ensure!(file.is_absolute(), "{key}: {path} isn't a full path.");
+        let about = file.metadata().with_context(|| format!("{key}: {path} can't be read"))?;
+        ensure!(about.is_file(), "{key}: {path} isn't a file.");
+        inputs.insert(key.into(), json!(BlockFile::of(file, about.len(), here)));
+    }
+    Ok(())
 }
 
 /// What a block gave.

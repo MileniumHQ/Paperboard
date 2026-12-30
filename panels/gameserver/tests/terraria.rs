@@ -164,7 +164,7 @@ async fn a_world_that_the_game_cannot_open_ends_the_start_and_says_why() {
     fs::write(a.server.join("worlds/Later.wld"), "of a newer Terraria").unwrap();
     let mut app = a.computer.window().await;
     let why = run(&mut app, "start-server", json!({})).await.unwrap_err();
-    assert!(why.contains("Logs has what it printed"), "{why}");
+    assert!(why.contains("console-output has what it printed"), "{why}");
     let printed = read(&mut app, "console-output").await;
     assert!(printed.as_str().unwrap().contains("Terraria can't open the active world"), "{printed}");
     until(&mut app, "server-status", json!("offline")).await;

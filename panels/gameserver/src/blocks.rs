@@ -591,8 +591,7 @@ impl OnServer {
             return Err(WORDS.get(&self.lang, "launch.notSetUp", &[("name", &own.name)]));
         }
         if let Some(agreement) = runs.agreement().filter(|_| !own.facts.agreed) {
-            let block = WORDS.get(&self.lang, &format!("blocks.{}.command.accept-eula.name", own.game), &[]);
-            return Err(self.say("notAccepted", &[("server", &own.name), ("agreement", &agreement.name), ("block", &block)]));
+            return Err(self.say("notAccepted", &[("server", &own.name), ("agreement", &agreement.name), ("address", &agreement.url)]));
         }
         self.until(|own| own.live.status != Status::Stopping).await?;
         self.have(To::Start { agree: false }).await?;

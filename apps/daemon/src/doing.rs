@@ -9,8 +9,8 @@ use std::{
 };
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
-use paper::blocks::{Block, BlockFile, BlockWant, Kind};
-use serde::Deserialize;
+use paper::blocks::{Block, BlockFile, BlockWant, Field, Kind};
+use serde::{Deserialize, Deserializer, de::DeserializeOwned};
 use serde_json::{Map, Value};
 use tokio::{
     sync::watch,
@@ -18,7 +18,7 @@ use tokio::{
     time::timeout,
 };
 
-use crate::mcp::{BY, LONGEST, Paperboard, capped, present, runs, split};
+use crate::mcp::{BY, LONGEST, Paperboard, by_path, capped, open_files, present, runs, split};
 
 /// How long a call takes at most. What it began goes on.
 const PATIENCE: Duration = Duration::from_secs(45);
@@ -30,8 +30,15 @@ const STEPS: usize = 50;
 #[serde(deny_unknown_fields)]
 pub struct Step {
     pub block: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_in_text")]
     pub inputs: Map<String, Value>,
+}
+
+/// Some apps give a whole object as a text that has its JSON.
+pub fn or_in_text<'a, D: Deserializer<'a>, T: DeserializeOwned>(from: D) -> Result<T, D::Error> {
+    let own = Value::deserialize(from)?;
+    let read = if let Value::String(text) = &own { serde_json::from_str(text) } else { serde_json::from_value(own) };
+    read.map_err(serde::de::Error::custom)
 }
 
 /// An agent, for as long as it's there.
@@ -152,7 +159,7 @@ impl Agent {
                 let offered = offers.iter().find(|own| own.info.id == panel.id).context("no answer")?;
                 let (block, name) = offered.find(split(&panels, &step.block)?.1)?;
                 self.may_run(&step.block, block, tool, is_one)?;
-                self.may_give(&step.inputs)?;
+                self.may_give(&step.inputs, &block.inputs)?;
                 if !is_one {
                     step.inputs.values().try_for_each(|value| check_steps(value, place))?;
                 }
@@ -172,7 +179,9 @@ impl Agent {
             tell.send_modify(|at| at.now.clone_from(&now));
             let far = |done: f64| tell.send_modify(|at| at.now = format!("{now}, {:.0}%", done * 100.));
             let went = async {
-                let inputs = if is_one { step.inputs.clone() } else { fill(&step.inputs, &gave)? };
+                let mut inputs = if is_one { step.inputs.clone() } else { fill(&step.inputs, &gave)? };
+                self.may_give(&inputs, &block.inputs)?;
+                open_files(&mut inputs, &block.inputs, paperboard.here())?;
                 paperboard.ask_one(panel, want(&step.block, block, name, inputs)?, far).await
             };
             match went.await {
@@ -218,10 +227,12 @@ impl Agent {
     }
 
     /// One that's elsewhere passes on only files that blocks gave it. Any on the disk could be read by its path otherwise.
-    pub fn may_give(&self, inputs: &Map<String, Value>) -> Result<()> {
+    pub fn may_give(&self, inputs: &Map<String, Value>, fields: &[Field]) -> Result<()> {
         let Some(Limits { files, .. }) = &self.limits else { return Ok(()) };
         let given = inputs.values().flat_map(files_in).find(|file| !files.borrow().contains(&(file.computer.clone(), file.path.clone())));
-        given.map_or(Ok(()), |file| bail!("No block gave you the file {}. Read one that does, and pass on what it gives.", file.name))
+        let path = by_path(fields).filter_map(|key| inputs.get(key)?.as_str()).find(|text| step_in(text).is_none()).map(String::from);
+        let name = given.map(|file| file.name).or(path);
+        name.map_or(Ok(()), |name| bail!("No block gave you the file {name}. Read one that does, and pass on what it gives."))
     }
 
     fn keep_files(&self, given: &Value) {
@@ -316,6 +327,8 @@ mod tests {
         task::{LocalSet, yield_now},
     };
 
+    use paper::blocks::field;
+
     use super::*;
 
     fn agent(limits: Option<Limits>, patience: u64) -> Agent {
@@ -339,8 +352,12 @@ mod tests {
         let gives = |path: &str| json!({ "all": [{ "own": file(path) }] }).as_object().unwrap().clone();
         let own = agent(Some(Limits { tools: vec!["run_block"], files: RefCell::default() }), 0);
         own.keep_files(&json!([file("/drive/a")]));
-        assert!(own.may_give(&gives("/drive/a")).is_ok() && own.may_give(&gives("/home/b")).is_err());
-        assert!(agent(None, 0).may_give(&gives("/home/b")).is_ok());
+        assert!(own.may_give(&gives("/drive/a"), &[]).is_ok() && own.may_give(&gives("/home/b"), &[]).is_err());
+        assert!(agent(None, 0).may_give(&gives("/home/b"), &[]).is_ok());
+        // Nor one by its path alone, which only whoever is here can give
+        let (path, fields) = (json!({ "file": "/drive/a" }).as_object().unwrap().clone(), [field("file", "file"), field("icon", "image")]);
+        assert!(own.may_give(&path, &fields).is_err() && agent(None, 0).may_give(&path, &fields).is_ok());
+        assert!(own.may_give(json!({ "icon": "$1" }).as_object().unwrap(), &fields).is_ok(), "an earlier step gave it");
     }
 
     #[tokio::test]

@@ -102,7 +102,7 @@
     },
     "blocks": {
         "errors": {
-            "noTab": "Esa pestaña no está abierta.",
+            "noTab": "Esa pestaña no está abierta. Lee tabs para ver las que lo están.",
             "position": "La barra tiene {count} pestañas.",
             "notSplit": "Esa pestaña no está dividida.",
             "timedOut": "Seguía en ejecución después de {seconds} segundos, así que se detuvo.",

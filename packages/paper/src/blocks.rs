@@ -609,7 +609,7 @@ impl Offer {
                 if !field.default.is_null() {
                     given.insert(field.key.clone(), field.default.clone());
                 } else if !field.maybe {
-                    return Err(say("needed", &field.name, &""));
+                    return Err(say("needed", &field.key, &""));
                 }
                 continue;
             }
@@ -619,24 +619,24 @@ impl Offer {
                 *value = json!({ "secret": value });
             }
             if let Some(why) = self.problem(&field.kind, value, lang) {
-                return Err(say("wrong.input", &field.name, &why));
+                return Err(say("wrong.input", &field.key, &why));
             }
             if !field.choices.is_empty() && !field.any_value && field.choices.iter().all(|choice| choice.value != *value) {
-                let all = field.choices.iter().map(|choice| choice.label.as_str()).collect::<Vec<_>>().join(", ");
-                return Err(say("notOneOf", &field.name, &all));
+                let all = field.choices.iter().map(|choice| plain(&choice.value)).collect::<Vec<_>>().join(", ");
+                return Err(say("notOneOf", &field.key, &all));
             }
             if let Some(number) = value.as_f64() {
                 match (field.min, field.max) {
-                    _ if field.whole && number.fract() != 0. => return Err(say("notWhole", &field.name, &"")),
-                    (Some(min), _) if number < min => return Err(say("tooSmall", &field.name, &min)),
-                    (_, Some(max)) if number > max => return Err(say("tooBig", &field.name, &max)),
+                    _ if field.whole && number.fract() != 0. => return Err(say("notWhole", &field.key, &"")),
+                    (Some(min), _) if number < min => return Err(say("tooSmall", &field.key, &min)),
+                    (_, Some(max)) if number > max => return Err(say("tooBig", &field.key, &max)),
                     _ => {}
                 }
             }
             if let (Some(longest), Some(text)) = (field.longest, value.as_str())
                 && text.chars().count() > longest
             {
-                return Err(say("tooLong", &field.name, &longest));
+                return Err(say("tooLong", &field.key, &longest));
             }
         }
         Ok(())
@@ -1155,13 +1155,13 @@ mod tests {
     async fn what_a_block_is_given_is_checked_before_it_runs() {
         let mut line = line();
         let ann = json!({ "name": "Ann" });
-        assert_eq!(line.why(json!({})).await, "Player is needed.");
+        assert_eq!(line.why(json!({})).await, "player is needed.");
         assert_eq!(line.why(json!({ "player": ann, "who": 1 })).await, "There's no input named who.");
-        assert_eq!(line.why(json!({ "player": { "name": 3 } })).await, "Player: This has to be text.");
-        assert_eq!(line.why(json!({ "player": ann, "reason": "too long" })).await, "Reason can't be longer than 5 characters.");
-        assert_eq!(line.why(json!({ "player": ann, "mode": "odd" })).await, "Mode has to be one of these: Softly, Hard.");
-        assert_eq!(line.why(json!({ "player": ann, "times": 1.5 })).await, "Times has to be a whole number.");
-        assert_eq!(line.why(json!({ "player": ann, "times": 4 })).await, "Times can't be more than 3.");
+        assert_eq!(line.why(json!({ "player": { "name": 3 } })).await, "player: This has to be text.");
+        assert_eq!(line.why(json!({ "player": ann, "reason": "too long" })).await, "reason can't be longer than 5 characters.");
+        assert_eq!(line.why(json!({ "player": ann, "mode": "odd" })).await, "mode has to be one of these: soft, hard.");
+        assert_eq!(line.why(json!({ "player": ann, "times": 1.5 })).await, "times has to be a whole number.");
+        assert_eq!(line.why(json!({ "player": ann, "times": 4 })).await, "times can't be more than 3.");
         assert!(line.ask(1, json!({ "is": "read", "block": "s2/value.players" })).is_none());
         assert_eq!(line.hears().await["why"], "There's no block s2/value.players here.");
 

@@ -35,7 +35,7 @@ async fn tabs_are_opened_used_and_closed_by_blocks() {
         app.run("command.close-tab", json!({ "tab": tab })).await.unwrap();
     }
     assert_eq!(app.told(closed).await, Ok(json!({ "tab": tab, "name": "Work" })));
-    assert_eq!(app.run("command.close-tab", json!({ "tab": tab })).await, Err("That tab isn't open.".into()));
+    assert_eq!(app.run("command.close-tab", json!({ "tab": tab })).await, Err("That tab isn't open. Read tabs for those that are.".into()));
 
     assert_eq!(app.run("command.run-shell-command", json!({ "command": "echo out; echo err >&2" })).await, Ok(json!("out\n")));
     assert_eq!(app.run("command.run-shell-command", json!({ "command": "echo why >&2; exit 3" })).await, Err("It ended with code 3. why".into()));
