@@ -204,6 +204,8 @@ began comes into the hub as a connection like any other (`Place::Cloud`). It may
 - **Linking** is for the whole group, with one touch of a passkey on Cloud's page. The computer checks that touch against a secret that Cloud
   never sees. An unlink holds at once and reaches every computer, whether Cloud answers or not.
 - **An AI app** that someone allowed there gets `apps/daemon/src/mcp.rs`, and each call is held against the grant that the passkey signed.
+  It passes on only files that blocks gave it, since a path of its own choosing would read anything on the disk, and a block that
+  opens a folder to it is dangerous.
 - **The account** is Settings' to draw (`panels/settings/src/account.rs`, the place `account`), and the daemon's to ask for: only
   `account.rs` there has the session, which is a secret. What needs a passkey is done on Cloud's site, in the browser.
 - **The page in a browser** (`apps/web/src/shell.tsx`) takes any `Line`, so Cloud's site shows the same one over its relay with `show(way, root)`.
@@ -402,6 +404,9 @@ a panel or a user of blocks can be in any language.
   any other, on Papercrane's own socket, and made only from what panels offer. Its tools are looking, reading,
   running, and running what can't be undone, so an app can ask before some and not others. Each call is a connection
   of its own: dropping it stops what was asked.
+- **Several in a row** are one call with `steps` (`doing.rs`): commands and values in order, until one fails, where `"$1"` is what
+  step 1 gave. Every step is checked before the first is run, and each needs what its own tool does. There are no loops or
+  conditions: that's a script. After 45 seconds a call says how far it is and the work goes on, for `wait_for_run` to ask after.
 - **Scripts** are kept by Settings (`panels/settings/src/scripts.rs`), which lists every computer's in a tab and has blocks for them. It
   runs without a window while one is on. Each is a folder in `files/settings/scripts`, with a `script.json` that says what it does, who
   made it and whether it's on, and runs with a keeper, so it goes on when Settings or the daemon starts again. What they use is what

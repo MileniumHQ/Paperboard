@@ -3,6 +3,7 @@ mod app_update;
 mod backups;
 mod cli;
 mod cloud;
+mod doing;
 mod endpoints;
 mod group;
 mod hub;

@@ -1,9 +1,12 @@
 //! AI apps that reach this computer's blocks through Cloud. Each message comes with what a passkey
 //! allowed its app, and only that much of `mcp` answers.
-use std::rc::Rc;
+use std::{cell::RefCell, collections::HashMap, rc::Rc, time::Duration};
 
 use serde_json::{Value, json};
-use tokio::task::JoinSet;
+use tokio::{
+    task::{JoinSet, spawn_local},
+    time::timeout,
+};
 
 use super::{
     codec::Key,
@@ -11,7 +14,7 @@ use super::{
     door::Granted,
     trust::{Trust, now},
 };
-use crate::mcp;
+use crate::{doing::Agent, mcp};
 
 /// How many calls go on at once.
 const CALLS: usize = 32;
@@ -22,25 +25,30 @@ const FORBIDDEN: i32 = -32003;
 
 /// What an app may be allowed, which is more than one tool each only by name. Making a panel isn't among it: that's done with
 /// files on this computer, which an app that's elsewhere doesn't have.
-fn needed(tool: &str) -> Option<&'static str> {
-    Some(match tool {
-        "search_blocks" => "discover",
-        "read_block" => "read",
-        "run_block" => "run",
-        "run_dangerous_block" => "run_dangerous",
-        _ => return None,
-    })
-}
+const TOOLS: [(&str, &str); 6] = [
+    ("search_blocks", "discover"),
+    ("read_block", "read"),
+    ("run_block", "run"),
+    ("run_dangerous_block", "run_dangerous"),
+    // Each app only has runs of its own
+    ("wait_for_run", "run"),
+    ("wait_for_run", "run_dangerous"),
+];
 
-/// Those that go on over one connection to Cloud. They end with it.
+/// The apps, by their grants and what those allow, with what they're doing. That goes on while Cloud is away, and ends with
+/// the grant.
+pub type Apps = Rc<RefCell<HashMap<(Key, Vec<&'static str>), Rc<Agent>>>>;
+
+/// The calls over one connection to Cloud. They end with it.
 pub struct Calls {
     trust: Rc<Trust>,
+    apps: Apps,
     going: JoinSet<(Key, Value)>,
 }
 
 impl Calls {
-    pub fn new(trust: Rc<Trust>) -> Self {
-        Self { trust, going: JoinSet::new() }
+    pub fn new(trust: Rc<Trust>, apps: Apps) -> Self {
+        Self { trust, apps, going: JoinSet::new() }
     }
 
     /// The answer, unless that takes a while: then `next` has it.
@@ -49,14 +57,16 @@ impl Calls {
         let failed = |code: i32, why: &str| Some(mcp::failure(rpc.as_ref().unwrap_or(&Value::Null), code, why));
         let Some(link) = self.trust.link() else { return failed(INVALID, "This computer isn't linked to Paperboard Cloud.") };
         let granted = match Granted::check(signed, &link.trusted, &self.trust.keys.id, now()) {
-            Ok(granted) => granted,
+            Ok(granted) => Rc::new(granted),
             Err(why) => return failed(INVALID, &format!("This access doesn't hold: {why}.")),
         };
         if let Err(why) = self.trust.use_grant(&granted) {
             return failed(INVALID, &format!("This access doesn't hold: {why}."));
         }
         let Some(method) = message["method"].as_str() else { return failed(-32600, "This isn't a request.") };
-        let allows = |tool: &Value| tool.as_str().and_then(needed).is_some_and(|scope| granted.grant().scopes.iter().any(|own| own == scope));
+        let scopes = &granted.grant().scopes;
+        let tools: Vec<_> = TOOLS.iter().filter(|(_, scope)| scopes.iter().any(|own| own == scope)).map(|(tool, _)| *tool).collect();
+        let allows = |tool: &Value| tool.as_str().is_some_and(|tool| tools.contains(&tool));
         match method {
             // Each message stands alone here, so there's nothing to begin or to call off
             "notifications/initialized" | "notifications/cancelled" => return Some(Value::Null),
@@ -71,9 +81,10 @@ impl Calls {
         }
         let (trust, method) = (self.trust.clone(), method.to_string());
         let seen: Vec<Value> = mcp::tools().as_array().into_iter().flatten().filter(|tool| allows(&tool["name"])).cloned().collect();
+        let app = self.app(&granted, tools);
         self.going.spawn_local(async move {
             let answered = tokio::select! {
-                answer = mcp::answer(&method, &message["params"]) => answer,
+                answer = mcp::answer(&app, &method, &message["params"]) => answer,
                 // Taken back while it went on
                 () = trust.until(|| trust.holds(&granted, now()).is_err()) => None,
             };
@@ -89,6 +100,24 @@ impl Calls {
             (id, answer)
         });
         None
+    }
+
+    /// Only what's kept here for it lasts from one message to the next.
+    fn app(&self, granted: &Rc<Granted>, tools: Vec<&'static str>) -> Rc<Agent> {
+        let id = (granted.grant().grant_id.clone(), tools);
+        if let Some(known) = self.apps.borrow().get(&id) {
+            return known.clone();
+        }
+        let app = Agent::elsewhere(id.1.clone());
+        self.apps.borrow_mut().insert(id.clone(), app.clone());
+        let (apps, trust, granted) = (self.apps.clone(), self.trust.clone(), granted.clone());
+        spawn_local(async move {
+            let left = Duration::from_millis(granted.grant().expires_at.saturating_sub(now()));
+            // quiet: that it's over is also an end
+            let _ = timeout(left, trust.until(|| trust.holds(&granted, now()).is_err())).await;
+            apps.borrow_mut().remove(&id);
+        });
+        app
     }
 
     /// The next one that's done. Waiting for it can be given up.

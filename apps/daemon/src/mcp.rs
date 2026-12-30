@@ -5,7 +5,8 @@
 //! agent do unasked is told apart by tool: looking, reading, running, and running what can't be undone.
 //!
 //! Each call connects to Papercrane anew. Papercrane stops what was asked over a connection when that
-//! ends, so a call that's cancelled is just dropped, and nothing is left when Papercrane restarts.
+//! ends, so a call that's cancelled is just dropped, and nothing is left when Papercrane restarts. What
+//! takes longer than a call can is kept by its `Agent`.
 use std::{
     cell::RefCell,
     collections::{BTreeSet, HashMap},
@@ -32,7 +33,10 @@ use tokio::{
     time::{Instant, timeout_at},
 };
 
-use crate::{making, own_panels};
+use crate::{
+    doing::{Agent, Step},
+    making, own_panels,
+};
 
 /// The versions of MCP that this speaks, which are the same in what's used here. The newest is first.
 const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
@@ -52,10 +56,10 @@ const NAMED: usize = 12;
 const CHOICES: usize = 100;
 /// The most characters of a description in a list, and of an answer.
 const SHORT: usize = 90;
-const LONGEST: usize = 20_000;
+pub const LONGEST: usize = 20_000;
 
 /// What panels hear that it's asked by.
-const BY: &str = "mcp";
+pub const BY: &str = "mcp";
 
 const INSTRUCTIONS: &str = "Paperboard runs panels (apps such as game servers, bots and file sync) on the user's computers, \
     and each offers blocks. \
@@ -69,6 +73,7 @@ const INSTRUCTIONS: &str = "Paperboard runs panels (apps such as game servers, b
 pub async fn run() -> Result<()> {
     let mut lines = BufReader::new(tokio::io::stdin()).lines();
     let running: Rc<RefCell<HashMap<String, AbortHandle>>> = Rc::default();
+    let agent = Agent::here();
     while let Some(line) = lines.next_line().await? {
         if line.trim().is_empty() {
             continue;
@@ -90,9 +95,9 @@ pub async fn run() -> Result<()> {
                 say(&failure(&id, -32600, "A request with this ID is still running."))?;
                 continue;
             }
-            let (ended, own) = (running.clone(), name.clone());
+            let (ended, own, agent) = (running.clone(), name.clone(), agent.clone());
             let call = spawn_local(async move {
-                let answer = answer(&method, &message["params"]).await;
+                let answer = answer(&agent, &method, &message["params"]).await;
                 ended.borrow_mut().remove(&own);
                 // quiet: when nobody reads anymore, the other end closes too
                 let _ = say(&match answer {
@@ -121,7 +126,7 @@ pub fn failure(id: &Value, code: i32, why: &str) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": why } })
 }
 
-pub async fn answer(method: &str, params: &Value) -> Option<Value> {
+pub async fn answer(agent: &Rc<Agent>, method: &str, params: &Value) -> Option<Value> {
     Some(match method {
         "initialize" => {
             let version = VERSIONS.into_iter().find(|version| params["protocolVersion"] == *version).unwrap_or(VERSIONS[0]);
@@ -135,7 +140,7 @@ pub async fn answer(method: &str, params: &Value) -> Option<Value> {
         "ping" => json!({}),
         "tools/list" => json!({ "tools": tools() }),
         "tools/call" => {
-            let answer = call(params["name"].as_str().unwrap_or_default(), &params["arguments"]).await;
+            let answer = call(agent, params["name"].as_str().unwrap_or_default(), &params["arguments"]).await;
             let (text, failed) = answer.map_or_else(|error| (format!("{error:#}"), true), |text| (text, false));
             json!({ "content": [{ "type": "text", "text": text }], "isError": failed })
         }
@@ -149,7 +154,13 @@ pub fn tools() -> Value {
     let computer = json!({ "type": "string", "description": "Its name or ID. This one by default." });
     let uses = |name: &str, description: &str, hints: Value| {
         let properties = json!({ "block": block, "inputs": inputs, "computer": computer });
-        json!({ "name": name, "description": description, "annotations": hints, "inputSchema": { "type": "object", "properties": properties, "required": ["block"] } })
+        let mut schema = json!({ "type": "object", "properties": properties });
+        if name == "read_block" {
+            schema["required"] = json!(["block"]);
+        } else {
+            schema["properties"]["steps"] = json!({ "type": "array", "items": { "type": "object", "required": ["block"], "properties": { "block": { "type": "string" }, "inputs": { "type": "object" } } } });
+        }
+        json!({ "name": name, "description": description, "annotations": hints, "inputSchema": schema })
     };
     json!([
         {
@@ -173,14 +184,24 @@ pub fn tools() -> Value {
         ),
         uses(
             "run_block",
-            "Run a command that isn't dangerous.",
+            "Run a command that isn't dangerous. Or, with `steps` in place of `block`, several commands and values in order, until one fails. \
+                `\"$1\"` as an input is what step 1 gave.",
             json!({ "readOnlyHint": false, "destructiveHint": false }),
         ),
         uses(
             "run_dangerous_block",
-            "Run a command that's marked dangerous: it deletes for good, or runs whatever it's given. Only when the user asked for exactly this.",
+            "Run a command that's marked dangerous: it deletes for good, or runs whatever it's given. Only when the user asked for exactly this. Among `steps`, one dangerous is enough.",
             json!({ "readOnlyHint": false, "destructiveHint": true }),
         ),
+        {
+            "name": "wait_for_run",
+            "description": "How a command that takes long ends, or how far it is.",
+            "annotations": { "readOnlyHint": false, "destructiveHint": false },
+            "inputSchema": { "type": "object", "required": ["run"], "properties": {
+                "run": { "type": "string", "description": "Such as run-1." },
+                "stop": { "type": "boolean", "description": "Stop it instead." },
+            } },
+        },
         {
             "name": "script_guide",
             "description": "How a script uses blocks. Read it before writing one.",
@@ -265,81 +286,59 @@ struct Args {
     model: String,
     agent: String,
     steps: Vec<Value>,
+    run: String,
+    stop: bool,
 }
 
-async fn call(tool: &str, args: &Value) -> Result<String> {
+async fn call(agent: &Rc<Agent>, tool: &str, args: &Value) -> Result<String> {
     let args = if args.is_null() { Args::default() } else { Args::deserialize(args)? };
     match tool {
-        "script_guide" => return Ok(making::SCRIPTS.into()),
-        "panel_guide" => return Ok(making::GUIDE.into()),
-        "start_panel" => return making::start(Path::new(&args.folder), &args.id, &args.name, &args.description),
-        "import_panel" => return import(&args.path).await,
-        "add_script" => return add_script(args).await,
-        "use_panel" => return use_panel(&args.panel, args.steps).await,
-        _ => {}
-    }
-    let kind = match tool {
-        "search_blocks" => None,
-        "read_block" => Some(Kind::Value),
-        "run_block" | "run_dangerous_block" => Some(Kind::Command),
+        "search_blocks" => search(agent, args).await,
+        "read_block" | "run_block" | "run_dangerous_block" => {
+            let mut steps = args.steps.iter().map(Step::deserialize).collect::<Result<Vec<_>, _>>().context("a step has a `block`, and its `inputs`")?;
+            if !args.block.is_empty() {
+                ensure!(steps.is_empty(), "Give either a `block` or `steps`.");
+                steps.push(Step { block: args.block, inputs: args.inputs });
+            }
+            agent.does(tool, steps, args.computer).await
+        }
+        "wait_for_run" => agent.wait(&args.run, args.stop).await,
+        "script_guide" => Ok(making::SCRIPTS.into()),
+        "panel_guide" => Ok(making::GUIDE.into()),
+        "start_panel" => making::start(Path::new(&args.folder), &args.id, &args.name, &args.description),
+        "import_panel" => import(&args.path).await,
+        "add_script" => add_script(args).await,
+        "use_panel" => use_panel(&args.panel, args.steps).await,
         _ => bail!("There's no tool {tool}."),
-    };
+    }
+}
+
+async fn search(agent: &Agent, args: Args) -> Result<String> {
+    agent.may_give(&args.inputs)?;
     let mut at = Paperboard::connect(&args.computer, BY).await?;
     let mut panels = at.panels().await?;
-    let Some(kind) = kind else {
-        if !args.block.is_empty() {
-            return in_full(&mut at, &panels, &args).await;
-        }
-        if !args.panel.is_empty() {
-            panels = vec![named(&panels, &args.panel)?.clone()];
-        }
-        let all = at.offers(&panels).await;
-        return Ok(match (args.query.is_empty(), args.panel.is_empty()) {
-            (true, true) => overview(&at, &all),
-            _ => list(&at, &all, &args.query),
-        });
-    };
-
-    let (panel, entry) = split(&panels, &args.block)?;
-    let all = at.offers(std::slice::from_ref(panel)).await;
-    let (block, name) = all[0].find(entry)?;
-    let id = &args.block;
-    match (block.kind, kind) {
-        (Kind::Event, _) => bail!("{id} is an event, which can't be run. A script listens to it: see script_guide."),
-        (Kind::Command, Kind::Value) => bail!("{id} is a command. Run it with {}.", runs(block)),
-        (Kind::Value | Kind::Type, Kind::Command) => bail!("{id} doesn't do anything. Read it with read_block."),
-        (Kind::Command, _) if runs(block) != tool && block.dangerous => {
-            bail!("{id} is dangerous: it can't be undone. Run it with run_dangerous_block, and only when the user asked for exactly this.")
-        }
-        (Kind::Command, _) if runs(block) != tool => bail!("{id} isn't dangerous. Run it with run_block."),
-        _ => {}
+    if !args.block.is_empty() {
+        return in_full(&mut at, &panels, &args).await;
     }
-    let mut inputs = args.inputs;
-    let want = match block.kind {
-        Kind::Command => BlockWant::Run { block: name, inputs },
-        Kind::Type => {
-            let field = inputs.get("field").and_then(Value::as_str).unwrap_or_default().to_string();
-            if !block.fields.iter().any(|own| own.key == field && own.asked) {
-                let all: Vec<_> = block.fields.iter().filter(|own| own.asked).map(|own| own.key.as_str()).collect();
-                bail!("Say which `field` of {id} to read, and of which `value`. Its fields are: {}.", all.join(", "));
-            }
-            BlockWant::Field { block: name, field, value: inputs.remove("value").unwrap_or_default() }
-        }
-        _ => BlockWant::Read { block: name, inputs },
-    };
-    let given = at.ask(vec![(panel.clone(), want)], None).await.pop().context("no answer")?.map_err(|why| anyhow!(why))?;
-    Ok(present(given, if kind == Kind::Command { "Done." } else { "There's nothing." }))
+    if !args.panel.is_empty() {
+        panels = vec![named(&panels, &args.panel)?.clone()];
+    }
+    let all = at.offers(&panels).await;
+    Ok(match (args.query.is_empty(), args.panel.is_empty()) {
+        (true, true) => overview(&at, &all),
+        _ => list(&at, &all, &args.query),
+    })
 }
 
 /// Adds a panel, and says what a window would show of it.
 async fn import(path: &str) -> Result<String> {
     let mut at = Paperboard::connect("", BY).await?;
     let want = BlockWant::Run { block: "command.import-panel".into(), inputs: [("path".to_string(), json!(path))].into_iter().collect() };
-    let id = at.ask(vec![(itself(), want)], None).await.pop().context("no answer")?.map_err(|why| anyhow!(why))?;
+    let id = at.ask_one(itself(), want, |_| {}).await?;
     let id = id.as_str().context("no ID")?;
     let (shown, printed) = at.look(id, Vec::new()).await?;
     match shown {
-        Ok(page) => Ok(present(format!("{id} is in Paperboard. {page}{printed}").into(), "")),
+        Ok(page) => Ok(present(format!("{id} is in Paperboard. {page}{printed}").into(), "", LONGEST)),
         Err(why) => bail!("{id} is in Paperboard, but its page doesn't open: {why:#}{printed}"),
     }
 }
@@ -348,11 +347,11 @@ async fn import(path: &str) -> Result<String> {
 async fn use_panel(id: &str, steps: Vec<Value>) -> Result<String> {
     let mut at = Paperboard::connect("", BY).await?;
     let want = BlockWant::Field { block: "type.panel".into(), field: "uploaded".into(), value: id.into() };
-    let is_uploaded = at.ask(vec![(itself(), want)], None).await.pop().context("no answer")?.map_err(|why| anyhow!(why))?;
+    let is_uploaded = at.ask_one(itself(), want, |_| {}).await?;
     ensure!(is_uploaded == true, "This is only for panels that were uploaded. Use the blocks of {id}.");
     let (shown, printed) = at.look(id, steps).await?;
     match shown {
-        Ok(page) => Ok(present(format!("{page}{printed}").into(), "")),
+        Ok(page) => Ok(present(format!("{page}{printed}").into(), "", LONGEST)),
         Err(why) => bail!("{why:#}{printed}"),
     }
 }
@@ -377,9 +376,9 @@ async fn add_script(args: Args) -> Result<String> {
     let inputs = [("title", args.title), ("icon", args.icon), ("description", args.description), ("file", args.file), ("code", args.code), ("made-by", by)];
     let inputs = inputs.into_iter().map(|(key, value)| (key.to_string(), json!(value))).collect();
     let want = BlockWant::Run { block: "command.add-script".into(), inputs };
-    let id = at.ask(vec![(panel.clone(), want)], None).await.pop().context("no answer")?.map_err(|why| anyhow!(why))?;
+    let id = at.ask_one(panel.clone(), want, |_| {}).await?;
     let want = BlockWant::Field { block: "type.script".into(), field: "folder".into(), value: id.clone() };
-    let folder = at.ask(vec![(panel, want)], None).await.pop().context("no answer")?.map_err(|why| anyhow!(why))?;
+    let folder = at.ask_one(panel, want, |_| {}).await?;
     let (id, folder) = (id.as_str().context("no ID")?, folder.as_str().context("no folder")?);
     Ok(format!(
         "Added {id}, which is off. It's in {folder}: install what it needs there. \
@@ -389,7 +388,7 @@ async fn add_script(args: Args) -> Result<String> {
 }
 
 /// The tool that runs a command.
-fn runs(block: &Block) -> &'static str {
+pub fn runs(block: &Block) -> &'static str {
     if block.dangerous { "run_dangerous_block" } else { "run_block" }
 }
 
@@ -493,6 +492,15 @@ impl Paperboard {
 
     /// Asks panels all of this at once. The answers are in the same order.
     pub async fn ask(&mut self, wants: Vec<(PanelInfo, BlockWant)>, wait: Option<Duration>) -> Vec<Result<Value, String>> {
+        self.ask_all(wants, wait, |_| {}).await
+    }
+
+    /// Asks for one thing, however long it takes. `far` hears how far that is, from 0 to 1.
+    pub async fn ask_one(&mut self, panel: PanelInfo, want: BlockWant, far: impl Fn(f64)) -> Result<Value> {
+        self.ask_all(vec![(panel, want)], None, far).await.pop().context("no answer")?.map_err(|why| anyhow!(why))
+    }
+
+    async fn ask_all(&mut self, wants: Vec<(PanelInfo, BlockWant)>, wait: Option<Duration>, far: impl Fn(f64)) -> Vec<Result<Value, String>> {
         let first = self.asks;
         self.asks += wants.len() as u32;
         let mut answers: Vec<Option<Result<Value, String>>> = vec![None; wants.len()];
@@ -519,7 +527,10 @@ impl Paperboard {
                         && let Some(answer @ None) = ask.checked_sub(first).and_then(|place| answers.get_mut(place as usize))
                     {
                         *answer = match news {
-                            BlockNews::Progress { .. } => None,
+                            BlockNews::Progress { done } => {
+                                far(done);
+                                None
+                            }
                             BlockNews::Happened { value } | BlockNews::Done { value } => Some(Ok(value)),
                             BlockNews::Failed { why } => Some(Err(why)),
                         };
@@ -981,13 +992,17 @@ pub fn mask(value: &mut Value) {
 }
 
 /// What a block gave.
-fn present(mut given: Value, nothing: &str) -> String {
+pub fn present(mut given: Value, nothing: &str, most: usize) -> String {
     mask(&mut given);
     let text = match given {
         Value::Null => return nothing.into(),
         Value::String(text) => text,
         other => other.to_string(),
     };
-    let more = text.chars().count().saturating_sub(LONGEST);
-    if more == 0 { text } else { text.chars().take(LONGEST).chain(format!("\n… and {more} more characters.").chars()).collect() }
+    capped(text, most)
+}
+
+pub fn capped(text: String, most: usize) -> String {
+    let more = text.chars().count().saturating_sub(most);
+    if more == 0 { text } else { text.chars().take(most).chain(format!("\n… and {more} more characters.").chars()).collect() }
 }

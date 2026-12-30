@@ -145,7 +145,7 @@ async fn an_agent_finds_blocks_and_runs_them() {
     assert_eq!(agent.hear().await["error"]["code"], -32601);
     // Agents carry all of it along, however many panels there are
     let tools = agent.answer("tools/list", Value::Null).await;
-    assert!(tools.to_string().len() < 5000, "{}", tools.to_string().len());
+    assert!(tools.to_string().len() < 6000, "{}", tools.to_string().len());
 
     assert!(agent.call("script_guide", json!({})).await.unwrap().contains("./paperboard.ts"));
 
@@ -183,7 +183,25 @@ async fn an_agent_finds_blocks_and_runs_them() {
     assert!(agent.call("run_block", wipe.clone()).await.unwrap_err().contains("run_dangerous_block"));
     assert!(agent.call("read_block", wipe.clone()).await.unwrap_err().contains("run_dangerous_block"));
     assert!(agent.call("run_dangerous_block", json!({ "block": "test:command.long" })).await.unwrap_err().contains("isn't dangerous"));
-    assert_eq!(agent.call("run_dangerous_block", wipe).await.unwrap(), "Done.");
+    assert_eq!(agent.call("run_dangerous_block", wipe.clone()).await.unwrap(), "Done.");
+
+    // Several in order. What fails ends it, and what can't be run is told before anything is
+    let steps = |all: Value| json!({ "steps": all });
+    let echo = |said: &str| json!({ "block": "test:command.echo", "inputs": { "said": said } });
+    let read = json!({ "block": "test:value.token" });
+    let all =
+        agent.call("run_block", steps(json!([echo("hi"), read, echo("$1"), { "block": "test:command.count", "inputs": { "token": "$2" } }]))).await.unwrap();
+    let lines: Vec<_> = all.lines().collect();
+    assert!(lines[0] == "1. test:command.echo: heard hi" && lines[2] == "3. test:command.echo: heard heard hi" && lines[3].ends_with(": 8"), "{all}");
+    assert!(!all.contains("4242"), "{all}");
+    let knock = json!({ "block": "test:b/command.knock", "inputs": { "room": "k" } });
+    let failed = agent.call("run_block", steps(json!([echo("hi"), knock, echo("no")]))).await.unwrap_err();
+    assert!(failed.starts_with("Step 2 (test:b/command.knock) failed: Nobody's home in b, softly.\nWhat's after it wasn't run."), "{failed}");
+    assert!(failed.ends_with("1. test:command.echo: heard hi"), "{failed}");
+    for wrong in [json!([echo("hi"), wipe]), json!([echo("hi"), { "block": "test:command.none" }]), json!([echo("$1"), echo("hi")])] {
+        assert!(agent.call("run_block", steps(wrong)).await.unwrap_err().starts_with("Nothing was run, as step "));
+    }
+    assert!(agent.call("run_dangerous_block", steps(json!([echo("hi"), wipe]))).await.unwrap().ends_with("2. test:command.wipe: Done."));
 
     // A secret goes in, and never comes out
     assert_eq!(agent.call("run_block", json!({ "block": "test:command.count", "inputs": { "token": "abc12" } })).await.unwrap(), "5");

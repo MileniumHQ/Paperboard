@@ -2,7 +2,7 @@
 //! Blocks are named as they are for agents, so an ID from there works here.
 use std::{io::Write as _, process::ExitCode, time::Duration};
 
-use anyhow::{Context, Result, anyhow, bail, ensure};
+use anyhow::{Result, anyhow, bail, ensure};
 use paper::blocks::{BlockWant, Kind};
 use serde_json::{Map, Value, json};
 use tokio::time::sleep;
@@ -75,8 +75,8 @@ async fn find(paperboard: &mut Paperboard, id: &str, fits: impl Fn(Kind) -> bool
 async fn ask(what: BlockUse, kind: Kind, dangerous: bool, want: impl FnOnce(String, Map<String, Value>) -> BlockWant) -> Result<ExitCode> {
     let mut paperboard = connect(&what.at).await?;
     let (panel, block) = find(&mut paperboard, &what.block, |own| own == kind, dangerous).await?;
-    let given = paperboard.ask(vec![(panel, want(block, what.inputs))], None).await.pop().context("no answer")?;
-    print(given.map_err(|why| anyhow!(why))?, true)?;
+    let given = paperboard.ask_one(panel, want(block, what.inputs), |_| {}).await?;
+    print(given, true)?;
     Ok(ExitCode::SUCCESS)
 }
 
