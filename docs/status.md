@@ -69,6 +69,9 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   agents work as they do in a shell. A host key that's new is shown and agreed to, and a changed one is refused. Tried with a real `sshd`
   and OpenSSH 10.6 on this computer, with keys, passwords, a jump and a changed key. Installing was only tried with a stand-in release in
   the tests, as there's no published build. The other computer then gets its panels from the registry.
+- **Scripts**: programs of someone's own that Paperboard keeps running on any of their computers, written by an agent over MCP or added as
+  a file. Each has its title, what it does, who made it, how it's doing and what it printed. Tried on Linux only, with Bun, Node.js,
+  Deno, Python and a shell.
 - **Game Server, for Minecraft**: one list with the servers of all computers, new ones on any of them
   with Paper, Vanilla, Fabric, NeoForge or Forge, and for each its address, start, stop, restart,
   save, console, players and uptime. It asks before players are disconnected, takes the next free port

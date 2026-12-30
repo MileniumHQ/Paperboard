@@ -36,9 +36,13 @@
                     "name": "Use Paperboard from an AI agent",
                     "index": 7
                 },
+                "scripts": {
+                    "name": "Keep scripts running",
+                    "index": 8
+                },
                 "cloud": {
                     "name": "Paperboard Cloud",
-                    "index": 8
+                    "index": 9
                 }
             }
         },

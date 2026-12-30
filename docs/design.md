@@ -402,9 +402,16 @@ a panel or a user of blocks can be in any language.
   any other, on Papercrane's own socket, and made only from what panels offer. Its tools are looking, reading,
   running, and running what can't be undone, so an app can ask before some and not others. Each call is a connection
   of its own: dropping it stops what was asked.
-- **Scripts and other apps** use them through `@mileniumhq/paperapi/client` (`packages/paperapi/src/client.ts`), on that same
-  socket, in Node, Bun or Deno. It connects again by itself and goes on listening. `paperapi blocks`, `run`, `read` and `listen` are
-  made with it. `script_guide` of the MCP is its page of PaperDocs.
+- **Scripts** have a panel that keeps them (`panels/scripts`), which is a part of the daemon's program as Home and Settings are, but
+  is among the others on Home (`built_in` in `PanelInfo`). Each is a folder in the panel's own, with a `script.json` that says what it
+  does, who made it and whether it's on, and runs with a keeper, so it goes on when the panel or the daemon starts again. What they
+  use is what the computer has: the panel only finds the language's program, by the PATH that a login shell has.
+  One that ends is started again, later each time. One that ended right away without an error was done, and is turned off.
+- **What a script uses blocks with** is `paperboard.ts`, which the panel writes beside it (`packages/paperapi/src/client.ts`, which npm has
+  as `@mileniumhq/paperapi/client` for other apps), or `papercrane blocks`, `run`, `read` and `listen` in any language (`using.rs`).
+  Both are on that same socket, connect again by themselves and go on listening.
+- **An agent adds a script** with `add_script` of the MCP, which has it say what model and agent it is. `script_guide` is the page of
+  PaperDocs.
 - **An agent makes a panel** with four more tools (`making.rs`): the guide, which is a page of PaperDocs, a panel to start from
   (`apps/daemon/starter`), importing it, and using it as a person would. A window ignores props that it doesn't know, so these say
   which ones are wrong, and what a person couldn't read. Cloud's apps don't have them, as they have no files on the computer.
