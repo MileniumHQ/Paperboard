@@ -24,7 +24,7 @@ use super::{
 use crate::{
     FONT, PaperView, WORDS,
     dates::{exact, read},
-    draw::{element_shadow, hint, icon, loader, rim},
+    draw::{hint, icon, loader, rim},
     input::{Input, LINE},
     motion::{EASE, toward},
     tint,
@@ -408,7 +408,6 @@ impl Preview {
             .py(px(t::UIGAP_HALF))
             .rounded(px(t::BORDER_RADIUS))
             .bg(theme.surface_raised)
-            .shadow(vec![element_shadow()])
             .text_size(px(t::TEXT_SIZE_2))
             .children(lines)
     }

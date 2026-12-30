@@ -478,10 +478,9 @@ impl Pen<'_, '_> {
             .p(px(GAP))
             .rounded(px(t::BORDER_RADIUS))
             .border_1()
-            .border_color(theme.border)
+            .border_color(theme.border_strong)
             .bg(theme.surface_raised)
             .text_size(px(t::TEXT_SIZE_2))
-            .shadow(vec![heavy_shadow()])
             .child(tabs)
             .child(page)
             .child(point_at);

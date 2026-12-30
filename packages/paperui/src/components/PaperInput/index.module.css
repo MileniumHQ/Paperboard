@@ -511,7 +511,7 @@
     }
 }
 
-/* iOS zooms the page into a field whose text is under 16px */
+/* iOS zooms the page into a field with smaller text than this */
 @media (pointer: coarse) {
     .PaperInput input,
     .PaperInput textarea {

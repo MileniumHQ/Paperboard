@@ -158,7 +158,7 @@ impl Pen<'_, '_> {
         });
         let note = (!own.note.is_empty()).then(|| {
             let sheet = div().absolute().left(px(t::UIGAP)).bottom(px(t::UIGAP)).w(px(t::SIZE_MENU_MAX)).rounded(px(t::BORDER_RADIUS)).occlude();
-            sheet.bg(theme.surface_raised).shadow(vec![element_shadow()]).children(self.nodes(&own.note, at.child("note")))
+            sheet.bg(theme.surface_raised).border_1().border_color(theme.border_strong).children(self.nodes(&own.note, at.child("note")))
         });
         let (is_open, time) = if own.gallery.is_empty() { (0., t::SHORT_TRANSITION) } else { (1., t::MID_TRANSITION) };
         let slid = toward(at.child("slid").id(), 0., is_open, time, t::EASE_EMPHASIZED, self.window, self.cx);
@@ -281,8 +281,9 @@ impl Pen<'_, '_> {
             .justify_center()
             .rounded_full()
             .bg(theme.surface_raised)
+            .border_1()
+            .border_color(theme.border_strong)
             .text_color(theme.text)
-            .shadow(vec![element_shadow()])
             .cursor_pointer()
             .occlude()
             .map(|own| stop.on(own))
@@ -314,7 +315,6 @@ impl Pen<'_, '_> {
         let (of, children) = found?;
         (self.tabs, self.hints) = (false, false);
         let card = self.widget_card(of, ground.cell, ground.scale, &children, at).border_color(theme.primary);
-        let card = card.shadow(vec![heavy_shadow()]);
         Some(div().absolute().left(corner.x).top(corner.y).child(card).into_any_element())
     }
 
@@ -350,9 +350,8 @@ impl Pen<'_, '_> {
             .occlude()
             .rounded(px(t::BORDER_RADIUS))
             .border_1()
-            .border_color(theme.border)
+            .border_color(theme.border_strong)
             .bg(theme.surface_raised)
-            .shadow(vec![element_shadow()])
             .child(header.child(div().flex_1().min_w_0().flex().flex_col().children(words)).child(done))
             .child(self.rolls(div().id(inside.id()).flex_1().min_h_0().children(children), Axis::Vertical, &scroll, inside))
             .into_any_element()

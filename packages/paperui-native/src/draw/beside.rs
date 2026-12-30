@@ -257,7 +257,12 @@ impl Pen<'_, '_> {
         if share >= 1. {
             return column().relative().child(page.invisible()).child(over);
         }
-        let over = column().relative().left(relative(1. - share)).occlude().shadow(vec![heavy_shadow()]).child(over);
+        let over = column()
+            .relative()
+            .left(relative(1. - share))
+            .occlude()
+            .child(div().absolute().top_0().bottom_0().left(px(-t::BORDER_WIDTH)).w(px(t::BORDER_WIDTH)).bg(self.theme.border))
+            .child(over);
         column().relative().overflow_hidden().child(page).child(over)
     }
 
@@ -303,7 +308,9 @@ impl Pen<'_, '_> {
         let inside = div().flex().flex_col().flex_none().p(px(t::UIGAP)).children(children);
         let away = relative(1. - slid.share);
         let page = div().id(at.id()).absolute().top_0().bottom_0().left(away).w_full().occlude().flex().flex_col().child(ground(self.theme.surface));
-        let page = page.when(slid.share < 1., |own| own.shadow(vec![heavy_shadow()]));
+        let page = page.when(slid.share < 1., |own| {
+            own.child(div().absolute().top_0().bottom_0().left(px(-t::BORDER_WIDTH)).w(px(t::BORDER_WIDTH)).bg(self.theme.border))
+        });
         self.rolls(page.child(inside), Axis::Vertical, &scroll, at).into_any_element()
     }
 

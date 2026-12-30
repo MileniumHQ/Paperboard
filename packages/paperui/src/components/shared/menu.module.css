@@ -7,9 +7,8 @@
     z-index: 2000;
     font-family: var(--paper-font-family);
     background: var(--paper-surface-raised);
-    border: var(--paper-border-width) solid var(--paper-border);
+    border: var(--paper-border-width) solid var(--paper-border-strong);
     border-radius: var(--paper-border-radius);
-    box-shadow: var(--paper-heavy-element-shadow);
     padding: var(--paper-uigap-half);
     min-width: calc(var(--paper-size-sidebar) * 0.7);
     max-width: min(var(--paper-size-menu-max), calc(100vw - var(--paper-uigap-double)));
@@ -216,9 +215,8 @@
     margin-top: calc(var(--paper-uigap-half) * -1);
     font-family: var(--paper-font-family);
     background: var(--paper-surface-raised);
-    border: var(--paper-border-width) solid var(--paper-border);
+    border: var(--paper-border-width) solid var(--paper-border-strong);
     border-radius: var(--paper-border-radius);
-    box-shadow: var(--paper-heavy-element-shadow);
     padding: var(--paper-uigap-half);
     min-width: calc(var(--paper-size-sidebar) * 0.7);
     box-sizing: border-box;

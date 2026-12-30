@@ -13,12 +13,12 @@ const presets: Array<{ preset: PaperTextPreset; size: number; px: number; weight
     { preset: "headline", size: 12, px: 42, weight: 800, note: "The largest preset: a display line." },
     { preset: "header", size: 10, px: 34, weight: 700, note: "The page title and the h1 of a docs page." },
     { preset: "subheader", size: 7, px: 24, weight: 600, note: "A section heading (h2)." },
-    { preset: "title", size: 6, px: 22, weight: 700, note: "The title at the top of a page or a wizard step, and a subsection heading (h3)." },
-    { preset: "subtitle", size: 3, px: 16, weight: 500, note: "A line under a title." },
-    { preset: "heading", size: 2, px: 14, weight: 700, note: "The heading over a group of cards or rows. Colored text-subtle." },
-    { preset: "section", size: 1, px: 12, weight: 700, note: "An uppercase overline over a menu or list group, with letter spacing. Colored text-subtle." },
-    { preset: "label", size: 4, px: 18, weight: 600, note: "The name of one card, row, or empty state." },
-    { preset: "text", size: 3, px: 16, weight: 400, note: "A sentence of app copy." },
+    { preset: "title", size: 5, px: 20, weight: 700, note: "The title at the top of a page or a wizard step, and a subsection heading (h3)." },
+    { preset: "subtitle", size: 2, px: 14, weight: 500, note: "A line under a title." },
+    { preset: "heading", size: 2, px: 14, weight: 600, note: "The heading over a group of cards or rows. Colored text-subtle." },
+    { preset: "section", size: 1, px: 12, weight: 600, note: "A small line over a menu or list group. Colored text-subtle." },
+    { preset: "label", size: 2, px: 14, weight: 600, note: "The name of one card, row, or empty state." },
+    { preset: "text", size: 2, px: 14, weight: 400, note: "A sentence of app copy." },
     { preset: "body", size: 3, px: 16, weight: 400, note: "Long reading, such as documentation. Line height is 1.75." },
     { preset: "hint", size: 2, px: 14, weight: 400, note: "Supporting text: descriptions, status, counts, notes. Colored text-subtle." },
     { preset: "error", size: 2, px: 14, weight: 400, note: "A failure shown next to what failed. Colored danger." },
@@ -98,7 +98,7 @@ export default function TypographyDoc() {
             <PaperText preset="body" as="p">
                 Presets name a style, not an element. Pass <PaperCode>as</PaperCode> for the HTML tag: <PaperCode>{'<PaperText preset="title" as="h2">'}</PaperCode>.
                 The default element is a <PaperCode>span</PaperCode>.
-                Text with no preset uses size step 4 (18 pixels) and weight 400.
+                Text with no preset uses size step 2 (14 pixels) and weight 400.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="size-scale">Size scale</PaperText>
@@ -181,7 +181,7 @@ export default function TypographyDoc() {
                 </tbody>
             </PaperTable>
             <PaperText preset="body" as="p">
-                <PaperCode>--paper-text-tracking</PaperCode> (<PaperCode>0.05em</PaperCode>) is the letter spacing of uppercase overlines.{" "}
+                <PaperCode>--paper-text-tracking</PaperCode> (<PaperCode>normal</PaperCode>) is the letter spacing of section overlines.{" "}
                 <PaperCode>--paper-tracking-display</PaperCode> (<PaperCode>normal</PaperCode>) is the letter spacing of the headline, header, subheader, and title presets.
             </PaperText>
 
@@ -270,7 +270,6 @@ export default function TypographyDoc() {
                 </thead>
                 <tbody>
                     <tr><td><PaperCode>--paper-code-font-scale</PaperCode></td><td>0.88em</td></tr>
-                    <tr><td><PaperCode>--paper-badge-font-scale</PaperCode></td><td>0.88em</td></tr>
                     <tr><td><PaperCode>--paper-link-font-scale</PaperCode></td><td>0.85em</td></tr>
                     <tr><td><PaperCode>--paper-inline-icon-scale</PaperCode></td><td>1.15em</td></tr>
                     <tr><td><PaperCode>--paper-icon-font-scale</PaperCode></td><td>0.56em</td></tr>

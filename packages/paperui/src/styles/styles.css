@@ -178,11 +178,7 @@ body[data-unselectable="true"],
     /* every gap step, the inset and the effect depth follow this (derived.css) */
     --paper-uigap: 12px;
 
-    --paper-element-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
-    --paper-heavy-element-shadow: 0 6px 20px 0 rgba(0, 0, 0, 0.16);
     /* recessed field well: a translucent shade reads on any surface */
-    /* an element lifted off the page mid-drag; usable in box-shadow and drop-shadow() */
-    --paper-lifted-shadow: 0 16px 32px rgba(0, 0, 0, 0.55);
     --paper-field-well: rgba(0, 0, 0, 0.06);
     --paper-blur-light: blur(5px);
     --paper-blur-medium: blur(10px);
@@ -248,8 +244,6 @@ body[data-unselectable="true"],
        written, uppercase sets them in capitals */
     --paper-badge-case: none;
     --paper-overline-case: none;
-    /* a card's lift; none keeps cards flat on the page */
-    --paper-card-shadow: none;
     --paper-kbd-min-width: 1.6em;
     --paper-code-font-scale: 0.88em;
     --paper-code-padding-y: 0.15em;

@@ -88,7 +88,7 @@ export function Example() {
                         <td><PaperCode>subtitle</PaperCode></td>
                         <td><PaperCode>JSX.Element | string</PaperCode></td>
                         <td>No default</td>
-                        <td>A short uppercase line under the label, in subtle text. Use it for how much a download has done, written with <PaperLink href="/docs/paperui/utilities/#byte-progress">formatByteProgress</PaperLink>. See Subtitle.</td>
+                        <td>A short line under the label, in subtle text. Use it for how much a download has done, written with <PaperLink href="/docs/paperui/utilities/#byte-progress">formatByteProgress</PaperLink>. See Subtitle.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>children</PaperCode></td>

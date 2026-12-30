@@ -326,16 +326,6 @@ pub(crate) fn drop_ring(theme: Theme) -> BoxShadow {
     BoxShadow { inset: true, ..shadow(0., 0., t::THICK_BORDER_WIDTH, theme.primary) }
 }
 
-/// `--paper-element-shadow`.
-pub(crate) fn element_shadow() -> BoxShadow {
-    shadow(2., 4., 0., rgba(0x0000000d))
-}
-
-/// `--paper-heavy-element-shadow`.
-pub(crate) fn heavy_shadow() -> BoxShadow {
-    shadow(6., 20., 0., rgba(0x00000029))
-}
-
 /// How much more of its ground a text button shows while it's held down.
 const PRESSED_TINT: f32 = 0.14 / 0.08;
 
@@ -598,9 +588,8 @@ impl Render for Hint {
             .text_color(theme.text)
             .bg(theme.surface_raised)
             .border_1()
-            .border_color(theme.border)
+            .border_color(theme.border_strong)
             .rounded(px(t::BORDER_RADIUS_HALF))
-            .shadow(vec![heavy_shadow()])
             .px(px(t::UIGAP_THREEFOURTHS))
             .py(px(t::UIGAP_ONEFOURTH))
             .child(self.0.clone())
@@ -2745,7 +2734,7 @@ impl Pen<'_, '_> {
             .flex_none()
             .items_center()
             .gap(px(t::UIGAP_HALF))
-            .pl(px(if back.is_some() { t::UIGAP_HALF } else { t::UIGAP }))
+            .pl(px(if back.is_some() { t::UIGAP_HALF } else { t::INSET }))
             .pr(px(t::UIGAP))
             .py(px(t::UIGAP_HALF))
             .rounded_t(px(t::BORDER_RADIUS - 1.))
@@ -2796,11 +2785,10 @@ impl Pen<'_, '_> {
             .border_1()
             .border_color(theme.border)
             .bg(theme.surface_raised)
-            .shadow(vec![element_shadow()])
             .when(!bare, |own| own.child(header))
             .child(body)
             .when(!footer.is_empty(), |own| {
-                let line = div().flex().flex_wrap().flex_none().items_center().justify_end().gap(px(t::UIGAP_HALF)).p(px(t::UIGAP));
+                let line = div().flex().flex_wrap().flex_none().items_center().justify_end().gap(px(t::UIGAP_HALF)).px(px(t::INSET)).py(px(t::UIGAP));
                 own.child(line.rounded_b(px(t::BORDER_RADIUS - 1.)).bg(theme.surface).border_t_1().border_color(theme.border).children(footer))
             })
             .children(floating.map(|own| div().absolute().top(px(t::UIGAP)).right(px(t::UIGAP)).child(own)))
@@ -2960,9 +2948,8 @@ impl Pen<'_, '_> {
             .overflow_y_scroll()
             .rounded(px(t::BORDER_RADIUS))
             .border_1()
-            .border_color(self.theme.border)
+            .border_color(self.theme.border_strong)
             .bg(self.theme.surface_raised)
-            .shadow(vec![heavy_shadow()])
     }
 
     fn menu_sub(&mut self, sub: &PaperContextMenuSub, picked: bool, is_open: bool, within: Option<usize>, state: &Entity<MenuAt>, at: Place) -> AnyElement {

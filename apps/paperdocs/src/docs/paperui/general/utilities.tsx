@@ -357,7 +357,7 @@ export function Clock() {
                     <tr><td><PaperCode>success</PaperCode></td><td>12, 70, 20</td><td>Something finished.</td></tr>
                     <tr><td><PaperCode>warning</PaperCode></td><td>25, 90, 25</td><td>Something needs care.</td></tr>
                     <tr><td><PaperCode>error</PaperCode></td><td>35, 60, 35, 60, 35</td><td>Something failed.</td></tr>
-                    <tr><td><PaperCode>paper</PaperCode></td><td>12, 45, 5</td><td>Paper pressed into its shadow, then springing back.</td></tr>
+                    <tr><td><PaperCode>paper</PaperCode></td><td>12, 45, 5</td><td>Paper pressed onto its edge, then springing back.</td></tr>
                     <tr><td><PaperCode>thud</PaperCode></td><td>24, 35, 10</td><td>A danger-colored press: heavier, with an echo.</td></tr>
                     <tr><td><PaperCode>lift</PaperCode></td><td>8, 30, 16</td><td>Something held lifts off the page.</td></tr>
                     <tr><td><PaperCode>land</PaperCode></td><td>16, 40, 6</td><td>Something carried is set down.</td></tr>

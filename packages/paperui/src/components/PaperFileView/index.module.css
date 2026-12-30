@@ -174,7 +174,6 @@
     border: var(--paper-border-width) solid var(--paper-border);
     border-radius: calc(var(--glyph-size) * 0.09);
     background: linear-gradient(225deg, transparent calc(var(--glyph-size) * 0.15), var(--paper-surface-raised) calc(var(--glyph-size) * 0.15));
-    box-shadow: var(--paper-element-shadow);
     color: var(--glyph-tone);
 }
 
@@ -231,7 +230,6 @@
     color: var(--paper-success-ink);
     font-size: max(calc(var(--glyph-size) * 0.26), var(--paper-text-size-1));
     line-height: 1;
-    box-shadow: var(--paper-element-shadow);
 }
 
 .badge[data-tone="warning"] {
@@ -248,7 +246,7 @@
     max-height: 100%;
     border: calc(var(--glyph-size) * 0.03) solid var(--paper-surface-raised);
     border-radius: calc(var(--glyph-size) * 0.07);
-    box-shadow: var(--paper-element-shadow), 0 0 0 var(--paper-border-width) var(--paper-border-subtle);
+    box-shadow: 0 0 0 var(--paper-border-width) var(--paper-border-subtle);
     object-fit: contain;
     animation: appear var(--paper-short-transition) var(--paper-ease-standard);
 }
@@ -492,9 +490,9 @@
     top: calc(var(--paper-size-panel-height) * -1);
     left: 0;
     padding: var(--paper-uigap-half) var(--paper-uigap);
+    border: var(--paper-border-width) solid var(--paper-border-strong);
     border-radius: var(--paper-border-radius);
     background: var(--paper-surface-raised);
-    box-shadow: var(--paper-element-shadow);
     color: var(--paper-text);
     font-size: var(--paper-text-size-2);
     font-weight: var(--paper-weight-semibold);

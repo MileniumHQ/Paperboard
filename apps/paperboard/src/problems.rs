@@ -269,15 +269,8 @@ impl Shell {
             .p(px(ui::UIGAP_THREEFOURTHS))
             .rounded(px(ui::BORDER_RADIUS))
             .border_1()
-            .border_color(theme.border)
+            .border_color(theme.border_strong)
             .bg(theme.surface_raised)
-            .shadow(vec![BoxShadow {
-                color: rgba(0x00000029).into(),
-                offset: point(px(0.), px(6.)),
-                blur_radius: px(20.),
-                spread_radius: px(0.),
-                inset: false,
-            }])
             .child(canvas(measure, |_, _, _, _| {}).absolute().inset(px(-ui::BORDER_WIDTH)))
             .child(draw_tail(tail, above, theme))
             .child(div().flex_none().px(px(ui::UIGAP_ONEFOURTH)).text_size(px(ui::TEXT_SIZE_3)).font_weight(FontWeight::SEMIBOLD).child(self.name_of(panel)))

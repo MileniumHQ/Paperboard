@@ -8,7 +8,8 @@
     display: flex;
     flex-direction: column;
     background: var(--paper-surface);
-    box-shadow: var(--paper-heavy-element-shadow);
+    /* its edge while it slides; at rest that's outside the view */
+    outline: var(--paper-border-width) solid var(--paper-border);
     transition: transform var(--paper-mid-transition) var(--paper-ease-emphasized);
     will-change: transform;
 }
@@ -24,7 +25,7 @@
 }
 
 .closed {
-    box-shadow: none;
+    outline: none;
 }
 
 /* a drag handle */

@@ -77,7 +77,6 @@
     height: round(down, var(--total-scale-factor) * var(--paper-pdf-height), var(--scale-round-y));
     overflow: hidden;
     background: var(--paper-on-color);
-    box-shadow: var(--paper-element-shadow);
     contain: strict;
 }
 

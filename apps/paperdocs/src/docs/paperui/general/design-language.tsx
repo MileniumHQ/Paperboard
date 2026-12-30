@@ -17,14 +17,14 @@ export default function DesignLanguageDoc() {
         <PaperFlex direction="column" gap="double" fullWidth>
             <PaperText preset="header" as="h1">Design language</PaperText>
             <PaperText preset="body" as="p">
-                Paperboard looks like sheets of paper on a desk: flat surfaces stacked by lightness, thin borders, and one hard shadow on the main action.
+                Paperboard looks like sheets of paper on a desk: flat surfaces stacked by lightness, thin borders, and a solid edge under the main action that it presses down onto.
                 This page names the parts of that look and says when to use each.
                 Every part is a prop on a PaperUI component, so following the language means choosing the right prop.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="surfaces">Paper surfaces</PaperText>
             <PaperText preset="body" as="p">
-                Depth comes from lightness, not from blurred shadows.
+                Depth comes from lightness, never from shadows. What floats over the page, such as a menu or a toast, has a stronger border.
                 The canvas is the back sheet, a card is a sheet on it, and a raised card or a table is a sheet on that.
                 In light the higher sheets are whiter. In dark they are lighter grey, so the order holds in both themes.
             </PaperText>
@@ -164,10 +164,10 @@ export default function DesignLanguageDoc() {
                 Values and the props that take a role are in <PaperLink href="/docs/paperui/colors/">Colors</PaperLink>.
             </PaperText>
 
-            <PaperText preset="subheader" as="h2" id="paper-effect">The paper shadow</PaperText>
+            <PaperText preset="subheader" as="h2" id="paper-effect">The paper effect</PaperText>
             <PaperText preset="body" as="p">
-                <PaperLink href="/docs/paperui/papereffect/">PaperEffect</PaperLink> draws a solid shadow offset down and right behind its child, in the deep tone of a role.
-                Hovering lifts the child toward the corner and pressing pushes it flat onto the shadow, like pressing a sheet into the desk.
+                <PaperLink href="/docs/paperui/papereffect/">PaperEffect</PaperLink> draws a solid edge down and right behind its child, in the deep tone of a role.
+                Hovering lifts the child toward the corner and pressing pushes it flat onto the edge, like pressing a sheet into the desk.
                 It marks the one action a screen exists for, with the same role on the effect and the button.
             </PaperText>
             <PaperCard data-docs-demo padding="double" surface="front">

@@ -150,7 +150,7 @@ export function Example() {
                         <td><PaperCode>variant</PaperCode></td>
                         <td><PaperCode>"separated" | "menu"</PaperCode></td>
                         <td><PaperCode>"separated"</PaperCode></td>
-                        <td><PaperCode>"separated"</PaperCode>: square rows split by lines on the inset surface, the selected one marked by an accent bar. For lists of things: servers, files, players. <PaperCode>"menu"</PaperCode>: rounded entries with no lines on the plain surface, the selected one filled with a tint of the primary color, and titles a size smaller. For navigation. A horizontal menu has a line under it and no scrollbar. See Menus.</td>
+                        <td><PaperCode>"separated"</PaperCode>: square rows split by lines. For lists of things: servers, files, players. <PaperCode>"menu"</PaperCode>: rounded entries with no lines. For navigation. A horizontal menu has a line under it and no scrollbar. See Menus.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>reorderable</PaperCode></td>
@@ -234,19 +234,19 @@ export function Example() {
                         <td><PaperCode>selectable</PaperCode></td>
                         <td><PaperCode>boolean</PaperCode></td>
                         <td><PaperCode>true</PaperCode></td>
-                        <td><PaperCode>false</PaperCode>: the list only shows rows. Items can't be chosen, so they render no input, don't highlight on hover and never take the selection bar. <PaperCode>name</PaperCode> is then optional. Items' <PaperCode>actions</PaperCode> still work.</td>
+                        <td><PaperCode>false</PaperCode>: the list only shows rows. Items can't be chosen, so they render no input, don't highlight on hover and are never marked as selected. <PaperCode>name</PaperCode> is then optional. Items' <PaperCode>actions</PaperCode> still work.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>buttons</PaperCode></td>
                         <td><PaperCode>boolean</PaperCode></td>
                         <td><PaperCode>false</PaperCode></td>
-                        <td>A list of buttons, like a phone's navigation list. Pressing an item still chooses it (<PaperCode>onValueChange</PaperCode>, the item's <PaperCode>onClick</PaperCode>), but no item keeps the selection bar or highlight, because what it opens covers the list. Pass it only in that layout; a sidebar beside its content keeps showing what's open.</td>
+                        <td>A list of buttons, like a phone's navigation list. Pressing an item still chooses it (<PaperCode>onValueChange</PaperCode>, the item's <PaperCode>onClick</PaperCode>), but no item keeps the highlight, because what it opens covers the list. Pass it only in that layout; a sidebar beside its content keeps showing what's open.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>compact</PaperCode></td>
                         <td><PaperCode>boolean</PaperCode></td>
                         <td><PaperCode>false</PaperCode></td>
-                        <td>Smaller rows for a dense sidebar, such as vertical tabs. Titles are a size smaller, icons are small, and padding is tighter.</td>
+                        <td>Smaller rows for a dense sidebar, such as vertical tabs. Icons are small and padding is tighter.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>class</PaperCode>, <PaperCode>classList</PaperCode>, <PaperCode>style</PaperCode></td>
@@ -467,7 +467,7 @@ onClosed(value: string | number): void;`}
                 <li>Each item is a <PaperCode>label</PaperCode> around a visually hidden native radio input (a checkbox with <PaperCode>multiple</PaperCode>) that shares the list's <PaperCode>name</PaperCode>. Selection, focus, and form semantics are the browser's.</li>
                 <li>A controlled list changes only when you change <PaperCode>value</PaperCode>. <PaperCode>onValueChange</PaperCode> reports the request, and a refused one leaves the inputs on the selected item.</li>
                 <li>With <PaperCode>buttons</PaperCode>, each item holds a native button instead of a radio input, and pressing the selected item calls <PaperCode>onValueChange</PaperCode> again with its value. The arrow keys move focus between the items without choosing, past disabled ones and around the ends. <PaperKbd>Enter</PaperKbd> or <PaperKbd>Space</PaperKbd> chooses the focused item.</li>
-                <li>The selected item is marked with an accent bar. In a horizontal list the bar is along the bottom edge. In a menu it is filled with a tint of the primary color instead.</li>
+                <li>The selected item is filled with a tint of the primary color.</li>
             </PaperTextList>
 
             <PaperText preset="subheader" as="h3" id="links">Links</PaperText>

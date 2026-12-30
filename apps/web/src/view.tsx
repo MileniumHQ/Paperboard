@@ -440,7 +440,7 @@ function asksMenu(view: View, on: unknown, event: MouseEvent) {
 }
 
 /** Words whose end is cut off where there's no room, and are all there under the pointer. */
-function OneLine(props: { size: 1 | 2 | 4; weight?: 600 | 700; color?: "text-subtle"; children: string }) {
+function OneLine(props: { size: 1 | 2 | 3; weight?: 600 | 700; color?: "text-subtle"; children: string }) {
     return <PaperText as="div" size={props.size} weight={props.weight} color={props.color} truncate title={props.children}>{props.children}</PaperText>;
 }
 

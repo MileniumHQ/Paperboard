@@ -1173,15 +1173,8 @@ impl Shell {
                 .pr(px(ui::UIGAP_ONEFOURTH))
                 .rounded(px(ui::BORDER_RADIUS))
                 .border_1()
-                .border_color(theme.border)
+                .border_color(theme.border_strong)
                 .bg(theme.surface_raised)
-                .shadow(vec![BoxShadow {
-                    color: rgba(0x00000033).into(),
-                    offset: point(px(0.), px(2.)),
-                    blur_radius: px(6.),
-                    spread_radius: px(1.),
-                    inset: false,
-                }])
                 .child(
                     icon(toast.icon.as_ref().map_or(symbol, SharedString::as_str), ui::ICON_SIZE_SMALL)
                         .text_color(accent)

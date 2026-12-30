@@ -448,9 +448,8 @@ impl Pen<'_, '_> {
             .p(px(t::UIGAP_HALF))
             .rounded(px(t::BORDER_RADIUS))
             .border_1()
-            .border_color(theme.border)
+            .border_color(theme.border_strong)
             .bg(theme.surface_raised)
-            .shadow(vec![heavy_shadow()])
             .children(field)
             .children(none)
             .child(div().relative().w_full().h(px(height)).child(rows.track_scroll(&scroll).size_full().pr(gutter)).child(bar));

@@ -14,9 +14,8 @@
     font-family: var(--paper-font-family);
     color: var(--paper-text);
     background: var(--paper-surface-raised);
-    border: var(--paper-border-width) solid var(--paper-border);
+    border: var(--paper-border-width) solid var(--paper-border-strong);
     border-radius: var(--paper-border-radius);
-    box-shadow: var(--paper-heavy-element-shadow);
     /* hidden until measured, so it never flashes at the corner */
     visibility: hidden;
     opacity: 0;

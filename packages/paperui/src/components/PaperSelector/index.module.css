@@ -1,4 +1,5 @@
 .PaperSelector {
+    box-sizing: border-box;
     display: flex;
     flex-direction: column;
     width: 100%;
@@ -23,11 +24,13 @@
     white-space: nowrap;
 }
 
+/* leaves its raised edge room, as a media card does */
 .PaperSelectorItem {
-    width: 100%;
+    width: calc(100% - var(--transform-size));
 }
 
 .itemInner {
+    box-sizing: border-box;
     padding: var(--paper-uigap);
     border: var(--paper-border-width) solid var(--paper-border);
     border-radius: var(--paper-border-radius);
