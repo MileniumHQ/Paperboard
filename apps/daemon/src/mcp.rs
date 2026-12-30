@@ -55,8 +55,7 @@ const LISTED: usize = 150;
 /// How many projects of a panel, and how many choices, are named.
 const NAMED: usize = 12;
 const CHOICES: usize = 100;
-/// The most characters of a description in a list, and of an answer.
-const SHORT: usize = 90;
+/// The most characters of an answer.
 pub const LONGEST: usize = 20_000;
 
 /// What panels hear that it's asked by.
@@ -168,7 +167,7 @@ pub fn tools() -> Value {
             "name": "search_blocks",
             "description": "Find what Paperboard can do. Panels and Paperboard itself offer blocks: \
                 commands do something, values are read, scripts listen to events, types say what these take and give. With nothing: the computers, panels and projects. \
-                With `query`: blocks that match. With `panel`: all of its. With `block`: that one in full, with what its inputs can be now.",
+                With `query`: blocks that match. With `panel`: all of its. With `block`: what its inputs can be now, for those with a *.",
             "annotations": { "readOnlyHint": true, "openWorldHint": false },
             "inputSchema": { "type": "object", "properties": {
                 "query": { "type": "string", "description": "Words." },
@@ -779,7 +778,7 @@ fn overview(at: &Paperboard, all: &[Offered]) -> String {
         let (id, name, description) = (&info.id, info.name_in("en"), info.description_in("en"));
         let about = if description.is_empty() { String::new() } else { format!(": {description}") };
         _ = match offer {
-            Ok(offer) => writeln!(out, "  {id} — {name}{about} ({} blocks){}", own.blocks().count(), projects(&offer.projects.iter().collect::<Vec<_>>())),
+            Ok(offer) => writeln!(out, "  {id} — {name}{about} ({} blocks) {}", own.blocks().count(), projects(&offer.projects.iter().collect::<Vec<_>>())),
             Err(why) => writeln!(out, "  {id} — {name}{about}. {why}"),
         };
     }
@@ -789,7 +788,7 @@ fn overview(at: &Paperboard, all: &[Offered]) -> String {
 fn projects(all: &[&Project]) -> String {
     let named: Vec<_> = all.iter().take(NAMED).map(|own| format!("{} \"{}\"", own.id, own.name)).collect();
     let more = if all.len() > NAMED { format!(" and {} more", all.len() - NAMED) } else { String::new() };
-    if named.is_empty() { named.concat() } else { format!(" [projects: {}{more}]", named.join(", ")) }
+    if named.is_empty() { named.concat() } else { format!("[projects: {}{more}]", named.join(", ")) }
 }
 
 /// Blocks to a line each, under their panels. The best are first when they're searched.
@@ -816,11 +815,29 @@ fn list(at: &Paperboard, all: &[Offered], query: &str) -> String {
             continue;
         }
         _ = writeln!(out, "{} — {}", own.info.id, own.info.name_in("en"));
-        let of = || shown.iter().filter(|(_, by, _)| by.info.id == own.info.id).map(|(_, _, block)| *block);
-        of().filter(|block| block.kind != Kind::Type).for_each(|block| _ = writeln!(out, "  {}", line(own, block)));
-        let types: Vec<_> = of().filter(|block| block.kind == Kind::Type).map(|block| block.id.as_str()).collect();
+        let here: Vec<&Block> = shown.iter().filter(|(_, by, _)| by.info.id == own.info.id).map(|(_, _, block)| *block).collect();
+        let mut groups: Vec<String> = Vec::new();
+        for block in &here {
+            let whose = projects(&own.having(block));
+            groups.extend((block.kind != Kind::Type && !groups.contains(&whose)).then_some(whose));
+        }
+        for whose in groups {
+            if !whose.is_empty() {
+                _ = writeln!(out, "{whose}");
+            }
+            for (kind, title) in [(Kind::Command, "Run"), (Kind::Value, "Read"), (Kind::Event, "Events, for scripts")] {
+                let of = here.iter().filter(|block| block.kind == kind && projects(&own.having(block)) == whose);
+                let lines: String = of.map(|block| format!("  {}\n", line(block))).collect();
+                if !lines.is_empty() {
+                    _ = write!(out, " {title}:\n{lines}");
+                }
+            }
+        }
+        let used: BTreeSet<&str> = here.iter().flat_map(|block| kinds_in(block)).collect();
+        let types = own.blocks().filter(|own| own.kind == Kind::Type && (used.contains(own.id.as_str()) || here.iter().any(|block| block.id == own.id)));
+        let types: String = types.map(|block| format!("  {}\n", line(block))).collect();
         if !types.is_empty() {
-            _ = writeln!(out, "  types: {}", types.join(", "));
+            _ = write!(out, " Types:\n{types}");
         }
     }
     for own in all {
@@ -834,31 +851,49 @@ fn list(at: &Paperboard, all: &[Offered], query: &str) -> String {
     if found.len() > most {
         _ = writeln!(out, "{} more weren't shown: say more words, or a `panel`.", found.len() - most);
     }
-    capped(
-        out + "An ID is panel:entry, or panel:type. {project} is one of the projects named beside it. See blocks in full with `block` before their first run.",
-        LONGEST,
-    )
+    let about = "An ID is panel:entry, with one of the projects named above it for {project}. What has a ? can be left out. \
+        What has a * is one of those that search_blocks shows with `block`.";
+    capped(out, LONGEST - about.len()) + about
 }
 
-pub fn line(own: &Offered, block: &Block) -> String {
-    let optional = |field: &Field| field.maybe || !field.default.is_null();
-    let inputs: Vec<_> = block.inputs.iter().map(|field| format!("{}{}", field.key, if optional(field) { "?" } else { "" })).collect();
-    let having = own.having(block);
-    let mut out = format!("{}{} — {}", if block.set.is_empty() { "" } else { "{project}/" }, block.entry(), block.name);
-    if !block.description.is_empty() {
-        _ = write!(out, ": {}", cut(&block.description, SHORT));
-    }
-    if !inputs.is_empty() {
-        _ = write!(out, " ({})", inputs.join(", "));
-    }
-    if !block.gives.is_empty() {
-        _ = write!(out, " → {}", block.gives);
-    }
-    out + if block.dangerous { " DANGEROUS" } else { "" } + &projects(&having)
+/// The types that a block takes and gives.
+fn kinds_in(block: &Block) -> impl Iterator<Item = &str> {
+    block.inputs.iter().chain(&block.fields).map(|field| item(&field.kind)).chain([item(&block.gives)])
 }
 
-fn cut(text: &str, most: usize) -> String {
-    if text.chars().count() <= most { text.into() } else { text.chars().take(most - 1).chain(['…']).collect() }
+/// How a block is used, and what it does.
+pub fn line(block: &Block) -> String {
+    let fields = |all: &[Field]| all.iter().filter(|own| !own.asked).map(field).collect::<Vec<_>>().join(", ");
+    let mut out = format!("{}{}", if block.set.is_empty() || block.kind == Kind::Type { "" } else { "{project}/" }, block.entry());
+    if !block.inputs.is_empty() {
+        _ = write!(out, "({})", fields(&block.inputs));
+    }
+    if block.kind != Kind::Type && !block.gives.is_empty() {
+        _ = write!(out, " → {}{}", block.gives, if block.maybe { " or nothing" } else { "" });
+    }
+    if block.fields.iter().any(|own| !own.asked) {
+        _ = write!(out, " {{{}}}", fields(&block.fields));
+    }
+    if block.dangerous {
+        out += " DANGEROUS";
+    }
+    let about = if block.description.is_empty() { &block.name } else { &block.description };
+    out + " — " + about
+}
+
+/// An input, or what's in a value: what it's called and what it can be.
+fn field(own: &Field) -> String {
+    let is_named_so = own.key == own.kind;
+    let kind = match (own.min, own.max) {
+        _ if !own.choices.is_empty() => {
+            own.choices.iter().map(|own| own.value.as_str().map_or_else(|| own.value.to_string(), Into::into)).collect::<Vec<_>>().join("|")
+        }
+        (Some(min), Some(max)) => format!("{min}..{max}"),
+        _ => own.kind.clone(),
+    };
+    let usual = if own.default.is_null() { String::new() } else { format!(" = {}", own.default) };
+    let (maybe, asks) = (if own.maybe || !own.default.is_null() { "?" } else { "" }, if own.asks { "*" } else { "" });
+    if is_named_so { format!("{}{maybe}{asks}", own.key) } else { format!("{}{maybe}{asks}: {kind}{usual}", own.key) }
 }
 
 /// Each of the blocks that are named, with what its inputs can be now.
@@ -922,7 +957,7 @@ async fn describe(at: &mut Paperboard, panels: &[PanelInfo], id: &str, known: &M
         _ = writeln!(out, "{}", block.description);
     }
     if project.is_none() && !block.set.is_empty() && block.kind != Kind::Type {
-        _ = writeln!(out, "It's of a project.{}", projects(&own.having(block)));
+        _ = writeln!(out, "It's of a project. {}", projects(&own.having(block)));
     }
     if !block.inputs.is_empty() {
         out += "Inputs:\n";

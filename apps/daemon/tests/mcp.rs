@@ -161,14 +161,19 @@ async fn an_agent_finds_blocks_and_runs_them() {
     assert!(all.contains(&format!("{ID} — Test (9 blocks) [projects: a \\\"Seaside\\\", b \\\"Hilltop\\\"]")) && all.contains("dev.paperboard.self"), "{all}");
 
     let found = agent.call("search_blocks", json!({ "query": "knock hilltop" })).await.unwrap();
-    assert!(found.starts_with(&format!("{ID} — Test\n  {{project}}/command.knock — The knock (room, way?) [projects: ")), "{found}");
+    assert!(
+        found.starts_with(&format!(
+            "{ID} — Test\n[projects: a \"Seaside\", b \"Hilltop\"]\n Run:\n  {{project}}/command.knock(room, way?: softly|loudly = \"softly\") — The knock\n"
+        )),
+        "{found}"
+    );
     // By an input, and by what one can be
     for words in ["way", "loudly"] {
         assert!(agent.call("search_blocks", json!({ "query": words })).await.unwrap().contains("command.knock"));
     }
     assert!(!agent.call("search_blocks", json!({ "query": "echo said" })).await.unwrap().contains("knock"), "it has none of them");
     let listed = agent.call("search_blocks", json!({ "panel": "test" })).await.unwrap();
-    assert!(listed.contains("command.wipe — The wipe DANGEROUS\n") && listed.contains("types: room") && !listed.contains("siege"), "{listed}");
+    assert!(listed.contains("command.wipe DANGEROUS — The wipe\n") && listed.contains(" Types:\n  type.room — ") && !listed.contains("siege"), "{listed}");
     let whole = agent.call("search_blocks", json!({ "block": "test:a/command.knock, test:room, test:event.happened, test:command.none" })).await.unwrap();
     for said in [
         "now one of: \"k\" (Kitchen)",

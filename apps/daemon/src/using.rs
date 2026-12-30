@@ -51,7 +51,7 @@ pub async fn blocks(panel: Option<&str>, at: &At, json: bool) -> Result<ExitCode
         print(json!(offer), true)?;
     } else {
         offer.projects.iter().for_each(|own| println!("project {}  {}", own.id, own.name));
-        offer.blocks.iter().for_each(|block| println!("{}", line(&own, block)));
+        offer.blocks.iter().for_each(|block| println!("{}", line(block)));
         eprintln!("A block's ID is {0}:block, or {0}:project/block.", own.info.id);
     }
     Ok(ExitCode::SUCCESS)
