@@ -327,6 +327,11 @@ impl Hand {
     }
 
     async fn change(&self, server: &str, to: To) -> Went {
+        if matches!(to, To::BackUp { .. } | To::Routine { on: Some(_), .. }) {
+            // Where it goes is chosen from these, which a panel that just started hasn't heard yet
+            // quiet: the panel is ending, which is said below
+            let _ = self.states.clone().wait_for(|state| !state.keeps.is_empty()).await;
+        }
         match self.ask(|asks| Wish::Change(Change { server: server.into(), to }, asks)).await? {
             CALLED_OFF => Err(self.say("calledOff", &[])),
             done => Ok(done),
