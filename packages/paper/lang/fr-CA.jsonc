@@ -47,6 +47,9 @@
         "needed": "Il manque {input}.",
         // {than} is a list of names
         "notOneOf": "{input} doit être l’un de ces choix : {than}.",
+        "notThere": "{input} : {given} n’existe pas. Il y a : {than}.",
+        "noneYet": "{input} : {given} n’existe pas, et il n’y en a pas encore d’autre.",
+        "several": "{input} : plusieurs s’appellent {given}. Donnez l’ID de l’un d’eux : {than}.",
         "notWhole": "{input} doit être un nombre entier.",
         "tooSmall": "{input} ne peut pas être inférieur à {than}.",
         "tooBig": "{input} ne peut pas être supérieur à {than}.",

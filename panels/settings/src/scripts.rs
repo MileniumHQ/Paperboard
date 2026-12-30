@@ -69,7 +69,7 @@ pub struct Scripts {
     lost: Vec<(String, Problem)>,
     waits: Vec<Wait>,
     /// The IDs that whoever listens to `value.scripts` knows of.
-    told: Vec<String>,
+    told: Vec<Value>,
     /// What was said to be failing, until it works again.
     failing: HashSet<String>,
     /// A window shows them.
@@ -201,9 +201,9 @@ impl Scripts {
         let lost = self.lost.iter().map(|(folder, why)| Lost { folder: folder.clone(), why: why.say(&self.all.lang) }).collect();
         let state = State { scripts: self.lives.iter().map(Life::shown).collect(), lost };
         self.all.own_is(panel, state);
-        let ids: Vec<_> = self.lives.iter().map(|own| own.about.id.clone()).collect();
-        if ids != self.told {
-            self.told = ids;
+        let told: Vec<_> = self.lives.iter().map(|own| blocks::told(own, &self.all.lang)).collect();
+        if told != self.told {
+            self.told = told;
             self.blocks.changed("", "scripts");
         }
     }
@@ -259,9 +259,9 @@ impl Scripts {
             }
             Far::Done { view, then, .. } => done(windows, view, &then),
             Far::Event(Event::Blocks(said)) => {
-                if let Some(call) = self.blocks.hear(said, |_| offer()) {
-                    // An agent may have changed something in the folder just now
-                    self.look();
+                // An agent may have changed something in the folder just now
+                self.look();
+                if let Some(call) = self.blocks.hear(said, |_| offer(&self.lives)) {
                     self.answer(panel, call);
                 }
             }

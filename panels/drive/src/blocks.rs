@@ -1,4 +1,4 @@
-//! What flows and agents can do with this computer's files. Paths are in Drive's own folder.
+//! What agents and scripts can do with this computer's files. Paths are in Drive's own folder.
 use std::{
     collections::HashMap,
     fs,
@@ -11,8 +11,8 @@ use std::{
 
 use folders::{Brought, Folder, Taken, pack, random, split};
 use paper::{
-    FileKind, FileRow,
-    backups::kept_at,
+    ComputerInfo, FileKind, FileRow,
+    backups::{HOURS, MOST, kept_at},
     blocks::{BlockFile, Call, Choice, Does, Inputs, Offer, Reply, command, event, field, flag, kind, number, own, text, value, widget},
     everywhere::Asker,
     files::{Why, natural},
@@ -25,11 +25,11 @@ use crate::{
     Drive, WORDS,
     found::{self, Found, Search, Titles},
     guard::guards,
-    kept::Kept,
+    kept::{Entry, Kept},
     own::{Own, Ticket},
     problem::{Problem, Result, problem},
     window::Then,
-    words::{Guarding, Kind, OWN, To, What},
+    words::{Guarded, Guarding, Kind, OWN, Place, To, What},
 };
 
 /// The most text that a block reads from a file, in MB.
@@ -37,126 +37,91 @@ const TEXT: u64 = 4;
 /// How long a zip is kept for whoever it was made for.
 const GIVEN: Duration = Duration::from_secs(24 * 60 * 60);
 
-pub fn offer(lang: &str) -> Offer {
-    let mut all = Offer::default();
-    all.add(
-        "",
-        [
-            kind("item", "text").about("A file or folder in the drive, by its path from the drive's top, such as Photos/beach.jpg").with([
-                text("name").asked(),
-                flag("folder").asked(),
-                number("size").about("A file's size in bytes; 0 for a folder").asked(),
-                field("modified", "timestamp").asked(),
-                text("parent").about("The folder it's in; empty at the drive's top").asked(),
-            ]),
-            kind("place", "text")
-                .about("A place Drive shows, by its folder on this computer: Drive's own files, a disk plugged in, or a linked folder")
-                .with([text("name").asked()])
-                .listed(),
-            kind("computer", "text").about("One of the computers paired with this one, or this one").with([text("name").asked()]).listed(),
-        ],
-    );
-    all.add(
-        "",
-        [
-            command("create-folder")
-                .about("Makes a folder; leave the folder it goes in empty for the drive's top")
-                .with([text("name"), text("folder").maybe()])
-                .gives("item"),
-            command("copy")
-                .about("Copies a file or folder into a folder, from this computer's drive or another's; one of the same name stays, and the copy is numbered")
-                .with([own("item"), own("computer").about("Whose drive it's in; this computer's when left out").maybe(), text("folder").maybe()])
-                .gives("item"),
-            command("restore")
-                .about("Puts a file or folder of a backed-up folder back as its newest backup by that time held it, and moves what is there now to the trash; the newest backup when the time is 0 or left out")
-                .with([own("item"), field("time", "timestamp").maybe()])
-                .gives("item"),
-            command("rename").about("Gives a file or folder a new name, in the folder it's in").with([own("item"), text("name")]).gives("item"),
-            command("move")
-                .about("Moves a file or folder into another folder; leave the folder empty for the drive's top")
-                .with([own("item"), text("folder").maybe()])
-                .gives("item"),
-            command("delete").about("Moves a file or a folder to the trash, where it stays for 30 days").with([own("item")]),
-            command("star").about("Gives a file or folder a star, so it shows in Starred").with([own("item")]),
-            command("unstar").about("Takes the star away from a file or folder").with([own("item")]),
-            command("put-back")
-                .about("Puts a deleted file or folder back where it was; the newest, when the trash has several from there")
-                .with([text("item")])
-                .gives("item"),
-            command("delete-immediately")
-                .about("Deletes something in the trash for good; the newest, when the trash has several from there")
-                .with([text("item")])
-                .dangerous(),
-            command("empty-trash").about("Deletes everything in the drive's trash for good").dangerous(),
-            command("protect-folder")
-                .about("Backs a folder up every so many hours (1, 3, 6, 12, 24 or 168) and keeps the newest backups; leave the folder empty for the whole drive")
-                .with([text("folder").maybe(), number("hours").default(24), number("keep").default(14)]),
-            command("unprotect-folder").about("Makes no more backups of a folder; the ones it has stay").with([text("folder").maybe()]),
-            command("change-backup-schedule")
-                .about("Backs a folder that is backed up on a schedule up every so many hours (1, 3, 6, 12, 24 or 168) and keeps that many of the newest")
-                .with([text("folder").maybe(), number("hours").default(24), number("keep").default(14)]),
-            command("back-up-now").about("Makes a backup now of a folder that is backed up on a schedule").with([text("folder").maybe()]),
-            command("link-folder")
-                .about("Shows a folder of this computer in Drive's sidebar, by its full path; its files stay where they are")
-                .with([text("folder")])
-                .dangerous(),
-            command("unlink-folder")
-                .about("Stops showing a linked folder in Drive, by its full path; its files stay where they are")
-                .with([text("folder")]),
-            command("eject-disk")
-                .about("Lets a disk go so it can be pulled out, by the folder its files are in, as When a Disk Is Plugged In gives it")
-                .with([text("folder")]),
-            command("write-text-file")
-                .about("Writes text to a file, replacing what it held, and makes the folders on its path")
-                .with([text("text"), text("file")])
-                .gives("item"),
-            command("save-file")
-                .about("Saves a file another block gave, such as a world's export, replacing what was there, and makes the folders on its path")
-                .with([own("file"), text("path").about("Where it goes, with its name; the drive's top, under the file's own name, when left out").maybe()])
-                .gives("item"),
-            value("files-in-folder", "list<item>")
-                .about("The files and folders in a folder of the drive, folders first; leave the folder empty for the drive's top")
-                .with([text("folder").maybe()]),
-            value("find-files", "list<item>")
-                .about("The files and folders whose names have these words, in a folder and all it holds; leave the folder empty for the whole drive")
-                .with([text("words"), text("folder").maybe()]),
-            value("backed-up-folders", "list<text>").about("The folders of the drive that are backed up on a schedule"),
-            value("starred-items", "list<item>").about("The files and folders of the drive with a star, the last one starred first"),
-            value("recent-files", "list<item>").about("The files of the drive opened or brought in lately, the last first"),
-            value("trash", "list<text>").about("What is in the drive's trash, by where each was, the last deleted first"),
-            value("zip", "file").about("A file or folder of the drive packed into one zip, to hand to another block or save").with([own("item")]),
-            value("file", "file")
-                .about("A file in the drive, to hand to another block: a picture for a server's icon, or a world to import")
-                .with([field("file", "item")]),
-            value("text-of-file", "text").about("What a text file in the drive says").with([field("file", "item")]),
-            event("disk-plugged-in")
-                .about("Fires when a disk is plugged into this computer, such as a USB drive or an SD card")
-                .tells([text("name"), text("folder").about("Where its files are on this computer")]),
-            event("disk-unplugged")
-                .about("Fires when a disk leaves this computer, ejected or pulled out")
-                .tells([text("name"), text("folder").about("Where its files were on this computer")]),
-            event("file-added")
-                .about("Fires when a file is added to Drive's own files, a disk or a linked folder: saved, copied or moved in, once it's whole; each file of a folder moved in fires")
-                .with([own("place").narrows("place")])
-                .tells([text("file").about("Where it is on this computer"), text("name"), own("place"), own("item").about("The file, when it's in Drive's own files").maybe()]),
-            event("file-changed")
-                .about("Fires when a file in Drive's own files, a disk or a linked folder is saved again")
-                .with([own("place").narrows("place")])
-                .tells([
-                text("file").about("Where it is on this computer"),
-                text("name"),
-                own("place"),
-                own("item").about("The file, when it's in Drive's own files").maybe(),
-            ]),
-            event("file-removed")
-                .about("Fires when a file leaves Drive's own files, a disk or a linked folder: deleted, put in the trash, or moved out; each file of a folder that goes fires")
-                .with([own("place").narrows("place")])
-                .tells([text("file").about("Where it was on this computer"), text("name"), own("place")]),
-        ],
-    );
+/// `computers` begins with this one.
+pub fn offer(lang: &str, places: &[Place], computers: &[ComputerInfo]) -> Offer {
+    let item = [
+        text("path").about("From the top of the drive"),
+        flag("folder"),
+        number("size").about("A file's, in bytes").maybe(),
+        field("modified", "timestamp").maybe(),
+    ];
+    let place = [
+        text("path").about("Its folder on this computer"),
+        text("name"),
+        text("kind").about("own, disk or folder"),
+        number("free").about("In bytes").maybe(),
+        number("total").maybe(),
+    ];
+    let folder = || text("folder").maybe();
+    let backed_up = || field("folder", "backed-up-folder").maybe();
+    let gone = || [text("file").about("Where it is, or was, on this computer"), text("name"), own("place")];
+    let there = || own("item").about("When it's in Drive's own files").maybe();
+    let blocks = [
+        kind("item", "text").about("A file or folder in the drive, such as Photos/beach.jpg. An empty folder as an input is the top of the drive").with(item),
+        kind("place", "text")
+            .about("Drive's own files, a disk that's plugged in, or a linked folder")
+            .with(place)
+            .among(places.iter().map(|own| Choice::new(&own.name, own.location.clone()))),
+        kind("computer", "text").with([text("id"), text("name")]).among(computers.iter().map(|own| Choice::new(&own.name, own.id.clone()))),
+        kind("backed-up-folder", "text").with([text("folder"), number("hours"), number("keep"), field("next", "timestamp")]),
+        value("files-in-folder", "list<item>").about("Folders first").with([folder()]),
+        value("find-files", "list<item>").about("Those whose names have these words, in a folder and all it holds").with([text("words"), folder()]),
+        value("starred-items", "list<item>").about("The last one starred first"),
+        value("recent-files", "list<item>").about("Those opened or brought in lately, the last first"),
+        value("trash", "list<item>").about("What was deleted, by the path it had, the last first"),
+        value("text-of-file", "text").with([field("file", "item")]),
+        value("file", "file").about("To hand to another block: a picture for a server's icon, or a world to import").with([field("file", "item")]),
+        value("zip", "file").about("A file or folder packed into a zip, to hand to another block").with([own("item")]),
+        command("write-text-file")
+            .about("Replaces what the file held, and makes the folders on its path")
+            .with([field("file", "item"), text("text")])
+            .gives("item"),
+        command("save-file")
+            .about("Puts a file in the drive. It replaces what's at that path, which is the file's own name when left out, and makes the folders on it")
+            .with([own("file"), text("path").maybe()])
+            .gives("item"),
+        command("create-folder").with([text("name"), folder()]).gives("item"),
+        command("rename").with([own("item"), text("name")]).gives("item"),
+        command("move").about("Moves something into another folder").with([own("item"), folder()]).gives("item"),
+        command("copy")
+            .about("Copies something into a folder, from this drive or another computer's. It's numbered when its name is taken")
+            .with([own("item"), own("computer").maybe(), folder()])
+            .gives("item"),
+        command("star").with([own("item"), flag("on").default(true)]),
+        command("delete").about("Moves it to the trash, where it stays for 30 days").with([own("item")]),
+        command("put-back").about("Puts something from the trash back where it was. The newest, if several were there").with([own("item")]).gives("item"),
+        command("delete-immediately").about("Deletes something in the trash for good. The newest, if several were there").with([own("item")]).dangerous(),
+        command("empty-trash").about("Deletes everything in it for good").dangerous(),
+        value("backed-up-folders", "list<backed-up-folder>").about("Those with a backup every so many hours, of which so many are kept"),
+        command("back-up-folder")
+            .about("Has a folder backed up from now on, or changes how. It's every 24 hours and 14 are kept, unless it was told otherwise")
+            .with([folder(), number("hours").one_of(HOURS).maybe(), number("keep").whole().within(1., f64::from(MOST)).maybe()]),
+        command("stop-backing-up").about("The backups there are stay").with([backed_up()]),
+        command("back-up-now").about("Makes a backup now of a folder that's backed up").with([backed_up()]),
+        command("restore")
+            .about("Puts something of a backed-up folder back as its newest backup held it, or the newest by a time. What's there now goes to the trash")
+            .with([own("item"), field("time", "timestamp").maybe()])
+            .gives("item"),
+        value("places", "list<place>"),
+        command("link-folder")
+            .about("Shows a folder of this computer in Drive, by its full path. Its files stay where they are")
+            .with([text("folder")])
+            .dangerous(),
+        command("unlink-folder").about("Its files stay").with([own("place")]),
+        command("eject-disk").about("Lets a disk go, so it can be pulled out").with([own("place")]),
+        event("disk-plugged-in").tells([text("name"), text("folder").about("Where its files are on this computer")]),
+        event("disk-unplugged").tells([text("name"), text("folder").about("Where its files were")]),
+        event("file-added").about("Once it's whole. Each file of a folder is told").tells(gone()).tells([there()]),
+        event("file-changed").tells(gone()).tells([there()]),
+        event("file-removed").about("It was deleted, put in the trash or moved out").tells(gone()),
+    ];
     let small = [(2, 1), (2, 2)];
-    all.widgets = vec![widget("storage", &small), widget("recents", &small), widget("starred", &small), widget("drop", &[(1, 1), (2, 1)])];
-    all.say(lang, &WORDS)
+    let widgets = vec![widget("storage", &small), widget("recents", &small), widget("starred", &small), widget("drop", &[(1, 1), (2, 1)])];
+    Offer { blocks: blocks.into(), widgets, ..Default::default() }.say(lang, &WORDS)
+}
+
+fn item_value(path: &str, row: &FileRow) -> Value {
+    json!({ "path": path, "folder": row.kind == FileKind::Folder, "size": row.size, "modified": row.modified })
 }
 
 /// Who hears how something went.
@@ -222,10 +187,6 @@ fn called(path: &str, lang: &str) -> String {
     if path.is_empty() { WORDS.get(lang, "places.own", &[]) } else { split(path).1.into() }
 }
 
-fn whole(number: Option<f64>) -> u32 {
-    number.filter(|own| own.fract() == 0.).unwrap_or_default() as u32
-}
-
 /// What's in the trash, by where it was. The last that went there is first.
 fn trashed(place: &Folder) -> Result<Vec<(String, FileRow)>> {
     let mut rows = place.list_trash("")?;
@@ -288,42 +249,8 @@ impl Drive {
                 }
             }
             Does::Read => self.read(&id, inputs, lang, reply),
-            Does::Values => {
-                let choice = |label: &str, value: &str| json!(Choice { label: label.into(), value: value.into() });
-                reply.done(match id.as_str() {
-                    "place" => self.own.state().places.iter().map(|own| choice(&own.name, &own.location)).collect::<Value>(),
-                    _ => self.all.computers().iter().map(|own| choice(&own.info.name, &own.info.id)).collect(),
-                });
-            }
-            Does::Field(field, value) => {
-                let value = value.as_str().unwrap_or_default().to_string();
-                let say = |why: Option<String>, no: Problem| why.map(Value::from).ok_or_else(|| no.say(&lang));
-                match id.as_str() {
-                    "place" => {
-                        let place = self.own.state().places.into_iter().find(|own| own.location == value);
-                        reply.answer(say(place.map(|own| own.name), problem("notPlace").of(value)));
-                    }
-                    "computer" => {
-                        let computer = self.all.computers().iter().find(|own| own.info.id == value);
-                        reply.answer(say(computer.map(|own| own.info.name.clone()), problem("notPaired")));
-                    }
-                    _ => match self.own.place(OWN) {
-                        Err(why) => reply.fail(why.say(&lang)),
-                        Ok(place) => reply.with(aside(lang, move || {
-                            let row = place.row(&value)?;
-                            Ok(match field.as_str() {
-                                "name" => json!(row.name()),
-                                "folder" => json!(row.kind == FileKind::Folder),
-                                "size" => json!(row.size.unwrap_or_default()),
-                                "modified" => json!(row.modified.unwrap_or_default()),
-                                _ => json!(split(&value).0),
-                            })
-                        })),
-                    },
-                }
-            }
-            // None of them asks
-            Does::Choices(_) => {}
+            // Its types say what there is, and nothing asks
+            _ => {}
         }
     }
 
@@ -350,9 +277,6 @@ impl Drive {
             }
             "copy" => {
                 let computer = Some(inputs.text("computer")).filter(|id| !id.is_empty()).map_or(own_id, String::from);
-                if !self.all.computers().iter().any(|own| own.info.id == computer) {
-                    return Err(problem("notPaired"));
-                }
                 let what = What::Files { computer, place: place.clone(), paths: vec![item], keep: true };
                 To::Bring { place, folder, what, taken: Some(Taken::Both) }.into()
             }
@@ -378,11 +302,15 @@ impl Drive {
                 }))
             }
             "delete" => To::Trash { place, paths: vec![item] }.into(),
-            "star" => after(Box::new(move || {
-                own.row(&item)?;
-                Ok(Step::To(To::Star { place, paths: vec![item], on: true }))
-            })),
-            "unstar" => To::Star { place, paths: vec![item], on: false }.into(),
+            "star" => {
+                let on = inputs.flag("on");
+                after(Box::new(move || {
+                    if on {
+                        own.row(&item)?;
+                    }
+                    Ok(Step::To(To::Star { place, paths: vec![item], on }))
+                }))
+            }
             "put-back" | "delete-immediately" => {
                 let back = id == "put-back";
                 after(Box::new(move || {
@@ -391,12 +319,17 @@ impl Drive {
                 }))
             }
             "empty-trash" => To::Empty { place, ids: None }.into(),
-            "protect-folder" => {
+            "back-up-folder" => {
+                let (hours, keep) = (inputs.number("hours").map(|own| own as u32), inputs.number("keep").map(|own| own as u32));
+                if let Some(known) = guard.of(OWN, &folder)? {
+                    guard.schedule(&known.id, hours.unwrap_or(known.every_hours), keep.unwrap_or(known.keep), asked)?;
+                    return Ok(Way::Now(Step::Done(Value::Null)));
+                }
                 let at = kept_at(self.panel.backup_places(), self.panel.backups_at(), "", |_| true).to_string();
                 if at.is_empty() {
                     return Err(problem("noLocation"));
                 }
-                let (every_hours, keep) = (whole(inputs.number("hours")), whole(inputs.number("keep")));
+                let (every_hours, keep) = (hours.unwrap_or(24), keep.unwrap_or(14));
                 after(Box::new(move || {
                     if !own.at(&folder)?.is_dir() {
                         return Err(folders::problem("notFolder").of(folder));
@@ -404,20 +337,15 @@ impl Drive {
                     Ok(Step::To(To::Guard { place, path: folder, every_hours, keep, at }))
                 }))
             }
-            "unprotect-folder" => To::Change { id: guarded()?, what: Guarding::Stop }.into(),
-            "change-backup-schedule" => {
-                guard.schedule(&guarded()?, whole(inputs.number("hours")), whole(inputs.number("keep")), asked)?;
-                Way::Now(Step::Done(Value::Null))
-            }
+            "stop-backing-up" => To::Change { id: guarded()?, what: Guarding::Stop }.into(),
             "back-up-now" => Way::BackUp(guarded()?),
             "link-folder" if !Path::new(&folder).is_absolute() => return Err(folders::problem("notFolder").of(folder)),
             "link-folder" => To::Link { folder }.into(),
             "unlink-folder" | "eject-disk" => {
                 let kind = if id == "eject-disk" { Kind::Disk } else { Kind::Folder };
-                let none = || if kind == Kind::Disk { problem("noDiskAt").with("folder", &folder) } else { problem("folderNotLinked").of(&folder) };
-                // quiet: one that isn't here now goes by its path alone
-                let real = folders::real(Path::new(&folder)).map(|real| folders::shown(&real)).unwrap_or_default();
-                let found = self.own.state().places.into_iter().find(|own| own.kind == kind && [&folder, &real].contains(&&own.location));
+                let path = inputs.text("place");
+                let found = self.own.state().places.into_iter().find(|own| own.kind == kind && own.location == path);
+                let none = || problem(if kind == Kind::Disk { "notDisk" } else { "folderNotLinked" }).of(path);
                 let place = found.ok_or_else(none)?.id;
                 if kind == Kind::Disk { To::Eject { place } } else { To::Unlink { place } }.into()
             }
@@ -448,6 +376,10 @@ impl Drive {
     }
 
     fn read(&self, id: &str, inputs: Inputs, lang: String, reply: Reply) {
+        if id == "places" {
+            let one = |own: Place| json!({ "path": own.location, "name": own.name, "kind": own.kind, "free": own.free, "total": own.total });
+            return reply.done(self.own.state().places.into_iter().map(one).collect::<Value>());
+        }
         let place = match self.own.place(OWN) {
             Ok(place) => place,
             Err(why) => return reply.fail(why.say(&lang)),
@@ -459,15 +391,15 @@ impl Drive {
             move |place: &Folder| -> Result<Value> {
                 let all = kept.all()?.into_iter().filter(|own| own.trash.is_none() && own.place == OWN);
                 // One that's gone may come back, on a disk or by hand
-                let is_there = |path: &String| place.row(path).is_ok_and(|row| only.is_none_or(|kind| row.kind == kind));
-                Ok(all.map(|own| own.path).filter(is_there).collect())
+                let there = |own: Entry| place.row(&own.path).ok().filter(|row| only.is_none_or(|kind| row.kind == kind));
+                Ok(all.filter_map(there).map(|row| item_value(&row.path, &row)).collect())
             }
         };
         let work: Read = match id {
             "files-in-folder" => Box::new(move |place| {
                 let mut rows = place.list(&folder)?;
                 rows.sort_by_cached_key(|row| (row.kind != FileKind::Folder, natural(row.name())));
-                Ok(rows.into_iter().map(|row| row.path).collect())
+                Ok(rows.iter().map(|row| item_value(&row.path, row)).collect())
             }),
             "find-files" => {
                 let search = Search { words: inputs.text("words").into(), within: Some((OWN.into(), folder.clone())) };
@@ -475,22 +407,25 @@ impl Drive {
                 Box::new(move |place| {
                     // Nothing is found in one that isn't there
                     place.at(&folder)?;
-                    let mut paths = Vec::new();
+                    let mut all = Vec::new();
                     let more = found::look(&here, &search, |row| {
-                        paths.extend(row.and_then(|row| Some(row.path.split_once('/')?.1.to_string())));
+                        all.extend(row.and_then(|row| Some(item_value(row.path.split_once('/')?.1, &row))));
                         true
                     });
                     // Some of them would pass for all
-                    if more { Err(problem("foundTooMany").with("max", found::MOST)) } else { Ok(json!(paths)) }
+                    if more { Err(problem("foundTooMany").with("max", found::MOST)) } else { Ok(json!(all)) }
                 })
             }
             "backed-up-folders" => {
                 let all = self.own.guard.saved();
-                Box::new(move |_| Ok(all.all()?.into_iter().filter(|own| own.place == OWN && !own.stopped).map(|own| own.path).collect()))
+                Box::new(move |_| {
+                    let one = |own: Guarded| json!({ "folder": own.path, "hours": own.every_hours, "keep": own.keep, "next": own.next });
+                    Ok(all.all()?.into_iter().filter(|own| own.place == OWN && !own.stopped).map(one).collect())
+                })
             }
             "starred-items" => Box::new(kept(&self.own.noted.stars, None)),
             "recent-files" => Box::new(kept(&self.own.recent, Some(FileKind::File))),
-            "trash" => Box::new(|place| Ok(trashed(place)?.into_iter().map(|(path, _)| path).collect())),
+            "trash" => Box::new(|place| Ok(trashed(place)?.iter().map(|(path, row)| item_value(path, row)).collect())),
             "text-of-file" => Box::new(move |place| Ok(text_of(place, &file)?.into())),
             "file" => Box::new(move |place| {
                 let full = place.at(&file)?;
@@ -514,6 +449,6 @@ impl Drive {
 mod tests {
     #[test]
     fn every_block_is_whole() {
-        assert_eq!(super::offer("en").mistakes(), Vec::<String>::new());
+        assert_eq!(super::offer("en", &[], &[]).mistakes(), Vec::<String>::new());
     }
 }

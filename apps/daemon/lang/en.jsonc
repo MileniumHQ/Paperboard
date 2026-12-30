@@ -1,10 +1,8 @@
 {
     "blocks": {
         "gone": {
-            "computer": "That computer isn't paired with this one.",
             "panel": "This computer doesn't have the panel {panel}.",
-            "alreadyInstalled": "{panel} is already installed.",
-            "store": "The store has no panel {panel}."
+            "alreadyInstalled": "{panel} is already installed."
         }
     },
     "errors": {

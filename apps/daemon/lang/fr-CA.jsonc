@@ -1,10 +1,8 @@
 {
     "blocks": {
         "gone": {
-            "computer": "Cet ordinateur n’est pas jumelé avec celui-ci.",
             "panel": "Cet ordinateur n’a pas le panneau {panel}.",
-            "alreadyInstalled": "{panel} est déjà installé.",
-            "store": "La boutique n’a pas de panneau {panel}."
+            "alreadyInstalled": "{panel} est déjà installé."
         }
     },
     "errors": {

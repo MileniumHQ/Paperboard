@@ -462,15 +462,13 @@
         "notText": "« {name} » n’est pas un fichier texte.",
         "locationUnreadable": "{location} ne peut pas être lu pour l’instant : {error}",
         "notBackedUp": "« {name} » n’est pas sauvegardé.",
-        "notPlace": "« {name} » n’est pas un emplacement de Drive.",
-        "notPaired": "Cet ordinateur n’est pas jumelé à celui-ci.",
         "foundTooMany": "Plus de {max} fichiers et dossiers ont ces mots dans leur nom. Cherchez avec plus de mots, ou dans un seul dossier.",
         "notInBackedUp": "« {name} » n’est pas dans un dossier sauvegardé.",
         "noBackupsYet": "« {name} » n’a pas encore de sauvegardes.",
         "noBackupThen": "« {name} » n’a aucune sauvegarde de cette date.",
         "itemNotInTrash": "« {name} » n’est pas dans la corbeille.",
         "folderNotLinked": "« {name} » n’est pas lié.",
-        "noDiskAt": "Aucun disque n’est branché à « {folder} »."
+        "notDisk": "« {name} » n’est pas un disque."
     },
     "undo": {
         "trash": "Impossible d’annuler la mise à la corbeille de {what}",

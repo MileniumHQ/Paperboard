@@ -1,10 +1,8 @@
 {
     "blocks": {
         "gone": {
-            "computer": "Esa computadora no está vinculada con esta.",
             "panel": "Esta computadora no tiene el panel {panel}.",
-            "alreadyInstalled": "{panel} ya está instalado.",
-            "store": "La tienda no tiene el panel {panel}."
+            "alreadyInstalled": "{panel} ya está instalado."
         }
     },
     "errors": {

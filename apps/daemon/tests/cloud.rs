@@ -300,7 +300,7 @@ async fn an_ai_app_may_only_do_what_the_passkey_allowed() {
     let runs = cloud.does("grant", json!({ "computer": computer, "scopes": ["run"] })).await;
     let names = ask(&mut cloud, &runs, call("tools/list", json!({}))).await["result"]["tools"].to_string();
     assert!(names.contains("wait_for_run") && !names.contains("\"name\":\"read_block\""), "{names}");
-    let read = json!({ "block": "self:value.paperboard-version" });
+    let read = json!({ "block": "self:value.computers" });
     let file = json!({ "name": "key", "type": "text/plain", "size": 9, "path": "/etc/hostname", "computer": computer });
     let gives = json!({ "block": "self:command.update-all", "inputs": { "any": [file] } });
     for (steps, why) in [(json!([read, read]), "didn't allow"), (json!([gives]), "No block gave you the file key")] {

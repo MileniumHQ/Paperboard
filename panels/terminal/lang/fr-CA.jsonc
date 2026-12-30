@@ -102,9 +102,6 @@
     },
     "blocks": {
         "errors": {
-            "noTab": "Cet onglet n’est pas ouvert. Lisez tabs pour voir ceux qui le sont.",
-            "position": "La barre contient {count} onglets.",
-            "notSplit": "Cet onglet n’est pas divisé.",
             "timedOut": "La commande tournait toujours après {seconds} secondes, alors elle a été arrêtée.",
             "failed": "La commande s’est terminée avec le code {code}. {output}"
         }

@@ -181,7 +181,8 @@ impl Drive {
                 self.tiles.remove(&view);
             }
             News::Event(Event::Blocks(said)) => {
-                if let Some(call) = self.blocks.hear(said, blocks::offer) {
+                let (places, computers) = (self.own.state().places, self.all.computers().iter().map(|own| own.info.clone()).collect::<Vec<_>>());
+                if let Some(call) = self.blocks.hear(said, |lang| blocks::offer(lang, &places, &computers)) {
                     self.answer(call);
                 }
             }

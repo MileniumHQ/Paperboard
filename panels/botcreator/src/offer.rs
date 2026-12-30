@@ -298,14 +298,14 @@ fn discord(all: &mut Offer) {
             command("show-typing").about("For about ten seconds, or until the bot sends a message").with([own("channel")]),
             value("message", "message").with([text("id"), own("channel")]),
             value("recent-messages", "list<message>").about("Oldest first").with([number("count").whole().within(1., 50.), own("channel")]),
-            event("message-received").with([own("channel").narrows("channel")]).tells([
+            event("message-received").tells([
                 own("message"),
                 text("content"),
                 field("author", "user"),
                 own("channel"),
                 own("server").about("None in a direct message").maybe(),
             ]),
-            event("message-edited").with([own("channel").narrows("channel")]).tells([
+            event("message-edited").tells([
                 own("message"),
                 text("content"),
                 field("author", "user"),
@@ -313,7 +313,6 @@ fn discord(all: &mut Offer) {
                 own("server").about("None in a direct message").maybe(),
             ]),
             event("message-deleted")
-                .with([own("channel").narrows("channel")])
                 .tells([own("message"), own("channel"), own("server").about("None in a direct message").maybe()]),
         ],
     );
@@ -322,8 +321,8 @@ fn discord(all: &mut Offer) {
         [
             command("add-reaction").with([own("message"), text("emoji")]),
             command("remove-reaction").about("Without a user, the emoji goes for everyone").with([text("emoji"), own("message"), own("user").maybe()]),
-            event("reaction-added").with([text("emoji").narrows("emoji")]).tells([text("emoji"), own("user"), own("message"), own("channel")]),
-            event("reaction-removed").with([text("emoji").narrows("emoji")]).tells([text("emoji"), own("user"), own("message"), own("channel")]),
+            event("reaction-added").tells([text("emoji"), own("user"), own("message"), own("channel")]),
+            event("reaction-removed").tells([text("emoji"), own("user"), own("message"), own("channel")]),
         ],
     );
     all.add(
@@ -366,7 +365,6 @@ fn discord(all: &mut Offer) {
             ]),
             event("modal-submitted")
                 .about("Answer to Field 1 is the first text field's answer, and so on")
-                .with([text("modal-id").narrows("modal-id")])
                 .tells([text("modal-id"), own("interaction"), own("user"), own("channel"), own("server").about("None in a direct message").maybe()])
                 .tells(fields(5)),
         ],
@@ -402,7 +400,7 @@ fn discord(all: &mut Offer) {
                 .about("An invite that never expires; 0 uses is no limit")
                 .with([own("channel"), number("uses").whole().within(0., 100.)])
                 .gives("url"),
-            event("channel-created").about("Threads start When a Thread Is Started").with([own("server").narrows("server")]).tells([
+            event("channel-created").about("Threads start When a Thread Is Started").tells([
                 own("channel"),
                 text("name"),
                 text("kind").about("text, voice, category, announcement, stage, forum, media or other"),
@@ -410,7 +408,6 @@ fn discord(all: &mut Offer) {
             ]),
             event("channel-deleted")
                 .about("The channel is gone, so only its name, kind and server can be read")
-                .with([own("server").narrows("server")])
                 .tells([
                 own("channel"),
                 text("name"),
@@ -435,7 +432,7 @@ fn discord(all: &mut Offer) {
                 .gives("channel"),
             command("add-thread-member").with([own("user"), field("thread", "channel")]),
             command("remove-thread-member").with([own("user"), field("thread", "channel")]),
-            event("thread-created").with([own("channel").narrows("channel")]).tells([
+            event("thread-created").tells([
                 field("thread", "channel"),
                 text("name"),
                 own("channel").about("The channel it was started in"),
@@ -484,13 +481,9 @@ fn discord(all: &mut Offer) {
             value("find-members", "list<member>")
                 .about("People whose username or nickname starts with the name, exact names first, at most 25. Without a server, every server the bot is in")
                 .with([text("name"), own("server").about("Every server the bot is in, when left empty").maybe()]),
-            event("member-joined").with([own("server").narrows("server")]).tells([own("member"), own("user"), own("server")]),
-            event("member-left").with([own("server").narrows("server")]).tells([own("user"), own("server")]),
-            event("member-banned").with([own("server").narrows("server")]).tells([
-                own("user"),
-                own("server"),
-                text("reason").about("None when none was given").maybe(),
-            ]),
+            event("member-joined").tells([own("member"), own("user"), own("server")]),
+            event("member-left").tells([own("user"), own("server")]),
+            event("member-banned").tells([own("user"), own("server"), text("reason").about("None when none was given").maybe()]),
             event("voice-changed").tells([
                 own("member"),
                 own("user"),
@@ -498,8 +491,8 @@ fn discord(all: &mut Offer) {
                 field("previous-channel", "channel").about("None when they just joined").maybe(),
                 own("server"),
             ]),
-            event("member-unbanned").with([own("server").narrows("server")]).tells([own("user"), own("server")]),
-            event("nickname-changed").with([own("server").narrows("server")]).tells([
+            event("member-unbanned").tells([own("user"), own("server")]),
+            event("nickname-changed").tells([
                 own("member"),
                 own("user"),
                 own("server"),
@@ -520,21 +513,17 @@ fn discord(all: &mut Offer) {
             command("rename-role").with([own("role"), text("name").longest(100)]),
             command("set-role-color").with([own("role"), own("color")]),
             command("set-role-display").with([own("role"), flag("hoist").about("Shown apart from the others"), flag("mentionable")]),
-            event("role-added").with([own("role").narrows("role")]).tells([own("member"), own("user"), own("role"), own("server")]),
-            event("role-removed").with([own("role").narrows("role")]).tells([own("member"), own("user"), own("role"), own("server")]),
-            event("member-roles-changed").about("Once for each change, however many roles it gave and took").with([own("server").narrows("server")]).tells([
+            event("role-added").tells([own("member"), own("user"), own("role"), own("server")]),
+            event("role-removed").tells([own("member"), own("user"), own("role"), own("server")]),
+            event("member-roles-changed").about("Once for each change, however many roles it gave and took").tells([
                 own("member"),
                 own("user"),
                 own("server"),
                 field("added", "list<role>"),
                 field("removed", "list<role>"),
             ]),
-            event("role-created").with([own("server").narrows("server")]).tells([own("role"), text("name"), own("server")]),
-            event("role-deleted").about("The role is gone, so only its name and server can be read").with([own("server").narrows("server")]).tells([
-                own("role"),
-                text("name"),
-                own("server"),
-            ]),
+            event("role-created").tells([own("role"), text("name"), own("server")]),
+            event("role-deleted").about("The role is gone, so only its name and server can be read").tells([own("role"), text("name"), own("server")]),
         ],
     );
     all.add(
@@ -616,7 +605,6 @@ fn discord(all: &mut Offer) {
                 .with([field("components", "list<component>")]),
             event("component-used")
                 .about("A click on a button, or a pick from a menu, of a message this bot sent. Answer it with Respond to Interaction")
-                .with([text("component-id").narrows("component-id")])
                 .tells([
                 text("component-id"),
                 own("interaction"),
@@ -728,7 +716,7 @@ fn telegram(all: &mut Offer) {
                     flag("anonymous"),
                 ])
                 .gives("telegram-message"),
-            event("message-received").with([telegram_own("chat").narrows("chat")]).tells([
+            event("message-received").tells([
                 telegram_own("message"),
                 text("text").about("A photo's or file's caption; none for a message with neither").maybe(),
                 field("author", "telegram-user"),
@@ -736,7 +724,7 @@ fn telegram(all: &mut Offer) {
                 field("replying-to", "telegram-message").about("None when it isn't a reply").maybe(),
                 number("topic").about("The forum topic it's in; none outside a forum's topics").maybe(),
             ]),
-            event("message-edited").with([telegram_own("chat").narrows("chat")]).tells([
+            event("message-edited").tells([
                 telegram_own("message"),
                 text("text").about("A photo's or file's caption; none for a message with neither").maybe(),
                 field("author", "telegram-user"),
@@ -760,13 +748,13 @@ fn telegram(all: &mut Offer) {
             command("add-reaction")
                 .about("One of the emoji Telegram allows as a reaction. It replaces the bot's earlier reaction")
                 .with([telegram_own("message"), text("emoji")]),
-            event("reaction-added").about("Telegram only tells a bot that is an admin of the chat").with([text("emoji").narrows("emoji")]).tells([
+            event("reaction-added").about("Telegram only tells a bot that is an admin of the chat").tells([
                 text("emoji"),
                 telegram_own("user"),
                 telegram_own("message"),
                 telegram_own("chat"),
             ]),
-            event("reaction-removed").about("Telegram only tells a bot that is an admin of the chat").with([text("emoji").narrows("emoji")]).tells([
+            event("reaction-removed").about("Telegram only tells a bot that is an admin of the chat").tells([
                 text("emoji"),
                 telegram_own("user"),
                 telegram_own("message"),
@@ -800,7 +788,6 @@ fn telegram(all: &mut Offer) {
                 .with([field("buttons", "list<telegram-button>")]),
             event("button-pressed")
                 .about("A press on a button of a message this bot sent. Answer it with Answer Button Press; one no flow answers is answered for it")
-                .with([text("button-id").narrows("button-id")])
                 .tells([
                     text("button-id"),
                     telegram_own("press"),
@@ -828,11 +815,10 @@ fn telegram(all: &mut Offer) {
                 .with([telegram_own("user"), telegram_own("chat"), text("title").maybe().longest(16)]),
             command("approve-join-request").with([telegram_own("user"), telegram_own("chat")]),
             command("decline-join-request").with([telegram_own("user"), telegram_own("chat")]),
-            event("member-joined").with([telegram_own("chat").narrows("chat")]).tells([telegram_own("user"), telegram_own("chat")]),
-            event("member-left").with([telegram_own("chat").narrows("chat")]).tells([telegram_own("user"), telegram_own("chat")]),
+            event("member-joined").tells([telegram_own("user"), telegram_own("chat")]),
+            event("member-left").tells([telegram_own("user"), telegram_own("chat")]),
             event("join-requested")
                 .about("For a chat whose invite link needs approval. Answer with Approve or Decline Join Request; the bot must be an admin")
-                .with([telegram_own("chat").narrows("chat")])
                 .tells([
                 telegram_own("user"),
                 telegram_own("chat"),
@@ -950,22 +936,22 @@ fn slack(all: &mut Offer) {
                 .gives("text"),
             command("pin-message").with([slack_own("message")]),
             command("unpin-message").with([slack_own("message")]),
-            event("message-received").with([slack_own("channel").narrows("channel")]).tells([
+            event("message-received").tells([
                 slack_own("message"),
                 text("text"),
                 field("author", "slack-user"),
                 slack_own("channel"),
                 field("thread", "slack-message").about("The message the thread started from; none outside a thread").maybe(),
             ]),
-            event("message-edited").with([slack_own("channel").narrows("channel")]).tells([
+            event("message-edited").tells([
                 slack_own("message"),
                 text("text"),
                 field("author", "slack-user"),
                 slack_own("channel"),
                 field("thread", "slack-message").about("The message the thread started from; none outside a thread").maybe(),
             ]),
-            event("message-deleted").with([slack_own("channel").narrows("channel")]).tells([slack_own("message"), slack_own("channel")]),
-            event("bot-mentioned").with([slack_own("channel").narrows("channel")]).tells([
+            event("message-deleted").tells([slack_own("message"), slack_own("channel")]),
+            event("bot-mentioned").tells([
                 slack_own("message"),
                 text("text"),
                 field("author", "slack-user"),
@@ -979,18 +965,8 @@ fn slack(all: &mut Offer) {
         [
             command("add-reaction").with([slack_own("message"), text("emoji").about("Its name, as thumbsup")]),
             command("remove-reaction").about("The bot's own reaction").with([text("emoji").about("Its name, as thumbsup"), slack_own("message")]),
-            event("reaction-added").with([text("emoji").narrows("emoji")]).tells([
-                text("emoji").about("Its name, as thumbsup"),
-                slack_own("user"),
-                slack_own("message"),
-                slack_own("channel"),
-            ]),
-            event("reaction-removed").with([text("emoji").narrows("emoji")]).tells([
-                text("emoji").about("Its name, as thumbsup"),
-                slack_own("user"),
-                slack_own("message"),
-                slack_own("channel"),
-            ]),
+            event("reaction-added").tells([text("emoji").about("Its name, as thumbsup"), slack_own("user"), slack_own("message"), slack_own("channel")]),
+            event("reaction-removed").tells([text("emoji").about("Its name, as thumbsup"), slack_own("user"), slack_own("message"), slack_own("channel")]),
         ],
     );
     all.add(
@@ -1025,7 +1001,6 @@ fn slack(all: &mut Offer) {
                 flag("required"),
             ]),
             event("modal-submitted").about("Answer to Field 1 is the first text field's answer, and so on")
-                .with([text("callback-id").narrows("callback-id")])
                 .tells([text("callback-id"), slack_own("interaction"), slack_own("user")])
                 .tells(fields(10)),
         ],
@@ -1065,12 +1040,14 @@ fn slack(all: &mut Offer) {
         [
             event("shortcut-used")
                 .about("A global shortcut, from Slack's shortcut menu. Add it with its Callback ID in the app's Interactivity settings")
-                .with([text("callback-id").narrows("callback-id")])
                 .tells([text("callback-id"), slack_own("interaction"), slack_own("user")]),
-            event("message-shortcut-used")
-                .about("A shortcut from a message's menu. Add it with its Callback ID in the app's Interactivity settings")
-                .with([text("callback-id").narrows("callback-id")])
-                .tells([text("callback-id"), slack_own("interaction"), slack_own("user"), slack_own("message"), slack_own("channel")]),
+            event("message-shortcut-used").about("A shortcut from a message's menu. Add it with its Callback ID in the app's Interactivity settings").tells([
+                text("callback-id"),
+                slack_own("interaction"),
+                slack_own("user"),
+                slack_own("message"),
+                slack_own("channel"),
+            ]),
         ],
     );
     all.add(
@@ -1079,24 +1056,18 @@ fn slack(all: &mut Offer) {
             value("create-button", "slack-button")
                 .about("A button under a message. A click starts When a Button Is Used with its Action ID; a link button opens its link too")
                 .with([text("style").one_of(["default", "primary", "danger"]), text("label").longest(75), text("action-id").longest(255), own("url").maybe()]),
-            event("button-used")
-                .about("A click on a button of a message this bot sent. Answer it with Respond to Interaction")
-                .with([text("action-id").narrows("action-id")])
-                .tells([
-                    text("action-id"),
-                    slack_own("interaction"),
-                    slack_own("user"),
-                    slack_own("channel").about("None for a button in a modal").maybe(),
-                    slack_own("message").about("None for a button in a modal").maybe(),
-                ]),
+            event("button-used").about("A click on a button of a message this bot sent. Answer it with Respond to Interaction").tells([
+                text("action-id"),
+                slack_own("interaction"),
+                slack_own("user"),
+                slack_own("channel").about("None for a button in a modal").maybe(),
+                slack_own("message").about("None for a button in a modal").maybe(),
+            ]),
         ],
     );
     all.add(
         "slack",
-        [
-            event("member-joined").with([slack_own("channel").narrows("channel")]).tells([slack_own("user"), slack_own("channel")]),
-            event("member-left").with([slack_own("channel").narrows("channel")]).tells([slack_own("user"), slack_own("channel")]),
-        ],
+        [event("member-joined").tells([slack_own("user"), slack_own("channel")]), event("member-left").tells([slack_own("user"), slack_own("channel")])],
     );
 }
 

@@ -45,7 +45,7 @@ async fn one_runs_on_the_computer_in_front_and_shows_how_it_went() {
             break all;
         }
     };
-    assert_eq!(at_b.field("type.saved-command", "last-result", &all[0]).await, Ok(json!("Not run yet")));
+    assert_eq!(all[0]["last-result"], "Not run yet");
     press(&at_a, "Remove echo so_$((40 + 2)); exit 3");
     at_a.until(|own| shows(own, "Save one below.")).await;
 }
@@ -79,7 +79,7 @@ async fn its_widget_runs_it_and_a_run_outlives_the_panel() {
     home.open_widget("pinned-command", (2, 1), &[("command", "cmd_old")]);
     home.until(|own| stat(own).is_some_and(|own| own.0 == "Running…")).await;
     let finished = other.listen("event.saved-command-finished", json!({}));
-    assert_eq!(other.field("type.saved-command", "running", &json!("cmd_old")).await, Ok(json!(true)));
+    assert_eq!(other.read("value.saved-commands", json!({})).await.unwrap()[0]["running"], true);
     fs::write(a.home().join("go"), "").unwrap();
     let how = other.told(finished).await.unwrap();
     assert_eq!(how, json!({ "command": "cmd_old", "succeeded": true, "exit-code": 0, "result": "Exit 0" }));
@@ -90,7 +90,7 @@ async fn its_widget_runs_it_and_a_run_outlives_the_panel() {
     fs::remove_file(a.home().join("go")).unwrap();
     other.run("command.run-saved-command", json!({ "command": "cmd_old" })).await.unwrap();
     other.run("command.stop-saved-command", json!({ "command": "cmd_old" })).await.unwrap();
-    assert_eq!(other.field("type.saved-command", "last-result", &json!("cmd_old")).await, Ok(json!("Stopped")));
+    assert_eq!(other.read("value.saved-commands", json!({})).await.unwrap()[0]["last-result"], "Stopped");
     other.run("command.remove-saved-command", json!({ "command": "cmd_old" })).await.unwrap();
     home.until(|own| shows(own, "Command removed")).await;
     home.act("PaperButton", |_| true, "onClick", Value::Null);

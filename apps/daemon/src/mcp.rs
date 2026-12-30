@@ -347,9 +347,8 @@ async fn import(path: &str) -> Result<String> {
 /// Uses a panel that someone made, and says what a window shows then. Others have blocks, which say what's dangerous.
 async fn use_panel(id: &str, steps: Vec<Value>) -> Result<String> {
     let mut at = Paperboard::connect("", BY).await?;
-    let want = BlockWant::Field { block: "type.panel".into(), field: "uploaded".into(), value: id.into() };
-    let is_uploaded = at.ask_one(itself(), want, |_| {}).await?;
-    ensure!(is_uploaded == true, "This is only for panels that were uploaded. Use the blocks of {id}.");
+    let known = at.one_of(itself(), "value.panels", id).await?;
+    ensure!(known["uploaded"] == true, "This is only for panels that were uploaded. Use the blocks of {id}.");
     let (shown, printed) = at.look(id, steps).await?;
     match shown {
         Ok(page) => Ok(present(format!("{page}{printed}").into(), "", LONGEST)),
@@ -378,9 +377,9 @@ async fn add_script(args: Args) -> Result<String> {
     let inputs = inputs.into_iter().map(|(key, value)| (key.to_string(), json!(value))).collect();
     let want = BlockWant::Run { block: "command.add-script".into(), inputs };
     let id = at.ask_one(panel.clone(), want, |_| {}).await?;
-    let want = BlockWant::Field { block: "type.script".into(), field: "folder".into(), value: id.clone() };
-    let folder = at.ask_one(panel, want, |_| {}).await?;
-    let (id, folder) = (id.as_str().context("no ID")?, folder.as_str().context("no folder")?);
+    let id = id.as_str().context("no ID")?;
+    let known = at.one_of(panel, "value.scripts", id).await?;
+    let folder = known["folder"].as_str().context("no folder")?;
     Ok(format!(
         "Added {id}, which is off. It's in {folder}: install what it needs there. \
         Then start it with run_block {SETTINGS}:command.start-script {{\"script\": \"{id}\"}}, which says whether it runs. \
@@ -504,6 +503,12 @@ impl Paperboard {
     /// Asks for one thing, however long it takes. `far` hears how far that is, from 0 to 1.
     pub async fn ask_one(&mut self, panel: PanelInfo, want: BlockWant, far: impl Fn(f64)) -> Result<Value> {
         self.ask_all(vec![(panel, want)], None, far).await.pop().context("no answer")?.map_err(|why| anyhow!(why))
+    }
+
+    /// The one with this ID, of all that a value has. Nothing when it isn't there.
+    async fn one_of(&mut self, panel: PanelInfo, value: &str, id: &str) -> Result<Value> {
+        let mut all = self.ask_one(panel, BlockWant::Read { block: value.into(), inputs: Map::new() }, |_| {}).await?;
+        Ok(all.as_array_mut().into_iter().flatten().find(|own| own["id"] == id).map(Value::take).unwrap_or_default())
     }
 
     async fn ask_all(&mut self, wants: Vec<(PanelInfo, BlockWant)>, wait: Option<Duration>, far: impl Fn(f64)) -> Vec<Result<Value, String>> {
@@ -991,7 +996,7 @@ async fn describe(at: &mut Paperboard, panels: &[PanelInfo], id: &str, known: &M
                 if block.changes { " A script can listen to it." } else { "" }
             )
         }
-        Kind::Event => out += "A script listens to it: see script_guide. Inputs that are left out match anything.\n",
+        Kind::Event => out += "A script listens to it: see script_guide. Any of what it tells can be given, to hear only of that.\n",
         Kind::Type => _ = writeln!(out, "Its values are {}{}", block.gives, now(usize::MAX).map_or(".".into(), |now| format!(", {now}"))),
     }
     let given = if matches!(block.kind, Kind::Type | Kind::Event) { Some((&own, block)) } else { of_type(&block.gives) };

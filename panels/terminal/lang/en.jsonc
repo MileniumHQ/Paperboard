@@ -102,9 +102,6 @@
     // what flows and agents can do here. Each block has a name, what it says with its {gaps}, and names for what goes in those
     "blocks": {
         "errors": {
-            "noTab": "That tab isn't open. Read tabs for those that are.",
-            "position": "The tab bar has {count} tabs.",
-            "notSplit": "That tab isn't split.",
             "timedOut": "It was still running after {seconds} seconds, so it was stopped.",
             "failed": "It ended with code {code}. {output}"
         }

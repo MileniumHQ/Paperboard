@@ -245,8 +245,8 @@ async fn it_reaches_other_computers_and_says_when_one_is_away() {
     let other = at_a.news(|news| if let Control::Computers { others, .. } = news { others.into_iter().next() } else { None }).await.id;
 
     let mut agent = Agent::start(a.dir.path());
-    let there = json!({ "block": "self:value.this-computer", "computer": other });
-    assert_eq!(agent.call("read_block", there.clone()).await.unwrap(), other);
+    let there = json!({ "block": "self:value.computers", "computer": other });
+    assert!(agent.call("read_block", there.clone()).await.unwrap().contains(&other));
     b.process.kill().unwrap();
     b.process.wait().unwrap();
     let away = agent.call("read_block", there.clone()).await.unwrap_err();
@@ -257,11 +257,11 @@ async fn it_reaches_other_computers_and_says_when_one_is_away() {
 async fn it_waits_for_paperboard_and_ends_with_its_app() {
     let dir = tempfile::tempdir().unwrap();
     let mut agent = Agent::start(dir.path());
-    let read = json!({ "block": "self:value.paperboard-version" });
+    let read = json!({ "block": "self:value.computers" });
     assert!(agent.call("read_block", read.clone()).await.unwrap_err().contains("isn't running"));
     let daemon = Daemon::start_in(dir, &[]);
     daemon.connect().await;
-    assert_eq!(agent.call("read_block", read).await.unwrap(), env!("CARGO_PKG_VERSION"));
+    assert!(agent.call("read_block", read).await.unwrap().contains(env!("CARGO_PKG_VERSION")));
     drop(agent.tells);
     assert!(timeout(Duration::from_secs(10), agent.program.wait()).await.expect("it goes on").unwrap().success());
 }
@@ -280,8 +280,7 @@ async fn an_agent_adds_a_script() {
     let folder = daemon.dir.path().join("files/settings/scripts/greeter");
     assert!(added.starts_with("Added greeter, which is off.") && added.contains(folder.to_str().unwrap()), "{added}");
     let own = json!({ "script": "greeter" });
-    let by = json!({ "field": "made-by", "value": "greeter" });
-    assert_eq!(agent.call("read_block", json!({ "block": "settings:type.script", "inputs": by })).await.unwrap(), "Tester 1 · Test Agent");
+    assert!(agent.call("read_block", json!({ "block": "settings:value.scripts" })).await.unwrap().contains("Tester 1 · Test Agent"));
     assert_eq!(agent.call("run_block", json!({ "block": "settings:command.start-script", "inputs": own })).await.unwrap(), "Done.");
 
     // The same from a shell, which has to say that it means it

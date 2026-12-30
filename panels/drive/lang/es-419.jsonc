@@ -462,15 +462,13 @@
         "notText": "“{name}” no es un archivo de texto.",
         "locationUnreadable": "No se puede leer {location} ahora mismo: {error}",
         "notBackedUp": "No se hacen copias de seguridad de “{name}”.",
-        "notPlace": "“{name}” no es un lugar de Drive.",
-        "notPaired": "Esa computadora no está vinculada con esta.",
         "foundTooMany": "Más de {max} archivos y carpetas tienen estas palabras en su nombre. Busca con más palabras, o dentro de una carpeta.",
         "notInBackedUp": "“{name}” no está en una carpeta con copias de seguridad.",
         "noBackupsYet": "“{name}” aún no tiene copias de seguridad.",
         "noBackupThen": "“{name}” no tiene ninguna copia de seguridad de entonces.",
         "itemNotInTrash": "“{name}” no está en la papelera.",
         "folderNotLinked": "“{name}” no está enlazada.",
-        "noDiskAt": "No hay ningún disco conectado en “{folder}”."
+        "notDisk": "“{name}” no es un disco."
     },
     "undo": {
         "trash": "No se pudo deshacer el traslado de {what} a la papelera",

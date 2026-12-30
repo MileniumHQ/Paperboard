@@ -64,6 +64,19 @@ fn tell(paperboard: &Paperboard, view: u64, heard: impl Future<Output = Heard> +
     tokio::spawn(async move { drop(news.send(News::Panel(view, heard.await))) });
 }
 
+/// What there's to know of a panel on this computer.
+fn known(
+    panel: &mut Panel,
+    paperboard: &mut Paperboard,
+    on: &ComputerInfo,
+    lang: &str,
+    id: &str,
+) -> impl Future<Output = Result<Value, String>> + Send + use<> {
+    let want = BlockWant::Read { block: "value.panels".into(), inputs: Default::default() };
+    let (all, id) = (paperboard.ask(panel, on, lang, want, watch::Sender::new(0.)), id.to_string());
+    async move { Ok(all.await?.as_array().into_iter().flatten().find(|own| own["id"] == *id).cloned().unwrap_or_default()) }
+}
+
 impl Dialog {
     /// The menu of a panel at `menu/<panel>`, and at `enable/<panel>` what someone sees who opens one that's disabled.
     pub fn at(panel: &mut Panel, paperboard: &mut Paperboard, parts: &Own, view: u64, lang: &str, place: &str) -> Option<Self> {
@@ -75,9 +88,8 @@ impl Dialog {
             "menu" => {
                 let mut asked = JoinSet::new();
                 for computer in own.reached(panel) {
-                    let want = BlockWant::Field { block: "type.panel".into(), field: "enabled".into(), value: id.into() };
-                    let answer = paperboard.ask(panel, &computer, lang, want, watch::Sender::new(0.));
-                    asked.spawn(async move { Some((computer.id, !answer.await.ok()?.as_bool()?)) });
+                    let answer = known(panel, paperboard, &computer, lang, id);
+                    asked.spawn(async move { Some((computer.id, !answer.await.ok()?["enabled"].as_bool()?)) });
                 }
                 tell(paperboard, view, async move { Heard::Disabled(asked.join_all().await.into_iter().flatten().collect()) });
                 Some(Self { what: What::Menu { disabled: None }, ..own })
@@ -101,9 +113,8 @@ impl Dialog {
                 self.what = What::Disable { programs: None };
                 self.busy = true;
                 let Some(on) = computers::reached(panel).into_iter().find(|own| own.id == self.computer) else { return };
-                let want = BlockWant::Field { block: "type.panel".into(), field: "programs".into(), value: self.id.clone().into() };
-                let answer = paperboard.ask(panel, &on, lang, want, watch::Sender::new(0.));
-                tell(paperboard, view, async move { Heard::Programs(answer.await.map(|own| own.as_u64().unwrap_or_default())) });
+                let answer = known(panel, paperboard, &on, lang, &self.id);
+                tell(paperboard, view, async move { Heard::Programs(answer.await.map(|own| own["programs"].as_u64().unwrap_or_default())) });
             }
             (Act::Restart, What::Menu { .. }) => {
                 (self.what, self.quiet) = (What::Restart, true);

@@ -190,7 +190,7 @@ impl Terminal {
             }
             News::Event(Event::Shared) => {}
             News::Event(Event::Blocks(said)) => {
-                let Some(call) = self.blocks.hear(said, |lang| blocks::offer(lang, &self.saved)) else { return false };
+                let Some(call) = self.blocks.hear(said, |lang| blocks::offer(lang, &self.own.tabs.list, &self.saved)) else { return false };
                 self.answer(call);
             }
             // It has no files that a window can ask for
@@ -213,7 +213,7 @@ impl Terminal {
         if self.saved != saved {
             self.saved = saved;
             self.blocks.changed("", "saved-commands");
-            self.blocks.changed_offer(|lang| blocks::offer(lang, &self.saved));
+            self.blocks.changed_offer(|lang| blocks::offer(lang, &self.own.tabs.list, &self.saved));
         }
         for view in self.windows.keys().copied().collect::<Vec<_>>() {
             self.choose_tab(view);
@@ -322,7 +322,7 @@ impl Terminal {
     fn remember(&mut self, tab: String) {
         let (computer, id) = place_of(&tab);
         if computer == self.all.computers()[0].info.id && self.own.shown(&self.panel, id) {
-            self.blocks.changed("", "active-tab");
+            self.blocks.changed("", "tabs");
         }
         self.panel.share(LAST, tab.into());
     }

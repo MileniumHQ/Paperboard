@@ -29,13 +29,30 @@ pub struct Wait {
     reply: Reply,
 }
 
-pub fn offer() -> Offer {
+pub fn offer(lives: &[Life]) -> Offer {
     let mut all = Offer::default();
-    let about = [text("title").asked(), text("icon").asked(), text("description").asked(), text("made-by").asked()];
-    let now = [text("status").asked(), text("trouble").maybe().asked(), flag("on").asked(), text("folder").asked(), text("file").asked()];
-    let words = || [text("title").longest(saved::TITLE), text("icon"), text("description").longest(saved::WORDS), text("made-by").longest(saved::WORDS)];
+    let named = [text("id"), text("name").about("Its title"), text("description"), text("made-by")];
+    let now = [
+        flag("on"),
+        text("status").about("off, starting, running, stopping, failed or ended"),
+        text("trouble").maybe().about("Why it failed or ended"),
+        text("folder").about("With the script's files, on its computer"),
+        text("file"),
+    ];
+    let words = || {
+        [
+            text("title").longest(saved::TITLE),
+            text("icon").about("An emoji, or a Material Symbol's name such as waving_hand"),
+            text("description").longest(saved::WORDS),
+            text("made-by").longest(saved::WORDS).about("Who or what wrote it. An agent gives its model and its app"),
+        ]
+    };
     let all_of_it = [
-        blocks::kind("script", "text").about("A script that Paperboard keeps running, by its ID").listed().with(about).with(now),
+        blocks::kind("script", "text")
+            .about("A script that Paperboard keeps running")
+            .with(named)
+            .with(now)
+            .among(lives.iter().map(|own| Choice::new(&own.about.title, own.about.id.clone()))),
         blocks::value("scripts", "list<script>").about("Every script on this computer").changes(),
         blocks::value("log", "text")
             .about("The last lines that a script printed")
@@ -73,27 +90,31 @@ fn status(life: &Life) -> &'static str {
     }
 }
 
+/// All that's told of one.
+pub fn told(life: &Life, lang: &str) -> Value {
+    let mut own = json!({
+        "id": life.about.id,
+        "name": life.about.title,
+        "description": life.about.description,
+        "made-by": life.about.made_by,
+        "on": life.about.on,
+        "status": status(life),
+        "folder": life.own_folder(),
+        "file": life.about.file,
+    });
+    if let Some(trouble) = &life.trouble {
+        own["trouble"] = trouble.problem().say(lang).into();
+    }
+    own
+}
+
 impl Scripts {
     pub fn answer(&mut self, panel: &mut Panel, call: Call) {
         let Call { does, id, inputs, lang, reply, .. } = call;
         let find = |id: &str| self.lives.iter().find(|own| own.about.id == id).ok_or_else(|| problem("gone").say(&lang));
         let answer = match (&does, id.as_str()) {
-            (Does::Read, "scripts") => Ok(self.lives.iter().map(|own| own.about.id.clone()).collect()),
-            (Does::Values, _) => {
-                Ok(self.lives.iter().map(|own| json!(Choice { label: own.about.title.clone(), value: own.about.id.clone().into() })).collect())
-            }
+            (Does::Read, "scripts") => Ok(self.lives.iter().map(|own| told(own, &lang)).collect()),
             (Does::Read, _) => find(inputs.text("script")).map(|own| own.console.last_words(inputs.number("lines").unwrap_or_default() as usize).into()),
-            (Does::Field(field, script), _) => find(script.as_str().unwrap_or_default()).map(|own| match field.as_str() {
-                "title" => json!(own.about.title),
-                "description" => json!(own.about.description),
-                "made-by" => json!(own.about.made_by),
-                "icon" => json!(own.about.icon),
-                "status" => json!(status(own)),
-                "trouble" => json!(own.trouble.as_ref().map(|own| own.problem().say(&lang))),
-                "on" => json!(own.about.on),
-                "folder" => json!(own.own_folder()),
-                _ => json!(own.about.file),
-            }),
             (Does::Run, command) => {
                 let words = |key: &str| inputs.text(key).to_string();
                 let id = words("script");
@@ -177,6 +198,6 @@ mod tests {
 
     #[test]
     fn they_are_whole() {
-        assert_eq!(offer().mistakes(), Vec::<String>::new());
+        assert_eq!(offer(&[]).mistakes(), Vec::<String>::new());
     }
 }

@@ -14,6 +14,9 @@
 //! - Types are `text`, `number`, `boolean`, `timestamp` and `duration` (milliseconds), `color`
 //!   (`#rrggbb`), `url`, `file` and `image` (a `BlockFile`), `secret` (`{"secret": text}`) and `any`,
 //!   one of the panel's own by its ID, another panel's as `panel:id`, or `list<…>` of those.
+//! - A type of `text` with fields is a thing that's known by its ID, such as a server: its first field.
+//!   A value gives all of it, and an event can tell just its ID. An input takes either, or its name when
+//!   only one is called that.
 //! - Whoever shows, logs or saves a value leaves out what's secret in it.
 use std::{
     collections::HashMap,
@@ -79,7 +82,7 @@ pub enum BlockWant {
     /// A field of a type's value that isn't in the value itself.
     Field { block: String, field: String, value: Value },
     /// Tells each time that an event happens, with its values, or that a value changed, until it's
-    /// stopped. Inputs that aren't given match anything.
+    /// stopped. `inputs` are what some of an event's values have to be.
     Listen {
         block: String,
         #[serde(default)]
@@ -211,6 +214,9 @@ pub struct Block {
     /// A type whose values can be asked for.
     #[serde(skip_serializing_if = "no")]
     pub listed: bool,
+    /// All that there are of a type now, by name. An input of it has to be one of these.
+    #[serde(skip)]
+    pub all: Option<Vec<Choice>>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -245,10 +251,7 @@ pub struct Field {
     /// The most characters.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub longest: Option<usize>,
-    /// Of an event's input: which of its fields has to be the same.
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub narrows: String,
-    /// Of a type: it isn't in the value, and is asked for.
+    /// Of a type: it isn't in the value, and is asked for. Only Bot Creator has these.
     #[serde(skip_serializing_if = "no")]
     pub asked: bool,
     /// Asking for it takes a project.
@@ -274,6 +277,12 @@ pub struct BlockFile {
     pub path: String,
     /// Its ID.
     pub computer: String,
+}
+
+impl Choice {
+    pub fn new(label: &str, value: impl Into<Value>) -> Self {
+        Self { label: label.into(), value: value.into() }
+    }
 }
 
 fn no(is: &bool) -> bool {
@@ -383,6 +392,15 @@ impl Block {
         Self { listed: true, ..self }
     }
 
+    pub fn among(self, all: impl IntoIterator<Item = Choice>) -> Self {
+        Self { listed: true, all: Some(all.into_iter().collect()), ..self }
+    }
+
+    /// The field that has its ID, of a type that has one.
+    fn known_by(&self) -> Option<&str> {
+        self.fields.iter().find(|field| self.gives == "text" && !field.asked).map(|field| field.key.as_str())
+    }
+
     /// Its name within its panel or project.
     pub fn entry(&self) -> String {
         format!("{}.{}", self.kind.word(), self.id)
@@ -434,10 +452,6 @@ impl Field {
         Self { asks: true, follows: inputs.iter().map(|input| input.to_string()).collect(), ..self }
     }
 
-    pub fn narrows(self, field: &str) -> Self {
-        Self { narrows: field.into(), maybe: true, ..self }
-    }
-
     pub fn asked(self) -> Self {
         Self { asked: true, ..self }
     }
@@ -482,10 +496,6 @@ impl Offer {
             let gives = Some(&block.gives).filter(|gives| !gives.is_empty() && block.kind != Kind::Type);
             let kinds = block.inputs.iter().chain(&block.fields).map(|field| &field.kind).chain(gives);
             wrong.extend(kinds.filter(|kind| !known(kind)).map(|kind| format!("{entry}: there's no type {kind}")));
-            let narrows = block.inputs.iter().filter(|field| !field.narrows.is_empty());
-            wrong.extend(
-                narrows.filter(|own| block.fields.iter().all(|field| field.key != own.narrows)).map(|own| format!("{entry} doesn't tell {}", own.narrows)),
-            );
         }
         wrong
     }
@@ -528,7 +538,7 @@ impl Offer {
                 let Some(block) = self.blocks.iter().find(|block| block.kind == Kind::Type && block.id == own) else {
                     return (value.is_null() || !own.contains(':')).then(|| say("any")).flatten();
                 };
-                if block.gives != "object" {
+                if block.gives != "object" && (block.known_by().is_none() || !value.is_object()) {
                     return self.problem(&block.gives, value, lang);
                 }
                 if !value.is_object() {
@@ -539,6 +549,26 @@ impl Offer {
             }
         };
         if fits { None } else { say(kind) }
+    }
+
+    /// The ID of what's given: by that, by a name that only one has, or as all of it.
+    fn known(&self, field: &Field, given: &Value, lang: &str) -> Result<Option<Value>, String> {
+        let Some(block) = self.blocks.iter().find(|block| block.kind == Kind::Type && block.id == field.kind) else { return Ok(None) };
+        let given = block.known_by().filter(|_| given.is_object()).map_or(given, |key| &given[key]);
+        let (Some(all), Some(said)) = (&block.all, given.as_str()) else { return Ok(Some(given.clone())) };
+        if all.iter().any(|own| own.value == said) {
+            return Ok(Some(said.into()));
+        }
+        let called: Vec<_> = all.iter().filter(|own| own.label.to_lowercase() == said.trim().to_lowercase()).collect();
+        let named = |all: &[&Choice]| all.iter().map(|own| format!("{} ({})", own.label, plain(&own.value))).collect::<Vec<_>>().join(", ");
+        let (key, than) = match called[..] {
+            [one] => return Ok(Some(one.value.clone())),
+            [] if field.any_value => return Ok(Some(said.into())),
+            [] if all.is_empty() => ("noneYet", String::new()),
+            [] => ("notThere", named(&all.iter().collect::<Vec<_>>())),
+            _ => ("several", named(&called)),
+        };
+        Err(WORDS.get(lang, &format!("blocks.{key}"), &[("input", &field.key), ("given", &said), ("than", &than)]))
     }
 
     /// Fills in what's left out, and says what's wrong.
@@ -562,6 +592,9 @@ impl Offer {
             // A secret can be typed in too
             if field.kind == "secret" && value.is_string() {
                 *value = json!({ "secret": value });
+            }
+            if let Some(id) = self.known(field, value, lang)? {
+                *value = id;
             }
             if let Some(why) = self.problem(&field.kind, value, lang) {
                 return Err(say("wrong.input", &field.key, &why));
@@ -667,6 +700,7 @@ impl Blocks {
         }
         match understand(want, &offer, &lang) {
             Ok(Understood::Listen { block, only }) => self.listeners.push(Listener { to, block, lang, only, last: Value::Null }),
+            Ok(Understood::Known(value)) => to.tell(BlockNews::Done { value }),
             Ok(Understood::Call { does, project, id, inputs, gives }) => {
                 let (keep, stopped) = oneshot::channel();
                 self.calls.retain(|_, call| !call.is_closed());
@@ -738,6 +772,7 @@ fn no_block(lang: &str, name: &str) -> String {
 }
 
 enum Understood {
+    Known(Value),
     Listen { block: String, only: Vec<(String, Value)> },
     Call { does: Does, project: String, id: String, inputs: Map<String, Value>, gives: Option<(String, bool)> },
 }
@@ -758,6 +793,7 @@ fn understand(want: BlockWant, offer: &Offer, lang: &str) -> Result<Understood, 
     match want {
         BlockWant::Run { block, inputs } => call(Does::Run, &block, Kind::Command, inputs),
         BlockWant::Read { block, inputs } => call(Does::Read, &block, Kind::Value, inputs),
+        BlockWant::Values { block } if let Some((Block { all: Some(all), .. }, _)) = offer.find(&block) => Ok(Understood::Known(json!(all))),
         BlockWant::Values { block } => call(Does::Values, &block, Kind::Type, Map::new()),
         BlockWant::Choices { block, input, inputs } => {
             let (found, project) = find(offer, &block, &[Kind::Command, Kind::Value, Kind::Event], lang)?;
@@ -778,10 +814,9 @@ fn understand(want: BlockWant, offer: &Offer, lang: &str) -> Result<Understood, 
             if found.kind == Kind::Value && !found.changes {
                 return Err(none(&block));
             }
-            let open: Vec<Field> = found.inputs.iter().map(|field| Field { maybe: true, ..field.clone() }).collect();
+            let open: Vec<Field> = found.fields.iter().map(|field| Field { maybe: true, ..field.clone() }).collect();
             offer.check(&open, &mut inputs, lang)?;
-            let only = open.iter().filter(|field| !field.narrows.is_empty()).filter_map(|field| Some((field.narrows.clone(), inputs.remove(&field.key)?)));
-            Ok(Understood::Listen { only: only.collect(), block })
+            Ok(Understood::Listen { only: inputs.into_iter().collect(), block })
         }
         BlockWant::List | BlockWant::Stop => Err(none("")),
     }
@@ -1035,10 +1070,7 @@ mod tests {
         let mut all = Offer { projects: vec![Project { id: "s1".into(), sets: vec!["server".into()], ..Default::default() }], ..Default::default() };
         let kick = [own("player"), text("reason").longest(5).maybe(), text("mode").one_of(["soft", "hard"]).default("soft")];
         let more = [number("times").whole().within(1., 3.).maybe(), field("key", "secret").maybe()];
-        all.add(
-            "server",
-            [command("kick").with(kick).with(more).gives("list<player>"), event("joined").with([own("player").narrows("player")]).tells([own("player")])],
-        );
+        all.add("server", [command("kick").with(kick).with(more).gives("list<player>"), event("joined").tells([own("player")])]);
         all.add("", [value("players", "list<player>").changes(), kind("player", "object").with([text("name"), flag("online").in_project()])]);
         all
     }
@@ -1070,8 +1102,8 @@ mod tests {
     fn a_good_offer_has_no_mistakes_and_a_bad_one_does() {
         assert_eq!(offer("en").mistakes(), Vec::<String>::new());
         let mut bad = Offer::default();
-        bad.add("", [command("one").gives("nothing"), event("two").with([text("a").narrows("b")]), event("two")]);
-        assert_eq!(bad.mistakes().len(), 3, "{:?}", bad.mistakes());
+        bad.add("", [command("one").gives("nothing"), event("two"), event("two")]);
+        assert_eq!(bad.mistakes().len(), 2, "{:?}", bad.mistakes());
     }
 
     #[tokio::test]
@@ -1100,6 +1132,39 @@ mod tests {
         line.hears().await;
         line.ask(2, field("s1/type.player")).unwrap().reply.done(true);
         assert_eq!(line.hears().await, json!({ "is": "done", "value": true }));
+    }
+
+    #[tokio::test]
+    async fn a_thing_is_given_by_its_id_its_name_or_whole() {
+        let offer = |names: &[(&str, &str)]| {
+            let server = kind("server", "text").with([text("id"), text("name"), flag("online")]);
+            let mut all = Offer::default();
+            all.add("", [server.among(names.iter().map(|(name, id)| Choice::new(name, *id))), command("start").with([own("server")]).gives("server")]);
+            all
+        };
+        let mut line = line();
+        let mut say = |all: &[(&str, &str)], server: Value| {
+            let asked = json!({ "ask": 1, "lang": "en", "want": { "is": "run", "block": "command.start", "inputs": { "server": server } } });
+            line.0.hear(Said::Asked(7, line.1.clone(), asked), |_| offer(all))
+        };
+        let all = [("Survival", "s-1"), ("Lobby", "s-2"), ("lobby", "s-3")];
+        for own in [json!("s-1"), json!("survival "), json!({ "id": "s-1", "name": "Before", "online": false })] {
+            let call = say(&all, own).unwrap();
+            assert_eq!(call.inputs.text("server"), "s-1");
+            // All of it, or just which one
+            call.reply.done("s-1");
+        }
+        say(&all, json!("s-2")).unwrap().reply.done(json!({ "id": "s-2", "name": "Lobby", "online": true }));
+        say(&all, json!("s-2")).unwrap().reply.done(json!({ "id": "s-2" }));
+        for (all, own) in [(&all[..], "Lobby"), (&all, "Attic"), (&[], "Attic")] {
+            assert!(say(all, json!(own)).is_none());
+        }
+        for is in ["done", "done", "done", "done", "failed"] {
+            assert_eq!(line.hears().await["is"], is);
+        }
+        assert_eq!(line.hears().await["why"], "server: several are called Lobby. Give the ID of one: Lobby (s-2), lobby (s-3).");
+        assert_eq!(line.hears().await["why"], "server: there's no Attic. There are: Survival (s-1), Lobby (s-2), lobby (s-3).");
+        assert_eq!(line.hears().await["why"], "server: there's no Attic, or any other yet.");
     }
 
     #[tokio::test]

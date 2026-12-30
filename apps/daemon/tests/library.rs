@@ -151,7 +151,7 @@ async fn a_panel_is_added_and_removed_for_all_computers() {
     registry.put(OTHER, "1.2.0", PANEL, json!({}));
     let daemon = registry.daemon(|_| {});
     let (mut app, line) = blocks(&daemon).await;
-    assert_eq!(ask(&mut app, line, json!({ "is": "read", "block": "value.store-panels" })).await, json!([OTHER]));
+    assert_eq!(ask(&mut app, line, json!({ "is": "read", "block": "value.store-panels" })).await[0]["id"], OTHER);
     let added = async { tokio::join!(ask(&mut app, line, run("add-panel", OTHER)), daemon.panel_named(OTHER)) };
     assert_eq!(added.await.0, OTHER);
     let (yes, runs) =
@@ -163,7 +163,10 @@ async fn a_panel_is_added_and_removed_for_all_computers() {
     assert_eq!(version(&daemon, OTHER), None);
     assert!(daemon.dir.path().join("files").join(OTHER).is_dir());
     assert!(lines(&daemon).iter().any(|own| own.0 == format!("panel/{OTHER}") && own.2));
-    assert_eq!(ask(&mut app, line, json!({ "is": "read", "block": "value.installed-panels" })).await, json!([ID]));
+    assert_eq!(
+        ask(&mut app, line, json!({ "is": "read", "block": "value.panels" })).await.as_array().unwrap().iter().filter(|own| own["id"] == OTHER).count(),
+        0
+    );
     // Another computer may have removed it by now, and with it goes what this one kept
     let data = json!({ "is": "run", "block": "command.remove-panel", "inputs": { "panel": OTHER, "data": true } });
     assert_eq!(ask(&mut app, line, data).await, Value::Null);
@@ -280,8 +283,9 @@ async fn a_panel_of_ones_own_is_added_replaced_and_removed() {
     assert_eq!(added.0, MINE);
     assert_eq!(version().unwrap(), "1.0.0");
     assert!(lines(&daemon).iter().all(|own| !own.0.contains(MINE)), "other computers aren't told of it");
-    let uploaded = |id: &str| json!({ "is": "field", "block": "type.panel", "field": "uploaded", "value": id });
-    assert_eq!((ask(&mut app, line, uploaded(MINE)).await, ask(&mut app, line, uploaded(ID)).await), (json!(true), json!(false)));
+    let all = ask(&mut app, line, json!({ "is": "read", "block": "value.panels" })).await;
+    let uploaded = |id: &str| all.as_array().unwrap().iter().find(|own| own["id"] == id).unwrap()["uploaded"].clone();
+    assert_eq!((uploaded(MINE), uploaded(ID)), (json!(true), json!(false)));
     let all = ask(&mut app, line, json!({ "is": "run", "block": "command.update-all", "inputs": {} })).await;
     assert_eq!((all["updated"].clone(), version().unwrap()), (json!(0), "1.0.0".into()));
 

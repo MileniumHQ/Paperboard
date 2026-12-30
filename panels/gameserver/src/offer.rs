@@ -179,9 +179,9 @@ fn servers(all: &mut Offer) {
             command("restart-server").about("Stops the running server and starts it again").with([own("server")]),
             value("servers", "list<server>").about("Every server in the panel, in the order the panel lists them").changes(),
             value("server", "server").with([own("server")]),
-            event("server-started").about("Runs once a server has finished starting").with([own("server").narrows("server")]).tells([own("server")]),
-            event("server-stopped").about("Runs when a server's process ends, however it ended").with([own("server").narrows("server")]).tells([own("server")]),
-            event("server-crashed").about("Runs when a server stops without being asked to").with([own("server").narrows("server")]).tells([own("server")]),
+            event("server-started").about("Runs once a server has finished starting").tells([own("server")]),
+            event("server-stopped").about("Runs when a server's process ends, however it ended").tells([own("server")]),
+            event("server-crashed").about("Runs when a server stops without being asked to").tells([own("server")]),
         ],
     );
 }
@@ -206,7 +206,7 @@ fn server(all: &mut Offer) {
         "server",
         [
             command("say").about("Says a message to everyone in the game").with([text("message").longest(500)]),
-            event("chat-message").with([own("player").narrows("player"), text("message").narrows("message")]).tells([own("player"), text("message")]),
+            event("chat-message").tells([own("player"), text("message")]),
         ],
     );
     all.add(
@@ -278,8 +278,8 @@ fn server(all: &mut Offer) {
         [
             value("player-count", "number").changes(),
             value("online-players", "list<player>").changes(),
-            event("player-joined").with([own("player").narrows("player")]).tells([own("player")]),
-            event("player-left").with([own("player").narrows("player")]).tells([own("player")]),
+            event("player-joined").tells([own("player")]),
+            event("player-left").tells([own("player")]),
         ],
     );
     all.add(

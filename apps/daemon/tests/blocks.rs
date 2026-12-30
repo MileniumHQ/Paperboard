@@ -44,9 +44,8 @@ async fn paperboard_says_what_it_is_on_every_computer() {
     let panels: Vec<_> = offer["value"]["panels"].as_array().unwrap().iter().map(|own| own["id"].as_str().unwrap()).collect();
     // Settings isn't one that someone has, but it has blocks
     assert_eq!((&offer["is"], &panels[..]), (&json!("happened"), &[paper::SETTINGS, ID][..]));
-    let own = ask(&mut at_a, views, json!({ "is": "read", "block": "value.this-computer" })).await["value"].take();
-    let field = |field: &str, value: &Value| json!({ "is": "field", "block": "type.computer", "field": field, "value": value });
-    assert_eq!(ask(&mut at_a, views, field("this", &own)).await, json!({ "is": "done", "value": true }));
+    let own = ask(&mut at_a, views, json!({ "is": "read", "block": "value.computers" })).await["value"][0].take();
+    assert_eq!((&own["this"], &own["online"], &own["paperboard"]), (&json!(true), &json!(true), &json!(env!("CARGO_PKG_VERSION"))));
     let usage = ask(&mut at_a, views, json!({ "is": "read", "block": "value.system-usage" })).await;
     assert!(usage["value"]["memory-used"].as_u64() < usage["value"]["memory-total"].as_u64(), "{usage}");
     let wrong = ask(&mut at_a, views, json!({ "is": "run", "block": "value.computers" })).await;
@@ -58,13 +57,14 @@ async fn paperboard_says_what_it_is_on_every_computer() {
     let other = at_a.news(|news| if let Control::Computers { others, .. } = news { others.into_iter().next() } else { None }).await.id;
     at_a.say(&line(views + 1, PAPERBOARD, &other));
     assert_eq!(begins(&mut at_a, views + 1).await, other);
-    let there = ask(&mut at_a, views + 1, json!({ "is": "read", "block": "value.this-computer" })).await;
-    assert_eq!(there, json!({ "is": "done", "value": other }));
+    let there = ask(&mut at_a, views + 1, json!({ "is": "read", "block": "value.computers" })).await;
+    let this: Vec<_> = there["value"].as_array().unwrap().iter().filter(|own| own["this"] == true).map(|own| &own["id"]).collect();
+    assert_eq!(this, [&json!(other)]);
     // Its panel starts for it
     at_a.say(&line(views + 2, ID, &other));
     begins(&mut at_a, views + 2).await;
     let Control::OpenView(Opening { by, computer, .. }) = b.panel().await.hear().await else { panic!("it wasn't opened") };
-    assert_eq!((by.as_str(), json!(computer)), ("tests", own));
+    assert_eq!((by.as_str(), json!(computer)), ("tests", own["id"].clone()));
 
     // One of its widgets, for Home here
     let used = ask(&mut at_a, views, json!({ "is": "read", "block": "value.usage-by-panel" })).await;
@@ -164,7 +164,7 @@ async fn a_panel_restarts_once_it_has_ended() {
     let restart = |panel: &str| json!({ "is": "run", "block": "command.restart-panel", "inputs": { "panel": panel } });
     app.say(&line(views, PAPERBOARD, ""));
     begins(&mut app, views).await;
-    assert_eq!(ask(&mut app, views, restart("none")).await["why"], "This computer doesn't have the panel none.");
+    assert_eq!(ask(&mut app, views, restart("none")).await["why"], "panel: there's no none. There are: Test (dev.paperboard.test).");
     assert_eq!(ask(&mut app, views, restart(ID)).await["is"], "done");
     let mut panel = daemon.panel().await;
     app.sender.send(Frame::json(FrameKind::View, views, &json!({ "ask": 1, "want": restart(ID) })));

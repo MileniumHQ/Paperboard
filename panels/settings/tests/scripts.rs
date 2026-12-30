@@ -19,8 +19,14 @@ async fn add(app: &mut Window, title: &str, code: &str) -> String {
     app.run("command.add-script", inputs).await.unwrap().as_str().unwrap().into()
 }
 
+/// One of the things that are told of it.
+async fn told(app: &mut Window, script: &str, what: &str) -> Value {
+    let all = app.read("value.scripts", json!({})).await.unwrap();
+    all.as_array().unwrap().iter().find(|own| own["id"] == script).unwrap()[what].clone()
+}
+
 async fn status(app: &mut Window, script: &str) -> Value {
-    app.field("type.script", "status", &json!(script)).await.unwrap()
+    told(app, script, "status").await
 }
 
 async fn log(app: &mut Window, script: &str) -> String {
@@ -56,13 +62,12 @@ async fn one_goes_on_until_its_turned_off() {
     let mut app = computer.window().await;
     let script = add(&mut app, "Greet Players!", GOES_ON).await;
     assert_eq!(script, "greet-players");
-    assert_eq!(app.read("value.scripts", json!({})).await, Ok(json!([script])));
     assert_eq!(status(&mut app, &script).await, "off");
-    for (field, value) in [("title", "Greet Players!"), ("description", "Tries it"), ("made-by", "A test"), ("icon", "emoji:👋")] {
-        assert_eq!(app.field("type.script", field, &json!(script)).await, Ok(json!(value)));
+    for (field, value) in [("name", "Greet Players!"), ("description", "Tries it"), ("made-by", "A test"), ("file", "main.sh")] {
+        assert_eq!(told(&mut app, &script, field).await, value);
     }
     let folder = folder_of(&computer, &script);
-    assert_eq!(app.field("type.script", "folder", &json!(script)).await, Ok(json!(folder)));
+    assert_eq!(told(&mut app, &script, "folder").await, json!(folder));
     assert_eq!(fs::read_to_string(folder.join("main.sh")).unwrap(), GOES_ON);
 
     app.run("command.start-script", json!({ "script": script })).await.unwrap();
@@ -81,7 +86,7 @@ async fn one_goes_on_until_its_turned_off() {
     app.run("command.restart-script", json!({ "script": script })).await.unwrap();
     assert!(log(&mut app, &script).await.contains("changed"));
     app.run("command.describe-script", json!({ "script": script, "title": "Greeter" })).await.unwrap();
-    assert_eq!(app.field("type.script", "made-by", &json!(script)).await, Ok(json!("A test")));
+    assert_eq!(told(&mut app, &script, "made-by").await, "A test");
 
     app.run("command.stop-script", json!({ "script": script })).await.unwrap();
     until(&mut app, &script, "off").await;
@@ -89,7 +94,7 @@ async fn one_goes_on_until_its_turned_off() {
     computer.again();
     let mut app = computer.window().await;
     assert_eq!(status(&mut app, &script).await, "off");
-    assert_eq!(app.field("type.script", "title", &json!(script)).await, Ok(json!("Greeter")));
+    assert_eq!(told(&mut app, &script, "name").await, "Greeter");
 
     app.run("command.start-script", json!({ "script": script })).await.unwrap();
     app.run("command.delete-script", json!({ "script": script })).await.unwrap();
@@ -111,13 +116,13 @@ async fn one_that_ends_says_why() {
     let why = app.run("command.start-script", json!({ "script": failing })).await.unwrap_err();
     assert!(why.starts_with("It ended with code 3.") && why.contains("so far"), "{why}");
     assert_eq!(status(&mut app, &failing).await, "failed, starts again soon");
-    assert_eq!(app.field("type.script", "on", &json!(failing)).await, Ok(json!(true)));
+    assert_eq!(told(&mut app, &failing, "on").await, true);
 
     // There's nothing to keep running
     let short = add(&mut app, "Short", "echo hi").await;
     let why = app.run("command.start-script", json!({ "script": short })).await.unwrap_err();
     assert!(why.contains("run anything short yourself"), "{why}");
-    assert_eq!(app.field("type.script", "on", &json!(short)).await, Ok(json!(false)));
+    assert_eq!(told(&mut app, &short, "on").await, false);
 
     let wrong = |file: &str| json!({ "title": "No", "icon": "code", "description": "Is wrong", "made-by": "A test", "file": file, "code": "true" });
     for file in ["../main.sh", "/main.sh", "main.exe", "script.json"] {
@@ -135,15 +140,11 @@ async fn it_uses_paperboard_without_installing_anything() {
     app.run("command.start-script", json!({ "script": script })).await.unwrap();
     assert!(log(&mut app, &script).await.contains("\"uses-it\""), "{}", log(&mut app, &script).await);
     let before = log(&mut app, &script).await;
-    // How one is doing isn't what was asked for
+    // It hears of another, and of how that one is doing
     let failing = add(&mut app, "Fails", "exit 3").await;
     until_log(&mut app, &script, &before).await;
     let before = log(&mut app, &script).await;
     app.run("command.start-script", json!({ "script": failing })).await.unwrap_err();
-    app.run("command.stop-script", json!({ "script": failing })).await.unwrap();
-    sleep(Duration::from_millis(300)).await; // quiet: that nothing is said can only be waited for
-    assert_eq!(log(&mut app, &script).await, before);
-    add(&mut app, "Another", "true").await;
     until_log(&mut app, &script, &before).await;
 }
 
@@ -182,7 +183,7 @@ async fn someone_adds_a_file_on_another_computer() {
     at_a.act("PaperButton", |own| own["key"] == "do", "onClick", Value::Null);
     at_a.until(|own| own.all("PaperModal").len() == 1 && row(own, "say-hello").is_some()).await;
     assert!(folder_of(&b, "say-hello/say-hello.sh").exists());
-    assert_eq!(at_b.read("value.scripts", json!({})).await, Ok(json!(["say-hello"])));
+    assert_eq!(told(&mut at_b, "say-hello", "name").await, "Say hello");
     assert_eq!(at_a.read("value.scripts", json!({})).await, Ok(json!([])));
 
     at_a.act("PaperToggle", |_| true, "onChange", json!(true));

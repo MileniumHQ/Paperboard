@@ -128,7 +128,7 @@ interface Line {
 /** The panel in a block's ID, and the block's name there. */
 function split(id: string): [string, string] {
     const at = id.indexOf(":");
-    if (at < 1 || at === id.length - 1) throw new PaperboardError(`"${id}" isn't a block's ID. It's panel:block, such as ${PAPERBOARD}:value.this-computer.`);
+    if (at < 1 || at === id.length - 1) throw new PaperboardError(`"${id}" isn't a block's ID. It's panel:block, such as ${PAPERBOARD}:value.computers.`);
     return [id.slice(0, at), id.slice(at + 1)];
 }
 

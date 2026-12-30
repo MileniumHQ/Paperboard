@@ -471,15 +471,13 @@
         "notText": "“{name}” isn't a text file.",
         "locationUnreadable": "{location} can't be read right now: {error}",
         "notBackedUp": "“{name}” isn't backed up.",
-        "notPlace": "“{name}” isn't a place in Drive.",
-        "notPaired": "That computer isn't paired with this one.",
         "foundTooMany": "More than {max} files and folders have these words in their names. Search with more of them, or in one folder.",
         "notInBackedUp": "“{name}” isn't in a backed-up folder.",
         "noBackupsYet": "“{name}” has no backups yet.",
         "noBackupThen": "“{name}” has no backup from then.",
         "itemNotInTrash": "“{name}” isn't in the trash.",
         "folderNotLinked": "“{name}” isn't linked.",
-        "noDiskAt": "No disk is plugged in at “{folder}”."
+        "notDisk": "“{name}” isn't a disk."
     },
     "undo": {
         "trash": "Couldn't undo moving {what} to the trash",
