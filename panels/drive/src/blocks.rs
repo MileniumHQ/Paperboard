@@ -75,7 +75,7 @@ pub fn offer(lang: &str) -> Offer {
             command("unprotect-folder").icon("remove_moderator").with([text("folder").maybe()]),
             command("change-backup-schedule").icon("schedule").with([text("folder").maybe(), number("hours").default(24), number("keep").default(14)]),
             command("back-up-now").icon("backup").with([text("folder").maybe()]),
-            command("link-folder").icon("add_link").with([text("folder")]),
+            command("link-folder").icon("add_link").with([text("folder")]).dangerous(),
             command("unlink-folder").icon("link_off").with([text("folder")]),
             command("eject-disk").icon("eject").with([text("folder")]),
             command("write-text-file").icon("edit_document").with([text("text"), text("file")]).gives("item"),
