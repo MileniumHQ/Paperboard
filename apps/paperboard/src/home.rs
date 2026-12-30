@@ -267,6 +267,7 @@ impl Shell {
             .on_click(cx.listener(|shell, _, _, cx| shell.open(SETTINGS.into(), "library".into(), cx)));
         tiles.push(library);
         let version = self.version_label(env!("CARGO_PKG_VERSION"));
+        let problems = self.draw_problems(SETTINGS, window, cx);
         let mut link = |id: &'static str, symbol: &'static str, at: &'static str| {
             div()
                 .id(id)
@@ -289,7 +290,8 @@ impl Shell {
         };
         let links = self.panels.iter().any(|panel| panel.id == SETTINGS).then(|| {
             let account = self.has_cloud.then(|| link("account", "account_circle", "account"));
-            div().absolute().right(px(ui::UIGAP_HALF)).h_full().flex().items_center().children(account).child(link("settings", "settings", ""))
+            let settings = link("settings", "settings", "");
+            div().absolute().right(px(ui::UIGAP_HALF)).h_full().flex().items_center().children(account).children(problems).child(settings)
         });
         let foot = div().absolute().bottom(px(ui::UIGAP_HALF + peek)).left_0().right_0().h(px(ui::CONTROL_SIZE_SMALL)).flex().items_center();
         let foot = if narrow { foot.pl(px(ui::UIGAP)) } else { foot.justify_center() };

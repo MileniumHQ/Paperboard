@@ -1,16 +1,20 @@
 //! What agents and scripts can do with scripts.
 use std::time::{Duration, Instant};
 
-use paper::blocks::{self, Call, Choice, Does, Offer, Reply, flag, number, own, text};
+use paper::{
+    blocks::{self, Call, Choice, Does, Offer, Reply, flag, number, own, text},
+    panel::Panel,
+};
 use serde_json::{Value, json};
 
-use crate::{
-    Scripts, WORDS,
+use super::{
+    Scripts, language,
     life::Life,
     problem,
     saved::{self, Script},
     words::{Change, Status},
 };
+use crate::WORDS;
 
 /// How long one has to run before whoever started it hears that it does.
 const RUNS: Duration = Duration::from_secs(3);
@@ -59,7 +63,7 @@ fn status(life: &Life) -> &'static str {
 }
 
 impl Scripts {
-    pub fn answer(&mut self, call: Call) {
+    pub fn answer(&mut self, panel: &mut Panel, call: Call) {
         let Call { does, id, inputs, lang, reply, .. } = call;
         let find = |id: &str| self.lives.iter().find(|own| own.about.id == id).ok_or_else(|| problem("gone").say(&lang));
         let answer = match (&does, id.as_str()) {
@@ -68,19 +72,16 @@ impl Scripts {
                 Ok(self.lives.iter().map(|own| json!(Choice { label: own.about.title.clone(), value: own.about.id.clone().into() })).collect())
             }
             (Does::Read, _) => find(inputs.text("script")).map(|own| own.console.last_words(inputs.number("lines").unwrap_or_default() as usize).into()),
-            (Does::Field(field, script), _) => find(script.as_str().unwrap_or_default()).map(|own| {
-                let shown = own.shown();
-                match field.as_str() {
-                    "title" => json!(own.about.title),
-                    "description" => json!(own.about.description),
-                    "made-by" => json!(own.about.made_by),
-                    "language" => json!(crate::language::of(&own.about.file).map_or("", |own| own.name)),
-                    "status" => json!(status(own)),
-                    "trouble" => json!(own.trouble.as_ref().map(|own| own.problem().say(&lang))),
-                    "on" => json!(own.about.on),
-                    "folder" => json!(shown.folder),
-                    _ => json!(own.about.file),
-                }
+            (Does::Field(field, script), _) => find(script.as_str().unwrap_or_default()).map(|own| match field.as_str() {
+                "title" => json!(own.about.title),
+                "description" => json!(own.about.description),
+                "made-by" => json!(own.about.made_by),
+                "language" => json!(language::of(&own.about.file).map_or("", |own| own.name)),
+                "status" => json!(status(own)),
+                "trouble" => json!(own.trouble.as_ref().map(|own| own.problem().say(&lang))),
+                "on" => json!(own.about.on),
+                "folder" => json!(own.own_folder()),
+                _ => json!(own.about.file),
             }),
             (Does::Run, command) => {
                 let words = |key: &str| inputs.text(key).to_string();
@@ -114,7 +115,7 @@ impl Scripts {
                     Change::Turn { id, on: true } | Change::Restart { id } => Some(id.clone()),
                     _ => None,
                 };
-                match (self.change(change).map_err(|why| why.say(&lang)), starts) {
+                match (self.change(panel, change).map_err(|why| why.say(&lang)), starts) {
                     (Ok(_), Some(id)) => return self.waits.push(Wait { id, until: Instant::now() + LATEST, reply }),
                     (went, _) => went,
                 }

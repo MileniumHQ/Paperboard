@@ -101,7 +101,7 @@ export function followProblems(link: { say(message: object): void; send(bytes: U
     };
 }
 
-/** Counts a panel's problems on its tile, and opens the list of them. */
+/** Counts a panel's problems on its tile, or beside Settings, and opens the list of them. */
 export function PanelProblems(props: { name: string; problems: Placed[]; several: boolean; onDismiss(problem: Placed): void }) {
     let button: HTMLButtonElement | undefined;
     const [open, setOpen] = createSignal(false);

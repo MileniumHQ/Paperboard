@@ -1,6 +1,6 @@
 # Use Paperboard from a script
 
-A script can use every panel on your computers through its blocks: start a game server, read who's online, or act when someone joins. Paperboard keeps it running, in the **Scripts** tab. An agent with Paperboard's MCP gets this page when a request needs a script.
+A script can use every panel on your computers through its blocks: start a game server, read who's online, or act when someone joins. Paperboard keeps it running, and lists it under **Scripts** in Settings. An agent with Paperboard's MCP gets this page when a request needs a script.
 
 ## When it takes a script
 
@@ -49,7 +49,7 @@ IDs, inputs and what an event tells differ by panel. Look up every block before 
 
 ## In other languages
 
-The `papercrane` command does the same, and scripts in the tab always have it. Each prints JSON:
+The `papercrane` command does the same, and scripts that Paperboard runs always have it. Each prints JSON:
 
 ```sh
 papercrane blocks dev.paperboard.gameserver
@@ -62,14 +62,14 @@ papercrane listen dev.paperboard.terminal:event.tab-opened
 
 ## Have Paperboard keep it
 
-An agent adds it with `add_script`, and says which model and agent it is. A person presses **Add a script** in the tab and picks the file.
+An agent adds it with `add_script`, and says which model and agent it is. A person presses **Add Script** in Settings > Scripts and picks the file.
 
 1. Add it. It's turned off, and the answer says which folder it's in.
 2. Install what else it needs in that folder, such as with `bun add mineflayer`. Python uses the `.venv` that's there.
-3. Start it with `scripts:command.start-script`. It answers once the script has run for three seconds, or says why it didn't, with the last lines it printed.
-4. Make the thing happen that it waits for, and read `scripts:value.log`. If that would disturb someone, such as a message to players, ask first.
+3. Start it with `settings:command.start-script`. It answers once the script has run for three seconds, or says why it didn't, with the last lines it printed.
+4. Make the thing happen that it waits for, and read `settings:value.log`. If that would disturb someone, such as a message to players, ask first.
 
-After a change to its files, use `scripts:command.restart-script`.
+After a change to its files, use `settings:command.restart-script`.
 
 - It runs whenever Paperboard does, in its own folder. What it saves there stays.
 - When it ends, it's started again: after five seconds at first, then later each time.

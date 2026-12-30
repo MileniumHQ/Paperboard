@@ -6,11 +6,9 @@ use serde_json::{Value, json};
 use testkit::{Computer, Window, pair};
 use tokio::time::sleep;
 
-const ID: &str = "scripts";
-
 /// Where a computer keeps this one. Its home folder is beside that.
 fn folder_of(computer: &Computer, script: &str) -> PathBuf {
-    computer.home().with_file_name("files").join(ID).join(script)
+    computer.home().with_file_name("files").join(paper::SETTINGS).join("scripts").join(script)
 }
 
 /// What it adds, from a window: goes on, and says when it began.
@@ -54,7 +52,7 @@ async fn until_log(app: &mut Window, script: &str, before: &str) {
 
 #[tokio::test]
 async fn one_goes_on_until_its_turned_off() {
-    let mut computer = Computer::own("one", ID);
+    let mut computer = Computer::own("one", paper::SETTINGS);
     let mut app = computer.window().await;
     let script = add(&mut app, "Greet Players!", GOES_ON).await;
     assert_eq!(script, "greet-players");
@@ -107,7 +105,7 @@ async fn one_goes_on_until_its_turned_off() {
 
 #[tokio::test]
 async fn one_that_ends_says_why() {
-    let computer = Computer::own("one", ID);
+    let computer = Computer::own("one", paper::SETTINGS);
     let mut app = computer.window().await;
     let failing = add(&mut app, "Fails", "echo so far; exit 3").await;
     let why = app.run("command.start-script", json!({ "script": failing })).await.unwrap_err();
@@ -130,9 +128,9 @@ async fn one_that_ends_says_why() {
 
 #[tokio::test]
 async fn it_uses_paperboard_without_installing_anything() {
-    let computer = Computer::own("one", ID);
+    let computer = Computer::own("one", paper::SETTINGS);
     let mut app = computer.window().await;
-    let code = "papercrane read scripts:value.scripts\npapercrane listen scripts:value.scripts\n";
+    let code = "papercrane read settings:value.scripts\npapercrane listen settings:value.scripts\n";
     let script = add(&mut app, "Uses it", code).await;
     app.run("command.start-script", json!({ "script": script })).await.unwrap();
     assert!(log(&mut app, &script).await.contains("\"uses-it\""), "{}", log(&mut app, &script).await);
@@ -149,23 +147,31 @@ async fn it_uses_paperboard_without_installing_anything() {
     until_log(&mut app, &script, &before).await;
 }
 
-fn row(window: &Window, title: &str) -> Option<Value> {
-    window.all("PaperListItem").into_iter().find(|own| own.to_string().contains(title))
+/// Opens the page with them.
+async fn show(window: &mut Window) {
+    window.open();
+    window.until(|own| !own.all("PaperList").is_empty()).await;
+    window.act("PaperList", |own| own["key"] == "pages", "onValueChange", json!("scripts"));
+    window.until(|own| own.all("PaperButton").iter().any(|own| own["picks"] == "file")).await;
+}
+
+/// All that's shown of one.
+fn row(window: &Window, script: &str) -> Option<Value> {
+    window.all("PaperFlex").into_iter().find(|own| own["key"].as_str().is_some_and(|key| key.ends_with(&format!("/{script}"))))
 }
 
 #[tokio::test]
 async fn someone_adds_a_file_on_another_computer() {
-    let (a, b) = (Computer::own("a", ID), Computer::own("b", ID));
+    let (a, b) = (Computer::own("a", paper::SETTINGS), Computer::own("b", paper::SETTINGS));
     let (mut at_a, mut at_b) = (a.window().await, b.window().await);
     pair(&mut at_a, &mut at_b, &b).await;
-    at_a.open();
-    at_a.until(|own| !own.all("PaperButton").is_empty()).await;
+    show(&mut at_a).await;
     let folder = tempfile::tempdir().unwrap();
     let file = folder.path().join("say-hello.sh");
     fs::write(&file, GOES_ON).unwrap();
     let offered = at_a.offer(&[("say-hello.sh", &file)], &[]);
     at_a.act("PaperButton", |own| own["picks"] == "file", "onClick", json!(offered));
-    at_a.until(|own| !own.all("PaperModal").is_empty() && !own.all("PaperSelectMenu").is_empty()).await;
+    at_a.until(|own| !own.all("PaperSelectMenu").is_empty()).await;
     assert_eq!(at_a.all("PaperInput")[0]["value"], "Say hello");
     let here = at_a.all("PaperSelectMenu")[0]["value"].clone();
     let other = |own: &Window| own.all("PaperSelectMenuItem").into_iter().find(|item| item["value"] != here && item["disabled"] != true);
@@ -174,14 +180,13 @@ async fn someone_adds_a_file_on_another_computer() {
     at_a.act("PaperSelectMenu", |_| true, "onValueChange", there["value"].clone());
     at_a.until(|own| own.all("PaperSelectMenu").iter().any(|own| own["value"] == there["value"])).await;
     at_a.act("PaperButton", |own| own["key"] == "do", "onClick", Value::Null);
-    // It opens there
-    at_a.until(|own| own.all("PaperModal").is_empty() && !own.all("PaperConsole").is_empty()).await;
+    at_a.until(|own| own.all("PaperModal").len() == 1 && row(own, "say-hello").is_some()).await;
     assert!(folder_of(&b, "say-hello/say-hello.sh").exists());
     assert_eq!(at_b.read("value.scripts", json!({})).await, Ok(json!(["say-hello"])));
     assert_eq!(at_a.read("value.scripts", json!({})).await, Ok(json!([])));
 
     at_a.act("PaperToggle", |_| true, "onChange", json!(true));
     until(&mut at_b, "say-hello", "running").await;
-    at_b.open();
-    at_b.until(|own| row(own, "Say hello").is_some()).await;
+    show(&mut at_b).await;
+    at_b.until(|own| row(own, "say-hello").is_some_and(|own| own.to_string().contains("Running"))).await;
 }

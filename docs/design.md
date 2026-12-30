@@ -402,12 +402,13 @@ a panel or a user of blocks can be in any language.
   any other, on Papercrane's own socket, and made only from what panels offer. Its tools are looking, reading,
   running, and running what can't be undone, so an app can ask before some and not others. Each call is a connection
   of its own: dropping it stops what was asked.
-- **Scripts** have a panel that keeps them (`panels/scripts`), which is a part of the daemon's program as Home and Settings are, but
-  is among the others on Home (`built_in` in `PanelInfo`). Each is a folder in the panel's own, with a `script.json` that says what it
-  does, who made it and whether it's on, and runs with a keeper, so it goes on when the panel or the daemon starts again. What they
-  use is what the computer has: the panel only finds the language's program, by the PATH that a login shell has.
+- **Scripts** are kept by Settings (`panels/settings/src/scripts.rs`), which lists every computer's in a tab and has blocks for them. It
+  runs without a window while one is on. Each is a folder in `files/settings/scripts`, with a `script.json` that says what it does, who
+  made it and whether it's on, and runs with a keeper, so it goes on when Settings or the daemon starts again. What they use is what
+  the computer has: Settings only finds the language's program, by the PATH that a login shell has. What one printed is for agents, by
+  a block. People see how it's doing, and a count beside Settings on Home once it keeps failing.
   One that ends is started again, later each time. One that ended right away without an error was done, and is turned off.
-- **What a script uses blocks with** is `paperboard.ts`, which the panel writes beside it (`packages/paperapi/src/client.ts`, which npm has
+- **What a script uses blocks with** is `paperboard.ts`, which Settings writes beside it (`packages/paperapi/src/client.ts`, which npm has
   as `@mileniumhq/paperapi/client` for other apps), or `papercrane blocks`, `run`, `read` and `listen` in any language (`using.rs`).
   Both are on that same socket, connect again by themselves and go on listening.
 - **An agent adds a script** with `add_script` of the MCP, which has it say what model and agent it is. `script_guide` is the page of

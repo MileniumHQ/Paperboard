@@ -40,14 +40,14 @@ that is missing, or whose English changed since it was translated.
 ## Names that stay in English
 
 Paperboard, Paperboard Cloud, PaperUI, PaperAPI, Drive (the panel),
-Terminal (the panel), Scripts (the panel), and every game, service and company name: Minecraft,
+Terminal (the panel), Scripts (the tab in Settings), and every game, service and company name: Minecraft,
 Factorio, Discord, Telegram, Modrinth, Steam, Google Drive, Dropbox and so on.
 
 ## Panel names
 
 A panel's name is translated where its manifest's `languages` gives one, and
-every string that names the panel uses that name. Drive, Terminal and Scripts
-stay as they are.
+every string that names the panel uses that name. Drive and Terminal stay as
+they are.
 
 | English | Español (es-419) | Français (fr-CA) |
 | --- | --- | --- |

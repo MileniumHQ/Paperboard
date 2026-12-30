@@ -10,7 +10,7 @@ use std::{
 use paper::{
     ComputerInfo, PanelInfo, Report, Words,
     blocks::{self, Blocks, Call, Choice, Does, Inputs, Offer, Reply, Said, field, flag, number, own, text},
-    is_under,
+    is_own, is_under,
     lang::{Strings, in_words},
     strings,
 };
@@ -84,10 +84,10 @@ impl OwnBlocks {
             .collect()
     }
 
-    /// What's here changed.
+    /// What's here changed. Settings is among them, as it has blocks too.
     pub fn panels_changed(&mut self, before: &[PanelInfo], panels: &[PanelInfo]) {
         let old = |id: &str| before.iter().find(|own| own.id == id);
-        for own in panels {
+        for own in panels.iter().filter(|own| !is_own(&own.id)) {
             match old(&own.id) {
                 None => self.blocks.happened("", "panel-added", &json!({ "panel": own.id })),
                 Some(was) if was.version != own.version => self.blocks.happened("", "panel-updated", &json!({ "panel": own.id, "from": was.version })),
@@ -100,7 +100,7 @@ impl OwnBlocks {
         self.blocks.changed_offer(|lang| Offer { panels: panels.to_vec(), ..offer().say(lang, &WORDS) });
     }
 
-    /// `computers` begins with this one. The panels are with whether they run. Returns what's to be done to one of
+    /// `computers` begins with this one. The panels are with whether they run, and Settings is among them. Returns what's to be done to one of
     /// them, by its ID, and who's told once it is.
     pub fn hear(
         &mut self,
@@ -112,6 +112,7 @@ impl OwnBlocks {
     ) -> Option<(Wish, String, Reply)> {
         let offer = |lang: &str| Offer { panels: panels.iter().map(|(info, _)| info.clone()).collect(), ..offer().say(lang, &WORDS) };
         let call = self.blocks.hear(said, offer)?;
+        let panels: &Vec<_> = &panels.iter().filter(|(own, _)| !is_own(&own.id)).cloned().collect();
         let answer = match (&call.does, call.id.as_str()) {
             (Does::Read, "system-usage") => {
                 let (meter, home) = (self.meter.clone(), home.to_path_buf());
@@ -146,9 +147,6 @@ impl OwnBlocks {
             }
             (Does::Run, "update-all") => return Some((Wish::UpdateAll, String::new(), call.reply)),
             (Does::Run, does) if let Some(wish) = Wish::of(does, &call.inputs) => match call.inputs.text("panel") {
-                panel if matches!(wish, Wish::Remove { .. } | Wish::Update) && panels.iter().any(|(own, _)| own.id == panel && own.built_in) => {
-                    Err(gone(&call.lang, "builtIn", panel))
-                }
                 // Another computer may have had it go from all of them just now, and what it kept is still here
                 panel if wish == (Wish::Remove { data: true }) => return Some((wish, panel.into(), call.reply)),
                 panel if panels.iter().any(|(own, _)| own.id == panel) => return Some((wish, panel.into(), call.reply)),
@@ -158,7 +156,7 @@ impl OwnBlocks {
                 let (home, own, lang) = (home.to_path_buf(), panels.iter().find(|(own, _)| *id == *own.id).map(|(own, _)| own.clone()), call.lang.clone());
                 call.reply.with(async move {
                     let own = own.ok_or_else(|| gone(&lang, "panel", ""))?;
-                    if own.uploaded || own.built_in {
+                    if own.uploaded {
                         return Ok(Value::Null);
                     }
                     let newer = library::newer(&home, &own).await.map_err(|error| packages::problem(&error).say(&lang))?;
@@ -175,7 +173,7 @@ impl OwnBlocks {
                 let (home, panels, lang) = (home.to_path_buf(), panels.iter().map(|(own, _)| own.clone()).collect::<Vec<_>>(), call.lang.clone());
                 call.reply.with(async move {
                     let mut all = Vec::new();
-                    for own in panels.into_iter().filter(|own| !own.uploaded && !own.built_in) {
+                    for own in panels.into_iter().filter(|own| !own.uploaded) {
                         if library::newer(&home, &own).await.map_err(|error| packages::problem(&error).say(&lang))?.is_some() {
                             all.push(own.id);
                         }

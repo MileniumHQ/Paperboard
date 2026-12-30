@@ -17,7 +17,6 @@ members = [
     "panels/drive",
     "panels/gameserver",
     "panels/home",
-    "panels/scripts",
     "panels/settings",
     "panels/terminal",
 ]
@@ -37,7 +36,6 @@ online = { path = "packages/online" }
 paper = { path = "packages/paper" }
 paperui = { path = "packages/paperui-native" }
 pictures = { path = "packages/pictures" }
-scripts = { path = "panels/scripts" }
 settings = { path = "panels/settings" }
 testkit = { path = "packages/testkit" }
 widgets = { path = "panels/home" }

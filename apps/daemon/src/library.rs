@@ -16,7 +16,7 @@ use std::{
 
 use anyhow::{Context, Result};
 use paper::{
-    Loss, PackageState, PanelInfo, Report, Words,
+    Loss, PackageState, PanelInfo, Report, Words, is_own,
     lang::Strings,
     place,
     problem::{self, Problem},
@@ -229,7 +229,7 @@ struct Library {
 /// Keeps them for as long as the daemon runs.
 pub fn keep(home: &Path, here: &Here, peers: Peers, events: mpsc::UnboundedSender<Event>) -> mpsc::UnboundedSender<Ask> {
     let (asks, mut asked) = mpsc::unbounded_channel();
-    let was_installed = |panel: &&Panel| !panel.info.built_in && !panel.info.uploaded && !here.linked.contains(&panel.info.id);
+    let was_installed = |panel: &&Panel| !is_own(&panel.info.id) && !panel.info.uploaded && !here.linked.contains(&panel.info.id);
     let mut library = Library {
         home: home.into(),
         folder: here.folder.clone(),

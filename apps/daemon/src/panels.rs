@@ -12,7 +12,7 @@ use std::{
 };
 
 use anyhow::{Context, Result, ensure};
-use paper::{Endpoint, HOME, PanelInfo, SETTINGS, Words, as_is, is_own, place};
+use paper::{Endpoint, HOME, PanelInfo, SETTINGS, Words, as_is, place};
 use serde::Deserialize;
 use tokio::{net::TcpStream, process::Command, sync::oneshot, time::timeout};
 
@@ -25,25 +25,12 @@ use crate::{
 const STOP: Duration = Duration::from_secs(3);
 
 /// Paperboard's own, which are part of this program: they come and go with it.
-const OWN: [Own; 3] = [
-    Own { id: HOME, name: "Home", run: widgets::main, icon: &[], description: Words::new },
-    Own { id: SETTINGS, name: "Settings", run: settings::main, icon: &[], description: Words::new },
-    Own {
-        id: "scripts",
-        name: "Scripts",
-        run: scripts::main,
-        icon: include_bytes!("../../../branding/icons/png/scripts.png"),
-        description: scripts::description,
-    },
-];
+const OWN: [Own; 2] = [Own { id: HOME, name: "Home", run: widgets::main }, Own { id: SETTINGS, name: "Settings", run: settings::main }];
 
 struct Own {
     id: &'static str,
     name: &'static str,
     run: fn() -> ExitCode,
-    /// Neither the icon nor this is there for the ones that aren't among the others on Home.
-    icon: &'static [u8],
-    description: fn() -> Words,
 }
 
 /// What starts one of those, before its ID.
@@ -125,30 +112,16 @@ pub fn own() -> impl Iterator<Item = Panel> {
         info: PanelInfo {
             id: own.id.into(),
             name: as_is(own.name),
-            description: (own.description)(),
             version: env!("CARGO_PKG_VERSION").into(),
-            icon: name_of(own.icon),
-            // The rest have none that anything could use
-            blocks: !is_own(own.id),
-            built_in: true,
+            blocks: own.id == SETTINGS,
             ..Default::default()
         },
         needs: None,
-        icon: own.icon.into(),
+        icon: Vec::new(),
         endpoints: Vec::new(),
         folder: PathBuf::new(),
         program: None,
     })
-}
-
-/// What a picture is called, by what's in it.
-fn name_of(icon: &[u8]) -> String {
-    if icon.is_empty() {
-        return String::new();
-    }
-    let mut name = DefaultHasher::new();
-    icon.hash(&mut name);
-    format!("{:016x}", name.finish())
 }
 
 /// Reads the panels in `folder`. One that can't be read is said aloud and left out.
@@ -172,6 +145,8 @@ pub fn read(folder: &Path, id: Option<&str>) -> Result<Found> {
     let Some(program) = manifest.program else { return Ok(Found::Older { id: manifest.id, name: manifest.name }) };
     ensure!(Path::new(&program).components().all(|part| matches!(part, Component::Normal(_))), "its program isn't in it");
     let icon = if manifest.icon.is_empty() { Vec::new() } else { fs::read(folder.join(&manifest.icon)).with_context(|| format!("no {}", manifest.icon))? };
+    let mut name = DefaultHasher::new();
+    icon.hash(&mut name);
     let words = |english: String, of: fn(&Named) -> &Option<String>| -> Words {
         let others = manifest.languages.iter().filter_map(|(lang, own)| Some((lang.clone(), of(own).clone()?)));
         others.chain([("en".into(), english)]).collect()
@@ -183,11 +158,10 @@ pub fn read(folder: &Path, id: Option<&str>) -> Result<Found> {
             description: words(manifest.description, |own| &own.description),
             publisher: manifest.publisher,
             version: manifest.version,
-            icon: name_of(&icon),
+            icon: if icon.is_empty() { String::new() } else { format!("{:016x}", name.finish()) },
             blocks: manifest.blocks,
             disabled: false,
             uploaded: false,
-            built_in: false,
         },
         needs: Version::read(&manifest.min_paperboard),
         icon,

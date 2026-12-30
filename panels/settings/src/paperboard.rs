@@ -61,36 +61,34 @@ impl Paperboard {
         async move { went.await.expect("it's always told") }
     }
 
-    pub fn hear(&mut self, panel: &mut Panel, event: &Event) {
-        let (line, went) = match event {
-            Event::Line { line, .. } => {
-                if let Some(asked) = self.asked.get(line) {
-                    panel.tell(*line, &asked.ask);
-                }
-                return;
-            }
-            Event::Heard { line, message } => match serde_json::from_value(message.clone()) {
+    /// Whether that was about something it asked.
+    pub fn hear(&mut self, panel: &mut Panel, event: &Event) -> bool {
+        let (Event::Line { line, .. } | Event::Heard { line, .. } | Event::Lost { line, .. }) = event else { return false };
+        let Some(asked) = self.asked.get(line) else { return false };
+        let went = match event {
+            Event::Heard { message, .. } => match serde_json::from_value(message.clone()) {
                 Ok(BlockAnswer { news: BlockNews::Progress { done }, .. }) => {
-                    if let Some(asked) = self.asked.get(line) {
-                        asked.far.send_replace(done);
-                    }
-                    return;
+                    asked.far.send_replace(done);
+                    return true;
                 }
-                Ok(BlockAnswer { news: BlockNews::Happened { value } | BlockNews::Done { value }, .. }) => (line, Ok(value)),
-                Ok(BlockAnswer { news: BlockNews::Failed { why }, .. }) => (line, Err(why)),
-                Err(error) => (line, Err(error.to_string())),
+                Ok(BlockAnswer { news: BlockNews::Happened { value } | BlockNews::Done { value }, .. }) => Ok(value),
+                Ok(BlockAnswer { news: BlockNews::Failed { why }, .. }) => Err(why),
+                Err(error) => Err(error.to_string()),
             },
-            Event::Lost { line, why } => {
-                let Some(asked) = self.asked.get(line) else { return };
+            Event::Lost { why, .. } => {
                 let (title, message) = why.say(&asked.ask.lang, "Paperboard", &asked.of);
-                (line, Err(if message.is_empty() { title } else { message }))
+                Err(if message.is_empty() { title } else { message })
             }
-            _ => return,
+            _ => {
+                panel.tell(*line, &asked.ask);
+                return true;
+            }
         };
         if let Some(asked) = self.asked.remove(line) {
             panel.hang_up(*line);
             // quiet: whoever asked doesn't wait for it anymore
             let _ = asked.told.send(went);
         }
+        true
     }
 }

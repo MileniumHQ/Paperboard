@@ -545,12 +545,169 @@
         "money": "USD {amount}",
         "wrongPage": "Paperboard Cloud envió una página de otro sitio, así que no se abrió."
     },
+    "scripts": {
+        "title": "Scripts",
+        "add": "Agregar script",
+        "connect": "Conectar un agente",
+        "emptyTitle": "Aún no hay scripts",
+        "emptyDescription": "Pídele uno a tu agente, por ejemplo “saluda a todos los que entren a mi servidor de Minecraft”. Aparece aquí y sigue en ejecución.",
+        "unreadable": "No se pudieron leer los scripts",
+        "unreadableFolder": "No se pudo leer el script de “{folder}”",
+        // On a script, short
+        "status": {
+            "off": "Apagado",
+            "away": "Inaccesible",
+            "starting": "Iniciando",
+            "running": "En ejecución",
+            "stopping": "Deteniéndose",
+            "failing": "Fallando",
+            "done": "Terminó"
+        },
+        "script": {
+            "madeBy": "Hecho por {name}",
+            "on": "En {computer}",
+            "turnOn": "Encender",
+            "turnOff": "Apagar",
+            "more": "Más",
+            "restart": "Reiniciar",
+            "describe": "Editar detalles",
+            "delete": "Eliminar",
+            "again": "Vuelve a iniciar solo en un rato."
+        },
+        "edit": {
+            "addTitle": "Agregar {file}",
+            "describeTitle": "Detalles de {title}",
+            "title": "Título",
+            "titleHint": "Saludar a los jugadores",
+            "description": "Qué hace",
+            "descriptionHint": "Saluda a todos los que entran al servidor",
+            "madeBy": "Hecho por",
+            "madeByHint": "Tú, alguien que conoces, un agente",
+            "runsOn": "Se ejecuta en",
+            "noticeTitle": "Agrega solo scripts de confianza",
+            "notice": "Una vez encendido, un script puede hacer todo lo que puede tu cuenta: leer y eliminar archivos, usar internet y controlar tus paneles.",
+            "add": "Agregar",
+            "save": "Guardar"
+        },
+        "delete": {
+            "title": "¿Eliminar {title}?",
+            "body": "Se detiene, y su carpeta se elimina con todo lo que contiene. Esto no se puede deshacer.",
+            "sure": "Eliminar"
+        },
+        // Titles of what couldn't be done
+        "failed": {
+            "start": "No se pudo iniciar el script",
+            "stop": "No se pudo detener el script",
+            "add": "No se pudo agregar el script",
+            "save": "No se pudieron guardar los detalles",
+            "delete": "No se pudo eliminar el script",
+            "read": "No se pudo leer el archivo"
+        },
+        // Lines among what a script printed, which agents read
+        "log": {
+            "started": "Iniciado con {program}",
+            "stopped": "Detenido",
+            "done": "Terminó enseguida sin ningún error, así que se da por hecho y queda apagado.",
+            "again": {
+                "one": "{why} Vuelve a iniciar en {count} segundo.",
+                "many": "{why} Vuelve a iniciar en {count} de segundos.",
+                "other": "{why} Vuelve a iniciar en {count} segundos."
+            }
+        }
+    },
     "errors": {
+        "gone": "Este script ya no está.",
+        "noTitle": "Un script necesita un título.",
+        "badFile": "“{file}” no puede ser el archivo de un script. Es una ruta dentro de la carpeta del script.",
+        "noLanguage": "Paperboard no sabe cómo ejecutar {file}. Ejecuta {languages}.",
+        "noAbout": "No tiene script.json.",
+        "badFolder": "El nombre de la carpeta de un script lleva letras, dígitos, puntos, guiones y guiones bajos.",
+        "tooLarge": "El archivo de un script puede tener 1 MB como máximo.",
+        "notText": "{file} no es un archivo de texto.",
+        "noFile": "{file} no está en su carpeta.",
+        "noRunner": "{language} no está en esta computadora. Instala uno de estos y vuelve a encender el script: {programs}.",
+        "ended": "Terminó con el código {code}.",
+        "unstarted": "No pudo iniciar: {why}",
+        "failing": "{title} sigue fallando",
+        "notKept": "No se pudo guardar un script",
+        "stopped": "Se apagó.",
+        "done": "Terminó enseguida sin ningún error. Los scripts de aquí son para lo que sigue en ejecución: lo que sea breve, ejecútalo tú.",
+        "late": "Todavía no inició. Vuelve a mirar en un momento.",
         "account": "No se pudo leer la respuesta de Paperboard Cloud."
     },
     "names": {
         "two": "{first} y {last}",
         "last": "{first} y {last}",
         "more": "{first}, {last}"
+    },
+    "blocks": {
+        "categories": {
+            "scripts": "Scripts"
+        },
+        "names": {
+            "title": "Título",
+            "description": "Qué hace",
+            "made-by": "Hecho por",
+            "language": "Lenguaje",
+            "status": "Estado",
+            "trouble": "Por qué no se está ejecutando",
+            "on": "Está encendido",
+            "folder": "Carpeta",
+            "file": "Archivo",
+            "script": "Script",
+            "lines": "Líneas",
+            "code": "Código"
+        },
+        "type": {
+            "script": {
+                "name": "Script",
+                "description": "Un script que Paperboard mantiene en ejecución, por su ID",
+                "about": {
+                    "status": "apagado, iniciando, en ejecución, deteniéndose, falló o terminó",
+                    "folder": "Con los archivos del script, en su computadora"
+                }
+            }
+        },
+        "value": {
+            "scripts": {
+                "name": "Scripts",
+                "description": "Todos los scripts de esta computadora"
+            },
+            "log": {
+                "name": "Registro de un script",
+                "description": "Las últimas líneas que imprimió un script"
+            }
+        },
+        "command": {
+            "add-script": {
+                "name": "Agregar un script",
+                "description": "Guarda un script nuevo en esta computadora, apagado hasta que se inicie",
+                "about": {
+                    "made-by": "Quién o qué lo escribió. Un agente da su modelo y su aplicación",
+                    "file": "Cómo se llama su archivo, por ejemplo greet.ts. Su extensión indica el lenguaje",
+                    "code": "El archivo completo"
+                }
+            },
+            "describe-script": {
+                "name": "Editar los detalles de un script",
+                "description": "Cambia lo que se dice de él. Lo que no des queda igual"
+            },
+            "start-script": {
+                "name": "Iniciar un script",
+                "description": "Lo enciende y dice cómo le fue tras ejecutarse un momento. Desde entonces inicia con Paperboard"
+            },
+            "stop-script": {
+                "name": "Detener un script",
+                "description": "Lo apaga hasta que se vuelva a iniciar"
+            },
+            "restart-script": {
+                "name": "Reiniciar un script",
+                "description": "Lo inicia de nuevo con lo que hay ahora en su carpeta"
+            },
+            "delete-script": {
+                "name": "Eliminar un script",
+                "description": "Lo detiene y elimina su carpeta"
+            }
+        }
     }
 }

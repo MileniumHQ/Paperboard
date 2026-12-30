@@ -8,7 +8,7 @@ use std::{
 use paper::{problem::Problem, store};
 use serde::{Deserialize, Serialize};
 
-use crate::{language, problem};
+use super::{language, problem};
 
 const ABOUT: &str = "script.json";
 /// What a script in TypeScript or JavaScript imports to use Paperboard.
@@ -23,11 +23,11 @@ pub const LARGEST: u64 = 1024 * 1024;
 
 /// The one that npm has, in one file.
 static PAPERBOARD: LazyLock<String> = LazyLock::new(|| {
-    let client = include_str!("../../../packages/paperapi/src/client.ts").replace("\r\n", "\n");
+    let client = include_str!("../../../../packages/paperapi/src/client.ts").replace("\r\n", "\n");
     let import = "import { paperboardDirIn, readFileIfThere } from \"./dataDir\";\n";
     assert!(client.contains(import), "the client is in other files now");
     let head = "// Paperboard writes this file again each time that the script starts, so changes to it are lost.\n";
-    [head, &client.replacen(import, "", 1), "\n", include_str!("../../../packages/paperapi/src/dataDir.ts")].concat()
+    [head, &client.replacen(import, "", 1), "\n", include_str!("../../../../packages/paperapi/src/dataDir.ts")].concat()
 });
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

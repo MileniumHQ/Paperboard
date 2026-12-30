@@ -1022,8 +1022,8 @@ impl Hub {
     fn panels_changed(&mut self) {
         let now = self.infos();
         let before = std::mem::replace(&mut self.told, now);
-        let real = |all: &[PanelInfo]| all.iter().filter(|own| !is_own(&own.id)).cloned().collect::<Vec<_>>();
-        self.own_blocks.panels_changed(&real(&before), &real(&self.told));
+        let known = |all: &[PanelInfo]| all.iter().filter(|own| own.id != HOME).cloned().collect::<Vec<_>>();
+        self.own_blocks.panels_changed(&known(&before), &known(&self.told));
         let (apps, told) = (self.apps.values().filter(|app| app.from.is_none()).filter_map(|app| app.conn), self.all_panels());
         apps.for_each(|conn| self.say(conn, &told));
         self.tell_settings(&self.installed());
@@ -1442,8 +1442,8 @@ impl Hub {
     fn use_own(&mut self, from: ConnId, frame: &Frame) {
         let (Some(conn), Ok(ask)) = (self.conns.get(&from), frame.read_json()) else { return };
         let runs = |id: &str| self.place_of(id).is_some_and(|own| !matches!(self.panels[own].state, State::Stopped));
-        let real = self.infos().into_iter().filter(|own| !is_own(&own.id));
-        let panels: Vec<_> = real.map(|own| (own.clone(), runs(&own.id))).collect();
+        let known = self.infos().into_iter().filter(|own| own.id != HOME);
+        let panels: Vec<_> = known.map(|own| (own.clone(), runs(&own.id))).collect();
         let computers: Vec<_> = [self.peers.own()].into_iter().chain(self.peers.others()).collect();
         let said = Said::Asked(frame.view, conn.sender.clone(), ask);
         let programs = || self.panels.iter().filter_map(|own| Some((own.panel.program.clone()?, own.panel.info.id.clone()))).collect();

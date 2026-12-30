@@ -10,7 +10,7 @@ use std::{
 use paper::{keep::on_its_own, problem::Problem};
 use tokio::time::timeout;
 
-use crate::problem;
+use super::problem;
 
 pub struct Language {
     pub id: &'static str,
@@ -43,36 +43,42 @@ const WEB: [Runner; 3] = [
 ];
 
 pub const ALL: [Language; 10] = [
-    Language { id: "typescript", name: "TypeScript", ends: &["ts", "mts", "cts"], logo: include_bytes!("../art/typescript.png"), runners: &WEB },
-    Language { id: "javascript", name: "JavaScript", ends: &["js", "mjs", "cjs"], logo: include_bytes!("../art/javascript.png"), runners: &WEB },
+    Language { id: "typescript", name: "TypeScript", ends: &["ts", "mts", "cts"], logo: include_bytes!("../../art/languages/typescript.png"), runners: &WEB },
+    Language { id: "javascript", name: "JavaScript", ends: &["js", "mjs", "cjs"], logo: include_bytes!("../../art/languages/javascript.png"), runners: &WEB },
     Language {
         id: "python",
         name: "Python",
         ends: &["py"],
-        logo: include_bytes!("../art/python.png"),
+        logo: include_bytes!("../../art/languages/python.png"),
         runners: &[runner("Python", "python3", &[]), runner("Python", "python", &[])],
     },
-    Language { id: "shell", name: "Shell", ends: &["sh", "bash"], logo: include_bytes!("../art/bash.png"), runners: &[runner("Bash", "bash", &[])] },
+    Language {
+        id: "shell",
+        name: "Shell",
+        ends: &["sh", "bash"],
+        logo: include_bytes!("../../art/languages/bash.png"),
+        runners: &[runner("Bash", "bash", &[])],
+    },
     Language {
         id: "powershell",
         name: "PowerShell",
         ends: &["ps1"],
-        logo: include_bytes!("../art/powershell.png"),
+        logo: include_bytes!("../../art/languages/powershell.png"),
         runners: &[
             runner("PowerShell", "pwsh", &["-NoProfile", "-File"]),
             runner("PowerShell", "powershell", &["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]),
         ],
     },
-    Language { id: "ruby", name: "Ruby", ends: &["rb"], logo: include_bytes!("../art/ruby.png"), runners: &[runner("Ruby", "ruby", &[])] },
-    Language { id: "lua", name: "Lua", ends: &["lua"], logo: include_bytes!("../art/lua.png"), runners: &[runner("Lua", "lua", &[])] },
-    Language { id: "php", name: "PHP", ends: &["php"], logo: include_bytes!("../art/php.png"), runners: &[runner("PHP", "php", &[])] },
-    Language { id: "go", name: "Go", ends: &["go"], logo: include_bytes!("../art/go.png"), runners: &[runner("Go", "go", &["run"])] },
+    Language { id: "ruby", name: "Ruby", ends: &["rb"], logo: include_bytes!("../../art/languages/ruby.png"), runners: &[runner("Ruby", "ruby", &[])] },
+    Language { id: "lua", name: "Lua", ends: &["lua"], logo: include_bytes!("../../art/languages/lua.png"), runners: &[runner("Lua", "lua", &[])] },
+    Language { id: "php", name: "PHP", ends: &["php"], logo: include_bytes!("../../art/languages/php.png"), runners: &[runner("PHP", "php", &[])] },
+    Language { id: "go", name: "Go", ends: &["go"], logo: include_bytes!("../../art/languages/go.png"), runners: &[runner("Go", "go", &["run"])] },
     // Cargo finds the file by itself, from its folder
     Language {
         id: "rust",
         name: "Rust",
         ends: &["rs"],
-        logo: include_bytes!("../art/rust.png"),
+        logo: include_bytes!("../../art/languages/rust.png"),
         runners: &[runner("Cargo", "cargo", &["run", "--release", "--quiet"])],
     },
 ];

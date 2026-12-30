@@ -414,7 +414,7 @@
     right: var(--paper-uigap-half);
 }
 
-.settings > * {
+.settings > :not(.problems) {
     height: 100%;
 }
 

@@ -2,7 +2,7 @@
 use paper::{everywhere, problem::Problem};
 use serde::{Deserialize, Serialize};
 
-use crate::{problem, saved::Script};
+use super::{problem, saved::Script};
 
 /// One computer's scripts.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -68,11 +68,7 @@ impl Trouble {
 pub struct Shown {
     pub id: String,
     pub about: Script,
-    /// Where it is on its computer.
-    pub folder: String,
     pub status: Status,
-    /// When it last started, in milliseconds since 1970.
-    pub since: u64,
     pub trouble: Option<Trouble>,
 }
 

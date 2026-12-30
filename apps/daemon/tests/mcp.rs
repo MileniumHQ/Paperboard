@@ -232,7 +232,7 @@ async fn it_waits_for_paperboard_and_ends_with_its_app() {
     assert!(timeout(Duration::from_secs(10), agent.program.wait()).await.expect("it goes on").unwrap().success());
 }
 
-/// It says what it is, and Paperboard keeps what it wrote. Scripts themselves are tested with their panel.
+/// It says what it is, and Paperboard keeps what it wrote. Scripts themselves are tested with Settings.
 #[cfg(unix)]
 #[tokio::test]
 async fn an_agent_adds_a_script() {
@@ -244,17 +244,17 @@ async fn an_agent_adds_a_script() {
     assert_eq!(agent.call("add_script", script.clone()).await, Err("Say its model.".into()));
     script["model"] = "Tester 1".into();
     let added = agent.call("add_script", script).await.unwrap();
-    let folder = daemon.dir.path().join("files/scripts/greeter");
+    let folder = daemon.dir.path().join("files/settings/scripts/greeter");
     assert!(added.starts_with("Added greeter, which is off.") && added.contains(folder.to_str().unwrap()), "{added}");
     let own = json!({ "script": "greeter" });
     let by = json!({ "field": "made-by", "value": "greeter" });
-    assert_eq!(agent.call("read_block", json!({ "block": "scripts:type.script", "inputs": by })).await.unwrap(), "Tester 1 · Test Agent");
-    assert_eq!(agent.call("run_block", json!({ "block": "scripts:command.start-script", "inputs": own })).await.unwrap(), "Done.");
+    assert_eq!(agent.call("read_block", json!({ "block": "settings:type.script", "inputs": by })).await.unwrap(), "Tester 1 · Test Agent");
+    assert_eq!(agent.call("run_block", json!({ "block": "settings:command.start-script", "inputs": own })).await.unwrap(), "Done.");
 
     // The same from a shell, which has to say that it means it
     let shell = |more: &'static [&'static str]| {
         let mut command = Command::new(env!("CARGO_BIN_EXE_papercrane"));
-        command.args(["run", "scripts:command.delete-script", r#"{"script":"greeter"}"#]).args(more).env("PAPERBOARD_DIR", daemon.dir.path());
+        command.args(["run", "settings:command.delete-script", r#"{"script":"greeter"}"#]).args(more).env("PAPERBOARD_DIR", daemon.dir.path());
         async move { command.output().await.unwrap() }
     };
     let refused = shell(&[]).await;

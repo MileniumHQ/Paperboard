@@ -18,7 +18,7 @@ use std::{
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use paper::{
-    ComputerInfo, Control, Frame, FrameKind, Loss, Opening, PROTOCOL, PanelInfo, as_is,
+    ComputerInfo, Control, Frame, FrameKind, Loss, Opening, PROTOCOL, PanelInfo, SETTINGS, as_is,
     blocks::{Block, BlockAnswer, BlockAsk, BlockNews, BlockWant, Choice, Field, Kind, Offer, PAPERBOARD, Project, item},
     link::{self, Sender},
     place,
@@ -56,8 +56,6 @@ const LONGEST: usize = 20_000;
 
 /// What panels hear that it's asked by.
 const BY: &str = "mcp";
-/// The panel that keeps scripts.
-const SCRIPTS: &str = "scripts";
 
 const INSTRUCTIONS: &str = "Paperboard runs panels (apps such as game servers, bots and file sync) on the user's computers, \
     and each offers blocks. \
@@ -191,7 +189,7 @@ pub fn tools() -> Value {
         },
         {
             "name": "add_script",
-            "description": "Have Paperboard keep a script that goes on, in its Scripts tab. It's added turned off. Run short ones yourself.",
+            "description": "Have Paperboard keep a script that goes on, listed in its settings. It's added turned off. Run short ones yourself.",
             "annotations": { "readOnlyHint": false, "destructiveHint": true, "openWorldHint": false },
             "inputSchema": { "type": "object", "required": ["title", "description", "file", "code", "model", "agent"], "properties": {
                 "title": { "type": "string" },
@@ -371,7 +369,7 @@ async fn add_script(args: Args) -> Result<String> {
         ensure!(!value.trim().is_empty(), "Say its {name}.");
     }
     let mut at = Paperboard::connect(&args.computer, BY).await?;
-    let panel = named(&at.panels().await?, SCRIPTS)?.clone();
+    let panel = named(&at.panels().await?, SETTINGS)?.clone();
     let by = format!("{} · {}", args.model.trim(), args.agent.trim());
     let inputs = [("title", args.title), ("description", args.description), ("file", args.file), ("code", args.code), ("made-by", by)];
     let inputs = inputs.into_iter().map(|(key, value)| (key.to_string(), json!(value))).collect();
@@ -382,8 +380,8 @@ async fn add_script(args: Args) -> Result<String> {
     let (id, folder) = (id.as_str().context("no ID")?, folder.as_str().context("no folder")?);
     Ok(format!(
         "Added {id}, which is off. It's in {folder}: install what it needs there. \
-        Then start it with run_block {SCRIPTS}:command.start-script {{\"script\": \"{id}\"}}, which says whether it runs. \
-        After you change its files, use {SCRIPTS}:command.restart-script."
+        Then start it with run_block {SETTINGS}:command.start-script {{\"script\": \"{id}\"}}, which says whether it runs. \
+        After you change its files, use {SETTINGS}:command.restart-script."
     ))
 }
 

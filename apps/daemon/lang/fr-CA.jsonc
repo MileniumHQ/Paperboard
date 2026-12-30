@@ -240,7 +240,6 @@
         "gone": {
             "computer": "Cet ordinateur n’est pas jumelé avec celui-ci.",
             "panel": "Cet ordinateur n’a pas le panneau {panel}.",
-            "builtIn": "{panel} fait partie de Paperboard, il ne peut donc pas être supprimé ni mis à jour séparément.",
             "alreadyInstalled": "{panel} est déjà installé.",
             "store": "La boutique n’a pas de panneau {panel}."
         },

@@ -13,11 +13,12 @@ use paper::{
 };
 use tokio::{sync::mpsc::UnboundedSender, time::timeout};
 
-use crate::{
-    WORDS, language, problem,
+use super::{
+    language, problem,
     saved::{self, Script},
     words::{Shown, Status, Trouble},
 };
+use crate::WORDS;
 
 /// How long it waits before the first time that it starts again. It's twice as long each time after that.
 const FIRST_WAIT: Duration = Duration::from_secs(5);
@@ -106,14 +107,7 @@ impl Life {
     }
 
     pub fn shown(&self) -> Shown {
-        Shown {
-            id: self.about.id.clone(),
-            about: self.about.clone(),
-            folder: self.own_folder().display().to_string(),
-            status: self.status,
-            since: self.since,
-            trouble: self.trouble.clone(),
-        }
+        Shown { id: self.about.id.clone(), about: self.about.clone(), status: self.status, trouble: self.trouble.clone() }
     }
 
     /// How long it has been running.
@@ -221,7 +215,7 @@ impl Life {
         let (kept, hearing) = Kept::start(&self.about.id, &command, None)?;
         (self.since, self.began) = (now(), Instant::now());
         kept.ask(&Ask::Note { text: self.since.to_string() });
-        self.console.add(ConsoleLineType::Info, &WORDS.get(lang, "log.started", &[("program", &runner)]));
+        self.console.add(ConsoleLineType::Info, &WORDS.get(lang, "scripts.log.started", &[("program", &runner)]));
         self.status = Status::Running;
         self.have(kept, hearing);
         Ok(())
@@ -302,11 +296,11 @@ impl Life {
         let rest = std::mem::take(&mut self.rest);
         self.line(&rest);
         if let Some(next) = self.wanted(papercrane) {
-            self.console.add(ConsoleLineType::Info, &WORDS.get(lang, "log.stopped", &[]));
+            self.console.add(ConsoleLineType::Info, &WORDS.get(lang, "scripts.log.stopped", &[]));
             return next;
         }
         if code == 0 && !was_steady && !self.about.steady {
-            self.console.add(ConsoleLineType::Info, &WORDS.get(lang, "log.done", &[]));
+            self.console.add(ConsoleLineType::Info, &WORDS.get(lang, "scripts.log.done", &[]));
             (self.status, self.trouble, self.failed, self.about.on) = (Status::Done, None, 0, false);
             return Next::Save;
         }
@@ -321,7 +315,7 @@ impl Life {
         let wait = FIRST_WAIT.saturating_mul(2u32.saturating_pow(self.failed)).min(LONGEST_WAIT);
         self.failed += 1;
         let why = trouble.problem().say(lang);
-        self.console.add(ConsoleLineType::Error, &WORDS.get(lang, "log.again", &[("why", &why), ("count", &wait.as_secs())]));
+        self.console.add(ConsoleLineType::Error, &WORDS.get(lang, "scripts.log.again", &[("why", &why), ("count", &wait.as_secs())]));
         (self.status, self.trouble, self.again) = (Status::Waiting, Some(trouble), Some(Instant::now() + wait));
     }
 

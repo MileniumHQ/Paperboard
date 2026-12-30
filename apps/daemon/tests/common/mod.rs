@@ -90,7 +90,7 @@ impl Daemon {
         let Control::Welcome { views, .. } = app.hear().await else { panic!("no welcome") };
         let Control::Preferences { .. } = app.hear().await else { panic!("no preferences") };
         let Control::Panels { panels } = app.hear().await else { panic!("no panels") };
-        assert_eq!(panels.iter().filter(|p| !p.built_in).map(|p| p.id.as_str()).collect::<Vec<_>>(), [ID]);
+        assert_eq!(panels.iter().map(|p| p.id.as_str()).filter(|id| !paper::is_own(id)).collect::<Vec<_>>(), [ID]);
         for _ in ["computers", "pairing"] {
             app.frame().await.unwrap();
         }

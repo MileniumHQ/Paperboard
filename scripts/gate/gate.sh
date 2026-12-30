@@ -8,7 +8,7 @@
 #   plus the shared-library builds they consume. Targets:
 #     rust           every crate, as Cargo's workspace has them: format, clippy,
 #                    tests, and the panels' store listings
-#     paperboard daemon botcreator drive gameserver home scripts-panel settings terminal
+#     paperboard daemon botcreator drive gameserver home settings terminal
 #                    clippy and tests of that program alone
 #     web            the page that draws the panels in a browser: typecheck,
 #                    build, tests
@@ -63,7 +63,7 @@ run_in() {
 # Every selectable target. The *-build names are prerequisites, not
 # user-facing: they exist so a filtered run can pull in the shared library
 # artifact a consumer needs without running that library's whole suite.
-PROGRAMS="paperboard daemon botcreator drive gameserver home scripts-panel settings terminal"
+PROGRAMS="paperboard daemon botcreator drive gameserver home settings terminal"
 KNOWN_TARGETS="global packages paperapi paperui release npx paperapi-build paperui-build web-build web rust $PROGRAMS paperdocs origami library arilink panelapis issues scripts platform"
 
 # Prerequisites per target, expanded transitively. What bundles the SDK or the
@@ -188,7 +188,6 @@ if ! want rust; then
         case "$name" in
             paperboard) crate="app" ;;
             home) crate="widgets" ;;
-            scripts-panel) crate="scripts" ;;
             *) crate="$name" ;;
         esac
         features=()

@@ -426,6 +426,7 @@ function Shell(way: Way) {
                     <Show when={panels.all.find((panel) => panel.id === SETTINGS)}>
                         {(settings) => (
                             <div class="settings">
+                                <PanelProblems name={nameOf(settings())} problems={problems.of(SETTINGS)} several={problems.several()} onDismiss={problems.dismiss} />
                                 <PaperButton size="tiny" variant="text" onClick={() => show(settings())}>
                                     <PaperIcon>settings</PaperIcon>
                                     {say("app", "settings")}
