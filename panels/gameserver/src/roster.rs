@@ -243,7 +243,7 @@ impl Window {
             .collect();
         if found.is_empty() {
             let words = self.say(if all.is_empty() { "players.none" } else { "players.noMatches" });
-            let words = PaperText { size: Some(3), children: words, ..Default::default() };
+            let words = PaperText { children: words, ..Default::default() };
             let words = PaperFlex { align: Align::Center, padding: PaperSpacing::Full, children: nodes![words], ..Default::default() };
             side.extend(nodes![PaperCard { key: "none".into(), padding: Some(PaperSpacing::None), children: nodes![words], ..Default::default() }]);
             return side;
@@ -333,7 +333,7 @@ impl Window {
             badges.extend(nodes![PaperBadge { variant: PaperBadgeVariant::Monochrome, children: "Bedrock".into(), ..Default::default() }]);
         }
         let mut words = nodes![
-            PaperText { size: Some(7), weight: Some(700), children: who.name.clone(), ..Default::default() },
+            PaperText { size: Some(5), weight: Some(700), children: who.name.clone(), ..Default::default() },
             PaperFlex { wrap: true, ..row(PaperSpacing::Onefourth, badges) }
         ];
         if let Some(why) = player.banned.as_ref().filter(|why| !why.is_empty()) {
@@ -385,7 +385,7 @@ impl Window {
             ],
         };
         let forget = nodes![
-            PaperText { size: Some(3), weight: Some(600), children: self.say("players.forget"), ..Default::default() },
+            PaperText { weight: Some(600), children: self.say("players.forget"), ..Default::default() },
             self.quiet_text(self.say("players.aboutForget"))
         ];
         let forget = nodes![

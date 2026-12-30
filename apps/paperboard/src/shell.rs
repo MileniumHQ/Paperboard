@@ -1056,9 +1056,9 @@ impl Shell {
             let title = if hidden.end > 0 && at == hidden.end { SharedString::from("…") } else { title.clone() };
             let words = div().id(("step", at)).min_w_0().truncate().child(title);
             let words = match at {
-                0 => words.font_weight(FontWeight::BOLD),
-                _ if at == last => words.font_weight(FontWeight::BOLD),
-                _ => words.font_weight(FontWeight::SEMIBOLD).text_color(theme.text_subtle),
+                0 => words.font_weight(FontWeight::SEMIBOLD),
+                _ if at == last => words.font_weight(FontWeight::SEMIBOLD),
+                _ => words.font_weight(FontWeight::MEDIUM).text_color(theme.text_subtle),
             };
             // The nearest one after it that can be left brings someone back to it
             let back = places[at..].iter().find_map(|place| place.back.clone());
@@ -1100,11 +1100,12 @@ impl Shell {
                 .min_w_0()
                 .flex()
                 .flex_col()
-                .gap(px(ui::UIGAP_ONEFOURTH))
                 .pt(px(ui::UIGAP_ONEFOURTH))
-                .child(div().text_size(px(ui::TEXT_SIZE_4)).font_weight(FontWeight::SEMIBOLD).child(toast.title.clone()))
+                .child(div().font_weight(FontWeight::SEMIBOLD).child(toast.title.clone()))
                 .when(!line.is_empty(), |words| {
-                    words.child(div().text_size(px(ui::TEXT_SIZE_2)).text_color(theme.text_subtle).child(line.trim_end().to_string()))
+                    words.child(
+                        div().text_size(px(ui::TEXT_SIZE_1)).font_weight(FontWeight::MEDIUM).text_color(theme.text_subtle).child(line.trim_end().to_string()),
+                    )
                 })
                 .children(rest)
                 .children(toast.action.as_ref().map(|(view, words, on)| {
@@ -1261,7 +1262,7 @@ impl Render for Shell {
             .relative()
             .size_full()
             .font_family(ui::FONT)
-            .text_size(px(ui::TEXT_SIZE_3))
+            .text_size(px(ui::TEXT_SIZE_2))
             .line_height(relative(paperui::LEADING))
             .text_color(theme.text)
             .bg(theme.surface_app)

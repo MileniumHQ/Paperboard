@@ -326,8 +326,8 @@ impl Pen<'_, '_> {
         };
         let (height, size, glyph) = match own.size {
             ControlSize::Tiny | ControlSize::Small => (t::FIELD_SIZE_SMALL, t::TEXT_SIZE_2, t::ICON_SIZE_SMALL),
-            ControlSize::Medium => (t::FIELD_SIZE_MEDIUM, t::TEXT_SIZE_3, t::ICON_SIZE_MEDIUM),
-            ControlSize::Large => (t::FIELD_SIZE_LARGE, t::TEXT_SIZE_4, t::ICON_SIZE_MEDIUM),
+            ControlSize::Medium => (t::FIELD_SIZE_MEDIUM, t::TEXT_SIZE_2, t::ICON_SIZE_SMALL),
+            ControlSize::Large => (t::FIELD_SIZE_LARGE, t::TEXT_SIZE_3, t::ICON_SIZE_MEDIUM),
         };
         let place = canvas(
             {
@@ -480,7 +480,7 @@ impl Pen<'_, '_> {
             .border_1()
             .border_color(theme.border)
             .bg(theme.surface_raised)
-            .text_size(px(t::TEXT_SIZE_3))
+            .text_size(px(t::TEXT_SIZE_2))
             .shadow(vec![heavy_shadow()])
             .child(tabs)
             .child(page)

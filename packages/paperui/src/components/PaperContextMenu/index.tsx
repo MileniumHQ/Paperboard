@@ -68,12 +68,6 @@ export interface PaperContextMenuProps extends JSX.HTMLAttributes<HTMLDivElement
      * hovering one can switch menus. Outside presses still dismiss.
      */
     overlay?: boolean;
-    /**
-     * Smaller items: tighter padding, small text and icons. For dense
-     * surfaces like a canvas's right-click menu or a toolbar's dropdowns;
-     * its submenus open compact too.
-     */
-    compact?: boolean;
 }
 
 export function useContextMenuState(
@@ -131,8 +125,6 @@ interface ContextMenuContextType {
     registerSub: (id: string, handle: SubMenuHandle) => () => void;
     highlightedItem: () => string | number | null;
     setHighlightedItem: (val: string | number | null) => void;
-    /** the menu is compact, so its portaled submenus are too */
-    compact: () => boolean;
 }
 
 const ContextMenuContext = createContext<ContextMenuContextType>();
@@ -164,7 +156,6 @@ export function PaperContextMenu(props: ParentProps<PaperContextMenuProps>) {
         "matchTargetWidth",
         "initialHighlight",
         "overlay",
-        "compact",
         "class",
         "classList",
         "children",
@@ -258,7 +249,6 @@ export function PaperContextMenu(props: ParentProps<PaperContextMenuProps>) {
 
     const contextValue: ContextMenuContextType = {
         rootId,
-        compact: () => Boolean(local.compact),
         registerSub: (id, handle) => {
             subHandles.set(id, handle);
             return () => {
@@ -312,7 +302,7 @@ export function PaperContextMenu(props: ParentProps<PaperContextMenuProps>) {
                             aria-activedescendant={activeDescendantId()}
                             aria-hidden={!local.open}
                             {...rest}
-                            class={cx(menuStyles.menu, local.compact ? menuStyles.compact : "", (local.placement ?? "mouse") === "mouse" ? menuStyles.whole : "", local.open ? "" : menuStyles.closed, local.class)}
+                            class={cx(menuStyles.menu, (local.placement ?? "mouse") === "mouse" ? menuStyles.whole : "", local.open ? "" : menuStyles.closed, local.class)}
                             classList={local.classList}
                             style={style()}
                         >
@@ -511,7 +501,6 @@ export function PaperContextMenuSub(
     const subClassName = () =>
         cx(
             menuStyles.subMenuPanel,
-            ctx?.compact() ? menuStyles.compact : "",
             flipX() ? menuStyles.flipX : "",
             flipY() ? menuStyles.flipY : "",
         );

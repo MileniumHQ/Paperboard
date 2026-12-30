@@ -586,7 +586,7 @@ impl Render for Preview {
             })
         });
         let name = SharedString::from(self.row.name().to_string());
-        let name = div().flex_1().min_w_0().truncate().text_size(px(t::TEXT_SIZE_3)).font_weight(FontWeight::SEMIBOLD).child(name);
+        let name = div().flex_1().min_w_0().truncate().text_size(px(t::TEXT_SIZE_2)).font_weight(FontWeight::SEMIBOLD).child(name);
         let top = div().flex().flex_none().items_center().gap(px(t::UIGAP_HALF)).text_color(theme.on_color).child(name);
         let top = top.child(details.when(self.has_details, |own| own.bg(theme.primary))).child(self.buttons.clone());
         let body = div().flex().flex_1().min_h_0().when(narrow, |own| own.flex_col().gap(px(t::UIGAP)));

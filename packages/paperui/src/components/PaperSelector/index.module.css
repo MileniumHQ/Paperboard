@@ -29,15 +29,15 @@
 
 .itemInner {
     padding: var(--paper-uigap);
-    border: var(--paper-border-width) solid var(--paper-border-strong);
+    border: var(--paper-border-width) solid var(--paper-border);
     border-radius: var(--paper-border-radius);
     display: flex;
     align-items: center;
-    gap: var(--paper-uigap-threefourths);
+    gap: var(--paper-uigap);
     cursor: pointer;
     width: 100%;
     background: var(--paper-surface-raised);
-    transition: border-color var(--paper-short-transition);
+    transition: border-color var(--paper-short-transition), background var(--paper-short-transition);
 }
 
 /* a link item reads like any other item */
@@ -61,8 +61,9 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    color: var(--paper-primary-ink);
-    font-size: var(--paper-icon-size-huge);
+    color: var(--paper-text-subtle);
+    font-size: var(--paper-icon-size-medium);
+    transition: color var(--paper-short-transition);
 }
 
 .itemText {
@@ -76,8 +77,13 @@
 }
 
 .PaperSelectorItem.selected .itemInner {
-    outline: var(--paper-border-width) solid var(--paper-primary-deep);
-    border: var(--paper-border-width) solid var(--paper-primary-deep);
+    outline: var(--paper-border-width) solid var(--paper-primary);
+    border-color: var(--paper-primary);
+    background: color-mix(in srgb, var(--paper-primary) 8%, var(--paper-surface-raised));
+}
+
+.PaperSelectorItem.selected .itemIcon {
+    color: var(--paper-primary-ink);
 }
 
 .disabled .itemInner {

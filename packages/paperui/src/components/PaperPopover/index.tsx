@@ -243,7 +243,7 @@ export function PaperPopover(props: ParentProps<PaperPopoverProps>) {
                         }
                     >
                         <div class={styles.header}>
-                            <PaperText size={4} weight={700}>
+                            <PaperText size={3} weight={600}>
                                 {title()}
                             </PaperText>
                             <Show when={local.onClose}>

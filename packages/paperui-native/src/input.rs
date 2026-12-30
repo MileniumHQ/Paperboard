@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::{
-    FONT_CODE, FONT_ROUNDED, Out, PaperView,
+    FONT_CODE, Out, PaperView,
     draw::{
         edge, icon,
         name::{Edge, name},
@@ -1107,7 +1107,7 @@ impl Input {
             })
             .bg(theme.surface_raised)
             .font_family(FONT_CODE)
-            .text_size(px(t::TEXT_SIZE_3))
+            .text_size(px(t::TEXT_SIZE_2))
             .line_height(relative(1.5))
             .cursor(CursorStyle::IBeam)
             .child(Line(cx.entity()))
@@ -1117,10 +1117,10 @@ impl Input {
         let own = &self.own;
         let (height, size) = match own.size {
             ControlSize::Tiny | ControlSize::Small => (t::FIELD_SIZE_SMALL, t::TEXT_SIZE_2),
-            ControlSize::Medium => (t::FIELD_SIZE_MEDIUM, t::TEXT_SIZE_3),
-            ControlSize::Large => (t::FIELD_SIZE_LARGE, t::TEXT_SIZE_4),
+            ControlSize::Medium => (t::FIELD_SIZE_MEDIUM, t::TEXT_SIZE_2),
+            ControlSize::Large => (t::FIELD_SIZE_LARGE, t::TEXT_SIZE_3),
         };
-        let is_small = size == t::TEXT_SIZE_2;
+        let is_small = matches!(own.size, ControlSize::Tiny | ControlSize::Small);
         let wrong = own.invalid || !own.error.is_empty();
         if let Some(looks) = &self.looks {
             return self.draw_styled(&looks.own.label, focused, theme, cx);
@@ -1157,7 +1157,7 @@ impl Input {
             .gap(px(t::UIGAP_ONEFOURTH + t::BORDER_WIDTH))
             .w_full()
             .map(|field| match own.rows {
-                Some(_) => field.items_start().py(px(t::UIGAP_THREEFOURTHS)),
+                Some(_) => field.items_start().py(px(t::UIGAP_HALF)),
                 None => field.h(px(height)),
             })
             .px(px(padding))
@@ -1178,7 +1178,9 @@ impl Input {
                 false => field.when(wrong, |field| field.text_color(theme.danger_ink)).cursor(CursorStyle::IBeam),
             })
             .when(!own.icon.is_empty(), |field| {
-                field.child(icon(own.icon.clone(), if is_small { t::ICON_SIZE_SMALL } else { t::ICON_SIZE_MEDIUM }).text_color(theme.text_faint))
+                field.child(
+                    icon(own.icon.clone(), if own.size == ControlSize::Large { t::ICON_SIZE_MEDIUM } else { t::ICON_SIZE_SMALL }).text_color(theme.text_faint),
+                )
             })
             .child(match lines {
                 Some(lines) => div().flex_1().min_w_0().child(lines),
@@ -1187,7 +1189,7 @@ impl Input {
             .when(line > 0. && own.label.is_empty() && !own.disabled, |field| {
                 let height = line * if is_small { t::THICK_BORDER_WIDTH } else { t::THICKEST_BORDER_WIDTH };
                 let color = if wrong { theme.danger } else { theme.primary };
-                field.child(edge(Axis::Horizontal, height, |_, _| Corners::all(px(t::CONTROL_RADIUS - t::BORDER_WIDTH)), color))
+                field.child(edge(height, |_, _| Corners::all(px(t::CONTROL_RADIUS - t::BORDER_WIDTH)), color))
             })
     }
 }
@@ -1327,7 +1329,7 @@ impl Said {
         let (size, line_height) = (style.font_size.to_pixels(window.rem_size()), window.line_height());
         if input.text.is_empty() {
             let text = SharedString::from(&input.own.placeholder);
-            let style = TextStyle { color: theme.text_faint.into(), font_family: FONT_ROUNDED.into(), font_weight: FontWeight::BOLD, ..style };
+            let style = TextStyle { color: theme.text_faint.into(), ..style };
             return Self { runs: vec![style.to_run(text.len())], text, size, line_height };
         }
         if let Some(code) = input.code.as_ref().filter(|_| input.marked.is_none()) {

@@ -86,7 +86,7 @@ export function PaperText(props: PaperTextProps) {
             {...rest}
             class={className()}
             classList={local.classList}
-            style={textStyle(local, 4)}
+            style={textStyle(local, 2)}
         >
             {local.children}
             <Show when={rest.id}>

@@ -12,16 +12,16 @@ export const PRESETS: Record<PaperTextPreset, { size: number; weight: number }> 
     header: { size: 10, weight: 700 },
     subheader: { size: 7, weight: 600 },
     /** the title at the top of a page or wizard step */
-    title: { size: 6, weight: 700 },
-    subtitle: { size: 3, weight: 500 },
+    title: { size: 5, weight: 700 },
+    subtitle: { size: 2, weight: 500 },
     /** the heading over a group of cards or rows */
-    heading: { size: 2, weight: 700 },
-    /** an uppercase overline over a menu or list group */
-    section: { size: 1, weight: 700 },
+    heading: { size: 2, weight: 600 },
+    /** a quiet overline over a menu or list group */
+    section: { size: 1, weight: 600 },
     /** the name of one card, row or empty state */
-    label: { size: 4, weight: 600 },
+    label: { size: 2, weight: 600 },
     /** a sentence of app copy */
-    text: { size: 3, weight: 400 },
+    text: { size: 2, weight: 400 },
     /** long reading: markdown and documentation */
     body: { size: 3, weight: 400 },
     /** supporting text: descriptions, status, counts, notes */

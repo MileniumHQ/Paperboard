@@ -37,7 +37,7 @@ export function PaperEmptyState(props: ParentProps<PaperEmptyStateProps>) {
                 {typeof icon() === "string" ? <PaperIcon class={styles.icon} symbol={icon() as string} /> : icon()}
             </Show>
             <Show when={title()}>
-                <PaperText preset="label" class={styles.text}>{title()}</PaperText>
+                <PaperText size={3} weight={600} class={styles.text}>{title()}</PaperText>
             </Show>
             <Show when={description()}>
                 <PaperText preset="hint" class={styles.text}>{description()}</PaperText>

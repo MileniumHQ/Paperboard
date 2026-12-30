@@ -175,7 +175,7 @@
 }
 
 .body {
-    padding: var(--paper-uigap-double);
+    padding: var(--paper-inset);
     overflow-y: auto;
     display: flex;
     flex-direction: column;

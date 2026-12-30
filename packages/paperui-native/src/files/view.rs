@@ -1265,7 +1265,7 @@ impl FileView {
                 .px(px(t::UIGAP_HALF))
                 .py(px(t::UIGAP_SIXTH))
                 .rounded(px(t::BORDER_RADIUS_HALF))
-                .text_size(px(t::TEXT_SIZE_3))
+                .text_size(px(t::TEXT_SIZE_2))
                 .line_height(relative(t::LEADING_SNUG))
                 .font_weight(FontWeight::MEDIUM)
                 .text_center()
@@ -1305,7 +1305,7 @@ impl FileView {
         let arrow = (self.is_tree() && row.kind == FileKind::Folder && !row.disabled).then(|| {
             let to = f32::from(u8::from(self.shown.is_open(&item.key)));
             let id = (SharedString::from(format!("turns {}", item.key.1)), item.key.0);
-            chevron(t::TEXT_SIZE_4, toward(id, to, to, t::TINY_TRANSITION, t::EASE_STANDARD, window, cx), muted)
+            chevron(t::TEXT_SIZE_3, toward(id, to, to, t::TINY_TRANSITION, t::EASE_STANDARD, window, cx), muted)
         });
         let name = |name: SharedString| {
             let line = div().id("name").truncate().font_weight(FontWeight::MEDIUM);
@@ -1329,7 +1329,7 @@ impl FileView {
         let last = if row.place.is_empty() { kind(row, &self.lang) } else { row.place.clone() };
         let cell = |words: String| div().truncate().text_size(px(t::TEXT_SIZE_2)).text_color(muted).child(words);
         own.items_center()
-            .text_size(px(t::TEXT_SIZE_3))
+            .text_size(px(t::TEXT_SIZE_2))
             .when(place % 2 == 1, |own| own.bg(tint(theme.surface_sunken, 0.55)))
             .when(chosen, |own| if focused { own.bg(theme.primary).text_color(theme.on_primary) } else { own.bg(theme.surface_element) })
             .when(over, |own| own.bg(theme.selection).text_color(theme.text).child(outline(theme)))
@@ -1392,7 +1392,7 @@ impl FileView {
                 .gap(px(t::UIGAP_ONEFOURTH))
                 .h_full()
                 .text_size(px(t::TEXT_SIZE_1))
-                .font_weight(FontWeight::BOLD)
+                .font_weight(FontWeight::SEMIBOLD)
                 .text_color(ink)
                 .child(words)
                 .when(sorted, |own| own.child(icon(if down { "arrow_downward" } else { "arrow_upward" }, t::TEXT_SIZE_2).mx(px(-t::UIGAP_ONEFOURTH))));

@@ -88,7 +88,7 @@
     pointer-events: none;
     z-index: 1;
     color: var(--paper-text-faint);
-    font-size: var(--paper-icon-size-medium);
+    font-size: var(--paper-icon-size-small);
 }
 
 .PaperInput.multiline {
@@ -110,7 +110,7 @@
 .PaperInput.hasIcon input,
 .PaperInput.hasIcon textarea {
     padding-left: calc(
-        var(--paper-uigap-threefourths) + var(--paper-icon-size-medium) +
+        var(--paper-uigap-threefourths) + var(--paper-icon-size-small) +
             var(--paper-uigap-onefourth)
     );
 }
@@ -121,6 +121,7 @@
 .PaperInput.size-small input,
 .PaperInput.size-small textarea,
 .PaperInput.size-small .trigger {
+    min-height: var(--paper-field-size-small);
     padding: var(--paper-uigap-half) var(--paper-uigap-threefourths);
     font-size: var(--paper-text-size-2);
 }
@@ -150,10 +151,12 @@
 .PaperInput textarea,
 .PaperInput .trigger {
     font-family: var(--paper-font-family);
-    padding: var(--paper-uigap-threefourths) var(--paper-uigap);
+    /* a medium field's height, whatever its text's line */
+    min-height: var(--paper-field-size-medium);
+    padding: var(--paper-uigap-half) var(--paper-uigap);
     border-radius: var(--paper-control-radius);
     border: var(--paper-border-width) solid var(--paper-border);
-    font-size: var(--paper-text-size-3);
+    font-size: var(--paper-text-size-2);
     cursor: text;
     outline: none;
     background: var(--paper-field);
@@ -189,7 +192,7 @@
     justify-content: center;
     flex-shrink: 0;
     color: var(--paper-text-faint);
-    font-size: var(--paper-icon-size-medium);
+    font-size: var(--paper-icon-size-small);
 }
 /* `button .PaperIcon` pulls icons outward with negative margins, which would
    eat the gap before the name; this has to outrank it */
@@ -206,9 +209,7 @@
 }
 
 .placeholder {
-    font-family: var(--paper-font-family-rounded);
     color: var(--paper-text-faint);
-    font-weight: var(--paper-weight-bold);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -248,10 +249,8 @@
 
 .PaperInput input::placeholder,
 .PaperInput textarea::placeholder {
-    font-family: var(--paper-font-family-rounded);
     color: var(--paper-text-faint);
     opacity: 1;
-    font-weight: var(--paper-weight-bold);
 }
 
 .PaperInput.invalid::after,
@@ -322,7 +321,7 @@
     padding: 0 var(--paper-uigap-onefourth);
     font-family: var(--paper-font-family-rounded);
     font-size: var(--paper-text-size-1);
-    font-weight: var(--paper-weight-bold);
+    font-weight: var(--paper-weight-semibold);
     line-height: var(--paper-input-label-line);
     white-space: nowrap;
     overflow: hidden;
@@ -339,7 +338,7 @@
     padding: 0 var(--paper-uigap-onefourth);
     font-family: var(--paper-font-family-rounded);
     font-size: var(--paper-text-size-1);
-    font-weight: var(--paper-weight-bold);
+    font-weight: var(--paper-weight-semibold);
     line-height: var(--paper-input-label-line);
     color: var(--paper-text-faint);
     white-space: nowrap;
@@ -423,7 +422,7 @@
 .PaperInput.size-large input,
 .PaperInput.size-large textarea,
 .PaperInput.size-large .trigger {
-    font-size: var(--paper-text-size-4);
+    font-size: var(--paper-text-size-3);
 }
 
 /* A one-time code: a box a digit, drawn under one input whose own text and
@@ -456,7 +455,7 @@
     background: var(--paper-field);
     color: var(--paper-text);
     font-family: var(--paper-font-family-rounded);
-    font-weight: var(--paper-weight-bold);
+    font-weight: var(--paper-weight-semibold);
     font-size: var(--paper-text-size-6);
     font-variant-numeric: tabular-nums;
     transition:
@@ -509,5 +508,13 @@
 @media (prefers-reduced-motion: reduce) {
     .codeBox {
         transition: none;
+    }
+}
+
+/* iOS zooms the page into a field whose text is under 16px */
+@media (pointer: coarse) {
+    .PaperInput input,
+    .PaperInput textarea {
+        font-size: var(--paper-text-size-3);
     }
 }

@@ -404,7 +404,7 @@ function Shell(way: Way) {
                                                 <Show when={panel.disabled}>
                                                     <PaperIcon class="mark" label={say("app", "disabled")}>power_off</PaperIcon>
                                                 </Show>
-                                                <PaperText weight={700} breakWord>{nameOf(panel)}</PaperText>
+                                                <PaperText size={3} weight={600} breakWord>{nameOf(panel)}</PaperText>
                                             </span>
                                         </button>
                                         <span class="corner">

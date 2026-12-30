@@ -84,7 +84,7 @@
     max-width: 100%;
     padding: var(--paper-uigap-sixth) var(--paper-uigap-half);
     border-radius: var(--paper-border-radius-half);
-    font-size: var(--paper-text-size-3);
+    font-size: var(--paper-text-size-2);
     font-weight: var(--paper-weight-medium);
     line-height: var(--paper-leading-snug);
     text-align: center;
@@ -331,7 +331,7 @@
     color: var(--paper-text-muted);
     font: inherit;
     font-size: var(--paper-text-size-1);
-    font-weight: var(--paper-weight-bold);
+    font-weight: var(--paper-weight-semibold);
     text-align: left;
     cursor: pointer;
 }
@@ -402,7 +402,7 @@
 
 .rowName {
     min-width: 0;
-    font-size: var(--paper-text-size-3);
+    font-size: var(--paper-text-size-2);
     font-weight: var(--paper-weight-medium);
     white-space: nowrap;
     overflow: hidden;
@@ -444,7 +444,7 @@
     border: none;
     background: none;
     color: var(--paper-text-muted);
-    font-size: var(--paper-text-size-4);
+    font-size: var(--paper-text-size-3);
     cursor: pointer;
     transition: transform var(--paper-tiny-transition) var(--paper-ease-standard);
 }
@@ -469,7 +469,7 @@
     background: var(--paper-field);
     color: var(--paper-text);
     font: inherit;
-    font-size: var(--paper-text-size-3);
+    font-size: var(--paper-text-size-2);
     font-weight: var(--paper-weight-medium);
     user-select: text;
     -webkit-user-select: text;
@@ -496,7 +496,7 @@
     background: var(--paper-surface-raised);
     box-shadow: var(--paper-element-shadow);
     color: var(--paper-text);
-    font-size: var(--paper-text-size-3);
+    font-size: var(--paper-text-size-2);
     font-weight: var(--paper-weight-semibold);
     white-space: nowrap;
 }

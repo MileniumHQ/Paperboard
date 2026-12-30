@@ -30,10 +30,8 @@
     align-items: center;
     border: 0;
     border-radius: var(--paper-border-radius-half);
-    outline: var(--paper-thick-border-width) solid transparent;
     cursor: pointer;
     transition:
-        outline var(--paper-short-transition),
         background var(--paper-tiny-transition);
 }
 
@@ -83,7 +81,7 @@
 }
 
 .PaperRailItem.selected .railLabel {
-    color: var(--paper-primary);
+    color: var(--paper-primary-ink);
 }
 
 @media (hover: hover) {
@@ -109,7 +107,7 @@
 }
 
 .PaperRailItem.selected {
-    outline: var(--paper-thick-border-width) solid var(--paper-primary);
+    background: color-mix(in srgb, var(--paper-primary) 12%, transparent);
 }
 
 .PaperRailItem.selected .railIcon {
@@ -156,20 +154,17 @@
     box-shadow: var(--paper-element-shadow);
     transition:
         scale var(--paper-short-transition) var(--paper-ease-standard),
-        outline var(--paper-short-transition),
         background var(--paper-tiny-transition);
 }
 
 .PaperRailItem.isSibling {
     transition:
         transform 0.22s var(--paper-ease-standard),
-        outline var(--paper-short-transition),
         background var(--paper-tiny-transition);
 }
 
 .PaperRailItem.dropping {
     transition:
         transform 0s,
-        outline var(--paper-short-transition),
         background var(--paper-tiny-transition);
 }

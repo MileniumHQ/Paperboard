@@ -179,7 +179,7 @@ body[data-unselectable="true"],
     --paper-uigap: 12px;
 
     --paper-element-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
-    --paper-heavy-element-shadow: 0 2px 6px 1px rgba(0, 0, 0, 0.2);
+    --paper-heavy-element-shadow: 0 6px 20px 0 rgba(0, 0, 0, 0.16);
     /* recessed field well: a translucent shade reads on any surface */
     /* an element lifted off the page mid-drag; usable in box-shadow and drop-shadow() */
     --paper-lifted-shadow: 0 16px 32px rgba(0, 0, 0, 0.55);
@@ -241,20 +241,19 @@ body[data-unselectable="true"],
     --paper-grid-min: 200px;
 
     /* relative type metrics: only this file names the literals */
-    --paper-text-tracking: 0.05em;
+    --paper-text-tracking: normal;
     /* headings' letter spacing; a theme tightens or opens it */
     --paper-tracking-display: normal;
-    /* small caps-style labels: a badge, and a section overline over a group.
-       none keeps them as written */
-    --paper-badge-case: uppercase;
-    --paper-overline-case: uppercase;
+    /* a badge, and a section overline over a group: none keeps them as
+       written, uppercase sets them in capitals */
+    --paper-badge-case: none;
+    --paper-overline-case: none;
     /* a card's lift; none keeps cards flat on the page */
     --paper-card-shadow: none;
     --paper-kbd-min-width: 1.6em;
     --paper-code-font-scale: 0.88em;
     --paper-code-padding-y: 0.15em;
     --paper-code-padding-x: 0.35em;
-    --paper-badge-font-scale: 0.88em;
     --paper-link-font-scale: 0.85em;
     /* an icon in a line of text, like a PaperInlineChip's: a little over the text's size, still inside its line */
     --paper-inline-icon-scale: 1.15em;
@@ -296,7 +295,7 @@ body[data-unselectable="true"],
     --paper-control-size-xlarge: 64px;
     /* one height per size for what you press or type in: a button, a field
        and a menu of one size are the same height, so a row of them lines up */
-    --paper-field-size-medium: 40px;
+    --paper-field-size-medium: 36px;
     /* inline chips and editable fields that sit inside a line of text */
     --paper-control-size-inline: 22px;
     --paper-icon-size-tiny: 16px;

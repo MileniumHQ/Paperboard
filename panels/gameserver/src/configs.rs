@@ -53,7 +53,7 @@ impl Window {
     fn config(&self, id: &str, computer: &Computer, server: &Server, own: &ConfigFile) -> Option<Node> {
         // A computer that's ahead may have one that's not known here
         let file = Self::loader_of(server)?.iter().find(|file| file.id == own.id)?;
-        let name = PaperText { size: Some(3), weight: Some(700), children: file.called(&self.lang), ..Default::default() };
+        let name = PaperText { weight: Some(600), children: file.called(&self.lang), ..Default::default() };
         let path = PaperText { size: Some(2), color: Some(PaperColor::TextSubtle), children: own.path.clone(), ..Default::default() };
         let mut children = nodes![PaperFlex { justify: Justify::SpaceBetween, ..row(PaperSpacing::Full, nodes![name, path]) }];
         children.extend(self.unreadable(own));

@@ -70,7 +70,7 @@ impl Pen<'_, '_> {
             let mut steps = Vec::new();
             for crumb in above {
                 steps.push(self.crumb(own, crumb, false, at));
-                steps.push(icon("chevron_right", t::ICON_SIZE_MEDIUM).text_color(self.theme.text_faint).into_any_element());
+                steps.push(icon("chevron_right", t::ICON_SIZE_SMALL).text_color(self.theme.text_faint).into_any_element());
             }
             steps.push(self.crumb(own, last, true, at));
             let way = div().id(at.child("way").id()).role(Role::Navigation).aria_label(self.view.say("files.path"));
@@ -112,9 +112,9 @@ impl Pen<'_, '_> {
         let takes = Takes { on: &own.on_put, folder: &crumb.value, list: Some(&own.list), moves: vec![own.list.clone()] };
         let step = self.takes(step, takes);
         if last {
-            return step.flex_none().font_weight(FontWeight(t::WEIGHT_BOLD)).into_any_element();
+            return step.flex_none().font_weight(FontWeight::SEMIBOLD).into_any_element();
         }
-        let step = step.font_weight(FontWeight(t::WEIGHT_SEMIBOLD)).text_color(theme.text_muted).cursor_pointer();
+        let step = step.font_weight(FontWeight::MEDIUM).text_color(theme.text_muted).cursor_pointer();
         let (stop, act, on, value) = (self.stop(at), self.act.clone(), own.on_navigate.clone(), crumb.value.clone());
         let (hold, held) =
             ((self.act.clone(), on.clone(), value.clone()), self.window.use_keyed_state(at.child("held").id(), self.cx, |_, _| None::<Task<()>>));
@@ -173,8 +173,8 @@ impl Pen<'_, '_> {
                 let at = at.child(place);
                 let words = div().id(at.id()).min_w_0().truncate().child(title);
                 let words = match place {
-                    _ if place == 0 || place == last => words.font_weight(FontWeight(t::WEIGHT_BOLD)),
-                    _ => words.font_weight(FontWeight(t::WEIGHT_SEMIBOLD)).text_color(theme.text_subtle),
+                    _ if place == 0 || place == last => words.font_weight(FontWeight::SEMIBOLD),
+                    _ => words.font_weight(FontWeight::MEDIUM).text_color(theme.text_subtle),
                 };
                 let words = if place < last {
                     let (stop, act, on) = (self.stop(at), self.act.clone(), on_navigate.clone());
@@ -196,8 +196,8 @@ impl Pen<'_, '_> {
         let (height, padding, text) = match own.size {
             ControlSize::Tiny => (t::CONTROL_SIZE_TINY, t::UIGAP_THREEFOURTHS, t::TEXT_SIZE_2),
             ControlSize::Small => (t::FIELD_SIZE_SMALL, t::UIGAP, t::TEXT_SIZE_2),
-            ControlSize::Medium => (t::FIELD_SIZE_MEDIUM, t::UIGAP_SIXFOURTHS, t::TEXT_SIZE_3),
-            ControlSize::Large => (t::FIELD_SIZE_LARGE, t::UIGAP_DOUBLE, t::TEXT_SIZE_4),
+            ControlSize::Medium => (t::FIELD_SIZE_MEDIUM, t::UIGAP_SIXFOURTHS, t::TEXT_SIZE_2),
+            ControlSize::Large => (t::FIELD_SIZE_LARGE, t::UIGAP_DOUBLE, t::TEXT_SIZE_3),
         };
         let glyph = if text == t::TEXT_SIZE_2 { t::ICON_SIZE_SMALL } else { t::ICON_SIZE_MEDIUM };
         const INSET: f32 = t::THICKEST_BORDER_WIDTH;

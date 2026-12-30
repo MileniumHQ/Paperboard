@@ -187,7 +187,7 @@
 }
 
 .iconGlyph {
-    font-size: var(--paper-icon-size-huge);
+    font-size: var(--paper-icon-size-large);
     color: var(--paper-text);
 }
 
@@ -279,7 +279,8 @@
     gap: var(--paper-uigap-half);
     margin-top: auto;
     padding-top: var(--paper-uigap-half);
-    border-top: var(--paper-border-width) solid var(--paper-border);
+    border-top: var(--paper-border-width) solid var(--paper-border-subtle);
+    font-size: var(--paper-text-size-2);
     box-sizing: border-box;
 }
 

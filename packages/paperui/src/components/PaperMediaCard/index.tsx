@@ -285,7 +285,7 @@ export function PaperMediaCard(props: ParentProps<PaperMediaCardProps>) {
                                 <span>{overline()}</span>
                             </PaperText>
                         </Show>
-                        <PaperText size={4} weight={700} breakWord class={styles.title}>
+                        <PaperText size={3} weight={600} breakWord class={styles.title}>
                             {title()}
                         </PaperText>
                         <Show when={subtitle()}>

@@ -81,7 +81,7 @@ impl Render for Carried {
             .py(px(t::UIGAP_HALF))
             .rounded(px(t::BORDER_RADIUS))
             .font_family(FONT)
-            .text_size(px(t::TEXT_SIZE_3))
+            .text_size(px(t::TEXT_SIZE_2))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(theme.text)
             .bg(theme.surface_raised)

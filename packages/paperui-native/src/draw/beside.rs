@@ -337,7 +337,7 @@ impl Pen<'_, '_> {
             .flex_none()
             .items_center()
             .gap(px(t::UIGAP_HALF))
-            .h(px(t::CONTROL_SIZE_SMALL))
+            .h(px(t::CONTROL_SIZE_TINY))
             .px(px(t::UIGAP_THREEFOURTHS))
             .rounded_full()
             .border_1()
@@ -345,7 +345,7 @@ impl Pen<'_, '_> {
             .bg(background)
             .text_color(ink)
             .text_size(px(t::TEXT_SIZE_2))
-            .font_weight(FontWeight(t::WEIGHT_SEMIBOLD))
+            .font_weight(FontWeight::MEDIUM)
             .whitespace_nowrap()
             .cursor_pointer()
             .map(|own| stop.on(own))
@@ -357,7 +357,7 @@ impl Pen<'_, '_> {
                 div().w(wide).h(tall).rounded(px(t::THICK_BORDER_WIDTH)).bg(ink).opacity(t::OPACITY_DISABLED)
             }))
             .child(SharedString::from(&own.children))
-            .children(own.count.map(|count| div().font_weight(FontWeight::BOLD).opacity(0.75).child(count.to_string())))
+            .children(own.count.map(|count| div().font_weight(FontWeight::SEMIBOLD).opacity(0.75).child(count.to_string())))
             .into_any_element()
     }
 }

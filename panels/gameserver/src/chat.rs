@@ -75,7 +75,7 @@ impl Window {
 
     fn talk(&self, server: &Server, own: &Talk, players: &[Player]) -> Node {
         let line = |name: &str, words: &str, color| {
-            Node::from(PaperText { size: Some(3), color, break_word: true, children: format!("{} {words}", bold(name)), ..Default::default() })
+            Node::from(PaperText { color, break_word: true, children: format!("{} {words}", bold(name)), ..Default::default() })
         };
         let (align, words) = match &own.what {
             Spoken::Joined => (Align::Center, line(&own.who, &self.say("chat.joined"), Some(PaperColor::SuccessInk))),

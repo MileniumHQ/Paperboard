@@ -333,7 +333,7 @@ pub(crate) fn element_shadow() -> BoxShadow {
 
 /// `--paper-heavy-element-shadow`.
 pub(crate) fn heavy_shadow() -> BoxShadow {
-    shadow(2., 6., 1., rgba(0x00000033))
+    shadow(6., 20., 0., rgba(0x00000029))
 }
 
 /// How much more of its ground a text button shows while it's held down.
@@ -438,11 +438,11 @@ struct Badge {
     words: SharedString,
     icon: String,
     /// What it's on, what it says and its edge.
-    colors: [Hsla; 3],
+    colors: [Hsla; 2],
 }
 
 impl Badge {
-    const SHARE: f32 = 0.88;
+    const SIZE: f32 = t::TEXT_SIZE_1;
 
     fn of(own: &PaperBadge, theme: Theme) -> AnyElement {
         let role = match own.variant {
@@ -458,10 +458,10 @@ impl Badge {
             PaperBadgeVariant::Extra3 => Some(theme.extra_3),
         };
         let colors = match role {
-            None => [theme.surface_sunken.into(), theme.text_subtle.into(), theme.border.into()],
-            Some(role) => [tint(role, 0.12), mix(role, 0.7, theme.contrast), tint(role, 0.3)],
+            None => [tint(theme.contrast, 0.07), theme.text_subtle.into()],
+            Some(role) => [tint(role, 0.12), mix(role, 0.7, theme.contrast)],
         };
-        Badge { words: own.children.to_uppercase().into(), icon: own.icon.clone(), colors }.into_any_element()
+        Badge { words: own.children.clone().into(), icon: own.icon.clone(), colors }.into_any_element()
     }
 }
 
@@ -478,18 +478,14 @@ fn under_words(node: &Node) -> f32 {
             let size = TEXT_SIZES[usize::from(own.size.unwrap_or(preset(own.preset).0)).min(TEXT_SIZES.len() - 1)];
             (size * crate::LEADING).round() / 2. - size * RISE
         }
-        Node::PaperBadge(_) => {
-            let size = t::TEXT_SIZE_3 * Badge::SHARE;
-            size * 1.2 / 2. + t::UIGAP_ONEFOURTH + t::BORDER_WIDTH - size * RISE
-        }
+        Node::PaperBadge(_) => Badge::SIZE * t::LEADING_SNUG / 2. + t::UIGAP_SIXTH - Badge::SIZE * RISE,
         _ => 0.,
     }
 }
 
 impl RenderOnce for Badge {
-    fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
-        let around = window.text_style().font_size.to_pixels(window.rem_size());
-        let [on, ink, edge] = self.colors;
+    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        let [on, ink] = self.colors;
         let words = div()
             .flex()
             .flex_none()
@@ -497,15 +493,13 @@ impl RenderOnce for Badge {
             .items_center()
             .gap(px(t::UIGAP_ONEFOURTH))
             .px(px(t::UIGAP_HALF))
-            .py(px(t::UIGAP_ONEFOURTH))
+            .py(px(t::UIGAP_SIXTH))
             .rounded(px(t::BORDER_RADIUS_HALF))
-            .border_1()
-            .border_color(edge)
             .bg(on)
             .text_color(ink)
-            .text_size(around * Self::SHARE)
-            .line_height(relative(1.2))
-            .font_weight(FontWeight::BOLD)
+            .text_size(px(Self::SIZE))
+            .line_height(relative(t::LEADING_SNUG))
+            .font_weight(FontWeight::SEMIBOLD)
             .when(!self.icon.is_empty(), |own| own.child(icon(self.icon, t::ICON_SIZE_TINY)))
             .child(self.words);
         // As wide as its words in a column too, and still in the middle of a row
@@ -961,7 +955,7 @@ impl Pen<'_, '_> {
         }
         let front = self.nodes(&header.front, at.child("front"));
         let (size, weight) = preset(PaperTextPreset::Heading);
-        let title = div().min_w_0().truncate().text_size(px(TEXT_SIZES[usize::from(size)])).font_weight(FontWeight(weight));
+        let title = div().min_w_0().truncate().text_size(px(TEXT_SIZES[usize::from(size)])).font_weight(FontWeight(weight)).text_color(theme.text_muted);
         div()
             .flex()
             .flex_none()
@@ -970,7 +964,7 @@ impl Pen<'_, '_> {
             .gap(px(t::UIGAP_HALF))
             .pl(px(t::UIGAP))
             .text_color(theme.text_subtle)
-            .when(!header.icon.is_empty(), |own| own.child(icon(header.icon.clone(), t::ICON_SIZE_MEDIUM)))
+            .when(!header.icon.is_empty(), |own| own.child(icon(header.icon.clone(), t::ICON_SIZE_SMALL)))
             .children(front)
             .child(
                 div().flex_1().min_w_0().flex().items_center().gap(px(t::UIGAP_HALF)).child(title.child(SharedString::from(&header.title))).children(
@@ -996,20 +990,20 @@ impl Pen<'_, '_> {
         let title = div().text_size(px(TEXT_SIZES[usize::from(size)])).font_weight(FontWeight(weight)).child(SharedString::from(&header.title));
         let subtitle = (!header.subtitle.is_empty()).then(|| {
             let words = div().min_w_0().child(SharedString::from(&header.subtitle));
-            let line = div().flex().items_center().gap(px(t::UIGAP_HALF)).text_size(px(t::TEXT_SIZE_3)).text_color(theme.text_subtle);
+            let line = div().flex().items_center().gap(px(t::UIGAP_HALF)).text_size(px(t::TEXT_SIZE_2)).text_color(theme.text_subtle);
             line.children(header.status.map(|role| dot(theme.role(role)))).child(words)
         });
-        let words = div().flex().flex_col().min_w_0().gap(px(t::UIGAP_ONEFOURTH)).when(!is_named, |own| own.child(title)).children(subtitle);
+        let words = div().flex().flex_col().min_w_0().gap(px(t::UIGAP_SIXTH)).when(!is_named, |own| own.child(title)).children(subtitle);
         let heading = div()
             .flex()
             .items_center()
-            .gap(px(t::UIGAP_THREEFOURTHS))
+            .gap(px(t::UIGAP))
             .min_w_0()
             .flex_grow(1.)
             .flex_basis(px(t::SIZE_FIELD))
             .when(!header.icon.is_empty() && !is_named, |own| {
                 // An icon is a letter in the browser, on a line of its own height
-                own.min_h(px(t::ICON_SIZE_HUGE * 1.2)).child(icon(header.icon.clone(), t::ICON_SIZE_HUGE).text_color(theme.primary_ink))
+                own.min_h(px(t::ICON_SIZE_LARGE * 1.2)).child(icon(header.icon.clone(), t::ICON_SIZE_LARGE).text_color(theme.primary_ink))
             })
             .child(words);
         let row = div().flex().flex_wrap().items_center().gap(px(t::UIGAP_HALF));
@@ -1179,20 +1173,20 @@ impl Pen<'_, '_> {
             Some(own) => {
                 Some(div().flex_none().size(px(icon_size)).child(own.cover(Corners::all(px(if plain { 0. } else { t::BORDER_RADIUS })))).into_any_element())
             }
-            None => (!card.symbol.is_empty()).then(|| icon(card.symbol.clone(), t::ICON_SIZE_HUGE).into_any_element()),
+            None => (!card.symbol.is_empty()).then(|| icon(card.symbol.clone(), t::ICON_SIZE_LARGE).into_any_element()),
         };
         let icon_of: Vec<AnyElement> = icon_of.into_iter().chain(of_card).collect();
         let (over, first) = if has_banner { (icon_of, Vec::new()) } else { (Vec::new(), icon_of) };
         let badge = self.nodes(&card.badge, at.child("badge"));
         let (left, right) = (self.nodes(&card.footer_left, at.child("left")), self.nodes(&card.footer_right, at.child("right")));
         let overline = (!card.overline.is_empty()).then(|| {
-            let words = div().min_w_0().truncate().child(SharedString::from(card.overline.to_uppercase()));
-            let line = div().flex().items_center().gap(px(t::UIGAP_ONEFOURTH)).text_size(px(t::TEXT_SIZE_1)).font_weight(FontWeight::BOLD);
+            let words = div().min_w_0().truncate().child(SharedString::from(&card.overline));
+            let line = div().flex().items_center().gap(px(t::UIGAP_ONEFOURTH)).text_size(px(t::TEXT_SIZE_1)).font_weight(FontWeight::SEMIBOLD);
             let line = line.text_color(theme.text_subtle);
             line.when(!card.overline_icon.is_empty(), |own| own.child(icon(card.overline_icon.clone(), t::ICON_SIZE_SMALL))).child(words)
         });
-        let size = if card.tiles.is_empty() { t::TEXT_SIZE_4 } else { t::TEXT_SIZE_3 };
-        let title = div().text_size(px(size)).font_weight(FontWeight::BOLD).line_height(relative(1.25)).child(SharedString::from(&card.title));
+        let size = if card.tiles.is_empty() { t::TEXT_SIZE_3 } else { t::TEXT_SIZE_2 };
+        let title = div().text_size(px(size)).font_weight(FontWeight::SEMIBOLD).line_height(relative(1.25)).child(SharedString::from(&card.title));
         let title = title.when(card.truncate, |own| own.truncate());
         let subtitle = div().text_size(px(t::TEXT_SIZE_1)).text_color(theme.text_subtle).child(SharedString::from(&card.subtitle));
         let subtitle = subtitle.when(card.truncate, |own| own.truncate());
@@ -1212,7 +1206,7 @@ impl Pen<'_, '_> {
             .child(div().flex().items_start().justify_between().gap(px(t::UIGAP_HALF)).child(words).children(badge))
             .when(!card.description.is_empty(), |own| own.child(description.text_ellipsis().child(flowing(&card.description))))
             .when(!left.is_empty() || !right.is_empty(), |own| {
-                own.child(footer.border_t_1().border_color(theme.border).child(side().children(left)).child(side().children(right)))
+                own.child(footer.border_t_1().border_color(theme.border_subtle).child(side().children(left)).child(side().children(right)))
             });
         let picture = div().flex_none().w_full().h(px(BANNER)).rounded_t(corner).bg(theme.surface_sunken).border_b_1().border_color(theme.border);
         let picture = picture.children(banner);
@@ -1328,23 +1322,23 @@ impl Pen<'_, '_> {
     fn stat_tile(&mut self, tile: &PaperStatTile, at: Place) -> AnyElement {
         let theme = self.theme;
         let ink = tile.tone.map_or(theme.text_subtle.into(), |tone| mix(theme.role(tone), 0.7, theme.contrast));
-        let value = div().text_size(px(t::TEXT_SIZE_5)).line_height(relative(1.15)).font_weight(FontWeight::BOLD).child(SharedString::from(&tile.value));
+        let value = div().text_size(px(t::TEXT_SIZE_4)).line_height(relative(1.15)).font_weight(FontWeight::BOLD).child(SharedString::from(&tile.value));
         let label = div().text_size(px(t::TEXT_SIZE_1)).font_weight(FontWeight::MEDIUM).text_color(theme.text_subtle).child(SharedString::from(&tile.label));
         let meter = tile.meter.as_ref().map(|meter| div().mt(px(t::UIGAP_ONEFOURTH)).child(self.progress(meter, at)));
-        let front = div().flex_none().size(px(t::CONTROL_SIZE_MEDIUM)).flex().items_center().justify_center().text_color(ink);
+        let front = div().flex_none().text_color(ink);
         div()
             .flex()
             .flex_grow(1.)
             .items_center()
             .min_w_0()
-            .gap(px(t::UIGAP_THREEFOURTHS))
+            .gap(px(t::UIGAP))
             .p(px(t::UIGAP))
             .rounded(px(t::BORDER_RADIUS))
             .border_1()
             .border_color(theme.border)
             .bg(theme.surface_raised)
             .when(!tile.icon.is_empty(), |own| own.child(front.child(icon(tile.icon.clone(), t::ICON_SIZE_MEDIUM))))
-            .child(div().flex_1().min_w_0().flex().flex_col().gap(px(t::UIGAP_ONEFOURTH)).child(value).child(label).children(meter))
+            .child(div().flex_1().min_w_0().flex().flex_col().gap(px(t::UIGAP_SIXTH)).child(value).child(label).children(meter))
             .into_any_element()
     }
 
@@ -1640,7 +1634,7 @@ impl Pen<'_, '_> {
         let words = own.rows.iter().map(|[name, value]| (name, value.as_str(), None));
         let rows: Vec<Row> = words.chain(more.map(|own| (&own.label, "", Some(&own.children)))).collect();
         // Both sides share the width by how long their longest words are, like a table in a browser
-        let widest = |own: fn(&Row) -> String, weight| {
+        let widest = |own: fn(&Row) -> String, size, weight| {
             let long = rows.iter().map(|row| {
                 let line = own(row).replace('\n', " ");
                 let run = TextRun {
@@ -1651,13 +1645,14 @@ impl Pen<'_, '_> {
                     underline: None,
                     strikethrough: None,
                 };
-                self.window.text_system().shape_line(line.into(), px(t::TEXT_SIZE_2), &[run], None).width()
+                self.window.text_system().shape_line(line.into(), px(size), &[run], None).width()
             });
-            f32::from(long.fold(px(0.), Pixels::max).ceil()) + t::UIGAP_THREEFOURTHS * 2.
+            f32::from(long.fold(px(0.), Pixels::max).ceil()) + t::UIGAP * 2.
         };
-        let (name, value) = (widest(|row| row.0.clone(), FontWeight(t::WEIGHT_BOLD)), widest(|row| row.1.into(), FontWeight::NORMAL).max(t::SIZE_SIDEBAR));
+        let name = widest(|row| row.0.clone(), t::TEXT_SIZE_1, FontWeight::SEMIBOLD);
+        let value = widest(|row| row.1.into(), t::TEXT_SIZE_2, FontWeight::NORMAL).max(t::SIZE_SIDEBAR);
         let last = rows.len().saturating_sub(1);
-        let cell = || div().flex_basis(px(0.)).px(px(t::UIGAP_THREEFOURTHS)).py(px(t::UIGAP_HALF));
+        let cell = || div().flex_basis(px(0.)).px(px(t::UIGAP)).py(px(t::UIGAP_HALF));
         let lines = rows.iter().enumerate().map(|(place, (label, words, children))| {
             let label = cell()
                 .relative()
@@ -1668,7 +1663,7 @@ impl Pen<'_, '_> {
                 .flex_shrink_0()
                 .min_w(px(name))
                 .child(SharedString::from(*label));
-            let label = label.font_weight(FontWeight(t::WEIGHT_BOLD)).text_color(theme.text_muted).whitespace_nowrap();
+            let label = label.text_size(px(t::TEXT_SIZE_1)).font_weight(FontWeight::SEMIBOLD).text_color(theme.text_subtle).whitespace_nowrap();
             let line = at.child("line").child(place);
             let own = cell().flex_grow(value).flex_shrink(1.).min_w_0().bg(tint(theme.contrast, 0.03 * self.view.touch.over(&line.id(), self.window)));
             let own = match children {
@@ -1676,7 +1671,7 @@ impl Pen<'_, '_> {
                 None => own.child(SharedString::from(words.to_string())),
             };
             let whole = self.touched(div().id(line.id()), line).flex().w_full();
-            whole.when(place < last, |own| own.border_b_1().border_color(theme.border)).child(label).child(own)
+            whole.when(place < last, |own| own.border_b_1().border_color(theme.border_subtle)).child(label).child(own)
         });
         let lines = lines.collect::<Vec<_>>();
         let own = div()
@@ -1870,14 +1865,12 @@ impl Pen<'_, '_> {
         }
         let (size, weight) = preset(text.preset);
         let default = match text.preset {
-            PaperTextPreset::Heading | PaperTextPreset::Section | PaperTextPreset::Hint => self.theme.text_subtle,
+            PaperTextPreset::Heading => self.theme.text_muted,
+            PaperTextPreset::Section | PaperTextPreset::Hint => self.theme.text_subtle,
             PaperTextPreset::Error => self.theme.danger_ink,
             _ => self.theme.text,
         };
-        let (words, looks) = match text.preset {
-            PaperTextPreset::Section => (text.children.to_uppercase().into(), Vec::new()),
-            _ => crate::styled::shown(&text.children, &text.colors, &self.theme),
-        };
+        let (words, looks) = crate::styled::shown(&text.children, &text.colors, &self.theme);
         div()
             .text_size(px(TEXT_SIZES[usize::from(text.size.unwrap_or(size)).min(TEXT_SIZES.len() - 1)] * self.tiled.zoom))
             .font_weight(FontWeight(text.weight.map_or(weight, f32::from)))
@@ -1938,27 +1931,25 @@ impl Pen<'_, '_> {
         let dismiss = (!quote.on_dismiss.is_none()).then(|| self.button(&dismiss, at.child("dismiss")));
         let theme = self.theme;
         let role = quote.variant.map(|variant| theme.role(variant));
-        let accent = role.unwrap_or(theme.border_emphasis);
+        let accent = role.unwrap_or(theme.text_subtle);
+        let border = role.map_or(theme.border.into(), |role| tint(role, 0.3));
         let background = role.map_or(theme.surface.into(), |role| mix(role, 0.08, theme.surface_raised));
-        let title = div().text_size(px(t::TEXT_SIZE_3)).font_weight(FontWeight::BOLD).child(SharedString::from(&quote.title));
-        let words = div().flex_1().min_w_0().flex().flex_col().gap(px(t::UIGAP_ONEFOURTH)).when(!quote.title.is_empty(), |own| own.child(title));
-        let inside = div()
+        let title = div().text_size(px(t::TEXT_SIZE_2)).font_weight(FontWeight::SEMIBOLD).child(SharedString::from(&quote.title));
+        let words = div().flex_1().min_w_0().flex().flex_col().gap(px(t::UIGAP_SIXTH)).when(!quote.title.is_empty(), |own| own.child(title));
+        div()
             .flex()
+            .flex_none()
             .map(|own| if quote.title.is_empty() { own.items_center() } else { own.items_start() })
             .gap(px(t::UIGAP))
-            .p(px(t::UIGAP_SIXFOURTHS))
-            .pl(px(t::UIGAP_SIXFOURTHS - t::THICKEST_BORDER_WIDTH))
-            .rounded_r(px(t::BORDER_RADIUS))
+            .p(px(t::UIGAP))
+            .rounded(px(t::BORDER_RADIUS))
+            .border_1()
+            .border_color(border)
             .bg(background)
-            .when(!quote.icon.is_empty(), |own| {
-                // An icon is a letter in the browser, on a line of its own height
-                let lower = if quote.title.is_empty() { 0. } else { t::BORDER_WIDTH + t::ICON_SIZE_LARGE * 0.1 };
-                own.child(icon(quote.icon.clone(), t::ICON_SIZE_LARGE).mt(px(lower)).text_color(accent))
-            })
-            .child(words.child(div().text_size(px(t::TEXT_SIZE_2)).font_weight(FontWeight::MEDIUM).children(children)))
-            .children(dismiss);
-        // The accent is what's left of the shape that the background doesn't cover
-        div().flex_none().rounded(px(t::BORDER_RADIUS)).bg(accent).child(div().ml(px(t::THICKEST_BORDER_WIDTH)).child(inside)).into_any_element()
+            .when(!quote.icon.is_empty(), |own| own.child(icon(quote.icon.clone(), t::ICON_SIZE_MEDIUM).text_color(accent)))
+            .child(words.child(div().text_size(px(t::TEXT_SIZE_2)).children(children)))
+            .children(dismiss)
+            .into_any_element()
     }
 
     fn error(&mut self, own: &PaperError, at: Place) -> AnyElement {
@@ -2040,7 +2031,7 @@ impl Pen<'_, '_> {
             .py(px(t::UIGAP_DOUBLE))
             .text_center()
             .when(!state.icon.is_empty(), |own| own.child(icon(state.icon.clone(), t::ICON_SIZE_HUGE).text_color(theme.text_faint)))
-            .child(div().text_size(px(t::TEXT_SIZE_4)).font_weight(FontWeight::SEMIBOLD).child(SharedString::from(&state.title)))
+            .child(div().text_size(px(t::TEXT_SIZE_3)).font_weight(FontWeight::SEMIBOLD).child(SharedString::from(&state.title)))
             .when(!state.description.is_empty(), |own| {
                 let words = div().max_w(px(t::SIZE_PANEL_SMALL)).text_size(px(t::TEXT_SIZE_2)).text_color(theme.text_subtle);
                 own.child(words.child(SharedString::from(&state.description)))
@@ -2072,8 +2063,10 @@ impl Pen<'_, '_> {
         let (height, padding, text, glyph) = match button.size {
             ControlSize::Tiny => (t::CONTROL_SIZE_TINY, t::UIGAP_THREEFOURTHS, t::TEXT_SIZE_2, t::ICON_SIZE_SMALL),
             ControlSize::Small => (t::FIELD_SIZE_SMALL, t::UIGAP, t::TEXT_SIZE_2, t::ICON_SIZE_SMALL),
-            ControlSize::Medium => (t::FIELD_SIZE_MEDIUM, t::UIGAP_SIXFOURTHS, t::TEXT_SIZE_3, t::ICON_SIZE_MEDIUM),
-            ControlSize::Large => (t::FIELD_SIZE_LARGE, t::UIGAP_DOUBLE, t::TEXT_SIZE_4, t::ICON_SIZE_LARGE),
+            ControlSize::Medium => {
+                (t::FIELD_SIZE_MEDIUM, t::UIGAP_SIXFOURTHS, t::TEXT_SIZE_2, if button.icon { t::ICON_SIZE_SMALL + t::UIGAP_SIXTH } else { t::ICON_SIZE_SMALL })
+            }
+            ControlSize::Large => (t::FIELD_SIZE_LARGE, t::UIGAP_DOUBLE, t::TEXT_SIZE_3, t::ICON_SIZE_MEDIUM),
         };
         let tiny = button.size == ControlSize::Tiny;
         let fill = if button.done { Some(theme.success) } else { role(&theme, button.variant) };
@@ -2119,7 +2112,7 @@ impl Pen<'_, '_> {
                 )
             }
             (None, PaperButtonVariant::Outline) => {
-                (tint(theme.contrast, 0.06 * share), mix(theme.text, hovered, theme.text_subtle), 2., 0.02 * (share - 1.).max(0.))
+                (tint(theme.contrast, 0.06 * share), mix(theme.text, hovered, theme.text_muted), 2., 0.02 * (share - 1.).max(0.))
             }
             (None, variant) => {
                 let ink = match variant {
@@ -2255,9 +2248,9 @@ impl Pen<'_, '_> {
         let flat = goes("flat", f32::from(u8::from(slides != to)), t::SHORT_TRANSITION, EASE);
         let touch = if toggle.disabled { 0. } else { self.view.touch.share(&at.id(), self.window) };
         let lift = (t::THICK_BORDER_WIDTH + (t::THICKEST_BORDER_WIDTH - t::THICK_BORDER_WIDTH) * touch).max(0.) * (1. - flat);
-        let (lift, size) = (self.window.pixel_snap(px(lift)), px(t::CONTROL_SIZE_TINY));
+        let (lift, size) = (self.window.pixel_snap(px(lift)), px(t::CONTROL_SIZE_INLINE));
         let edge = ink(mix(theme.primary_deep, turns, theme.border_strong));
-        let (glyph, color) = if checked { ("check", theme.success_ink) } else { ("close", theme.text_faint) };
+        let (glyph, color) = if checked { ("check", theme.primary) } else { ("close", theme.text_faint) };
         let round = || div().absolute().rounded(px(t::TOGGLE_RADIUS));
         let knob = round()
             .top(-lift)
@@ -2268,7 +2261,7 @@ impl Pen<'_, '_> {
             .bg(ink(theme.on_color.into()))
             .border_2()
             .border_color(edge)
-            .child(icon(glyph, t::ICON_SIZE_SMALL).font_weight(FontWeight(t::WEIGHT_EXTRABOLD)).text_color(ink(color.into())));
+            .child(icon(glyph, t::TEXT_SIZE_2).font_weight(FontWeight(t::WEIGHT_EXTRABOLD)).text_color(ink(color.into())));
         let off = mix(theme.border_emphasis, 0.5, theme.surface_raised);
         let track = round().inset_0().border_1().border_color(ink(theme.border_strong.into())).bg(ink(mix(theme.primary, turns, off)));
         // What the knob rises from stays where it is
@@ -2425,8 +2418,8 @@ impl Pen<'_, '_> {
                 }
                 Node::PaperListAction(action) => own.list_action(action, list, at.child(&action.key)),
                 // A line is between it and what's under it too
-                Node::PaperListLabel(label) if !menu && !across => own.list_label(label).into_any_element(),
-                Node::PaperListLabel(label) if menu => own.list_label(label).pb(px(t::UIGAP_ONEFOURTH)).into_any_element(),
+                Node::PaperListLabel(label) if !menu && !across => own.list_label(label).px(px(t::UIGAP)).into_any_element(),
+                Node::PaperListLabel(label) if menu => own.list_label(label).pt(px(t::UIGAP_THREEFOURTHS)).pb(px(t::UIGAP_ONEFOURTH)).into_any_element(),
                 node => own.node(node, at.child(place)),
             };
             list.children.iter().enumerate().map(draw).collect()
@@ -2513,16 +2506,12 @@ impl Pen<'_, '_> {
         let chooses = !item.disabled && (!item.on_click.is_none() || !on_change.is_none());
         let actions = self.nodes(&item.actions, at.child("actions"));
         let about = self.nodes(&item.about, at.child("about"));
-        let glyph = match (menu, list.compact) {
-            (true, _) => t::ICON_SIZE_MEDIUM,
-            (_, true) => t::ICON_SIZE_SMALL,
-            _ => t::ICON_SIZE_LARGE,
-        };
+        let glyph = if list.compact && !menu { t::ICON_SIZE_SMALL } else { t::ICON_SIZE_MEDIUM };
         let share = if chooses { self.view.touch.share(&at.id(), self.window) } else { 0. };
         let to = f32::from(u8::from(selected));
         let chosen = toward(at.child("chosen").id(), to, to, t::SHORT_TRANSITION, t::EASE_STANDARD, self.window, self.cx);
-        let lit = if menu { chosen.max(share) } else { 1. };
-        let ink = mix(theme.primary_ink, lit, theme.text_faint);
+        let lit = if menu { chosen.max(share) } else { chosen };
+        let ink = mix(theme.primary_ink, lit, if menu { theme.text_faint } else { theme.text_subtle });
         let front = match item.loader_status {
             // As wide as the icon it stands for, so the words of all rows start at one line
             Some(status) => {
@@ -2558,8 +2547,8 @@ impl Pen<'_, '_> {
             (true, ..) => (if self.pages.is_some() { t::UIGAP_THREEFOURTHS } else { t::UIGAP_HALF }, if across { t::UIGAP } else { t::UIGAP_THREEFOURTHS }),
             (_, true, true) => (t::UIGAP_ONEFOURTH, t::UIGAP_THREEFOURTHS),
             (_, true, false) => (t::UIGAP_HALF, t::UIGAP_THREEFOURTHS),
-            (_, _, true) if across => (t::UIGAP_HALF, t::UIGAP_THREEFOURTHS),
-            _ => (t::UIGAP_THREEFOURTHS, t::UIGAP_THREEFOURTHS),
+            (_, _, true) => (t::UIGAP_HALF, t::UIGAP),
+            _ => (t::UIGAP_THREEFOURTHS, t::UIGAP),
         };
         let line = div()
             .id(at.id())
@@ -2570,7 +2559,9 @@ impl Pen<'_, '_> {
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(t::UIGAP_HALF))
+            .gap(px(if menu || across || list.compact { t::UIGAP_HALF } else { t::UIGAP }))
+            // One of words alone is as tall as one with a small button
+            .when(!menu && !list.compact, |own| own.min_h(px(t::CONTROL_SIZE_SMALL + t::UIGAP)))
             .py(px(all_around))
             .pl(px(sides))
             .pr(px(match (menu, across) {
@@ -2587,13 +2578,15 @@ impl Pen<'_, '_> {
                     theme.text_subtle,
                 )),
                 false if across => {
-                    let outline = BoxShadow::new(px(0.), px(0.), theme.border.into()).spread_radius(px(t::BORDER_WIDTH));
+                    let outline = BoxShadow::new(px(0.), px(0.), theme.border_subtle.into()).spread_radius(px(t::BORDER_WIDTH));
                     own.bg(mix(theme.contrast, 0.03 * share, theme.surface_raised)).shadow(vec![outline])
                 }
                 // The lines lie over the rows next to it, and take no room of their own
                 false => {
-                    let line = || div().absolute().left_0().right_0().h(px(t::BORDER_WIDTH)).bg(theme.border);
-                    own.child(self.lies(mix(theme.contrast, 0.03 * share, theme.surface_raised), None))
+                    let line = || div().absolute().left_0().right_0().h(px(t::BORDER_WIDTH)).bg(theme.border_subtle);
+                    let ground = mix(theme.primary, 0.1 * chosen, mix(theme.contrast, 0.03 * share * (1. - chosen), theme.surface_raised));
+                    own.text_color(mix(theme.primary_ink, chosen, theme.text))
+                        .child(self.lies(ground, None))
                         .when(!first, |own| own.child(line().top(px(-t::BORDER_WIDTH))))
                         .when(!(list.standalone && last), |own| own.child(line().bottom(px(-t::BORDER_WIDTH))))
                 }
@@ -2601,9 +2594,7 @@ impl Pen<'_, '_> {
             .when(list.standalone && first, |own| own.rounded_t(corner))
             .when(list.standalone && last, |own| own.rounded_b(corner))
             .when(item.disabled, |own| own.opacity(t::OPACITY_DISABLED).cursor_not_allowed())
-            .when(chosen > 0. && !menu, |own| {
-                own.child(edge(if across { Axis::Horizontal } else { Axis::Vertical }, t::THICKEST_BORDER_WIDTH * chosen, self.cut(), theme.primary))
-            })
+            .when(chosen > 0. && !menu && across, |own| own.child(edge(t::THICKEST_BORDER_WIDTH * chosen, self.cut(), theme.primary)))
             .children(front)
             .child(
                 div()
@@ -2614,8 +2605,8 @@ impl Pen<'_, '_> {
                     .child(
                         div()
                             .truncate()
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_size(px(if menu || list.compact { t::TEXT_SIZE_2 } else { t::TEXT_SIZE_3 }))
+                            .font_weight(if menu { FontWeight::MEDIUM } else { FontWeight::SEMIBOLD })
+                            .text_size(px(t::TEXT_SIZE_2))
                             .child(words.clone()),
                     )
                     .when(!item.description.is_empty(), |own| {
@@ -2626,7 +2617,7 @@ impl Pen<'_, '_> {
                                 .gap(px(t::UIGAP_HALF))
                                 .children(item.status.map(|role| dot(theme.role(role))))
                                 .text_size(px(t::TEXT_SIZE_1))
-                                .font_weight(FontWeight::SEMIBOLD)
+                                .font_weight(FontWeight::MEDIUM)
                                 .text_color(theme.text_subtle)
                                 .child(match item.truncate {
                                     true => div().min_w_0().truncate().child(SharedString::from(&item.description)),
@@ -2680,11 +2671,12 @@ impl Pen<'_, '_> {
     fn list_label(&self, label: &PaperListLabel) -> Div {
         div()
             .flex_none()
-            .p(px(t::UIGAP_THREEFOURTHS))
+            .px(px(t::UIGAP_THREEFOURTHS))
+            .py(px(t::UIGAP_HALF))
             .text_size(px(t::TEXT_SIZE_1))
-            .font_weight(FontWeight::BOLD)
+            .font_weight(FontWeight::SEMIBOLD)
             .text_color(self.theme.text_subtle)
-            .child(SharedString::from(label.children.to_uppercase()))
+            .child(SharedString::from(&label.children))
     }
 
     fn modal(&mut self, modal: &PaperModal, at: Place) -> AnyElement {
@@ -2777,7 +2769,7 @@ impl Pen<'_, '_> {
                 };
                 body.flex_none().h(height)
             }
-            false => self.rolls(body.gap(px(t::UIGAP)).p(px(t::UIGAP_DOUBLE)), Axis::Vertical, &scroll, at),
+            false => self.rolls(body.gap(px(t::UIGAP)).p(px(t::INSET)), Axis::Vertical, &scroll, at),
         };
         let dialog = div()
             .id(at.id())
@@ -2961,7 +2953,6 @@ impl Pen<'_, '_> {
             .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
             .flex()
             .flex_col()
-            .gap(px(t::UIGAP_ONEFOURTH))
             .p(px(t::UIGAP_HALF))
             .min_w(px(t::SIZE_SIDEBAR * 0.7))
             .max_w(px(t::SIZE_MENU_MAX))
@@ -3005,13 +2996,14 @@ impl Pen<'_, '_> {
     /// `opens` is for one that has more beside it.
     fn menu_item(&mut self, item: &PaperContextMenuItem, picked: bool, opens: bool, at: Place) -> AnyElement {
         let theme = self.theme;
-        let (ink, over) = match item.danger {
-            true => (theme.danger_ink, tint(theme.danger, 0.12)),
-            false => (theme.primary_ink, mix(theme.contrast, 0.06, theme.surface_raised)),
-        };
         let (act, on, picks) = (self.act.clone(), item.on_click.clone(), item.picks);
         let lit = f32::from(u8::from(picked));
         let lit = toward(at.child("lit").id(), lit, lit, t::TINY_TRANSITION, EASE, self.window, self.cx);
+        // The words are read first, and only the one that's picked has color
+        let (words, ink, over) = match item.danger {
+            true => (theme.danger_ink.into(), theme.danger_ink.into(), theme.danger),
+            false => (mix(theme.primary_ink, lit, theme.text), mix(theme.primary_ink, lit, theme.text_subtle), theme.primary),
+        };
         div()
             .id(at.id())
             .role(Role::MenuItem)
@@ -3020,36 +3012,29 @@ impl Pen<'_, '_> {
             .flex_none()
             .items_center()
             .gap(px(t::UIGAP_THREEFOURTHS))
+            .min_h(px(t::CONTROL_SIZE_TINY))
             .px(px(t::UIGAP_THREEFOURTHS))
-            .py(px(t::UIGAP_HALF))
+            .py(px(t::UIGAP_THIRD))
             .rounded(px(t::BORDER_RADIUS_HALF))
-            .when(item.danger, |own| own.text_color(theme.danger_ink))
-            .bg(over.opacity(lit))
-            .when(!item.icon.is_empty(), |own| own.child(icon(item.icon.clone(), t::ICON_SIZE_MEDIUM).text_color(ink)))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_w_0()
-                    .child(div().truncate().child(SharedString::from(&item.children)))
-                    .when(!item.description.is_empty(), |own| {
-                        own.child(div().truncate().text_size(px(t::TEXT_SIZE_1)).text_color(theme.text_subtle).child(SharedString::from(&item.description)))
-                    }),
-            )
+            .text_size(px(t::TEXT_SIZE_2))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(words)
+            .bg(tint(over, 0.12 * lit))
+            .when(!item.icon.is_empty(), |own| own.child(icon(item.icon.clone(), t::ICON_SIZE_SMALL).text_color(ink)))
+            .child(div().flex().flex_col().flex_1().min_w_0().child(div().truncate().child(SharedString::from(&item.children))).when(
+                !item.description.is_empty(),
+                |own| {
+                    let about = div().truncate().text_size(px(t::TEXT_SIZE_1)).font_weight(FontWeight::NORMAL).text_color(theme.text_subtle);
+                    own.child(about.child(SharedString::from(&item.description)))
+                },
+            ))
             .when(!item.keybind.is_empty(), |own| {
                 own.child(
-                    div()
-                        .flex_none()
-                        .pl(px(t::UIGAP))
-                        .text_size(px(t::TEXT_SIZE_2))
-                        .text_color(theme.text_subtle)
-                        .opacity(0.85)
-                        .child(self.shortcut(&item.keybind)),
+                    div().flex_none().pl(px(t::UIGAP_DOUBLE)).text_size(px(t::TEXT_SIZE_1)).text_color(theme.text_subtle).child(self.shortcut(&item.keybind)),
                 )
             })
-            .when(item.checked, |own| own.child(icon("check", t::ICON_SIZE_SMALL).text_color(theme.primary)))
-            .when(opens, |own| own.child(icon("chevron_right", t::ICON_SIZE_SMALL).text_color(theme.text_subtle)))
+            .when(item.checked, |own| own.child(icon("check", t::ICON_SIZE_TINY).text_color(theme.primary_ink)))
+            .when(opens, |own| own.child(icon("chevron_right", t::ICON_SIZE_TINY).text_color(theme.text_faint)))
             .map(|own| match item.disabled {
                 _ if opens => own.cursor_pointer(),
                 true => own.opacity(0.45).cursor_not_allowed(),
@@ -3080,13 +3065,13 @@ impl Pen<'_, '_> {
     fn menu_header(&self, header: &PaperContextMenuHeader) -> AnyElement {
         div()
             .flex_none()
+            .truncate()
             .px(px(t::UIGAP_THREEFOURTHS))
-            .pt(px(t::UIGAP_HALF))
-            .pb(px(t::UIGAP_ONEFOURTH))
+            .py(px(t::UIGAP_THIRD))
             .text_size(px(t::TEXT_SIZE_1))
-            .font_weight(FontWeight::BOLD)
+            .font_weight(FontWeight::SEMIBOLD)
             .text_color(self.theme.text_subtle)
-            .child(SharedString::from(header.children.to_uppercase()))
+            .child(SharedString::from(&header.children))
             .into_any_element()
     }
 
@@ -3098,15 +3083,12 @@ impl Pen<'_, '_> {
     }
 }
 
-/// A line along the bottom of something, or down its left side, cut by its round corners.
-pub(crate) fn edge(axis: Axis, width: f32, cut: impl Fn(Bounds<Pixels>, &Window) -> Corners<Pixels> + 'static, color: Rgba) -> impl IntoElement {
+/// A line along the bottom of something, cut by its round corners.
+pub(crate) fn edge(width: f32, cut: impl Fn(Bounds<Pixels>, &Window) -> Corners<Pixels> + 'static, color: Rgba) -> impl IntoElement {
     let paint = move |bounds: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
         let whole = bounds.intersect(&window.content_mask().bounds);
         let corners = cut(whole, window);
-        let line = match axis {
-            Axis::Horizontal => Bounds::from_corners(point(whole.left(), whole.bottom() - px(width)), whole.bottom_right()),
-            Axis::Vertical => Bounds::from_corners(whole.origin, point(whole.left() + px(width), whole.bottom())),
-        };
+        let line = Bounds::from_corners(point(whole.left(), whole.bottom() - px(width)), whole.bottom_right());
         window.with_content_mask(Some(ContentMask { bounds: line }), |window| window.paint_quad(fill(whole, color).corner_radii(corners)));
     };
     canvas(|_, _, _| {}, paint).absolute().inset_0()

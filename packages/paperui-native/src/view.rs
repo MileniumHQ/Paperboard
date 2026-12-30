@@ -542,7 +542,7 @@ impl Render for PaperView {
             .flex()
             .flex_col()
             .font_family(FONT)
-            .text_size(px(16.))
+            .text_size(px(crate::TEXT_SIZE_2))
             .line_height(relative(crate::LEADING))
             .text_color(theme.text)
             .when(!over, |own| own.size_full())

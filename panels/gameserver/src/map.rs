@@ -96,7 +96,7 @@ impl Window {
         }
 
         let (mut notes, mut empty) = (Vec::new(), Vec::new());
-        let missing = PaperText { size: Some(3), color: Some(PaperColor::TextSubtle), children: self.say("map.noTerrain"), ..Default::default() };
+        let missing = PaperText { color: Some(PaperColor::TextSubtle), children: self.say("map.noTerrain"), ..Default::default() };
         let trouble = trouble.map(|why| PaperError {
             fill: land.is_none(),
             action: self.say("common.tryAgain"),

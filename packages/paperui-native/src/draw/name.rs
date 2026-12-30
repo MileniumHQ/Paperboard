@@ -58,7 +58,7 @@ pub fn name(words: &str, edge: Edge, radius: f32, fill: impl Into<Hsla>, theme: 
         .px(px(t::UIGAP_ONEFOURTH))
         .font_family(FONT_ROUNDED)
         .text_size(px(t::TEXT_SIZE_1))
-        .font_weight(FontWeight::BOLD)
+        .font_weight(FontWeight::SEMIBOLD)
         .line_height(px(HEIGHT))
         .text_color(ink)
         .child(canvas(move |bounds, _, _| noted.set(bounds), |_, _, _, _| {}).absolute().inset_0())

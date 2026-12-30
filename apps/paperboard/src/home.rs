@@ -223,9 +223,9 @@ impl Shell {
                         .justify_center()
                         .gap(px(ui::UIGAP_ONEFOURTH))
                         .text_center()
-                        .text_size(px(ui::TEXT_SIZE_4))
-                        .font_weight(FontWeight::BOLD)
-                        .when(panel.disabled, |own| own.text_color(theme.text_subtle).child(icon("power_off", ui::TEXT_SIZE_4)))
+                        .text_size(px(ui::TEXT_SIZE_3))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .when(panel.disabled, |own| own.text_color(theme.text_subtle).child(icon("power_off", ui::TEXT_SIZE_3)))
                         .child(div().min_w_0().child(name)),
                 )
                 .when_some(rests.filter(|_| !is_under), |own, why| own.tooltip(ui::hint(&why)))

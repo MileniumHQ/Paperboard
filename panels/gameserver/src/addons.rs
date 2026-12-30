@@ -414,7 +414,7 @@ impl Window {
     }
 
     pub fn installed_list(title: String, cards: Vec<Node>) -> Node {
-        let title = PaperText { size: Some(5), weight: Some(700), children: title, ..Default::default() };
+        let title = PaperText { size: Some(4), weight: Some(700), children: title, ..Default::default() };
         let cards = PaperGrid { key: "installed".into(), min: Some(PaperSize::CardMin), even: true, children: cards, ..Default::default() };
         PaperFlex { key: "has".into(), gap: PaperSpacing::Half, children: nodes![title, cards], ..Default::default() }.into()
     }
@@ -535,7 +535,7 @@ impl Window {
     /// What a library has, or `none`.
     pub fn offers(cards: Vec<Node>, none: &str) -> Node {
         if cards.is_empty() {
-            let words = PaperText { size: Some(3), color: Some(PaperColor::TextSubtle), children: none.into(), ..Default::default() };
+            let words = PaperText { color: Some(PaperColor::TextSubtle), children: none.into(), ..Default::default() };
             return PaperFlex { key: "none".into(), align: Align::Center, padding: PaperSpacing::Full, children: nodes![words], ..Default::default() }.into();
         }
         PaperGrid { key: "offers".into(), min: Some(PaperSize::CardMin), even: true, children: cards, ..Default::default() }.into()
@@ -594,7 +594,7 @@ impl Window {
         let going = self.browsing.doing == Some(Doing::Linking);
         let act = Action::new(Act::Link(id.into(), kind.id.into()));
         let children = nodes![
-            PaperText { size: Some(5), weight: Some(700), children: self.say("addons.link.title"), ..Default::default() },
+            PaperText { size: Some(4), weight: Some(700), children: self.say("addons.link.title"), ..Default::default() },
             PaperInput {
                 key: "url".into(),
                 icon: "link".into(),
@@ -664,14 +664,14 @@ impl Window {
             words.extend(nodes![PaperLink { href, children: say("openPage"), ..Default::default() }]);
         }
         words.extend(nodes![
-            PaperText { size: Some(5), weight: Some(700), children: name.clone(), ..Default::default() },
+            PaperText { size: Some(4), weight: Some(700), children: name.clone(), ..Default::default() },
             PaperText { size: Some(2), color: Some(PaperColor::TextSubtle), children: about, ..Default::default() }
         ]);
         let words = PaperFlex { gap: PaperSpacing::Onefourth, grow: true, min_width: Some(PaperSize::Field), children: words, ..Default::default() };
         let face = avatar(offer.map_or("", |own| &own.icon), kind.symbol, AvatarSize::Large);
         let mut children = nodes![PaperFlex { wrap: true, ..row(PaperSpacing::Full, nodes![face, words, buttons]) }];
         let part = |title: &str, body: Node| {
-            let title = PaperText { size: Some(3), weight: Some(700), children: self.say(title), ..Default::default() };
+            let title = PaperText { weight: Some(600), children: self.say(title), ..Default::default() };
             Node::from(PaperFlex { gap: PaperSpacing::Onefourth, children: nodes![title, body], ..Default::default() })
         };
         let quiet = |words: String| Node::from(PaperText { size: Some(2), color: Some(PaperColor::TextSubtle), children: words, ..Default::default() });
@@ -785,9 +785,9 @@ impl Window {
 
     /// The versions to choose from, by their IDs. One leaves nothing to choose.
     pub fn releases_menu(&self, all: Vec<(String, String)>, chosen: &str) -> Node {
-        let title = PaperText { size: Some(3), weight: Some(700), children: self.say("addons.modals.version"), ..Default::default() };
+        let title = PaperText { weight: Some(600), children: self.say("addons.modals.version"), ..Default::default() };
         let own: Node = match &all[..] {
-            [(_, only)] => PaperText { size: Some(3), color: Some(PaperColor::TextSubtle), children: only.clone(), ..Default::default() }.into(),
+            [(_, only)] => PaperText { color: Some(PaperColor::TextSubtle), children: only.clone(), ..Default::default() }.into(),
             _ => PaperSelectMenu {
                 key: "release".into(),
                 value: all.iter().find(|(id, _)| id == chosen).or(all.first()).map(|(id, _)| id.clone()).unwrap_or_default(),
@@ -836,7 +836,7 @@ impl Window {
 
     /// What else comes along, or can, and why it may not be a good idea.
     fn what_comes(&self, kind: &str, plan: &Plan, chosen: &Chosen) -> Vec<Node> {
-        let title = |words: &str| Node::from(PaperText { size: Some(3), weight: Some(700), children: self.say(words), ..Default::default() });
+        let title = |words: &str| Node::from(PaperText { weight: Some(600), children: self.say(words), ..Default::default() });
         let warning = |title: &str, words: String| {
             Node::from(PaperQuote {
                 variant: Some(PaperRole::Warning),
@@ -850,7 +850,7 @@ impl Window {
         if !plan.needs.is_empty() {
             children.push(title("addons.plan.alsoInstalls"));
             children.extend(plan.needs.iter().map(|own| {
-                let name = PaperText { size: Some(3), children: own.name.clone(), ..Default::default() };
+                let name = PaperText { children: own.name.clone(), ..Default::default() };
                 if own.version.as_ref().is_some_and(String::is_empty) {
                     // There's only one of it
                     return name.into();
@@ -966,7 +966,7 @@ impl Window {
         let say = |words: &str| self.of_kind(server, kind, words, &[]);
         let text = |words: String| Node::from(PaperText { preset: PaperTextPreset::Body, children: words, ..Default::default() });
         let head = |words: &str| Node::from(PaperText { preset: PaperTextPreset::Heading, children: self.say(words), ..Default::default() });
-        let name = |name: &str| Node::from(PaperText { size: Some(3), weight: Some(600), children: name.into(), ..Default::default() });
+        let name = |name: &str| Node::from(PaperText { weight: Some(600), children: name.into(), ..Default::default() });
         let part = |children| Node::from(PaperFlex { gap: PaperSpacing::Half, children, ..Default::default() });
         let both = |children| Node::from(PaperFlex { gap: PaperSpacing::Onefourth, children, ..Default::default() });
         let away = computer.away.is_some();
