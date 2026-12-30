@@ -35,6 +35,7 @@ use anyhow::{Context, Error, Result, bail, ensure};
 use paper::{
     BackupInfo, ConsoleLineType, HeldPort, PortProtocol, Ports,
     backups::Backups,
+    console::Console,
     images::Images,
     keep::{Ask, Found, Heard, Hearing, Kept, Tell},
     panel::Panel,
@@ -49,7 +50,6 @@ use tokio::{
 
 use crate::{
     WORDS,
-    console::Console,
     games::{self, Game, Its, Job, Lacks, Pending, Run, Runs, Said, Secrets, Stock, Told, options::Kind, swap, talks::Word},
     list::Saved,
     older,

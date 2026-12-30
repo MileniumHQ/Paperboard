@@ -5,6 +5,7 @@ pub mod blocks;
 mod change;
 pub mod cloud;
 mod component;
+pub mod console;
 pub mod everywhere;
 pub mod files;
 mod frame;

@@ -1,13 +1,14 @@
-//! What a server printed last, for everyone who shows it.
+//! What a program printed last, for everyone who shows it with a `PaperConsole`.
 use std::{
     collections::VecDeque,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
-use paper::{ConsoleLine, ConsoleLineType, FileInfo, files::Source, styled::Styled};
 use tokio::{io::AsyncWriteExt, sync::watch};
 
-/// What a console and its lines are fetched by: `console/<server>`.
+use crate::{ConsoleLine, ConsoleLineType, FileInfo, files::Source, styled::Styled};
+
+/// What a console and its lines are fetched by: `console/<name>`.
 pub const FILE: &str = "console";
 /// How many lines are kept for whoever looks later.
 const KEPT: usize = 1000;

@@ -6,7 +6,6 @@ mod catalog;
 mod chat;
 mod choosing;
 mod configs;
-mod console;
 mod crossplay;
 mod files;
 mod games;

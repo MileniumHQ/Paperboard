@@ -11,6 +11,7 @@ use paper::{
     BackupInfo, FileKind,
     backups::{Backups, Version, Versions},
     blocks::{Call, Choice, Does, Inputs, Said},
+    console::Console,
     files::{Fetcher, natural},
     problem::Problem,
 };
@@ -23,7 +24,6 @@ use tokio::{
 use crate::{
     GameServer, WORDS,
     catalog::{Answer, Query},
-    console::Console,
     games::{
         self, Endpoints, Game, Runs,
         options::{Field, Page, text},

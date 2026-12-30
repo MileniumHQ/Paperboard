@@ -7,6 +7,7 @@ use jiff::{SignedDuration, Timestamp};
 use paper::{
     BackupAt, BackupPlace, FileInfo, HeldPort, as_is,
     backups::{Backups, HOURS, Looked, MOST, NoBackup, Versions},
+    console,
     files::{Source, Why},
     images::{Found as Pictured, Images, Looking},
     keep::{Ask, Found, Kept},
@@ -22,7 +23,7 @@ use tokio::{
 };
 
 use crate::{
-    WORDS, console, files,
+    WORDS, files,
     games::{self, Pending, swap},
     list::{Last, List, NAME_MAX, PACK, Saved, Schedule, settings_of},
     older,
