@@ -281,7 +281,7 @@ async fn servers_and_what_they_run_are_made_by_blocks() {
     assert!(app.run("create-server", json!({ "game": "valheim", "name": "No", "software": "paper" })).await.unwrap_err().contains("runs on: steam"));
     let id = app.run("create-server", new("1.21.4")).await.unwrap();
     let id = id.as_str().unwrap();
-    assert_eq!((told(app, "software").await, told(app, "version").await), (json!("Paper"), json!("1.21.4")));
+    assert_eq!((told(app, "software").await, told(app, "version").await), (json!("paper"), json!("1.21.4")));
     let software = |own: &str, version: &str| json!({ "software": own, "version": version });
     app.run("accept-eula", of(id, none())).await.unwrap();
     assert!(app.read("modpack", of(id, none())).await.unwrap_err().contains("no block modpack"), "Paper takes none");

@@ -11,7 +11,8 @@ use crate::{
     words::{Server, Status},
 };
 
-/// A block, and which servers have it: those with one of these sets, or all of them without any.
+/// A block, and which servers have it: those with one of these sets, or all of them without any. The latter are there before
+/// any server is, so that one call can make a server and start it.
 type Of = (&'static [&'static str], Block);
 const EVERY: &[&str] = &[];
 
@@ -80,7 +81,7 @@ pub fn offer(servers: &[Server], lang: &str) -> Offer {
     all.add("", panel());
     for (sets, block) in blocks(servers) {
         let having = || here(servers).filter(|own| has(own, sets));
-        if having().next().is_some() {
+        if sets.is_empty() || having().next().is_some() {
             let is_all = having().count() == here(servers).count();
             all.add("", [if is_all { block } else { block.only_for(names(having())) }]);
         }
@@ -506,6 +507,9 @@ mod tests {
         let own = offer(&all, "en");
         let group = |id: &str| own.blocks.iter().find(|block| block.id == id).map(|own| own.group.as_str());
         assert_eq!([group("back-up"), group("install-plugin"), group("install-modpack"), group("wipe-map")], [Some(""), Some("A, C, D"), Some("C"), None]);
+        let before = offer(&[], "en");
+        assert!(["start-server", "why-stopped"].iter().all(|id| before.blocks.iter().any(|own| own.id == *id && own.group.is_empty())));
+        assert!(!before.blocks.iter().any(|own| own.id == "install-plugin"));
         assert_eq!((instead(&all, &all[1], "install-plugin"), instead(&all, &all[0], "install-plugin")), (Some("A, C, D".into()), None));
     }
 

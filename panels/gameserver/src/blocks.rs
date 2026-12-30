@@ -114,9 +114,10 @@ fn server_value(own: &Server) -> Value {
     json!({
         "id": own.id,
         "name": own.name,
-        "game": games::find(&own.game).map_or(own.game.as_str(), |game| game.name),
+        "game": own.game,
         "status": status(own),
-        "software": some(&own.facts.software),
+        // As the inputs take them
+        "software": some(&own.facts.software).and(some(&own.choice.software)),
         "version": some(&own.facts.version),
         "players": own.live.players,
         "most-players": own.live.max_players.or(own.facts.most),

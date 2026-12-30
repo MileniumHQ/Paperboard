@@ -23,8 +23,8 @@ const games = "dev.paperboard.gameserver";
 const server = "Survival";
 
 paperboard.listen(`${games}:player-joined`, { server }, async ({ player }) => {
-    const { players } = await paperboard.read(`${games}:server`, { server });
-    await paperboard.run(`${games}:say`, { server, message: `Welcome, ${player}! ${players.length} online.` });
+    const players = await paperboard.read(`${games}:players`, { server });
+    await paperboard.run(`${games}:say`, { server, message: `Welcome, ${player}! ${players.filter((one) => one.online).length} online.` });
 });
 ```
 

@@ -253,6 +253,7 @@ fn want(id: &str, block: &Block, name: String, mut inputs: Map<String, Value>) -
             let field = inputs.get("field").and_then(Value::as_str).unwrap_or_default().to_string();
             if !block.fields.iter().any(|own| own.key == field && own.asked) {
                 let all: Vec<_> = block.fields.iter().filter(|own| own.asked).map(|own| own.key.as_str()).collect();
+                ensure!(!all.is_empty(), "{id} is a type: what others give and take. search_blocks with it finds those.");
                 bail!("Say which `field` of {id} to read, and of which `value`. Its fields are: {}.", all.join(", "));
             }
             BlockWant::Field { block: name, field, value: inputs.remove("value").unwrap_or_default() }
