@@ -37,6 +37,7 @@ export interface Panel {
     blocks: boolean;
 }
 
+/** What an input can be now, when that's asked for. */
 export interface Choice {
     label: string;
     value: unknown;
@@ -45,12 +46,12 @@ export interface Choice {
 export interface Field {
     key: string;
     type: string;
-    name: string;
     description?: string;
     /** It can be left out. So can one with a `default`. */
     maybe?: boolean;
     default?: unknown;
-    choices?: Choice[];
+    /** All it can be. */
+    choices?: unknown[];
 }
 
 export interface Block {
@@ -58,7 +59,6 @@ export interface Block {
     id: string;
     /** It's used in one of the projects that have this set: `panel:project/kind.id`. */
     set?: string;
-    name: string;
     description?: string;
     inputs?: Field[];
     /** The type of what it gives. */

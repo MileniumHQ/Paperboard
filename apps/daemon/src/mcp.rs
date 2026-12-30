@@ -739,18 +739,10 @@ impl Offered {
 
     /// How many of these words a block has, and then how well they fit.
     fn score(&self, block: &Block, words: &[&str]) -> (usize, usize) {
-        let category = self.offer.iter().flat_map(|offer| &offer.categories).find(|own| own.id == block.category).map_or("", |own| &own.name);
         let projects: String = self.having(block).iter().map(|own| format!("{} {} ", own.id, own.name)).collect();
-        let inputs: String = block.inputs.iter().map(|own| format!("{} {} ", own.key, choices(&own.choices))).collect();
-        let places = [
-            (block.name.clone(), 4),
-            (block.id.clone(), 3),
-            (category.into(), 2),
-            (format!("{} {}", self.info.id, self.info.name_in("en")), 2),
-            (projects, 2),
-            (inputs, 2),
-            (block.description.clone(), 1),
-        ];
+        let inputs: String = block.inputs.iter().map(|own| format!("{} {} ", own.key, joined(&own.choices, " "))).collect();
+        let places =
+            [(block.id.clone(), 4), (format!("{} {}", self.info.id, self.info.name_in("en")), 2), (projects, 2), (inputs, 2), (block.description.clone(), 1)];
         let places = places.map(|(text, weight)| (text.to_lowercase(), weight));
         // Where a word begins: "server" is in "game-server", but "to" isn't in "stop"
         let has = |text: &str, word: &str| text.split(|own: char| !own.is_alphanumeric()).any(|own| own.starts_with(word.strip_suffix('s').unwrap_or(word)));
@@ -794,18 +786,18 @@ fn projects(all: &[&Project]) -> String {
 /// Blocks to a line each, under their panels. The best are first when they're searched.
 fn list(at: &Paperboard, all: &[Offered], query: &str) -> String {
     let query = query.to_lowercase();
-    let words: Vec<&str> = query.split(|own: char| !own.is_alphanumeric()).filter(|word| !word.is_empty()).collect();
+    let typed: Vec<&str> = query.split(|own: char| !own.is_alphanumeric()).filter(|word| !word.is_empty()).collect();
     // Short ones ("a", "to") are nearly everywhere, unless they're all there is ("ip")
-    let long: Vec<&str> = words.iter().filter(|word| word.chars().count() > 2).copied().collect();
-    let words = &if long.is_empty() { words } else { long };
-    let blocks = all.iter().flat_map(|own| own.blocks().map(move |block| (own.score(block, words), own, block)));
-    let mut found: Vec<_> = blocks.filter(|((has, _), ..)| words.is_empty() || *has > 0).collect();
+    let long: Vec<&str> = typed.iter().filter(|word| word.chars().count() > 2).copied().collect();
+    let sought = &if long.is_empty() { typed } else { long };
+    let blocks = all.iter().flat_map(|own| own.blocks().map(move |block| (own.score(block, sought), own, block)));
+    let mut found: Vec<_> = blocks.filter(|((has, _), ..)| sought.is_empty() || *has > 0).collect();
     // Those with every word, if there are any
-    if found.iter().any(|((has, _), ..)| *has == words.len()) {
-        found.retain(|((has, _), ..)| *has == words.len());
+    if found.iter().any(|((has, _), ..)| *has == sought.len()) {
+        found.retain(|((has, _), ..)| *has == sought.len());
     }
     found.sort_by_key(|(score, ..)| Reverse(*score));
-    let most = if words.is_empty() { LISTED } else { HITS };
+    let most = if sought.is_empty() { LISTED } else { HITS };
     let shown = &found[..found.len().min(most)];
 
     let mut out = if at.computer == 0 { String::new() } else { format!("On {}:\n", at.computers[at.computer].name) };
@@ -877,17 +869,14 @@ pub fn line(block: &Block) -> String {
     if block.dangerous {
         out += " DANGEROUS";
     }
-    let about = if block.description.is_empty() { &block.name } else { &block.description };
-    out + " — " + about
+    if block.description.is_empty() { out } else { out + " — " + &block.description }
 }
 
 /// An input, or what's in a value: what it's called and what it can be.
 fn field(own: &Field) -> String {
     let is_named_so = own.key == own.kind;
     let kind = match (own.min, own.max) {
-        _ if !own.choices.is_empty() => {
-            own.choices.iter().map(|own| own.value.as_str().map_or_else(|| own.value.to_string(), Into::into)).collect::<Vec<_>>().join("|")
-        }
+        _ if !own.choices.is_empty() => joined(&own.choices, "|"),
         (Some(min), Some(max)) => format!("{min}..{max}"),
         _ => own.kind.clone(),
     };
@@ -952,7 +941,7 @@ async fn describe(at: &mut Paperboard, panels: &[PanelInfo], id: &str, known: &M
     };
 
     let kind = format!("{:?}", block.kind).to_lowercase();
-    let mut out = format!("{}:{name} — {} ({}{kind})\n", own.info.id, block.name, if block.dangerous { "dangerous " } else { "" });
+    let mut out = format!("{}:{name} ({}{kind})\n", own.info.id, if block.dangerous { "dangerous " } else { "" });
     if !block.description.is_empty() {
         _ = writeln!(out, "{}", block.description);
     }
@@ -964,12 +953,12 @@ async fn describe(at: &mut Paperboard, panels: &[PanelInfo], id: &str, known: &M
     }
     for (place, field) in block.inputs.iter().enumerate() {
         let base = of_type(&field.kind).map(|(_, kind)| [kind.gives.as_str(), if kind.description.is_empty() { "" } else { ": " }, &kind.description].concat());
-        let mut facts = vec![format!("{}{} \"{}\"", field.kind, base.map(|base| format!(" ({base})")).unwrap_or_default(), field.name)];
+        let mut facts = vec![format!("{}{}", field.kind, base.map(|base| format!(" ({base})")).unwrap_or_default())];
         if !field.default.is_null() {
             facts.push(format!("{} when left out", field.default));
         }
         if !field.choices.is_empty() {
-            facts.push(format!("one of: {}", choices(&field.choices)));
+            facts.push(format!("one of: {}", joined(&field.choices, ", ")));
         }
         if field.asks && !field.follows.iter().all(|key| known.contains_key(key)) {
             facts.push(format!("what it can be depends on {}: give that in `inputs` to see it", field.follows.join(" and ")));
@@ -987,8 +976,7 @@ async fn describe(at: &mut Paperboard, panels: &[PanelInfo], id: &str, known: &M
             "file" | "image" => Some("a file as a block gave it, or its full path on this computer".into()),
             _ => None,
         });
-        let about = if field.description.is_empty() { String::new() } else { format!(" — {}", field.description) };
-        _ = writeln!(out, "  {}{}: {}{about}", field.key, if field.maybe { "?" } else { "" }, facts.join("; "));
+        _ = writeln!(out, "  {}{}: {}{}", field.key, if field.maybe { "?" } else { "" }, facts.join("; "), about(field));
     }
     let or_nothing = |maybe: bool| if maybe { " or nothing" } else { "" };
     match block.kind {
@@ -1015,13 +1003,20 @@ async fn describe(at: &mut Paperboard, panels: &[PanelInfo], id: &str, known: &M
                 _ = writeln!(out, "{}:{} {words}:", by.info.id, kind.id);
             }
             for field in fields {
-                let about = if field.description.is_empty() { &field.name } else { &field.description };
                 let place = if field.in_project { ", of a project: panel:project/type" } else { "" };
-                _ = writeln!(out, "  {}: {}{}{place} — {about}", field.key, field.kind, or_nothing(field.maybe));
+                _ = writeln!(out, "  {}: {}{}{place}{}", field.key, field.kind, or_nothing(field.maybe), about(field));
             }
         }
     }
     Ok(out.trim_end().into())
+}
+
+fn about(field: &Field) -> String {
+    if field.description.is_empty() { String::new() } else { format!(" — {}", field.description) }
+}
+
+fn joined(all: &[Value], between: &str) -> String {
+    all.iter().map(|own| own.as_str().map_or_else(|| own.to_string(), Into::into)).collect::<Vec<_>>().join(between)
 }
 
 fn choices(all: &[Choice]) -> String {

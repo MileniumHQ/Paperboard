@@ -41,64 +41,117 @@ pub fn offer(lang: &str) -> Offer {
     let mut all = Offer::default();
     all.add(
         "",
-        "",
-        "",
         [
-            kind("item", "text").icon("draft").with([
+            kind("item", "text").about("A file or folder in the drive, by its path from the drive's top, such as Photos/beach.jpg").with([
                 text("name").asked(),
                 flag("folder").asked(),
-                number("size").asked(),
+                number("size").about("A file's size in bytes; 0 for a folder").asked(),
                 field("modified", "timestamp").asked(),
-                text("parent").asked(),
+                text("parent").about("The folder it's in; empty at the drive's top").asked(),
             ]),
-            kind("place", "text").icon("folder_special").with([text("name").asked()]).listed(),
-            kind("computer", "text").icon("computer").with([text("name").asked()]).listed(),
+            kind("place", "text")
+                .about("A place Drive shows, by its folder on this computer: Drive's own files, a disk plugged in, or a linked folder")
+                .with([text("name").asked()])
+                .listed(),
+            kind("computer", "text").about("One of the computers paired with this one, or this one").with([text("name").asked()]).listed(),
         ],
     );
     all.add(
-        "drive",
-        "hard_drive",
         "",
         [
-            command("create-folder").icon("create_new_folder").with([text("name"), text("folder").maybe()]).gives("item"),
-            command("copy").icon("content_copy").with([own("item"), own("computer").maybe(), text("folder").maybe()]).gives("item"),
-            command("restore").icon("history").with([own("item"), field("time", "timestamp").maybe()]).gives("item"),
-            command("rename").icon("edit").with([own("item"), text("name")]).gives("item"),
-            command("move").icon("drive_file_move").with([own("item"), text("folder").maybe()]).gives("item"),
-            command("delete").icon("delete").with([own("item")]),
-            command("star").icon("star").with([own("item")]),
-            command("unstar").icon("star").with([own("item")]),
-            command("put-back").icon("restore_from_trash").with([text("item")]).gives("item"),
-            command("delete-immediately").icon("delete_forever").with([text("item")]).dangerous(),
-            command("empty-trash").icon("delete_forever").dangerous(),
-            command("protect-folder").icon("shield").with([text("folder").maybe(), number("hours").default(24), number("keep").default(14)]),
-            command("unprotect-folder").icon("remove_moderator").with([text("folder").maybe()]),
-            command("change-backup-schedule").icon("schedule").with([text("folder").maybe(), number("hours").default(24), number("keep").default(14)]),
-            command("back-up-now").icon("backup").with([text("folder").maybe()]),
-            command("link-folder").icon("add_link").with([text("folder")]).dangerous(),
-            command("unlink-folder").icon("link_off").with([text("folder")]),
-            command("eject-disk").icon("eject").with([text("folder")]),
-            command("write-text-file").icon("edit_document").with([text("text"), text("file")]).gives("item"),
-            command("save-file").icon("save").with([own("file"), text("path").maybe()]).gives("item"),
-            value("files-in-folder", "list<item>").icon("folder_open").with([text("folder").maybe()]),
-            value("find-files", "list<item>").icon("search").with([text("words"), text("folder").maybe()]),
-            value("backed-up-folders", "list<text>").icon("shield"),
-            value("starred-items", "list<item>").icon("star"),
-            value("recent-files", "list<item>").icon("schedule"),
-            value("trash", "list<text>").icon("delete"),
-            value("zip", "file").icon("folder_zip").with([own("item")]),
-            value("file", "file").icon("draft").with([field("file", "item")]),
-            value("text-of-file", "text").icon("article").with([field("file", "item")]),
-            event("disk-plugged-in").icon("usb").tells([text("name"), text("folder")]),
-            event("disk-unplugged").icon("usb_off").tells([text("name"), text("folder")]),
-            event("file-added").icon("note_add").with([own("place").narrows("place")]).tells([text("file"), text("name"), own("place"), own("item").maybe()]),
-            event("file-changed").icon("edit_document").with([own("place").narrows("place")]).tells([
-                text("file"),
+            command("create-folder")
+                .about("Makes a folder; leave the folder it goes in empty for the drive's top")
+                .with([text("name"), text("folder").maybe()])
+                .gives("item"),
+            command("copy")
+                .about("Copies a file or folder into a folder, from this computer's drive or another's; one of the same name stays, and the copy is numbered")
+                .with([own("item"), own("computer").about("Whose drive it's in; this computer's when left out").maybe(), text("folder").maybe()])
+                .gives("item"),
+            command("restore")
+                .about("Puts a file or folder of a backed-up folder back as its newest backup by that time held it, and moves what is there now to the trash; the newest backup when the time is 0 or left out")
+                .with([own("item"), field("time", "timestamp").maybe()])
+                .gives("item"),
+            command("rename").about("Gives a file or folder a new name, in the folder it's in").with([own("item"), text("name")]).gives("item"),
+            command("move")
+                .about("Moves a file or folder into another folder; leave the folder empty for the drive's top")
+                .with([own("item"), text("folder").maybe()])
+                .gives("item"),
+            command("delete").about("Moves a file or a folder to the trash, where it stays for 30 days").with([own("item")]),
+            command("star").about("Gives a file or folder a star, so it shows in Starred").with([own("item")]),
+            command("unstar").about("Takes the star away from a file or folder").with([own("item")]),
+            command("put-back")
+                .about("Puts a deleted file or folder back where it was; the newest, when the trash has several from there")
+                .with([text("item")])
+                .gives("item"),
+            command("delete-immediately")
+                .about("Deletes something in the trash for good; the newest, when the trash has several from there")
+                .with([text("item")])
+                .dangerous(),
+            command("empty-trash").about("Deletes everything in the drive's trash for good").dangerous(),
+            command("protect-folder")
+                .about("Backs a folder up every so many hours (1, 3, 6, 12, 24 or 168) and keeps the newest backups; leave the folder empty for the whole drive")
+                .with([text("folder").maybe(), number("hours").default(24), number("keep").default(14)]),
+            command("unprotect-folder").about("Makes no more backups of a folder; the ones it has stay").with([text("folder").maybe()]),
+            command("change-backup-schedule")
+                .about("Backs a folder that is backed up on a schedule up every so many hours (1, 3, 6, 12, 24 or 168) and keeps that many of the newest")
+                .with([text("folder").maybe(), number("hours").default(24), number("keep").default(14)]),
+            command("back-up-now").about("Makes a backup now of a folder that is backed up on a schedule").with([text("folder").maybe()]),
+            command("link-folder")
+                .about("Shows a folder of this computer in Drive's sidebar, by its full path; its files stay where they are")
+                .with([text("folder")])
+                .dangerous(),
+            command("unlink-folder")
+                .about("Stops showing a linked folder in Drive, by its full path; its files stay where they are")
+                .with([text("folder")]),
+            command("eject-disk")
+                .about("Lets a disk go so it can be pulled out, by the folder its files are in, as When a Disk Is Plugged In gives it")
+                .with([text("folder")]),
+            command("write-text-file")
+                .about("Writes text to a file, replacing what it held, and makes the folders on its path")
+                .with([text("text"), text("file")])
+                .gives("item"),
+            command("save-file")
+                .about("Saves a file another block gave, such as a world's export, replacing what was there, and makes the folders on its path")
+                .with([own("file"), text("path").about("Where it goes, with its name; the drive's top, under the file's own name, when left out").maybe()])
+                .gives("item"),
+            value("files-in-folder", "list<item>")
+                .about("The files and folders in a folder of the drive, folders first; leave the folder empty for the drive's top")
+                .with([text("folder").maybe()]),
+            value("find-files", "list<item>")
+                .about("The files and folders whose names have these words, in a folder and all it holds; leave the folder empty for the whole drive")
+                .with([text("words"), text("folder").maybe()]),
+            value("backed-up-folders", "list<text>").about("The folders of the drive that are backed up on a schedule"),
+            value("starred-items", "list<item>").about("The files and folders of the drive with a star, the last one starred first"),
+            value("recent-files", "list<item>").about("The files of the drive opened or brought in lately, the last first"),
+            value("trash", "list<text>").about("What is in the drive's trash, by where each was, the last deleted first"),
+            value("zip", "file").about("A file or folder of the drive packed into one zip, to hand to another block or save").with([own("item")]),
+            value("file", "file")
+                .about("A file in the drive, to hand to another block: a picture for a server's icon, or a world to import")
+                .with([field("file", "item")]),
+            value("text-of-file", "text").about("What a text file in the drive says").with([field("file", "item")]),
+            event("disk-plugged-in")
+                .about("Fires when a disk is plugged into this computer, such as a USB drive or an SD card")
+                .tells([text("name"), text("folder").about("Where its files are on this computer")]),
+            event("disk-unplugged")
+                .about("Fires when a disk leaves this computer, ejected or pulled out")
+                .tells([text("name"), text("folder").about("Where its files were on this computer")]),
+            event("file-added")
+                .about("Fires when a file is added to Drive's own files, a disk or a linked folder: saved, copied or moved in, once it's whole; each file of a folder moved in fires")
+                .with([own("place").narrows("place")])
+                .tells([text("file").about("Where it is on this computer"), text("name"), own("place"), own("item").about("The file, when it's in Drive's own files").maybe()]),
+            event("file-changed")
+                .about("Fires when a file in Drive's own files, a disk or a linked folder is saved again")
+                .with([own("place").narrows("place")])
+                .tells([
+                text("file").about("Where it is on this computer"),
                 text("name"),
                 own("place"),
-                own("item").maybe(),
+                own("item").about("The file, when it's in Drive's own files").maybe(),
             ]),
-            event("file-removed").icon("scan_delete").with([own("place").narrows("place")]).tells([text("file"), text("name"), own("place")]),
+            event("file-removed")
+                .about("Fires when a file leaves Drive's own files, a disk or a linked folder: deleted, put in the trash, or moved out; each file of a folder that goes fires")
+                .with([own("place").narrows("place")])
+                .tells([text("file").about("Where it was on this computer"), text("name"), own("place")]),
         ],
     );
     let small = [(2, 1), (2, 2)];
@@ -460,9 +513,7 @@ impl Drive {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn every_block_has_its_words() {
-        for lang in ["en", "es-419", "fr-CA"] {
-            assert_eq!(super::offer(lang).mistakes(), Vec::<String>::new(), "{lang}");
-        }
+    fn every_block_is_whole() {
+        assert_eq!(super::offer("en").mistakes(), Vec::<String>::new());
     }
 }

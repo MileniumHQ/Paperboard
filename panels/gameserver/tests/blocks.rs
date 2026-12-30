@@ -362,7 +362,7 @@ async fn what_software_keeps_in_its_own_files_is_set_by_blocks() {
     };
     assert_eq!(choices(app, "setting", "").await[0], json!({ "label": "Bedrock port (Geyser)", "value": "geyser.port" }));
     assert_eq!(choices(app, "value", "geyser.cooldown-type").await[1], json!({ "label": "Above the hotbar", "value": "hotbar" }));
-    assert_eq!(choices(app, "value", "geyser.emotes").await[0], json!({ "label": "on", "value": "true" }));
+    assert_eq!(choices(app, "value", "geyser.emotes").await[0], json!({ "label": "true", "value": "true" }));
     assert_eq!(choices(app, "value", "geyser.port").await, json!([]));
 
     run(app, "set-loader-setting", tnt("20".into())).await.unwrap();

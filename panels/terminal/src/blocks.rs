@@ -35,54 +35,75 @@ fn choice(saved: &Saved) -> Choice {
 pub fn offer(lang: &str, saved: &[Saved]) -> Offer {
     let mut all = Offer::default();
     let about = [text("name").asked(), text("program").asked(), text("folder").asked(), flag("split").asked()];
-    all.add("", "", "", [kind("tab", "text").icon("terminal").with(about).listed()]);
+    all.add("", [kind("tab", "text").about("A terminal tab, and the shell running in it").with(about).listed()]);
     let ended = || [own("tab"), flag("succeeded"), number("exit-code"), text("result")];
     all.add(
-        "tabs",
-        "tab",
         "",
         [
-            command("new-tab").icon("add").with([text("name").maybe(), text("folder").maybe()]).gives("tab"),
-            command("split-tab").icon("vertical_split").with([own("tab"), text("direction").one_of(["right", "down"])]),
-            command("unsplit-tab").icon("close_fullscreen").with([own("tab")]),
-            command("rename-tab").icon("edit").with([own("tab"), text("name")]),
-            command("show-tab").icon("visibility").with([own("tab")]),
-            command("move-tab").icon("swap_horiz").with([own("tab"), number("position").whole().least(1.)]),
-            command("close-tab").icon("close").with([own("tab")]),
-            command("run-in-tab").icon("keyboard_return").with([text("command"), own("tab")]).dangerous(),
-            command("type-in-tab").icon("keyboard").with([text("text"), own("tab")]).dangerous(),
-            value("tabs", "list<tab>").icon("tab").changes(),
-            value("active-tab", "tab").icon("tab").changes(),
-            value("output", "text").icon("article").with([number("lines").whole().within(1., 1000.), own("tab")]),
-            event("tab-opened").icon("add").tells([own("tab"), text("name")]),
-            event("tab-closed").icon("close").with([own("tab").narrows("tab")]).tells([own("tab"), text("name")]),
-            event("terminal-exit").icon("logout").with([own("tab").narrows("tab")]).tells(ended()),
-            event("command-finished").icon("keyboard_return").with([own("tab").narrows("tab")]).tells(ended()).tells([text("command")]),
+            command("new-tab")
+                .about("Opens a terminal tab with a shell of its own, in the folder given or the home folder")
+                .with([text("name").maybe(), text("folder").maybe()])
+                .gives("tab"),
+            command("split-tab")
+                .about("Opens a second shell beside the tab's, in the folder the first is in")
+                .with([own("tab"), text("direction").one_of(["right", "down"])]),
+            command("unsplit-tab").about("Ends the second shell of a split tab").with([own("tab")]),
+            command("rename-tab").with([own("tab"), text("name")]),
+            command("show-tab").about("Switches the open Terminal windows to the tab, and makes it the Active Tab").with([own("tab")]),
+            command("move-tab").about("Moves the tab to a place in the tab bar; 1 is the first").with([own("tab"), number("position").whole().least(1.)]),
+            command("close-tab").about("Ends the tab's shell and deletes what it printed").with([own("tab")]),
+            command("run-in-tab").about("Types a command into the tab's shell and presses Enter").with([text("command"), own("tab")]).dangerous(),
+            command("type-in-tab").about("Sends keystrokes to the tab's shell, without pressing Enter").with([text("text"), own("tab")]).dangerous(),
+            value("tabs", "list<tab>").about("The open terminal tabs, in tab-bar order").changes(),
+            value("active-tab", "tab").about("This computer's tab last shown in the Terminal panel").changes(),
+            value("output", "text").about("The last lines a tab's shell printed").with([number("lines").whole().within(1., 1000.), own("tab")]),
+            event("tab-opened").about("Fires when a terminal tab is opened, from the panel or a block").tells([own("tab"), text("name")]),
+            event("tab-closed")
+                .about("Fires when a terminal tab is closed; the tab is gone, so its Name is given here")
+                .with([own("tab").narrows("tab")])
+                .tells([own("tab"), text("name")]),
+            event("terminal-exit").about("Fires when the shell in a tab exits").with([own("tab").narrows("tab")]).tells(ended()),
+            event("command-finished")
+                .about("Fires when a command typed into a tab ends; bash, zsh, fish and PowerShell say so, sh and cmd don't")
+                .with([own("tab").narrows("tab")])
+                .tells(ended())
+                .tells([text("command").about("The command line as typed; empty when the shell didn't keep it")]),
         ],
     );
-    all.add("shell", "terminal", "", [command("run-shell-command").icon("terminal").with([text("command")]).gives("text").dangerous()]);
+    all.add(
+        "",
+        [command("run-shell-command")
+            .about("Runs a command in a shell of its own, waits for it, and gives back its standard output; fails if it exits with an error")
+            .with([text("command")])
+            .gives("text")
+            .dangerous()],
+    );
     let about = [text("name").asked(), text("command").asked(), flag("running").asked(), text("last-result").asked(), number("last-exit-code").asked().maybe()];
-    all.add("", "", "", [kind(SAVED, "text").icon("bookmark").with(about).listed()]);
+    all.add("", [kind(SAVED, "text").about("A command saved in the Terminal panel").with(about).listed()]);
     let which = || field("command", SAVED);
     all.add(
-        "saved",
-        "bookmarks",
         "",
         [
             command("save-command")
-                .icon("bookmark_add")
+                .about("Saves a command to run later from the panel or Home")
                 .with([text("command").longest(LONGEST_COMMAND), text("name").maybe().longest(LONGEST_NAME)])
                 .gives(SAVED),
-            command("remove-saved-command").icon("bookmark_remove").with([which()]),
-            command("run-saved-command").icon("play_arrow").with([which()]).dangerous(),
-            command("stop-saved-command").icon("stop").with([which()]),
-            value("saved-commands", "list<saved-command>").icon("bookmarks").changes(),
-            event("saved-command-finished").icon("flag").with([which().narrows("command")]).tells([
-                which(),
-                flag("succeeded"),
-                number("exit-code").maybe(),
-                text("result"),
-            ]),
+            command("remove-saved-command").with([which()]),
+            command("run-saved-command")
+                .about("Starts a saved command without waiting for it; When a Saved Command Finishes says how it ended")
+                .with([which()])
+                .dangerous(),
+            command("stop-saved-command").about("Stops a saved command that is running, and waits for it to end").with([which()]),
+            value("saved-commands", "list<saved-command>").about("The commands saved in the Terminal panel").changes(),
+            event("saved-command-finished")
+                .about("Fires when a run of a saved command ends: it exited, timed out or failed")
+                .with([which().narrows("command")])
+                .tells([
+                    which(),
+                    flag("succeeded").about("It exited with code 0"),
+                    number("exit-code").about("None when it was stopped, timed out or failed to start").maybe(),
+                    text("result").about("How it ended: Exit 0, Stopped, Timed out, or why it failed"),
+                ]),
         ],
     );
     all.widgets.push(widget(PINNED, &[(2, 1)]).asks(COMMAND, saved.iter().map(choice)));
@@ -264,9 +285,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn they_are_whole_and_have_words() {
-        for lang in ["en", "es", "fr"] {
-            assert_eq!(offer(lang, &[]).mistakes(), Vec::<String>::new());
-        }
+    fn they_are_whole() {
+        assert_eq!(offer("en", &[]).mistakes(), Vec::<String>::new());
     }
 }

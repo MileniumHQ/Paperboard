@@ -1,5 +1,5 @@
 //! Blocks: what a panel can do, know and tell, for whoever isn't a person at one of its windows, such
-//! as a flow in the Blocks panel, an agent or a script.
+//! as an agent, a script or Home.
 //!
 //! Whoever uses them opens a line to a panel, on any computer, with an `OpenView` that has `by`. On it
 //! goes a `BlockAsk` one way and `BlockAnswer`s the other, all plain JSON. The daemon starts the panel
@@ -8,7 +8,9 @@
 //! - There are four kinds: a command does something, a value is read, an event tells that something
 //!   happened, and a type says what the others take and give.
 //! - A block is named `kind.id`, or `project/kind.id` when it's about one of the panel's projects, such
-//!   as a server or a bot. People's flows name them so, which is why a name or a key never changes.
+//!   as a server or a bot.
+//! - What's said of one is English, in the code beside it: agents and scripts read it. Errors are in the
+//!   language of whoever asks, as they can end up before a person.
 //! - Types are `text`, `number`, `boolean`, `timestamp` and `duration` (milliseconds), `color`
 //!   (`#rrggbb`), `url`, `file` and `image` (a `BlockFile`), `secret` (`{"secret": text}`) and `any`,
 //!   one of the panel's own by its ID, another panel's as `panel:id`, or `list<…>` of those.
@@ -117,7 +119,6 @@ pub enum BlockNews {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Offer {
-    pub categories: Vec<Category>,
     pub blocks: Vec<Block>,
     pub projects: Vec<Project>,
     /// The panels of this computer, from Paperboard itself.
@@ -150,25 +151,12 @@ pub struct WidgetOption {
     pub choices: Vec<Choice>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct Category {
-    pub id: String,
-    pub name: String,
-    /// A Material Symbol.
-    pub icon: String,
-}
-
 /// Something of the panel's that blocks are about, such as one server.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Project {
     pub id: String,
     pub name: String,
-    pub icon: String,
-    /// A `data:` address, when it has a picture.
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub image: String,
     /// Which `Block::set`s it has. They're listed once, however many projects have them.
     pub sets: Vec<String>,
 }
@@ -199,24 +187,15 @@ pub struct Block {
     /// Empty for one of the panel as a whole. Otherwise it's used in a project that has this set.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub set: String,
-    pub name: String,
+    /// What there's to know that its ID doesn't say.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub description: String,
-    pub category: String,
-    /// A Material Symbol.
-    pub icon: String,
-    /// What it says, with each input where it sits: "Kick {player} because {reason}".
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub text: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub inputs: Vec<Field>,
     /// The type of what a command or a value gives, or what a type's values are: `text`, `number`,
     /// `boolean` or `object`.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub gives: String,
-    /// What a command's answer is called, when its type doesn't say enough.
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub gives_name: String,
     /// It may give nothing, which is `null`.
     #[serde(skip_serializing_if = "no")]
     pub maybe: bool,
@@ -240,14 +219,13 @@ pub struct Field {
     pub key: String,
     #[serde(rename = "type")]
     pub kind: String,
-    pub name: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub description: String,
     #[serde(skip_serializing_if = "no")]
     pub maybe: bool,
     /// Of an input: all it can be, unless `any_value`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub choices: Vec<Choice>,
+    pub choices: Vec<Value>,
     /// Its choices are asked for.
     #[serde(skip_serializing_if = "no")]
     pub asks: bool,
@@ -323,7 +301,7 @@ impl Widget {
     }
 }
 
-// Saying what there is. Names, descriptions and the like come from the panel's `lang` files.
+// Saying what there is.
 
 pub fn command(id: &str) -> Block {
     Block { kind: Kind::Command, id: id.into(), ..Default::default() }
@@ -364,9 +342,8 @@ pub fn field(key: &str, kind: &str) -> Field {
 }
 
 impl Block {
-    pub fn icon(mut self, icon: &str) -> Self {
-        self.icon = icon.into();
-        self
+    pub fn about(self, words: impl Into<String>) -> Self {
+        Self { description: words.into(), ..self }
     }
 
     /// Its inputs, or a type's fields.
@@ -410,34 +387,13 @@ impl Block {
     pub fn entry(&self) -> String {
         format!("{}.{}", self.kind.word(), self.id)
     }
-
-    /// Finds its words: `blocks.<set>.<kind>.<id>` has a `name`, and perhaps a `description`, a
-    /// `text`, what it `gives`, and names in `with` and descriptions in `about` by key. What a key is
-    /// mostly called is in `blocks.names`.
-    fn say(&mut self, lang: &str, words: &Strings) {
-        let set = if self.set.is_empty() { String::new() } else { format!("{}.", self.set) };
-        let at = format!("blocks.{set}{}", self.entry());
-        let find = |key: &str| words.find(lang, &format!("{at}.{key}"), &[]);
-        // One that people made is named by its panel
-        if self.name.is_empty() {
-            self.name = words.get(lang, &format!("{at}.name"), &[]);
-            self.description = find("description").unwrap_or_default();
-            self.text = find("text").unwrap_or_default();
-            self.gives_name = find("gives").unwrap_or_default();
-        }
-        for field in self.inputs.iter_mut().chain(&mut self.fields).filter(|field| field.name.is_empty()) {
-            let key = &field.key;
-            field.name = find(&format!("with.{key}")).unwrap_or_else(|| words.get(lang, &format!("blocks.names.{key}"), &[]));
-            field.description = find(&format!("about.{key}")).unwrap_or_default();
-            for choice in field.choices.iter_mut().filter(|choice| choice.label.is_empty()) {
-                let value = plain(&choice.value);
-                choice.label = words.find(lang, &format!("blocks.choices.{key}.{value}"), &[]).unwrap_or(value);
-            }
-        }
-    }
 }
 
 impl Field {
+    pub fn about(self, words: impl Into<String>) -> Self {
+        Self { description: words.into(), ..self }
+    }
+
     pub fn maybe(self) -> Self {
         Self { maybe: true, ..self }
     }
@@ -462,9 +418,8 @@ impl Field {
         Self { default: value.into(), ..self }
     }
 
-    /// Its choices are called what `blocks.choices.<key>.<value>` says.
     pub fn one_of(self, values: impl IntoIterator<Item = impl Into<Value>>) -> Self {
-        Self { choices: values.into_iter().map(|value| Choice { label: String::new(), value: value.into() }).collect(), ..self }
+        Self { choices: values.into_iter().map(Into::into).collect(), ..self }
     }
 
     pub fn asks(self) -> Self {
@@ -501,21 +456,13 @@ pub fn item(kind: &str) -> &str {
 const CORE: [&str; 11] = ["text", "number", "boolean", "timestamp", "duration", "color", "url", "file", "image", "secret", "any"];
 
 impl Offer {
-    /// Adds blocks to a category, for projects that have `set`, or for the panel when that's empty.
-    /// The category is called what `blocks.categories.<id>` says.
-    pub fn add(&mut self, category: &str, icon: &str, set: &str, blocks: impl IntoIterator<Item = Block>) {
-        // What types have isn't in one
-        if !category.is_empty() && !self.categories.iter().any(|own| own.id == category) {
-            self.categories.push(Category { id: category.into(), icon: icon.into(), ..Default::default() });
-        }
-        self.blocks.extend(blocks.into_iter().map(|block| Block { category: category.into(), set: set.into(), ..block }));
+    /// Adds blocks for projects that have `set`, or for the panel when that's empty.
+    pub fn add(&mut self, set: &str, blocks: impl IntoIterator<Item = Block>) {
+        self.blocks.extend(blocks.into_iter().map(|block| Block { set: set.into(), ..block }));
     }
 
+    /// Finds the words of its widgets, which people see.
     pub fn say(mut self, lang: &str, words: &Strings) -> Self {
-        for category in &mut self.categories {
-            category.name = words.get(lang, &format!("blocks.categories.{}", category.id), &[]);
-        }
-        self.blocks.iter_mut().for_each(|block| block.say(lang, words));
         self.widgets.iter_mut().for_each(|widget| widget.say(lang, words));
         self
     }
@@ -535,8 +482,6 @@ impl Offer {
             let gives = Some(&block.gives).filter(|gives| !gives.is_empty() && block.kind != Kind::Type);
             let kinds = block.inputs.iter().chain(&block.fields).map(|field| &field.kind).chain(gives);
             wrong.extend(kinds.filter(|kind| !known(kind)).map(|kind| format!("{entry}: there's no type {kind}")));
-            let gaps = block.text.split('{').skip(1).filter_map(|gap| gap.split('}').next());
-            wrong.extend(gaps.filter(|gap| block.inputs.iter().all(|field| field.key != *gap)).map(|gap| format!("{entry}: there's no input {gap}")));
             let narrows = block.inputs.iter().filter(|field| !field.narrows.is_empty());
             wrong.extend(
                 narrows.filter(|own| block.fields.iter().all(|field| field.key != own.narrows)).map(|own| format!("{entry} doesn't tell {}", own.narrows)),
@@ -621,8 +566,8 @@ impl Offer {
             if let Some(why) = self.problem(&field.kind, value, lang) {
                 return Err(say("wrong.input", &field.key, &why));
             }
-            if !field.choices.is_empty() && !field.any_value && field.choices.iter().all(|choice| choice.value != *value) {
-                let all = field.choices.iter().map(|choice| plain(&choice.value)).collect::<Vec<_>>().join(", ");
+            if !field.choices.is_empty() && !field.any_value && !field.choices.contains(value) {
+                let all = field.choices.iter().map(plain).collect::<Vec<_>>().join(", ");
                 return Err(say("notOneOf", &field.key, &all));
             }
             if let Some(number) = value.as_f64() {
@@ -1086,37 +1031,16 @@ mod tests {
     use super::*;
     use crate::link::{self, Reader};
 
-    fn offer(lang: &str) -> Offer {
-        let words = Strings::new([(
-            "en",
-            r#"{"blocks": {
-                "categories": {"players": "Players"},
-                "names": {"player": "Player", "reason": "Reason", "mode": "Mode", "times": "Times", "key": "Key", "online": "Is Online", "name": "Name"},
-                "choices": {"mode": {"soft": "Softly", "hard": "Hard"}},
-                "server": {
-                    "command": {"kick": {"name": "Kick Player", "text": "Kick {player} because {reason}", "about": {"times": "How often"}}},
-                    "event": {"joined": {"name": "Player Joined"}}
-                },
-                "value": {"players": {"name": "Players"}},
-                "type": {"player": {"name": "Player"}}
-            }}"#,
-        )]);
+    fn offer(_: &str) -> Offer {
         let mut all = Offer { projects: vec![Project { id: "s1".into(), sets: vec!["server".into()], ..Default::default() }], ..Default::default() };
         let kick = [own("player"), text("reason").longest(5).maybe(), text("mode").one_of(["soft", "hard"]).default("soft")];
         let more = [number("times").whole().within(1., 3.).maybe(), field("key", "secret").maybe()];
         all.add(
-            "players",
-            "person",
             "server",
             [command("kick").with(kick).with(more).gives("list<player>"), event("joined").with([own("player").narrows("player")]).tells([own("player")])],
         );
-        all.add(
-            "players",
-            "person",
-            "",
-            [value("players", "list<player>").changes(), kind("player", "object").with([text("name"), flag("online").in_project()])],
-        );
-        all.say(lang, &words)
+        all.add("", [value("players", "list<player>").changes(), kind("player", "object").with([text("name"), flag("online").in_project()])]);
+        all
     }
 
     struct Line(Blocks, Sender, Reader);
@@ -1146,9 +1070,8 @@ mod tests {
     fn a_good_offer_has_no_mistakes_and_a_bad_one_does() {
         assert_eq!(offer("en").mistakes(), Vec::<String>::new());
         let mut bad = Offer::default();
-        let one = Block { name: "One".into(), text: "One {thing}".into(), ..command("one") };
-        bad.add("", "", "", [one.gives("nothing"), event("two").with([text("a").narrows("b")]), event("two")]);
-        assert_eq!(bad.mistakes().len(), 4, "{:?}", bad.mistakes());
+        bad.add("", [command("one").gives("nothing"), event("two").with([text("a").narrows("b")]), event("two")]);
+        assert_eq!(bad.mistakes().len(), 3, "{:?}", bad.mistakes());
     }
 
     #[tokio::test]

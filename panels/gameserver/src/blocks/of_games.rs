@@ -88,7 +88,7 @@ impl OnServer {
                 }))
             }
             "value" => {
-                let switch = |on: bool| (WORDS.get(&self.lang, &format!("blocks.choices.on.{on}"), &[]), on.to_string());
+                let switch = |on: bool| (on.to_string(), on.to_string());
                 match self.config(id, own.text("setting")).await {
                     Ok((own @ Setting { kind: Kind::Pick { of, .. }, .. }, _)) => choices(of.iter().map(|id| (self.of_setting(own, id), id.to_string()))),
                     Ok((Setting { kind: Kind::Switch { .. }, .. }, _)) => choices([switch(true), switch(false)]),

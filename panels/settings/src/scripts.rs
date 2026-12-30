@@ -259,7 +259,7 @@ impl Scripts {
             }
             Far::Done { view, then, .. } => done(windows, view, &then),
             Far::Event(Event::Blocks(said)) => {
-                if let Some(call) = self.blocks.hear(said, offer) {
+                if let Some(call) = self.blocks.hear(said, |_| offer()) {
                     // An agent may have changed something in the folder just now
                     self.look();
                     self.answer(panel, call);

@@ -84,7 +84,8 @@ async fn a_discord_bot_is_added_works_comes_back_and_is_deleted() {
     let list = app.want(json!({ "is": "list" }));
     let offer = app.told(list).await.unwrap();
     let event = offer["blocks"].as_array().unwrap().iter().find(|own| own["set"] == bot).unwrap();
-    assert_eq!((&event["name"], &event["fields"][4]["name"]), (&json!("When /ping Is Used"), &json!("times")));
+    assert!(event["description"].as_str().unwrap().starts_with("When someone uses /ping, in "), "{event}");
+    assert_eq!(event["fields"][4]["key"], "option-times");
     let id = event["id"].as_str().unwrap();
     let used = listen(&mut app, &own(&format!("event.{id}")), json!({})).await;
     let now = botcreator::life::now();

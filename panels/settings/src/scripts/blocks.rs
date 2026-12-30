@@ -14,7 +14,6 @@ use super::{
     saved::{self, Script},
     words::{Change, Status},
 };
-use crate::WORDS;
 
 /// How long one has to run before whoever started it hears that it does.
 const RUNS: Duration = Duration::from_secs(3);
@@ -30,25 +29,37 @@ pub struct Wait {
     reply: Reply,
 }
 
-pub fn offer(lang: &str) -> Offer {
+pub fn offer() -> Offer {
     let mut all = Offer::default();
     let about = [text("title").asked(), text("icon").asked(), text("description").asked(), text("made-by").asked()];
     let now = [text("status").asked(), text("trouble").maybe().asked(), flag("on").asked(), text("folder").asked(), text("file").asked()];
     let words = || [text("title").longest(saved::TITLE), text("icon"), text("description").longest(saved::WORDS), text("made-by").longest(saved::WORDS)];
     let all_of_it = [
-        blocks::kind("script", "text").icon("code").listed().with(about).with(now),
-        blocks::value("scripts", "list<script>").icon("code").changes(),
-        blocks::value("log", "text").icon("terminal").with([own("script"), number("lines").default(100).within(1., 1000.).whole()]),
+        blocks::kind("script", "text").about("A script that Paperboard keeps running, by its ID").listed().with(about).with(now),
+        blocks::value("scripts", "list<script>").about("Every script on this computer").changes(),
+        blocks::value("log", "text")
+            .about("The last lines that a script printed")
+            .with([own("script"), number("lines").default(100).within(1., 1000.).whole()]),
         // Whatever is in it runs with all that this account may do, once it's started
-        blocks::command("add-script").icon("add").with(words()).with([text("file"), text("code")]).gives("script").dangerous(),
-        blocks::command("describe-script").icon("edit").with([own("script")]).with(words().map(|field| field.maybe())),
-        blocks::command("start-script").icon("play_arrow").with([own("script")]),
-        blocks::command("stop-script").icon("stop").with([own("script")]),
-        blocks::command("restart-script").icon("restart_alt").with([own("script")]),
-        blocks::command("delete-script").icon("delete").with([own("script")]).dangerous(),
+        blocks::command("add-script")
+            .about("Keeps a new script on this computer, turned off until it's started")
+            .with(words())
+            .with([text("file").about("What its file is called, such as greet.ts. What it ends in says the language"), text("code").about("The whole file")])
+            .gives("script")
+            .dangerous(),
+        blocks::command("describe-script")
+            .about("Changes what's written about it. What's left out stays")
+            .with([own("script")])
+            .with(words().map(|field| field.maybe())),
+        blocks::command("start-script")
+            .about("Turns it on, and says how that went once it has run for a moment. It starts with Paperboard from then on")
+            .with([own("script")]),
+        blocks::command("stop-script").about("Turns it off, until it's started again").with([own("script")]),
+        blocks::command("restart-script").about("Starts it again with what's in its folder now").with([own("script")]),
+        blocks::command("delete-script").about("Stops it, and deletes its folder").with([own("script")]).dangerous(),
     ];
-    all.add("scripts", "code", "", all_of_it);
-    all.say(lang, &WORDS)
+    all.add("", all_of_it);
+    all
 }
 
 fn status(life: &Life) -> &'static str {
@@ -165,9 +176,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn they_are_whole_and_have_words() {
-        for lang in ["en", "es", "fr"] {
-            assert_eq!(offer(lang).mistakes(), Vec::<String>::new());
-        }
+    fn they_are_whole() {
+        assert_eq!(offer().mistakes(), Vec::<String>::new());
     }
 }

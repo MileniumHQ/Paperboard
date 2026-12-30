@@ -68,12 +68,10 @@ impl Agent {
 fn offer() -> Offer {
     let mut offer = Offer::default();
     offer.add(
-        "all",
-        "apps",
         "",
         [
             blocks::command("echo").with([text("said")]).gives("text"),
-            blocks::command("wipe").dangerous(),
+            blocks::command("wipe").about("The wipe").dangerous(),
             blocks::command("long"),
             blocks::command("count").with([field("token", "secret")]).gives("number"),
             blocks::command("weigh").with([field("file", "file")]).gives("number"),
@@ -82,19 +80,15 @@ fn offer() -> Offer {
             blocks::kind("room", "text").listed().with([text("topic").asked()]),
         ],
     );
-    offer.add("all", "apps", "house", [blocks::command("knock").with([field("room", "room"), text("way").one_of(["softly", "loudly"]).default("softly")])]);
-    for block in &mut offer.blocks {
-        block.name = format!("The {}", block.id);
-        for field in block.inputs.iter_mut().chain(&mut block.fields) {
-            field.name = format!("Its {}", field.key);
-            field.choices.iter_mut().for_each(|own| own.label = own.value.as_str().unwrap().into());
-        }
-    }
+    offer.add(
+        "house",
+        [blocks::command("knock")
+            .about("The knock")
+            .with([field("room", "room"), text("way").about("Its way").one_of(["softly", "loudly"]).default("softly")])],
+    );
     // Nothing has it, so it isn't worth telling of
-    offer.add("all", "apps", "castle", [blocks::command("siege")]);
-    offer.projects = [("a", "Seaside"), ("b", "Hilltop")]
-        .map(|(id, name)| Project { id: id.into(), name: name.into(), sets: vec!["house".into()], ..Default::default() })
-        .into();
+    offer.add("castle", [blocks::command("siege")]);
+    offer.projects = [("a", "Seaside"), ("b", "Hilltop")].map(|(id, name)| Project { id: id.into(), name: name.into(), sets: vec!["house".into()] }).into();
     offer
 }
 
@@ -173,14 +167,14 @@ async fn an_agent_finds_blocks_and_runs_them() {
     }
     assert!(!agent.call("search_blocks", json!({ "query": "echo said" })).await.unwrap().contains("knock"), "it has none of them");
     let listed = agent.call("search_blocks", json!({ "panel": "test" })).await.unwrap();
-    assert!(listed.contains("command.wipe DANGEROUS — The wipe\n") && listed.contains(" Types:\n  type.room — ") && !listed.contains("siege"), "{listed}");
+    assert!(listed.contains("command.wipe DANGEROUS — The wipe\n") && listed.contains(" Types:\n  type.room\n") && !listed.contains("siege"), "{listed}");
     let whole = agent.call("search_blocks", json!({ "block": "test:a/command.knock, test:room, test:event.happened, test:command.none" })).await.unwrap();
     for said in [
         "now one of: \"k\" (Kitchen)",
-        "way: text \"Its way\"; \"softly\" when left out; one of: \"softly\", \"loudly\"",
-        "topic: text — Its topic",
+        "way: text; \"softly\" when left out; one of: softly, loudly — Its way",
+        "topic: text\n",
         "A script listens to it: see script_guide.",
-        "happened tells:\n  what: text — Its what",
+        "happened tells:\n  what: text\n",
         "Test has no block command.none.",
     ] {
         assert!(whole.contains(said), "{whole}");
