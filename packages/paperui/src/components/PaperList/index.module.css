@@ -485,7 +485,13 @@
     padding: var(--paper-uigap-half);
     gap: var(--paper-uigap-half);
     border-bottom: var(--paper-border-width) solid var(--paper-border);
+    overflow-x: auto;
     scrollbar-width: none;
+}
+
+/* a tab keeps its name: the strip scrolls instead */
+.PaperList.menu.horizontal > * {
+    flex-shrink: 0;
 }
 
 /* a tab has no trailing controls or indent, so its text sits evenly in its
@@ -508,6 +514,7 @@
    items are full-width rows you tap to open. */
 .PaperList.phoneNav {
     width: 100%;
+    max-width: none;
     border-right: 0;
 }
 
