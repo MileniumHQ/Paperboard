@@ -1,6 +1,7 @@
 import { render } from "@solidjs/testing-library";
 import { createSignal } from "solid-js";
 import { expect, test } from "vitest";
+import { PaperAvatar } from "../components/PaperAvatar";
 import { Glyph } from "../components/PaperFileView/Glyph";
 import { PaperComputerSelect, type PaperComputerOption } from "../paperboard/PaperComputerSelect";
 
@@ -51,5 +52,12 @@ test("PaperFileView Glyph renders folder symbols for Material icons, emoji, mono
         ));
         expect(container.textContent).toBe(expected);
         unmount();
+    }
+});
+
+test("PaperAvatar draws what the symbol picker gives", () => {
+    for (const [symbol, drawn] of [["dns", "dns"], ["emoji:🦊", "🦊"], ["monogram:PB", "PB"], [undefined, "person"]]) {
+        const { container } = render(() => <PaperAvatar fallbackIcon={symbol} />);
+        expect(container.textContent).toBe(drawn);
     }
 });

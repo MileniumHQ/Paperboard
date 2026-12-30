@@ -16,7 +16,7 @@ export interface PaperAvatarProps extends JSX.HTMLAttributes<HTMLSpanElement> {
     /** square: rounded tiles for app and plugin icons; sharp: square corners
      * for art that draws its own edge, such as pixel art */
     shape?: "circle" | "square" | "sharp";
-    /** material icon shown when src is missing or fails */
+    /** shown when src is missing or fails: an icon's name, an emoji or a monogram, as PaperIcon's symbol */
     fallbackIcon?: string;
     /** tint the fallback chip with a semantic role (the active item of a set) */
     accent?: PaperRole;
@@ -73,9 +73,9 @@ export function PaperAvatar(props: PaperAvatarProps) {
             <Show
                 when={image()}
                 fallback={
-                    <PaperIcon class={styles.fallback}>
-                        {local.fallbackIcon || "person"}
-                    </PaperIcon>
+                    <span class={styles.fallback}>
+                        <PaperIcon symbol={local.fallbackIcon || "person"} />
+                    </span>
                 }
             >
                 {(src) => (
