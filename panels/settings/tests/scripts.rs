@@ -15,7 +15,7 @@ fn folder_of(computer: &Computer, script: &str) -> PathBuf {
 const GOES_ON: &str = "echo began $MARK\nwhile true; do sleep 0.1; done\n";
 
 async fn add(app: &mut Window, title: &str, code: &str) -> String {
-    let inputs = json!({ "title": title, "description": "Tries it", "made-by": "A test", "file": "main.sh", "code": code });
+    let inputs = json!({ "title": title, "icon": "👋", "description": "Tries it", "made-by": "A test", "file": "main.sh", "code": code });
     app.run("command.add-script", inputs).await.unwrap().as_str().unwrap().into()
 }
 
@@ -58,7 +58,7 @@ async fn one_goes_on_until_its_turned_off() {
     assert_eq!(script, "greet-players");
     assert_eq!(app.read("value.scripts", json!({})).await, Ok(json!([script])));
     assert_eq!(status(&mut app, &script).await, "off");
-    for (field, value) in [("title", "Greet Players!"), ("description", "Tries it"), ("made-by", "A test"), ("language", "Shell")] {
+    for (field, value) in [("title", "Greet Players!"), ("description", "Tries it"), ("made-by", "A test"), ("icon", "emoji:👋")] {
         assert_eq!(app.field("type.script", field, &json!(script)).await, Ok(json!(value)));
     }
     let folder = folder_of(&computer, &script);
@@ -119,7 +119,7 @@ async fn one_that_ends_says_why() {
     assert!(why.contains("run anything short yourself"), "{why}");
     assert_eq!(app.field("type.script", "on", &json!(short)).await, Ok(json!(false)));
 
-    let wrong = |file: &str| json!({ "title": "No", "description": "Is wrong", "made-by": "A test", "file": file, "code": "true" });
+    let wrong = |file: &str| json!({ "title": "No", "icon": "code", "description": "Is wrong", "made-by": "A test", "file": file, "code": "true" });
     for file in ["../main.sh", "/main.sh", "main.exe", "script.json"] {
         assert!(app.run("command.add-script", wrong(file)).await.is_err(), "{file}");
     }

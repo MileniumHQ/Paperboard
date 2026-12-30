@@ -576,6 +576,7 @@
             "describeTitle": "Details of {title}",
             "title": "Title",
             "titleHint": "Greet players",
+            "icon": "Icon",
             "description": "What it does",
             "descriptionHint": "Says hi to everyone who joins the server",
             "madeBy": "Made by",
@@ -616,6 +617,8 @@
     "errors": {
         "gone": "This script isn't there anymore.",
         "noTitle": "A script needs a title.",
+        "noIcon": "There's no icon “{icon}”. Use an emoji, or the name of a Material Symbol.",
+        "noIconLike": "There's no icon “{icon}”. Use an emoji, or one of these: {icons}.",
         "badFile": "“{file}” can't be a script's file. It's a path inside the script's folder.",
         // {languages}: several names with commas between
         "noLanguage": "Paperboard doesn't know how to run {file}. It runs {languages}.",
@@ -649,7 +652,7 @@
             "title": "Title",
             "description": "What It Does",
             "made-by": "Made By",
-            "language": "Language",
+            "icon": "Icon",
             "status": "Status",
             "trouble": "Why It Isn't Running",
             "on": "Is On",
@@ -684,6 +687,7 @@
                 "name": "Add a Script",
                 "description": "Keeps a new script on this computer, turned off until it's started",
                 "about": {
+                    "icon": "An emoji, or a Material Symbol's name such as waving_hand",
                     "made-by": "Who or what wrote it. An agent gives its model and its app",
                     "file": "What its file is called, such as greet.ts. What it ends in says the language",
                     "code": "The whole file"

@@ -1,6 +1,4 @@
 //! The page with every computer's scripts: what each does, how it's doing and who made it.
-use std::collections::HashMap;
-
 use paper::{
     everywhere::{self, Away, key, place_of},
     *,
@@ -8,7 +6,7 @@ use paper::{
 use serde::{Deserialize, Serialize};
 
 use super::{
-    NAME, language,
+    NAME, icon as icons,
     saved::{self, Script},
     words::{Change, Shown, State, Status},
 };
@@ -32,6 +30,7 @@ pub enum Act {
     Pick,
     // What's written in the dialog
     Title,
+    Icon,
     Description,
     MadeBy,
     RunsOn,
@@ -57,9 +56,10 @@ pub struct Read {
 }
 
 /// What someone writes about a script.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Draft {
     pub title: String,
+    pub icon: String,
     pub description: String,
     pub made_by: String,
     /// The ID of the one that a new script is for.
@@ -78,11 +78,12 @@ impl Dialog {
         let name = file.rsplit_once('.').map_or(file.as_str(), |(name, _)| name).replace(['-', '_'], " ");
         let mut letters = name.chars();
         let title = letters.next().map(|first| first.to_uppercase().chain(letters).collect()).unwrap_or_default();
-        Self::Add { draft: Draft { title, computer: computer.into(), ..Default::default() }, file, code, waits: false }
+        Self::Add { draft: Draft { title, icon: icons::DEFAULT.into(), computer: computer.into(), ..Default::default() }, file, code, waits: false }
     }
 
     pub fn of(script: String, about: &Script) -> Self {
-        let draft = Draft { title: about.title.clone(), description: about.description.clone(), made_by: about.made_by.clone(), computer: String::new() };
+        let Script { title, icon, description, made_by, .. } = about.clone();
+        let draft = Draft { title, icon, description, made_by, computer: String::new() };
         Self::Describe { script, draft, waits: false }
     }
 
@@ -143,6 +144,7 @@ impl Place {
             Dialog::Add { draft, file, code, .. } => {
                 let about = Script {
                     title: draft.title.clone(),
+                    icon: draft.icon.clone(),
                     description: draft.description.clone(),
                     made_by: draft.made_by.clone(),
                     file: file.clone(),
@@ -152,8 +154,8 @@ impl Place {
             }
             Dialog::Describe { script, draft, .. } => {
                 let (computer, id) = place_of(script);
-                let (title, description, made_by) = (draft.title.clone(), draft.description.clone(), draft.made_by.clone());
-                (computer.into(), Change::Describe { id: id.into(), title, description, made_by }, "scripts.failed.save")
+                let Draft { title, icon, description, made_by, .. } = draft.clone();
+                (computer.into(), Change::Describe { id: id.into(), title, icon, description, made_by }, "scripts.failed.save")
             }
             Dialog::Delete { script, .. } => {
                 let (computer, id) = place_of(script);
@@ -188,9 +190,9 @@ impl Place {
 }
 
 /// Every computer's scripts under each other.
-pub fn list(window: &Window, computers: &[Computer], logos: &HashMap<&'static str, String>) -> Vec<Node> {
+pub fn list(window: &Window, computers: &[Computer]) -> Vec<Node> {
     let several = computers.len() > 1;
-    let rows: Vec<Node> = computers.iter().flat_map(|own| own.state.scripts.iter().map(move |script| row(window, own, script, several, logos))).collect();
+    let rows: Vec<Node> = computers.iter().flat_map(|own| own.state.scripts.iter().map(move |script| row(window, own, script, several))).collect();
     let notes: Vec<Node> = computers.iter().flat_map(|own| notes(window, own, several)).collect();
     let asking = computers.iter().any(|own| matches!(own.away, Some(Away::Connecting)));
     let add = PaperButton {
@@ -277,16 +279,14 @@ fn status(computer: &Computer, script: &Shown) -> (PaperColor, &'static str) {
     }
 }
 
-fn row(window: &Window, computer: &Computer, script: &Shown, several: bool, logos: &HashMap<&'static str, String>) -> Node {
+fn row(window: &Window, computer: &Computer, script: &Shown, several: bool) -> Node {
     let id = key(&computer.info.id, &script.id);
     let away = computer.away.is_some();
-    let language = language::of(&script.about.file);
-    let logo = PaperAvatar {
-        src: language.and_then(|own| logos.get(own.id)).cloned().unwrap_or_default(),
-        alt: language.map_or("", |own| own.name).into(),
+    let symbol = PaperAvatar {
         size: AvatarSize::Large,
-        shape: AvatarShape::Sharp,
-        fallback_icon: "code".into(),
+        shape: AvatarShape::Square,
+        fallback_icon: script.about.icon.clone(),
+        accent: Some(PaperRole::Primary),
         ..Default::default()
     };
     let (color, words) = status(computer, script);
@@ -330,7 +330,7 @@ fn row(window: &Window, computer: &Computer, script: &Shown, several: bool, logo
             ..Default::default()
         }
     ];
-    let mut children = nodes![beside(PaperSpacing::Full, nodes![logo, name, beside(PaperSpacing::Onefourth, controls)])];
+    let mut children = nodes![beside(PaperSpacing::Full, nodes![symbol, name, beside(PaperSpacing::Onefourth, controls)])];
     if !about.is_empty() {
         children.push(PaperFlex { gap: PaperSpacing::Onefourth, children: about, ..Default::default() }.into());
     }
@@ -376,6 +376,15 @@ pub fn dialog(window: &Window, computers: &[Computer]) -> Option<Node> {
     let fields = |draft: &Draft| {
         nodes![
             PaperInput { auto_focus: true, ..input("scripts.edit.title", "scripts.edit.titleHint", &draft.title, saved::TITLE, Act::Title) },
+            PaperInput {
+                key: "icon".into(),
+                r#type: InputType::Symbol,
+                label: window.say("scripts.edit.icon"),
+                value: draft.icon.clone(),
+                full_width: true,
+                on_change: act(Act::Icon),
+                ..Default::default()
+            },
             PaperInput {
                 rows: Some(3),
                 ..input("scripts.edit.description", "scripts.edit.descriptionHint", &draft.description, saved::WORDS, Act::Description)

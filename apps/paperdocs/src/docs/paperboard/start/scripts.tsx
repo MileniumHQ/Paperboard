@@ -23,7 +23,7 @@ export default function ScriptsDoc() {
             <PaperText preset="subheader" as="h2" id="add-your-own">Add your own</PaperText>
             <PaperTextList ordered>
                 <li>In <b>Settings</b>, open <b>Scripts</b>, select <b>Add Script</b> and pick the file.</li>
-                <li>Say what it does and who made it, and select <b>Add</b>.</li>
+                <li>Choose an icon, say what it does and who made it, and select <b>Add</b>.</li>
                 <li>Turn it on.</li>
             </PaperTextList>
             <PaperText preset="body" as="p">

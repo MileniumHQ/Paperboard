@@ -62,7 +62,7 @@ papercrane listen dev.paperboard.terminal:event.tab-opened
 
 ## Have Paperboard keep it
 
-An agent adds it with `add_script`, and says which model and agent it is. A person presses **Add Script** in Settings > Scripts and picks the file.
+An agent adds it with `add_script`, gives it an icon that shows what it does, and says which model and agent it is. A person presses **Add Script** in Settings > Scripts and picks the file.
 
 1. Add it. It's turned off, and the answer says which folder it's in.
 2. Install what else it needs in that folder, such as with `bun add mineflayer`. Python uses the `.venv` that's there.
@@ -74,7 +74,7 @@ After a change to its files, use `settings:command.restart-script`.
 - It runs whenever Paperboard does, in its own folder. What it saves there stays.
 - When it ends, it's started again: after five seconds at first, then later each time.
 - One that ends within a minute without an error counts as done, and is turned off.
-- What it prints is its log in the tab. Say what it does there, and never a secret.
+- What it prints is its log, which `settings:value.log` reads. Say what it does there, and never a secret.
 
 A script can do all that your account can, so read one before you turn it on.
 

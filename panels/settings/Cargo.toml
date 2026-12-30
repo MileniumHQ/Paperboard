@@ -16,6 +16,7 @@ serde_json.workspace = true
 sysinfo = { version = "0.37", default-features = false, features = ["system"] }
 tempfile = "3"
 tokio.workspace = true
+unicode-segmentation = "1"
 
 [dev-dependencies]
 testkit.workspace = true

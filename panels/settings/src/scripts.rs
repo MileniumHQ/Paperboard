@@ -1,6 +1,7 @@
 //! Scripts that go on without anyone: each computer's are kept in a folder there, started with Paperboard, and shown with
 //! what they do, how they're doing and who made them. Agents write them, over MCP, or someone adds a file.
 mod blocks;
+mod icon;
 mod language;
 mod life;
 mod page;
@@ -60,7 +61,6 @@ pub enum News {
 
 pub struct Scripts {
     all: Everywhere<State, Change, Then>,
-    logos: HashMap<&'static str, String>,
     blocks: Blocks,
     /// With all of them.
     folder: PathBuf,
@@ -92,7 +92,6 @@ impl Scripts {
         let ((tell, tells), (read, reads)) = (mpsc::unbounded_channel(), mpsc::unbounded_channel());
         let mut own = Self {
             all: Everywhere::new(panel, NAME, &WORDS),
-            logos: language::ALL.iter().map(|own| (own.id, panel.picture(own.logo))).collect(),
             blocks: Blocks::default(),
             folder: Panel::data().join(FOLDER),
             papercrane: env::var_os(place::KEEPER_VAR).expect("Paperboard starts this program").into(),
@@ -241,7 +240,7 @@ impl Scripts {
     }
 
     pub fn list(&self, window: &Window) -> Vec<Node> {
-        page::list(window, self.all.computers(), &self.logos)
+        page::list(window, self.all.computers())
     }
 
     /// What's over the list.
@@ -281,9 +280,10 @@ impl Scripts {
                 self.lives.push(Life::new(about, &self.folder, self.tell.clone()));
                 return Ok(id.into());
             }
-            Change::Describe { id, title, description, made_by } => {
+            Change::Describe { id, title, icon, description, made_by } => {
                 let life = life_of(&mut self.lives, &id)?;
-                let mut about = Script { title, description, made_by, ..life.about.clone() };
+                let icon = if icon == life.about.icon { icon } else { icon::check(&icon)? };
+                let mut about = Script { title, icon, description, made_by, ..life.about.clone() };
                 about.check()?;
                 saved::save(&self.folder, &about)?;
                 life.about = about;
@@ -337,6 +337,7 @@ impl Scripts {
             Act::CloseDialog => return own.close_dialog(),
             Act::Pick => return self.pick(panel, view, window, value),
             Act::Title => return own.write(|own| own.title = text()),
+            Act::Icon => return own.write(|own| own.icon = text()),
             Act::Description => return own.write(|own| own.description = text()),
             Act::MadeBy => return own.write(|own| own.made_by = text()),
             Act::RunsOn => return own.write(|own| own.computer = text()),

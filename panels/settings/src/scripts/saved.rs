@@ -8,7 +8,7 @@ use std::{
 use paper::{problem::Problem, store};
 use serde::{Deserialize, Serialize};
 
-use super::{language, problem};
+use super::{icon, language, problem};
 
 const ABOUT: &str = "script.json";
 /// What a script in TypeScript or JavaScript imports to use Paperboard.
@@ -37,6 +37,9 @@ pub struct Script {
     #[serde(skip)]
     pub id: String,
     pub title: String,
+    /// As `icon::check` has it.
+    #[serde(default = "own_icon")]
+    pub icon: String,
     #[serde(default)]
     pub description: String,
     /// Who or what made it, in their own words.
@@ -53,6 +56,10 @@ pub struct Script {
     /// In milliseconds since 1970.
     #[serde(default)]
     pub created: u64,
+}
+
+fn own_icon() -> String {
+    icon::DEFAULT.into()
 }
 
 impl Script {
@@ -123,6 +130,7 @@ pub fn save(folder: &Path, script: &Script) -> Result<(), Problem> {
 /// Makes the folder of a new one, whole or not at all, and names it.
 pub fn add(folder: &Path, mut script: Script, code: &str) -> Result<Script, Problem> {
     script.check()?;
+    script.icon = icon::check(&script.icon)?;
     if code.len() as u64 > LARGEST {
         return Err(problem("tooLarge"));
     }
@@ -184,7 +192,7 @@ mod tests {
     use super::*;
 
     fn script(title: &str, file: &str) -> Script {
-        Script { title: title.into(), file: file.into(), ..Default::default() }
+        Script { title: title.into(), icon: own_icon(), file: file.into(), ..Default::default() }
     }
 
     #[test]

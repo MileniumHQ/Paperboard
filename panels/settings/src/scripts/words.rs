@@ -84,6 +84,7 @@ pub enum Change {
     Describe {
         id: String,
         title: String,
+        icon: String,
         description: String,
         made_by: String,
     },

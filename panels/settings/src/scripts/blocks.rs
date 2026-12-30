@@ -8,7 +8,7 @@ use paper::{
 use serde_json::{Value, json};
 
 use super::{
-    Scripts, language,
+    Scripts,
     life::Life,
     problem,
     saved::{self, Script},
@@ -32,9 +32,9 @@ pub struct Wait {
 
 pub fn offer(lang: &str) -> Offer {
     let mut all = Offer::default();
-    let about = [text("title").asked(), text("description").asked(), text("made-by").asked(), text("language").asked()];
+    let about = [text("title").asked(), text("icon").asked(), text("description").asked(), text("made-by").asked()];
     let now = [text("status").asked(), text("trouble").maybe().asked(), flag("on").asked(), text("folder").asked(), text("file").asked()];
-    let words = || [text("title").longest(saved::TITLE), text("description").longest(saved::WORDS), text("made-by").longest(saved::WORDS)];
+    let words = || [text("title").longest(saved::TITLE), text("icon"), text("description").longest(saved::WORDS), text("made-by").longest(saved::WORDS)];
     let all_of_it = [
         blocks::kind("script", "text").icon("code").listed().with(about).with(now),
         blocks::value("scripts", "list<script>").icon("code").changes(),
@@ -76,7 +76,7 @@ impl Scripts {
                 "title" => json!(own.about.title),
                 "description" => json!(own.about.description),
                 "made-by" => json!(own.about.made_by),
-                "language" => json!(language::of(&own.about.file).map_or("", |own| own.name)),
+                "icon" => json!(own.about.icon),
                 "status" => json!(status(own)),
                 "trouble" => json!(own.trouble.as_ref().map(|own| own.problem().say(&lang))),
                 "on" => json!(own.about.on),
@@ -90,6 +90,7 @@ impl Scripts {
                     "add-script" => {
                         let about = Script {
                             title: words("title"),
+                            icon: words("icon"),
                             description: words("description"),
                             made_by: words("made-by"),
                             file: words("file"),
@@ -103,8 +104,9 @@ impl Scripts {
                             Err(why) => return reply.fail(why),
                         };
                         let or = |key: &str, known: &str| inputs.get(key).and_then(Value::as_str).unwrap_or(known).to_string();
-                        let (title, description, made_by) = (or("title", &known.title), or("description", &known.description), or("made-by", &known.made_by));
-                        Change::Describe { id, title, description, made_by }
+                        let (title, icon) = (or("title", &known.title), or("icon", &known.icon));
+                        let (description, made_by) = (or("description", &known.description), or("made-by", &known.made_by));
+                        Change::Describe { id, title, icon, description, made_by }
                     }
                     "start-script" => Change::Turn { id, on: true },
                     "stop-script" => Change::Turn { id, on: false },

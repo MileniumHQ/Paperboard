@@ -239,8 +239,7 @@ async fn an_agent_adds_a_script() {
     let daemon = Daemon::start(&[]);
     daemon.connect().await;
     let mut agent = Agent::start(daemon.dir.path());
-    let mut script =
-        json!({ "title": "Greeter", "description": "Greets", "file": "greet.sh", "code": "while true; do sleep 0.1; done", "agent": "Test Agent" });
+    let mut script = json!({ "title": "Greeter", "icon": "waving_hand", "description": "Greets", "file": "greet.sh", "code": "while true; do sleep 0.1; done", "agent": "Test Agent" });
     assert_eq!(agent.call("add_script", script.clone()).await, Err("Say its model.".into()));
     script["model"] = "Tester 1".into();
     let added = agent.call("add_script", script).await.unwrap();

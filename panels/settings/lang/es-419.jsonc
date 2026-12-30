@@ -579,6 +579,7 @@
             "describeTitle": "Detalles de {title}",
             "title": "Título",
             "titleHint": "Saludar a los jugadores",
+            "icon": "Ícono",
             "description": "Qué hace",
             "descriptionHint": "Saluda a todos los que entran al servidor",
             "madeBy": "Hecho por",
@@ -618,6 +619,8 @@
     "errors": {
         "gone": "Este script ya no está.",
         "noTitle": "Un script necesita un título.",
+        "noIcon": "No hay ningún ícono “{icon}”. Usa un emoji o el nombre de un Material Symbol.",
+        "noIconLike": "No hay ningún ícono “{icon}”. Usa un emoji o uno de estos: {icons}.",
         "badFile": "“{file}” no puede ser el archivo de un script. Es una ruta dentro de la carpeta del script.",
         "noLanguage": "Paperboard no sabe cómo ejecutar {file}. Ejecuta {languages}.",
         "noAbout": "No tiene script.json.",
@@ -648,7 +651,7 @@
             "title": "Título",
             "description": "Qué hace",
             "made-by": "Hecho por",
-            "language": "Lenguaje",
+            "icon": "Ícono",
             "status": "Estado",
             "trouble": "Por qué no se está ejecutando",
             "on": "Está encendido",
@@ -683,6 +686,7 @@
                 "name": "Agregar un script",
                 "description": "Guarda un script nuevo en esta computadora, apagado hasta que se inicie",
                 "about": {
+                    "icon": "Un emoji o el nombre de un Material Symbol, como waving_hand",
                     "made-by": "Quién o qué lo escribió. Un agente da su modelo y su aplicación",
                     "file": "Cómo se llama su archivo, por ejemplo greet.ts. Su extensión indica el lenguaje",
                     "code": "El archivo completo"

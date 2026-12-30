@@ -189,10 +189,11 @@ pub fn tools() -> Value {
         },
         {
             "name": "add_script",
-            "description": "Have Paperboard keep a script that goes on, listed in its settings. It's added turned off. Run short ones yourself.",
+            "description": "Have Paperboard keep a script that goes on. It's added turned off. Run short ones yourself.",
             "annotations": { "readOnlyHint": false, "destructiveHint": true, "openWorldHint": false },
-            "inputSchema": { "type": "object", "required": ["title", "description", "file", "code", "model", "agent"], "properties": {
+            "inputSchema": { "type": "object", "required": ["title", "icon", "description", "file", "code", "model", "agent"], "properties": {
                 "title": { "type": "string" },
+                "icon": { "type": "string", "description": "An emoji or Material Symbol, such as waving_hand." },
                 "description": { "type": "string", "description": "What it does." },
                 "file": { "type": "string", "description": "Such as greet.ts" },
                 "code": { "type": "string" },
@@ -203,17 +204,17 @@ pub fn tools() -> Value {
         },
         {
             "name": "panel_guide",
-            "description": "How to make a panel. Read it before start_panel.",
+            "description": "Read it before start_panel.",
             "annotations": { "readOnlyHint": true, "openWorldHint": false },
             "inputSchema": { "type": "object", "properties": {} },
         },
         {
             "name": "start_panel",
-            "description": "Write a small working TypeScript panel into a new folder on this computer.",
+            "description": "Write a small working TypeScript panel into a new folder.",
             "annotations": { "readOnlyHint": false, "destructiveHint": false, "openWorldHint": false },
             "inputSchema": { "type": "object", "required": ["folder", "id", "name"], "properties": {
-                "folder": { "type": "string", "description": "A full path. It must be new or empty." },
-                "id": { "type": "string", "description": "Such as local.notes. It can't change later." },
+                "folder": { "type": "string", "description": "A full path, new or empty." },
+                "id": { "type": "string", "description": "Such as local.notes. Permanent." },
                 "name": { "type": "string" },
                 "description": { "type": "string" },
             } },
@@ -224,18 +225,18 @@ pub fn tools() -> Value {
                 It can do all that the user's account can, so only import what the user asked for and whose code you know.",
             "annotations": { "readOnlyHint": false, "destructiveHint": true },
             "inputSchema": { "type": "object", "required": ["path"], "properties": {
-                "path": { "type": "string", "description": "Its folder's, or a .zip's. In full." },
+                "path": { "type": "string", "description": "Its folder's or .zip's, in full." },
             } },
         },
         {
             "name": "use_panel",
-            "description": "Try an uploaded panel as a person would, and see what it shows. Each call begins with a new window. What's done is real.",
+            "description": "Try an uploaded panel as a person would, and see what it shows. Each call opens a new window. What's done is real.",
             "annotations": { "readOnlyHint": false, "destructiveHint": true },
             "inputSchema": { "type": "object", "required": ["panel", "steps"], "properties": {
                 "panel": { "type": "string", "description": "Its ID." },
                 "steps": { "type": "array", "items": { "type": "object", "properties": {
-                    "on": { "type": "string", "description": "Words of what's pressed or filled in." },
-                    "in": { "type": "string", "description": "Words around it, when there are several." },
+                    "on": { "type": "string", "description": "Words of what's pressed or filled." },
+                    "in": { "type": "string", "description": "Words around it, if there are several." },
                     "value": { "description": "What's typed or chosen." },
                     "wait": { "type": "number", "description": "Seconds to wait." },
                 } } },
@@ -258,6 +259,7 @@ struct Args {
     name: String,
     description: String,
     title: String,
+    icon: String,
     file: String,
     code: String,
     model: String,
@@ -359,6 +361,7 @@ async fn use_panel(id: &str, steps: Vec<Value>) -> Result<String> {
 async fn add_script(args: Args) -> Result<String> {
     let wants = [
         ("title", &args.title),
+        ("icon", &args.icon),
         ("description", &args.description),
         ("file", &args.file),
         ("code", &args.code),
@@ -371,7 +374,7 @@ async fn add_script(args: Args) -> Result<String> {
     let mut at = Paperboard::connect(&args.computer, BY).await?;
     let panel = named(&at.panels().await?, SETTINGS)?.clone();
     let by = format!("{} · {}", args.model.trim(), args.agent.trim());
-    let inputs = [("title", args.title), ("description", args.description), ("file", args.file), ("code", args.code), ("made-by", by)];
+    let inputs = [("title", args.title), ("icon", args.icon), ("description", args.description), ("file", args.file), ("code", args.code), ("made-by", by)];
     let inputs = inputs.into_iter().map(|(key, value)| (key.to_string(), json!(value))).collect();
     let want = BlockWant::Run { block: "command.add-script".into(), inputs };
     let id = at.ask(vec![(panel.clone(), want)], None).await.pop().context("no answer")?.map_err(|why| anyhow!(why))?;

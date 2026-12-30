@@ -579,6 +579,7 @@
             "describeTitle": "Détails de {title}",
             "title": "Titre",
             "titleHint": "Saluer les joueurs",
+            "icon": "Icône",
             "description": "Ce qu’il fait",
             "descriptionHint": "Salue tous ceux qui rejoignent le serveur",
             "madeBy": "Créé par",
@@ -618,6 +619,8 @@
     "errors": {
         "gone": "Ce script n’est plus là.",
         "noTitle": "Un script a besoin d’un titre.",
+        "noIcon": "Il n’y a pas d’icône « {icon} ». Utilisez un émoji ou le nom d’un Material Symbol.",
+        "noIconLike": "Il n’y a pas d’icône « {icon} ». Utilisez un émoji ou l’une de celles-ci : {icons}.",
         "badFile": "« {file} » ne peut pas être le fichier d’un script. C’est un chemin dans le dossier du script.",
         "noLanguage": "Paperboard ne sait pas exécuter {file}. Il exécute {languages}.",
         "noAbout": "Il n’a pas de script.json.",
@@ -648,7 +651,7 @@
             "title": "Titre",
             "description": "Ce qu’il fait",
             "made-by": "Créé par",
-            "language": "Langage",
+            "icon": "Icône",
             "status": "État",
             "trouble": "Pourquoi il ne tourne pas",
             "on": "Est activé",
@@ -683,6 +686,7 @@
                 "name": "Ajouter un script",
                 "description": "Garde un nouveau script sur cet ordinateur, désactivé jusqu’à son démarrage",
                 "about": {
+                    "icon": "Un émoji, ou le nom d’un Material Symbol comme waving_hand",
                     "made-by": "Qui ou quoi l’a écrit. Un agent donne son modèle et son application",
                     "file": "Le nom de son fichier, comme greet.ts. Son extension indique le langage",
                     "code": "Le fichier au complet"
