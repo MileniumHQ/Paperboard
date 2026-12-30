@@ -50,7 +50,7 @@ pub fn offer(lang: &str, saved: &[Saved]) -> Offer {
             command("move-tab").icon("swap_horiz").with([own("tab"), number("position").whole().least(1.)]),
             command("close-tab").icon("close").with([own("tab")]),
             command("run-in-tab").icon("keyboard_return").with([text("command"), own("tab")]).dangerous(),
-            command("type-in-tab").icon("keyboard").with([text("text"), own("tab")]),
+            command("type-in-tab").icon("keyboard").with([text("text"), own("tab")]).dangerous(),
             value("tabs", "list<tab>").icon("tab").changes(),
             value("active-tab", "tab").icon("tab").changes(),
             value("output", "text").icon("article").with([number("lines").whole().within(1., 1000.), own("tab")]),
@@ -74,7 +74,7 @@ pub fn offer(lang: &str, saved: &[Saved]) -> Offer {
                 .with([text("command").longest(LONGEST_COMMAND), text("name").maybe().longest(LONGEST_NAME)])
                 .gives(SAVED),
             command("remove-saved-command").icon("bookmark_remove").with([which()]),
-            command("run-saved-command").icon("play_arrow").with([which()]),
+            command("run-saved-command").icon("play_arrow").with([which()]).dangerous(),
             command("stop-saved-command").icon("stop").with([which()]),
             value("saved-commands", "list<saved-command>").icon("bookmarks").changes(),
             event("saved-command-finished").icon("flag").with([which().narrows("command")]).tells([
