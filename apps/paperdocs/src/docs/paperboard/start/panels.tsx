@@ -89,7 +89,7 @@ export default function PanelsDoc() {
             </PaperText>
 
             <PaperText preset="body" as="p">
-                Next: <PaperLink href="/docs/paperboard/blocks/">automate your panels with Blocks</PaperLink>.
+                Next: <PaperLink href="/docs/paperboard/drive/">your files with Drive</PaperLink>.
             </PaperText>
         </PaperFlex>
     );

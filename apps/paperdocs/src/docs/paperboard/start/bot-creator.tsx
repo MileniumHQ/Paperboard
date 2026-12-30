@@ -12,8 +12,7 @@ export default function BotCreatorDoc() {
             <PaperText preset="header" as="h1">Make a bot with Bot Creator</PaperText>
             <PaperText preset="body" as="p">
                 Bot Creator runs Discord, Telegram and Slack bots on your computers.
-                You decide what a bot does in Blocks, so add both from the Panel Library.
-                A bot does nothing without Blocks on its computer.
+                What a bot does is up to a script, which an AI agent can write for you.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="make-a-bot">Make a bot</PaperText>
@@ -37,16 +36,15 @@ export default function BotCreatorDoc() {
 
             <PaperText preset="subheader" as="h2" id="what-it-does">Decide what it does</PaperText>
             <PaperText preset="body" as="p">
-                Each bot has its own blocks in Blocks, in Bot Creator's section of the Library. Pick the bot in the menu at the top of the section.
-                Build flows that reply to messages, answer commands and buttons, and work with your other panels.
-                See <PaperLink href="/docs/paperboard/blocks/">Automate with Blocks</PaperLink>.
+                A script can reply to messages, answer commands and buttons, and work with your other panels.
+                Ask your agent for one, such as "make my Discord bot answer /players with who's on my server". See <PaperLink href="/docs/paperboard/scripts/">Keep scripts running</PaperLink>.
             </PaperText>
             <PaperText preset="body" as="p">
                 A bot's pages hold the rest:
             </PaperText>
             <PaperTextList>
                 <li><b>Overview</b>: whether the bot is online, and its recent messages.</li>
-                <li><b>Commands</b>: the bot's commands. Create one, then build a flow on its trigger to answer it. On Slack, add each command in Slack too.</li>
+                <li><b>Commands</b>: the bot's commands. Create one, then have a script answer it. On Slack, add each command in Slack too.</li>
                 <li><b>Servers</b> and <b>Invite</b>, for a Discord bot: the servers it is in, with their channels, roles and members, and a link to add it to another.</li>
                 <li><b>Configuration</b>: the bot's tokens, and <b>Delete Bot</b>.</li>
             </PaperTextList>
@@ -56,8 +54,8 @@ export default function BotCreatorDoc() {
 
             <PaperText preset="subheader" as="h2" id="delete">Delete a bot</PaperText>
             <PaperText preset="body" as="p">
-                Deleting a bot takes it offline and deletes its token and its blocks. A Discord or Telegram bot's commands are removed from the platform too; a Slack app keeps its commands in Slack.
-                Flows in Blocks that use its blocks stay, but stop working.
+                Deleting a bot takes it offline and deletes its token. A Discord or Telegram bot's commands are removed from the platform too; a Slack app keeps its commands in Slack.
+                Scripts that use it stay, but stop working.
                 If the platform refuses to remove the commands, such as for a token that was reset, <b>Delete anyway</b> removes the bot here and leaves its commands there.
             </PaperText>
 

@@ -5,7 +5,7 @@ v0.6-exp, unreleased. Last checked 2026-12-26, on Linux and on a Mac with Apple 
 
 **In short:** Home, the Terminal and pairing computers work from end to end, in a native window and in
 a browser. Game Server sets up and runs servers of all nine games with most of v0.5's pages, Drive has the files of every computer, and
-Bot Creator has all of its pages. The Blocks panel isn't started, but every panel does what v0.5's blocks did with it.
+Bot Creator has all of its pages. Scripts replace the Blocks panel.
 
 ## Try it
 
@@ -60,7 +60,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - **Terminal**: tabs on top or at the side, reordering, renaming, splits, find, jumping between prompts, Copy Last Output, menus, copy and
   paste with a question before several lines, links, mouse reporting, a question before closing a
   shell that's busy, and v0.5's tabs and settings read from where they are. Saved commands run in the background, from the
-  panel, Home and flows, show how they went and what they printed last, go on when the panel or the daemon ends, and v0.5's are used as they are.
+  panel, Home and scripts, show how they went and what they printed last, go on when the panel or the daemon ends, and v0.5's are used as they are.
 - **Other computers**: adding one that's nearby, or by its address, with a code, giving it a name and an icon, seeing what it is and
   which ports its panels use, and removing it, all in Settings, and
   one Terminal with the tabs of all of them. It pairs with v0.5 computers, but their panels can't be
@@ -179,11 +179,11 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   real people or pets, a library of thousands, and macOS, Windows and ARM computers.
 - **Packages**: Java comes from Paperboard's registry when a server needs it, and only when it's signed.
 - **Secrets for panels**: kept by the daemon, in v0.5's file.
-- **Blocks, underneath**: a panel says what flows and agents can do with it, in any language that can read and write JSON, and
-  Paperboard checks what it's given. The Terminal, Bot Creator, Drive and Game Server have theirs, with v0.5's names, so that
-  saved flows can go on. Drive tells flows of disks and files that come and go, Game Server of servers, players, chat and backups.
+- **Blocks**: a panel says what scripts and agents can do with it, in any language that can read and write JSON, and
+  Paperboard checks what it's given. The Terminal, Bot Creator, Drive, Game Server and Settings have theirs. Drive tells scripts of
+  disks and files that come and go, Game Server of servers, players, chat and backups.
   Tried for real through `papercrane mcp`: a script made a Paper 1.21.4 server from nothing, started it, set its options and
-  rules, let a player in, backed it up, gave it a plugin and exported its world. Flows themselves can't run yet.
+  rules, let a player in, backed it up, gave it a plugin and exported its world.
 - **Paperboard's folder**: Settings moves it, or has Paperboard use another one, as in v0.5. The window goes on without a
   restart. Tried on Linux, also from one disk to another; never on Windows or macOS
 - **How Paperboard looks here**: Settings has v0.5's General, Appearance, Endpoints and Help pages, in the window and in browsers: the
@@ -193,7 +193,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   servers, invite and configuration. Its pages were laid over v0.5's in the browser and in the window, light and dark, and at a
   phone's width in the browser: they're the same but for a pixel here and there, and what's behind a dialog isn't blurred in the window.
 - **Bots, underneath**: bots for Discord, Telegram and Slack log in, come back after a dropped connection or a restart, have
-  their slash commands, and do all that v0.5's blocks did with them. v0.5's bots and tokens are used as they are. Only
+  their slash commands, and do all that v0.5's could. v0.5's bots and tokens are used as they are. Only
   tried with stand-ins for the three, never with a real token.
 - **PaperUI** in Rust, as far as these need it, in light and dark. The web page uses
   `packages/paperui`.
@@ -223,8 +223,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   can be got, such as SteamCMD, or a single file. They update when nothing of the panels that use them runs. Zip files, which Windows gets, were only tried in tests.
 - **Settings**: Disable blur only changes browsers, since the window has none, and
   both of those switches start off on a computer without a graphics card, where v0.5 turned them on.
-- **Bot Creator**: missing is what it says about Blocks when that isn't there or a bot is deleted: this
-  waits for the Blocks panel.
+- **Bot Creator**: its pages don't say yet that a script decides what a bot does.
 - **Agents** (`papercrane mcp`): works with all panels that have blocks, also on other computers. Against v0.5, missing are
   its web address (over SSH, `ssh <host> papercrane mcp` does the same). Only tests and scripts have used it so far, no AI app.
 - **Motion**: the window moves by the times and eases in PaperUI's `motion.css`, but can't make a part of it larger or smaller, so
@@ -235,7 +234,6 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 
 ## Missing
 
-- The Blocks panel: its canvas, and what runs flows
 - Offering this computer's panels to v0.5 ones is left out on purpose: they know from the shared list which there are, and
   couldn't open the pages
 - From the CLI: the screen it opened in a terminal, `--start-pairing`, `--no-auth` and `status --json` are left out on purpose

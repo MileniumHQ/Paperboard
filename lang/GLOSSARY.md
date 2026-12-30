@@ -24,9 +24,8 @@ that is missing, or whose English changed since it was translated.
 - Spanish is Latin American, not Spain's: "haz clic en", not "pulsa";
   "agregar", not "añadir"; a decimal point, not a comma ("2.5 segundos").
   French writes a decimal comma ("2,5 secondes").
-- A block's name quoted in another string ("Add a "When Run is clicked"
-  block") is spelled exactly as that block's label in the same language,
-  including Blockly's own blocks.
+- What agents and scripts read stays in English: the names and descriptions
+  of blocks. Their errors are translated.
 - Keep sentence case. Titles aren't capitalized word by word.
 - Spanish opens questions and exclamations with ¿ and ¡.
 - French follows Quebec typography: a non-breaking space before `:` and

@@ -19,11 +19,12 @@ For TypeScript and JavaScript, Paperboard puts `paperboard.ts` beside the script
 import { connect } from "./paperboard.ts";
 
 const paperboard = await connect();
-const server = "dev.paperboard.gameserver:survival";
+const games = "dev.paperboard.gameserver";
+const server = "Survival";
 
-paperboard.listen(`${server}/event.player-joined`, {}, async () => {
-    const online = await paperboard.read(`${server}/value.player-count`);
-    await paperboard.run(`${server}/command.say`, { message: `Welcome! ${online} online.` });
+paperboard.listen(`${games}:player-joined`, { server }, async ({ player }) => {
+    const { players } = await paperboard.read(`${games}:server`, { server });
+    await paperboard.run(`${games}:say`, { server, message: `Welcome, ${player}! ${players.length} online.` });
 });
 ```
 
@@ -33,13 +34,14 @@ IDs, inputs and what an event tells differ by panel. Look up every block before 
 | --- | --- |
 | `run(block, inputs, { computer, progress, signal })` | Runs a command, and gives its answer once it's done |
 | `read(block, inputs, { computer, signal })` | Reads a value |
-| `field(type, field, value)` | Reads a field that isn't in a value itself |
+| `field(type, field, value)` | Reads a field that isn't in a value itself, as some of Bot Creator's |
 | `listen(block, inputs, heard, { computer, failed })` | Hears each time that an event happens or a value changes. Returns what stops it |
 | `choices(block, input, inputs)` | What an input can be now |
 | `panels()`, `offer(panel)`, `computers` | What there is |
 | `close()` | Ends everything that's asked and listened to |
 
-- A block's ID is `panel:kind.id`, or `panel:project/kind.id` for one of a project, such as one server.
+- A block's ID is `panel:block`. A bot's has the bot before it, as `panel:bot/block`.
+- What a block is about, such as a server, is its ID, its name or the whole thing as another block gave it. If two have the same name, use the ID.
 - `computer` is the name or ID of another of your computers. Without it, it's this one.
 - Inputs of `listen` narrow it down: only events with those values are heard.
 - Times and durations are in milliseconds.
@@ -53,9 +55,9 @@ The `papercrane` command does the same, and scripts that Paperboard runs always 
 
 ```sh
 papercrane blocks dev.paperboard.gameserver
-papercrane read dev.paperboard.self:value.computers
-papercrane run dev.paperboard.terminal:command.new-tab '{"name":"Logs"}'
-papercrane listen dev.paperboard.terminal:event.tab-opened
+papercrane read dev.paperboard.self:computers
+papercrane run dev.paperboard.terminal:new-tab '{"name":"Logs"}'
+papercrane listen dev.paperboard.terminal:tab-opened
 ```
 
 `listen` prints a line each time. A command that can't be undone needs `--dangerous`. `--computer` names another computer.
@@ -66,15 +68,15 @@ An agent adds it with `add_script`, gives it an icon that shows what it does, an
 
 1. Add it. It's turned off, and the answer says which folder it's in.
 2. Install what else it needs in that folder, such as with `bun add mineflayer`. Python uses the `.venv` that's there.
-3. Start it with `settings:command.start-script`. It answers once the script has run for three seconds, or says why it didn't, with the last lines it printed.
-4. Make the thing happen that it waits for, and read `settings:value.log`. If that would disturb someone, such as a message to players, ask first.
+3. Start it with `settings:start-script`. It answers once the script has run for three seconds, or says why it didn't, with the last lines it printed.
+4. Make the thing happen that it waits for, and read `settings:log`. If that would disturb someone, such as a message to players, ask first.
 
-After a change to its files, use `settings:command.restart-script`.
+After a change to its files, use `settings:restart-script`.
 
 - It runs whenever Paperboard does, in its own folder. What it saves there stays.
 - When it ends, it's started again: after five seconds at first, then later each time.
 - One that ends within a minute without an error counts as done, and is turned off.
-- What it prints is its log, which `settings:value.log` reads. Say what it does there, and never a secret.
+- What it prints is its log, which `settings:log` reads. Say what it does there, and never a secret.
 
 A script can do all that your account can, so read one before you turn it on.
 

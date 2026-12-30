@@ -599,7 +599,7 @@ At most 32 items on a grid of 32 by 32 cells, none overlapping. A widget is at m
 
 ## 7. Terminal service
 
-Panel `dev.paperboard.terminal`. Its page and service speak through internal blocks (**PANEL**), so a rewrite of both sides can drop that form. What has to stay is the saved data, the shared values, and the public blocks that people's flows use.
+Panel `dev.paperboard.terminal`. Its page and service speak through internal blocks (**PANEL**), so a rewrite of both sides can drop that form. What has to stay is the saved data and the shared values.
 
 ### Saved data, in `files/dev.paperboard.terminal/` **DISK**
 
@@ -680,18 +680,7 @@ State: `tabs`, `activeTabId`, `layout`, `home`, `live` (`{<session>:{program,cwd
 - Saved commands: at most 32, 4,096 characters each, labels 48. Four run at once, one run per command, killed after 10 minutes, given up on 30 s after a kill. They run as `sh -c <command>`, or `cmd.exe /d /s /c` on Windows, as workload `pinned_<cmd id>_<base36 time>`. The outcome keeps the last 10 lines, at most 1,000 characters.
 - When the service stops, it kills the runs it owns. After a crash it takes them back from `running` with the time they had left.
 
-### Blocks people's flows use **DISK**
-
-Flows name these ids, so they must stay:
-
-| Kind | Ids |
-|---|---|
-| Types | `tab` (fields `name`, `program`, `folder`, `split`), `saved-command` (`name`, `command`, `running`, `last-result`, `last-exit-code`) |
-| Values | `tabs`, `active-tab`, `output {tab, lines 1-1000}`, `saved-commands` |
-| Commands | `new-tab {name?, folder?}`, `split-tab {tab, direction}`, `unsplit-tab {tab}`, `rename-tab {tab, name}`, `show-tab {tab}`, `move-tab {tab, position}`, `close-tab {tab}`, `run-in-tab {tab, command}`, `type-in-tab {tab, text}`, `run-shell-command {command}` (text; 30 s), `save-command {command, name?}`, `remove-saved-command`, `run-saved-command`, `stop-saved-command {command}` |
-| Events | `tab-opened {tab, name}`, `tab-closed {tab, name}`, `terminal-exit {tab, succeeded, exit-code, result}`, `command-finished {tab, command, succeeded, exit-code, result}`, `saved-command-finished {command, succeeded, exit-code, result}` |
-
-`result` is a value flows compare, so it stays in English: `Exit 0`, `Stopped`, `Timed out`, `Not run yet`, `Running`, or an error (T/src/blocks.ts:407-464).
+### Widget
 
 The manifest declares one widget, `pinned-command`, size `2x1`, with the option `command`, whose choices are the saved commands.
 
