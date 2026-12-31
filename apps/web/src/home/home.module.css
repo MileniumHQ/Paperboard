@@ -34,6 +34,12 @@
     box-sizing: border-box;
 }
 
+/* Lowered, the rows that wait further down would make it scroll: a bar at its
+   side, and a grid that's narrower by that much than once Home is up */
+.home:not(.raised) .scroller {
+    overflow-y: hidden;
+}
+
 /* the canvas takes the room its drawn size needs, so it scrolls by what
    is seen; the grid inside is laid out at full size and drawn smaller
    while the gallery is open */
@@ -392,6 +398,11 @@
     scrollbar-gutter: auto;
     scroll-snap-type: x mandatory;
     overscroll-behavior-x: contain;
+}
+
+/* Android's web view doesn't know `scrollbar-width`, and would draw PaperUI's bar under the pages */
+.phone .scroller::-webkit-scrollbar {
+    display: none;
 }
 
 .page {
