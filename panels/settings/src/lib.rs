@@ -335,7 +335,7 @@ pub async fn main() -> ExitCode {
         for (view, window) in &windows {
             let children = match &window.over {
                 Over::Settings => draw(&panel, window, &computers, &places, &scripts, &own, &updates),
-                Over::Library => library.draw(&panel, window, &own),
+                Over::Library => library.draw(window, &own),
                 Over::Account => account.draw(window),
                 Over::Panel(dialog) => vec![dialog.draw(&panel, window, &own)],
             };

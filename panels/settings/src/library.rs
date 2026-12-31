@@ -367,7 +367,7 @@ impl Library {
         }
     }
 
-    pub fn draw(&self, panel: &Panel, window: &Window, own: &Own) -> Vec<Node> {
+    pub fn draw(&self, window: &Window, own: &Own) -> Vec<Node> {
         let place = &window.library;
         let entries = self.entries(own, &window.lang);
         let entry = entries.iter().find(|own| Some(own.id) == place.panel.as_deref());
