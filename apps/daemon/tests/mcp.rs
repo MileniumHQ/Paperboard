@@ -172,8 +172,10 @@ async fn an_agent_finds_blocks_and_runs_them() {
     std::fs::write(&file, "seven b").unwrap();
     let weigh = |path: &Path| json!({ "block": "test:weigh", "inputs": json!({ "file": path }).to_string() });
     assert_eq!(agent.call("run_block", weigh(&file)).await.unwrap(), "7");
-    for (wrong, why) in [("a.txt", "isn't a full path"), ("/no/such", "can't be read"), ("/", "isn't a file")] {
-        assert!(agent.call("run_block", weigh(Path::new(wrong))).await.unwrap_err().contains(why));
+    let home = daemon.dir.path();
+    for (wrong, why) in [(Path::new("a.txt"), "isn't a full path"), (&home.join("none"), "can't be read"), (home, "isn't a file")] {
+        let said = agent.call("run_block", weigh(wrong)).await.unwrap_err();
+        assert!(said.contains(why), "{said}");
     }
     let failed = agent.call("run_block", json!({ "block": "test:knock", "inputs": { "room": "k" } })).await;
     assert_eq!(failed.unwrap_err(), "Nobody's home in k, softly.");
