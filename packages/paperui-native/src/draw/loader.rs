@@ -44,7 +44,9 @@ pub fn loader(id: ElementId, status: LoaderStatus, size: f32, percent: Option<f3
         let ripple = if failed { 1. } else { toward("ripple", 0., 1., RIPPLE + t::SHORT_TRANSITION, LINEAR) };
         let ripple = Ease(0., 0., 0.58, 1.).at(((ripple * (1. + after)) - after).max(0.));
         if ripple > 0. && ripple < 1. {
-            let (scale, width) = (1. + 0.6 * ripple, t::THICK_BORDER_WIDTH * ripple);
+            // A browser draws an outline in whole pixels, and never less than one: it leaves the mark as a clear line
+            let pixels = window.scale_factor();
+            let (scale, width) = (1. + 0.6 * ripple, (t::THICK_BORDER_WIDTH * ripple * pixels).floor().max(1.) / pixels);
             layers.push(ring((size + width) * scale, width * scale, 0., 1., tint(color, 1. - ripple)));
         }
         let mark = icon(if failed { "close" } else { "check" }, size * 0.75).text_color(theme.on_color);
