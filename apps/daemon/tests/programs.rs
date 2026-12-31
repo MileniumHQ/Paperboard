@@ -66,7 +66,11 @@ async fn what_an_older_version_left_running_goes_on() {
 
     let (shell, mut screen) = found("tab_2").await;
     shell.write(b"stty size\n");
-    until(&mut screen, "30 100").await;
+    let printed = until(&mut screen, "30 100").await;
+    // A shell sets the size it just read again before its prompt, which would undo a new one
+    if !printed.rsplit("30 100").next().unwrap().contains("$ ") {
+        until(&mut screen, "$ ").await;
+    }
     shell.ask(&Ask::Resize { cols: 90, rows: 20 });
     shell.write(b"stty size\n");
     until(&mut screen, "20 90").await;
