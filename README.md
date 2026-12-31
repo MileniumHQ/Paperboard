@@ -38,7 +38,6 @@ The repo has four kinds of parts:
 And of course, the panels:
 
 - **Game Server** (`dev.paperboard.gameserver`) is a great example of what a Paperboard panel should be. It runs servers for Minecraft, Terraria, Palworld, Rust, Team Fortress 2, Counter-Strike 2 and Garry's Mod, with rich features like player management, plugin search, and even a world map. And more. Usually when you say "and more" that means you ran out of things to say, but this panel keeps on giving.
-- **Bot Creator** (`dev.paperboard.botcreator`) has a basic interface for creating and viewing the state of a Discord bot, but where it really shines is in its blocks, which can make fully interactive Discord bots.
 - **Drive** (`dev.paperboard.drive`) keeps your files on the computer Paperboard runs on. Drop files in, look at them in a preview, and sort them into folders.
 - **Home** and **Settings** (`panels/home`, `panels/settings`) are Paperboard's own pages, made the same way and built into the daemon.
 - **Terminal** (`dev.paperboard.terminal`) is a Terminal for when you want to use a Terminal in Paperboard. It used to be simple, but features like split tabs and saved commands have been added.

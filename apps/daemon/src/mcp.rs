@@ -21,7 +21,7 @@ use std::{
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use paper::{
     ComputerInfo, Control, Frame, FrameKind, Loss, Opening, PROTOCOL, PanelInfo, SETTINGS, as_is,
-    blocks::{Block, BlockAnswer, BlockAsk, BlockFile, BlockNews, BlockWant, Choice, Field, Kind, Offer, PAPERBOARD, Project, item},
+    blocks::{Block, BlockAnswer, BlockAsk, BlockFile, BlockNews, BlockWant, Choice, Field, Kind, Offer, PAPERBOARD, item},
     link::{self, Sender},
     place,
 };
@@ -52,8 +52,7 @@ const LONG: Duration = Duration::from_secs(10);
 /// How many blocks a search finds, and how many a list of one panel's has.
 const HITS: usize = 10;
 const LISTED: usize = 150;
-/// How many projects of a panel, and how many choices, are named.
-const NAMED: usize = 12;
+/// How many choices are named.
 const CHOICES: usize = 100;
 /// The most characters of an answer.
 pub const LONGEST: usize = 20_000;
@@ -721,30 +720,15 @@ pub fn split<'a, 'b>(panels: &'a [PanelInfo], id: &'b str) -> Result<(&'a PanelI
 }
 
 impl Offered {
-    /// A block and its whole name. A type is also found without its kind, as it's called in lists.
-    pub fn find(&self, entry: &str) -> Result<(&Block, String)> {
+    /// A block. A type is also found without its kind, as it's called in lists.
+    pub fn find(&self, entry: &str) -> Result<&Block> {
         let offer = self.offer.as_ref().map_err(|why| anyhow!("{why}"))?;
-        let (project, bare) = entry.split_once('/').map_or((String::new(), entry), |(project, bare)| (format!("{project}/"), bare));
-        let found = [entry.to_string(), format!("{project}type.{bare}")].into_iter().find_map(|name| Some((offer.find(&name)?.0, name)));
-        let hint = if project.is_empty() && !offer.projects.is_empty() { " One of a project is named panel:project/block." } else { "" };
-        found.with_context(|| format!("{} has no block {entry}.{hint} Find it with search_blocks.", self.info.name_in("en")))
+        let found = offer.find(entry).or_else(|| offer.find(&format!("type.{entry}")));
+        found.with_context(|| format!("{} has no block {entry}. Find it with search_blocks.", self.info.name_in("en")))
     }
 
-    /// The projects that have a block, in Bot Creator.
-    fn having(&self, block: &Block) -> Vec<&Project> {
-        let has = |own: &&Project| !block.set.is_empty() && block.kind != Kind::Type && own.sets.contains(&block.set);
-        self.offer.iter().flat_map(|offer| &offer.projects).filter(has).collect()
-    }
-
-    /// What a block can be used with, when that's not all there is.
-    fn whose(&self, block: &Block) -> String {
-        if block.group.is_empty() { projects(&self.having(block)) } else { format!("[only: {}]", block.group) }
-    }
-
-    /// The blocks that can be used now.
     fn blocks(&self) -> impl Iterator<Item = &Block> {
-        let usable = |block: &&Block| block.set.is_empty() || block.kind == Kind::Type || !self.having(block).is_empty();
-        self.offer.iter().flat_map(|offer| &offer.blocks).filter(usable)
+        self.offer.iter().flat_map(|offer| &offer.blocks)
     }
 
     /// How many of these words a block has, and then how well they fit.
@@ -753,7 +737,7 @@ impl Offered {
         let places = [
             (block.id.clone(), 4),
             (format!("{} {}", self.info.id, self.info.name_in("en")), 2),
-            (self.whose(block), 2),
+            (block.group.clone(), 2),
             (inputs, 2),
             (block.description.clone(), 1),
         ];
@@ -784,17 +768,11 @@ fn overview(at: &Paperboard, all: &[Offered]) -> String {
         let (id, name, description) = (&info.id, info.name_in("en"), info.description_in("en"));
         let about = if description.is_empty() { String::new() } else { format!(": {description}") };
         _ = match offer {
-            Ok(offer) => writeln!(out, "  {id} — {name}{about} ({} blocks) {}", own.blocks().count(), projects(&offer.projects.iter().collect::<Vec<_>>())),
+            Ok(offer) => writeln!(out, "  {id} — {name}{about} ({} blocks)", offer.blocks.len()),
             Err(why) => writeln!(out, "  {id} — {name}{about}. {why}"),
         };
     }
     out + "Search with `query`, or list the blocks of a `panel`."
-}
-
-fn projects(all: &[&Project]) -> String {
-    let named: Vec<_> = all.iter().take(NAMED).map(|own| format!("{} \"{}\"", own.id, own.name)).collect();
-    let more = if all.len() > NAMED { format!(" and {} more", all.len() - NAMED) } else { String::new() };
-    if named.is_empty() { named.concat() } else { format!("[projects: {}{more}]", named.join(", ")) }
 }
 
 /// Blocks to a line each, under their panels. The best are first when they're searched.
@@ -822,17 +800,16 @@ fn list(at: &Paperboard, all: &[Offered], query: &str) -> String {
         }
         _ = writeln!(out, "{} — {}", own.info.id, own.info.name_in("en"));
         let here: Vec<&Block> = shown.iter().filter(|(_, by, _)| by.info.id == own.info.id).map(|(_, _, block)| *block).collect();
-        let mut groups: Vec<String> = Vec::new();
+        let mut groups: Vec<&str> = Vec::new();
         for block in &here {
-            let whose = own.whose(block);
-            groups.extend((block.kind != Kind::Type && !groups.contains(&whose)).then_some(whose));
+            groups.extend((block.kind != Kind::Type && !groups.contains(&block.group.as_str())).then_some(block.group.as_str()));
         }
-        for whose in groups {
-            if !whose.is_empty() {
-                _ = writeln!(out, "{whose}");
+        for group in groups {
+            if !group.is_empty() {
+                _ = writeln!(out, "[only: {group}]");
             }
             for (kind, title) in [(Kind::Command, "Run"), (Kind::Value, "Read"), (Kind::Event, "Events, for scripts")] {
-                let of = here.iter().filter(|block| block.kind == kind && own.whose(block) == whose);
+                let of = here.iter().filter(|block| block.kind == kind && block.group == group);
                 let lines: String = of.map(|block| format!("  {}\n", line(block))).collect();
                 if !lines.is_empty() {
                     _ = write!(out, " {title}:\n{lines}");
@@ -864,12 +841,8 @@ fn list(at: &Paperboard, all: &[Offered], query: &str) -> String {
     if found.len() > most {
         _ = writeln!(out, "{} more weren't shown: say more words, or a `panel`.", found.len() - most);
     }
-    let of_projects = out.contains("{project}/");
-    let about = format!(
-        "An ID is panel:block{}. What has a ? can be left out. What has a * is one of those that search_blocks shows with `block`.",
-        if of_projects { ", with one of the projects named above it for {project}" } else { "" }
-    );
-    capped(out, LONGEST - about.len()) + &about
+    let about = "An ID is panel:block. What has a ? can be left out. What has a * is one of those that search_blocks shows with `block`.";
+    capped(out, LONGEST - about.len()) + about
 }
 
 /// The types that a block takes and gives.
@@ -879,15 +852,15 @@ fn kinds_in(block: &Block) -> impl Iterator<Item = &str> {
 
 /// How a block is used, and what it does.
 pub fn line(block: &Block) -> String {
-    let fields = |all: &[Field]| all.iter().filter(|own| !own.asked).map(field).collect::<Vec<_>>().join(", ");
-    let mut out = format!("{}{}", if block.set.is_empty() || block.kind == Kind::Type { "" } else { "{project}/" }, block.entry());
+    let fields = |all: &[Field]| all.iter().map(field).collect::<Vec<_>>().join(", ");
+    let mut out = block.entry();
     if !block.inputs.is_empty() {
         _ = write!(out, "({})", fields(&block.inputs));
     }
     if block.kind != Kind::Type && !block.gives.is_empty() {
         _ = write!(out, " → {}{}", block.gives, if block.maybe { " or nothing" } else { "" });
     }
-    if block.fields.iter().any(|own| !own.asked) {
+    if !block.fields.is_empty() {
         _ = write!(out, " {{{}}}", fields(&block.fields));
     }
     if block.dangerous {
@@ -924,29 +897,25 @@ async fn describe(at: &mut Paperboard, panels: &[PanelInfo], id: &str, known: &M
     let (panel, entry) = split(panels, id)?;
     // The types it uses may be other panels'
     let own = at.offers(std::slice::from_ref(panel)).await.remove(0);
-    let (block, name) = own.find(entry)?;
+    let block = own.find(entry)?;
     let kinds = block.inputs.iter().map(|field| &field.kind).chain([&block.gives]);
     let others: BTreeSet<&str> = kinds.filter_map(|kind| Some(item(kind).split_once(':')?.0)).collect();
     let others: Vec<_> = panels.iter().filter(|panel| others.contains(panel.id.as_str())).cloned().collect();
     let others = at.offers(&others).await;
     let of_type = |kind: &str| {
         let (by, kind) = item(kind).split_once(':').map_or((Some(&own), item(kind)), |(by, kind)| (others.iter().find(|own| own.info.id == by), kind));
-        Some((by?, by?.find(&format!("type.{kind}")).ok()?.0))
+        Some((by?, by?.find(&format!("type.{kind}")).ok()?))
     };
-    let project = name.split_once('/').map(|(project, _)| project);
 
     // What each input can be, or a type
-    let values = |by: &Offered, kind: &Block| {
-        let project = project.filter(|_| by.info.id == own.info.id).map(|project| format!("{project}/")).unwrap_or_default();
-        kind.listed.then(|| (by.info.clone(), BlockWant::Values { block: format!("{project}{}", kind.entry()) }))
-    };
+    let values = |by: &Offered, kind: &Block| kind.listed.then(|| (by.info.clone(), BlockWant::Values { block: kind.entry() }));
     let mut wants = Vec::new();
     for (place, field) in block.inputs.iter().enumerate() {
         let want = if field.asks {
             let follows = field.follows.iter().all(|key| known.contains_key(key));
             let inputs =
                 known.iter().filter(|(key, _)| block.inputs.iter().any(|own| own.key == **key)).map(|(key, value)| (key.clone(), value.clone())).collect();
-            follows.then(|| (own.info.clone(), BlockWant::Choices { block: name.clone(), input: field.key.clone(), inputs }))
+            follows.then(|| (own.info.clone(), BlockWant::Choices { block: block.entry(), input: field.key.clone(), inputs }))
         } else {
             of_type(&field.kind).filter(|_| field.choices.is_empty()).and_then(|(by, kind)| values(by, kind))
         };
@@ -966,12 +935,9 @@ async fn describe(at: &mut Paperboard, panels: &[PanelInfo], id: &str, known: &M
     };
 
     let kind = format!("{:?}", block.kind).to_lowercase();
-    let mut out = format!("{}:{name} ({}{kind})\n", own.info.id, if block.dangerous { "dangerous " } else { "" });
+    let mut out = format!("{}:{} ({}{kind})\n", own.info.id, block.entry(), if block.dangerous { "dangerous " } else { "" });
     if !block.description.is_empty() {
         _ = writeln!(out, "{}", block.description);
-    }
-    if project.is_none() && !block.set.is_empty() && block.kind != Kind::Type {
-        _ = writeln!(out, "It's of a project. {}", projects(&own.having(block)));
     }
     if !block.group.is_empty() {
         _ = writeln!(out, "Only for {}.", block.group);
@@ -1024,15 +990,9 @@ async fn describe(at: &mut Paperboard, panels: &[PanelInfo], id: &str, known: &M
     }
     let given = if matches!(block.kind, Kind::Type | Kind::Event) { Some((&own, block)) } else { of_type(&block.gives) };
     if let Some((by, kind)) = given.filter(|(_, kind)| !kind.fields.is_empty()) {
-        let (asked, inside): (Vec<_>, Vec<_>) = kind.fields.iter().partition(|field| field.asked);
-        let has = if kind.kind == Kind::Event { "tells" } else { "has" };
-        for (words, fields) in [(has, inside), ("has more, which read_block gives for this type with `field` and `value`", asked)] {
-            if !fields.is_empty() {
-                _ = writeln!(out, "{}:{} {words}:", by.info.id, kind.id);
-            }
-            for field in fields {
-                _ = writeln!(out, "  {}: {}{}{}", field.key, field.kind, or_nothing(field.maybe), about(field));
-            }
+        _ = writeln!(out, "{}:{} {}:", by.info.id, kind.id, if kind.kind == Kind::Event { "tells" } else { "has" });
+        for field in &kind.fields {
+            _ = writeln!(out, "  {}: {}{}{}", field.key, field.kind, or_nothing(field.maybe), about(field));
         }
     }
     Ok(out.trim_end().into())

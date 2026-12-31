@@ -131,7 +131,7 @@ async fn run() -> std::io::Result<()> {
                     }
                 }
                 for (event, values) in std::mem::take(&mut drive.own.happened) {
-                    drive.blocks.happened("", event, &values);
+                    drive.blocks.happened(event, &values);
                 }
             }
         }
@@ -229,7 +229,7 @@ impl Drive {
             self.undone(view, then);
         }
         self.look();
-        self.own.watch(|place| ["file-added", "file-changed", "file-removed"].iter().any(|event| self.blocks.heard("", event, &json!({ "place": place }))));
+        self.own.watch(|place| ["file-added", "file-changed", "file-removed"].iter().any(|event| self.blocks.heard(event, &json!({ "place": place }))));
         self.all.own_is(&self.panel, self.own.state());
         for (look, seen) in self.own.seen() {
             self.all.seen_is(&self.panel, look, seen);

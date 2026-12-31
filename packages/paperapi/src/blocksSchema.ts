@@ -153,7 +153,7 @@ export type TypeBase = "text" | "number" | "boolean" | "object";
 
 /**
  * A type reference: a core type ("text"), a type this panel defines
- * ("player"), another panel's type ("dev.paperboard.botcreator:channel"),
+ * ("player"), another panel's type ("dev.paperboard.gameserver:server"),
  * or a list of any of these ("list<player>").
  */
 export type TypeRef = string;

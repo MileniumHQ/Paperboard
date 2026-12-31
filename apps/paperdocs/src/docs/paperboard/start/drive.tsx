@@ -132,7 +132,7 @@ export default function DriveDoc() {
             </PaperText>
 
             <PaperText preset="body" as="p">
-                Next: <PaperLink href="/docs/paperboard/bot-creator/">make a bot with Bot Creator</PaperLink>.
+                Next: <PaperLink href="/docs/paperboard/browser/">use Paperboard in a browser</PaperLink>.
             </PaperText>
         </PaperFlex>
     );

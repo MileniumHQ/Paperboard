@@ -9,7 +9,7 @@ Paperboard is three kinds of programs that talk to each other:
 - **The app** is the window. It draws what it's told and passes on clicks and typing.
 - **The daemon** (called `papercrane`) runs in the background on each computer. It starts panels, carries messages between
   everyone, and keeps your computers connected.
-- **Panels** are the actual tools: Game Server, Drive, Terminal, Bot Creator. Each one is a small program of its own.
+- **Panels** are the actual tools: Game Server, Drive and Terminal. Each one is a small program of its own.
 
 If you know the web: panels are like server-rendered apps, the daemon is the router, and the app is the browser.
 

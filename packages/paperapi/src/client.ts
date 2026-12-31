@@ -57,8 +57,6 @@ export interface Field {
 export interface Block {
     kind: "command" | "value" | "event" | "type";
     id: string;
-    /** It's used in one of the projects that have this set: `panel:project/kind.id`. */
-    set?: string;
     description?: string;
     inputs?: Field[];
     /** The type of what it gives. */
@@ -71,16 +69,8 @@ export interface Block {
     changes?: boolean;
 }
 
-/** Something of a panel's that blocks are about, such as one server. */
-export interface Project {
-    id: string;
-    name: string;
-    sets: string[];
-}
-
 export interface Offer {
     blocks: Block[];
-    projects: Project[];
 }
 
 export interface Where {
@@ -197,12 +187,6 @@ export class Paperboard {
     async read(block: string, inputs: Inputs = {}, how: Asking = {}): Promise<unknown> {
         const [panel, name] = split(block);
         return this.ask(panel, { is: "read", block: name, inputs }, how);
-    }
-
-    /** Reads a field that isn't in a value itself, such as the topic of a room: `field("panel:type.room", "topic", room)`. */
-    async field(type: string, field: string, value: unknown, how: Asking = {}): Promise<unknown> {
-        const [panel, name] = split(type);
-        return this.ask(panel, { is: "field", block: name, field, value }, how);
     }
 
     /** What an input can be now. `inputs` are the others, when it depends on them. */

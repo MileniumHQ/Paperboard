@@ -105,7 +105,7 @@ export function Example() {
             <PaperText preset="subheader" as="h2" id="examples">Examples</PaperText>
             <PaperText preset="subheader" as="h3" id="in-a-row">Beside an identifier</PaperText>
             <PaperText preset="body" as="p">
-                The botcreator and gameserver panels place an icon-only copy button after an ID or UUID.
+                The gameserver panel places an icon-only copy button after a player's UUID.
             </PaperText>
             <PaperCode block language="tsx">
 {`import { PaperCopyButton, PaperFlex, PaperText } from "@mileniumhq/paperui";

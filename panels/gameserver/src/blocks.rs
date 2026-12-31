@@ -217,7 +217,7 @@ impl GameServer {
             self.blocks.changed_offer(|lang| offer(&now.servers, lang));
         }
         if servers_value(&was.servers) != servers_value(&now.servers) {
-            self.blocks.changed("", "servers");
+            self.blocks.changed("servers");
         }
         for server in self.own.find_all() {
             let id = &server.saved.id;
@@ -233,7 +233,7 @@ impl GameServer {
                     Happened::NotBackedUp(why) => ("backup-failed", json!({ "error": why })),
                 };
                 values["server"] = id.as_str().into();
-                self.blocks.happened("", event, &values);
+                self.blocks.happened(event, &values);
             }
         }
     }

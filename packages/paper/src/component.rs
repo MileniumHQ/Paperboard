@@ -440,7 +440,7 @@ props! {
         /// The names of the pictures in it, by their address. The others aren't shown.
         pictures: BTreeMap<String, String>,
     }
-    /// A picture as large as it is, or as wide as the room there is. New in this version: v0.5's Bot Creator had its own.
+    /// A picture as large as it is, or as wide as the room there is. New in this version.
     PaperImage {
         /// By its name, and another one for the dark theme.
         src: String,

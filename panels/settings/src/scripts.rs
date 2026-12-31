@@ -204,7 +204,7 @@ impl Scripts {
         let told: Vec<_> = self.lives.iter().map(|own| blocks::told(own, &self.all.lang)).collect();
         if told != self.told {
             self.told = told;
-            self.blocks.changed("", "scripts");
+            self.blocks.changed("scripts");
         }
     }
 

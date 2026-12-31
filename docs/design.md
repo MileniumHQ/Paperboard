@@ -387,7 +387,6 @@ a panel or a user of blocks can be in any language.
   those, the error lists what there is. So a server is an input like others, and which servers can't use a block is in its `group`.
 - **IDs are short**: `gameserver:start-server`. A panel has no two commands, values or events with one ID, and types have a
   namespace of their own. People's scripts name them, so once v0.6 is out they stay.
-- **Bot Creator still has projects**: each bot names the *sets* of blocks it has. Nothing else uses these, nor fields that are asked for.
 - **Checked once, by the panel's side.** `Blocks::hear` fills in defaults, checks what's given against the
   definition and what's answered as well, and hands the panel only what's left: a `Call`. Dropping a `Reply`
   says that it stopped, so nobody waits forever.
@@ -402,7 +401,8 @@ a panel or a user of blocks can be in any language.
 - **What went wrong while nobody looked** is told by a panel with `Report` (`Panel::reports`): what didn't work and
   why, in every language, since nobody asked in one. The daemon keeps it until the panel says it's fixed or someone
   dismisses it. It's a value of Paperboard's own blocks, `problems`, that can be listened to: an app shows those of all
-  computers over the same lines that scripts use, so there's no second way to get them.
+  computers over the same lines that scripts use, so there's no second way to get them. What's wrong with a panel that isn't
+  there, which has no tile, is told as Settings'.
 - **Agents** use them through `papercrane mcp` (`apps/daemon/src/mcp.rs`), which an AI app starts. It's a user of blocks like
   any other, on Papercrane's own socket, and made only from what panels offer. Its tools are looking, reading,
   running, and running what can't be undone, so an app can ask before some and not others. Each call is a connection

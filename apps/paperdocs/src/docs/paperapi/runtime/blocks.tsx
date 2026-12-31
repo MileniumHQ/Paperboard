@@ -151,7 +151,7 @@ interface BlockSet {
                     <tr><td><PaperCode>any</PaperCode></td><td>Anything.</td></tr>
                     <tr><td><PaperCode>list&lt;type&gt;</PaperCode></td><td>A list of that type, four deep at most.</td></tr>
                     <tr><td><PaperCode>player</PaperCode></td><td>One of the panel's own types.</td></tr>
-                    <tr><td><PaperCode>dev.paperboard.botcreator:channel</PaperCode></td><td>Another panel's type.</td></tr>
+                    <tr><td><PaperCode>dev.paperboard.gameserver:server</PaperCode></td><td>Another panel's type.</td></tr>
                 </tbody>
             </PaperTable>
             <PaperCode block language="tsx">

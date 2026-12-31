@@ -50,20 +50,18 @@ pub async fn blocks(panel: Option<&str>, at: &At, json: bool) -> Result<ExitCode
     if json {
         print(json!(offer), true)?;
     } else {
-        offer.projects.iter().for_each(|own| println!("project {}  {}", own.id, own.name));
         offer.blocks.iter().for_each(|block| println!("{}", line(block)));
-        let of_projects = if offer.projects.is_empty() { String::new() } else { format!(", or {}:project/block", own.info.id) };
-        eprintln!("A block's ID is {}:block{of_projects}.", own.info.id);
+        eprintln!("A block's ID is {}:block.", own.info.id);
     }
     Ok(ExitCode::SUCCESS)
 }
 
-/// The panel that a block is of, and the block's whole name there, once it's known to be of this kind.
-async fn find(paperboard: &mut Paperboard, id: &str, fits: impl Fn(Kind) -> bool, dangerous: bool) -> Result<(PanelInfo, Block, String)> {
+/// A block, and the panel that it's of, once it's known to be of this kind.
+async fn find(paperboard: &mut Paperboard, id: &str, fits: impl Fn(Kind) -> bool, dangerous: bool) -> Result<(PanelInfo, Block)> {
     let panels = paperboard.panels().await?;
     let (panel, entry) = split(&panels, id)?;
     let own = paperboard.offers(std::slice::from_ref(panel)).await.remove(0);
-    let (block, name) = own.find(entry)?;
+    let block = own.find(entry)?;
     let does = match block.kind {
         Kind::Command => "`run` runs it",
         Kind::Value if block.changes => "`read` reads it, and `listen` tells when it changes",
@@ -73,15 +71,15 @@ async fn find(paperboard: &mut Paperboard, id: &str, fits: impl Fn(Kind) -> bool
     };
     ensure!(fits(block.kind), "{id} is for something else: {does}");
     ensure!(dangerous || !block.dangerous, "{id} is dangerous: it can't be undone. Run it with --dangerous if that's what you want");
-    Ok((panel.clone(), block.clone(), name))
+    Ok((panel.clone(), block.clone()))
 }
 
 async fn ask(what: BlockUse, kind: Kind, dangerous: bool, want: impl FnOnce(String, Map<String, Value>) -> BlockWant) -> Result<ExitCode> {
     let mut paperboard = connect(&what.at).await?;
-    let (panel, block, name) = find(&mut paperboard, &what.block, |own| own == kind, dangerous).await?;
+    let (panel, block) = find(&mut paperboard, &what.block, |own| own == kind, dangerous).await?;
     let mut inputs = what.inputs;
     open_files(&mut inputs, &block.inputs, paperboard.here())?;
-    let given = paperboard.ask_one(panel, want(name, inputs), |_| {}).await?;
+    let given = paperboard.ask_one(panel, want(block.entry(), inputs), |_| {}).await?;
     print(given, true)?;
     Ok(ExitCode::SUCCESS)
 }
@@ -97,8 +95,8 @@ pub async fn read(what: BlockUse) -> Result<ExitCode> {
 /// Until someone stops it, also after Paperboard was updated.
 pub async fn listen(what: BlockUse) -> Result<ExitCode> {
     let mut paperboard = connect(&what.at).await?;
-    let (panel, _, block) = find(&mut paperboard, &what.block, |own| matches!(own, Kind::Event | Kind::Value), true).await?;
-    let want = BlockWant::Listen { block, inputs: what.inputs };
+    let (panel, block) = find(&mut paperboard, &what.block, |own| matches!(own, Kind::Event | Kind::Value), true).await?;
+    let want = BlockWant::Listen { block: block.entry(), inputs: what.inputs };
     loop {
         match paperboard.listen(panel.clone(), want.clone(), |value| print(value, false)).await? {
             Ended::Failed(why) => bail!(why),

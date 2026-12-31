@@ -206,13 +206,13 @@ impl Terminal {
             self.note_tabs(&was);
         }
         for (event, values) in self.own.happened.drain(..) {
-            self.blocks.happened("", event, &values);
+            self.blocks.happened(event, &values);
         }
         self.said = Instant::now();
         let saved = saved::list(&self.panel);
         if self.saved != saved {
             self.saved = saved;
-            self.blocks.changed("", "saved-commands");
+            self.blocks.changed("saved-commands");
             self.blocks.changed_offer(|lang| blocks::offer(lang, &self.own.tabs.list, &self.saved));
         }
         for view in self.windows.keys().copied().collect::<Vec<_>>() {
@@ -322,7 +322,7 @@ impl Terminal {
     fn remember(&mut self, tab: String) {
         let (computer, id) = place_of(&tab);
         if computer == self.all.computers()[0].info.id && self.own.shown(&self.panel, id) {
-            self.blocks.changed("", "tabs");
+            self.blocks.changed("tabs");
         }
         self.panel.share(LAST, tab.into());
     }

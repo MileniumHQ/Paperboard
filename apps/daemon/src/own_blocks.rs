@@ -58,14 +58,14 @@ impl OwnBlocks {
             None => own.retain(|own| !is_under(&own.key, key)),
         }
         if is_new || own.len() != before {
-            self.blocks.changed("", "problems");
+            self.blocks.changed("problems");
         }
     }
 
     /// A panel is gone, and what was wrong in it.
     pub fn forget(&mut self, panel: &str) {
         if self.problems.remove(panel).is_some_and(|own| !own.is_empty()) {
-            self.blocks.changed("", "problems");
+            self.blocks.changed("problems");
         }
     }
 
@@ -84,13 +84,13 @@ impl OwnBlocks {
         let old = |id: &str| before.iter().find(|own| own.id == id);
         for own in panels.iter().filter(|own| !is_own(&own.id)) {
             match old(&own.id) {
-                None => self.blocks.happened("", "panel-added", &json!({ "panel": own.id })),
-                Some(was) if was.version != own.version => self.blocks.happened("", "panel-updated", &json!({ "panel": own.id, "from": was.version })),
+                None => self.blocks.happened("panel-added", &json!({ "panel": own.id })),
+                Some(was) if was.version != own.version => self.blocks.happened("panel-updated", &json!({ "panel": own.id, "from": was.version })),
                 Some(_) => {}
             }
         }
         for own in before.iter().filter(|own| panels.iter().all(|new| new.id != own.id)) {
-            self.blocks.happened("", "panel-removed", &json!({ "id": own.id, "name": own.name_in("en") }));
+            self.blocks.happened("panel-removed", &json!({ "id": own.id, "name": own.name_in("en") }));
         }
         let panels: Vec<_> = panels.iter().map(|own| (own.clone(), false)).collect();
         self.blocks.changed_offer(|lang| offer(lang, &[], &panels));

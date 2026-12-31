@@ -75,7 +75,7 @@ pub fn offer(lives: &[Life]) -> Offer {
         blocks::command("restart-script").about("Starts it again with what's in its folder now").with([own("script")]),
         blocks::command("delete-script").about("Stops it, and deletes its folder").with([own("script")]).dangerous(),
     ];
-    all.add("", all_of_it);
+    all.add(all_of_it);
     all
 }
 

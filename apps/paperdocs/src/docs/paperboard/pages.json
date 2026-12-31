@@ -20,25 +20,21 @@
                     "name": "Your files with Drive",
                     "index": 3
                 },
-                "bot-creator": {
-                    "name": "Make a bot with Bot Creator",
-                    "index": 4
-                },
                 "browser": {
                     "name": "Use Paperboard in a browser",
-                    "index": 5
+                    "index": 4
                 },
                 "ai-agents": {
                     "name": "Use Paperboard from an AI agent",
-                    "index": 6
+                    "index": 5
                 },
                 "scripts": {
                     "name": "Keep scripts running",
-                    "index": 7
+                    "index": 6
                 },
                 "cloud": {
                     "name": "Paperboard Cloud",
-                    "index": 8
+                    "index": 7
                 }
             }
         },

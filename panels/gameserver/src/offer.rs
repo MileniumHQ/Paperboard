@@ -76,14 +76,14 @@ fn names<'a>(all: impl Iterator<Item = &'a Server>) -> String {
 pub fn offer(servers: &[Server], lang: &str) -> Offer {
     let mut all = Offer::default();
     let of_all = || here(servers).map(|own| Choice::new(&own.name, own.id.clone()));
-    all.add("", types());
-    all.add("", [server_type().among(of_all())]);
-    all.add("", panel());
+    all.add(types());
+    all.add([server_type().among(of_all())]);
+    all.add(panel());
     for (sets, block) in blocks(servers) {
         let having = || here(servers).filter(|own| has(own, sets));
         if sets.is_empty() || having().next().is_some() {
             let is_all = having().count() == here(servers).count();
-            all.add("", [if is_all { block } else { block.only_for(names(having())) }]);
+            all.add([if is_all { block } else { block.only_for(names(having())) }]);
         }
     }
     // Not each game has a list of servers with a message

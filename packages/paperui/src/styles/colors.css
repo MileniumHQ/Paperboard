@@ -29,8 +29,6 @@
     /* the white sheet a light-background logo sits on, whatever the theme */
     --paper-marketing-paper: #ffffff;
     --paper-panel-gameserver: #ee3865;
-    --paper-panel-botcreator: #2b44c8;
-    --paper-panel-blocks: #f6c748;
     --paper-panel-drive: #1b76ff;
 
     /* text and icons on a colored fill */

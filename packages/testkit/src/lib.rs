@@ -349,11 +349,6 @@ impl Window {
         self.told(ask).await
     }
 
-    pub async fn field(&mut self, kind: &str, field: &str, value: &Value) -> Result<Value, String> {
-        let ask = self.want(json!({ "is": "field", "block": kind, "field": field, "value": value }));
-        self.told(ask).await
-    }
-
     /// What went wrong in this computer's panels, as Paperboard's own blocks say it.
     pub async fn problems(&mut self) -> Value {
         let view = self.view + 2;

@@ -6,7 +6,7 @@ use std::{path::Path, process::Stdio, time::Duration};
 use common::{Daemon, ID, Peer};
 use paper::{
     Control, FrameKind, Opening,
-    blocks::{self, Blocks, Choice, Does, Offer, Project, Said, field, text},
+    blocks::{self, Blocks, Choice, Does, Offer, Said, field, text},
 };
 use serde_json::{Value, json};
 use tokio::{
@@ -67,29 +67,18 @@ impl Agent {
 
 fn offer() -> Offer {
     let mut offer = Offer::default();
-    offer.add(
-        "",
-        [
-            blocks::command("echo").with([text("said")]).gives("text"),
-            blocks::command("wipe").about("The wipe").dangerous(),
-            blocks::command("long"),
-            blocks::command("sweep").only_for("Attic, Cellar"),
-            blocks::command("count").with([field("token", "secret")]).gives("number"),
-            blocks::command("weigh").with([field("file", "file")]).gives("number"),
-            blocks::value("token", "secret"),
-            blocks::event("happened").tells([text("what")]),
-            blocks::kind("room", "text").listed().with([text("topic").asked()]),
-        ],
-    );
-    offer.add(
-        "house",
-        [blocks::command("knock")
-            .about("The knock")
-            .with([field("room", "room"), text("way").about("Its way").one_of(["softly", "loudly"]).default("softly")])],
-    );
-    // Nothing has it, so it isn't worth telling of
-    offer.add("castle", [blocks::command("siege")]);
-    offer.projects = [("a", "Seaside"), ("b", "Hilltop")].map(|(id, name)| Project { id: id.into(), name: name.into(), sets: vec!["house".into()] }).into();
+    offer.add([
+        blocks::command("echo").with([text("said")]).gives("text"),
+        blocks::command("wipe").about("The wipe").dangerous(),
+        blocks::command("long"),
+        blocks::command("sweep").only_for("Attic, Cellar"),
+        blocks::command("count").with([field("token", "secret")]).gives("number"),
+        blocks::command("weigh").with([field("file", "file")]).gives("number"),
+        blocks::value("token", "secret"),
+        blocks::event("happened").tells([text("what")]),
+        blocks::kind("room", "text").with([text("id"), text("topic")]).among([Choice::new("Kitchen", "k")]),
+        blocks::command("knock").about("The knock").with([field("room", "room"), text("way").about("Its way").one_of(["softly", "loudly"]).default("softly")]),
+    ]);
     offer
 }
 
@@ -110,10 +99,8 @@ async fn serve(mut panel: Peer, stopped: tokio::sync::mpsc::UnboundedSender<()>)
             (Does::Run, "echo") => Ok(json!(format!("heard {}", call.inputs.text("said")))),
             (Does::Run, "count") => Ok(json!(call.inputs.get("token").unwrap()["secret"].as_str().unwrap().len())),
             (Does::Run, "weigh") => Ok(json!(call.inputs.file("file").unwrap().size)),
-            (Does::Run, "knock") => Err(format!("Nobody's home in {}, {}.", call.project, call.inputs.text("way"))),
+            (Does::Run, "knock") => Err(format!("Nobody's home in {}, {}.", call.inputs.text("room"), call.inputs.text("way"))),
             (Does::Read, "token") => Ok(json!({ "secret": "tok-4242" })),
-            (Does::Values, "room") => Ok(json!([Choice { label: "Kitchen".into(), value: "k".into() }])),
-            (Does::Field(field, value), "room") => Ok(json!(format!("{field} of {value}"))),
             (Does::Run, "long") => {
                 let stopped = stopped.clone();
                 tokio::spawn(async move {
@@ -153,24 +140,19 @@ async fn an_agent_finds_blocks_and_runs_them() {
     let (stopped, mut stops) = tokio::sync::mpsc::unbounded_channel();
     tokio::spawn(serve(daemon.panel().await, stopped));
     let all = agent.hear().await["result"]["content"][0]["text"].to_string();
-    assert!(all.contains(&format!("{ID} — Test (10 blocks) [projects: a \\\"Seaside\\\", b \\\"Hilltop\\\"]")) && all.contains("dev.paperboard.self"), "{all}");
+    assert!(all.contains(&format!("{ID} — Test (10 blocks)")) && all.contains("dev.paperboard.self"), "{all}");
 
-    let found = agent.call("search_blocks", json!({ "query": "knock hilltop" })).await.unwrap();
-    assert!(
-        found.starts_with(&format!(
-            "{ID} — Test\n[projects: a \"Seaside\", b \"Hilltop\"]\n Run:\n  {{project}}/knock(room, way?: softly|loudly = \"softly\" (Its way)) — The knock\n"
-        )),
-        "{found}"
-    );
+    let found = agent.call("search_blocks", json!({ "query": "knock softly" })).await.unwrap();
+    assert!(found.starts_with(&format!("{ID} — Test\n Run:\n  knock(room, way?: softly|loudly = \"softly\" (Its way)) — The knock\n")), "{found}");
     // By an input, and by what one can be
     for words in ["way", "loudly"] {
         assert!(agent.call("search_blocks", json!({ "query": words })).await.unwrap().contains("knock"));
     }
     assert!(!agent.call("search_blocks", json!({ "query": "echo said" })).await.unwrap().contains("knock"), "it has none of them");
     let listed = agent.call("search_blocks", json!({ "panel": "test" })).await.unwrap();
-    assert!(listed.contains("wipe DANGEROUS — The wipe\n") && listed.contains(" Types:\n  type.room\n") && !listed.contains("siege"), "{listed}");
+    assert!(listed.contains("wipe DANGEROUS — The wipe\n") && listed.contains(" Types:\n  type.room {id: text, topic: text}\n"), "{listed}");
     assert!(listed.contains("[only: Attic, Cellar]\n Run:\n  sweep\n"), "{listed}");
-    let whole = agent.call("search_blocks", json!({ "block": "test:a/knock, test:room, test:happened, test:none" })).await.unwrap();
+    let whole = agent.call("search_blocks", json!({ "block": "test:knock, test:room, test:happened, test:none" })).await.unwrap();
     for said in [
         "now one of: \"k\" (Kitchen)",
         "way: text; \"softly\" when left out; one of: softly, loudly — Its way",
@@ -191,10 +173,8 @@ async fn an_agent_finds_blocks_and_runs_them() {
     for (wrong, why) in [("a.txt", "isn't a full path"), ("/no/such", "can't be read"), ("/", "isn't a file")] {
         assert!(agent.call("run_block", weigh(Path::new(wrong))).await.unwrap_err().contains(why));
     }
-    let failed = agent.call("run_block", json!({ "block": "test:b/knock", "inputs": { "room": "k" } })).await;
-    assert_eq!(failed.unwrap_err(), "Nobody's home in b, softly.");
-    let field = json!({ "block": "test:room", "inputs": { "field": "topic", "value": "k" } });
-    assert_eq!(agent.call("read_block", field).await.unwrap(), "topic of \"k\"");
+    let failed = agent.call("run_block", json!({ "block": "test:knock", "inputs": { "room": "k" } })).await;
+    assert_eq!(failed.unwrap_err(), "Nobody's home in k, softly.");
 
     // What can't be undone has its own tool, and only that
     let wipe = json!({ "block": "test:wipe" });
@@ -211,9 +191,9 @@ async fn an_agent_finds_blocks_and_runs_them() {
     let lines: Vec<_> = all.lines().collect();
     assert!(lines[0] == "1. test:echo: heard hi" && lines[2] == "3. test:echo: heard heard hi" && lines[3].ends_with(": 8"), "{all}");
     assert!(!all.contains("4242"), "{all}");
-    let knock = json!({ "block": "test:b/knock", "inputs": { "room": "k" } });
+    let knock = json!({ "block": "test:knock", "inputs": { "room": "k" } });
     let failed = agent.call("run_block", steps(json!([echo("hi"), knock, echo("no")]))).await.unwrap_err();
-    assert!(failed.starts_with("Step 2 (test:b/knock) failed: Nobody's home in b, softly.\nWhat's after it wasn't run."), "{failed}");
+    assert!(failed.starts_with("Step 2 (test:knock) failed: Nobody's home in k, softly.\nWhat's after it wasn't run."), "{failed}");
     assert!(failed.ends_with("1. test:echo: heard hi"), "{failed}");
     for wrong in [json!([echo("hi"), wipe]), json!([echo("hi"), { "block": "test:none" }]), json!([echo("$1"), echo("hi")])] {
         assert!(agent.call("run_block", steps(wrong)).await.unwrap_err().starts_with("Nothing was run, as step "));

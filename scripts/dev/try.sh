@@ -10,7 +10,7 @@ export PAPERBOARD_DIR="${PAPERBOARD_DIR:-$PWD/target/try}" PAPERBOARD_WEB="$PWD/
 shaders=()
 if [ "$(uname)" = Darwin ] && ! xcrun --find metal >/dev/null 2>&1; then shaders=(--features gpui_platform/runtime_shaders); fi
 # Without what makes a release small, which takes most of its time
-CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 cargo build --release -p app -p daemon -p botcreator -p drive -p gameserver -p terminal ${shaders[@]+"${shaders[@]}"}
+CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 cargo build --release -p app -p daemon -p drive -p gameserver -p terminal ${shaders[@]+"${shaders[@]}"}
 for manifest in panels/*/manifest.json; do
     panel="$(dirname "$manifest")"
     folder="$out/panels/$(sed -n 's/.*"id": *"\([^"]*\)".*/\1/p' "$manifest")"

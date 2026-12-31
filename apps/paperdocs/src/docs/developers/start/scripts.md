@@ -34,13 +34,12 @@ IDs, inputs and what an event tells differ by panel. Look up every block before 
 | --- | --- |
 | `run(block, inputs, { computer, progress, signal })` | Runs a command, and gives its answer once it's done |
 | `read(block, inputs, { computer, signal })` | Reads a value |
-| `field(type, field, value)` | Reads a field that isn't in a value itself, as some of Bot Creator's |
 | `listen(block, inputs, heard, { computer, failed })` | Hears each time that an event happens or a value changes. Returns what stops it |
 | `choices(block, input, inputs)` | What an input can be now |
 | `panels()`, `offer(panel)`, `computers` | What there is |
 | `close()` | Ends everything that's asked and listened to |
 
-- A block's ID is `panel:block`. A bot's has the bot before it, as `panel:bot/block`.
+- A block's ID is `panel:block`.
 - What a block is about, such as a server, is its ID, its name or the whole thing as another block gave it. If two have the same name, use the ID.
 - `computer` is the name or ID of another of your computers. Without it, it's this one.
 - Inputs of `listen` narrow it down: only events with those values are heard.

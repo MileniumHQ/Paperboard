@@ -157,24 +157,24 @@ impl Agent {
         for (place, (step, panel)) in steps.iter().zip(of).enumerate() {
             let check = || -> Result<_> {
                 let offered = offers.iter().find(|own| own.info.id == panel.id).context("no answer")?;
-                let (block, name) = offered.find(split(&panels, &step.block)?.1)?;
+                let block = offered.find(split(&panels, &step.block)?.1)?;
                 self.may_run(&step.block, block, tool, is_one)?;
                 self.may_give(&step.inputs, &block.inputs)?;
                 if !is_one {
                     step.inputs.values().try_for_each(|value| check_steps(value, place))?;
                 }
-                Ok((block, name))
+                Ok(block)
             };
             let found = check();
-            let (block, name) = if is_one { found? } else { found.with_context(|| format!("Nothing was run, as step {} can't be", place + 1))? };
-            ready.push((panel, block, name));
+            let block = if is_one { found? } else { found.with_context(|| format!("Nothing was run, as step {} can't be", place + 1))? };
+            ready.push((panel, block));
         }
-        if tool == "run_dangerous_block" && !ready.iter().any(|(_, block, _)| block.dangerous) {
+        if tool == "run_dangerous_block" && !ready.iter().any(|(_, block)| block.dangerous) {
             bail!("{} dangerous. Use run_block.", if is_one { format!("{} isn't", steps[0].block) } else { "None of these is".into() });
         }
 
         let mut gave = Vec::new();
-        for (place, (step, (panel, block, name))) in steps.iter().zip(ready).enumerate() {
+        for (place, (step, (panel, block))) in steps.iter().zip(ready).enumerate() {
             let now = if is_one { step.block.clone() } else { format!("step {} of {}, {}", place + 1, steps.len(), step.block) };
             tell.send_modify(|at| at.now.clone_from(&now));
             let far = |done: f64| tell.send_modify(|at| at.now = format!("{now}, {:.0}%", done * 100.));
@@ -182,7 +182,7 @@ impl Agent {
                 let mut inputs = if is_one { step.inputs.clone() } else { fill(&step.inputs, &gave)? };
                 self.may_give(&inputs, &block.inputs)?;
                 open_files(&mut inputs, &block.inputs, paperboard.here())?;
-                paperboard.ask_one(panel, want(&step.block, block, name, inputs)?, far).await
+                paperboard.ask_one(panel, want(block, inputs), far).await
             };
             match went.await {
                 Ok(given) => {
@@ -217,7 +217,8 @@ impl Agent {
             Kind::Command if block.dangerous && tool != needs => {
                 bail!("{id} is dangerous: it can't be undone. Run it with run_dangerous_block, and only when the user asked for exactly this.")
             }
-            Kind::Value | Kind::Type if is_one && tool != needs => bail!("{id} doesn't do anything. Read it with read_block."),
+            Kind::Type => bail!("{id} is a type: what others give and take. search_blocks with it finds those."),
+            Kind::Value if is_one && tool != needs => bail!("{id} doesn't do anything. Read it with read_block."),
             _ => {}
         }
         // One tool is no way around what the user didn't allow of another
@@ -246,20 +247,11 @@ fn still(id: u32, at: &watch::Receiver<At>) -> String {
     format!("It still goes on: {}. Call wait_for_run with run-{id} for how it ends.", at.borrow().now)
 }
 
-fn want(id: &str, block: &Block, name: String, mut inputs: Map<String, Value>) -> Result<BlockWant> {
-    Ok(match block.kind {
-        Kind::Command => BlockWant::Run { block: name, inputs },
-        Kind::Type => {
-            let field = inputs.get("field").and_then(Value::as_str).unwrap_or_default().to_string();
-            if !block.fields.iter().any(|own| own.key == field && own.asked) {
-                let all: Vec<_> = block.fields.iter().filter(|own| own.asked).map(|own| own.key.as_str()).collect();
-                ensure!(!all.is_empty(), "{id} is a type: what others give and take. search_blocks with it finds those.");
-                bail!("Say which `field` of {id} to read, and of which `value`. Its fields are: {}.", all.join(", "));
-            }
-            BlockWant::Field { block: name, field, value: inputs.remove("value").unwrap_or_default() }
-        }
-        _ => BlockWant::Read { block: name, inputs },
-    })
+fn want(block: &Block, inputs: Map<String, Value>) -> BlockWant {
+    match block.kind {
+        Kind::Command => BlockWant::Run { block: block.entry(), inputs },
+        _ => BlockWant::Read { block: block.entry(), inputs },
+    }
 }
 
 /// The step that `$1` is the answer of. With two signs it's only text.

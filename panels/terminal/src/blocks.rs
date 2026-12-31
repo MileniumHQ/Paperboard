@@ -202,11 +202,11 @@ impl Terminal {
         let new = now.iter().filter(|tab| was.tabs.iter().all(|other| other.id() != tab.id())).map(|tab| ("tab-opened", tab));
         let gone = was.tabs.iter().filter(|tab| now.iter().all(|other| other.id() != tab.id())).map(|tab| ("tab-closed", tab));
         for (event, tab) in new.chain(gone) {
-            self.blocks.happened("", event, &json!({ "tab": tab.id(), "name": tab.label }));
+            self.blocks.happened(event, &json!({ "tab": tab.id(), "name": tab.label }));
         }
         let names = |tabs: &[Tab]| tabs.iter().map(|tab| (tab.id().to_string(), tab.label.clone())).collect::<Vec<_>>();
         if names(&was.tabs) != names(now) {
-            self.blocks.changed("", "tabs");
+            self.blocks.changed("tabs");
         }
     }
 }
