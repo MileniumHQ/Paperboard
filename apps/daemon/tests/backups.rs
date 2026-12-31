@@ -198,8 +198,11 @@ async fn where_all_panels_keep_theirs_is_never_lost() {
     // What it took to use a place that's gone is forgotten right after, and nothing else
     let mut now = Value::Null;
     common::until(|| {
-        now = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
-        now["held"] == json!({})
+        // On Windows it isn't there for a moment while it's replaced
+        fs::read(&file).is_ok_and(|read| {
+            now = serde_json::from_slice(&read).unwrap();
+            now["held"] == json!({})
+        })
     })
     .await;
     others["held"] = json!({});
