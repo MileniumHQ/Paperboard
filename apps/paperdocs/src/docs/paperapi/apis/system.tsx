@@ -58,7 +58,7 @@ interface SystemInfo {
     machine?: IdentityPart;
     /** a retail motherboard, such as "ASUS ROG STRIX B650E-F GAMING WIFI"; never a laptop's, a prebuilt's or a virtual machine's */
     board?: string;
-    /** an autonomous agent operating this computer, such as Claude Duet or Grok Bot */
+    /** an autonomous agent operating this computer, such as Claude Duet, Grok Bot or OpenAI Cloud */
     operator?: IdentityPart;
     /** "x64" or "arm64" */
     arch: string;
