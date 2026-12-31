@@ -192,10 +192,17 @@ async fn where_all_panels_keep_theirs_is_never_lost() {
     let file = daemon.dir.path().join("backups/destinations.json");
     // As v0.5 leaves it
     fs::create_dir_all(file.parent().unwrap()).unwrap();
-    let others = json!({ "version": 1, "panels": { "a": "d-0123456789ab" }, "targets": { "b": { "x": "local" } }, "held": { "d-0123456789ab": "1" }, "destinations": [] });
+    let mut others = json!({ "version": 1, "panels": { "a": "d-0123456789ab" }, "targets": { "b": { "x": "local" } }, "held": { "d-0123456789ab": "1" }, "destinations": [] });
     fs::write(&file, others.to_string()).unwrap();
     panel.does(keep(None, "local")).await;
-    let mut now: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    // What it took to use a place that's gone is forgotten right after, and nothing else
+    let mut now = Value::Null;
+    common::until(|| {
+        now = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+        now["held"] == json!({})
+    })
+    .await;
+    others["held"] = json!({});
     assert_eq!(now["panels"].as_object_mut().unwrap().remove(ID), Some("local".into()));
     assert_eq!(now, others);
 
