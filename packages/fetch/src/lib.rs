@@ -44,10 +44,29 @@ pub fn client() -> ClientBuilder {
         true => to.stop(),
         false => to.follow(),
     });
-    Client::builder()
+    trusting(Client::builder())
         .user_agent(concat!("MileniumHQ/Paperboard/", env!("CARGO_PKG_VERSION"), " (+https://paperboard.dev)"))
         .connect_timeout(CONNECT)
         .redirect(redirects)
+}
+
+/// Who's believed about who a host is: whoever the computer believes.
+#[cfg(not(target_os = "android"))]
+fn trusting(client: ClientBuilder) -> ClientBuilder {
+    client
+}
+
+/// Android only says that through Java, which Paperboard's programs don't run in. The same certificates
+/// are in a folder: since Android 14 in the first one.
+#[cfg(target_os = "android")]
+fn trusting(client: ClientBuilder) -> ClientBuilder {
+    let folder = ["/apex/com.android.conscrypt/cacerts", "/system/etc/security/cacerts"].into_iter().find(|folder| Path::new(folder).is_dir());
+    let folder = folder.expect("Android's certificates");
+    let certificates = fs::read_dir(folder).expect("Android's certificates can't be listed").map(|own| {
+        let pem = fs::read(own.expect("a certificate").path()).expect("a certificate can't be read");
+        reqwest::Certificate::from_pem(&pem).expect("a certificate that can't be understood")
+    });
+    client.tls_certs_only(certificates)
 }
 
 /// The same, for what may only be told to the host that's asked: it isn't sent on to another.

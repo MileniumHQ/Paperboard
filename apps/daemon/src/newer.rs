@@ -57,7 +57,8 @@ impl Own {
     /// has no way to go on with another program, but starts a service again.
     pub fn renews(&self, with_app: bool, is_service: bool) -> bool {
         let is_released = !cfg!(debug_assertions) || env::var_os("PAPERBOARD_RELEASE_PUBLIC_KEY").is_some();
-        !with_app && is_released && (cfg!(unix) || is_service)
+        // On Android it's a part of the app, which is what gets a new version
+        !with_app && is_released && (cfg!(unix) || is_service) && !cfg!(target_os = "android")
     }
 
     /// The version that kept ending, which isn't tried again.

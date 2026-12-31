@@ -1,5 +1,5 @@
 //! What this computer says of itself.
-use std::net::Ipv4Addr;
+use std::{env, net::Ipv4Addr};
 
 use if_addrs::{IfAddr, Ifv4Addr};
 
@@ -19,7 +19,9 @@ pub fn here() -> Here {
 }
 
 pub fn name() -> String {
-    let name = gethostname::gethostname().to_string_lossy().into_owned();
+    // Android calls every phone `localhost`. The app says what its owner calls it
+    let told = cfg!(target_os = "android").then(|| env::var("PAPERBOARD_DEVICE_NAME").ok()).flatten();
+    let name = told.unwrap_or_else(|| gethostname::gethostname().to_string_lossy().into_owned());
     match name.strip_suffix(".local").unwrap_or(&name) {
         "" => "Paperboard".into(),
         name => name.into(),

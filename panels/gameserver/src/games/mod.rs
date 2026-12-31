@@ -153,7 +153,7 @@ impl Hosts {
         }
         if !self.systems.iter().any(|(own, _)| *own == system) {
             let systems = self.systems.iter().map(|(_, name)| *name).collect::<Vec<_>>().join(", ");
-            let system = [("linux", "Linux"), ("macos", "macOS"), ("windows", "Windows")].iter().find(|(own, _)| *own == system).map_or(system, |own| own.1);
+            let system = paper::place::system_name(system);
             return Some(WORDS.get(lang, "hosts.system", &[("server", &server), ("systems", &systems), ("system", &system)]));
         }
         let processors = self.processors.iter().map(|own| if *own == "x86_64" { "x64" } else { *own }).collect::<Vec<_>>().join(", ");

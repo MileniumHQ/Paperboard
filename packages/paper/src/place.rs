@@ -35,7 +35,20 @@ pub fn system() -> &'static str {
         ("macos", "aarch64") => "macos-arm64",
         ("windows", "x86_64") => "windows-x64",
         ("windows", "aarch64") => "windows-arm64",
+        ("android", "x86_64") => "android-x64",
+        ("android", "aarch64") => "android-arm64",
         _ => "other",
+    }
+}
+
+/// What people call a system that Rust names `os`, as `env::consts::OS` does.
+pub fn system_name(os: &str) -> &str {
+    match os {
+        "linux" => "Linux",
+        "macos" => "macOS",
+        "windows" => "Windows",
+        "android" => "Android",
+        other => other,
     }
 }
 

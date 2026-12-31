@@ -1,5 +1,5 @@
 //! A keeper's program on Linux and macOS.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 use std::fs;
 use std::{
     collections::HashSet,
@@ -49,7 +49,7 @@ impl Holds for Held {
         self.pty.as_ref().context("it isn't in one")?.resize(size(cols, rows))
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     fn in_front(&self) -> Option<String> {
         let name = fs::read_to_string(format!("/proc/{}/comm", self.pty.as_ref()?.process_group_leader()?)).ok()?;
         Some(name.trim_end().into())
