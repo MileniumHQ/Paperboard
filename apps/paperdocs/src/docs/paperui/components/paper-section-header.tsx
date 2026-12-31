@@ -99,7 +99,7 @@ export function Example() {
 
             <PaperText preset="subheader" as="h2" id="behavior">Behavior</PaperText>
             <PaperTextList>
-                <li>The header is a flat row with no border or background. It spans its container. The title indents a little from the card edge below it, and the actions end flush with that edge, so a header button lines up with the card.</li>
+                <li>The header is a flat row with no border or background. It spans its container. The title indents a little from the card edge below it, and the actions end flush with that edge, so a header button lines up with the card. Where the title and the actions don't fit side by side, the actions go on the line below, and its buttons share that line's width, or each take a line of their own.</li>
                 <li>The title is a <PaperCode>span</PaperCode>, not a heading element. To put it in the heading outline, pass <PaperCode>role="heading"</PaperCode> and <PaperCode>aria-level</PaperCode> on the header.</li>
                 <li>The count shows as a monochrome <PaperLink href="/docs/paperui/paperbadge/">PaperBadge</PaperLink>.</li>
             </PaperTextList>

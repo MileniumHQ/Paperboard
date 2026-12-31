@@ -119,7 +119,7 @@
         justify-self: end;
     }
 
-    .PaperSettingItem:has(textarea, input:not([type="checkbox"], [type="radio"], [aria-hidden="true"])) {
+    .PaperSettingItem:has(textarea, input:not([type="checkbox"], [type="radio"], [aria-hidden="true"]), [role="slider"]) {
         grid-template-columns: minmax(0, 1fr);
         grid-template-areas:
             "title"
@@ -127,12 +127,36 @@
             "control";
     }
 
-    .PaperSettingItem:has(textarea, input:not([type="checkbox"], [type="radio"], [aria-hidden="true"])) > .control {
+    .PaperSettingItem:has(textarea, input:not([type="checkbox"], [type="radio"], [aria-hidden="true"]), [role="slider"]) > .control {
         justify-self: stretch;
         margin-top: var(--paper-uigap-half);
     }
 
-    .PaperSettingItem:has(textarea, input:not([type="checkbox"], [type="radio"], [aria-hidden="true"])) > .control > * {
+    .PaperSettingItem:has(textarea, input:not([type="checkbox"], [type="radio"], [aria-hidden="true"]), [role="slider"]) > .control > * {
         flex: 1 1 0%;
+    }
+
+    /* The value of a row's only slider goes up beside the title, where a switch would be, rather than on a
+       line of its own. Not one of a slider with a label of its own, which needs that line for it. */
+    .PaperSettingItem:has(> .control > :only-child):has([role="slider"]) {
+        position: relative;
+    }
+
+    /* what's around the slider doesn't hold the value back from the row's corner */
+    .PaperSettingItem:has(> .control > :only-child):has([role="slider"]) :has([role="slider"]) {
+        position: static;
+    }
+
+    .PaperSettingItem:has(> .control > :only-child):has([role="slider"]) [role="slider"] > [aria-hidden="true"]:first-child:has(> span:first-child:empty) {
+        position: absolute;
+        top: var(--paper-uigap);
+        right: var(--paper-uigap);
+        /* it's still the slider's own, and a press there would set it to what's under it on the track */
+        pointer-events: none;
+    }
+
+    /* room for that value beside a long title */
+    .PaperSettingItem:has(> .control > :only-child):has([role="slider"]):has([role="slider"] > [aria-hidden="true"]:first-child > span:first-child:empty) > .text > .title {
+        padding-right: calc(var(--paper-uigap) * 8);
     }
 }
