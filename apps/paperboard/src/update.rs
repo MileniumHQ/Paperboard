@@ -13,15 +13,15 @@ use anyhow::{Context as _, Result, ensure};
 use futures_channel::oneshot;
 use gpui::{prelude::FluentBuilder, *};
 use paper::{
-    Action, AppUpdate, ModalSize, Node, PaperButton, PaperButtonVariant, PaperError, PaperFlex, PaperModal, PaperSpacing, PaperText, ViewMessage,
-    lang::in_words, nodes, problem::Problem,
+    Action, AppUpdate, ModalSize, Node, PaperButton, PaperButtonVariant, PaperError, PaperFlex, PaperModal, PaperSpacing, PaperText, lang::in_words, nodes,
+    problem::Problem,
 };
-use paperui::{self as ui, Out, PaperView, Theme};
+use paperui::{self as ui, PaperView, Theme};
 use serde::{Deserialize, Serialize};
 
 use crate::{
     daemon,
-    shell::{Shell, WORDS},
+    shell::{Shell, WORDS, ask_in},
 };
 
 /// Starting Paperboard comes first, and one that was just connected.
@@ -259,7 +259,7 @@ pub struct Updates {
     state: State,
     is_busy: bool,
     /// None until there's something to say in it.
-    dialog: Option<Entity<PaperView>>,
+    pub dialog: Option<Entity<PaperView>>,
     is_open: bool,
 }
 
@@ -425,23 +425,8 @@ impl Shell {
         if !self.updates.is_open {
             return self.close_update(cx);
         }
-        let own = cx.weak_entity();
-        let dialog = self.updates.dialog.get_or_insert_with(|| {
-            let lang = self.lang.clone();
-            let act = move |out, cx: &mut App| {
-                if let Out::Say(ViewMessage::Act { on, .. }) = out
-                    && let Ok(act) = on.read()
-                {
-                    // quiet: it's quitting
-                    let _ = own.update(cx, |own: &mut Self, cx| own.act_on_update(&act, cx));
-                }
-            };
-            cx.new(|cx| PaperView::new(lang, act, cx))
-        });
-        dialog.update(cx, |dialog, cx| {
-            dialog.speak(self.lang.clone(), cx);
-            dialog.show(modal, cx);
-        });
+        let lang = self.lang.clone();
+        ask_in(&mut self.updates.dialog, lang, modal, Self::act_on_update, cx);
     }
 
     fn close_update(&mut self, cx: &mut Context<Self>) {
@@ -504,12 +489,6 @@ impl Shell {
             ..Default::default()
         };
         Some(modal.into())
-    }
-
-    /// Over whatever the window shows.
-    pub fn draw_update_dialog(&self, cx: &App) -> Option<Div> {
-        let dialog = self.updates.dialog.as_ref().filter(|dialog| !dialog.read(cx).is_gone())?;
-        Some(div().absolute().inset_0().child(dialog.clone()))
     }
 
     /// At the right of the window's strip, once there's something to say.

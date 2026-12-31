@@ -92,7 +92,13 @@ impl OwnBlocks {
         all.sort_by_key(|(_, own)| u64::MAX - own.at);
         let say = |words: &Words| in_words(words, lang);
         all.into_iter()
-            .map(|(panel, own)| json!({ "panel": panel, "key": own.key, "title": say(&own.report.title), "message": say(&own.report.why), "at": own.at }))
+            .map(|(panel, own)| {
+                let mut told = json!({ "panel": panel, "key": own.key, "title": say(&own.report.title), "message": say(&own.report.why), "at": own.at });
+                if let Some((id, name)) = retired(&own.key) {
+                    told["left-by"] = json!({ "id": id, "name": name });
+                }
+                told
+            })
             .collect()
     }
 
@@ -140,7 +146,7 @@ impl OwnBlocks {
             "dismiss-problem" => {
                 let problem = call.inputs.get("problem").cloned().unwrap_or_default();
                 let of = |key: &str| problem[key].as_str().unwrap_or_default();
-                if let Some(gone) = of("key").strip_prefix(LIBRARY).and_then(|own| own.strip_prefix('/')).filter(|own| library::is_retired(own)) {
+                if let Some((gone, _)) = retired(of("key")) {
                     return Some((Wish::Remove { data: false }, gone.into(), call.reply));
                 }
                 self.report(of("panel"), of("key"), None);
@@ -225,6 +231,12 @@ impl OwnBlocks {
     }
 }
 
+/// The panel that this problem says is gone for good, with its name.
+fn retired(key: &str) -> Option<(&str, &'static str)> {
+    let id = key.strip_prefix(LIBRARY)?.strip_prefix('/')?;
+    Some((id, library::retired(id)?))
+}
+
 /// What a block has done to a panel.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Wish {
@@ -301,7 +313,15 @@ fn offer(lang: &str, computers: &[ComputerInfo], panels: &[(PanelInfo, bool)]) -
             number("memory").about("In bytes"),
         ]),
         value("usage-by-panel", "list<panel-usage>").about("How much of this computer each panel uses"),
-        kind("problem", "object").with([own("panel"), text("key"), text("title"), text("message"), field("at", "timestamp")]),
+        kind("gone-panel", "object").with([text("id"), text("name")]),
+        kind("problem", "object").with([
+            own("panel"),
+            text("key"),
+            text("title"),
+            text("message"),
+            field("at", "timestamp"),
+            field("left-by", "gone-panel").about("Whose files are still here. remove-panel with data deletes them").maybe(),
+        ]),
         value("problems", "list<problem>").about("What went wrong in this computer's panels and isn't fixed, the latest first").changes(),
         command("dismiss-problem").about("It comes back if it happens again").with([own("problem")]),
         kind("panel", "text").with(panel).among(added),

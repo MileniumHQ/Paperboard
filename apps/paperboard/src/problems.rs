@@ -3,15 +3,17 @@
 use std::{cell::Cell, rc::Rc};
 
 use gpui::{prelude::FluentBuilder, *};
+use paper::nodes;
 use paper::{
-    ComputerInfo, Control, Frame, Opening, PaperBadge, PaperBadgeVariant, ToastVariant,
+    Action, ComputerInfo, Control, Frame, ModalSize, Node, Opening, PaperBadge, PaperBadgeVariant, PaperButton, PaperButtonVariant, PaperModal, PaperText,
+    ToastVariant,
     blocks::{BlockAnswer, BlockAsk, BlockNews, BlockWant, PAPERBOARD},
 };
-use paperui::{self as ui, Theme, icon, tint};
+use paperui::{self as ui, PaperView, Theme, icon, tint};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, json};
 
-use crate::shell::Shell;
+use crate::shell::{Shell, ask_in};
 
 const PROBLEMS: &str = "problems";
 /// Between the list and the window's edges.
@@ -28,6 +30,8 @@ pub struct Problems {
     scroll: ScrollHandle,
     /// Where the button is that opened it, and how tall it is.
     seen: Rc<Cell<(Bounds<Pixels>, Pixels)>>,
+    /// Asks whether a panel's files are to go. None until it has.
+    pub dialog: Option<Entity<PaperView>>,
 }
 
 /// A computer's line, and what it last said.
@@ -49,6 +53,25 @@ struct Problem {
     message: String,
     /// In milliseconds since 1970.
     at: u64,
+    /// The panel that's gone for good, and whose files are still there.
+    #[serde(rename = "left-by", default, skip_serializing_if = "Option::is_none")]
+    left_by: Option<GonePanel>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct GonePanel {
+    id: String,
+    name: String,
+}
+
+#[derive(Serialize, Deserialize)]
+enum Act {
+    Cancel,
+    /// Takes away all that this panel left on the computer of this line.
+    Delete {
+        view: u64,
+        panel: String,
+    },
 }
 
 impl Problems {
@@ -115,27 +138,70 @@ impl Shell {
     /// Whether this came over one of these lines.
     pub fn hear_problems(&mut self, frame: &Frame, cx: &mut Context<Self>) -> bool {
         let Some(line) = self.problems.lines.iter_mut().find(|line| line.view == frame.view) else { return false };
-        let news = frame.read_json::<BlockAnswer>().map_err(anyhow::Error::from).and_then(|BlockAnswer { ask, news }| match news {
-            BlockNews::Done { value } if ask == line.read => {
-                line.problems = serde_json::from_value(value)?;
-                line.problems.reverse();
-                Ok(false)
+        let mut is_read = false;
+        let news = frame.read_json::<BlockAnswer>().map_err(anyhow::Error::from).and_then(|BlockAnswer { ask, news }| {
+            is_read = ask == line.read;
+            match news {
+                BlockNews::Done { value } if is_read => {
+                    line.problems = serde_json::from_value(value)?;
+                    line.problems.reverse();
+                    Ok(false)
+                }
+                BlockNews::Happened { .. } => Ok(true),
+                BlockNews::Failed { why } => Err(anyhow::anyhow!(why)),
+                BlockNews::Progress { .. } | BlockNews::Done { .. } => Ok(false),
             }
-            BlockNews::Happened { .. } => Ok(true),
-            BlockNews::Failed { why } => Err(anyhow::anyhow!(why)),
-            BlockNews::Progress { .. } | BlockNews::Done { .. } => Ok(false),
         });
         match news {
             Ok(true) => self.read_problems(frame.view),
             Ok(false) => self.close_empty(),
             Err(why) => {
                 let computer = line.name.clone();
-                let title = self.say_of("problems.notRead", &[("computer", &computer)]);
+                let key = if is_read { "problems.notRead" } else { "problems.notCleared" };
+                let title = self.say_of(key, &[("computer", &computer)]);
                 self.toast(title, why.to_string(), ToastVariant::Danger, cx);
             }
         }
         cx.notify();
         true
+    }
+
+    fn ask_to_delete(&mut self, view: u64, gone: &GonePanel, computer: &str, cx: &mut Context<Self>) {
+        self.problems.open = None;
+        let button = |key: &str, variant, act| PaperButton {
+            key: key.into(),
+            variant,
+            on_click: Action::new(act),
+            children: nodes![self.say(&format!("problems.{key}"))],
+            ..Default::default()
+        };
+        let words = self.say_of("problems.deleteText", &[("computer", &computer)]);
+        let modal = PaperModal {
+            key: "delete files".into(),
+            title: self.say_of("problems.deleteTitle", &[("name", &gone.name)]),
+            size: ModalSize::Small,
+            on_close: Action::new(Act::Cancel),
+            children: nodes![PaperText { children: words, ..Default::default() }],
+            footer: nodes![
+                button("cancel", PaperButtonVariant::Text, Act::Cancel),
+                button("delete", PaperButtonVariant::Danger, Act::Delete { view, panel: gone.id.clone() })
+            ],
+            ..Default::default()
+        };
+        let lang = self.lang.clone();
+        ask_in(&mut self.problems.dialog, lang, Node::from(modal), Self::act_on_problem, cx);
+        cx.notify();
+    }
+
+    fn act_on_problem(&mut self, act: &Act, cx: &mut Context<Self>) {
+        if let Some(dialog) = &self.problems.dialog {
+            dialog.update(cx, PaperView::close);
+        }
+        if let Act::Delete { view, panel } = act {
+            let inputs = Map::from_iter([("panel".to_string(), json!(panel)), ("data".to_string(), json!(true))]);
+            self.ask_line(*view, BlockWant::Run { block: "remove-panel".into(), inputs });
+        }
+        cx.notify();
     }
 
     fn close_empty(&mut self) {
@@ -221,6 +287,25 @@ impl Shell {
                     let inputs = Map::from_iter([("problem".to_string(), problem.clone())]);
                     shell.ask_line(view, BlockWant::Run { block: "dismiss-problem".into(), inputs });
                 }));
+            let delete = own.left_by.clone().map(|gone| {
+                let id = SharedString::from(format!("delete files {}/{}", line.view, gone.id));
+                let computer = line.name.clone();
+                div()
+                    .id(id.clone())
+                    .role(Role::Button)
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .h(px(ui::CONTROL_SIZE_TINY))
+                    .px(px(ui::UIGAP_THREEFOURTHS))
+                    .rounded(px(ui::BORDER_RADIUS_HALF))
+                    .font_weight(FontWeight::MEDIUM)
+                    .cursor_pointer()
+                    .map(|own| ui::Ring::stop(own, id.clone(), theme, window, cx))
+                    .map(|own| self.touch.tints(own, id, theme, window))
+                    .child(self.say("problems.deleteFiles"))
+                    .on_click(cx.listener(move |shell, _, _, cx| shell.ask_to_delete(view, &gone, &computer, cx)))
+            });
             let title = div().font_weight(FontWeight::SEMIBOLD).child(own.title.clone());
             let hint = div().text_size(px(ui::TEXT_SIZE_1)).font_weight(FontWeight::MEDIUM).text_color(theme.text_subtle).child(hint);
             div()
@@ -235,6 +320,7 @@ impl Shell {
                 .border_color(theme.border_subtle)
                 .bg(theme.surface_raised)
                 .child(div().flex_1().min_w_0().flex().flex_col().child(title).child(hint))
+                .children(delete)
                 .child(close)
         });
         // In the middle of the button that opened it, as far as the window has room, and over it when there's more there

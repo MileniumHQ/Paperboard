@@ -22,7 +22,7 @@ use paperui::{
     motion::{risen, toward},
     tint,
 };
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use tokio::{runtime::Handle, sync::mpsc::UnboundedSender};
 
 use crate::{
@@ -1268,10 +1268,43 @@ impl Render for Shell {
                 own.children(self.draw_update(window, cx).map(|button| button.absolute().top(px(top)).right(right)))
             })
             .child(self.draw_folder(window, cx))
-            .children(self.draw_update_dialog(cx))
+            // Over whatever the window shows
+            .children(
+                [&self.problems.dialog, &self.updates.dialog]
+                    .into_iter()
+                    .flatten()
+                    .filter(|own| !own.read(cx).is_gone())
+                    .map(|own| div().absolute().inset_0().child(own.clone())),
+            )
             .children(frame::draw_buttons(window, |key| self.say(&format!("window.{key}")), close, cx))
             .when(!self.toasts.is_empty(), |own| own.child(deferred(self.draw_toasts(window, cx)).with_priority(9)));
         self.touch.settle();
         frame::around(own, window, cx)
     }
+}
+
+/// Shows this in a dialog of the window's own, which is made for the first one. `act` hears what's pressed in it.
+pub fn ask_in<A: DeserializeOwned + 'static>(
+    dialog: &mut Option<Entity<PaperView>>,
+    lang: String,
+    modal: Node,
+    act: fn(&mut Shell, &A, &mut Context<Shell>),
+    cx: &mut Context<Shell>,
+) {
+    let own = cx.weak_entity();
+    let dialog = dialog.get_or_insert_with(|| {
+        let hear = move |out, cx: &mut App| {
+            if let Out::Say(ViewMessage::Act { on, .. }) = out
+                && let Ok(said) = on.read()
+            {
+                // quiet: it's quitting
+                let _ = own.update(cx, |own, cx| act(own, &said, cx));
+            }
+        };
+        cx.new(|cx| PaperView::new(lang.clone(), hear, cx))
+    });
+    dialog.update(cx, |dialog, cx| {
+        dialog.speak(lang, cx);
+        dialog.show(modal, cx);
+    });
 }

@@ -408,7 +408,7 @@ function Shell(way: Way) {
                                             </span>
                                         </button>
                                         <span class="corner">
-                                            <PanelProblems name={nameOf(panel)} problems={problems.of(panel.id)} several={problems.several()} onDismiss={problems.dismiss} />
+                                            <PanelProblems name={nameOf(panel)} problems={problems.of(panel.id)} several={problems.several()} onDismiss={problems.dismiss} onDeleteFiles={problems.deleteFiles} />
                                         </span>
                                     </div>
                                 )}
@@ -426,7 +426,7 @@ function Shell(way: Way) {
                     <Show when={panels.all.find((panel) => panel.id === SETTINGS)}>
                         {(settings) => (
                             <div class="settings">
-                                <PanelProblems name={nameOf(settings())} problems={problems.of(SETTINGS)} several={problems.several()} onDismiss={problems.dismiss} />
+                                <PanelProblems name={nameOf(settings())} problems={problems.of(SETTINGS)} several={problems.several()} onDismiss={problems.dismiss} onDeleteFiles={problems.deleteFiles} />
                                 <PaperButton size="tiny" variant="text" onClick={() => show(settings())}>
                                     <PaperIcon>settings</PaperIcon>
                                     {say("app", "settings")}

@@ -45,7 +45,13 @@
             "other": "{name}: {count} problems"
         },
         "dismiss": "Dismiss: {title}",
-        "notRead": "Couldn't read what went wrong with {computer}'s panels"
+        "notRead": "Couldn't read what went wrong with {computer}'s panels",
+        "deleteFiles": "Delete Files",
+        "deleteTitle": "Delete {name}'s files?",
+        "deleteText": "Its settings, files and saved keys are deleted from {computer}. Its backups stay where they are.",
+        "cancel": "Cancel",
+        "delete": "Delete",
+        "notCleared": "Couldn't clear a problem on {computer}"
     },
     // while Paperboard's folder moves
     "moving": {

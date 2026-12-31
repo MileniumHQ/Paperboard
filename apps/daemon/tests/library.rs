@@ -229,25 +229,43 @@ async fn an_older_panel_is_replaced_and_one_that_was_removed_goes() {
 #[tokio::test]
 async fn a_retired_panel_is_said_to_be_gone_and_leaves_what_people_had() {
     const BOTS: &str = "dev.paperboard.botcreator";
+    const FLOWS: &str = "dev.paperboard.blocks";
     let registry = Registry::start();
     let daemon = registry.daemon(|home| {
-        let folder = home.join("panels").join(BOTS);
-        fs::create_dir_all(&folder).unwrap();
-        fs::write(folder.join("manifest.json"), json!({ "id": BOTS, "name": "Bot Creator", "version": "0.5.0", "service": "./dist/service.js" }).to_string())
-            .unwrap();
-        fs::create_dir_all(home.join("files").join(BOTS)).unwrap();
-        fs::write(home.join("files").join(BOTS).join("bots.json"), "{}").unwrap();
+        for (id, name) in [(BOTS, "Bot Creator"), (FLOWS, "Blocks")] {
+            let folder = home.join("panels").join(id);
+            fs::create_dir_all(&folder).unwrap();
+            fs::write(folder.join("manifest.json"), json!({ "id": id, "name": name, "version": "0.5.0", "service": "./dist/service.js" }).to_string()).unwrap();
+            fs::create_dir_all(home.join("files").join(id)).unwrap();
+            fs::write(home.join("files").join(id).join("own.json"), "{}").unwrap();
+        }
+        let secret = |value: &str| json!({ "value": value, "setAt": "2026-01-01T00:00:00.000Z" });
+        let secrets = json!({ format!("{BOTS}/token"): secret("a"), format!("{FLOWS}/key"): secret("b") });
+        fs::write(home.join("local/secrets.json"), secrets.to_string()).unwrap();
     });
+    let home = daemon.dir.path();
+    let left = |id: &str| {
+        assert!(!home.join("panels").join(id).exists());
+        let secrets = fs::read_to_string(home.join("local/secrets.json")).unwrap();
+        (home.join("files").join(id).join("own.json").is_file(), secrets.contains(id))
+    };
     let (mut app, line) = blocks(&daemon).await;
     let read = || json!({ "is": "read", "block": "problems" });
     let told = ask(&mut app, line, read()).await;
-    let problem = told[0].clone();
+    let problem = told.as_array().unwrap().iter().find(|own| own["left-by"] == json!({ "id": BOTS, "name": "Bot Creator" })).unwrap().clone();
     assert_eq!((&problem["panel"], &problem["title"]), (&json!(paper::SETTINGS), &json!("Bot Creator is gone")), "{told}");
     assert!(lines(&daemon).iter().all(|own| !own.0.contains(BOTS)), "other computers aren't to get it");
 
     assert_eq!(ask(&mut app, line, json!({ "is": "run", "block": "dismiss-problem", "inputs": { "problem": problem } })).await, Value::Null);
+    let told = ask(&mut app, line, read()).await;
+    assert_eq!((told.as_array().unwrap().len(), &told[0]["left-by"]["id"]), (1, &json!(FLOWS)), "{told}");
+    assert_eq!(left(BOTS), (true, true));
+
+    // Its files go only when someone says so, and no other's with them
+    let delete = json!({ "is": "run", "block": "remove-panel", "inputs": { "panel": FLOWS, "data": true } });
+    assert_eq!(ask(&mut app, line, delete).await, Value::Null);
     assert_eq!(ask(&mut app, line, read()).await, json!([]));
-    assert!(!daemon.dir.path().join("panels").join(BOTS).exists() && daemon.dir.path().join("files").join(BOTS).join("bots.json").is_file());
+    assert_eq!((left(FLOWS), left(BOTS)), ((false, false), (true, true)));
 }
 
 /// Nothing of one that's disabled runs, until it's enabled.

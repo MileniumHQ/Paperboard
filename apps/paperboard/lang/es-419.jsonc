@@ -45,7 +45,13 @@
             "many": "{name}: {count} de problemas"
         },
         "dismiss": "Descartar: {title}",
-        "notRead": "No se pudo leer qué falló con los paneles de {computer}"
+        "notRead": "No se pudo leer qué falló con los paneles de {computer}",
+        "deleteFiles": "Eliminar archivos",
+        "deleteTitle": "¿Eliminar los archivos de {name}?",
+        "deleteText": "Su configuración, sus archivos y sus claves guardadas se eliminan de {computer}. Sus copias de seguridad se quedan donde están.",
+        "cancel": "Cancelar",
+        "delete": "Eliminar",
+        "notCleared": "No se pudo quitar un problema en {computer}"
     },
     // while Paperboard's folder moves
     "moving": {

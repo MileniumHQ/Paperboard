@@ -60,13 +60,13 @@ pub fn problem(key: &'static str) -> Problem {
     Problem::new(&WORDS, key)
 }
 
-/// Panels of v0.5 that this version doesn't have.
+/// Panels of v0.5 that this version doesn't have, by ID and name.
 /// TODO(remove after v0.7)
-const RETIRED: [&str; 3] = ["dev.paperboard.agents", "dev.paperboard.blocks", "dev.paperboard.botcreator"];
+const RETIRED: [(&str, &str); 3] = [("dev.paperboard.agents", "Agent"), ("dev.paperboard.blocks", "Blocks"), ("dev.paperboard.botcreator", "Bot Creator")];
 
-/// Whether there's no newer version of it, and never will be.
-pub fn is_retired(id: &str) -> bool {
-    RETIRED.contains(&id)
+/// The name of one that has no newer version, and never will.
+pub fn retired(id: &str) -> Option<&'static str> {
+    RETIRED.iter().find(|own| own.0 == id).map(|own| own.1)
 }
 
 /// What the panels here are told apart by.
@@ -256,8 +256,8 @@ pub fn keep(home: &Path, here: &Here, peers: Peers, events: mpsc::UnboundedSende
         far: None,
     };
     // Said until someone dismisses it, which takes away the panel and none of what they had in it
-    for id in RETIRED {
-        if let Some(name) = library.older.get(id) {
+    for (id, name) in RETIRED {
+        if library.older.contains_key(id) {
             let title = (&problem("library.retired.title").with("name", name)).into();
             library.tell(Event::PanelTrouble(id.into(), Some(Report { title, why: (&problem("library.retired.why")).into() })));
         }
@@ -347,7 +347,7 @@ impl Library {
     fn due(&mut self) -> Result<Option<Due>> {
         let has = |id: &String| self.installed.contains_key(id) || self.linked.contains(id) || self.uploaded.contains(id);
         // Those from before there was such a list, and versions that are news to it
-        for id in self.installed.keys().chain(self.older.keys()).filter(|id| !is_retired(id)) {
+        for id in self.installed.keys().chain(self.older.keys()).filter(|id| retired(id).is_none()) {
             self.peers.name_panel(id, false)?;
         }
         for (id, (version, _)) in &self.installed {
@@ -360,7 +360,7 @@ impl Library {
             if !is_there && (self.installed.contains_key(id) || self.older.contains_key(id)) {
                 return Ok(Some(Due::Remove(id.clone())));
             }
-            if *is_there && !has(id) && !is_retired(id) {
+            if *is_there && !has(id) && retired(id).is_none() {
                 return Ok(Some(Due::Get(id.clone())));
             }
         }

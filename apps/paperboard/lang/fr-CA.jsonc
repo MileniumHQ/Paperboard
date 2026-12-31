@@ -45,7 +45,13 @@
             "many": "{name} : {count} de problèmes"
         },
         "dismiss": "Ignorer : {title}",
-        "notRead": "Impossible de lire ce qui a échoué avec les panneaux de {computer}"
+        "notRead": "Impossible de lire ce qui a échoué avec les panneaux de {computer}",
+        "deleteFiles": "Supprimer les fichiers",
+        "deleteTitle": "Supprimer les fichiers de « {name} »?",
+        "deleteText": "Ses paramètres, ses fichiers et ses clés enregistrées sont supprimés de {computer}. Ses sauvegardes restent où elles sont.",
+        "cancel": "Annuler",
+        "delete": "Supprimer",
+        "notCleared": "Impossible de retirer un problème sur {computer}"
     },
     // while Paperboard's folder moves
     "moving": {
