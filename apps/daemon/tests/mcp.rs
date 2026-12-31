@@ -82,8 +82,8 @@ fn offer() -> Offer {
     offer
 }
 
-/// Answers as the panel, and says when `long` is stopped.
-async fn serve(mut panel: Peer, stopped: tokio::sync::mpsc::UnboundedSender<()>) {
+/// Answers as the panel, and says when `long` begins and when it's stopped.
+async fn serve(mut panel: Peer, long: tokio::sync::mpsc::UnboundedSender<&'static str>) {
     let mut blocks = Blocks::default();
     while let Ok(Some(frame)) = panel.reader.next().await {
         let said = match frame.kind {
@@ -102,11 +102,12 @@ async fn serve(mut panel: Peer, stopped: tokio::sync::mpsc::UnboundedSender<()>)
             (Does::Run, "knock") => Err(format!("Nobody's home in {}, {}.", call.inputs.text("room"), call.inputs.text("way"))),
             (Does::Read, "token") => Ok(json!({ "secret": "tok-4242" })),
             (Does::Run, "long") => {
-                let stopped = stopped.clone();
+                let long = long.clone();
                 tokio::spawn(async move {
                     call.reply.progress(0.5);
+                    long.send("begins").unwrap();
                     call.reply.stopped().await;
-                    stopped.send(()).unwrap();
+                    long.send("stopped").unwrap();
                 });
                 continue;
             }
@@ -139,8 +140,8 @@ async fn an_agent_finds_blocks_and_runs_them() {
 
     // The panel starts for it
     agent.ask("tools/call", json!({ "name": "search_blocks", "arguments": {} })).await;
-    let (stopped, mut stops) = tokio::sync::mpsc::unbounded_channel();
-    tokio::spawn(serve(daemon.panel().await, stopped));
+    let (says, mut long_says) = tokio::sync::mpsc::unbounded_channel();
+    tokio::spawn(serve(daemon.panel().await, says));
     let all = agent.hear().await["result"]["content"][0]["text"].to_string();
     assert!(all.contains(&format!("{ID} — Test (10 blocks)")) && all.contains("dev.paperboard.self"), "{all}");
 
@@ -210,10 +211,11 @@ async fn an_agent_finds_blocks_and_runs_them() {
 
     agent.ask("tools/call", json!({ "name": "run_block", "arguments": { "block": "test:long" } })).await;
     let long = agent.asks;
-    // It's under way once another one that was asked later is done
+    assert_eq!(timeout(Duration::from_secs(10), long_says.recv()).await.expect("it doesn't begin"), Some("begins"));
+    // Others are answered meanwhile
     agent.call("run_block", json!({ "block": "test:echo", "inputs": { "said": "hi" } })).await.unwrap();
     agent.tell(&json!({ "jsonrpc": "2.0", "method": "notifications/cancelled", "params": { "requestId": long } }).to_string()).await;
-    timeout(Duration::from_secs(10), stops.recv()).await.expect("it goes on").unwrap();
+    assert_eq!(timeout(Duration::from_secs(10), long_says.recv()).await.expect("it goes on"), Some("stopped"));
     assert_eq!(agent.answer("ping", Value::Null).await, json!({}));
 
     let nowhere = agent.call("search_blocks", json!({ "computer": "nowhere" })).await.unwrap_err();

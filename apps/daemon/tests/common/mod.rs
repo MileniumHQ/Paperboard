@@ -107,7 +107,8 @@ impl Daemon {
         until(|| fs::read_to_string(&token).is_ok_and(|text| text.ends_with('\n'))).await;
         let mut panel = self.connect().await;
         panel.say(&Control::HelloPanel { protocol: PROTOCOL, token: fs::read_to_string(&token).unwrap().trim().into() });
-        fs::remove_file(token).unwrap();
+        // On Windows it can't be deleted while the panel that wrote it still has it open
+        until(|| fs::remove_file(&token).is_ok()).await;
         let Control::Welcome { views, .. } = panel.hear().await else { panic!("no welcome") };
         panel.views = views;
         loop {
