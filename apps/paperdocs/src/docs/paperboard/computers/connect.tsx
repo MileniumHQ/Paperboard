@@ -120,7 +120,7 @@ Waiting for a computer to pair... (Ctrl+C cancels)`}
                 The <b>System</b> section lists what Paperboard detected about the computer:
             </PaperText>
             <PaperTextList>
-                <li><b>Operated by</b>: an autonomous agent working on the computer, such as Claude Duet, Claude Code on the web or Grok Bot.</li>
+                <li><b>Operated by</b>: an autonomous agent working on the computer, such as Claude Duet, Claude Code on the web, Grok Bot or OpenAI Cloud (ChatGPT cloud tasks and Dots).</li>
                 <li><b>System</b>: what is built on the operating system, such as Omarchy on Arch, Raspberry Pi OS, Proxmox VE, TrueNAS, Unraid or Synology DSM.</li>
                 <li><b>Operating system</b>: the distribution, macOS or Windows, with its version.</li>
                 <li><b>Runs in</b>: ChromeOS (Linux on a Chromebook), WSL, GitHub Codespaces, a Docker or Podman container, or the cloud or hypervisor of a virtual machine.</li>
