@@ -15,6 +15,7 @@ import { focusablesIn } from "../PaperModal/layer";
 import { PaperButton } from "../PaperButton";
 import { PaperIcon } from "../PaperIcon";
 import { PaperText } from "../PaperText";
+import { createNavigationBack } from "../../utils/navigationBack";
 import { mergeStyle } from "../../utils/style";
 import { cx } from "../../utils/cx";
 import { t } from "../../lang";
@@ -102,6 +103,8 @@ export function PaperPopover(props: ParentProps<PaperPopoverProps>) {
         "children",
     ]);
     const title = children(() => local.title);
+    // one that only its owner closes isn't Back's to close
+    createNavigationBack(() => local.open, () => local.onClose?.("escape"), { popup: true, can: () => !!local.onClose });
     let box: HTMLDivElement | undefined;
     const [position, setPosition] = createSignal<ReturnType<typeof placePopover> | null>(null);
 

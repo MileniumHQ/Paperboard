@@ -36,6 +36,7 @@ import {
     type ContextMenuTarget,
 } from "./position";
 import { cx } from "../../utils/cx";
+import { createNavigationBack } from "../../utils/navigationBack";
 
 export type { ContextMenuPlacement, ContextMenuTarget } from "./position";
 
@@ -193,6 +194,8 @@ export function PaperContextMenu(props: ParentProps<PaperContextMenuProps>) {
         setActiveSubMenu(null);
         local.onClose?.();
     };
+
+    createNavigationBack(() => !!local.open, handleClose, { popup: true, can: () => local.closeOnEsc ?? true });
 
     // the item it was opened on was picked up and carried away
     createEffect(on(contextMenuDismissals, () => {
@@ -442,6 +445,8 @@ export function PaperContextMenuSub(
     };
 
     const isOpen = () => subCtx?.activeSubMenu() === subId;
+    // Back climbs out of it first, as Escape does
+    createNavigationBack(isOpen, () => subCtx?.setActiveSubMenu(null), { popup: true });
     const isHighlighted = () => isOpen() || ctx?.highlightedItem() === subId;
 
     const [flipX, setFlipX] = createSignal(false);

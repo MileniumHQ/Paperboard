@@ -117,5 +117,5 @@ export function createPlace(options: PlaceOptions): void {
     // whichever opened last, Back leaves the innermost
     const back = () => open.findLast((other) => other.canBack())?.back();
     createNavigationBack(isOpen, back, { can: canBack, under: true });
-    createNavigationBack(() => scope() === "dialog" && options.open(), place.back, { can: canBack });
+    createNavigationBack(() => scope() === "dialog" && options.open(), place.back, { can: canBack, popup: true });
 }
