@@ -74,7 +74,7 @@ impl Runs for Minecraft {
     }
 
     fn is_older(&self, version: &str, than: &str) -> bool {
-        launch::numbers(version).zip(launch::numbers(than)).is_some_and(|(version, than)| version < than)
+        launch::place(version).zip(launch::place(than)).is_some_and(|(version, than)| version < than)
     }
 
     fn first(&self, folder: &Path, taken: &HashSet<u16>) -> Result<Map<String, Value>> {

@@ -23,6 +23,11 @@ const BESIDE: [&str; 2] = ["_nether", "_the_end"];
 /// Where they are when they're in the world's own folder: before 26.1, and since.
 const INSIDE: [[&str; 2]; 2] = [["DIM-1", "dimensions/minecraft/the_nether"], ["DIM1", "dimensions/minecraft/the_end"]];
 
+/// Since this version Paper has all of a world in one folder too.
+pub const TOGETHER: [u32; 3] = [26, 1, 0];
+/// Paper writes both within a moment of each other, so whichever is this much older, in milliseconds, wasn't in use.
+const SAME_RUN: i64 = 5 * 60 * 1000;
+
 /// What it was last played in, among what only this game knows how to say.
 const VERSION: &str = "version";
 
@@ -34,6 +39,39 @@ fn called(part: &str, lang: &str) -> String {
 
 fn is_beside(name: &str) -> bool {
     BESIDE.iter().any(|end| name.to_ascii_lowercase().ends_with(end))
+}
+
+/// When a world was last played, in milliseconds since 1970.
+fn played(world: &Path) -> Result<Option<i64>> {
+    let level = nbt::load(&world.join(LEVEL))?;
+    Ok(if let Some(Tag::Whole(at)) = level.as_ref().and_then(|own| own.get("Data")?.get("LastPlayed")) { Some(*at) } else { None })
+}
+
+/// Has the Nether and the End of a world where the software that's about to run it looks for them, which is `beside`
+/// it only for Paper. Paper brings over those of a world that it never had by itself, but nobody else does.
+pub fn settle(folder: &Path, name: &str, beside: bool) -> Result<()> {
+    let world = folder.join(name);
+    for (end, [part, since]) in BESIDE.iter().zip(INSIDE) {
+        let other = folder.join(format!("{name}{end}"));
+        let (from, to) = if beside { (&world, &other) } else { (&other, &world) };
+        let is_there = |own: &Path| own.join(part).join("region").is_dir();
+        if !is_there(from) || beside && !other.join(LEVEL).is_file() || world.join(since).is_dir() {
+            continue;
+        }
+        // Both have one when each was run by itself. The one that was played last is the world's
+        let is_others = played(&other)?.zip(played(&world)?).is_none_or(|(other, world)| other + SAME_RUN >= world);
+        if is_there(to) && is_others == beside {
+            continue;
+        }
+        let place = to.join(part);
+        if place.exists() {
+            let free = (1..).map(|own| to.join(format!("{part}.old{own}"))).find(|own| !own.exists()).context("no name is free")?;
+            fs::rename(&place, &free).with_context(|| place.display().to_string())?;
+        }
+        fs::create_dir_all(to)?;
+        fs::rename(from.join(part), &place).with_context(|| place.display().to_string())?;
+    }
+    Ok(())
 }
 
 impl Worlds for Minecraft {
@@ -149,13 +187,19 @@ impl Worlds for Minecraft {
 /// A small one, as before 26.1.
 #[cfg(test)]
 pub fn make(folder: &Path, name: &str) -> std::io::Result<()> {
+    make_at(folder, name, 1000)
+}
+
+/// The same, last played at this time.
+#[cfg(test)]
+fn make_at(folder: &Path, name: &str, played: i64) -> std::io::Result<()> {
     fs::create_dir_all(folder.join(name))?;
-    // Data { LastPlayed: 1000, Version { Name: "1.21.4" } }
+    // Data { LastPlayed, Version { Name: "1.21.4" } }
     let text = |own: &str| [&(own.len() as u16).to_be_bytes()[..], own.as_bytes()].concat();
     let long = |own: &str, value: i64| [vec![4], text(own), value.to_be_bytes().to_vec()].concat();
     let group = |own: &str, inside: Vec<u8>| [vec![10], text(own), inside, vec![0]].concat();
     let version = group("Version", [vec![8], text("Name"), text("1.21.4")].concat());
-    fs::write(folder.join(name).join(LEVEL), group("", group("Data", [long("LastPlayed", 1000), version].concat())))
+    fs::write(folder.join(name).join(LEVEL), group("", group("Data", [long("LastPlayed", played), version].concat())))
 }
 
 #[cfg(test)]
@@ -183,6 +227,45 @@ mod tests {
         // One of another edition
         fs::write(folder.path().join("plugins").join(LEVEL), [10, 0, 0, 0, 1]).unwrap();
         assert!(Minecraft.about(folder.path(), "plugins").is_err());
+    }
+
+    #[test]
+    fn the_nether_goes_along_to_other_software_and_back() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        let nether = |world: &str, words: &str| {
+            fs::create_dir_all(root.join(world).join("DIM-1/region")).unwrap();
+            fs::write(root.join(world).join("DIM-1/region/r.0.0.mca"), words).unwrap();
+        };
+        let read = |path: &str| fs::read_to_string(root.join(path).join("region/r.0.0.mca")).unwrap_or_default();
+        ["world", "world_nether"].iter().for_each(|name| make(root, name).unwrap());
+        nether("world_nether", "Paper's");
+        // It's where Paper has it already
+        settle(root, "world", true).unwrap();
+        assert_eq!(read("world_nether/DIM-1"), "Paper's");
+        settle(root, "world", false).unwrap();
+        assert_eq!((read("world/DIM-1").as_str(), read("world_nether/DIM-1").as_str()), ("Paper's", ""));
+        settle(root, "world", true).unwrap();
+        assert_eq!((read("world/DIM-1").as_str(), read("world_nether/DIM-1").as_str()), ("", "Paper's"));
+
+        // Another began one of its own before this was looked after. Neither is lost
+        nether("world", "Another's");
+        settle(root, "world", false).unwrap();
+        assert_eq!((read("world/DIM-1").as_str(), read("world/DIM-1.old1").as_str()), ("Paper's", "Another's"));
+        // And that one was played last
+        nether("world_nether", "old");
+        make_at(root, "world", 1000 + SAME_RUN + 1).unwrap();
+        make_at(root, "world_nether", 1000).unwrap();
+        settle(root, "world", false).unwrap();
+        assert_eq!((read("world/DIM-1").as_str(), read("world_nether/DIM-1").as_str()), ("Paper's", "old"));
+        settle(root, "world", true).unwrap();
+        assert_eq!((read("world_nether/DIM-1").as_str(), read("world_nether/DIM-1.old1").as_str()), ("Paper's", "old"));
+
+        // Paper moves those by itself that it never had
+        make(root, "new").unwrap();
+        nether("new", "new");
+        settle(root, "new", true).unwrap();
+        assert_eq!(read("new/DIM-1"), "new");
     }
 
     #[test]

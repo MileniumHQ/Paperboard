@@ -334,20 +334,21 @@ pub async fn soon(done: impl Fn() -> bool) {
 
 /// Where Paper comes from, as far as a new server needs it.
 pub async fn paper() -> String {
+    fn build(own: &str, id: u32, channel: &str, sum: &str) -> Value {
+        let sum = if sum == "0" { "0".repeat(64) } else { "4e7835a26e2b213d509314c72c423f425083f51ded2b7f0f3fb79a0bd1af4bce".into() };
+        let file = json!({"url": format!("{own}/paper.jar"), "checksums": {"sha256": sum}});
+        json!({"id": id, "channel": channel, "downloads": {"server:default": file}})
+    }
     service(|own, path| {
         Some(match path.split_once('/')?.1 {
-            "projects/paper" => json!({"versions": {"1.21": ["1.21.9-rc1", "1.21.4", "1.21.3"]}}).to_string(),
-            "projects/paper/versions/1.21.4" => json!({"builds": [231, 232]}).to_string(),
-            "projects/paper/versions/1.21.3" => json!({"builds": [83]}).to_string(),
-            "projects/paper/versions/1.21.3/builds/83" => {
-                // Of another file than the one that's there
-                let checksums = json!({"sha256": "0".repeat(64)});
-                json!({"downloads": {"server:default": {"url": format!("{own}/paper.jar"), "checksums": checksums}}}).to_string()
+            "projects/paper" => json!({"versions": {"1.21": ["1.21.9-rc1", "1.21.5", "1.21.4", "1.21.3"]}}).to_string(),
+            "projects/paper/versions/1.21.5/builds" => json!([build(own, 12, "BETA", "0"), build(own, 11, "ALPHA", "0")]).to_string(),
+            // The newest that's ready is the one
+            "projects/paper/versions/1.21.4/builds" => {
+                json!([build(own, 233, "ALPHA", "0"), build(own, 232, "STABLE", "right"), build(own, 231, "STABLE", "0")]).to_string()
             }
-            "projects/paper/versions/1.21.4/builds/232" => {
-                let checksums = json!({"sha256": "4e7835a26e2b213d509314c72c423f425083f51ded2b7f0f3fb79a0bd1af4bce"});
-                json!({"downloads": {"server:default": {"url": format!("{own}/paper.jar"), "checksums": checksums}}}).to_string()
-            }
+            // Of another file than the one that's there
+            "projects/paper/versions/1.21.3/builds" => json!([build(own, 83, "STABLE", "0")]).to_string(),
             "paper.jar" => "a server".into(),
             _ => return None,
         })

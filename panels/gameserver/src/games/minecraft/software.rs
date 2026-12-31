@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use super::{
     at,
-    launch::{OLDEST, numbers},
+    launch::{OLDEST, numbers, place},
     pumpkin,
 };
 use crate::{
@@ -60,17 +60,7 @@ pub enum Kind {
 fn tidy(all: impl IntoIterator<Item = Version>) -> Vec<Version> {
     let plain = |id: &str| id.bytes().all(|byte| byte.is_ascii_alphanumeric() || b".-".contains(&byte));
     let mut own: Vec<_> = all.into_iter().filter(|own| plain(&own.id) && numbers(&own.id).is_some_and(|own| own >= OLDEST)).collect();
-    own.sort_by_cached_key(|own| {
-        // 1.21.9 comes after 1.21.9-rc1, that after -pre4, and that after -pre3
-        let stage = match own.id.split_once('-') {
-            None => 3,
-            Some((_, rest)) if rest.starts_with("rc") => 2,
-            Some((_, rest)) if rest.starts_with("pre") => 1,
-            Some(_) => 0,
-        };
-        let count: u32 = own.id.rsplit(|c: char| !c.is_ascii_digit()).next().and_then(|count| count.parse().ok()).unwrap_or_default();
-        Reverse((numbers(&own.id), stage, count))
-    });
+    own.sort_by_cached_key(|own| Reverse(place(&own.id)));
     own.dedup_by(|a, b| a.id == b.id);
     own
 }
@@ -87,7 +77,15 @@ pub async fn versions(software: &str, endpoints: &Endpoints) -> Result<Vec<Versi
                 versions: BTreeMap<String, Vec<String>>,
             }
             let found: Project = fetch::json(&format!("{}/projects/paper", at(endpoints, "papermc")?)).await?;
-            found.versions.into_values().flatten().map(|id| Version { early: id.contains('-'), id }).collect()
+            let mut all = tidy(found.versions.into_values().flatten().map(|id| Version { early: id.contains('-'), id }));
+            // The newest ones are listed long before any build of them is ready
+            for own in all.iter_mut().filter(|own| !own.early) {
+                own.early = !paper(&own.id, endpoints).await?.iter().any(Paper::is_ready);
+                if !own.early {
+                    break;
+                }
+            }
+            all
         }
         // One that isn't for every computer is refused where it's installed
         pumpkin::ID => pumpkin::releases(endpoints).await?.into_iter().map(|own| Version { early: own.build.contains('-'), id: own.game }).collect(),
@@ -129,17 +127,10 @@ pub async fn build(software: &'static Software, version: &str, wanted: Option<&s
             Build { id: None, url: text(&own["url"]).with_context(none)?, check: Check::Sha1(text(&own["sha1"]).with_context(unchecked)?), kind: Kind::Jar }
         }
         "paper" => {
-            #[derive(Deserialize)]
-            struct Builds {
-                builds: Vec<u32>,
-            }
-            let own = format!("{}/projects/paper/versions/{version}", at(endpoints, "papermc")?);
-            let found: Builds = fetch::json(&own).await?;
-            let id = found.builds.iter().max().with_context(none)?;
-            let found: Value = fetch::json(&format!("{own}/builds/{id}")).await?;
-            let own = &found["downloads"]["server:default"];
-            let check = Check::Sha256(text(&own["checksums"]["sha256"]).with_context(unchecked)?);
-            Build { id: Some(id.to_string()), url: text(&own["url"]).with_context(none)?, check, kind: Kind::Jar }
+            let own = paper(version, endpoints).await?.into_iter().max_by_key(|own| (own.is_ready(), own.id)).with_context(none)?;
+            let file = &own.downloads["server:default"];
+            let check = Check::Sha256(text(&file["checksums"]["sha256"]).with_context(unchecked)?);
+            Build { id: Some(own.id.to_string()), url: text(&file["url"]).with_context(none)?, check, kind: Kind::Jar }
         }
         pumpkin::ID => {
             let mut all = pumpkin::releases(endpoints).await?;
@@ -211,6 +202,25 @@ fn manifest(endpoints: &Endpoints) -> Result<String> {
     Ok(format!("{}/mc/game/version_manifest_v2.json", at(endpoints, "minecraft-versions")?))
 }
 
+/// One of Paper's builds.
+#[derive(Deserialize)]
+struct Paper {
+    id: u32,
+    channel: String,
+    downloads: Value,
+}
+
+impl Paper {
+    /// Others are `ALPHA` and `BETA`, which can still break a world.
+    fn is_ready(&self) -> bool {
+        ["STABLE", "RECOMMENDED"].contains(&self.channel.as_str())
+    }
+}
+
+async fn paper(version: &str, endpoints: &Endpoints) -> Result<Vec<Paper>> {
+    Ok(fetch::json(&format!("{}/projects/paper/versions/{version}/builds", at(endpoints, "papermc")?)).await?)
+}
+
 /// The checksum beside a file, in one of its own.
 async fn beside(url: &str) -> Result<Option<Check>> {
     let found = fetch::text(&format!("{url}.sha256")).await?;
@@ -277,6 +287,13 @@ mod tests {
         let own = tidy(all.map(|id| Version { id: id.into(), early: false }));
         let own: Vec<&str> = own.iter().map(|own| own.id.as_str()).collect();
         assert_eq!(own, ["26.1", "1.21.10", "1.21.9", "1.21.9-rc1", "1.21.9-pre12", "1.21.9-pre4", "1.12.2"]);
+    }
+
+    #[test]
+    fn a_version_comes_after_those_that_led_to_it() {
+        let is_older = |version, than| place(version) < place(than);
+        assert!(is_older("1.21.9-rc1", "1.21.9") && is_older("1.21.9-pre4", "1.21.9-rc1") && is_older("1.21.8", "1.21.9-pre4"));
+        assert!(!is_older("1.21.10", "1.21.9") && !is_older("1.21.4", "1.21.4"));
     }
 
     #[test]
