@@ -4,8 +4,8 @@ v0.6-exp, unreleased. Last checked 2026-12-26, on Linux and on a Mac with Apple 
 [design.md](design.md).
 
 **In short:** Home, the Terminal and pairing computers work from end to end, in a native window and in
-a browser. Game Server sets up and runs servers of all nine games with most of v0.5's pages, Drive has the files of every computer, and
-Bot Creator has all of its pages. The Blocks panel isn't started, but every panel does what v0.5's blocks did with it.
+a browser. Game Server sets up and runs servers of all nine games with most of v0.5's pages, and Drive has the files of every computer.
+Scripts replace the Blocks panel, and Bot Creator is gone.
 
 ## Try it
 
@@ -46,9 +46,9 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   Paperboard's own widgets rise over that, as in v0.5: a clock, usage, storage, computers, panels and problems, of every
   computer. They're picked from a gallery, dragged, moved with keys and removed, and arranged the same on all computers.
   In the window and in a browser, where a phone has pages of them and an arrangement of its own.
-- **Widgets of panels**: Game Server, Bot Creator, Drive and the Terminal have v0.5's, for what they have on any computer. Tried for real
+- **Widgets of panels**: Game Server, Drive and the Terminal have v0.5's, for what they have on any computer. Tried for real
   in the window: a server started from its widget (with a stand-in for Java), a saved command run from its own, and files dragged onto Drive's, which
-  asks where they go. Bots were only tried with stand-ins.
+  asks where they go.
 - **The window**: its own title bar, an icon beside the clock that opens it, only one of it at a time, and closing hides it while
   things go on. Quitting asks when text would be lost. Tried in a virtual KDE desktop on Linux, looked at once on macOS.
 - **Releases**: one script builds the app, Papercrane and the panels for the system it runs on, packed and named as v0.5's
@@ -60,7 +60,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - **Terminal**: tabs on top or at the side, reordering, renaming, splits, find, jumping between prompts, Copy Last Output, menus, copy and
   paste with a question before several lines, links, mouse reporting, a question before closing a
   shell that's busy, and v0.5's tabs and settings read from where they are. Saved commands run in the background, from the
-  panel, Home and flows, show how they went and what they printed last, go on when the panel or the daemon ends, and v0.5's are used as they are.
+  panel, Home and scripts, show how they went and what they printed last, go on when the panel or the daemon ends, and v0.5's are used as they are.
 - **Other computers**: adding one that's nearby, or by its address, with a code, giving it a name and an icon, seeing what it is and
   which ports its panels use, and removing it, all in Settings, and
   one Terminal with the tabs of all of them. It pairs with v0.5 computers, but their panels can't be
@@ -69,6 +69,9 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   agents work as they do in a shell. A host key that's new is shown and agreed to, and a changed one is refused. Tried with a real `sshd`
   and OpenSSH 10.6 on this computer, with keys, passwords, a jump and a changed key. Installing was only tried with a stand-in release in
   the tests, as there's no published build. The other computer then gets its panels from the registry.
+- **Scripts**: programs of someone's own that Paperboard keeps running on any of their computers, written by an agent over MCP or added as
+  a file. A tab in Settings has them all, each with its title, what it does, who made it and how it's doing. Tried on Linux only, with Bun, Node.js,
+  Deno, Python and a shell.
 - **Game Server, for Minecraft**: one list with the servers of all computers, new ones on any of them
   with Paper, Vanilla, Fabric, NeoForge or Forge, and for each its address, start, stop, restart,
   save, console, players and uptime. It asks before players are disconnected, takes the next free port
@@ -176,22 +179,18 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   real people or pets, a library of thousands, and macOS, Windows and ARM computers.
 - **Packages**: Java comes from Paperboard's registry when a server needs it, and only when it's signed.
 - **Secrets for panels**: kept by the daemon, in v0.5's file.
-- **Blocks, underneath**: a panel says what flows and agents can do with it, in any language that can read and write JSON, and
-  Paperboard checks what it's given. The Terminal, Bot Creator, Drive and Game Server have theirs, with v0.5's names, so that
-  saved flows can go on. Drive tells flows of disks and files that come and go, Game Server of servers, players, chat and backups.
+- **Blocks**: a panel says what scripts and agents can do with it, in any language that can read and write JSON, and
+  Paperboard checks what it's given. The Terminal, Drive, Game Server and Settings have theirs. Drive tells scripts of
+  disks and files that come and go, Game Server of servers, players, chat and backups.
   Tried for real through `papercrane mcp`: a script made a Paper 1.21.4 server from nothing, started it, set its options and
-  rules, let a player in, backed it up, gave it a plugin and exported its world. Flows themselves can't run yet.
+  rules, let a player in, backed it up, gave it a plugin and exported its world.
 - **Paperboard's folder**: Settings moves it, or has Paperboard use another one, as in v0.5. The window goes on without a
   restart. Tried on Linux, also from one disk to another; never on Windows or macOS
 - **How Paperboard looks here**: Settings has v0.5's General, Appearance, Endpoints and Help pages, in the window and in browsers: the
   language, the theme, animations, blur, running at startup, other addresses for online services, and reports of issues with the scrubbed
   ends of the logs. v0.5's own files keep them. Reports were only sent to a stand-in, and running at startup was only tried on Linux.
-- **Bot Creator**: bots of every computer in one list, added with v0.5's steps for each platform, with their overview, commands,
-  servers, invite and configuration. Its pages were laid over v0.5's in the browser and in the window, light and dark, and at a
-  phone's width in the browser: they're the same but for a pixel here and there, and what's behind a dialog isn't blurred in the window.
-- **Bots, underneath**: bots for Discord, Telegram and Slack log in, come back after a dropped connection or a restart, have
-  their slash commands, and do all that v0.5's blocks did with them. v0.5's bots and tokens are used as they are. Only
-  tried with stand-ins for the three, never with a real token.
+- **Panels that v0.5 had and this doesn't** (Agent, Blocks, Bot Creator): a problem on Settings' tile says so until it's dismissed.
+  What people had in them stays on the computer. Only tests had one.
 - **PaperUI** in Rust, as far as these need it, in light and dark. The web page uses
   `packages/paperui`.
 - English, Spanish and French.
@@ -220,8 +219,6 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
   can be got, such as SteamCMD, or a single file. They update when nothing of the panels that use them runs. Zip files, which Windows gets, were only tried in tests.
 - **Settings**: Disable blur only changes browsers, since the window has none, and
   both of those switches start off on a computer without a graphics card, where v0.5 turned them on.
-- **Bot Creator**: missing is what it says about Blocks when that isn't there or a bot is deleted: this
-  waits for the Blocks panel.
 - **Agents** (`papercrane mcp`): works with all panels that have blocks, also on other computers. Against v0.5, missing are
   its web address (over SSH, `ssh <host> papercrane mcp` does the same). Only tests and scripts have used it so far, no AI app.
 - **Motion**: the window moves by the times and eases in PaperUI's `motion.css`, but can't make a part of it larger or smaller, so
@@ -232,7 +229,6 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 
 ## Missing
 
-- The Blocks panel: its canvas, and what runs flows
 - Offering this computer's panels to v0.5 ones is left out on purpose: they know from the shared list which there are, and
   couldn't open the pages
 - From the CLI: the screen it opened in a terminal, `--start-pairing`, `--no-auth` and `status --json` are left out on purpose
@@ -253,7 +249,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 - Installing a deb or rpm with a system's own tool, and updating from one. They were unpacked and run from a folder
 - Setting up a Windows computer or a Mac over SSH, or from one of them. The PowerShell that Windows gets was only read
 - The window and its tray icon on GNOME, X11 and Windows, and closing to and coming back from the Dock on macOS
-- Windows itself. It's built on Linux, and the tests of the daemon, Drive, Settings and Bot Creator pass
+- Windows itself. It's built on Linux, and the tests of the daemon, Drive and Settings pass
   under Wine. The Terminal's shells, Game Server and the native window weren't tried
 - Browsers other than Chrome, and real phones. Saving a file in Safari depends on its service workers
 - Dropping files from another program on the native window, and the system's real file dialogs. A stand-in
@@ -268,7 +264,7 @@ Tried by hand with real clicks and keys, in the app and in Chrome.
 ## Measured
 
 On 2026-12-25, release builds on Linux x64 in a virtual 1440×900 desktop, with a new data folder, the default Home and the real Game Server,
-Drive, Bot Creator and Terminal. Memory is PSS, which counts shared pages once. [The baseline](baseline.md) says how v0.5 was measured.
+Drive, Terminal and Bot Creator, which was still there. Memory is PSS, which counts shared pages once. [The baseline](baseline.md) says how v0.5 was measured.
 
 | | v0.6-exp | v0.5.0 |
 |---|---|---|
@@ -284,7 +280,7 @@ Drive, Bot Creator and Terminal. Memory is PSS, which counts shared pages once. 
 | App and daemon on disk | 86 MB | 338 MB |
 | Download: AppImage, deb, rpm | 33, 27, 21 MB | 138, 112, 97 MB |
 | Download: server alone | 15 MB | 52 MB |
-| Download: Game Server, Drive, Bot Creator, Terminal | **12.5**, **13.8**, **6.5**, 2.6 MB | 6.4, 11.7, 6.4, 4.3 MB |
+| Download: Game Server, Drive, Terminal | **12.5**, **13.8**, 2.6 MB | 6.4, 11.7, 4.3 MB |
 
 Bold is where v0.6 is worse: Game Server's download is twice as large, since each panel is a program of its own with everything in it.
 The AppImage takes 176 ms to its first frame (172–197, 8 runs), as it unpacks itself.

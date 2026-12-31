@@ -414,7 +414,7 @@
     right: var(--paper-uigap-half);
 }
 
-.settings > * {
+.settings > :not(.problems) {
     height: 100%;
 }
 
@@ -452,8 +452,13 @@
 
 .status {
     display: inline-flex;
-    align-items: center;
+    align-items: flex-start;
     gap: var(--paper-uigap-half);
+}
+
+/* In the middle of the first line, however many there are */
+.status > .dot {
+    margin-top: calc((1lh - var(--paper-uigap-half)) / 2);
 }
 
 .dot {

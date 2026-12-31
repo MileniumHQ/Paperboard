@@ -4,7 +4,7 @@
 //
 //     :::carousel
 //     ![Game Server panel](/screens/gameserver.png "Host a Minecraft server.")
-//     ![Bot Creator panel](/screens/botcreator.png "Build a Discord bot.")
+//     ![Game Server panel](/screens/gameserver.png "Host a Minecraft server.")
 //     :::
 //
 // A malformed carousel fails the build with the file and line, rather than

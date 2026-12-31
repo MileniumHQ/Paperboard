@@ -1,14 +1,14 @@
 // What went wrong in the panels of every computer, on their tiles. Each computer's comes over a line to
 // Paperboard's own blocks there, as a flow would use it.
-import { PaperBadge, PaperButton, PaperFlex, PaperPopover, PaperText, showError } from "@mileniumhq/paperui";
-import { createEffect, createSignal, Index, on, Show } from "solid-js";
+import { PaperBadge, PaperButton, PaperList, PaperListItem, PaperModal, PaperPopover, PaperText, showError } from "@mileniumhq/paperui";
+import { batch, createEffect, createSignal, Index, on, Show } from "solid-js";
 import { createStore } from "solid-js/store";
 import type { Control } from "./link";
 import { bytesOf, jsonOf, pack, VIEW, type Frame } from "./wire";
-import { clockTime, lang, say } from "./words";
+import { lang, say } from "./words";
 
 const PAPERBOARD = "dev.paperboard.self";
-const PROBLEMS = "value.problems";
+const PROBLEMS = "problems";
 
 interface Problem {
     panel: string;
@@ -16,6 +16,8 @@ interface Problem {
     title: string;
     message: string;
     at: number;
+    /** The panel that's gone for good, and whose files are still there. */
+    "left-by"?: { id: string; name: string };
 }
 
 /** A computer's line, and what it last said. */
@@ -83,7 +85,7 @@ export function followProblems(link: { say(message: object): void; send(bytes: U
             if (!line) return false;
             const { ask, news } = jsonOf(frame);
             if (news.is === "failed") {
-                const message = say("app", "problems.notRead", { computer: line.name });
+                const message = say("app", reads.get(line.view) === ask ? "problems.notRead" : "problems.notCleared", { computer: line.name });
                 console.error(message, news.why);
                 showError(message, news.why);
             } else if (news.is === "happened") read(line.view);
@@ -96,40 +98,89 @@ export function followProblems(link: { say(message: object): void; send(bytes: U
         /** This computer's name. */
         here: () => lines[0]?.name ?? "",
         dismiss({ view, name: _, ...problem }: Placed) {
-            ask(view, { is: "run", block: "command.dismiss-problem", inputs: { problem } });
+            ask(view, { is: "run", block: "dismiss-problem", inputs: { problem } });
+        },
+        /** Takes away all that a panel left on that computer. */
+        deleteFiles({ view, "left-by": gone }: Placed) {
+            ask(view, { is: "run", block: "remove-panel", inputs: { panel: gone!.id, data: true } });
         },
     };
 }
 
-/** Counts a panel's problems on its tile, and opens the list of them. */
-export function PanelProblems(props: { name: string; problems: Placed[]; several: boolean; onDismiss(problem: Placed): void }) {
+/** Counts a panel's problems on its tile, or beside Settings, and opens the list of them. */
+export function PanelProblems(props: { name: string; problems: Placed[]; several: boolean; onDismiss(problem: Placed): void; onDeleteFiles(problem: Placed): void }) {
     let button: HTMLButtonElement | undefined;
     const [open, setOpen] = createSignal(false);
+    /** Whose files are about to be deleted, if someone says so. It stays while the question fades. */
+    const [leaving, setLeaving] = createSignal<Placed>();
+    const [asks, setAsks] = createSignal(false);
+    const askToDelete = (problem: Placed) =>
+        batch(() => {
+            setOpen(false);
+            setLeaving(problem);
+            setAsks(true);
+        });
     const count = () => props.problems.length;
     const label = () => say("app", "problems.count", { name: props.name, count: count() });
     createEffect(on(count, (count) => count === 0 && setOpen(false)));
     return (
-        <Show when={count() > 0}>
-            <PaperButton ref={button} size="tiny" variant="text" class="problems" title={label()} aria-label={label()} aria-expanded={open()} onClick={() => setOpen(!open())}>
-                <PaperBadge variant="danger">{count()}</PaperBadge>
-            </PaperButton>
-            <PaperPopover open={open()} anchor={button} onClose={() => setOpen(false)} title={props.name}>
-                <Index each={props.problems}>
-                    {(problem) => (
-                        <PaperFlex direction="row" gap="half" align="flex-start">
-                            <PaperFlex direction="column" flex={1} minWidth={0}>
-                                <PaperText preset="label" breakWord>{problem().title}</PaperText>
-                                <PaperText preset="hint" breakWord>
-                                    {[props.several && problem().name, clockTime(problem().at), problem().message].filter(Boolean).join(" · ")}
-                                </PaperText>
-                            </PaperFlex>
-                            <PaperButton size="tiny" icon aria-label={say("app", "problems.dismiss", { title: problem().title })} onClick={() => props.onDismiss(problem())}>
-                                close
-                            </PaperButton>
-                        </PaperFlex>
-                    )}
-                </Index>
-            </PaperPopover>
-        </Show>
+        <>
+            <Show when={count() > 0}>
+                <PaperButton ref={button} size="tiny" variant="text" class="problems" title={label()} aria-label={label()} aria-expanded={open()} onClick={() => setOpen(!open())}>
+                    <PaperBadge variant="danger">{count()}</PaperBadge>
+                </PaperButton>
+                <PaperPopover flush open={open()} anchor={button} onClose={() => setOpen(false)} title={props.name}>
+                    <PaperList borderless fullWidth selectable={false}>
+                        <Index each={props.problems}>
+                            {(problem) => (
+                                <PaperListItem
+                                    value={`${problem().view}/${problem().key}`}
+                                    description={[props.several && problem().name, problem().message].filter(Boolean).join(" · ")}
+                                    wrapTitle
+                                    actions={
+                                        <>
+                                            <Show when={problem()["left-by"]}>
+                                                <PaperButton size="tiny" onClick={() => askToDelete(problem())}>
+                                                    {say("app", "problems.deleteFiles")}
+                                                </PaperButton>
+                                            </Show>
+                                            <PaperButton size="tiny" icon aria-label={say("app", "problems.dismiss", { title: problem().title })} onClick={() => props.onDismiss(problem())}>
+                                                close
+                                            </PaperButton>
+                                        </>
+                                    }
+                                >
+                                    {problem().title}
+                                </PaperListItem>
+                            )}
+                        </Index>
+                    </PaperList>
+                </PaperPopover>
+            </Show>
+            <PaperModal
+                open={asks()}
+                size="small"
+                title={say("app", "problems.deleteTitle", { name: leaving()?.["left-by"]?.name ?? "" })}
+                onClose={() => setAsks(false)}
+                footer={
+                    <>
+                        <PaperButton variant="text" onClick={() => setAsks(false)}>
+                            {say("app", "problems.cancel")}
+                        </PaperButton>
+                        <PaperButton
+                            variant="danger"
+                            onClick={() => {
+                                setAsks(false);
+                                props.onDeleteFiles(leaving()!);
+                            }}
+                        >
+                            {say("app", "problems.delete")}
+                        </PaperButton>
+                    </>
+                }
+            >
+                <PaperText>{say("app", "problems.deleteText", { computer: leaving()?.name ?? "" })}</PaperText>
+            </PaperModal>
+        </>
     );
 }

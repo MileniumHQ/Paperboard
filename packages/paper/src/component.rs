@@ -440,7 +440,7 @@ props! {
         /// The names of the pictures in it, by their address. The others aren't shown.
         pictures: BTreeMap<String, String>,
     }
-    /// A picture as large as it is, or as wide as the room there is. New in this version: v0.5's Bot Creator had its own.
+    /// A picture as large as it is, or as wide as the room there is. New in this version.
     PaperImage {
         /// By its name, and another one for the dark theme.
         src: String,
@@ -818,12 +818,15 @@ props! {
         children: Vec<Node>,
     }
     PaperListItem {
+        /// What tells it from the others.
         value: String,
         icon: String,
         /// Instead of an icon, such as a `PaperAvatar`.
         front: Vec<Node>,
         loader_status: Option<LoaderStatus>,
+        /// Only said on hover. Its name is in `children`.
         title: String,
+        /// A line under its name.
         description: String,
         /// A second line under that.
         more: String,
@@ -842,6 +845,7 @@ props! {
         on_put: Action,
         /// Files of these lists move there, unless the keys ask for a copy. Others are copied.
         moves: Vec<String>,
+        /// Its name.
         children: String,
         /// Controls at the end of the row.
         actions: Vec<Node>,

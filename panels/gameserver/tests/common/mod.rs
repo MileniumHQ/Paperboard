@@ -254,12 +254,30 @@ pub fn free_ports<const MANY: usize>() -> [u16; MANY] {
     [(); MANY].map(|()| ports.find(|port| TcpListener::bind(("0.0.0.0", *port)).is_ok()).unwrap())
 }
 
-pub async fn run(app: &mut Window, command: &str, inputs: Value) -> Result<Value, String> {
-    app.run(&format!("one/command.{command}"), inputs).await
+/// These inputs, and which server it's about.
+pub fn of(server: &str, mut inputs: Value) -> Value {
+    inputs["server"] = server.into();
+    inputs
 }
 
-pub async fn read(app: &mut Window, value: &str) -> Value {
-    app.read(&format!("one/value.{value}"), json!({})).await.unwrap()
+pub async fn run(app: &mut Window, command: &str, inputs: Value) -> Result<Value, String> {
+    app.run(command, of("one", inputs)).await
+}
+
+/// After a dot is what's wanted of it: of a list each one's, or the names of those of whom it's so. There's only one
+/// server.
+pub async fn read(app: &mut Window, what: &str) -> Value {
+    let (value, part) = what.split_once('.').unwrap_or((what, ""));
+    let inputs = if value == "servers" { json!({}) } else { of("one", json!({})) };
+    let own = app.read(value, inputs).await.unwrap();
+    match own {
+        own if part.is_empty() => own,
+        Value::Array(all) if value == "servers" => all[0][part].clone(),
+        Value::Array(all) => {
+            all.iter().filter(|own| own[part] != false).map(|own| if own[part] == true { &own["name"] } else { &own[part] }).cloned().collect()
+        }
+        own => own[part].clone(),
+    }
 }
 
 /// Sets this up as a Valheim server with this build.

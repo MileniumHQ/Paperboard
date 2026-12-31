@@ -2501,6 +2501,7 @@ impl Pen<'_, '_> {
         let chosen = toward(at.child("chosen").id(), to, to, t::SHORT_TRANSITION, t::EASE_STANDARD, self.window, self.cx);
         let lit = if menu { chosen.max(share) } else { chosen };
         let ink = mix(theme.primary_ink, lit, if menu { theme.text_faint } else { theme.text_subtle });
+        let line = self.window.text_style().line_height.to_pixels(px(t::TEXT_SIZE_1).into(), self.window.rem_size());
         let front = match item.loader_status {
             // As wide as the icon it stands for, so the words of all rows start at one line
             Some(status) => {
@@ -2602,9 +2603,9 @@ impl Pen<'_, '_> {
                         own.child(
                             div()
                                 .flex()
-                                .items_center()
                                 .gap(px(t::UIGAP_HALF))
-                                .children(item.status.map(|role| dot(theme.role(role))))
+                                // In the middle of the first line, however many there are
+                                .children(item.status.map(|role| div().flex_none().flex().items_center().h(line).child(dot(theme.role(role)))))
                                 .text_size(px(t::TEXT_SIZE_1))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(theme.text_subtle)
@@ -2756,7 +2757,8 @@ impl Pen<'_, '_> {
                     ModalSize::Full => px(height).min(window.height * 0.75),
                     _ => px(height).min(window.height * 0.6),
                 };
-                body.flex_none().h(height)
+                // It gives way to a footer
+                body.flex_initial().h(height)
             }
             false => self.rolls(body.gap(px(t::UIGAP)).p(px(t::INSET)), Axis::Vertical, &scroll, at),
         };

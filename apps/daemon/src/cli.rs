@@ -2,6 +2,7 @@
 use std::{io, net::IpAddr, path::PathBuf};
 
 use clap::{Args, Parser, Subcommand};
+use serde_json::{Map, Value};
 
 use crate::app_update::Kind;
 
@@ -97,6 +98,28 @@ pub enum Command {
     UpdateApp { kind: Option<Kind> },
     /// Gives an AI app the blocks of this computer and those it's paired with, over MCP
     Mcp,
+    /// Lists the panels that have blocks, or one panel's blocks
+    Blocks {
+        /// Its name or ID
+        panel: Option<String>,
+        #[command(flatten)]
+        at: At,
+        /// Prints all there is to know, as JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// Runs a command of a panel, and prints its answer as JSON
+    Run {
+        #[command(flatten)]
+        what: BlockUse,
+        /// Runs it also when it can't be undone
+        #[arg(long)]
+        dangerous: bool,
+    },
+    /// Reads a value of a panel, and prints it as JSON
+    Read(BlockUse),
+    /// Prints a line of JSON each time that an event happens or a value changes
+    Listen(BlockUse),
     /// Reaches this computer from anywhere, through a Paperboard Cloud account
     #[command(subcommand)]
     Cloud(CloudCommand),
@@ -104,6 +127,24 @@ pub enum Command {
     InstallService(Install),
     /// Stops and removes that service. Your files stay, and game servers go on running
     UninstallService(Service),
+}
+
+#[derive(Args)]
+pub struct At {
+    /// Another of your computers, by its name or ID
+    #[arg(short, long, default_value = "", hide_default_value = true)]
+    pub computer: String,
+}
+
+#[derive(Args)]
+pub struct BlockUse {
+    /// Such as dev.paperboard.terminal:new-tab
+    pub block: String,
+    /// One JSON object, such as '{"name": "Logs"}'
+    #[arg(default_value = "{}", hide_default_value = true, value_parser = inputs)]
+    pub inputs: Map<String, Value>,
+    #[command(flatten)]
+    pub at: At,
 }
 
 #[derive(Subcommand)]
@@ -151,6 +192,10 @@ impl Service {
         let system = if self.system { " --system" } else { "" };
         if self.name == SERVICE { system.into() } else { format!("{system} --name {}", self.name) }
     }
+}
+
+fn inputs(text: &str) -> serde_json::Result<Map<String, Value>> {
+    serde_json::from_str(text)
 }
 
 fn folder(text: &str) -> io::Result<PathBuf> {

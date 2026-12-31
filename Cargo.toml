@@ -13,7 +13,6 @@ members = [
     "packages/paperui-native",
     "packages/pictures",
     "packages/testkit",
-    "panels/botcreator",
     "panels/drive",
     "panels/gameserver",
     "panels/home",

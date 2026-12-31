@@ -88,6 +88,8 @@
 /* The `{` list */
 .popover {
     width: min(var(--paper-size-field-wide), calc(100vw - var(--paper-uigap-double)));
+    /* no tail: the suggestions sit under the field */
+    overflow: hidden;
 }
 .list {
     display: flex;

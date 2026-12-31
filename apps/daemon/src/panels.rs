@@ -109,7 +109,13 @@ struct Service {
 
 pub fn own() -> impl Iterator<Item = Panel> {
     OWN.iter().map(|own| Panel {
-        info: PanelInfo { id: own.id.into(), name: as_is(own.name), version: env!("CARGO_PKG_VERSION").into(), ..Default::default() },
+        info: PanelInfo {
+            id: own.id.into(),
+            name: as_is(own.name),
+            version: env!("CARGO_PKG_VERSION").into(),
+            blocks: own.id == SETTINGS,
+            ..Default::default()
+        },
         needs: None,
         icon: Vec::new(),
         endpoints: Vec::new(),
@@ -155,6 +161,7 @@ pub fn read(folder: &Path, id: Option<&str>) -> Result<Found> {
             icon: if icon.is_empty() { String::new() } else { format!("{:016x}", name.finish()) },
             blocks: manifest.blocks,
             disabled: false,
+            uploaded: false,
         },
         needs: Version::read(&manifest.min_paperboard),
         icon,

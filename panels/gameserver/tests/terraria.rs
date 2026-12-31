@@ -94,7 +94,7 @@ async fn a_new_world_is_as_hard_as_it_was_asked_to_be_and_a_copy_needs_no_stop()
     let app = &mut app;
     run(app, "create-world", json!({"world": "Hard One", "difficulty": "2", "autocreate": "1"})).await.unwrap();
     run(app, "start-server", json!({})).await.unwrap();
-    assert_eq!(read(app, "server-status").await, json!("online"));
+    assert_eq!(read(app, "servers.status").await, json!("online"));
     let made = fs::read(a.server.join("worlds/Hard One.wld")).unwrap();
     assert_eq!(made.last_chunk(), Some(&2_i32.to_le_bytes()));
     // How far it is with it is said once
@@ -103,7 +103,7 @@ async fn a_new_world_is_as_hard_as_it_was_asked_to_be_and_a_copy_needs_no_stop()
 
     run(app, "back-up", json!({})).await.unwrap();
     assert!(a.server.join("install/1458/Linux/saves").exists());
-    assert_eq!(read(app, "server-status").await, json!("online"));
+    assert_eq!(read(app, "servers.status").await, json!("online"));
     let hard = json!({"world": "Hard One"});
     assert!(run(app, "delete-world", hard.clone()).await.is_err(), "it's played");
     run(app, "stop-server", json!({})).await.unwrap();
@@ -117,18 +117,18 @@ async fn whoever_left_can_be_banned_and_let_in_again() {
     let app = &mut app;
     let who = |name: &str| json!({ "player": name });
     run(app, "start-server", json!({})).await.unwrap();
-    until(app, "online-players", json!(["Alice", "Bob B"])).await;
+    until(app, "servers.players", json!(["Alice", "Bob B"])).await;
     run(app, "kick-player", who("Bob B")).await.unwrap();
-    until(app, "online-players", json!(["Alice"])).await;
+    until(app, "servers.players", json!(["Alice"])).await;
     // The game only bans who's on
     run(app, "ban-player", who("Bob B")).await.unwrap();
-    assert_eq!(read(app, "banned-players").await, json!(["Bob B"]));
+    assert_eq!(read(app, "players.banned").await, json!(["Bob B"]));
     let bans = || fs::read_to_string(a.server.join("banlist.txt")).unwrap();
     assert_eq!(bans(), "//Bob B\n10.0.0.5\n");
     run(app, "unban-player", who("Bob B")).await.unwrap();
     assert_eq!(bans(), "");
     run(app, "ban-player", who("Alice")).await.unwrap();
-    until(app, "online-players", json!([])).await;
+    until(app, "servers.players", json!([])).await;
     assert_eq!(bans(), "//Alice\n10.0.0.5\n");
     run(app, "stop-server", json!({})).await.unwrap();
 }
@@ -164,10 +164,10 @@ async fn a_world_that_the_game_cannot_open_ends_the_start_and_says_why() {
     fs::write(a.server.join("worlds/Later.wld"), "of a newer Terraria").unwrap();
     let mut app = a.computer.window().await;
     let why = run(&mut app, "start-server", json!({})).await.unwrap_err();
-    assert!(why.contains("Logs has what it printed"), "{why}");
+    assert!(why.contains("Read why-stopped"), "{why}");
     let printed = read(&mut app, "console-output").await;
     assert!(printed.as_str().unwrap().contains("Terraria can't open the active world"), "{printed}");
-    until(&mut app, "server-status", json!("offline")).await;
+    until(&mut app, "servers.status", json!("offline")).await;
     assert_eq!(fs::read_to_string(a.server.join("worlds/Later.wld")).unwrap(), "of a newer Terraria");
 }
 
@@ -217,17 +217,17 @@ async fn mods_come_with_what_they_need_and_one_that_is_gone_keeps_none_from_bein
     let app = &mut app;
     let folder = a.server.join("tModLoader/Mods");
     let on = || store::load::<Value>(&folder.join("enabled.json")).unwrap().unwrap();
-    run(app, "install-mod", json!({ "mod": "19" })).await.unwrap();
-    assert_eq!(read(app, "mods").await, json!(["Common.tmod", "Storage.tmod"]));
+    run(app, "install-plugin", json!({ "plugin": "19" })).await.unwrap();
+    assert_eq!(read(app, "plugins.file").await, json!(["Common.tmod", "Storage.tmod"]));
     assert_eq!(on(), json!(["Storage", "Common"]));
-    let kept = run(app, "remove-mod", json!({ "mod": "Common.tmod" })).await.unwrap_err();
+    let kept = run(app, "remove-plugin", json!({ "file": "Common.tmod" })).await.unwrap_err();
     assert!(kept.contains("Storage needs Common Things"), "{kept}");
 
     // One's gone, and the other is newer
     let newer = made("Common", "2026.8.1", "Common Things", &["Storage"]);
     put(20, "2026.8", "Common.tmod", &newer);
     *items.lock().unwrap() = [(20, (2, "Common Things", Vec::new()))].into();
-    let gone = run(app, "update-mods", json!({})).await.unwrap_err();
+    let gone = run(app, "update-plugins", json!({})).await.unwrap_err();
     assert!(gone.contains("no longer lists Storage"), "{gone}");
     assert_eq!(fs::read(folder.join("Common.tmod")).unwrap(), newer);
 

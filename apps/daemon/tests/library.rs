@@ -123,7 +123,7 @@ async fn ask(peer: &mut Peer, view: u64, want: Value) -> Value {
 }
 
 fn run(command: &str, panel: &str) -> Value {
-    json!({ "is": "run", "block": format!("command.{command}"), "inputs": { "panel": panel } })
+    json!({ "is": "run", "block": command, "inputs": { "panel": panel } })
 }
 
 async fn blocks(daemon: &Daemon) -> (Peer, u64) {
@@ -151,7 +151,7 @@ async fn a_panel_is_added_and_removed_for_all_computers() {
     registry.put(OTHER, "1.2.0", PANEL, json!({}));
     let daemon = registry.daemon(|_| {});
     let (mut app, line) = blocks(&daemon).await;
-    assert_eq!(ask(&mut app, line, json!({ "is": "read", "block": "value.store-panels" })).await, json!([OTHER]));
+    assert_eq!(ask(&mut app, line, json!({ "is": "read", "block": "store-panels" })).await[0]["id"], OTHER);
     let added = async { tokio::join!(ask(&mut app, line, run("add-panel", OTHER)), daemon.panel_named(OTHER)) };
     assert_eq!(added.await.0, OTHER);
     let (yes, runs) =
@@ -163,9 +163,9 @@ async fn a_panel_is_added_and_removed_for_all_computers() {
     assert_eq!(version(&daemon, OTHER), None);
     assert!(daemon.dir.path().join("files").join(OTHER).is_dir());
     assert!(lines(&daemon).iter().any(|own| own.0 == format!("panel/{OTHER}") && own.2));
-    assert_eq!(ask(&mut app, line, json!({ "is": "read", "block": "value.installed-panels" })).await, json!([ID]));
+    assert_eq!(ask(&mut app, line, json!({ "is": "read", "block": "panels" })).await.as_array().unwrap().iter().filter(|own| own["id"] == OTHER).count(), 0);
     // Another computer may have removed it by now, and with it goes what this one kept
-    let data = json!({ "is": "run", "block": "command.remove-panel", "inputs": { "panel": OTHER, "data": true } });
+    let data = json!({ "is": "run", "block": "remove-panel", "inputs": { "panel": OTHER, "data": true } });
     assert_eq!(ask(&mut app, line, data).await, Value::Null);
     assert!(!daemon.dir.path().join("files").join(OTHER).exists());
     let missing = ask(&mut app, line, run("add-panel", "dev.paperboard.nothing")).await;
@@ -202,7 +202,7 @@ async fn an_update_waits_for_windows_and_is_undone_when_it_does_not_start() {
     let newer = ask(&mut app, line, run("update-panel", ID)).await;
     assert!(newer.as_str().unwrap().starts_with("It needs Paperboard 99.0.0 or newer"), "{newer}");
     assert_eq!(version(&daemon, ID).unwrap(), "1.1.0");
-    let all = ask(&mut app, line, json!({ "is": "run", "block": "command.update-all", "inputs": {} })).await;
+    let all = ask(&mut app, line, json!({ "is": "run", "block": "update-all", "inputs": {} })).await;
     assert_eq!(all, json!({ "updated": 0, "held": 0, "linked": 0, "failed": 1, "why": newer }));
 }
 
@@ -225,6 +225,49 @@ async fn an_older_panel_is_replaced_and_one_that_was_removed_goes() {
     until(|| !daemon.dir.path().join("panels").join(format!(".old-{OTHER}")).exists()).await;
 }
 
+/// v0.5 had panels that this version doesn't.
+#[tokio::test]
+async fn a_retired_panel_is_said_to_be_gone_and_leaves_what_people_had() {
+    const BOTS: &str = "dev.paperboard.botcreator";
+    const FLOWS: &str = "dev.paperboard.blocks";
+    let registry = Registry::start();
+    let daemon = registry.daemon(|home| {
+        for (id, name) in [(BOTS, "Bot Creator"), (FLOWS, "Blocks")] {
+            let folder = home.join("panels").join(id);
+            fs::create_dir_all(&folder).unwrap();
+            fs::write(folder.join("manifest.json"), json!({ "id": id, "name": name, "version": "0.5.0", "service": "./dist/service.js" }).to_string()).unwrap();
+            fs::create_dir_all(home.join("files").join(id)).unwrap();
+            fs::write(home.join("files").join(id).join("own.json"), "{}").unwrap();
+        }
+        let secret = |value: &str| json!({ "value": value, "setAt": "2026-01-01T00:00:00.000Z" });
+        let secrets = json!({ format!("{BOTS}/token"): secret("a"), format!("{FLOWS}/key"): secret("b") });
+        fs::write(home.join("local/secrets.json"), secrets.to_string()).unwrap();
+    });
+    let home = daemon.dir.path();
+    let left = |id: &str| {
+        assert!(!home.join("panels").join(id).exists());
+        let secrets = fs::read_to_string(home.join("local/secrets.json")).unwrap();
+        (home.join("files").join(id).join("own.json").is_file(), secrets.contains(id))
+    };
+    let (mut app, line) = blocks(&daemon).await;
+    let read = || json!({ "is": "read", "block": "problems" });
+    let told = ask(&mut app, line, read()).await;
+    let problem = told.as_array().unwrap().iter().find(|own| own["left-by"] == json!({ "id": BOTS, "name": "Bot Creator" })).unwrap().clone();
+    assert_eq!((&problem["panel"], &problem["title"]), (&json!(paper::SETTINGS), &json!("Bot Creator is gone")), "{told}");
+    assert!(lines(&daemon).iter().all(|own| !own.0.contains(BOTS)), "other computers aren't to get it");
+
+    assert_eq!(ask(&mut app, line, json!({ "is": "run", "block": "dismiss-problem", "inputs": { "problem": problem } })).await, Value::Null);
+    let told = ask(&mut app, line, read()).await;
+    assert_eq!((told.as_array().unwrap().len(), &told[0]["left-by"]["id"]), (1, &json!(FLOWS)), "{told}");
+    assert_eq!(left(BOTS), (true, true));
+
+    // Its files go only when someone says so, and no other's with them
+    let delete = json!({ "is": "run", "block": "remove-panel", "inputs": { "panel": FLOWS, "data": true } });
+    assert_eq!(ask(&mut app, line, delete).await, Value::Null);
+    assert_eq!(ask(&mut app, line, read()).await, json!([]));
+    assert_eq!((left(FLOWS), left(BOTS)), ((false, false), (true, true)));
+}
+
 /// Nothing of one that's disabled runs, until it's enabled.
 #[tokio::test]
 async fn a_disabled_panel_does_not_run() {
@@ -238,6 +281,72 @@ async fn a_disabled_panel_does_not_run() {
     assert_eq!(ask(&mut app, line, run("enable-panel", ID)).await, Value::Null);
     app.say(&common::open(line + 2, ID));
     daemon.panel().await;
+}
+
+const MINE: &str = "com.example.mine";
+
+/// The folder of a panel that someone made.
+fn made(home: &Path, id: &str, version: &str, program: &str) -> String {
+    let folder = home.join("made").join(version);
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("manifest.json"), json!({ "id": id, "name": "Mine", "version": version, "program": PROGRAM }).to_string()).unwrap();
+    // That it can be run isn't said, as in many archives
+    fs::write(folder.join(PROGRAM), program).unwrap();
+    folder.to_str().unwrap().into()
+}
+
+fn import(path: &str) -> Value {
+    json!({ "is": "run", "block": "import-panel", "inputs": { "path": path } })
+}
+
+/// It's nowhere but here, only its maker changes it, and one that doesn't start takes nothing away.
+#[tokio::test]
+async fn a_panel_of_ones_own_is_added_replaced_and_removed() {
+    let registry = Registry::start();
+    // The registry having one with the same ID changes nothing
+    registry.put(MINE, "9.0.0", PANEL, json!({}));
+    let daemon = registry.daemon(|_| {});
+    let home = daemon.dir.path();
+    let at = |id: &str| home.join("own-panels").join(id);
+    let version = || {
+        let manifest = fs::read(at(MINE).join("manifest.json")).ok()?;
+        Some(serde_json::from_slice::<Value>(&manifest).unwrap()["version"].as_str().unwrap().to_string())
+    };
+    let (mut app, line) = blocks(&daemon).await;
+    let first = made(home, MINE, "1.0.0", PANEL);
+    let looks = json!({ "is": "read", "block": "panel-at", "inputs": { "path": first } });
+    let found = ask(&mut app, line, looks).await;
+    assert_eq!((&found["id"], &found["name"], &found["replaces"]), (&json!(MINE), &json!("Mine"), &Value::Null), "{found}");
+    assert_eq!(version(), None, "looking adds nothing");
+
+    let added = async { tokio::join!(ask(&mut app, line, import(&first)), daemon.panel_named(MINE)) }.await;
+    assert_eq!(added.0, MINE);
+    assert_eq!(version().unwrap(), "1.0.0");
+    assert!(lines(&daemon).iter().all(|own| !own.0.contains(MINE)), "other computers aren't told of it");
+    let all = ask(&mut app, line, json!({ "is": "read", "block": "panels" })).await;
+    let uploaded = |id: &str| all.as_array().unwrap().iter().find(|own| own["id"] == id).unwrap()["uploaded"].clone();
+    assert_eq!((uploaded(MINE), uploaded(ID)), (json!(true), json!(false)));
+    let all = ask(&mut app, line, json!({ "is": "run", "block": "update-all", "inputs": {} })).await;
+    assert_eq!((all["updated"].clone(), version().unwrap()), (json!(0), "1.0.0".into()));
+
+    // One that ends says why, and the one before goes on
+    let broken = made(home, MINE, "1.1.0", if cfg!(windows) { "@echo no such module\r\n" } else { "#!/bin/sh\necho no such module\n" });
+    let went = tokio::join!(ask(&mut app, line, import(&broken)), daemon.panel_named(MINE));
+    assert!(went.0.as_str().unwrap().contains("ended before it connected") && went.0.as_str().unwrap().contains("no such module"), "{}", went.0);
+    assert_eq!(version().unwrap(), "1.0.0");
+    // The same version again counts as well
+    let went = tokio::join!(ask(&mut app, line, import(&first)), daemon.panel_named(MINE));
+    assert_eq!(went.0, MINE);
+
+    // It doesn't pass for another one
+    let taken = ask(&mut app, line, import(&made(home, ID, "2.0.0", PANEL))).await;
+    assert!(taken.as_str().unwrap().contains("dev.paperboard."), "{taken}");
+    let kept: Vec<_> = fs::read_dir(home.join("own-panels")).unwrap().map(|own| own.unwrap().file_name()).collect();
+    assert_eq!(kept, [MINE]);
+
+    assert_eq!(ask(&mut app, line, run("remove-panel", MINE)).await, Value::Null);
+    assert!(!at(MINE).exists() && home.join("files").join(MINE).is_dir());
+    assert!(lines(&daemon).iter().all(|own| !own.0.contains(MINE)));
 }
 
 /// Papercrane where it can be replaced, and what's beside it.
@@ -276,7 +385,7 @@ async fn papercrane_goes_on_as_a_newer_one_of_itself() {
     };
     let mut daemon = registry.daemon(|home| replaceable(home, &[]));
     let (bin, first) = (daemon.dir.path().join("bin"), daemon.process.id());
-    let update = json!({ "is": "run", "block": "command.update-all", "inputs": {} });
+    let update = json!({ "is": "run", "block": "update-all", "inputs": {} });
     // One that isn't what it was signed as
     publish("98.0.0", "97.0.0");
     let (mut app, line) = blocks(&daemon).await;

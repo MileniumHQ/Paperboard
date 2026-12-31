@@ -1,245 +1,8 @@
 {
     "blocks": {
-        "categories": {
-            "system": "Sistema",
-            "panels": "Paneles"
-        },
-        "names": {
-            "computer": "Computadora",
-            "panel": "Panel",
-            "problem": "Problema",
-            "name": "Nombre",
-            "version": "Versión"
-        },
-        "type": {
-            "computer": {
-                "name": "Computadora",
-                "description": "Esta computadora, o una vinculada a ella",
-                "with": {
-                    "online": "Está en línea",
-                    "this": "Es esta computadora"
-                },
-                "about": {
-                    "online": "Si respondió la última vez que se le consultó"
-                }
-            },
-            "panel-usage": {
-                "name": "Uso de un panel",
-                "description": "Cuánto ocupa un panel a una computadora",
-                "with": {
-                    "panel": "Panel",
-                    "cpu": "CPU usada (%)",
-                    "memory": "Memoria usada (bytes)"
-                },
-                "about": {
-                    "panel": "Su ID; vacío para Paperboard mismo"
-                }
-            },
-            "usage": {
-                "name": "Uso del sistema",
-                "description": "Qué tan ocupada está una computadora",
-                "with": {
-                    "cpu": "CPU usada (%)",
-                    "cores": "Núcleos del procesador",
-                    "memory-used": "Memoria usada (bytes)",
-                    "memory-total": "Memoria total (bytes)",
-                    "disk-used": "Disco usado (bytes)",
-                    "disk-total": "Disco total (bytes)",
-                    "received": "Descarga (bytes por segundo)",
-                    "sent": "Carga (bytes por segundo)",
-                    "uptime": "Tiempo de actividad"
-                },
-                "about": {
-                    "disk-used": "En la unidad donde Paperboard guarda sus datos; nada si no se puede leer",
-                    "disk-total": "Nada si no se puede leer",
-                    "uptime": "Cuánto tiempo lleva encendida la computadora"
-                }
-            },
-            "problem": {
-                "name": "Problema",
-                "description": "Algo que salió mal en un panel, se conserva hasta que se arregla o se descarta",
-                "with": {
-                    "key": "ID",
-                    "title": "Título",
-                    "message": "Mensaje",
-                    "at": "Hora del reporte"
-                },
-                "about": {
-                    "title": "Qué falló",
-                    "message": "El porqué, con las palabras del propio fallo"
-                }
-            },
-            "panel": {
-                "name": "Panel",
-                "description": "Un panel instalado en esta computadora",
-                "with": {
-                    "running": "Se está ejecutando",
-                    "enabled": "Está habilitado",
-                    "programs": "Programas que ejecuta",
-                    "update": "Versión más reciente"
-                },
-                "about": {
-                    "programs": "Cuántos servidores de juego, bots o terminales mantiene en marcha; se detienen al deshabilitarlo",
-                    "update": "La versión más reciente de la tienda; nada si está al día"
-                }
-            },
-            "updates": {
-                "name": "Actualizaciones",
-                "description": "En qué terminó actualizar todo",
-                "with": {
-                    "updated": "Actualizados",
-                    "held": "En espera",
-                    "linked": "Enlazados",
-                    "failed": "Con errores",
-                    "why": "Por qué falló uno"
-                },
-                "about": {
-                    "held": "Los paneles abiertos en una ventana se actualizan cuando se cierra",
-                    "linked": "Los paneles que se ejecutan desde su carpeta de origen no se actualizan"
-                }
-            },
-            "store-panel": {
-                "name": "Panel de la tienda",
-                "description": "Un panel de la tienda, esté instalado o no",
-                "with": {
-                    "description": "Descripción",
-                    "installed": "Está instalado"
-                }
-            }
-        },
-        "command": {
-            "dismiss-problem": {
-                "name": "Descartar problema",
-                "description": "Quita un problema de su panel; vuelve si pasa otra vez",
-                "text": "Descartar {problem}"
-            },
-            "restart-panel": {
-                "name": "Reiniciar panel",
-                "description": "Reinicia un panel en esta computadora",
-                "text": "Reiniciar el panel {panel}"
-            },
-            "add-panel": {
-                "name": "Agregar panel",
-                "description": "Instala un panel de la tienda en todas las computadoras vinculadas",
-                "text": "Agregar el panel {panel}"
-            },
-            "remove-panel": {
-                "name": "Quitar panel",
-                "description": "Desinstala un panel de todas las computadoras vinculadas; se conservan su configuración y sus archivos",
-                "text": "Quitar el panel {panel}",
-                "with": {
-                    "data": "Eliminar sus datos"
-                },
-                "about": {
-                    "data": "También su configuración, sus archivos y sus claves guardadas en esta computadora; sus copias de seguridad se conservan"
-                }
-            },
-            "update-panel": {
-                "name": "Actualizar panel",
-                "description": "Actualiza un panel a la versión más reciente de la tienda en todas las computadoras vinculadas; no hace nada si está al día y falla mientras una ventana lo tenga abierto",
-                "text": "Actualizar el panel {panel}"
-            },
-            "update-all": {
-                "name": "Actualizar todo",
-                "description": "Actualiza ahora cada panel de esta computadora a su versión más reciente",
-                "text": "Actualizar todo"
-            },
-            "enable-panel": {
-                "name": "Habilitar panel",
-                "description": "Permite que esta computadora vuelva a ejecutar un panel",
-                "text": "Habilitar el panel {panel}"
-            },
-            "disable-panel": {
-                "name": "Deshabilitar panel",
-                "description": "Detiene un panel y todo lo que ejecuta en esta computadora, e impide que se inicie; se conservan su configuración y sus archivos",
-                "text": "Deshabilitar el panel {panel}"
-            }
-        },
-        "value": {
-            "this-computer": {
-                "name": "Esta computadora",
-                "description": "La computadora donde se ejecutan estos bloques",
-                "text": "esta computadora"
-            },
-            "computers": {
-                "name": "Todas las computadoras",
-                "description": "Esta computadora y todas las vinculadas a ella, esta primero",
-                "text": "todas las computadoras"
-            },
-            "operating-system": {
-                "name": "Sistema operativo",
-                "description": "El sistema operativo de esta computadora y su versión",
-                "text": "sistema operativo"
-            },
-            "paperboard-version": {
-                "name": "Versión de Paperboard",
-                "description": "La versión de Paperboard que ejecuta esta computadora",
-                "text": "versión de Paperboard"
-            },
-            "usage-by-panel": {
-                "name": "Uso por panel",
-                "description": "Cuánto usa cada panel del procesador y la memoria de esta computadora",
-                "text": "uso por panel"
-            },
-            "system-usage": {
-                "name": "Uso del sistema",
-                "description": "Cuánto del procesador, la memoria y el disco de esta computadora está en uso",
-                "text": "uso del sistema"
-            },
-            "problems": {
-                "name": "Problemas de paneles",
-                "description": "Lo que salió mal en los paneles de esta computadora, lo más reciente primero",
-                "text": "problemas de paneles"
-            },
-            "installed-panels": {
-                "name": "Paneles instalados",
-                "description": "Los paneles instalados en esta computadora, por nombre",
-                "text": "paneles instalados"
-            },
-            "available-updates": {
-                "name": "Paneles con actualizaciones",
-                "description": "Los paneles instalados de los que la tienda tiene una versión más reciente",
-                "text": "paneles con actualizaciones"
-            },
-            "store-panels": {
-                "name": "Paneles de la tienda",
-                "description": "Todos los paneles de la tienda, por nombre",
-                "text": "paneles de la tienda"
-            }
-        },
         "gone": {
-            "computer": "Esa computadora no está vinculada con esta.",
             "panel": "Esta computadora no tiene el panel {panel}.",
-            "alreadyInstalled": "{panel} ya está instalado.",
-            "store": "La tienda no tiene el panel {panel}."
-        },
-        "event": {
-            "panel-added": {
-                "name": "Cuando se agrega un panel",
-                "description": "Se activa cuando se instala un panel en esta computadora",
-                "text": "Cuando se agrega un panel",
-                "with": {
-                    "panel": "Panel agregado"
-                }
-            },
-            "panel-removed": {
-                "name": "Cuando se quita un panel",
-                "description": "Se activa cuando se desinstala un panel de esta computadora",
-                "text": "Cuando se quita un panel",
-                "with": {
-                    "id": "ID del panel quitado",
-                    "name": "Nombre del panel quitado"
-                }
-            },
-            "panel-updated": {
-                "name": "Cuando se actualiza un panel",
-                "description": "Se activa cuando un panel de esta computadora cambia a otra versión",
-                "text": "Cuando se actualiza un panel",
-                "with": {
-                    "panel": "Panel actualizado",
-                    "from": "Versión anterior"
-                }
-            }
+            "alreadyInstalled": "{panel} ya está instalado."
         }
     },
     "errors": {
@@ -309,7 +72,28 @@
             "needsNewer": "Necesita Paperboard {needed} o posterior, y esta computadora tiene {running}. Se actualiza cuando Paperboard se actualice aquí.",
             "held": "Una ventana lo muestra. Se actualiza cuando se cierre.",
             "didNotStart": "La versión {version} no inició, así que no se usa.",
-            "linked": "Se ejecuta desde la carpeta donde alguien trabaja en él, así que no se puede quitar aquí."
+            "linked": "Se ejecuta desde la carpeta donde alguien trabaja en él, así que no se puede quitar aquí.",
+            "retired": {
+                "title": "{name} ya no está",
+                "why": "Tus archivos siguen en esta computadora."
+            }
+        },
+        "own": {
+            "notThere": "No hay nada en {path} en esta computadora. Tiene que ser la ruta completa de una carpeta o un archivo .zip.",
+            "noManifest": "No contiene un manifest.json, así que no es un panel.",
+            "noArchive": "No se puede descomprimir: {error}. Un panel es un archivo .zip con un manifest.json adentro.",
+            "badManifest": "Su manifest.json no se puede usar: {error}.",
+            "badId": "{id} no puede ser el ID de un panel. Uno se ve como com.example.notes, en minúsculas.",
+            "reserved": "Los ID que empiezan con {prefix} son para los paneles de Paperboard. Su manifest.json necesita otro.",
+            "taken": "{name} ya tiene el ID {id} y no es un panel que hayas subido. El manifest.json de este necesita otro.",
+            "inTheWay": "Un panel que subiste tiene el mismo ID. Quita ese primero.",
+            "older": "Está hecho para una versión anterior de Paperboard, que ejecutaba los paneles de otra manera. Necesita un programa.",
+            "needsNewer": "Necesita Paperboard {needed} o posterior, y esta computadora tiene {running}.",
+            "noProgram": "Su manifest.json dice que su programa es {program}, y ese archivo no está.",
+            "notAFile": "{path} no es un archivo ni una carpeta, sino algo como un enlace. Un panel tiene que contener todos sus archivos.",
+            "ended": "Terminó antes de conectarse a Paperboard, así que no se usa.",
+            "tooSlow": "No se conectó a Paperboard a tiempo, así que no se usa.",
+            "said": "{why} Dijo:\n{said}"
         },
         "said": "{text}",
         "connection": {

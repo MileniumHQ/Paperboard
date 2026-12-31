@@ -125,15 +125,14 @@ export default function DriveDoc() {
                 The places backups can go are in <PaperLink href="/docs/paperboard/backups/#locations">Backups</PaperLink>.
             </PaperText>
 
-            <PaperText preset="subheader" as="h2" id="blocks">Use Drive in Blocks</PaperText>
+            <PaperText preset="subheader" as="h2" id="scripts">Use Drive from an agent or a script</PaperText>
             <PaperText preset="body" as="p">
-                Drive has its own section in Blocks. A flow can read, write, copy, move, zip and delete files, copy files from another computer's Drive, and restore a file or folder from a backup.
-                It can also manage the trash and backup schedules, link folders, eject disks, and run when a disk is plugged in.
-                See <PaperLink href="/docs/paperboard/blocks/">Automate with Blocks</PaperLink>.
+                An <PaperLink href="/docs/paperboard/ai-agents/">AI agent</PaperLink> or a <PaperLink href="/docs/paperboard/scripts/">script</PaperLink> can read, write, copy, move, zip and delete files on any of your computers, and restore a file or folder from a backup.
+                It can also manage the trash and backup schedules, link folders and eject disks. A script can act when a disk is plugged in or a folder's files change.
             </PaperText>
 
             <PaperText preset="body" as="p">
-                Next: <PaperLink href="/docs/paperboard/bot-creator/">make a bot with Bot Creator</PaperLink>.
+                Next: <PaperLink href="/docs/paperboard/browser/">use Paperboard in a browser</PaperLink>.
             </PaperText>
         </PaperFlex>
     );

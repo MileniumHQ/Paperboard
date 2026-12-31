@@ -89,7 +89,7 @@ impl Status {
 }
 
 impl Run {
-    /// What flows compare, so it's the same in every language.
+    /// What scripts compare, so it's the same in every language.
     pub fn result(&self) -> String {
         match self.state {
             How::Running => "Running".into(),

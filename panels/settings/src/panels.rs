@@ -51,6 +51,8 @@ pub struct Dialog {
     id: String,
     /// The ID of the one that it's about.
     computer: String,
+    /// It's on this computer only, whatever the others have by the same ID.
+    is_uploaded: bool,
     busy: bool,
     /// Nothing is asked, so nothing is shown.
     quiet: bool,
@@ -62,19 +64,32 @@ fn tell(paperboard: &Paperboard, view: u64, heard: impl Future<Output = Heard> +
     tokio::spawn(async move { drop(news.send(News::Panel(view, heard.await))) });
 }
 
+/// What there's to know of a panel on this computer.
+fn known(
+    panel: &mut Panel,
+    paperboard: &mut Paperboard,
+    on: &ComputerInfo,
+    lang: &str,
+    id: &str,
+) -> impl Future<Output = Result<Value, String>> + Send + use<> {
+    let want = BlockWant::Read { block: "panels".into(), inputs: Default::default() };
+    let (all, id) = (paperboard.ask(panel, on, lang, want, watch::Sender::new(0.)), id.to_string());
+    async move { Ok(all.await?.as_array().into_iter().flatten().find(|own| own["id"] == *id).cloned().unwrap_or_default()) }
+}
+
 impl Dialog {
     /// The menu of a panel at `menu/<panel>`, and at `enable/<panel>` what someone sees who opens one that's disabled.
-    pub fn at(panel: &mut Panel, paperboard: &mut Paperboard, view: u64, lang: &str, place: &str) -> Option<Self> {
+    pub fn at(panel: &mut Panel, paperboard: &mut Paperboard, parts: &Own, view: u64, lang: &str, place: &str) -> Option<Self> {
         let (what, id) = place.split_once('/')?;
-        let own = Self { what: What::Enable, id: id.into(), computer: panel.own().id.clone(), busy: false, quiet: false };
+        let is_uploaded = parts.parts().iter().any(|part| part.info.id == id && part.info.uploaded);
+        let own = Self { what: What::Enable, id: id.into(), computer: panel.own().id.clone(), is_uploaded, busy: false, quiet: false };
         match what {
             "enable" => Some(own),
             "menu" => {
                 let mut asked = JoinSet::new();
-                for computer in computers::reached(panel) {
-                    let want = BlockWant::Field { block: "type.panel".into(), field: "enabled".into(), value: id.into() };
-                    let answer = paperboard.ask(panel, &computer, lang, want, watch::Sender::new(0.));
-                    asked.spawn(async move { Some((computer.id, !answer.await.ok()?.as_bool()?)) });
+                for computer in own.reached(panel) {
+                    let answer = known(panel, paperboard, &computer, lang, id);
+                    asked.spawn(async move { Some((computer.id, !answer.await.ok()?["enabled"].as_bool()?)) });
                 }
                 tell(paperboard, view, async move { Heard::Disabled(asked.join_all().await.into_iter().flatten().collect()) });
                 Some(Self { what: What::Menu { disabled: None }, ..own })
@@ -98,9 +113,8 @@ impl Dialog {
                 self.what = What::Disable { programs: None };
                 self.busy = true;
                 let Some(on) = computers::reached(panel).into_iter().find(|own| own.id == self.computer) else { return };
-                let want = BlockWant::Field { block: "type.panel".into(), field: "programs".into(), value: self.id.clone().into() };
-                let answer = paperboard.ask(panel, &on, lang, want, watch::Sender::new(0.));
-                tell(paperboard, view, async move { Heard::Programs(answer.await.map(|own| own.as_u64().unwrap_or_default())) });
+                let answer = known(panel, paperboard, &on, lang, &self.id);
+                tell(paperboard, view, async move { Heard::Programs(answer.await.map(|own| own["programs"].as_u64().unwrap_or_default())) });
             }
             (Act::Restart, What::Menu { .. }) => {
                 (self.what, self.quiet) = (What::Restart, true);
@@ -114,9 +128,16 @@ impl Dialog {
         }
     }
 
+    /// The computers that it's on, as far as they can be reached. This one is first.
+    fn reached(&self, panel: &Panel) -> Vec<ComputerInfo> {
+        let mut all = computers::reached(panel);
+        all.truncate(if self.is_uploaded { 1 } else { all.len() });
+        all
+    }
+
     /// Does what it's about.
     fn go(&mut self, panel: &mut Panel, paperboard: &mut Paperboard, view: u64, lang: &str) {
-        let mut on = computers::reached(panel);
+        let mut on = self.reached(panel);
         let several = on.len() > 1;
         let (command, data) = match self.what {
             What::Menu { .. } => return,
@@ -157,7 +178,7 @@ impl Dialog {
         computers::all(panel).find(|own| own.id == self.computer && !panel.others().is_empty()).map(|own| own.name.clone())
     }
 
-    fn menu(panel: &Panel, window: &Window, disabled: Option<&BTreeMap<String, bool>>) -> Node {
+    fn menu(&self, panel: &Panel, window: &Window, disabled: Option<&BTreeMap<String, bool>>) -> Node {
         let Some(disabled) = disabled else { return PaperFlex::default().into() };
         let own = &panel.own().id;
         let is = |computer: &str| disabled.get(computer) == Some(&true);
@@ -167,7 +188,7 @@ impl Dialog {
             children: window.say(&format!("panels.{key}")),
             ..Default::default()
         };
-        let turn: Node = if panel.others().is_empty() {
+        let turn: Node = if panel.others().is_empty() || self.is_uploaded {
             let (icon, key) = if is(own) { ("power", "enablePanel") } else { ("power_off", "disablePanel") };
             item(icon, key, Act::Turn(own.clone())).into()
         } else {
@@ -201,13 +222,13 @@ impl Dialog {
         };
         let can = !self.busy;
         let (title, children, variant, words) = match self.what {
-            What::Menu { ref disabled } => return Self::menu(panel, window, disabled.as_ref()),
+            What::Menu { ref disabled } => return self.menu(panel, window, disabled.as_ref()),
             What::Restart => return PaperFlex::default().into(),
             What::Remove { data } => {
-                let several = !panel.others().is_empty();
+                let several = !panel.others().is_empty() && !self.is_uploaded;
                 let is_there = |own: &&ComputerInfo| own.id == panel.own().id || own.online;
                 let names = |all: Vec<&ComputerInfo>| window.names(&all.iter().map(|own| own.name.as_str()).collect::<Vec<_>>());
-                let (there, off): (Vec<_>, Vec<_>) = computers::all(panel).partition(is_there);
+                let (there, off): (Vec<_>, Vec<_>) = computers::all(panel).filter(|own| several || own.id == panel.own().id).partition(is_there);
                 let checkbox = PaperCheckbox {
                     key: "data".into(),
                     checked: data,

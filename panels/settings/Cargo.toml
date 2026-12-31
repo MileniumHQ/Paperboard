@@ -14,7 +14,10 @@ regex = "1"
 serde.workspace = true
 serde_json.workspace = true
 sysinfo = { version = "0.37", default-features = false, features = ["system"] }
+tempfile = "3"
 tokio.workspace = true
+unicode-segmentation = "1"
 
 [dev-dependencies]
 testkit.workspace = true
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }

@@ -38,6 +38,26 @@ bunx paperapi doctor`}
                 </thead>
                 <tbody>
                     <tr>
+                        <td><PaperCode>blocks [panel-id]</PaperCode></td>
+                        <td><PaperCode>-c, --computer &lt;name&gt;</PaperCode>, <PaperCode>--json</PaperCode></td>
+                        <td>Lists the panels that can be used, or one panel's blocks. See <PaperLink href="/docs/developers/scripts/">Use Paperboard from a script</PaperLink> for this command and the next three.</td>
+                    </tr>
+                    <tr>
+                        <td><PaperCode>run &lt;panel:block&gt; [inputs]</PaperCode></td>
+                        <td><PaperCode>-c, --computer &lt;name&gt;</PaperCode>, <PaperCode>--dangerous</PaperCode></td>
+                        <td>Runs a command with its inputs as one JSON object, and prints its answer as JSON. One that can't be undone needs <PaperCode>--dangerous</PaperCode>.</td>
+                    </tr>
+                    <tr>
+                        <td><PaperCode>read &lt;panel:block&gt; [inputs]</PaperCode></td>
+                        <td><PaperCode>-c, --computer &lt;name&gt;</PaperCode></td>
+                        <td>Reads a value, and prints it as JSON.</td>
+                    </tr>
+                    <tr>
+                        <td><PaperCode>listen &lt;panel:block&gt; [inputs]</PaperCode></td>
+                        <td><PaperCode>-c, --computer &lt;name&gt;</PaperCode></td>
+                        <td>Prints a line of JSON each time that an event happens or a value changes, until Ctrl+C.</td>
+                    </tr>
+                    <tr>
                         <td><PaperCode>link [panel-dir]</PaperCode>, alias <PaperCode>dev-link</PaperCode></td>
                         <td><PaperCode>-f, --force</PaperCode></td>
                         <td>Links the folder (default: the current one) into Paperboard's panels folder, so Paperboard runs the panel from your working copy.</td>

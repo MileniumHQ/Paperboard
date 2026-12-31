@@ -157,8 +157,8 @@ async fn players_are_banned_by_their_account_and_only_by_a_server_that_runs() {
     let mut app = a.computer.window().await;
     let app = &mut app;
     run(app, "start-server", json!({})).await.unwrap();
-    until(app, "online-players", json!(["Eve"])).await;
-    assert_eq!((read(app, "server-fps").await, read(app, "in-game-days").await), (json!(58.6), json!(3)));
+    until(app, "servers.players", json!(["Eve"])).await;
+    assert_eq!((read(app, "figures.server-fps").await, read(app, "figures.in-game-days").await), (json!(58.6), json!(3)));
     let who = |name: &str| json!({ "player": name });
     let why = run(app, "ban-player", who("Mallory")).await.unwrap_err();
     assert!(why.contains("Mallory"), "{why}");
@@ -169,10 +169,10 @@ async fn players_are_banned_by_their_account_and_only_by_a_server_that_runs() {
     // Each line has something that only the server can make
     fs::create_dir_all(a.server.join("saved/SaveGames")).unwrap();
     fs::write(a.server.join("saved/SaveGames/banlist.txt"), format!("{EVE},0123\n")).unwrap();
-    until(app, "banned-players", json!(["Eve"])).await;
+    until(app, "players.banned", json!(["Eve"])).await;
     run(app, "unban-player", who("Eve")).await.unwrap_err();
-    assert_eq!(read(app, "banned-players").await, json!(["Eve"]));
-    assert!(app.read("one/value.server-fps", json!({})).await.is_err());
+    assert_eq!(read(app, "players.banned").await, json!(["Eve"]));
+    assert!(app.read("figures", of("one", json!({}))).await.is_err());
 }
 
 #[tokio::test]
@@ -182,7 +182,7 @@ async fn an_update_keeps_the_worlds_and_the_settings() {
     fs::write(a.server.join("install/Pal/Saved/SaveGames/0/OLD/Level.sav"), "old").unwrap();
     let mut app = a.computer.window().await;
     let app = &mut app;
-    run(app, "update-server", json!({})).await.unwrap();
+    run(app, "install-software", json!({})).await.unwrap();
     assert_eq!(read(app, "update").await, json!({"installed": "27", "latest": "27", "available": false}));
     let _told = answers(&a.server);
     run(app, "start-server", json!({})).await.unwrap();

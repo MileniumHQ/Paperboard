@@ -262,6 +262,7 @@
         "thanks": "Thanks for telling us."
     },
     "library": {
+        "uploaded": "Uploaded",
         "open": "Open",
         "add": "Add",
         "adding": "Adding {name}",
@@ -294,6 +295,22 @@
         "unknown": "Unknown",
         "latest": "Latest",
         "updated": "Updated"
+    },
+    "upload": {
+        "pick": "Upload Panel",
+        "addTitle": "Add {name}?",
+        "replaceTitle": "Replace {name}?",
+        "add": "Add Panel",
+        "adding": "Adding...",
+        "replace": "Replace",
+        "replacing": "Replacing...",
+        "by": "says it's by {name}",
+        "versions": "v{old} to v{new}",
+        "noticeTitle": "Paperboard hasn't checked this panel",
+        "notice": "It can do anything your account can on this computer: read, change and delete your files, use your network, and run other programs. Every panel can, and we review the ones in the library for that reason. Nobody reviewed this one, so only use it if you trust whoever made it.",
+        "onlyHere": "It's added to this computer only.",
+        "readFailed": "Couldn't read that panel",
+        "addFailed": "Couldn't add the panel"
     },
     "panels": {
         "restart": "Restart Panel",
@@ -521,7 +538,105 @@
         "money": "${amount}",
         "wrongPage": "Paperboard Cloud sent a page on another site, so it wasn't opened."
     },
+    // Small programs that Paperboard keeps running, for everything in here
+    "scripts": {
+        "title": "Scripts",
+        "add": "Add Script",
+        "connect": "Connect an agent",
+        "emptyTitle": "No scripts yet",
+        "emptyDescription": "Ask your agent for one, like “greet everyone who joins my Minecraft server”. It shows up here and keeps running.",
+        "unreadable": "Couldn't read the scripts",
+        // {folder}: a folder's name
+        "unreadableFolder": "Couldn't read the script in “{folder}”",
+        // On a script, short
+        "status": {
+            "off": "Off",
+            "away": "Unreachable",
+            "starting": "Starting",
+            "running": "Running",
+            "stopping": "Stopping",
+            "failing": "Failing",
+            "done": "Ended"
+        },
+        "script": {
+            // {name}: whatever someone wrote, such as "Claude Opus 5.6 · Claude Code"
+            "madeBy": "Made by {name}",
+            "on": "On {computer}",
+            "turnOn": "Turn on",
+            "turnOff": "Turn off",
+            "more": "More",
+            "restart": "Restart",
+            "describe": "Edit details",
+            "delete": "Delete",
+            "again": "It starts again by itself in a while."
+        },
+        "edit": {
+            // {file}: a file's name
+            "addTitle": "Add {file}",
+            "describeTitle": "Details of {title}",
+            "title": "Title",
+            "titleHint": "Greet players",
+            "icon": "Icon",
+            "description": "What it does",
+            "descriptionHint": "Says hi to everyone who joins the server",
+            "madeBy": "Made by",
+            "madeByHint": "You, a friend, an agent",
+            "runsOn": "Runs on",
+            "noticeTitle": "Only add scripts you trust",
+            "notice": "Once it's on, a script can do anything your account can: read and delete files, use the internet, and control your panels.",
+            "add": "Add",
+            "save": "Save"
+        },
+        "delete": {
+            "title": "Delete {title}?",
+            "body": "It stops, and its folder is deleted with everything in it. This can't be undone.",
+            "sure": "Delete"
+        },
+        // Titles of what couldn't be done
+        "failed": {
+            "start": "Couldn't start the script",
+            "stop": "Couldn't stop the script",
+            "add": "Couldn't add the script",
+            "save": "Couldn't save the details",
+            "delete": "Couldn't delete the script",
+            "read": "Couldn't read the file"
+        },
+        // Lines among what a script printed, which agents read
+        "log": {
+            // {program}: such as Bun or Python
+            "started": "Started with {program}",
+            "stopped": "Stopped",
+            "done": "It ended right away without an error, so it's done and turned off.",
+            // {why}: a sentence
+            "again": {
+                "one": "{why} Starts again in {count} second.",
+                "other": "{why} Starts again in {count} seconds."
+            }
+        }
+    },
     "errors": {
+        "gone": "This script isn't there anymore.",
+        "noTitle": "A script needs a title.",
+        "noIcon": "There's no icon “{icon}”. Use an emoji, or the name of a Material Symbol.",
+        "noIconLike": "There's no icon “{icon}”. Use an emoji, or one of these: {icons}.",
+        "badFile": "“{file}” can't be a script's file. It's a path inside the script's folder.",
+        // {languages}: several names with commas between
+        "noLanguage": "Paperboard doesn't know how to run {file}. It runs {languages}.",
+        "noAbout": "It has no script.json.",
+        "badFolder": "A script's folder is named with letters, digits, dots, dashes and underscores.",
+        "tooLarge": "A script's file can be 1 MB at most.",
+        "notText": "{file} isn't a text file.",
+        "noFile": "{file} isn't in its folder.",
+        // {programs}: one or several names with commas between
+        "noRunner": "{language} isn't on this computer. Install one of these, then turn the script on again: {programs}.",
+        "ended": "It ended with code {code}.",
+        // {why}: a sentence
+        "unstarted": "It couldn't start: {why}",
+        "failing": "{title} keeps failing",
+        "notKept": "Couldn't save a script",
+        "stopped": "It was turned off.",
+        "done": "It ended right away without an error. Scripts here are for what keeps running: run anything short yourself.",
+        "late": "It hasn't started yet. Look again in a moment.",
         "account": "Paperboard Cloud's answer couldn't be read."
     },
     "names": {

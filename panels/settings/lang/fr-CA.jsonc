@@ -260,6 +260,7 @@
         "thanks": "Merci de nous en avoir informés."
     },
     "library": {
+        "uploaded": "Téléversé",
         "open": "Ouvrir",
         "add": "Ajouter",
         "adding": "Ajout de {name}",
@@ -292,6 +293,22 @@
         "unknown": "Inconnue",
         "latest": "Dernière",
         "updated": "Mis à jour"
+    },
+    "upload": {
+        "pick": "Téléverser un panneau",
+        "addTitle": "Ajouter {name}?",
+        "replaceTitle": "Remplacer {name}?",
+        "add": "Ajouter le panneau",
+        "adding": "Ajout...",
+        "replace": "Remplacer",
+        "replacing": "Remplacement...",
+        "by": "dit être de {name}",
+        "versions": "v{old} à v{new}",
+        "noticeTitle": "Paperboard n’a pas vérifié ce panneau",
+        "notice": "Il peut faire tout ce que peut votre compte sur cet ordinateur : lire, modifier et supprimer vos fichiers, utiliser votre réseau et exécuter d’autres programmes. Tous les panneaux le peuvent, et c’est pourquoi nous vérifions ceux de la bibliothèque. Personne n’a vérifié celui-ci, alors utilisez-le seulement si vous faites confiance à la personne qui l’a fait.",
+        "onlyHere": "Il est ajouté à cet ordinateur seulement.",
+        "readFailed": "Impossible de lire ce panneau",
+        "addFailed": "Impossible d’ajouter le panneau"
     },
     "panels": {
         "restart": "Redémarrer le panneau",
@@ -528,7 +545,97 @@
         "money": "{amount} $ US",
         "wrongPage": "Paperboard Cloud a envoyé une page d’un autre site, alors elle n’a pas été ouverte."
     },
+    "scripts": {
+        "title": "Scripts",
+        "add": "Ajouter un script",
+        "connect": "Connecter un agent",
+        "emptyTitle": "Aucun script pour l’instant",
+        "emptyDescription": "Demandez-en un à votre agent, comme « salue tous ceux qui rejoignent mon serveur Minecraft ». Il apparaît ici et reste en marche.",
+        "unreadable": "Impossible de lire les scripts",
+        "unreadableFolder": "Impossible de lire le script de « {folder} »",
+        // On a script, short
+        "status": {
+            "off": "Désactivé",
+            "away": "Injoignable",
+            "starting": "Démarrage",
+            "running": "En marche",
+            "stopping": "Arrêt",
+            "failing": "En échec",
+            "done": "Terminé"
+        },
+        "script": {
+            "madeBy": "Créé par {name}",
+            "on": "Sur {computer}",
+            "turnOn": "Activer",
+            "turnOff": "Désactiver",
+            "more": "Plus",
+            "restart": "Redémarrer",
+            "describe": "Modifier les détails",
+            "delete": "Supprimer",
+            "again": "Il redémarre de lui-même dans un moment."
+        },
+        "edit": {
+            "addTitle": "Ajouter {file}",
+            "describeTitle": "Détails de {title}",
+            "title": "Titre",
+            "titleHint": "Saluer les joueurs",
+            "icon": "Icône",
+            "description": "Ce qu’il fait",
+            "descriptionHint": "Salue tous ceux qui rejoignent le serveur",
+            "madeBy": "Créé par",
+            "madeByHint": "Vous, un proche, un agent",
+            "runsOn": "Tourne sur",
+            "noticeTitle": "N’ajoutez que des scripts de confiance",
+            "notice": "Une fois activé, un script peut faire tout ce que peut votre compte : lire et supprimer des fichiers, utiliser Internet et contrôler vos panneaux.",
+            "add": "Ajouter",
+            "save": "Enregistrer"
+        },
+        "delete": {
+            "title": "Supprimer {title}?",
+            "body": "Il s’arrête, et son dossier est supprimé avec tout ce qu’il contient. Cette action est irréversible.",
+            "sure": "Supprimer"
+        },
+        // Titles of what couldn't be done
+        "failed": {
+            "start": "Impossible de démarrer le script",
+            "stop": "Impossible d’arrêter le script",
+            "add": "Impossible d’ajouter le script",
+            "save": "Impossible d’enregistrer les détails",
+            "delete": "Impossible de supprimer le script",
+            "read": "Impossible de lire le fichier"
+        },
+        // Lines among what a script printed, which agents read
+        "log": {
+            "started": "Démarré avec {program}",
+            "stopped": "Arrêté",
+            "done": "Il s’est terminé aussitôt sans erreur; il est donc considéré comme fini et désactivé.",
+            "again": {
+                "one": "{why} Redémarre dans {count} seconde.",
+                "many": "{why} Redémarre dans {count} de secondes.",
+                "other": "{why} Redémarre dans {count} secondes."
+            }
+        }
+    },
     "errors": {
+        "gone": "Ce script n’est plus là.",
+        "noTitle": "Un script a besoin d’un titre.",
+        "noIcon": "Il n’y a pas d’icône « {icon} ». Utilisez un émoji ou le nom d’un Material Symbol.",
+        "noIconLike": "Il n’y a pas d’icône « {icon} ». Utilisez un émoji ou l’une de celles-ci : {icons}.",
+        "badFile": "« {file} » ne peut pas être le fichier d’un script. C’est un chemin dans le dossier du script.",
+        "noLanguage": "Paperboard ne sait pas exécuter {file}. Il exécute {languages}.",
+        "noAbout": "Il n’a pas de script.json.",
+        "badFolder": "Le nom du dossier d’un script se compose de lettres, de chiffres, de points, de traits d’union et de traits de soulignement.",
+        "tooLarge": "Le fichier d’un script peut faire 1 Mo au maximum.",
+        "notText": "{file} n’est pas un fichier texte.",
+        "noFile": "{file} n’est pas dans son dossier.",
+        "noRunner": "{language} n’est pas sur cet ordinateur. Installez l’un de ceux-ci, puis réactivez le script : {programs}.",
+        "ended": "Il s’est terminé avec le code {code}.",
+        "unstarted": "Il n’a pas pu démarrer : {why}",
+        "failing": "{title} échoue sans arrêt",
+        "notKept": "Impossible d’enregistrer un script",
+        "stopped": "Il a été désactivé.",
+        "done": "Il s’est terminé aussitôt sans erreur. Les scripts d’ici sont faits pour rester en marche : exécutez vous-même ce qui est court.",
+        "late": "Il n’a pas encore démarré. Regardez de nouveau dans un moment.",
         "account": "La réponse de Paperboard Cloud n’a pas pu être lue."
     },
     "names": {

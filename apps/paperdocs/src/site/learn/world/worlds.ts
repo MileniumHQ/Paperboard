@@ -123,11 +123,3 @@ export const WIDE: World = {
     tilt: 66,
     turn: 0,
 };
-
-/** Ash alone, head and shoulders, seen nearly level: the Discord chat's picture. */
-export const PORTRAIT: World = {
-    players: [{ design: TWORPIANS.ash, pose: { eyes: SMUG, raise: [0, 0], roll: 0.08, hop: 0 }, at: [0, 0], yaw: 0 }],
-    props: [],
-    tilt: 82,
-    turn: 0,
-};

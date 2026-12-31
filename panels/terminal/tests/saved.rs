@@ -40,12 +40,12 @@ async fn one_runs_on_the_computer_in_front_and_shows_how_it_went() {
 
     // The other computer has it too, and none of its runs
     let all = loop {
-        let all = at_b.read("value.saved-commands", json!({})).await.unwrap();
+        let all = at_b.read("saved-commands", json!({})).await.unwrap();
         if all != json!([]) {
             break all;
         }
     };
-    assert_eq!(at_b.field("type.saved-command", "last-result", &all[0]).await, Ok(json!("Not run yet")));
+    assert_eq!(all[0]["last-result"], "Not run yet");
     press(&at_a, "Remove echo so_$((40 + 2)); exit 3");
     at_a.until(|own| shows(own, "Save one below.")).await;
 }
@@ -60,10 +60,10 @@ async fn its_widget_runs_it_and_a_run_outlives_the_panel() {
     let old = json!({ "id": "cmd_old", "label": "Old", "command": "until [ -e go ]; do sleep 0.05; done; echo went" });
     fs::write(&file, json!({ "version": 1, "commands": [old], "lastRuns": { "cmd_old": ran }, "running": [] }).to_string()).unwrap();
 
-    let (mut home, mut flow) = (a.window().await, a.window().await);
+    let (mut home, mut script) = (a.window().await, a.window().await);
     home.open_widget("pinned-command", (2, 1), &[("command", "cmd_old")]);
     home.until(|own| shows(own, "\"title\":\"Old\"") && stat(own) == Some(("Exit 0".into(), "success".into()))).await;
-    let finished = flow.listen("event.saved-command-finished", json!({ "command": "cmd_old" }));
+    let finished = script.listen("saved-command-finished", json!({ "command": "cmd_old" }));
     let start = home.all("PaperButton")[0]["title"].as_str().unwrap().to_string();
     press(&home, &start);
     home.until(|own| stat(own).unwrap().0 == "Running…" && own.all("PaperButton")[0]["disabled"] == true).await;
@@ -75,11 +75,11 @@ async fn its_widget_runs_it_and_a_run_outlives_the_panel() {
     a.stop();
     a.again();
     let (mut home, mut other) = (a.window().await, a.window().await);
-    drop((finished, flow));
+    drop((finished, script));
     home.open_widget("pinned-command", (2, 1), &[("command", "cmd_old")]);
     home.until(|own| stat(own).is_some_and(|own| own.0 == "Running…")).await;
-    let finished = other.listen("event.saved-command-finished", json!({}));
-    assert_eq!(other.field("type.saved-command", "running", &json!("cmd_old")).await, Ok(json!(true)));
+    let finished = other.listen("saved-command-finished", json!({}));
+    assert_eq!(other.read("saved-commands", json!({})).await.unwrap()[0]["running"], true);
     fs::write(a.home().join("go"), "").unwrap();
     let how = other.told(finished).await.unwrap();
     assert_eq!(how, json!({ "command": "cmd_old", "succeeded": true, "exit-code": 0, "result": "Exit 0" }));
@@ -88,10 +88,10 @@ async fn its_widget_runs_it_and_a_run_outlives_the_panel() {
 
     // One that's stopped is over when that's answered
     fs::remove_file(a.home().join("go")).unwrap();
-    other.run("command.run-saved-command", json!({ "command": "cmd_old" })).await.unwrap();
-    other.run("command.stop-saved-command", json!({ "command": "cmd_old" })).await.unwrap();
-    assert_eq!(other.field("type.saved-command", "last-result", &json!("cmd_old")).await, Ok(json!("Stopped")));
-    other.run("command.remove-saved-command", json!({ "command": "cmd_old" })).await.unwrap();
+    other.run("run-saved-command", json!({ "command": "cmd_old" })).await.unwrap();
+    other.run("stop-saved-command", json!({ "command": "cmd_old" })).await.unwrap();
+    assert_eq!(other.read("saved-commands", json!({})).await.unwrap()[0]["last-result"], "Stopped");
+    other.run("remove-saved-command", json!({ "command": "cmd_old" })).await.unwrap();
     home.until(|own| shows(own, "Command removed")).await;
     home.act("PaperButton", |_| true, "onClick", Value::Null);
     home.until(|own| own.opened.len() == 1).await;
@@ -103,10 +103,10 @@ async fn a_file_that_cannot_be_read_is_never_saved_over() {
     let file = a.dir.path().join("files/dev.paperboard.terminal/saved-commands.json");
     fs::create_dir_all(file.parent().unwrap()).unwrap();
     fs::write(&file, r#"{"version":2}"#).unwrap();
-    let (mut home, mut flow) = (a.window().await, a.window().await);
-    let id = flow.run("command.save-command", json!({ "command": "true", "name": "Yes" })).await.unwrap();
+    let (mut home, mut script) = (a.window().await, a.window().await);
+    let id = script.run("save-command", json!({ "command": "true", "name": "Yes" })).await.unwrap();
     home.open_widget("pinned-command", (2, 1), &[("command", id.as_str().unwrap())]);
     home.until(|own| shows(own, "Saved commands unreadable") && shows(own, "has version 2, expected 1")).await;
-    assert!(flow.run("command.run-saved-command", json!({ "command": id })).await.is_err());
+    assert!(script.run("run-saved-command", json!({ "command": id })).await.is_err());
     assert_eq!(fs::read_to_string(&file).unwrap(), r#"{"version":2}"#);
 }

@@ -34,6 +34,12 @@
         "./blocks": "./src/blocks.ts",
         "./blocksSchema": "./src/blocksSchema.ts",
         "./channels": "./src/channels.ts",
+        "./client": {
+            "bun": "./src/client.ts",
+            "types": "./dist/client.d.ts",
+            "import": "./dist/client.es.js",
+            "require": "./dist/client.cjs"
+        },
         "./cloud": "./src/cloud/index.ts",
         "./cloud/trust": "./src/cloud/trust/index.ts",
         "./config": "./src/config.ts",

@@ -132,7 +132,7 @@ export function Example() {
 
             <PaperText preset="subheader" as="h3" id="status">Status from data</PaperText>
             <PaperText preset="body" as="p">
-                Map a state to a variant in one place, as the botcreator panel does for a bot's connection and the gameserver panel does for a player: success for online, danger for banned or failed, monochrome for neutral.
+                Map a state to a variant in one place, as the gameserver panel does for a player: success for online, danger for banned or failed, monochrome for neutral.
             </PaperText>
             <PaperCode block language="tsx">
 {`import { PaperBadge } from "@mileniumhq/paperui";

@@ -1,0 +1,13 @@
+{
+    "name": "panel",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "build": "tsc && bun build.ts"
+    },
+    "devDependencies": {
+        "@resvg/resvg-js": "2.6.2",
+        "@types/bun": "1.4.4",
+        "typescript": "5.9.3"
+    }
+}

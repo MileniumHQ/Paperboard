@@ -92,7 +92,7 @@ export function Example() {
                         <td><PaperCode>fallbackIcon</PaperCode></td>
                         <td><PaperCode>string</PaperCode></td>
                         <td><PaperCode>"person"</PaperCode></td>
-                        <td>Material icon name drawn on the tile when <PaperCode>src</PaperCode> is missing or fails to load.</td>
+                        <td>Drawn on the tile when <PaperCode>src</PaperCode> is missing or fails to load: a Material icon's name, or an emoji or monogram as <PaperCode>PaperInput</PaperCode>'s symbol type gives it.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>accent</PaperCode></td>

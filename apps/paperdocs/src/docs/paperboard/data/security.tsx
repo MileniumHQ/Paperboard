@@ -58,6 +58,7 @@ export default function SecurityDoc() {
             </PaperText>
             <PaperText preset="body" as="p">
                 This is why every panel in the Panel Library is reviewed by the Paperboard team before it is published.
+                Nobody reviews a panel that you upload or that an agent makes for you, and it has the same reach. Paperboard says so before you upload one, and on its page.
                 Adding a panel means trusting it as much as any program you install. See <PaperLink href="/docs/developers/panel-library/">Get into the Panel Library</PaperLink> for what the review checks.
             </PaperText>
             <PaperText preset="body" as="p">

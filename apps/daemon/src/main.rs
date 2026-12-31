@@ -3,24 +3,28 @@ mod app_update;
 mod backups;
 mod cli;
 mod cloud;
+mod doing;
 mod endpoints;
 mod group;
 mod hub;
 mod identity;
 mod keep;
 mod library;
+mod making;
 mod mcp;
 mod meter;
 mod moving;
 mod newer;
 mod older;
 mod own_blocks;
+mod own_panels;
 mod packages;
 mod panels;
 mod ports;
 mod preferences;
 mod running;
 mod service;
+mod using;
 mod vault;
 mod web;
 
@@ -112,6 +116,10 @@ async fn run(cli: Option<Cli>) -> Result<ExitCode> {
         Command::Cloud(CloudCommand::Unlink) => running::unlink_cloud(&home()?).await,
         Command::UpdateApp { kind } => Ok(app_update::run(&home()?, kind).await),
         Command::Mcp => mcp::run().await.map(|()| ExitCode::SUCCESS),
+        Command::Blocks { panel, at, json } => using::blocks(panel.as_deref(), &at, json).await,
+        Command::Run { what, dangerous } => using::run(what, dangerous).await,
+        Command::Read(what) => using::read(what).await,
+        Command::Listen(what) => using::listen(what).await,
         Command::InstallService(how) => service::install(how, cli.data_dir).await,
         Command::UninstallService(which) => service::uninstall(&which).await,
     }

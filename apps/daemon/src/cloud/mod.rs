@@ -72,7 +72,7 @@ impl Cloud {
     /// only trusts another passkey by now.
     async fn stay(self: Rc<Self>, hub: UnboundedSender<Event>) {
         let trust = &self.trust;
-        let relay = Relay { trust: trust.clone(), hub };
+        let relay = Relay { trust: trust.clone(), hub, apps: Default::default() };
         loop {
             let Some(link) = trust.link() else {
                 trust.until(|| trust.link().is_some()).await;

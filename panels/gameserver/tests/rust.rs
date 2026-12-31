@@ -150,7 +150,7 @@ async fn it_is_started_with_its_settings_and_a_password_that_nobody_else_sees() 
     let mut app = a.computer.window().await;
     let app = &mut app;
     run(app, "start-server", json!({})).await.unwrap();
-    until(app, "online-players", json!(["Eve"])).await;
+    until(app, "servers.players", json!(["Eve"])).await;
     let args = fs::read_to_string(a.server.join("install/up")).unwrap();
     let password = after(&args, "+rcon.password");
     assert!(password.len() >= 24, "{password}");
@@ -171,11 +171,11 @@ async fn it_is_started_with_its_settings_and_a_password_that_nobody_else_sees() 
     for (name, value) in wanted {
         assert_eq!(after(&args, name), value, "{name}");
     }
-    assert_eq!((read(app, "server-fps").await, read(app, "entities").await), (json!(59.6), json!(4321)));
+    assert_eq!((read(app, "figures.server-fps").await, read(app, "figures.entities").await), (json!(59.6), json!(4321)));
 
-    let said = app.listen("one/event.chat-message", json!({}));
+    let said = app.listen("chat-message", json!({}));
     run(app, "say", json!({"message": "Hi, all"})).await.unwrap();
-    assert_eq!(app.told(said).await, Ok(json!({"player": "Eve", "message": "Hello"})));
+    assert_eq!(app.told(said).await, Ok(of("one", json!({"player": "Eve", "message": "Hello"}))));
     // It would end without Paperboard, or take no more commands from it
     for typed in ["quit", "/quit", "global.quit", "rcon.password abcdefgh"] {
         run(app, "run-command", json!({ "command": typed })).await.unwrap_err();
@@ -197,7 +197,7 @@ async fn whoever_is_banned_is_written_down_and_only_by_a_server_that_runs() {
     let mut app = a.computer.window().await;
     let app = &mut app;
     run(app, "start-server", json!({})).await.unwrap();
-    until(app, "online-players", json!(["Eve"])).await;
+    until(app, "servers.players", json!(["Eve"])).await;
     let who = |name: &str| json!({ "player": name });
     let why = run(app, "ban-player", who("Mallory")).await.unwrap_err();
     assert!(why.contains("Mallory"), "{why}");
@@ -211,10 +211,10 @@ async fn whoever_is_banned_is_written_down_and_only_by_a_server_that_runs() {
     run(app, "ban-player", who("Eve")).await.unwrap();
     run(app, "stop-server", json!({})).await.unwrap();
 
-    until(app, "banned-players", json!(["Eve"])).await;
+    until(app, "players.banned", json!(["Eve"])).await;
     run(app, "unban-player", who("Eve")).await.unwrap_err();
-    assert_eq!(read(app, "banned-players").await, json!(["Eve"]));
-    assert!(app.read("one/value.server-fps", json!({})).await.is_err());
+    assert_eq!(read(app, "players.banned").await, json!(["Eve"]));
+    assert!(app.read("figures", of("one", json!({}))).await.is_err());
 }
 
 #[tokio::test]
@@ -225,7 +225,7 @@ async fn an_update_keeps_the_world_and_a_wipe_only_moves_it_to_the_trash() {
     fs::write(old.join("player.identities.5.db"), "old").unwrap();
     let mut app = a.computer.window().await;
     let app = &mut app;
-    run(app, "update-server", json!({})).await.unwrap();
+    run(app, "install-software", json!({})).await.unwrap();
     assert_eq!(read(app, "update").await, json!({"installed": "27", "latest": "27", "available": false}));
     let _told = answers(&a.server);
     run(app, "start-server", json!({})).await.unwrap();
@@ -238,7 +238,7 @@ async fn an_update_keeps_the_world_and_a_wipe_only_moves_it_to_the_trash() {
 
     run(app, "wipe-map", wipe(false)).await.unwrap();
     assert_eq!(names(own.clone()), ["cfg", "player.blueprints.5.db", "player.identities.5.db"]);
-    let seed = read(app, "map-seed").await;
+    let seed = read(app, "options.seed").await;
     assert_ne!(seed, json!(77));
     let trash = names(a.server.clone()).into_iter().find(|own| own.starts_with(".trash-")).unwrap();
     let gone = a.server.join(trash).join("server/paperboard");

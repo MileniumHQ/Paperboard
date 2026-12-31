@@ -15,7 +15,7 @@ fn stat(own: &Window) -> Option<Value> {
 #[tokio::test]
 async fn its_widgets_say_how_it_is_and_run_it() {
     let a = host("a");
-    let (mut status, mut tall, mut players, mut console, mut list, mut flow) = (
+    let (mut status, mut tall, mut players, mut console, mut list, mut script) = (
         a.computer.window().await,
         a.computer.window().await,
         a.computer.window().await,
@@ -54,7 +54,7 @@ async fn its_widgets_say_how_it_is_and_run_it() {
     players.until(|own| has(own, "No one is online") && has(own, "\"0/20\"")).await;
     console.until(|own| own.all("PaperWidgetRows").iter().any(|own| own["rows"].as_array().unwrap().len() == 2)).await;
 
-    run(&mut flow, "run-command", json!({ "command": "Ash joined the game" })).await.unwrap();
+    run(&mut script, "run-command", json!({ "command": "Ash joined the game" })).await.unwrap();
     players.until(|own| own.all("PaperWidgetRows").iter().any(|own| own["rows"][0]["label"] == "Ash")).await;
     console
         .until(|own| own.all("PaperWidgetRows").iter().any(|own| own["rows"][1]["label"] == "Ash joined the game" && own["rows"][1]["detail"] == "12:00:00"))

@@ -1215,6 +1215,8 @@ pub struct PanelInfo {
     pub blocks: bool,
     /// Someone has it not run on this computer.
     pub disabled: bool,
+    /// It isn't from Paperboard's registry: someone added a file or folder of their own.
+    pub uploaded: bool,
 }
 
 impl PanelInfo {

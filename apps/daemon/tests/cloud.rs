@@ -296,6 +296,18 @@ async fn an_ai_app_may_only_do_what_the_passkey_allowed() {
         assert_eq!(ask(&mut cloud, &grant, call("ping", json!({}))).await["error"]["code"], -32001);
     }
 
+    // Neither several steps nor a path is a way around that
+    let runs = cloud.does("grant", json!({ "computer": computer, "scopes": ["run"] })).await;
+    let names = ask(&mut cloud, &runs, call("tools/list", json!({}))).await["result"]["tools"].to_string();
+    assert!(names.contains("wait_for_run") && !names.contains("\"name\":\"read_block\""), "{names}");
+    let read = json!({ "block": "self:computers" });
+    let file = json!({ "name": "key", "type": "text/plain", "size": 9, "path": "/etc/hostname", "computer": computer });
+    let gives = json!({ "block": "self:update-all", "inputs": { "any": [file] } });
+    for (steps, why) in [(json!([read, read]), "didn't allow"), (json!([gives]), "No block gave you the file key")] {
+        let refused = ask(&mut cloud, &runs, call("tools/call", json!({ "name": "run_block", "arguments": { "steps": steps } }))).await;
+        assert!(refused["result"]["isError"] == true && refused["result"]["content"][0]["text"].as_str().unwrap().contains(why), "{refused}");
+    }
+
     // Taken back
     let id = grant["grant"]["grantId"].as_str().unwrap().to_string();
     let (app, _) = daemon.app().await;

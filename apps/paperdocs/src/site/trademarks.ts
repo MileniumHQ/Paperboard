@@ -8,7 +8,7 @@ interface Trademark {
 
 // Every third-party name the marketing pages may mention, with who owns it.
 // A page's footer disclaims the ones its own copy names, so a page about
-// Discord bots doesn't list game studios, and a new name in the copy needs a
+// files doesn't list game studios, and a new name in the copy needs a
 // line here (test/trademarks.test.ts pins what each page disclaims).
 export const TRADEMARKS: Trademark[] = [
     { name: "Minecraft", match: /\bMinecraft\b/, owners: ["Mojang Studios", "Microsoft"] },
@@ -20,9 +20,6 @@ export const TRADEMARKS: Trademark[] = [
     { name: "Rust", match: /\bRust\b/, owners: ["Facepunch Studios"] },
     { name: "Valheim", match: /\bValheim\b/, owners: ["Iron Gate AB"] },
     { name: "Factorio", match: /\bFactorio\b/, owners: ["Wube Software"] },
-    { name: "Discord", match: /\bDiscord\b/, owners: ["Discord Inc."] },
-    { name: "Slack", match: /\bSlack\b/, owners: ["Slack Technologies"] },
-    { name: "Telegram", match: /\bTelegram\b/, owners: ["Telegram Group Inc."] },
     { name: "Raspberry Pi", match: /\bRaspberry Pi\b/, owners: ["Raspberry Pi Ltd"] },
     { name: "Scratch", match: /\bScratch\b/, owners: ["MIT"] },
     { name: "Modrinth", match: /\bModrinth\b/, owners: ["Rinth, Inc."] },
@@ -57,8 +54,6 @@ export function learnPageText(panel: LearnPanel): string[] {
             panel.name,
             panel.intro.subtitle,
             ...panel.chapters.steps.flatMap((chapter) => [chapter.title, chapter.body, chapter.image.alt]),
-            panel.integrations.title,
-            ...panel.integrations.items.flatMap((item) => [item.title, "image" in item ? item.image.alt : ""]),
             panel.finale.title,
             panel.finale.body,
             ...panel.finale.supported,

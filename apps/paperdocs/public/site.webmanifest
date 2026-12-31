@@ -1,7 +1,7 @@
 {
     "name": "Paperboard",
     "short_name": "Paperboard",
-    "description": "Game servers, Discord bots, and local AI on your own computer.",
+    "description": "Game servers, your files and terminals on your own computers.",
     "start_url": "/",
     "scope": "/",
     "display": "standalone",

@@ -26,7 +26,6 @@ uniform vec2 u_tilt;
 uniform float u_block;
 uniform float u_dist;
 uniform vec2 u_origin;
-uniform vec2 u_shift;
 uniform vec2 u_half;
 uniform vec2 u_depth;
 
@@ -43,7 +42,7 @@ void main() {
     // rotateZ, then rotateX, as CSS turns them
     vec3 r = vec3(g.x * u_turn.x - g.y * u_turn.y, g.x * u_turn.y + g.y * u_turn.x, g.z);
     vec3 v = vec3(r.x, r.y * u_tilt.x - r.z * u_tilt.y, r.y * u_tilt.y + r.z * u_tilt.x);
-    v.xy += vec2(a_offset.x, -a_offset.y) * scale * u_block + u_shift;
+    v.xy += vec2(a_offset.x, -a_offset.y) * scale * u_block;
     float w = u_dist - v.z;
     vec2 screen = v.xy * u_dist + u_origin * w;
     float near = u_depth.x;

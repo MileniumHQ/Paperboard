@@ -1137,6 +1137,10 @@ pub trait Runs: Sync {
     }
     /// The folder that it writes down its runs in, and the file of the one that's on, or was last.
     fn logs(&self) -> Option<(&'static str, &'static str)>;
+    /// The folder that it writes down its crashes in, and how the files of those end.
+    fn crash_reports(&self) -> Option<(&'static str, &'static str)> {
+        None
+    }
     /// The names of files that aren't put into backups.
     fn not_backed_up(&self) -> &'static [&'static str];
     /// What in its folder nobody changes by hand, and what they can't see, while it runs or not.

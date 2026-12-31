@@ -1320,7 +1320,7 @@ const PARTS: Record<string, Part> = {
     PaperListItem: (props) => {
         const description = () =>
             props.node.more ? (
-                <PaperFlex direction="column">
+                <PaperFlex direction="column" minWidth={0}>
                     <span>{props.node.description}</span>
                     <span>{props.node.more}</span>
                 </PaperFlex>
@@ -1345,7 +1345,7 @@ const PARTS: Record<string, Part> = {
                         when={props.node.status}
                         fallback={props.node.truncate ? <PaperText as="div" truncate size={1} weight={500}>{props.node.description}</PaperText> : description()}
                     >
-                        <Status of={props.node.status}>{props.node.description}</Status>
+                        <Status of={props.node.status}>{description()}</Status>
                     </Show>
                 }
                 disabled={props.node.disabled}

@@ -32,15 +32,6 @@ html:has(.learn-page) {
             color-mix(in srgb, var(--paper-site-accent) 10%, var(--paper-marketing-ink))
         );
 }
-/* A panel that stands for several others (LearnPanel.blend): LearnPage builds
-   --learn-field, one soft pool per colour down the page, over the accent's
-   deepest stop. */
-.learn-page[data-blend] {
-    --learn-pool: 48%;
-    background:
-        var(--learn-field),
-        color-mix(in srgb, var(--paper-site-accent) 10%, var(--paper-marketing-ink));
-}
 .learn-column {
     position: relative;
     z-index: 2;
@@ -350,41 +341,6 @@ html:has(.learn-page) {
     height: calc(var(--block) * 13);
 }
 
-/* How a panel works with the others: a row of pictures, each over its
-   title, that stack on a narrow screen. */
-.learn-integrations {
-    padding: clamp(96px, 16vh, 180px) 0 40px;
-    text-align: center;
-}
-/* Cards keep one width, so a scene drawn in them (the Discord chat) always
-   fits; a row that can't hold them all wraps, centred. */
-.learn-integrations-list {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 56px 32px;
-    margin-top: 56px;
-    text-align: left;
-}
-.learn-integration {
-    display: flex;
-    flex-direction: column;
-    gap: 34px;
-    width: min(100%, 330px);
-}
-.learn-integration .marketing-heading {
-    margin: 0;
-}
-.learn-integration-shot {
-    display: flex;
-    flex-direction: column;
-    overflow: visible;
-    aspect-ratio: 4 / 3;
-    /* the box keeps its shape: a scene in it fits it, not the other way */
-    min-height: 0;
-    container: integration / inline-size;
-    margin-right: 14px;
-}
 .learn-features {
     padding: 80px 0;
 }
@@ -447,132 +403,6 @@ html:has(.learn-page) {
 }
 .learn-supported .icon-check {
     color: var(--paper-site-accent);
-}
-/* A chat in the style of a Discord channel (learn/BotChat.tsx). Its
-   colours are that app's, not the site's: it shows where the bot lives. */
-.bot-chat {
-    --chat: #313338;
-    --chat-ink: #dbdee1;
-    --chat-faint: #949ba4;
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    overflow: hidden;
-    border-radius: 11px;
-    background: var(--chat);
-    color: var(--chat-ink);
-    font-size: 14px;
-    line-height: 1.375;
-}
-.bot-chat-channel {
-    padding: 8px 14px;
-    border-bottom: 1px solid #26282c;
-    font-weight: 600;
-    color: #f2f3f5;
-}
-.bot-chat-hash {
-    margin-right: 4px;
-    color: var(--chat-faint);
-    font-weight: 400;
-}
-.bot-chat-log {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    justify-content: flex-end;
-    gap: 14px;
-    padding: 10px 14px;
-}
-.bot-chat-message {
-    display: grid;
-    grid-template-columns: 40px 1fr;
-    column-gap: 14px;
-}
-.bot-chat-used {
-    display: flex;
-    grid-column: 2;
-    align-items: center;
-    gap: 6px;
-    margin: 0 0 4px;
-    font-size: 13px;
-    color: var(--chat-faint);
-}
-.bot-chat-portrait {
-    flex: none;
-    border-radius: 50%;
-    background: radial-gradient(circle at 50% 35%, #3a1f2a, #160b10);
-}
-.bot-chat-used b {
-    color: #c9cdd2;
-    font-weight: 500;
-}
-.bot-chat-command {
-    color: #00a8fc;
-}
-.bot-chat-avatar {
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
-}
-.bot-chat-author {
-    font-weight: 500;
-    color: #f2f3f5;
-}
-.bot-chat-time {
-    margin-left: 6px;
-    font-size: 12px;
-    font-weight: 400;
-    color: var(--chat-faint);
-}
-.bot-chat-tag {
-    padding: 0 4px;
-    border-radius: 3px;
-    background: #5865f2;
-    color: #fff;
-    font-size: 10px;
-    font-weight: 600;
-    vertical-align: 1px;
-}
-.bot-chat-embed {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    margin-top: 4px;
-    padding: 8px 12px 10px;
-    border-left: 4px solid var(--paper-panel-gameserver);
-    border-radius: 4px;
-    background: #2b2d31;
-}
-.bot-chat-embed-title {
-    font-weight: 600;
-    color: #f2f3f5;
-}
-.bot-chat-embed-players {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin-top: 4px;
-}
-.bot-chat-embed-players span {
-    padding: 1px 8px;
-    border-radius: 999px;
-    background: #1e1f22;
-    font-size: 13px;
-}
-.bot-chat-input {
-    margin: 0 14px 12px;
-    padding: 8px 12px;
-    border-radius: 8px;
-    background: #383a40;
-    color: #6d6f78;
-}
-/* the smallest phones: the chat keeps the answer and drops the extras */
-@container integration (max-width: 300px) {
-    .bot-chat-channel,
-    .bot-chat-input,
-    .bot-chat-time {
-        display: none;
-    }
 }
 .learn-feature {
     display: grid;

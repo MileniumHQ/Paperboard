@@ -15,9 +15,8 @@ import { worldFingerprint } from "./world-fingerprint.mjs";
 //   bun run worlds
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-// pixels to a block: the chapters' and wide stills fill the largest
-// responsive copy (RENDER_WIDTHS, 1600), Ash's portrait three times its 16px
-const BLOCKS = { "world-wide": 64, "world-ash": 57.6 };
+// pixels to a block: they fill the largest responsive copy (RENDER_WIDTHS, 1600)
+const WIDE_BLOCK = 64;
 const CHAPTER_BLOCK = 115;
 
 const bundle = await Bun.build({ entrypoints: [join(root, "scripts/renders/worlds.ts")], format: "iife", target: "browser" });
@@ -38,7 +37,7 @@ try {
     await page.setContent("<!doctype html><body></body>");
     await page.addScriptTag({ content: script });
     for (const still of STILLS) {
-        const block = BLOCKS[still.name] ?? CHAPTER_BLOCK;
+        const block = still.name === "world-wide" ? WIDE_BLOCK : CHAPTER_BLOCK;
         const data = await page.evaluate(([name, size]) => window.renderWorld(name, size), [still.name, block]);
         if (failures.length) throw new Error(`render: ${still.name} failed: ${failures.join("; ")}`);
         const { data: png, info } = await sharp(Buffer.from(data.split(",")[1], "base64"))

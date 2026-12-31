@@ -9,8 +9,8 @@ source for capability claims. `summary` is the short navigation description;
 A page is one of two kinds. A `FeaturesPanel` opens on its headline and hero
 screenshot, lists its `features`, and closes on the download, any
 prerequisites in `note`, and links to the other panels. A `StoryPanel` tells
-its panel as a story instead, with an `intro`, `chapters`, `integrations` and
-a `finale`, all four.
+its panel as a story instead, with an `intro`, `chapters` and a
+`finale`, all three.
 
 Use a `--paper-panel-*` identity token from PaperUI's `styles/colors.css` for
 `accent`. The page derives its background, buttons, and highlights from the
@@ -42,11 +42,6 @@ finished and still. Without scripts or WebGL each chapter shows its own still
 of the world, and the finale its wide one: `bun run worlds` draws them
 (`stills.ts`) into `public/renders/world-*.png`, and the build fails while one
 no longer matches its world.
-
-A panel that stands for several others, like Blocks, can list their colours in
-`blend`. The background becomes one soft pool per colour, any number of them,
-in list order from the top of the page down; the accent still colours the
-buttons and highlights.
 
 Screenshots are the panels' own store screenshots. `bun run screens` copies
 each featured panel's dark store screenshots, in store order, from

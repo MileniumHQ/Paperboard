@@ -16,29 +16,25 @@
                     "name": "Add and manage panels",
                     "index": 2
                 },
-                "blocks": {
-                    "name": "Automate with Blocks",
-                    "index": 3
-                },
                 "drive": {
                     "name": "Your files with Drive",
-                    "index": 4
-                },
-                "bot-creator": {
-                    "name": "Make a bot with Bot Creator",
-                    "index": 5
+                    "index": 3
                 },
                 "browser": {
                     "name": "Use Paperboard in a browser",
-                    "index": 6
+                    "index": 4
                 },
                 "ai-agents": {
                     "name": "Use Paperboard from an AI agent",
-                    "index": 7
+                    "index": 5
+                },
+                "scripts": {
+                    "name": "Keep scripts running",
+                    "index": 6
                 },
                 "cloud": {
                     "name": "Paperboard Cloud",
-                    "index": 8
+                    "index": 7
                 }
             }
         },

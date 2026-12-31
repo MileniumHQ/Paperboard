@@ -19,7 +19,6 @@ use crate::{
     catalog::{Catalog, Query},
     chat::Writing,
     choosing::{self, Choosing},
-    console,
     files::{After, FilesAct, Named},
     games::{self, Game, Icon, Tile},
     levels::Finding,

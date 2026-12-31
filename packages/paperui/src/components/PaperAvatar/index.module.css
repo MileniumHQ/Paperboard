@@ -56,7 +56,9 @@
     display: block;
 }
 
+/* Around the glyph, as an emoji's and a monogram's own size are a share of it */
 .fallback {
+    display: inline-flex;
     font-size: var(--paper-icon-size-medium);
     color: var(--paper-text-faint);
 }

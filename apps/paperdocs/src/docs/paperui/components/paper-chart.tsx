@@ -347,7 +347,6 @@ const disk = [
             <PaperText preset="subheader" as="h3" id="line">Trend over time</PaperText>
             <PaperText preset="body" as="p">
                 Pin the scale with <PaperCode>min</PaperCode> and <PaperCode>max</PaperCode>, and set <PaperCode>span</PaperCode> to the number of readings you keep so a new series fills in from the right.
-                The botcreator panel's widget charts commands per hour this way.
             </PaperText>
             <PaperCard data-docs-demo padding="double" surface="front">
                 <PaperChart

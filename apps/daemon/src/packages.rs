@@ -401,7 +401,7 @@ fn uncab(archive: &Path, to: &Path) -> Result<()> {
 }
 
 /// Nothing in it may lead out of it.
-fn check_links(root: &Path, folder: &Path) -> Result<()> {
+pub fn check_links(root: &Path, folder: &Path) -> Result<()> {
     for entry in fs::read_dir(folder)? {
         let (kind, path) = entry.and_then(|entry| Ok((entry.file_type()?, entry.path())))?;
         if kind.is_dir() {

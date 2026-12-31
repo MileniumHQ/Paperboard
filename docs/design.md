@@ -94,7 +94,7 @@ and nothing in it may depend on Rust:
 Panels are separate processes, not libraries in the app: one that crashes restarts alone, and one
 built with another version still works. The cost is one hop per event.
 
-There are no third-party panels, so v0.5's panel API isn't kept.
+v0.5's panel API isn't kept: it was for panels that were web pages.
 
 ## PaperUI is the spec
 
@@ -204,6 +204,8 @@ began comes into the hub as a connection like any other (`Place::Cloud`). It may
 - **Linking** is for the whole group, with one touch of a passkey on Cloud's page. The computer checks that touch against a secret that Cloud
   never sees. An unlink holds at once and reaches every computer, whether Cloud answers or not.
 - **An AI app** that someone allowed there gets `apps/daemon/src/mcp.rs`, and each call is held against the grant that the passkey signed.
+  It passes on only files that blocks gave it, since a path of its own choosing would read anything on the disk, and a block that
+  opens a folder to it is dangerous.
 - **The account** is Settings' to draw (`panels/settings/src/account.rs`, the place `account`), and the daemon's to ask for: only
   `account.rs` there has the session, which is a secret. What needs a passkey is done on Cloud's site, in the browser.
 - **The page in a browser** (`apps/web/src/shell.tsx`) takes any `Line`, so Cloud's site shows the same one over its relay with `show(way, root)`.
@@ -367,7 +369,7 @@ meanwhile. Taking it back is a move the other way.
 
 ## Blocks: what panels do for whoever isn't at a window
 
-Flows, agents and scripts use panels through blocks. It's in `packages/paper/src/blocks.rs`, all plain JSON, so
+Agents, scripts, Home and the apps use panels through blocks. It's in `packages/paper/src/blocks.rs`, all plain JSON, so
 a panel or a user of blocks can be in any language.
 
 - **A line to a panel.** Whoever uses blocks opens one with `OpenView` and a `by`, to any panel on any
@@ -378,34 +380,53 @@ a panel or a user of blocks can be in any language.
   `choices`, `values`, `field`, `listen` or `stop`. The answers have the same number: `progress`, then `done`
   or `failed`, and `happened` each time for what goes on. When a line breaks, what was asked on it is over, and
   whoever listens asks again.
-- **What there is, in the asker's language.** `list` gives the `Offer`: categories, blocks and projects, and
-  again whenever it changed. A project, such as one bot, names the *sets* of blocks it has, so fifty bots don't
-  list sixty blocks fifty times.
+- **What there is.** `list` gives the `Offer`, and again whenever it changed. Names and descriptions of blocks are in English, in the
+  code beside what they do, since agents and scripts read them. Errors and the words of widgets are in every language, in `lang`.
+- **Whole things.** A value gives all of something, such as a server with who's on it, so it takes one call and not one for each
+  field. A type says how it's found: an input takes its ID, its name when only one has that, or the whole thing. When it's none of
+  those, the error lists what there is. So a server is an input like others, and which servers can't use a block is in its `group`.
+- **IDs are short**: `gameserver:start-server`. A panel has no two commands, values or events with one ID, and types have a
+  namespace of their own. People's scripts name them, so once v0.6 is out they stay.
 - **Checked once, by the panel's side.** `Blocks::hear` fills in defaults, checks what's given against the
   definition and what's answered as well, and hands the panel only what's left: a `Call`. Dropping a `Reply`
   says that it stopped, so nobody waits forever.
 - **A file is where it is.** A `BlockFile` names a path and a computer. It's fetched, by the panel's own line to
-  itself there, only when a block reads it. A flow that passes a file along copies nothing.
+  itself there, only when a block reads it. A script that passes a file along copies nothing.
   What's made for a block, such as a zip, is kept for a day.
 - **Nobody listens, nothing runs.** A panel asks `Blocks::heard` whether anyone wants an event with these values. Drive
-  watches only the places that a flow named.
+  watches only the places that a script named.
 - **A secret is marked, not hidden**: `{"secret": "…"}`. Whoever shows, logs or saves values leaves it out.
-- **Names stay.** Flows from v0.5 name blocks by panel, project, kind and ID, with the keys of inputs and
-  fields, so these never change. Names for people are in `lang` under `blocks`.
 - **Paperboard's own** are `dev.paperboard.self`, which the daemon answers. Its `list` has the computer's panels,
   each with whether it has blocks: its manifest says so, so nothing starts to find out.
 - **What went wrong while nobody looked** is told by a panel with `Report` (`Panel::reports`): what didn't work and
   why, in every language, since nobody asked in one. The daemon keeps it until the panel says it's fixed or someone
   dismisses it. It's a value of Paperboard's own blocks, `problems`, that can be listened to: an app shows those of all
-  computers over the same lines that flows use, so there's no second way to get them.
+  computers over the same lines that scripts use, so there's no second way to get them. What's wrong with a panel that isn't
+  there, which has no tile, is told as Settings'.
 - **Agents** use them through `papercrane mcp` (`apps/daemon/src/mcp.rs`), which an AI app starts. It's a user of blocks like
   any other, on Papercrane's own socket, and made only from what panels offer. Its tools are looking, reading,
   running, and running what can't be undone, so an app can ask before some and not others. Each call is a connection
   of its own: dropping it stops what was asked.
-- **Where flows run** is the Blocks panel's program, which is a user of blocks like any other and keeps
-  running while a flow is on. Its canvas is only a window on it.
+- **Several in a row** are one call with `steps` (`doing.rs`): commands and values in order, until one fails, where `"$1"` is what
+  step 1 gave. Every step is checked before the first is run, and each needs what its own tool does. There are no loops or
+  conditions: that's a script. After 45 seconds a call says how far it is and the work goes on, for `wait_for_run` to ask after.
+- **Scripts** are kept by Settings (`panels/settings/src/scripts.rs`), which lists every computer's in a tab and has blocks for them. It
+  runs without a window while one is on. Each is a folder in `files/settings/scripts`, with a `script.json` that says what it does, who
+  made it and whether it's on, and runs with a keeper, so it goes on when Settings or the daemon starts again. What they use is what
+  the computer has: Settings only finds the language's program, by the PATH that a login shell has. What one printed is for agents, by
+  a block. People see how it's doing, and a count beside Settings on Home once it keeps failing.
+  One that ends is started again, later each time. One that ended right away without an error was done, and is turned off.
+- **What a script uses blocks with** is `paperboard.ts`, which Settings writes beside it (`packages/paperapi/src/client.ts`, which npm has
+  as `@mileniumhq/paperapi/client` for other apps), or `papercrane blocks`, `run`, `read` and `listen` in any language (`using.rs`).
+  Both are on that same socket, connect again by themselves and go on listening.
+- **An agent adds a script** with `add_script` of the MCP, which has it say what model and agent it is. `script_guide` is the page of
+  PaperDocs.
+- **An agent makes a panel** with four more tools (`making.rs`): the guide, which is a page of PaperDocs, a panel to start from
+  (`apps/daemon/starter`), importing it, and using it as a person would. A window ignores props that it doesn't know, so these say
+  which ones are wrong, and what a person couldn't read. Cloud's apps don't have them, as they have no files on the computer.
 
-Against v0.5: its registry, its stores for files and for secrets on the way, their leases and their HTTP route are gone.
+Against v0.5: the Blocks panel with its canvas and flows, which scripts replace, is gone. So are its registry, its stores for files
+and for secrets on the way, their leases and their HTTP route.
 
 ## Home and its widgets
 
@@ -494,8 +515,12 @@ hears why, and nothing is written over it.
 - **Updates come by themselves**: a look 20 seconds after the start and every 6 hours. One waits while a window shows the panel,
   and what its keepers hold goes on. A new version is started once, as a trial. If it doesn't come up, the one before is put back.
 - **One that's linked** (from `PAPERBOARD_PANELS`, or a link in the folder of panels) is someone's work: never updated or removed.
+- **One that someone made** (`apps/daemon/src/own_panels.rs`) comes from a folder or .zip on the computer. It's in a folder of its own,
+  `own-panels`, which is what tells it from the registry's: it isn't in the shared list, so it's on that computer only, and only its
+  next file replaces it. Its ID can't be one of Paperboard's or of a panel that's here, or it would get at what that one keeps.
+  Nobody reviewed it and nothing holds it back, so Settings says what it can do before it's added, and on its page from then on.
 - **v0.5's panels** in the folder count as wanted, so their versions for this Paperboard come in their place.
-- **All of this is asked with Paperboard's own blocks**, by Settings, by an AI and later by flows: one way in, on any computer.
+- **All of this is asked with Paperboard's own blocks**, by Settings, by an AI and by scripts: one way in, on any computer.
   Settings draws the library, a tile's menu and what asks before a panel goes, as places in its view (`library`, `menu/<id>`,
   `enable/<id>`). The app and the web page only have the tiles.
 

@@ -9,13 +9,16 @@ mod panels;
 mod paperboard;
 mod places;
 mod report;
+mod scripts;
 mod updates;
+mod upload;
 
 use std::{collections::HashMap, fmt::Display, process::ExitCode, sync::LazyLock};
 
 use paper::{
     Control, Direction, ListVariant, ModalSize, Node, PaperFlex, PaperIcon, PaperList, PaperListItem, PaperModal, PaperPage, PaperPanel, Toast, ToastVariant,
     ViewMessage,
+    files::FromWindows,
     lang::Strings,
     nodes,
     panel::{Event, Panel},
@@ -24,7 +27,9 @@ use paper::{
 use serde::{Deserialize, Serialize};
 use tokio::{select, sync::mpsc};
 
-use crate::{account::Account, computers::Computers, help::Help, library::Library, own::Own, paperboard::Paperboard, places::Places, updates::Updates};
+use crate::{
+    account::Account, computers::Computers, help::Help, library::Library, own::Own, paperboard::Paperboard, places::Places, scripts::Scripts, updates::Updates,
+};
 
 static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
 
@@ -40,8 +45,10 @@ enum Act {
     Own(own::Act),
     Help(help::Act),
     Library(library::Act),
+    Upload(upload::Act),
     Panel(panels::Act),
     Updates(updates::Act),
+    Scripts(scripts::Act),
     Account(account::Act),
 }
 
@@ -51,6 +58,8 @@ enum News {
     /// For the window that asked, as is the last.
     Panel(u64, panels::Heard),
     Updates(u64, updates::Outcome),
+    /// Of the upload with this number. The window's offer isn't needed anymore when it's named.
+    Upload(u64, u64, String, upload::Heard),
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
@@ -62,18 +71,20 @@ enum Page {
     Updates,
     Computers,
     Backups,
+    Scripts,
     Endpoints,
     Help,
 }
 
 impl Page {
     /// Each with its icon and the key of its name, in the order of the menu.
-    const ALL: [(Self, &str, &str); 7] = [
+    const ALL: [(Self, &str, &str); 8] = [
         (Self::General, "tune", "generalPage"),
         (Self::Appearance, "palette", "appearancePage"),
         (Self::Updates, "update", "updatesPage"),
         (Self::Computers, "devices", "computers"),
         (Self::Backups, "backup", "backups"),
+        (Self::Scripts, "code", "scripts.title"),
         (Self::Endpoints, "link", "endpointsPage"),
         (Self::Help, "help", "helpPage"),
     ];
@@ -96,12 +107,14 @@ struct Window {
     is_here: bool,
     over: Over,
     library: library::Place,
+    upload: upload::Dialog,
     account: account::Place,
     page: Page,
     /// The ID of the one whose own page is open, in `Computers`.
     computer: String,
     computers: computers::Dialog,
     places: places::Dialog,
+    scripts: scripts::Place,
     own: own::Dialog,
     help: help::Dialog,
 }
@@ -141,7 +154,7 @@ fn bold(name: &str) -> String {
 }
 
 /// A dialog over Home, with a page for each part of the settings.
-fn draw(panel: &Panel, window: &Window, computers: &Computers, places: &Places, own: &Own, updates: &Updates) -> Vec<Node> {
+fn draw(panel: &Panel, window: &Window, computers: &Computers, places: &Places, scripts: &Scripts, own: &Own, updates: &Updates) -> Vec<Node> {
     let name = |page: Page| serde_json::to_value(page).ok().and_then(|name| name.as_str().map(String::from)).unwrap_or_default();
     let item = |(page, symbol, words): (Page, &str, &str)| {
         Node::from(PaperListItem { value: name(page), icon: symbol.into(), children: window.say(words), ..Default::default() })
@@ -161,6 +174,7 @@ fn draw(panel: &Panel, window: &Window, computers: &Computers, places: &Places, 
         (Page::Computers, Some(own)) => (computers.pages.draw(panel, window, own), computers.dialog(panel, window)),
         (Page::Computers, None) => (computers.list(panel, window), computers.dialog(panel, window)),
         (Page::Backups, _) => (places.list(panel, window), places.dialog(panel, window)),
+        (Page::Scripts, _) => (scripts.list(window), None),
         (Page::General, _) => (own.general(window), Own::folder_dialog(window)),
         (Page::Appearance, _) => (own.appearance(window), None),
         (Page::Updates, _) => (updates.page(window), None),
@@ -180,7 +194,8 @@ fn draw(panel: &Panel, window: &Window, computers: &Computers, places: &Places, 
         children: nodes![PaperPanel { key: "pages".into(), menu: nodes![menu], children: nodes![page] }],
         ..Default::default()
     };
-    [modal.into()].into_iter().chain(dialog).collect()
+    let over = if window.page == Page::Scripts { scripts.over(window) } else { Vec::new() };
+    [modal.into()].into_iter().chain(dialog).chain(over).collect()
 }
 
 /// Runs it, as `papercrane panel` does.
@@ -202,10 +217,15 @@ pub async fn main() -> ExitCode {
     let (news, mut asked) = mpsc::unbounded_channel();
     let (mut library, mut updates, mut paperboard) = (Library::new(&mut panel, news.clone()), Updates::default(), Paperboard::new(news));
     let mut account = Account::new(&mut panel);
+    let mut scripts = Scripts::new(&mut panel).await;
+    let mut files = FromWindows::default();
     let mut windows: HashMap<u64, Window> = HashMap::new();
     loop {
         let event = select! {
-            event = panel.next() => event,
+            event = panel.next() => match event.map(|event| files.hear(&panel, event)) {
+                Some(None) => continue,
+                event => event.flatten(),
+            },
             Some(news) = heard.recv() => {
                 places.on_news(&panel, &mut windows, news);
                 Some(Event::BackupPlaces)
@@ -218,6 +238,10 @@ pub async fn main() -> ExitCode {
                 help.on_news(&panel, &mut windows, view, news);
                 Some(Event::BackupPlaces)
             }
+            news = scripts.next() => {
+                scripts.on_news(&mut panel, &mut windows, news);
+                Some(Event::BackupPlaces)
+            }
             () = account.is_time() => {
                 account.look(&panel, &windows);
                 continue;
@@ -226,20 +250,29 @@ pub async fn main() -> ExitCode {
                 match news {
                     News::Library(heard) => library.on_news(&mut panel, &windows, &own, heard),
                     News::Panel(view, heard) => panels::on_news(&mut panel, &mut paperboard, &mut windows, &own, view, heard),
+                    News::Upload(view, number, offer, heard) => {
+                        if !offer.is_empty() {
+                            panel.say(view, &ViewMessage::Taken { offer, undone: false, why: String::new() });
+                        }
+                        upload::on_news(&mut panel, &mut paperboard, &mut windows, view, number, heard);
+                    }
                     News::Updates(view, outcome) => updates.on_news(&panel, &windows, view, outcome),
                 }
                 Some(Event::BackupPlaces)
             }
         };
         let Some(event) = event else { return ExitCode::SUCCESS };
-        paperboard.hear(&mut panel, &event);
+        if paperboard.hear(&mut panel, &event) {
+            continue;
+        }
+        let event = scripts.hear(&mut panel, &mut windows, event).unwrap_or(Event::BackupPlaces);
         match event {
             Event::Opened { view, lang, at } => {
                 let window = windows.entry(view).or_default();
                 (window.lang, window.is_here) = (lang, panel.is_here(view));
                 // A page's name, and a computer's ID after `computers/`
                 let (page, computer) = at.split_once('/').unwrap_or((&at, ""));
-                window.over = panels::Dialog::at(&mut panel, &mut paperboard, view, &window.lang, &at).map_or(Over::Settings, Over::Panel);
+                window.over = panels::Dialog::at(&mut panel, &mut paperboard, &own, view, &window.lang, &at).map_or(Over::Settings, Over::Panel);
                 if page == "library" {
                     window.over = Over::Library;
                     window.library = library::Place::new(computer);
@@ -274,6 +307,8 @@ pub async fn main() -> ExitCode {
                         Ok(Act::Own(act)) => own.act(&panel, view, window, act, &value),
                         Ok(Act::Help(act)) => help.act(&panel, &own, view, window, act, &value),
                         Ok(Act::Library(act)) => library.act(&mut panel, &mut paperboard, view, window, act, &value),
+                        Ok(Act::Scripts(act)) => scripts.act(&mut panel, &mut windows, view, act, value),
+                        Ok(Act::Upload(act)) => window.upload.act(&mut panel, &mut paperboard, view, &window.lang, act, value),
                         Ok(Act::Account(act)) => account.act(&panel, view, window, act, &value),
                         Ok(Act::Panel(act)) => {
                             if let Over::Panel(dialog) = &mut window.over {
@@ -294,12 +329,13 @@ pub async fn main() -> ExitCode {
         }
         computers.settle(&panel, &windows);
         places.settle(&panel, &windows);
+        scripts.settle(&mut panel, &mut windows);
         library.settle(&mut panel, &own, &mut windows);
         account.settle(&panel, &windows);
         for (view, window) in &windows {
             let children = match &window.over {
-                Over::Settings => draw(&panel, window, &computers, &places, &own, &updates),
-                Over::Library => library.draw(window, &own),
+                Over::Settings => draw(&panel, window, &computers, &places, &scripts, &own, &updates),
+                Over::Library => library.draw(&panel, window, &own),
                 Over::Account => account.draw(window),
                 Over::Panel(dialog) => vec![dialog.draw(&panel, window, &own)],
             };

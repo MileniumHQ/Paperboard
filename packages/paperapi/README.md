@@ -18,6 +18,21 @@ with the credential it was granted; nothing is read from ambient state.
 bun add @mileniumhq/paperapi
 ```
 
+## Programs that aren't panels
+
+A script or an app of your own uses the panels on this computer, and on your
+others, through `@mileniumhq/paperapi/client`. It runs in Node, Bun and Deno:
+
+```ts
+import { connect } from "@mileniumhq/paperapi/client";
+
+const paperboard = await connect();
+await paperboard.run("dev.paperboard.terminal:new-tab", { name: "Logs" });
+paperboard.listen("dev.paperboard.terminal:tab-opened", {}, ({ name }) => console.log(name));
+```
+
+See https://paperboard.dev/docs/developers/scripts/.
+
 ## Quickstart: panel service
 
 A service is the part of a panel that keeps running while Paperboard's window

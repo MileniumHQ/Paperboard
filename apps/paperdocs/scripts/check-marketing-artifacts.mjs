@@ -27,19 +27,17 @@ function assertNotice(name, html, { owners, absent = [] }) {
 }
 const NOTICES = {
     landing: {
-        owners: ["Mojang Studios, Microsoft, Re-Logic, Valve, Wube Software, Discord Inc., Slack Technologies, Telegram Group Inc., or Raspberry Pi Ltd."],
+        owners: ["Mojang Studios, Microsoft, Re-Logic, Valve, Wube Software, or Raspberry Pi Ltd."],
         absent: ["Anthropic", "OpenAI", "Rinth, Inc.", "Pocketpair", "Facepunch Studios"],
     },
-    "game-server": { owners: ["Mojang Studios", "Re-Logic", "Pocketpair", "Valve", "Facepunch Studios", "Iron Gate AB", "Wube Software", "Discord Inc.", "Telegram Group Inc."], absent: ["Rinth, Inc.", "Anthropic", "Slack Technologies"] },
-    "bot-creator": { owners: ["Discord Inc.", "Slack Technologies", "Telegram Group Inc."], absent: ["Mojang Studios", "Valve"] },
-    blocks: { owners: [] },
+    "game-server": { owners: ["Mojang Studios", "Re-Logic", "Pocketpair", "Valve", "Facepunch Studios", "Iron Gate AB", "Wube Software"], absent: ["Rinth, Inc.", "Anthropic", "Discord Inc."] },
     drive: { owners: ["Google LLC", "Dropbox, Inc."], absent: ["Amazon.com, Inc.", "Valve", "Discord Inc."] },
 };
 
 const landing = flatten(await read("index.html"));
 assertNotice("the landing page", landing, NOTICES.landing);
 assert.ok(
-    landing.includes("Minecraft, Terraria, Team Fortress 2, Factorio, Discord, Slack, Telegram, and Raspberry Pi are trademarks of their respective owners."),
+    landing.includes("Minecraft, Terraria, Team Fortress 2, Factorio, and Raspberry Pi are trademarks of their respective owners."),
     "the landing page must name the trademarks it disclaims",
 );
 
@@ -112,11 +110,11 @@ await assertImages("the landing", await read("index.html"));
     }
 }
 
-// A learn page that moved leaves a redirect behind, out of the sitemap, so
-// old links still land on the panel.
-for (const slug of ["ai", "agents", "actions"]) {
+// A learn page that's gone leaves a redirect behind, out of the sitemap, so
+// old links still land somewhere.
+for (const slug of ["ai", "agents", "actions", "blocks", "bot-creator"]) {
     const moved = await read(`${slug}/index.html`);
-    assert.ok(moved.includes('content="0; url=/blocks/"'), `/${slug}/ redirects to /blocks/`);
+    assert.ok(moved.includes('content="0; url=/"'), `/${slug}/ redirects to /`);
     assert.ok(!moved.includes('class="learn-page"'), `/${slug}/ is no longer a page of its own`);
     assert.ok(!sitemap.includes(`https://paperboard.dev/${slug}/`), `/${slug}/ is not in the sitemap`);
 }
@@ -140,7 +138,7 @@ for (const name of GLYPHS) {
     for (const path of offered) await readFile(new URL(`.${path}`, dist));
 }
 
-for (const slug of ["blocks", "game-server", "bot-creator", "drive"]) {
+for (const slug of ["game-server", "drive"]) {
     const raw = await read(`${slug}/index.html`);
     assertElementsInHead(slug, raw);
     await assertImages(slug, raw);

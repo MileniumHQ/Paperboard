@@ -28,7 +28,7 @@ use super::{
     codec::{Key, Refused, Untrusted},
     contract::Forward,
     door::Pending,
-    grants::Calls,
+    grants::{Apps, Calls},
     lines::Link,
     session::{SILENCE, Session},
     trust::{Trust, now},
@@ -57,6 +57,7 @@ static CLIENT: LazyLock<Client> = LazyLock::new(|| fetch::straight().build().exp
 pub struct Relay {
     pub trust: Rc<Trust>,
     pub hub: UnboundedSender<Event>,
+    pub apps: Apps,
 }
 
 /// A browser, by the name that Cloud gave it.
@@ -125,7 +126,7 @@ impl Relay {
         connected();
         let (mut out, mut heard) = socket.split();
         let (own, mut said) = channel(WAITING);
-        let mut on = On { relay: self, link, own, calls: Calls::new(self.trust.clone()), browsers: HashMap::new(), not_before: 0 };
+        let mut on = On { relay: self, link, own, calls: Calls::new(self.trust.clone(), self.apps.clone()), browsers: HashMap::new(), not_before: 0 };
         let mut beat = interval(BEAT);
         beat.tick().await;
         let mut is_there = true;

@@ -98,3 +98,48 @@ async fn the_library_has_what_runs_here_and_says_why_one_could_not_be_added() {
     window.until(|own| own.toasts.iter().any(|toast| toast.contains("Notes"))).await;
     assert!(!a.dir.path().join("panels").join(NOTES).exists());
 }
+
+/// Nothing of it runs before someone said so, having read what it could do.
+#[tokio::test]
+async fn a_panel_from_a_file_is_only_added_once_someone_agrees() {
+    let a = computer("http://127.0.0.1:1");
+    let mut window = a.window().await;
+    open_at(&window, "library");
+    window.until(|own| shows(own, "Upload Panel")).await;
+    let pack = |name: &str, files: &[(&str, &str)]| {
+        let path = a.dir.path().join(name);
+        let mut archive = zip::ZipWriter::new(fs::File::create(&path).unwrap());
+        for (file, text) in files {
+            archive.start_file(*file, zip::write::SimpleFileOptions::default()).unwrap();
+            std::io::Write::write_all(&mut archive, text.as_bytes()).unwrap();
+        }
+        archive.finish().unwrap();
+        path
+    };
+    let program = if cfg!(windows) { "run.cmd" } else { "run" };
+    let manifest = json!({ "id": "com.example.mine", "name": "Mine", "version": "1.0.0", "publisher": "Ada", "program": program }).to_string();
+    let runs = if cfg!(windows) { "@echo it ran\r\n" } else { "#!/bin/sh\necho it ran\n" };
+    let good = pack("mine.zip", &[("mine/manifest.json", &manifest), (&format!("mine/{program}"), runs)]);
+
+    let other = pack("photos.zip", &[("beach.txt", "sand")]);
+    let picked = window.offer(&[("photos.zip", &other)], &[]);
+    window.act("PaperButton", |own| own["key"] == "upload", "onClick", json!(picked));
+    window.until(|own| own.toasts.iter().any(|toast| toast.contains("no manifest.json"))).await;
+
+    let mut picked = window.offer(&[("mine.zip", &good)], &[]);
+    window.act("PaperButton", |own| own["key"] == "upload", "onClick", json!(picked));
+    window.until(|own| shows(own, "Add Mine?")).await;
+    assert!(shows(&window, "says it's by Ada") && shows(&window, "It can do anything your account can on this computer"));
+    let log = a.dir.path().join("logs/com.example.mine.log");
+    press(&window, "Cancel");
+    window.until(|own| !shows(own, "Add Mine?")).await;
+    assert!(!log.exists() && !window.has_offers());
+
+    picked = window.offer(&[("mine.zip", &good)], &[]);
+    window.act("PaperButton", |own| own["key"] == "upload", "onClick", json!(picked));
+    window.until(|own| shows(own, "Add Mine?")).await;
+    press(&window, "Add Panel");
+    // It has nothing to say to Paperboard, so it isn't kept
+    window.until(|own| own.toasts.iter().any(|toast| toast.contains("ended before it connected") && toast.contains("it ran"))).await;
+    assert!(!a.dir.path().join("own-panels/com.example.mine").exists());
+}

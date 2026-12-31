@@ -6,7 +6,7 @@
 
 import { Choreography } from "./motion";
 import { WorldRenderer, type View } from "./renderer";
-import { GROWING, PORTRAIT, SPIN, STAGES, WIDE, type World } from "./worlds";
+import { GROWING, SPIN, STAGES, WIDE, type World } from "./worlds";
 
 export interface Still {
     name: string;
@@ -19,7 +19,6 @@ export interface Still {
     origin: [number, number];
     /** the eye's distance, in blocks */
     distance: number;
-    shift?: [number, number];
 }
 
 /** A chapters world's canvas: its 12 × 10 block box, with room above for what stands tallest and a block around. */
@@ -40,8 +39,6 @@ const growing = (stage: number): Still => ({
 export const STILLS: Still[] = [
     ...Array.from({ length: STAGES }, (_, index) => growing(index + 1)),
     { name: "world-wide", world: WIDE, turn: WIDE.turn, size: [...WIDE_FRAME.size], origin: [...WIDE_FRAME.origin], distance: 60 },
-    // head and shoulders, a block a little wider than the frame
-    { name: "world-ash", world: PORTRAIT, turn: PORTRAIT.turn, size: [1 / 1.2, 1 / 1.2], origin: [0, 0], distance: 8 / 1.2, shift: [0, 4.3 / 1.2] },
 ];
 
 /** Draws a still `block` pixels to a block into `canvas`, as a PNG data URL. */
@@ -55,7 +52,6 @@ export function renderStill(canvas: HTMLCanvasElement, still: Still, block: numb
         block,
         distance: still.distance * block,
         origin: [still.origin[0] * block, still.origin[1] * block],
-        shift: still.shift && [still.shift[0] * block, still.shift[1] * block],
     };
     renderer.setView(view);
     const choreography = new Choreography(renderer.mesh.ownerList);

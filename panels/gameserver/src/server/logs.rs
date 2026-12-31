@@ -9,6 +9,7 @@ use std::{
 use flate2::read::MultiGzDecoder;
 use paper::{
     CONSOLE_LINES, ConsoleLineType, FileInfo,
+    console::sent,
     files::{Source, Why},
     problem::Problem,
     styled::Styled,
@@ -16,10 +17,7 @@ use paper::{
 use tokio::io::{AsyncWriteExt, DuplexStream};
 
 use super::*;
-use crate::{
-    console::sent,
-    words::{Log, Seen, WantedLog},
-};
+use crate::words::{Log, Seen, WantedLog};
 
 /// What the lines of one are fetched by: `log/<server>/<a WantedLog>`.
 pub const FILE: &str = "log";

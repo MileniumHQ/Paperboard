@@ -1,12 +1,10 @@
 import { For, Show } from "solid-js";
-import { Dynamic } from "solid-js/web";
 import { MarketingGlyph, MarketingText } from "@mileniumhq/paperui/marketing";
 import { MarketingChrome, DownloadCta } from "../landing/Landing";
 import { MarketingHeading } from "../landing/MarketingHeading";
 import { Icon, Screenshot } from "../landing/Screenshot";
 import { withBase } from "../../utils/base";
 import { featuresOf, LEARN_PANELS, storyOf, type FeaturesPanel, type LearnPanel, type StoryPanel } from "./panels";
-import { blendField } from "./blend";
 import { learnPageText } from "../trademarks";
 import { LiveWorld, StillWorld } from "./world/World";
 
@@ -16,7 +14,6 @@ import { LiveWorld, StillWorld } from "./world/World";
 const HERO_SIZES = "(max-width: 1112px) calc(100vw - 48px), 1040px";
 const FEATURE_SIZES = "(max-width: 760px) calc(100vw - 48px), 560px";
 const CHAPTER_SIZES = "(max-width: 900px) calc(100vw - 48px), 520px";
-const INTEGRATION_SIZES = "(max-width: 900px) calc(100vw - 48px), 400px";
 
 // The design size of an intro's lettering (learn.css sets the real one);
 // its shadows and grain scale from it.
@@ -42,8 +39,6 @@ export function LearnPage(props: { panel: LearnPanel }) {
     return (
         <div
             class="learn-page"
-            data-blend={props.panel.blend?.length ? "" : undefined}
-            style={props.panel.blend?.length ? { "--learn-field": blendField(props.panel.blend) } : undefined}
         >
             <MarketingChrome text={learnPageText(props.panel)}>
                 <main>
@@ -114,7 +109,7 @@ function FeaturesPage(props: { panel: FeaturesPanel }) {
     );
 }
 
-/** The glyph between the panel's name, the chapters beside their world, the integrations, then the finale as wide as the page. */
+/** The glyph between the panel's name, the chapters beside their world, then the finale as wide as the page. */
 function StoryPage(props: { panel: StoryPanel }) {
     return (
         <>
@@ -152,30 +147,6 @@ function StoryPage(props: { panel: StoryPanel }) {
                         <LiveWorld name={props.panel.chapters.world} />
                     </div>
                 </div>
-                <section class="learn-integrations">
-                    <MarketingHeading level={2} text={props.panel.integrations.title} lines={props.panel.integrations.lines} size={54} />
-                    <div class="learn-integrations-list">
-                        <For each={props.panel.integrations.items}>
-                            {(item) => (
-                                <div class="learn-integration">
-                                    <div class="learn-integration-shot screenshot-card">
-                                        {"scene" in item ? (
-                                            <Dynamic component={item.scene} />
-                                        ) : (
-                                            <ZoomableScreenshot src={item.image.src} alt={item.image.alt} sizes={INTEGRATION_SIZES} />
-                                        )}
-                                    </div>
-                                    <MarketingHeading
-                                        level={3}
-                                        text={item.title}
-                                        size={30}
-                                        fitLength={Math.max(...props.panel.integrations.items.map((other) => other.title.length))}
-                                    />
-                                </div>
-                            )}
-                        </For>
-                    </div>
-                </section>
             </div>
             <section class="learn-finale">
                 <div class="learn-finale-sky">

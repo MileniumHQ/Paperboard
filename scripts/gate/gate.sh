@@ -8,7 +8,7 @@
 #   plus the shared-library builds they consume. Targets:
 #     rust           every crate, as Cargo's workspace has them: format, clippy,
 #                    tests, and the panels' store listings
-#     paperboard daemon botcreator drive gameserver home settings terminal
+#     paperboard daemon drive gameserver home settings terminal
 #                    clippy and tests of that program alone
 #     web            the page that draws the panels in a browser: typecheck,
 #                    build, tests
@@ -63,7 +63,7 @@ run_in() {
 # Every selectable target. The *-build names are prerequisites, not
 # user-facing: they exist so a filtered run can pull in the shared library
 # artifact a consumer needs without running that library's whole suite.
-PROGRAMS="paperboard daemon botcreator drive gameserver home settings terminal"
+PROGRAMS="paperboard daemon drive gameserver home settings terminal"
 KNOWN_TARGETS="global packages paperapi paperui release npx paperapi-build paperui-build web-build web rust $PROGRAMS paperdocs origami library arilink panelapis issues scripts platform"
 
 # Prerequisites per target, expanded transitively. What bundles the SDK or the
@@ -167,6 +167,7 @@ gstep packages "packed external consumers" bun "$ROOT/scripts/gate/check-package
 # same one check-solid.ts loads; the root package depends on none. ──────────
 gstep scripts "root scripts typecheck" run_in "$ROOT" bun packages/paperui/node_modules/typescript/bin/tsc -p scripts/tsconfig.json
 gstep scripts "root scripts tests" run_in "$ROOT" bun test --parallel scripts
+gstep global "components for panels in TypeScript" run_in "$ROOT" bun scripts/dev/panel-types.ts --check
 gstep scripts "root scripts code check" run_in "$ROOT" bun scripts/gate/check-solid.ts scripts
 
 # ── the page, which the daemon carries, so it's built before that ───────────
@@ -178,7 +179,7 @@ gstep rust "rust format" run_in "$ROOT" cargo fmt --all --check
 gstep rust "rust clippy" run_in "$ROOT" cargo clippy --locked --workspace --all-targets --features daemon/page -- -D warnings
 gstep rust "rust tests" run_in "$ROOT" cargo test --locked --workspace --no-fail-fast --features daemon/page
 gstep rust "an update from a release's own feed" run_in "$ROOT/apps/daemon" bun test tests/update.test.ts
-for panel in botcreator drive gameserver terminal; do
+for panel in drive gameserver terminal; do
     gstep rust "$panel store listing" run_in "$ROOT" bun scripts/gate/check-store-listing.ts "panels/$panel"
 done
 # One program alone. The whole workspace had it already
@@ -194,7 +195,7 @@ if ! want rust; then
         gstep "$name" "$name clippy" run_in "$ROOT" cargo clippy --locked -p "$crate" --all-targets ${features[@]+"${features[@]}"} -- -D warnings
         gstep "$name" "$name tests" run_in "$ROOT" cargo test --locked --no-fail-fast -p "$crate" ${features[@]+"${features[@]}"}
         case "$name" in
-            botcreator | drive | gameserver | terminal)
+            drive | gameserver | terminal)
                 gstep "$name" "$name store listing" run_in "$ROOT" bun scripts/gate/check-store-listing.ts "panels/$name"
                 ;;
         esac

@@ -203,6 +203,10 @@ impl Runs for Minecraft {
         Some(("logs", "latest.log"))
     }
 
+    fn crash_reports(&self) -> Option<(&'static str, &'static str)> {
+        Some(("crash-reports", ".txt"))
+    }
+
     fn tell(&self, words: &str) -> Result<String, &'static str> {
         Ok(format!("say {words}"))
     }

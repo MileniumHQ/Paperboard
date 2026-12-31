@@ -1,4 +1,4 @@
-//! Watching a place for files that come, change or go, for flows that begin then.
+//! Watching a place for files that come, change or go, for scripts that wait for it.
 //!
 //! The system only says where to look: it can leave things out, or put many in one. So each folder it
 //! names is read again once it's quiet there, and compared with what was in it. A file that's saved by
