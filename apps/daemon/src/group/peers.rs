@@ -282,10 +282,6 @@ impl Peers {
         &self.0.backups
     }
 
-    pub(super) fn home(&self) -> &Path {
-        &self.0.home
-    }
-
     /// Others can have these panels from here.
     pub fn hand_out(&self, panels: BTreeMap<String, OnShelf>) {
         self.0.handed.replace(panels);
