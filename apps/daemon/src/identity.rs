@@ -66,7 +66,8 @@ struct Facts {
     home: PathBuf,
     env: HashMap<String, String>,
     host: String,
-    /// What the system says of itself: Windows' registry by the names of its values, and macOS' `version` and `virtual`.
+    /// What the system says of itself: Windows' registry by the names of its values, macOS' `version` and `virtual`, and
+    /// Android's `characteristics`.
     said: HashMap<String, String>,
     /// On Windows and macOS. On Linux there are files for it.
     has_battery: bool,
@@ -101,6 +102,8 @@ impl Facts {
             let said = [("version", ask("sw_vers", &["-productVersion"])), ("virtual", ask("sysctl", &["-n", "kern.hv_vmm_present"]))];
             own.said = said.into_iter().filter_map(|(name, said)| Some((name.into(), said?.trim().into()))).collect();
             own.has_battery = ask("pmset", &["-g", "batt"]).is_some_and(|said| said.contains("InternalBattery"));
+        } else if cfg!(target_os = "android") {
+            own.said.extend(ask("getprop", &["ro.build.characteristics"]).map(|said| ("characteristics".into(), said.trim().into())));
         }
         own
     }
@@ -498,6 +501,10 @@ fn icon(facts: &Facts, own: &Identity, board: &Board) -> &'static str {
     }
     if machine == "chromeos" {
         return "laptop_chromebook";
+    }
+    if own.os == "android" {
+        let is_tablet = facts.said.get("characteristics").is_some_and(|own| own.split(',').any(|own| own == "tablet"));
+        return if is_tablet { "tablet_android" } else { "smartphone" };
     }
     if own.os == "macos" {
         return if facts.has_battery { "laptop_mac" } else { "desktop_mac" };
