@@ -1220,8 +1220,7 @@ props! {
         stripes: Vec<String>,
     }
     /// What a program says, a line at a time, and a field to answer it. The lines are in `file`, a
-    /// `live` one if there may be more: each is a `ConsoleLine` as JSON, and ends in a line break. In
-    /// v0.5 they were a prop.
+    /// `live` one if there may be more: each is a `ConsoleLine` as JSON, and ends in a line break.
     PaperConsole {
         /// With the same key, another file's lines take the place of these once they're there.
         key: String,
