@@ -352,7 +352,11 @@ fn operator(facts: &Facts) -> Option<Part> {
         return Some(part("grok-bot", "Grok Bot", None));
     }
     // Duet has this too
-    facts.env.get("CLAUDE_CODE_REMOTE").filter(|own| *own == "true").map(|_| part("claude-code", "Claude Code", None))
+    if facts.env.get("CLAUDE_CODE_REMOTE").is_some_and(|own| own == "true") {
+        return Some(part("claude-code", "Claude Code", None));
+    }
+    // ChatGPT's cloud tasks and Dots run in the same containers, and nothing in one says which it is
+    (facts.line("/proc/1/comm").as_deref() == Some("codex")).then(|| part("openai-cloud", "OpenAI Cloud", None))
 }
 
 /// What a computer's maker wrote into it.
@@ -621,6 +625,9 @@ mod tests {
         assert_eq!((part_of(&docker.machine).as_str(), docker.icon.as_str()), ("Docker", ODD_ICON));
         let agent = linux(&[DEBIAN], |facts| drop(facts.env.insert("CLAUDE_CODE_REMOTE".into(), "true".into())));
         assert_eq!((part_of(&agent.operator).as_str(), agent.icon.as_str()), ("Claude Code", ODD_ICON));
+        let openai = linux(&[DEBIAN, ("proc/1/comm", "codex\n")], |_| {});
+        assert_eq!((part_of(&openai.operator).as_str(), openai.icon.as_str()), ("OpenAI Cloud", ODD_ICON));
+        assert_eq!(linux(&[DEBIAN, ("proc/1/comm", "systemd\n")], |_| {}).operator, None);
     }
 
     #[test]

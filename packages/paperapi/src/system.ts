@@ -27,7 +27,7 @@ export interface SystemInfo {
     machine?: IdentityPart;
     /** a retail motherboard; never a laptop's, a prebuilt's or a virtual machine's */
     board?: string;
-    /** an autonomous agent operating this computer: Claude Duet, Grok Bot */
+    /** an autonomous agent operating this computer: Claude Duet, Grok Bot, OpenAI Cloud */
     operator?: IdentityPart;
     arch: string;
     ip: string;
