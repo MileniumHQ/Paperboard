@@ -75,9 +75,7 @@
             "linked": "Il s’exécute à partir du dossier où quelqu’un y travaille et ne peut donc pas être retiré ici.",
             "retired": {
                 "title": "{name} n’est plus là",
-                "agents": "Ses clavardages et ses fichiers sont toujours sur cet ordinateur.",
-                "blocks": "Vos flux ne s’exécutent plus. Leurs fichiers sont toujours sur cet ordinateur. Les scripts dans Paramètres les remplacent.",
-                "botCreator": "Vos bots ne s’exécutent plus. Leurs fichiers et leurs jetons sont toujours sur cet ordinateur. Un script dans Paramètres peut exécuter un bot à la place."
+                "why": "Vos fichiers sont toujours sur cet ordinateur."
             }
         },
         "own": {

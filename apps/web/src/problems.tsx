@@ -5,7 +5,7 @@ import { createEffect, createSignal, Index, on, Show } from "solid-js";
 import { createStore } from "solid-js/store";
 import type { Control } from "./link";
 import { bytesOf, jsonOf, pack, VIEW, type Frame } from "./wire";
-import { clockTime, lang, say } from "./words";
+import { lang, say } from "./words";
 
 const PAPERBOARD = "dev.paperboard.self";
 const PROBLEMS = "problems";
@@ -119,7 +119,7 @@ export function PanelProblems(props: { name: string; problems: Placed[]; several
                         {(problem) => (
                             <PaperListItem
                                 value={`${problem().view}/${problem().key}`}
-                                description={[props.several && problem().name, clockTime(problem().at), problem().message].filter(Boolean).join(" · ")}
+                                description={[props.several && problem().name, problem().message].filter(Boolean).join(" · ")}
                                 wrapTitle
                                 actions={
                                     <PaperButton size="tiny" icon aria-label={say("app", "problems.dismiss", { title: problem().title })} onClick={() => props.onDismiss(problem())}>

@@ -60,17 +60,13 @@ pub fn problem(key: &'static str) -> Problem {
     Problem::new(&WORDS, key)
 }
 
-/// Panels of v0.5 that this version doesn't have, with the words for what became of what people had in them.
+/// Panels of v0.5 that this version doesn't have.
 /// TODO(remove after v0.7)
-const RETIRED: [(&str, &str); 3] = [
-    ("dev.paperboard.agents", "library.retired.agents"),
-    ("dev.paperboard.blocks", "library.retired.blocks"),
-    ("dev.paperboard.botcreator", "library.retired.botCreator"),
-];
+const RETIRED: [&str; 3] = ["dev.paperboard.agents", "dev.paperboard.blocks", "dev.paperboard.botcreator"];
 
 /// Whether there's no newer version of it, and never will be.
 pub fn is_retired(id: &str) -> bool {
-    RETIRED.iter().any(|own| own.0 == id)
+    RETIRED.contains(&id)
 }
 
 /// What the panels here are told apart by.
@@ -260,10 +256,10 @@ pub fn keep(home: &Path, here: &Here, peers: Peers, events: mpsc::UnboundedSende
         far: None,
     };
     // Said until someone dismisses it, which takes away the panel and none of what they had in it
-    for (id, why) in RETIRED {
+    for id in RETIRED {
         if let Some(name) = library.older.get(id) {
             let title = (&problem("library.retired.title").with("name", name)).into();
-            library.tell(Event::PanelTrouble(id.into(), Some(Report { title, why: (&problem(why)).into() })));
+            library.tell(Event::PanelTrouble(id.into(), Some(Report { title, why: (&problem("library.retired.why")).into() })));
         }
     }
     spawn_local(async move {

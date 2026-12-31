@@ -7,7 +7,7 @@ use paper::{
     ComputerInfo, Control, Frame, Opening, PaperBadge, PaperBadgeVariant, ToastVariant,
     blocks::{BlockAnswer, BlockAsk, BlockNews, BlockWant, PAPERBOARD},
 };
-use paperui::{self as ui, Theme, dates, icon, tint};
+use paperui::{self as ui, Theme, icon, tint};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, json};
 
@@ -199,8 +199,7 @@ impl Shell {
         let screen = ui::inside(window).size;
         let origin = ui::inside(window).origin;
         let rows = self.problems.of(panel).map(|(line, own)| {
-            let time = dates::time(own.at, &self.lang);
-            let hint = [several.then_some(&line.name), Some(&time), Some(&own.message)].into_iter().flatten().filter(|part| !part.is_empty());
+            let hint = [several.then_some(&line.name), Some(&own.message)].into_iter().flatten().filter(|part| !part.is_empty());
             let hint = hint.map(String::as_str).collect::<Vec<_>>().join(" · ");
             let (view, problem) = (line.view, json!(own));
             let id = SharedString::from(format!("dismiss {}/{}/{}", line.view, own.panel, own.key));

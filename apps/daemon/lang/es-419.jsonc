@@ -75,9 +75,7 @@
             "linked": "Se ejecuta desde la carpeta donde alguien trabaja en él, así que no se puede quitar aquí.",
             "retired": {
                 "title": "{name} ya no está",
-                "agents": "Sus chats y archivos siguen en esta computadora.",
-                "blocks": "Tus flujos ya no se ejecutan. Sus archivos siguen en esta computadora. Los scripts en Configuración los reemplazan.",
-                "botCreator": "Tus bots ya no se ejecutan. Sus archivos y tokens siguen en esta computadora. Un script en Configuración puede ejecutar un bot en su lugar."
+                "why": "Tus archivos siguen en esta computadora."
             }
         },
         "own": {

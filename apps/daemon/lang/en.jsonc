@@ -77,9 +77,7 @@
             // a panel of v0.5 that this version doesn't have
             "retired": {
                 "title": "{name} is gone",
-                "agents": "Its chats and files are still on this computer.",
-                "blocks": "Your flows don't run anymore. Their files are still on this computer. Scripts in Settings take their place.",
-                "botCreator": "Your bots don't run anymore. Their files and tokens are still on this computer. A script in Settings can run a bot instead."
+                "why": "Your files are still on this computer."
             }
         },
         "own": {
