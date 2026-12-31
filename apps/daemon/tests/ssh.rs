@@ -25,6 +25,10 @@ use tempfile::TempDir;
 const PRINT: &str = "SHA256:n4bQgYhMfWWaL+qgxVrQFaO/TxsrC4Is0V1sFbDwCgg";
 const PASSWORD: &str = "pass word'$1";
 
+/// A system that this isn't, so what's for it has to come from the registry: as `uname` says it, and as releases do.
+const OTHER: (&str, &str) =
+    if cfg!(all(target_os = "linux", target_arch = "x86_64")) { ("Linux aarch64", "linux-arm64") } else { ("Linux x86_64", "linux-x64") };
+
 /// Asks and says what OpenSSH does.
 const SSH: &str = r#"#!/bin/sh
 far="$(dirname "$0")"; echo "$*" >> "$far/args"; all="$*"; user=me
@@ -83,7 +87,7 @@ impl Two {
         drop(other.app().await);
         fs::create_dir_all(far.path().join("home")).unwrap();
         fs::write(far.path().join("data"), other.dir.path().to_str().unwrap()).unwrap();
-        for (name, text) in [("uname", "echo Linux x86_64"), ("loginctl", "echo no; exit 1"), ("sudo", "exit 1")] {
+        for (name, text) in [("uname", &*format!("echo {}", OTHER.0)), ("loginctl", "echo no; exit 1"), ("sudo", "exit 1")] {
             program(&far.path().join("bin").join(name), &format!("#!/bin/sh\n{text}\n"));
         }
         program(&far.path().join("ssh"), SSH);
@@ -254,16 +258,16 @@ async fn registry(program: &str) -> (String, String) {
     let mut header = tar::Header::new_gnu();
     header.set_size(program.len() as u64);
     header.set_mode(0o644);
-    tar.append_data(&mut header, "papercrane-linux-x64", program.as_bytes()).unwrap();
+    tar.append_data(&mut header, format!("papercrane-{}", OTHER.1), program.as_bytes()).unwrap();
     let mut gz = tar.into_inner().unwrap();
     gz.flush().unwrap();
     let archive = gz.finish().unwrap();
     let sum: String = digest(&SHA256, &archive).as_ref().iter().map(|byte| format!("{byte:02x}")).collect();
     let signature = BASE64.encode(pair.sign(format!("paperboard-release-v1\ncrane\n0.9.0\n{sum}").as_bytes()));
-    let index = json!({ "linux-x64": { "version": "0.9.0", "sha256": sum, "signature": signature } }).to_string();
+    let index = json!({ (OTHER.1): { "version": "0.9.0", "sha256": sum, "signature": signature } }).to_string();
     let router = Router::new()
         .route("/paperdl/crane/index.json", get(|| async move { index }))
-        .route("/paperdl/crane/linux-x64/download", get(|| async move { archive }));
+        .route(&format!("/paperdl/crane/{}/download", OTHER.1), get(|| async move { archive }));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
@@ -302,4 +306,23 @@ async fn an_unsigned_release_is_never_copied() {
     two.set_up(NOBODY);
     assert!(two.failed().await["en"].contains("isn't signed by Paperboard"));
     assert!(!two.at("home/.local").exists());
+}
+
+/// There's no registry here, so nothing is downloaded.
+#[tokio::test]
+async fn a_computer_of_the_same_kind_gets_this_very_program() {
+    let mut two = Two::start(None).await;
+    fs::remove_file(two.at("bin/uname")).unwrap();
+    two.set_up(NOBODY);
+    // The real one arrived, and makes no service while another runs for the same folder
+    let why = two.failed().await;
+    assert!(why["en"].contains("already running"), "{why:?}");
+    let at = two.at("home/.local/bin/papercrane");
+    assert!(fs::read(&at).unwrap() == fs::read(env!("CARGO_BIN_EXE_papercrane")).unwrap(), "it isn't the same program");
+    assert_eq!(fs::metadata(&at).unwrap().permissions().mode() & 0o777, 0o755);
+
+    // It works there
+    two.set_up(NOBODY);
+    let added = two.next().await;
+    assert!(matches!(added, Adding::Added { notice: None, .. }), "{added:?}");
 }

@@ -322,12 +322,15 @@ fn user_option(user: &str) -> String {
     format!("User=\"{user}\"")
 }
 
+/// This program, on Linux also once an update has put another in its place.
+pub fn own_program() -> io::Result<PathBuf> {
+    if cfg!(target_os = "linux") { Ok(format!("/proc/{}/exe", std::process::id()).into()) } else { env::current_exe() }
+}
+
 fn program(name: &str) -> Command {
     let mut command = Command::new(env::var_os(PROGRAMS).map_or_else(|| name.into(), |folder| PathBuf::from(folder).join(name)));
     command.env("LC_ALL", "C").env("SSH_ASKPASS_REQUIRE", "force").env_remove(ASKS);
-    // Also once an update has put another program in the place of the one that runs
-    let own = if cfg!(target_os = "linux") { Ok(format!("/proc/{}/exe", std::process::id()).into()) } else { env::current_exe() };
-    if let Ok(own) = own {
+    if let Ok(own) = own_program() {
         command.env("SSH_ASKPASS", own);
     }
     if env::var_os("DISPLAY").is_none() {
