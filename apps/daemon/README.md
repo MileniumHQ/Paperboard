@@ -32,13 +32,13 @@ papercrane                      # run it here, until Ctrl+C
 papercrane install-service      # run it in the background, starting with the computer
 papercrane pair                 # show a pairing code on the running daemon
 papercrane status               # is it running? (exits 3 when it isn't)
-papercrane closeall             # stop every panel service and workload (game servers keep running otherwise)
+papercrane closeall             # stop every panel service and workload (what panels started keeps running otherwise)
 papercrane uninstall-service    # remove the service; your data stays
 ```
 - No binary yet? `npx @mileniumhq/paperboard serve` downloads the signed release for your computer, checks it against the release key, and runs it (see [packages/npx](../../packages/npx/README.md)). Any command above works the same way.
 - `papercrane --port 45465` listens somewhere else. `--headless` still works, and does nothing: it never has a screen of its own.
 - `install-service` writes a systemd unit on Linux (`~/.config/systemd/user/papercrane.service`, or `/etc/systemd/system/` with `--system`) and a launchd job on macOS (`~/Library/LaunchAgents/dev.paperboard.papercrane.plist`, or `/Library/LaunchDaemons/` with `--system`), or a Task Scheduler task on Windows (`%LOCALAPPDATA%\Paperboard\services\papercrane.xml` as `\Paperboard\<you>\papercrane`, or `%ProgramData%` and `\Paperboard\papercrane` with `--system`, which also opens Windows Firewall), enables it and waits for the daemon to answer. `--dry-run` prints the file without touching anything.
-- The service stops only the daemon process (`KillMode=process`, `AbandonProcessGroup`), so game servers keep running through a restart and the next daemon adopts them.
+- The service stops only the daemon process (`KillMode=process`, `AbandonProcessGroup`), so what panels started keeps running through a restart and the next daemon adopts it.
 - A user service on Linux stops when your last session ends unless lingering is on (`sudo loginctl enable-linger $USER`); install-service tells you when it isn't. On a headless box, `--system` is the better fit.
 - Logs: `journalctl --user -u papercrane -f` (Linux), or `~/.paperboard/logs/papercrane.log` (macOS and Windows). `install-service` says which.
 - `--data-dir` (or `PAPERBOARD_DIR`) moves the data directory. `PAPERCRANE_PORT` and `PAPERCRANE_HOST` set the listen address when the flags aren't given.

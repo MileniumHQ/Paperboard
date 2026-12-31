@@ -85,13 +85,18 @@ impl Release {
             }
         });
         went.await.map_err(|error| Problem::from(&error))?;
-        let program = self.program_in(folder);
-        let opened = spawn_blocking(move || {
-            open(&archive, &to)?;
-            let bytes = fs::read(program)?;
-            let sum = hex(&Sha256::digest(&bytes));
-            Ok::<_, anyhow::Error>((bytes, sum))
-        });
-        opened.await.map_err(Problem::system)?.map_err(|error| Problem::system(format!("{error:#}")))
+        let opened = spawn_blocking(move || open(&archive, &to));
+        opened.await.map_err(Problem::system)?.map_err(|error| Problem::system(format!("{error:#}")))?;
+        read(self.program_in(folder)).await
     }
+}
+
+/// A program and its checksum.
+pub async fn read(program: PathBuf) -> Result<(Vec<u8>, String)> {
+    let went = spawn_blocking(move || {
+        let bytes = fs::read(program)?;
+        let sum = hex(&Sha256::digest(&bytes));
+        Ok::<_, std::io::Error>((bytes, sum))
+    });
+    Ok(went.await.map_err(Problem::system)??)
 }

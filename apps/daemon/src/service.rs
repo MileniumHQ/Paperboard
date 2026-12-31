@@ -151,7 +151,7 @@ pub async fn uninstall(service: &Service) -> Result<ExitCode> {
     for line in &plan.forget {
         run(line)?;
     }
-    println!("Removed the service {}. Your files in {folder} stay, and game servers go on running until you end them:", service.name);
+    println!("Removed the service {}. Your files in {folder} stay, and what panels started goes on running until you end it:", service.name);
     println!("papercrane closeall --data-dir {}", quoted(folder));
     Ok(ExitCode::SUCCESS)
 }
@@ -273,7 +273,7 @@ Documentation=https://paperboard.dev
 {user}ExecStart={program}
 Restart=on-failure
 RestartSec=5
-# Game servers and other programs go on, and the next one finds them
+# What panels started goes on, and the next one finds them
 KillMode=process
 # One that takes too much memory is ended alone
 OOMPolicy=continue
@@ -330,7 +330,7 @@ fn job(wanted: &Wanted) -> Plan {
         <key>SuccessfulExit</key>
         <false/>
     </dict>
-    <!-- Game servers and other programs go on, and the next one finds them -->
+    <!-- What panels started goes on, and the next one finds them -->
     <key>AbandonProcessGroup</key>
     <true/>
 </dict>
@@ -399,7 +399,7 @@ fn task(wanted: &Wanted, base: &Path) -> Plan {
       <StopOnIdleEnd>false</StopOnIdleEnd>
       <RestartOnIdle>false</RestartOnIdle>
     </IdleSettings>
-    <!-- Without these it's ended after three days, and game servers get less of the computer -->
+    <!-- Without these it's ended after three days, and what panels started gets less of the computer -->
     <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
     <Priority>5</Priority>
   </Settings>

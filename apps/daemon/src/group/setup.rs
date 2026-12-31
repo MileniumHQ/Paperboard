@@ -1,9 +1,7 @@
 //! Setting up another computer over SSH: signing in, looking for its Paperboard, installing it, and
 //! adding the computer with a code that it says over SSH. What answers then has to show the
 //! certificate that was named there too.
-use std::fs;
-
-use paper::{Adding, Password, SettingUp, SetupAsks, SetupStep, StepState, Words, problem::Problem};
+use paper::{Adding, Password, SettingUp, SetupAsks, SetupStep, StepState, Words, place, problem::Problem};
 use serde_json::Value;
 use tokio::sync::mpsc::UnboundedReceiver;
 
@@ -11,9 +9,9 @@ use super::{
     door::random,
     look::{Version, version_at},
     peers::{Peers, place_in},
-    release::Release,
+    release::{Release, read},
     remote::{Remote, System},
-    ssh::{self, HostKey, Session, WORDS, line_of, plain, problem},
+    ssh::{self, HostKey, Session, WORDS, line_of, own_program, plain, problem},
     v05::trouble,
 };
 use crate::{endpoints, packages};
@@ -90,6 +88,13 @@ impl Pairing {
             fingerprint: text(&said["fingerprint"])?,
         })
     }
+}
+
+/// What's put on the other computer.
+enum New {
+    /// This program, which runs there too.
+    Own,
+    Release(Release),
 }
 
 struct Setup<'a> {
@@ -173,12 +178,16 @@ impl Setup<'_> {
             // The app has it open there, and two would write to the same files
             return Err(Stopped::UseCode(of("setup.appOpen")));
         }
-        let release = if remote.version.is_none_or(|own| own < Version::own()) {
+        let new = if remote.version.is_some_and(|own| own >= Version::own()) {
+            None
+        } else if remote.target == place::system() {
+            Some(New::Own)
+        } else {
             let registry = endpoints::registry(self.peers.home()).map_err(|error| problem("said").with("text", format!("{error:#}")))?;
             let found = Release::find(&registry, &packages::key(), &remote.target).await;
             let found = found.and_then(|own| own.ok_or_else(|| problem("setup.noRelease").with("target", &remote.target)));
             // Without a newer one, one that's older than this may still do
-            match (found, remote.version) {
+            let release = match (found, remote.version) {
                 (Ok(release), Some(own)) => Some(release).filter(|new| Version::read(&new.version).is_some_and(|new| new > own)),
                 (Ok(release), None) => Some(release),
                 (Err(why), None) => return Err(why.into()),
@@ -186,14 +195,13 @@ impl Setup<'_> {
                     eprintln!("papercrane: {}", why.say("en"));
                     None
                 }
-            }
-        } else {
-            None
+            };
+            release.map(New::Release)
         };
-        if answers && !remote.runs && release.is_none() {
+        if answers && !remote.runs && new.is_none() {
             return Err(Stopped::UseCode(of("setup.notPicked")));
         }
-        self.done(match (&remote.program, &release, remote.version, remote.runs) {
+        self.done(match (&remote.program, &new, remote.version, remote.runs) {
             (None, ..) => step("steps.notInstalled", &[]),
             (_, Some(_), Some(own), _) => step("steps.foundOlderVersion", &[("version", &own.to_string())]),
             (_, Some(_), None, _) => step("steps.foundOlder", &[]),
@@ -204,12 +212,12 @@ impl Setup<'_> {
         let label = step("steps.installing", &[]);
         self.begin(label);
         let mut notices = Vec::new();
-        if release.is_none() && remote.runs {
+        if new.is_none() && remote.runs {
             self.done(step("steps.alreadyInstalled", &[]));
         } else {
             let found = remote.program.clone();
-            if let Some(release) = &release {
-                self.install(&ssh, &mut remote, release).await?;
+            if let Some(new) = &new {
+                self.install(&ssh, &mut remote, new).await?;
             }
             if remote.system == System::Windows && !remote.is_root {
                 // Only a service of the whole computer runs without someone at its screen
@@ -223,7 +231,7 @@ impl Setup<'_> {
                 let key = if remote.system == System::Windows { "setup.olderLeftWindows" } else { "setup.olderLeft" };
                 notices.push(of(key).with("path", old));
             }
-            self.done(match (found, release) {
+            self.done(match (found, new) {
                 (Some(_), Some(_)) => step("steps.updated", &[]),
                 (None, _) => step("steps.installed", &[]),
                 _ => step("steps.started", &[]),
@@ -279,13 +287,23 @@ impl Setup<'_> {
         Ok(remote)
     }
 
-    async fn install(&mut self, ssh: &Session, remote: &mut Remote, release: &Release) -> Result<(), Stopped> {
+    async fn install(&mut self, ssh: &Session, remote: &mut Remote, new: &New) -> Result<(), Stopped> {
         let folder = tempfile::tempdir().map_err(Problem::from)?;
-        let label = step("steps.downloading", &[("version", &release.version)]);
-        let (bytes, sum) = release.get(folder.path(), |percent| self.goes(label.clone(), Some(percent / 5 * 4))).await?;
-        self.goes(step("steps.copying", &[("host", &self.now.host)]), Some(85));
-        let from = folder.path().join("papercrane");
-        fs::write(&from, &bytes).map_err(Problem::from)?;
+        let copying = step("steps.copying", &[("host", &self.now.host)]);
+        let (from, bytes, sum) = match new {
+            New::Own => {
+                self.goes(copying, None);
+                let own = own_program().map_err(Problem::from)?;
+                let (bytes, sum) = read(own.clone()).await?;
+                (own, bytes, sum)
+            }
+            New::Release(release) => {
+                let label = step("steps.downloading", &[("version", &release.version)]);
+                let (bytes, sum) = release.get(folder.path(), |percent| self.goes(label.clone(), Some(percent / 5 * 4))).await?;
+                self.goes(copying, Some(85));
+                (release.program_in(folder.path()), bytes, sum)
+            }
+        };
         let mark: String = random().map_err(|error| problem("said").with("text", error))?.chars().filter(char::is_ascii_alphanumeric).take(8).collect();
         Ok(remote.install(ssh, &from, &bytes, &sum, &mark).await?)
     }
