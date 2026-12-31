@@ -838,6 +838,14 @@ impl Peers {
         });
     }
 
+    /// It was just heard from. One that couldn't be reached before is called at once, not in the next round.
+    pub fn is_there(&self, print: &str) {
+        let was_away = |standing: &Standing| matches!(standing.went, Some(Err(Trouble::Unreachable { .. })));
+        if self.0.calls.borrow().get(print).is_some_and(was_away) {
+            self.call(print.into());
+        }
+    }
+
     async fn sync(&self, print: &str) -> Result<()> {
         let untold = self.0.group.borrow().untold().into_iter().find(|(other, _)| other.cert.print == print);
         if let Some((other, line)) = untold {
@@ -1121,6 +1129,7 @@ impl Peers {
                 if changed {
                     self.settle();
                 }
+                self.is_there(print);
                 Ok(json!({ "lines": lines }))
             }
             ("peer:call-back", Caller::Listed(print)) => Ok(match self.ask(print, "auth:verify", json!({})).await {

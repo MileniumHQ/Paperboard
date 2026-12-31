@@ -1215,7 +1215,7 @@ impl Window {
         let place = row(
             PaperSpacing::Half,
             nodes![
-                PaperText { size: Some(4), weight: Some(700), children: address.clone(), ..Default::default() },
+                PaperText { size: Some(3), weight: Some(600), children: address.clone(), ..Default::default() },
                 PaperCopyButton { text: address, title: self.say("server.copyAddress"), ..Default::default() }
             ],
         );

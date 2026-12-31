@@ -7,9 +7,8 @@
     z-index: 2000;
     font-family: var(--paper-font-family);
     background: var(--paper-surface-raised);
-    border: var(--paper-border-width) solid var(--paper-border);
+    border: var(--paper-border-width) solid var(--paper-border-strong);
     border-radius: var(--paper-border-radius);
-    box-shadow: var(--paper-heavy-element-shadow);
     padding: var(--paper-uigap-half);
     min-width: calc(var(--paper-size-sidebar) * 0.7);
     max-width: min(var(--paper-size-menu-max), calc(100vw - var(--paper-uigap-double)));
@@ -19,7 +18,6 @@
     scrollbar-color: var(--paper-border) transparent;
     display: flex;
     flex-direction: column;
-    gap: var(--paper-uigap-onefourth);
     box-sizing: border-box;
     user-select: none;
     touch-action: none;
@@ -48,27 +46,37 @@
     display: none;
 }
 
+/* a group's name, or the thing the menu is about: written as it is, since a
+   file's name in capitals is another name */
 .header {
-    padding: var(--paper-uigap-half) var(--paper-uigap-threefourths)
-        var(--paper-uigap-onefourth);
+    padding: var(--paper-uigap-third) var(--paper-uigap-threefourths);
     font-size: var(--paper-text-size-1);
-    font-weight: var(--paper-weight-bold);
+    font-weight: var(--paper-weight-semibold);
     color: var(--paper-text-subtle);
-    text-transform: uppercase;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex-shrink: 0;
     user-select: none;
     pointer-events: none;
 }
 
+/* Quiet until it's pointed at: the words are read first, the icon is a grey
+   hint, and only the item under the pointer has color, as in PaperList's menu. */
 .item {
     position: relative;
     display: flex;
     align-items: center;
+    flex-shrink: 0;
     gap: var(--paper-uigap-threefourths);
-    padding: var(--paper-uigap-half) var(--paper-uigap-threefourths);
+    box-sizing: border-box;
+    min-height: var(--paper-control-size-tiny);
+    padding: var(--paper-uigap-third) var(--paper-uigap-threefourths);
     border-radius: var(--paper-border-radius-half);
     cursor: pointer;
     font-family: inherit;
-    font-size: var(--paper-text-size-3);
+    font-size: var(--paper-text-size-2);
+    font-weight: var(--paper-weight-medium);
     color: var(--paper-text);
     transition:
         background var(--paper-tiny-transition) ease,
@@ -76,33 +84,33 @@
     text-decoration: none;
 }
 
+/* a finger needs more room than a pointer */
+@media (pointer: coarse) {
+    .item {
+        padding-top: var(--paper-uigap-threefourths);
+        padding-bottom: var(--paper-uigap-threefourths);
+    }
+}
+
 .item.highlighted {
-    background: color-mix(
-        in srgb,
-        var(--paper-contrast) 6%,
-        var(--paper-surface-raised)
-    );
+    background: color-mix(in srgb, var(--paper-primary) 12%, transparent);
+    color: var(--paper-primary-ink);
 }
 @media (hover: hover) {
     .item:hover {
-        background: color-mix(
-            in srgb,
-            var(--paper-contrast) 6%,
-            var(--paper-surface-raised)
-        );
+        background: color-mix(in srgb, var(--paper-primary) 12%, transparent);
+        color: var(--paper-primary-ink);
     }
 }
 @media (hover: none) {
     .item:active:not([data-paper-press-out]) {
-        background: color-mix(
-            in srgb,
-            var(--paper-contrast) 6%,
-            var(--paper-surface-raised)
-        );
+        background: color-mix(in srgb, var(--paper-primary) 12%, transparent);
+        color: var(--paper-primary-ink);
     }
 }
 
-.item.danger {
+.item.danger,
+.item.danger:hover {
     color: var(--paper-danger-ink);
 }
 
@@ -127,16 +135,24 @@
 }
 
 .itemIcon {
-    font-size: var(--paper-icon-size-medium);
+    font-size: var(--paper-icon-size-small);
+    line-height: 1;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    color: var(--paper-primary-ink);
+    color: var(--paper-text-subtle);
     flex-shrink: 0;
+    transition: color var(--paper-tiny-transition) ease;
 }
 
-.item.danger .itemIcon {
-    color: var(--paper-danger-ink);
+.item.danger .itemIcon,
+.item.highlighted .itemIcon {
+    color: inherit;
+}
+@media (hover: hover) {
+    .item:hover .itemIcon {
+        color: inherit;
+    }
 }
 
 .itemContent {
@@ -164,18 +180,17 @@
 .itemKeybind {
     margin-left: auto;
     color: var(--paper-text-subtle);
-    font-size: var(--paper-text-size-2);
+    font-size: var(--paper-text-size-1);
     font-family: inherit;
-    padding-left: var(--paper-uigap);
+    padding-left: var(--paper-uigap-double);
     white-space: nowrap;
-    opacity: 0.85;
 }
 
 .itemCheck {
     margin-left: auto;
     flex-shrink: 0;
-    font-size: var(--paper-icon-size-small);
-    color: var(--paper-primary);
+    font-size: var(--paper-icon-size-tiny);
+    color: var(--paper-primary-ink);
 }
 
 .itemKeybind + .itemCheck {
@@ -184,8 +199,8 @@
 
 .subMenuIndicator {
     margin-left: auto;
-    font-size: var(--paper-icon-size-small);
-    color: var(--paper-text-subtle);
+    font-size: var(--paper-icon-size-tiny);
+    color: var(--paper-text-faint);
     display: inline-flex;
     align-items: center;
 }
@@ -200,15 +215,13 @@
     margin-top: calc(var(--paper-uigap-half) * -1);
     font-family: var(--paper-font-family);
     background: var(--paper-surface-raised);
-    border: var(--paper-border-width) solid var(--paper-border);
+    border: var(--paper-border-width) solid var(--paper-border-strong);
     border-radius: var(--paper-border-radius);
-    box-shadow: var(--paper-heavy-element-shadow);
     padding: var(--paper-uigap-half);
     min-width: calc(var(--paper-size-sidebar) * 0.7);
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
-    gap: var(--paper-uigap-onefourth);
     user-select: none;
 }
 
@@ -232,90 +245,4 @@
 
 .subMenuPanel.flipY {
     margin-top: 0;
-}
-
-/* compact: the Actions variable picker's look, for menus over dense
-   content (a canvas's right-click menu, a toolbar's dropdowns). Flat on the
-   surface, small medium-weight text, tiny ink icons and a tinted hover; it
-   scales in from where it opens. The class sits on the panel (and on each
-   portaled submenu panel), so every part inside follows it. */
-.menu.compact,
-.subMenuPanel.compact {
-    background: var(--paper-surface);
-    box-shadow: none;
-    padding: var(--paper-uigap-onefourth);
-    gap: var(--paper-uigap-sixth);
-    min-width: calc(var(--paper-size-sidebar) * 0.5);
-    max-height: calc(var(--paper-control-size-small) * 9);
-    transform-origin: top left;
-    animation: compactMenuIn var(--paper-tiny-transition) var(--paper-ease-standard);
-}
-
-.menu.compact.closed {
-    animation: none;
-}
-
-@keyframes compactMenuIn {
-    from {
-        opacity: 0;
-        transform: translateY(calc(var(--paper-uigap-third) * -1)) scale(var(--paper-scale-press));
-    }
-    to {
-        opacity: 1;
-        transform: translateY(0) scale(1);
-    }
-}
-
-.compact .item {
-    gap: var(--paper-uigap-half);
-    padding: var(--paper-uigap-onefourth) var(--paper-uigap-half);
-    font-size: var(--paper-text-size-2);
-    font-weight: var(--paper-weight-medium);
-}
-
-.compact .item.highlighted {
-    background: color-mix(in srgb, var(--paper-primary) 14%, transparent);
-}
-@media (hover: hover) {
-    .compact .item:hover {
-        background: color-mix(in srgb, var(--paper-primary) 14%, transparent);
-    }
-}
-@media (hover: none) {
-    .compact .item:active:not([data-paper-press-out]) {
-        background: color-mix(in srgb, var(--paper-primary) 14%, transparent);
-    }
-}
-
-.compact .item.danger.highlighted {
-    background: color-mix(in srgb, var(--paper-danger) 12%, transparent);
-}
-@media (hover: hover) {
-    .compact .item.danger:hover {
-        background: color-mix(in srgb, var(--paper-danger) 12%, transparent);
-    }
-}
-
-.compact .itemIcon {
-    font-size: var(--paper-icon-size-tiny);
-}
-
-.compact .itemDescription,
-.compact .itemKeybind {
-    font-size: var(--paper-text-size-1);
-    font-weight: normal;
-}
-
-.compact .itemCheck,
-.compact .subMenuIndicator {
-    font-size: var(--paper-icon-size-tiny);
-}
-
-/* a group's heading, as the picker's: small caps, subtle */
-.compact .header {
-    padding: var(--paper-uigap-onefourth) var(--paper-uigap-half) 0;
-}
-
-.menu.compact::-webkit-scrollbar {
-    width: var(--paper-uigap-third);
 }

@@ -153,7 +153,7 @@ impl Window {
             false => WORDS.get(&self.lang, "release.installed", &[("release", &format!("{} {had}", all.name()))]),
         };
         let top = nodes![
-            PaperText { size: Some(3), weight: Some(700), children: WORDS.get(&self.lang, "release.version", &[("name", &all.name())]), ..Default::default() },
+            PaperText { weight: Some(600), children: WORDS.get(&self.lang, "release.version", &[("name", &all.name())]), ..Default::default() },
             PaperText { size: Some(2), color: Some(PaperColor::TextSubtle), children: installed, ..Default::default() }
         ];
         let top = PaperFlex { justify: Justify::SpaceBetween, wrap: true, ..row(PaperSpacing::None, top) };

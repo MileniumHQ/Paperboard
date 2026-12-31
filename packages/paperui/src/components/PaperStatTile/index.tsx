@@ -71,7 +71,7 @@ export function PaperStatTile(props: PaperStatTileProps) {
                 </span>
             </Show>
             <div class={styles.text}>
-                <PaperText class={styles.value} size={5} weight={700}>
+                <PaperText class={styles.value} size={4} weight={700}>
                     {local.value}
                 </PaperText>
                 <PaperText size={1} weight={500} color="text-subtle">

@@ -1,6 +1,9 @@
 //! Servers that v0.5 left running, which go on here, and how their last run went.
 //! TODO(remove after v0.7)
-use std::{fs, io, path::Path};
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+};
 
 use paper::keep::{Found, Kept};
 use serde::Deserialize;
@@ -47,19 +50,25 @@ struct Move {
 }
 
 impl Last {
-    /// Says it once.
-    pub fn take(servers: &Path, id: &str) -> io::Result<Self> {
-        let file = servers.join("history").join(format!("{id}.json"));
-        let own = match fs::read(&file) {
-            Ok(own) => serde_json::from_slice(&own).unwrap_or_else(|error| {
+    fn file(servers: &Path, id: &str) -> PathBuf {
+        servers.join("history").join(format!("{id}.json"))
+    }
+
+    pub fn read(servers: &Path, id: &str) -> io::Result<Self> {
+        let file = Self::file(servers, id);
+        match fs::read(&file) {
+            Ok(own) => Ok(serde_json::from_slice(&own).unwrap_or_else(|error| {
                 eprintln!("{} doesn't say how the server's last run was: {error}", file.display());
                 Self::default()
-            }),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Self::default()),
-            Err(error) => return Err(error),
-        };
-        fs::remove_file(file)?;
-        Ok(own)
+            })),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Once the server goes on from it.
+    pub fn forget(servers: &Path, id: &str) -> io::Result<()> {
+        fs::remove_file(Self::file(servers, id)).or_else(|error| if error.kind() == io::ErrorKind::NotFound { Ok(()) } else { Err(error) })
     }
 
     pub fn moved(&self) -> Option<Moved> {

@@ -236,7 +236,7 @@ export function Example(props: { onOpen: () => void }) {
                         <td><PaperCode>effect</PaperCode></td>
                         <td><PaperCode>boolean</PaperCode></td>
                         <td><PaperCode>true</PaperCode></td>
-                        <td>Wraps an interactive card in <PaperLink href="/docs/paperui/papereffect/">PaperEffect</PaperLink> for the paper-shadow press. <PaperCode>false</PaperCode> removes it. A card that is not interactive has no effect either way.</td>
+                        <td>Wraps an interactive card in <PaperLink href="/docs/paperui/papereffect/">PaperEffect</PaperLink> so it lifts on hover and presses down. <PaperCode>false</PaperCode> removes it. A card that is not interactive has no effect either way.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>class</PaperCode>, <PaperCode>classList</PaperCode></td>
@@ -291,7 +291,7 @@ export function Example(props: { onOpen: () => void }) {
                 <li>The card fills its grid cell. Cards in one row take the height of the tallest, <PaperCode>descriptionExtra</PaperCode> lines up at the bottom of each, and the footer wraps when a narrow card cannot fit both sides on one line.</li>
                 <li>In a container narrower than <PaperCode>minCardWidth</PaperCode>, <PaperCode>PaperMediaCardGroup</PaperCode> caps the track to the container's width instead of overflowing.</li>
                 <li>Images load lazily, so a grid of many cards does not fetch every picture at once.</li>
-                <li>Hover shows a primary border. There is no lift.</li>
+                <li>Hover shows a stronger border.</li>
             </PaperTextList>
 
             <PaperText preset="subheader" as="h3" id="accessibility">Accessibility</PaperText>

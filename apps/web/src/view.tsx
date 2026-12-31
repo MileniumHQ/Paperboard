@@ -440,7 +440,7 @@ function asksMenu(view: View, on: unknown, event: MouseEvent) {
 }
 
 /** Words whose end is cut off where there's no room, and are all there under the pointer. */
-function OneLine(props: { size: 1 | 2 | 4; weight?: 600 | 700; color?: "text-subtle"; children: string }) {
+function OneLine(props: { size: 1 | 2 | 3; weight?: 600 | 700; color?: "text-subtle"; children: string }) {
     return <PaperText as="div" size={props.size} weight={props.weight} color={props.color} truncate title={props.children}>{props.children}</PaperText>;
 }
 
@@ -874,8 +874,8 @@ const PARTS: Record<string, Part> = {
         const several = () => [own(), ...props.node.banners].map((name) => view.picture(name)).filter((own) => own !== undefined);
         const banner = () => (props.node.banners.length ? several() : view.picture(own()));
         const title = () => {
-            if (props.node.truncate) return <OneLine size={4} weight={700}>{props.node.title}</OneLine>;
-            return props.node.tiles.length ? <PaperText size={3} weight={700}>{props.node.title}</PaperText> : props.node.title;
+            if (props.node.truncate) return <OneLine size={3} weight={600}>{props.node.title}</OneLine>;
+            return props.node.tiles.length ? <PaperText size={2} weight={600}>{props.node.title}</PaperText> : props.node.title;
         };
         return (
         <Show when={!props.node.round} fallback={<Round node={props.node} />}>
@@ -1343,7 +1343,7 @@ const PARTS: Record<string, Part> = {
                 description={
                     <Show
                         when={props.node.status}
-                        fallback={props.node.truncate ? <PaperText as="div" truncate size={1} weight={600}>{props.node.description}</PaperText> : description()}
+                        fallback={props.node.truncate ? <PaperText as="div" truncate size={1} weight={500}>{props.node.description}</PaperText> : description()}
                     >
                         <Status of={props.node.status}>{description()}</Status>
                     </Show>

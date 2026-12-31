@@ -119,6 +119,8 @@ async fn serve(mut panel: Peer, stopped: tokio::sync::mpsc::UnboundedSender<()>)
 #[tokio::test]
 async fn an_agent_finds_blocks_and_runs_them() {
     let daemon = Daemon::start(&[]);
+    // It's there once someone can connect
+    drop(daemon.connect().await);
     let mut agent = Agent::start(daemon.dir.path());
     let hello = agent.answer("initialize", json!({ "protocolVersion": "2025-06-18", "capabilities": {} })).await;
     assert_eq!((&hello["protocolVersion"], &hello["serverInfo"]["name"]), (&json!("2025-06-18"), &json!("paperboard")));

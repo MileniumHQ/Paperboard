@@ -95,7 +95,6 @@
     background: var(--paper-surface-raised);
     border: var(--paper-border-width) solid var(--paper-border);
     border-radius: var(--paper-border-radius);
-    box-shadow: var(--paper-element-shadow);
     display: flex;
     flex-direction: column;
     width: 100%;
@@ -165,6 +164,11 @@
     -webkit-user-select: auto;
 }
 
+/* with no Back before it, the title lines up with the body */
+.titled.titled {
+    padding-left: var(--paper-inset);
+}
+
 .floatingCloseBtn {
     position: absolute;
     top: var(--paper-uigap);
@@ -175,7 +179,7 @@
 }
 
 .body {
-    padding: var(--paper-uigap-double);
+    padding: var(--paper-inset);
     overflow-y: auto;
     display: flex;
     flex-direction: column;
@@ -193,7 +197,7 @@
     align-items: center;
     justify-content: flex-end;
     gap: var(--paper-uigap-half);
-    padding: var(--paper-uigap) var(--paper-uigap);
+    padding: var(--paper-uigap) var(--paper-inset);
     border-top: var(--paper-border-width) solid var(--paper-border);
     background: var(--paper-surface);
 }

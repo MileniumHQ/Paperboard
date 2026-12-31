@@ -564,7 +564,7 @@ impl Library {
         ];
         for (symbol, key, rows) in parts.into_iter().filter(|(.., rows)| !rows.is_empty()) {
             let row = |row: Row| {
-                let detail = PaperText { size: Some(4), align: Align::End, break_word: true, children: row.detail, ..Default::default() };
+                let detail = PaperText { align: Align::End, break_word: true, children: row.detail, ..Default::default() };
                 PaperFlex {
                     direction: FlexDirection::Row,
                     align: Align::Baseline,

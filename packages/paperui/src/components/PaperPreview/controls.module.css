@@ -15,7 +15,6 @@
     border-radius: var(--paper-border-radius);
     background: color-mix(in srgb, var(--paper-surface-raised) 86%, transparent);
     backdrop-filter: var(--paper-blur-medium);
-    box-shadow: var(--paper-element-shadow);
     transform: translateX(-50%);
     transition: opacity 200ms var(--paper-ease-standard);
 }

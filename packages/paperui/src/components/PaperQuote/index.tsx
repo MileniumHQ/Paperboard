@@ -57,12 +57,12 @@ export function PaperQuote(props: ParentProps<PaperQuoteProps>) {
 
             <div class={styles.quoteContent}>
                 <Show when={title()}>
-                    <PaperText class={styles.quoteTitle} size={3} weight={700}>
+                    <PaperText class={styles.quoteTitle} size={2} weight={600}>
                         {title()}
                     </PaperText>
                 </Show>
                 {/* errors quote paths and URLs, so long words wrap */}
-                <PaperText size={2} weight={500} breakWord>
+                <PaperText size={2} breakWord>
                     {local.children}
                 </PaperText>
             </div>

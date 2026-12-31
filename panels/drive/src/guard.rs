@@ -16,7 +16,7 @@ use paper::{
 use serde_json::Value;
 use tokio::{
     sync::mpsc::UnboundedSender,
-    task::{JoinHandle, spawn_blocking},
+    task::{JoinHandle, JoinSet, spawn_blocking},
 };
 
 use crate::{
@@ -442,15 +442,14 @@ struct Finds<'a> {
 }
 
 impl Finds<'_> {
-    fn versions(&self, look: &Look, number: u64) {
+    fn versions(&self, look: &Look, number: u64) -> JoinSet<()> {
         // One that isn't here anymore has none
         let kept = self.all.all().unwrap_or_default().into_iter().find(|own| own.id == look.0).map(|own| own.kept).unwrap_or_default();
-        let (backups, news, look) = (self.backups.clone(), self.news.clone(), look.clone());
-        tokio::spawn(async move {
-            let versions = backups.versions(Some(look.0.clone()), &kept, &look.1).await;
+        let (news, look) = (self.news.clone(), look.clone());
+        self.backups.follow(Some(look.0.clone()), kept, look.1.clone(), move |versions| {
             // quiet: the panel is ending
-            let _ = news.send(News::Guard(GuardNews::Found { look, number, versions }));
-        });
+            let _ = news.send(News::Guard(GuardNews::Found { look: look.clone(), number, versions }));
+        })
     }
 }
 

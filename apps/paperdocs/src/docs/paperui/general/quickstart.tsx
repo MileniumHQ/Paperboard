@@ -279,7 +279,7 @@ bunx paperapi link`}
             <PaperText preset="subheader" as="h2" id="next">Next</PaperText>
             <PaperTextList>
                 <li><PaperLink href="/docs/developers/ui/">Building a good panel UI</PaperLink> teaches layout, states, and feedback.</li>
-                <li><PaperLink href="/docs/paperui/design-language/">Design language</PaperLink> explains the surfaces, borders, color roles and shadow the panel is drawn with.</li>
+                <li><PaperLink href="/docs/paperui/design-language/">Design language</PaperLink> explains the surfaces, borders, color roles and paper effect the panel is drawn with.</li>
                 <li><PaperLink href="/docs/paperapi/overview/">PaperAPI</PaperLink> gives the panel files, secrets, processes and a background service.</li>
             </PaperTextList>
         </PaperFlex>

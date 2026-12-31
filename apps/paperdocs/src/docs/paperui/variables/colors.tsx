@@ -126,7 +126,7 @@ export default function ColorsDoc() {
                 The nine roles are the type <PaperCode>PaperRole</PaperCode>, and the array <PaperCode>paperRoles</PaperCode> lists them.
                 Each role is built in OKLCH: one perceived lightness for every role (warning sits higher, so it stays yellow) at the most chroma the screen can show.
                 Dark mode lifts each role a little and softens it a little, so it doesn't buzz against the dark surfaces.
-                Each role also has a deep shade, <PaperCode>--paper-name-deep</PaperCode>: the role mixed a fifth of the way to black. Components use it as the edge of the <PaperLink href="/docs/paperui/papereffect/">PaperEffect</PaperLink> shadow and for text on a tinted fill.
+                Each role also has a deep shade, <PaperCode>--paper-name-deep</PaperCode>: the role mixed a fifth of the way to black. Components use it as the edge of the <PaperLink href="/docs/paperui/papereffect/">PaperEffect</PaperLink> and for text on a tinted fill.
                 The deep shade follows its role, so a <PaperLink href="/docs/paperui/themes/">theme</PaperLink> that sets <PaperCode>--paper-primary</PaperCode> gets a matching <PaperCode>--paper-primary-deep</PaperCode>.
             </PaperText>
             <PaperTable>

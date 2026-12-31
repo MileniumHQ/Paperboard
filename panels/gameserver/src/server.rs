@@ -759,7 +759,13 @@ impl Server {
 
     /// Goes on with the program it had when this panel last ran, if that's still there.
     pub async fn go_on(&mut self, panel: &mut Panel) -> Result<()> {
-        let last = older::Last::take(&folder(&self.servers), &self.saved.id)?;
+        let servers = folder(&self.servers);
+        let last = older::Last::read(&servers, &self.saved.id)?;
+        self.go_on_from(panel, &last).await?;
+        Ok(older::Last::forget(&servers, &self.saved.id)?)
+    }
+
+    async fn go_on_from(&mut self, panel: &mut Panel, last: &older::Last) -> Result<()> {
         let mut is_older = false;
         let found = match Kept::find(&self.saved.id).await? {
             Found::Nothing => {
@@ -773,13 +779,13 @@ impl Server {
             Found::Lost(note) => {
                 self.remember();
                 self.forget_running(panel);
-                let was = if is_older && note.is_empty() { self.of_older(panel, &last) } else { noted(&note) };
+                let was = if is_older && note.is_empty() { self.of_older(panel, last) } else { noted(&note) };
                 return self.lost(was);
             }
             Found::Nothing => {
                 self.remember();
                 if last.running {
-                    let was = self.of_older(panel, &last);
+                    let was = self.of_older(panel, last);
                     self.lost(was)?;
                 }
                 return Ok(());
@@ -795,11 +801,15 @@ impl Server {
                 None => bail!("its keeper said nothing"),
             }
         };
-        self.live = if is_older && note.is_empty() { self.of_older(panel, &last) } else { noted(&note) };
-        self.noted = self.live.clone();
+        let is_new = is_older && note.is_empty();
+        self.live = if is_new { self.of_older(panel, last) } else { noted(&note) };
+        if !is_new {
+            self.noted = self.live.clone();
+        }
         // What happened meanwhile is at the end of this, and what's in the note is told again
         self.printed(&past, true);
         self.have((kept, hearing));
+        self.note();
         if let Some(runs) = self.runs() {
             self.look(panel);
             self.begin_talk(panel, runs, true);

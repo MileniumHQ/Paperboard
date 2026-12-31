@@ -17,7 +17,7 @@
 .heading {
     display: flex;
     align-items: center;
-    gap: var(--paper-uigap-threefourths);
+    gap: var(--paper-uigap);
     min-width: 0;
     /* a field's width before the actions give way: a phone keeps a few
        icon actions beside the title, and a long row still wraps */
@@ -27,15 +27,14 @@
 .icon {
     display: inline-flex;
     flex-shrink: 0;
-    /* no tile behind it, so it is drawn at the largest icon size */
-    font-size: var(--paper-icon-size-huge);
+    font-size: var(--paper-icon-size-large);
     color: var(--paper-primary-ink);
 }
 
 .text {
     display: flex;
     flex-direction: column;
-    gap: var(--paper-uigap-onefourth);
+    gap: var(--paper-uigap-sixth);
     min-width: 0;
     /* a long name, address or path breaks rather than running off the card */
     overflow-wrap: anywhere;

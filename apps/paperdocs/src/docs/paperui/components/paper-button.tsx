@@ -281,7 +281,7 @@ export function Example() {
 
             <PaperText preset="subheader" as="h3" id="with-effect">Primary action with the paper effect</PaperText>
             <PaperText preset="body" as="p">
-                Wrap the main action of a screen in <PaperLink href="/docs/paperui/papereffect/">PaperEffect</PaperLink> for the paper-shadow press.
+                Wrap the main action of a screen in <PaperLink href="/docs/paperui/papereffect/">PaperEffect</PaperLink> so it lifts on hover and presses down.
                 First-party panels do this for "New project", "New Tab", and the like, with the same role on both.
             </PaperText>
             <PaperCard data-docs-demo padding="double" surface="front">

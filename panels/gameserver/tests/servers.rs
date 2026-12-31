@@ -788,10 +788,17 @@ async fn players_of_bedrock_are_let_in_from_another_computer_and_shut_out_again(
     press_soon(&mut at_a, "Start").await;
     press_soon(&mut at_a, "Accept & Start").await;
     at_a.until(|own| own.toasts.iter().any(|toast| toast.contains(&format!("Minecraft Bedrock can't use port {port}")))).await;
-    at_a.toasts.clear();
     drop(taken);
-    press_soon(&mut at_a, "Start").await;
-    at_a.until(|own| has(own, "0 / 20")).await;
+    // A program that another test starts just then has it open too, until it runs
+    for _ in 0..50 {
+        at_a.toasts.clear();
+        press_soon(&mut at_a, "Start").await;
+        at_a.until(|own| has(own, "0 / 20") || !own.toasts.is_empty()).await;
+        if at_a.toasts.is_empty() {
+            break;
+        }
+    }
+    assert!(has(&at_a, "0 / 20"), "{:?}", at_a.toasts);
 
     // How it was set stays for the next time
     choose(&at_a, "pages", "crossplay");
@@ -1034,6 +1041,24 @@ async fn a_server_is_backed_up_while_it_runs_and_comes_back_here_or_elsewhere() 
     let folder = a.dir.path().join("files").join(ID).join(own["directory"].as_str().unwrap());
     assert_eq!(fs::read_to_string(folder.join("world.dat")).unwrap(), "first\nflushed\n");
     assert!(!a.dir.path().join("files").join(ID).join(".restoring/one").exists());
+}
+
+#[tokio::test]
+async fn backups_on_a_computer_that_starts_again_are_read_once_it_s_back() {
+    let (a, mut b) = (Computer::start("a", PROGRAM), Computer::start("b", PROGRAM));
+    let (mut at_a, mut at_b) = (a.window().await, b.window().await);
+    pair(&mut at_a, &mut at_b, &b).await;
+    at_a.open();
+    press_soon(&mut at_a, "New server").await;
+    at_a.until(|own| has(own, "From a Backup")).await;
+    // quiet: right after pairing the two still call each other, and that alone would have it looked at again
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    drop(at_b);
+    b.stop();
+    press(&at_a, "From a Backup");
+    at_a.until(|own| has(own, "can't be read")).await;
+    b.again();
+    at_a.until(|own| has(own, "No backups yet")).await;
 }
 
 #[tokio::test]
@@ -1334,7 +1359,16 @@ async fn the_files_of_another_computer_s_server_are_changed_by_hand() {
     put(&at_a, "plugins/own 2.yml", "notes", true);
     soon(|| is("notes/own 2.yml", "mine")).await;
     assert!(is("plugins/own 2.yml", "mine"));
-    put(&at_a, "notes/own 2.yml", "", false);
+    // The copy is there a moment before it's done, and only one thing is done at a time
+    for _ in 0..50 {
+        at_a.toasts.clear();
+        put(&at_a, "notes/own 2.yml", "", false);
+        at_a.until(|own| there(own, "own 2.yml") || !own.toasts.is_empty()).await;
+        if at_a.toasts.is_empty() {
+            break;
+        }
+    }
+    assert!(at_a.toasts.is_empty(), "{:?}", at_a.toasts);
     soon(|| is("own 2.yml", "mine") && !b.server.join("notes/own 2.yml").exists()).await;
 
     // What someone writes doesn't undo what the server wrote since they read it

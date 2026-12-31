@@ -1,7 +1,7 @@
 .PaperStatTile {
     display: flex;
     align-items: center;
-    gap: var(--paper-uigap-threefourths);
+    gap: var(--paper-uigap);
     padding: var(--paper-uigap);
     background: var(--paper-surface-raised);
     border: var(--paper-border-width) solid var(--paper-border);
@@ -18,9 +18,6 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: var(--paper-control-size-medium);
-    height: var(--paper-control-size-medium);
-    background: transparent;
     color: var(--paper-text-subtle);
     font-size: var(--paper-icon-size-medium);
     flex-shrink: 0;
@@ -35,7 +32,7 @@
     flex-direction: column;
     min-width: 0;
     flex: 1;
-    gap: var(--paper-uigap-onefourth);
+    gap: var(--paper-uigap-sixth);
     overflow-wrap: anywhere;
 }
 

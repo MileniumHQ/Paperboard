@@ -44,7 +44,7 @@ pub fn glyph(row: &FileRow, picture: Option<(Picture, f32)>, size: f32, on_prima
     };
     let Some(badge) = &row.badge else { return own };
     let ink = badge.tone.map_or(theme.success, |tone| theme.role(tone));
-    let mark = div().absolute().right_0().bottom(px(size * 0.04)).p(px(size * 0.04)).rounded_full().bg(theme.surface_raised).shadow(vec![cast()]);
+    let mark = div().absolute().right_0().bottom(px(size * 0.04)).p(px(size * 0.04)).rounded_full().bg(theme.surface_raised);
     own.child(mark.child(icon(badge.icon.clone(), (size * 0.26).max(t::TEXT_SIZE_1)).text_color(ink)))
 }
 
@@ -53,19 +53,14 @@ fn photo(picture: Picture, size: f32, small: bool, theme: Theme) -> Div {
     let ring = shadow(0., 0., t::BORDER_WIDTH, theme.border_subtle);
     if small {
         let round = px(t::BORDER_RADIUS_HALF);
-        return div().flex_none().size(px(size)).rounded(round).shadow(vec![cast(), ring]).child(picture.cover(Corners::all(round)));
+        return div().flex_none().size(px(size)).rounded(round).shadow(vec![ring]).child(picture.cover(Corners::all(round)));
     }
     let own = picture.size();
     let scale = (size / f32::from(own.width.max(own.height)).max(1.)).min(1.);
     let (edge, round) = (px(size * 0.03), px(size * 0.07));
     let own = own.map(|side| (side * scale).max(px(1.)) + edge * 2.);
     let frame = div().flex_none().w(own.width).h(own.height).rounded(round).border(edge).border_color(theme.surface_raised).bg(theme.surface_raised);
-    frame.shadow(vec![cast(), ring]).child(picture.cover(Corners::all(round - edge)))
-}
-
-/// What everything that lies on a page casts.
-fn cast() -> BoxShadow {
-    shadow(2., 4., 0., rgba(0x0000000d))
+    frame.shadow(vec![ring]).child(picture.cover(Corners::all(round - edge)))
 }
 
 fn sheet(row: &FileRow, size: f32, small: bool, on_primary: bool, theme: Theme) -> Div {
@@ -78,7 +73,7 @@ fn sheet(row: &FileRow, size: f32, small: bool, on_primary: bool, theme: Theme) 
     let edge = if on_primary { rgba(0) } else { theme.border };
     let fold = (!small).then(|| mix(tone, 0.22, theme.surface_element));
     let sheet = div().relative().flex_none().w(px(width)).h(px(height)).flex().flex_col().items_center().justify_center().text_color(tone);
-    let sheet = sheet.rounded(round).shadow(vec![cast()]).child(paper(size, round, theme.surface_raised, edge, fold));
+    let sheet = sheet.rounded(round).child(paper(size, round, theme.surface_raised, edge, fold));
     if small {
         return sheet.child(icon(own.symbol, size * 0.56));
     }

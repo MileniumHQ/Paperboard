@@ -85,7 +85,7 @@ impl Window {
                 [say("seed"), own.map_or_else(unread, |own| own.seed.clone())],
                 [say("status"), made.unwrap_or_else(unread)],
             ];
-            let title = PaperText { size: Some(3), weight: Some(700), children: say("procedural"), ..Default::default() };
+            let title = PaperText { weight: Some(600), children: say("procedural"), ..Default::default() };
             let right = PaperFlex {
                 key: "about".into(),
                 gap: PaperSpacing::Half,

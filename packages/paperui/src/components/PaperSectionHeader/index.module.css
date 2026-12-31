@@ -19,7 +19,7 @@
 }
 
 .icon {
-    font-size: var(--paper-icon-size-medium);
+    font-size: var(--paper-icon-size-small);
     color: var(--paper-text-subtle);
 }
 

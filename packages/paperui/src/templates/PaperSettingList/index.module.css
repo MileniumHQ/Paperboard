@@ -36,7 +36,7 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--paper-uigap);
-    padding: var(--paper-inset);
+    padding: var(--paper-uigap) var(--paper-inset);
     background: var(--paper-surface-raised);
     /* one quiet rule between rows; the card's own edge does the framing */
     border-bottom: var(--paper-border-width) solid var(--paper-border-subtle);
@@ -52,7 +52,7 @@
 .text {
     display: flex;
     flex-direction: column;
-    gap: var(--paper-uigap-onefourth);
+    gap: 0;
     flex: 1 1 var(--paper-size-field);
     min-width: 0;
 }
@@ -99,7 +99,7 @@
             "description description";
         align-items: center;
         column-gap: var(--paper-uigap);
-        row-gap: var(--paper-uigap-half);
+        row-gap: 0;
     }
 
     .text {

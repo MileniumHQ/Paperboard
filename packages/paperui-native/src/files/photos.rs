@@ -117,7 +117,7 @@ impl FileView {
                     div()
                         .text_size(px(t::TEXT_SIZE_3))
                         .line_height(relative(t::LEADING_SNUG))
-                        .font_weight(FontWeight::BOLD)
+                        .font_weight(FontWeight::SEMIBOLD)
                         .child(self.photos.names[number].clone()),
                 )
                 // What's under it isn't pressed through it

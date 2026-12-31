@@ -221,26 +221,6 @@ export default function SurfacesDoc() {
                 </tbody>
             </PaperTable>
 
-            <PaperText preset="subheader" as="h2" id="shadows">Shadows</PaperText>
-            <PaperText preset="body" as="p">
-                Shadows are few and soft, because dark surfaces show elevation through luminance.
-                The tactile offset shadow of a pressed button comes from <PaperLink href="/docs/paperui/papereffect/">PaperEffect</PaperLink>, not from these variables.
-            </PaperText>
-            <PaperTable>
-                <thead>
-                    <tr>
-                        <th>Variable</th>
-                        <th>Value</th>
-                        <th>Use</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr><td><PaperCode>--paper-element-shadow</PaperCode></td><td><PaperCode>0 2px 4px rgba(0, 0, 0, 0.05)</PaperCode></td><td>A lightly lifted element, such as a modal or a media card.</td></tr>
-                    <tr><td><PaperCode>--paper-heavy-element-shadow</PaperCode></td><td><PaperCode>0 2px 6px 1px rgba(0, 0, 0, 0.2)</PaperCode></td><td>Floating surfaces: menus and the page that slides over a phone-width panel.</td></tr>
-                    <tr><td><PaperCode>--paper-lifted-shadow</PaperCode></td><td><PaperCode>0 16px 32px rgba(0, 0, 0, 0.55)</PaperCode></td><td>An element lifted off the page mid-drag. It works in <PaperCode>box-shadow</PaperCode> and <PaperCode>drop-shadow()</PaperCode>.</td></tr>
-                </tbody>
-            </PaperTable>
-
             <PaperText preset="subheader" as="h2" id="themes">Light and dark</PaperText>
             <PaperText preset="body" as="p">
                 Theme variables are defined three ways, so they resolve in every context.

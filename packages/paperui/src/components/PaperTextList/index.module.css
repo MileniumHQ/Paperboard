@@ -37,7 +37,7 @@
 }
 
 .PaperTextList.section {
-    text-transform: uppercase;
+    text-transform: var(--paper-overline-case);
     letter-spacing: var(--paper-text-tracking);
     color: var(--paper-text-subtle);
 }

@@ -141,7 +141,7 @@ impl Window {
             line("status", status),
         ];
         let card = nodes![
-            PaperText { size: Some(3), weight: Some(700), children: self.of_steam(app, "serverTitle"), ..Default::default() },
+            PaperText { weight: Some(600), children: self.of_steam(app, "serverTitle"), ..Default::default() },
             PaperText { preset: PaperTextPreset::Body, color: Some(PaperColor::TextSubtle), children: self.of_steam(app, "about"), ..Default::default() },
             PaperTable { children: rows, ..Default::default() }
         ];
