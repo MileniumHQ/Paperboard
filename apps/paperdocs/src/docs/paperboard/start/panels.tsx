@@ -24,8 +24,8 @@ export default function PanelsDoc() {
                 A panel you already have shows <b>Open</b> instead of <b>Add</b>, and an <b>Added</b> mark on its card.
             </PaperText>
             <PaperText preset="body" as="p">
-                Each computer downloads the panel itself and checks it before installing: the file must match its checksum and carry the Paperboard release signature.
-                A panel that fails either check is not installed, and if an install fails partway, the computer puts the previous version back.
+                A computer gets a panel from another of your computers that has it, or downloads it. A download must match its checksum and carry the Paperboard release signature, or it isn't installed.
+                If an install fails partway, the computer puts the previous version back.
                 When a computer can't get a panel, Paperboard says why under your panels and keeps trying.
             </PaperText>
 
@@ -36,8 +36,8 @@ export default function PanelsDoc() {
                 <li>Select <b>Add Panel</b>. For a panel you uploaded before, it says <b>Replace</b>.</li>
             </PaperTextList>
             <PaperText preset="body" as="p">
-                Nobody at Paperboard has checked an uploaded panel, and it can do anything your account can on this computer. Only upload one if you trust whoever made it.
-                It's added to the computer you upload it on, and it changes only when you upload it again. Its card and its page in the Panel Library say that it's uploaded.
+                Nobody at Paperboard has checked an uploaded panel, and it can do anything your account can on your computers. Only upload one if you trust whoever made it.
+                Your other computers get it too, and it changes only when you upload it again. A panel made for one kind of computer, such as Linux, may not run on another. Its card and its page in the Panel Library say that it's uploaded.
             </PaperText>
             <PaperText preset="body" as="p">
                 To have an AI agent make one for you, see <PaperLink href="/docs/developers/agents/">Build with an agent</PaperLink>.
