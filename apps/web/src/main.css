@@ -19,6 +19,26 @@
     flex-direction: column;
 }
 
+/* A page that comes or leaves with the one before it (`Turn`) */
+.turn {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    /* its edge while it slides; at rest that's outside the view */
+    outline: var(--paper-border-width) solid var(--paper-border);
+}
+
+/* What was under it is there again */
+.leaves {
+    z-index: var(--paper-z-raised);
+}
+
+/* A panel's own page */
+.panel-page {
+    background: var(--paper-surface-app);
+}
+
 /* On a phone the open file covers the page around it too */
 .browser {
     flex: 1;

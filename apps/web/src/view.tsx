@@ -89,6 +89,7 @@ import { pressed, Screen, type Wire } from "./screen";
 import type { Ref } from "./listing";
 import type { Node } from "./tree";
 import { lang, say } from "./words";
+import { Turn } from "./turn";
 
 /** How many small pictures are kept. */
 const SMALLS = 500;
@@ -785,9 +786,20 @@ const PARTS: Record<string, Part> = {
         const phone = createPaperCompact();
         // PaperUI goes by what's made first, so these are there before the places in what's under them
         const steps = createMemo(indexArray(() => props.node.places as { title: string; onBack: unknown }[], (place) => <Step place={place()} />));
+        const depth = () => props.node.places.filter((place: Node) => place.onBack !== null).length;
+        // The menus and dialogs over the page come after it, and don't move with it
+        const pages = () => {
+            const over = props.node.children.findIndex(({ is }: Node) => is === "PaperModal" || is === "PaperContextMenu");
+            return over < 0 ? props.node.children.length : over;
+        };
         return (
-            <div class="view" classList={{ page: phone() && props.node.places.some((place: Node) => place.onBack !== null) }}>
-                <Children of={(steps(), props.node.children)} />
+            <div class="view">
+                <Turn page={(steps(), props.node.children[0]?.id)} depth={depth()}>
+                    <div class="view" classList={{ page: phone() && depth() > 0 }}>
+                        <Children of={props.node.children.slice(0, pages())} />
+                    </div>
+                </Turn>
+                <Children of={props.node.children.slice(pages())} />
             </div>
         );
     },

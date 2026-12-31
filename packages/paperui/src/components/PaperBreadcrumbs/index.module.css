@@ -36,6 +36,30 @@
     max-width: 65%;
 }
 
+.arrives {
+    animation: PaperBreadcrumbsArrive var(--paper-medium-transition) var(--paper-ease-emphasized) backwards;
+}
+
+.leaves {
+    flex-shrink: 0;
+    pointer-events: none;
+    animation: PaperBreadcrumbsLeave var(--paper-short-transition) var(--paper-ease-standard) forwards;
+}
+
+@keyframes PaperBreadcrumbsArrive {
+    from {
+        opacity: 0;
+        transform: translateX(calc(-1 * var(--paper-uigap-half)));
+    }
+}
+
+@keyframes PaperBreadcrumbsLeave {
+    to {
+        opacity: 0;
+        transform: translateX(calc(-1 * var(--paper-uigap-half)));
+    }
+}
+
 .more {
     display: none;
     flex-shrink: 0;

@@ -27,7 +27,7 @@ use gpui::{
 use paper::{PaperRole, Preferences, ThemeChoice, lang::Strings, strings};
 
 pub use canvas::Rise;
-pub use draw::{BAND, Face, Ring, badge, browse, hint, icon, layered, loader, progress};
+pub use draw::{BAND, Face, Ring, badge, browse, hint, icon, layered, left_steps, loader, progress, trail_mark};
 pub use files::Handed;
 pub use motion::Touch;
 pub use picture::Picture;

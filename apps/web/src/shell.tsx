@@ -29,6 +29,7 @@ import { onEscape, Rising } from "./home/grid";
 import { connect, HOME, SETTINGS, type Control, type Loss, type Opens, type PanelInfo, type Preferences } from "./link";
 import { followProblems, PanelProblems } from "./problems";
 import { changed, tidy, type Node, type Sent } from "./tree";
+import { Turn } from "./turn";
 import { View, ViewRoot } from "./view";
 import { bytesOf, CONTROL, pack, packStream, STREAM, streamOf, textOf, VIEW, type Frame } from "./wire";
 import { inWords, lang, readPanel, say } from "./words";
@@ -251,30 +252,21 @@ function Shell(way: Way) {
     const detail = (why: Loss) => (why.is === "failed" ? why.detail : undefined);
     // Settings is a dialog of its own, over Home
     const over = createMemo(() => open()?.panel.id === SETTINGS && !open()!.lost());
-    const isCovered = () => !!open() && !over();
+    const inPanel = createMemo(() => !!open() && !over() && !refused() && link.state() !== "connecting");
+    /** A panel still comes over Home, or leaves it. */
+    const [turning, setTurning] = createSignal(false);
+    const isCovered = () => inPanel() && !turning();
+    let launcher: HTMLElement | undefined;
     const waiting = <PaperLoader loaderStatus="indeterminate" size="large" centered delay={400} />;
     return (
         <>
             <Show when={link.state() !== "connecting" && !refused()}>
                 <Home />
             </Show>
-            <Switch>
-                <Match when={refused()}>
-                    {(refused) => (
-                        <PaperFlex fullWidth fullHeight center>
-                            <Show
-                                when={refused().reason === "pass"}
-                                fallback={<PaperEmptyState icon="error" title={say("app", "failed.title")} description={say("app", "failed.different")} />}
-                            >
-                                <PaperEmptyState icon="lock_clock" title={say("app", "expired.title")} description={say("app", "expired.body")} />
-                            </Show>
-                        </PaperFlex>
-                    )}
-                </Match>
-                <Match when={link.state() === "connecting"}>{waiting}</Match>
-                <Match when={!over() && open()} keyed>
+            <Turn page={inPanel() ? "panel" : undefined} depth={inPanel() ? 1 : 0} under={() => launcher} onTurning={setTurning}>
+                <Show when={open()} keyed>
                     {(open) => (
-                        <PaperFlex fullWidth fullHeight>
+                        <PaperFlex fullWidth fullHeight class={phone() ? "panel-page" : undefined}>
                             <Bar open={open} />
                             <Show
                                 when={open.lost()}
@@ -296,8 +288,23 @@ function Shell(way: Way) {
                             </Show>
                         </PaperFlex>
                     )}
+                </Show>
+            </Turn>
+            <Switch>
+                <Match when={refused()}>
+                    {(refused) => (
+                        <PaperFlex fullWidth fullHeight center>
+                            <Show
+                                when={refused().reason === "pass"}
+                                fallback={<PaperEmptyState icon="error" title={say("app", "failed.title")} description={say("app", "failed.different")} />}
+                            >
+                                <PaperEmptyState icon="lock_clock" title={say("app", "expired.title")} description={say("app", "expired.body")} />
+                            </Show>
+                        </PaperFlex>
+                    )}
                 </Match>
-                <Match when={open()} keyed>
+                <Match when={link.state() === "connecting"}>{waiting}</Match>
+                <Match when={over() && open()} keyed>
                     {(open) => (
                         <div class="over">
                             <Show when={open.shown.root}>{(root) => <ViewRoot view={open.view} root={root()} />}</Show>
@@ -365,6 +372,7 @@ function Shell(way: Way) {
         };
         return (
             <main
+                ref={launcher}
                 class="home"
                 classList={{ raised: raised() }}
                 hidden={isCovered()}

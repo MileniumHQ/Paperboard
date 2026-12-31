@@ -166,10 +166,12 @@ impl Pen<'_, '_> {
         let last = crumbs.len();
         // On a phone, those between the title and the last are behind one
         let hidden = if crate::inside(self.window).size.width < px(beside::PANEL) && last > 2 { 1..last - 1 } else { 0..0 };
-        let titles = std::iter::once(title).chain(crumbs.iter().map(String::as_str)).enumerate().filter(|(place, _)| !hidden.contains(place));
+        let titles: Vec<_> = std::iter::once(title).chain(crumbs.iter().map(String::as_str)).map(|own| SharedString::from(own.to_string())).collect();
+        let moves = Steps::of(&at.child("steps").id(), &titles, self.window, self.cx);
+        let titles = titles.into_iter().enumerate().filter(|(place, _)| !hidden.contains(place));
         let steps: Vec<_> = titles
             .map(|(place, title)| {
-                let title = SharedString::from(if hidden.end > 0 && place == hidden.end { "…" } else { title });
+                let title = if hidden.end > 0 && place == hidden.end { "…".into() } else { title };
                 let at = at.child(place);
                 let words = div().id(at.id()).min_w_0().truncate().child(title);
                 let words = match place {
@@ -185,8 +187,9 @@ impl Pen<'_, '_> {
                 };
                 let step = div().flex().items_center().gap(px(t::UIGAP_SIXTH)).min_w_0();
                 let step = if place == last && place > 0 { step.flex_none().max_w(relative(0.65)) } else { step.flex_shrink(if place == 0 { 1. } else { 2. }) };
-                step.when(place > 0, |own| own.child(icon("chevron_right", t::ICON_SIZE_SMALL).text_color(theme.text_faint))).child(words)
+                Steps::moved(step, moves.come[place]).when(place > 0, |own| own.child(trail_mark(theme))).child(words)
             })
+            .chain(left_steps(&moves, theme))
             .collect();
         div().flex_1().min_w_0().overflow_hidden().flex().items_center().gap(px(t::UIGAP_SIXTH)).text_size(px(t::TEXT_SIZE_2)).children(steps)
     }
@@ -286,4 +289,23 @@ fn knob(at: Place, held: Rc<Cell<Option<Bounds<Pixels>>>>, round: f32, theme: Th
         window.paint_quad(face);
     };
     canvas(|_, _, _| {}, paint).absolute().inset_0()
+}
+
+/// What's between two steps of a trail.
+pub fn trail_mark(theme: Theme) -> Div {
+    icon("chevron_right", t::ICON_SIZE_SMALL).text_color(theme.text_faint)
+}
+
+/// The steps of a trail that were left, while they fade.
+pub fn left_steps(moves: &Steps, theme: Theme) -> impl Iterator<Item = Div> {
+    let last = moves.left.len().saturating_sub(1);
+    moves.left.iter().enumerate().map(move |(place, title)| {
+        let words = div().min_w_0().truncate().child(title.clone());
+        let words = match place == last {
+            true => words.font_weight(FontWeight::SEMIBOLD),
+            false => words.font_weight(FontWeight::MEDIUM).text_color(theme.text_subtle),
+        };
+        let step = div().flex().flex_none().items_center().gap(px(t::UIGAP_SIXTH)).child(trail_mark(theme)).child(words);
+        Steps::moved(step, moves.goes)
+    })
 }

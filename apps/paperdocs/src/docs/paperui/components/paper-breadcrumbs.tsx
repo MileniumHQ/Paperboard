@@ -15,6 +15,7 @@ export default function PaperBreadcrumbsDoc() {
             <PaperText preset="body" as="p">
                 PaperBreadcrumbs says where the person is, from the page or dialog inward, on one line.
                 PaperPageBar, PaperSlidePage and PaperModal draw it in their bars.
+                A crumb that is added slides in from the one before it, and fades back once it is gone.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="usage">Usage</PaperText>

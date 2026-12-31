@@ -27,3 +27,17 @@ test("the places between, behind \"…\" on a phone, each go back to theirs unle
     expect(went).toEqual([1]);
     expect(screen.queryByRole("menuitem")).toBeNull();
 });
+
+test("a place that's left fades and is gone, and one that's named anew stays the same", () => {
+    const [crumbs, setCrumbs] = createSignal(["My server", "Players"]);
+    render(() => <PaperBreadcrumbs title="Game Server" crumbs={crumbs()} />);
+    const players = screen.getByText("Players");
+    setCrumbs(["My server", "Backups"]);
+    expect(screen.getByText("Backups")).toBe(players);
+    setCrumbs([]);
+    const leaving = screen.getByText("My server").closest("[aria-hidden]")!;
+    expect(leaving).not.toBeNull();
+    fireEvent.animationEnd(leaving);
+    expect(screen.queryByText("My server")).toBeNull();
+    expect(screen.queryByText("Backups")).toBeNull();
+});

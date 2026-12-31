@@ -19,7 +19,7 @@ use paper::{
 };
 use paperui::{
     self as ui, Out, PaperView, Picture, Rise, Theme, Touch, dates, icon,
-    motion::{risen, toward},
+    motion::{Steps, arrives, comes, goes, risen, toward},
     tint,
 };
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -1007,7 +1007,7 @@ impl Shell {
             .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
             .child(back)
             .children(picture)
-            .child(self.draw_trail(open, narrow, cx))
+            .child(self.draw_trail(open, narrow, window, cx))
             .children(self.draw_update(window, cx))
     }
 
@@ -1015,18 +1015,16 @@ impl Shell {
     /// the middle until it does.
     fn draw_open(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let Some((view, is_empty)) = self.open.as_ref().map(|open| (open.view, open.paper.read(cx).is_empty() && !open.lost)) else { return div() };
-        let mut along = |name: &'static str, from: f32, to: f32, time, ease| toward((name, view), from, to, time, ease, window, cx);
-        let there = f32::from(u8::from(!is_empty));
-        let comes = along("comes", 0., there, ui::MEDIUM_TRANSITION, ui::EASE_EMPHASIZED);
-        let waits = along("waits", 1., 1. - there, ui::SHORT_TRANSITION, ui::EASE_STANDARD);
-        let strip = along("strip", 0., 1., ui::MID_TRANSITION, ui::EASE_EMPHASIZED);
-        let leaves = along("leaves", 1., 0., ui::SHORT_TRANSITION, ui::EASE_STANDARD);
+        let comes = comes(("comes", view), !is_empty, window, cx);
+        let waits = toward(("waits", view), 1., f32::from(u8::from(is_empty)), ui::SHORT_TRANSITION, ui::EASE_STANDARD, window, cx);
+        let strip = toward(("strip", view), 0., 1., ui::MID_TRANSITION, ui::EASE_EMPHASIZED, window, cx);
+        let leaves = goes(("leaves", view), window, cx);
         let launcher = (leaves > 0. && self.gone.is_none()).then(|| self.draw_home(window, cx).absolute().inset_0().opacity(leaves));
         let Some(open) = &self.open else { return div() };
         open.paper.update(cx, |paper, _| paper.top = px(frame::HEIGHT));
         let inside = match open.lost {
             true => div().size_full().child(self.notice.clone()),
-            false => risen(div().size_full(), comes, ui::UIGAP).child(open.paper.clone()),
+            false => arrives(div().size_full(), comes).child(open.paper.clone()),
         };
         let slow = waits > 0. && open.since.elapsed() >= PATIENCE;
         let icon = self.panels.iter().find(|panel| panel.id == open.panel).filter(|_| slow).map(|panel| {
@@ -1041,18 +1039,19 @@ impl Shell {
     }
 
     /// The panel, and where someone is in it. PaperUI's `PaperBreadcrumbs`.
-    fn draw_trail(&self, open: &Open, narrow: bool, cx: &mut Context<Self>) -> Div {
+    fn draw_trail(&self, open: &Open, narrow: bool, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let theme = Theme::now(cx);
         let name = self.name_of(&open.panel);
-        let places = if open.lost { &[] } else { open.paper.read(cx).places() };
+        let places = if open.lost { Vec::new() } else { open.paper.read(cx).places().to_vec() };
         // A first place named as the panel is (Drive's own folder) isn't said twice
         let unsaid = usize::from(places.first().is_some_and(|place| place.title == name && place.back.is_none()));
         let places = &places[unsaid..];
         let last = places.len();
         // On a phone, those between the panel and the last are behind one
         let hidden = if narrow && last > 2 { 1..last - 1 } else { 0..0 };
-        let titles = std::iter::once(&name).chain(places.iter().map(|place| &place.title)).enumerate();
-        let steps = titles.filter(|(at, _)| !hidden.contains(at)).map(|(at, title)| {
+        let titles: Vec<_> = std::iter::once(&name).chain(places.iter().map(|place| &place.title)).cloned().collect();
+        let moves = Steps::of(&("trail", open.view).into(), &titles, window, cx);
+        let steps = titles.iter().enumerate().filter(|(at, _)| !hidden.contains(at)).map(|(at, title)| {
             let title = if hidden.end > 0 && at == hidden.end { SharedString::from("…") } else { title.clone() };
             let words = div().id(("step", at)).min_w_0().truncate().child(title);
             let words = match at {
@@ -1069,8 +1068,9 @@ impl Shell {
             });
             let step = div().flex().items_center().gap(px(ui::UIGAP_SIXTH)).min_w_0();
             let step = if at == last && at > 0 { step.flex_none().max_w(relative(0.65)) } else { step.flex_shrink(if at == 0 { 1. } else { 2. }) };
-            step.when(at > 0, |own| own.child(icon("chevron_right", ui::ICON_SIZE_SMALL).text_color(theme.text_faint))).child(words)
+            Steps::moved(step, moves.come[at]).when(at > 0, |own| own.child(ui::trail_mark(theme))).child(words)
         });
+        let steps = steps.chain(ui::left_steps(&moves, theme));
         div().flex_1().min_w_0().overflow_hidden().flex().items_center().gap(px(ui::UIGAP_SIXTH)).text_size(px(ui::TEXT_SIZE_2)).children(steps)
     }
 
@@ -1224,7 +1224,7 @@ impl Render for Shell {
             None if self.views.is_none() => waiting(self.since, window, cx),
             None => {
                 let gone = self.gone.as_ref().map(|gone| (gone.view, gone.paper.clone())).filter(|(_, paper)| !paper.read(cx).is_empty());
-                let share = gone.as_ref().map_or(0., |(view, _)| toward(("goes", *view), 1., 0., ui::SHORT_TRANSITION, ui::EASE_STANDARD, window, cx));
+                let share = gone.as_ref().map_or(0., |(view, _)| goes(("goes", *view), window, cx));
                 let gone = match gone {
                     Some((_, paper)) if share > 0. => Some(div().absolute().inset_0().pt(px(frame::HEIGHT)).opacity(share).child(paper)),
                     Some(_) => {

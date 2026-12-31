@@ -1,4 +1,4 @@
-import { children, For, Show, type JSX } from "solid-js";
+import { children, createComputed, createSignal, For, Index, on, onMount, Show, type JSX } from "solid-js";
 import { PaperContextMenu, PaperContextMenuItem, useContextMenuState } from "../PaperContextMenu";
 import { PaperIcon } from "../PaperIcon";
 import { PaperText } from "../PaperText";
@@ -25,7 +25,8 @@ export interface PaperBreadcrumbsProps {
 /**
  * "Title › Crumb › Crumb" on one line. The last place keeps its whole name
  * and the ones before it shorten; on a phone, those between it and the
- * title are behind one "…" when there are several.
+ * title are behind one "…" when there are several. A place that's gone into
+ * comes out of the one before it, and fades back there once it's left.
  */
 export function PaperBreadcrumbs(props: PaperBreadcrumbsProps) {
     const last = (index: number) => index === (props.crumbs?.length ?? 0) - 1;
@@ -41,6 +42,19 @@ export function PaperBreadcrumbs(props: PaperBreadcrumbsProps) {
     );
     const several = () => (props.crumbs?.length ?? 0) > 2;
     const menu = useContextMenuState();
+    // what the trail starts with is there at once
+    let started = false;
+    onMount(() => (started = true));
+    const [left, setLeft] = createSignal<readonly string[]>([]);
+    createComputed(
+        on(
+            () => [...(props.crumbs ?? [])],
+            (now, before = []) => {
+                if (now.length !== before.length) setLeft(before.slice(now.length));
+                return now;
+            },
+        ),
+    );
     return (
         <span class={cx(styles.trail, several() ? styles.several : "", props.class)}>
             {place(
@@ -74,23 +88,34 @@ export function PaperBreadcrumbs(props: PaperBreadcrumbsProps) {
                     </PaperContextMenu>
                 </span>
             </Show>
-            <For each={props.crumbs}>
+            {/* by where each is: another one in the same place takes over, and only those at the end come and go */}
+            <Index each={props.crumbs}>
                 {(crumb, index) => (
-                    <span class={cx(styles.place, last(index()) ? styles.lastPlace : "")}>
+                    <span class={cx(styles.place, last(index) ? styles.lastPlace : "", started ? styles.arrives : "")}>
                         <PaperIcon class={styles.separator} aria-hidden="true">chevron_right</PaperIcon>
                         {place(
-                            index,
+                            () => index,
                             () => <PaperText
                                 class={styles.crumb}
-                                aria-current={current(index())}
-                                classList={{ [styles.current]: last(index()) }}
+                                aria-current={current(index)}
+                                classList={{ [styles.current]: last(index) }}
                                 size={2}
-                                weight={last(index()) ? 700 : 600}
-                                color={last(index()) ? undefined : "text-subtle"}
+                                weight={last(index) ? 700 : 600}
+                                color={last(index) ? undefined : "text-subtle"}
                             >
-                                {crumb}
+                                {crumb()}
                             </PaperText>,
                         )}
+                    </span>
+                )}
+            </Index>
+            <For each={left()}>
+                {(crumb, index) => (
+                    <span class={cx(styles.place, styles.leaves)} aria-hidden="true" onAnimationEnd={() => setLeft([])}>
+                        <PaperIcon class={styles.separator}>chevron_right</PaperIcon>
+                        <PaperText class={styles.crumb} size={2} weight={index() === left().length - 1 ? 700 : 600} color={index() === left().length - 1 ? undefined : "text-subtle"}>
+                            {crumb}
+                        </PaperText>
                     </span>
                 )}
             </For>
