@@ -28,7 +28,7 @@ type Handler = (value: unknown) => unknown;
 
 const KEPT = 20;
 const HEAD = 9;
-const [CONTROL, VIEW] = [0, 1];
+const [CONTROL, VIEW, STREAM] = [0, 1, 2];
 
 function given(name: string): string {
     const value = process.env[name];
@@ -47,8 +47,8 @@ let version = 0;
 const place = given("PAPERBOARD_SOCKET");
 const socket = connect(process.platform === "win32" ? readFileSync(place, "utf8") : place);
 
-function send(kind: number, to: number, message: object) {
-    const body = Buffer.from(JSON.stringify(message));
+function send(kind: number, to: number, message: object | Buffer) {
+    const body = Buffer.isBuffer(message) ? message : Buffer.from(JSON.stringify(message));
     const head = Buffer.alloc(4 + HEAD);
     head.writeUInt32LE(HEAD + body.length, 0);
     head.writeUInt8(kind, 4);
@@ -113,8 +113,10 @@ let ready = () => {};
 function hear(kind: number, from: number, message: any) {
     if (kind === CONTROL) {
         if (message.is === "openView" && !message.by && !message.computer) windows.set(message.view, open(message.view, message.lang));
-        else if (message.is === "closeView") windows.delete(message.view);
-        else if (message.is === "secrets") {
+        else if (message.is === "closeView") {
+            windows.delete(message.view);
+            for (const own of printed.values()) own.leave(message.view);
+        } else if (message.is === "secrets") {
             if (message.why) console.error(`The saved secrets can't be read: ${message.why}`);
             kept = message.values ?? {};
         } else if (message.is === "secretNotKept") for (const window of windows.values()) window.toast(message.why, "", "danger");
@@ -131,7 +133,92 @@ function hear(kind: number, from: number, message: any) {
     else if (message.is === "askPicture") {
         const picture = pictures.get(message.name);
         if (picture) send(VIEW, from, { is: "picture", name: message.name, data: Buffer.from(picture).toString("base64") });
+    } else if (message.is === "fetch") {
+        const own = printed.get(message.file);
+        if (own) own.show(from, message.stream);
+        else send(VIEW, from, { is: "noFile", stream: message.stream, why: `This panel has no ${message.file}` });
+    } else if (message.is === "drawn") for (const own of printed.values()) own.drawn(from, message.stream, message.bytes);
+    else if (message.is === "unwatch") for (const own of printed.values()) own.leave(from, message.stream);
+}
+
+/** What a line in a `PaperConsole` is: what a program said, or what someone told it. */
+export type LineKind = "output" | "command" | "info" | "warn" | "error";
+interface Reader {
+    window: number;
+    stream: number;
+    /** The number of the line it gets next. */
+    next: number;
+    /** How many bytes are on their way to it. */
+    under: number;
+}
+const LINES = 1000;
+const MOST_UNDER = 256 * 1024;
+
+class Printed {
+    private lines: string[] = [];
+    /** How many lines are gone. Never none, so that whoever has nothing yet has missed some. */
+    private gone = 1;
+    private readers: Reader[] = [];
+    /** For the `file` of a `PaperConsole`. */
+    constructor(readonly file: string) {}
+
+    /** Adds to its end. What has several lines becomes several. Colors that a program printed are shown. */
+    add(text: string, type: LineKind = "output") {
+        for (const content of text.replace(/\r?\n$/, "").split(/\r?\n/)) this.lines.push(line(type, content));
+        const over = this.lines.length - LINES;
+        if (over > 0) {
+            this.lines.splice(0, over);
+            this.gone += over;
+        }
+        this.feed();
     }
+    clear() {
+        this.gone += this.lines.length + 1;
+        this.lines = [];
+        this.feed();
+    }
+
+    /** @internal */
+    show(window: number, stream: number) {
+        send(VIEW, window, { is: "file", stream, info: { live: true } });
+        this.readers.push({ window, stream, next: 0, under: 0 });
+        this.feed();
+    }
+    /** @internal */
+    drawn(window: number, stream: number, bytes: number) {
+        const reader = this.readers.find((own) => own.window === window && own.stream === stream);
+        if (reader) reader.under -= bytes;
+        this.feed();
+    }
+    /** @internal */
+    leave(window: number, stream?: number) {
+        this.readers = this.readers.filter((own) => own.window !== window || (stream !== undefined && own.stream !== stream));
+    }
+
+    // Whoever falls behind misses the middle of a flood
+    private feed() {
+        const end = this.gone + this.lines.length;
+        for (const reader of this.readers) {
+            if (reader.next === end || reader.under > MOST_UNDER) continue;
+            const text = (reader.next < this.gone ? line("clear", "") : "") + this.lines.slice(Math.max(0, reader.next - this.gone)).join("");
+            const bytes = Buffer.from(text);
+            const head = Buffer.alloc(4);
+            head.writeUInt32LE(reader.stream, 0);
+            send(STREAM, reader.window, Buffer.concat([head, bytes]));
+            reader.under += bytes.length;
+            reader.next = end;
+        }
+    }
+}
+const line = (type: LineKind | "clear", content: string) => `${JSON.stringify({ type, content: content.slice(0, 8000) })}\n`;
+const printed = new Map<string, Printed>();
+
+/** What something printed, for a `PaperConsole`: the last 1000 lines by this name, which is the same one each time. */
+export function output(name: string): Printed {
+    const file = `console/${name}`;
+    const own = printed.get(file) ?? new Printed(file);
+    printed.set(file, own);
+    return own;
 }
 
 let waiting = Buffer.alloc(0);

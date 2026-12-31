@@ -17,7 +17,7 @@ const source = (name: string) => readFileSync(join(root, "packages/paper/src", n
 const [components, names] = [source("component.rs"), source("names.rs")];
 
 // Home's own canvas, and what only makes sense with a widget or with files, which `paperboard.ts` has nothing for
-const LEFT_OUT = /^Paper(Widget|File|Map$|Terminal$|Console$|Clock$|StyledInput$)/;
+const LEFT_OUT = /^Paper(Widget|File|Map$|Terminal$|Clock$|StyledInput$)/;
 /** What a handler is given, where that isn't in its notes in a way that TypeScript could read. */
 const GIVEN: Record<string, string> = {
     "PaperToggle.onChange": "boolean",
@@ -28,7 +28,7 @@ const GIVEN: Record<string, string> = {
     "PaperModal.onNavigate": "number",
     "PaperPageBar.onNavigate": "number",
 };
-const GIVEN_TEXT = /^PaperInput\.on(Input|Submit|Change)$|\.onValueChange$/;
+const GIVEN_TEXT = /^PaperInput\.on(Input|Submit|Change)$|^PaperConsole\.onCommand$|\.onValueChange$/;
 
 const camel = (name: string) => name.replace(/^r#/, "").replace(/_(\w)/g, (_, letter: string) => letter.toUpperCase());
 const kebab = (name: string) => name.replace(/(?<=[a-z])(?=[A-Z])/g, "-").toLowerCase();

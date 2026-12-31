@@ -854,6 +854,23 @@ export interface PaperStripesProps {
     stripes?: string[];
 }
 
+/** What a program says, a line at a time, and a field to answer it. The lines are in `file`, a `live` one if there may be more: each is a `ConsoleLine` as JSON, and ends in a line break. */
+export interface PaperConsoleProps {
+    /** With the same key, another file's lines take the place of these once they're there. */
+    key?: string;
+    file?: string;
+    /** It's a text from a file: its lines are close together, without marks or colors for what they are. */
+    plain?: boolean;
+    showInput?: boolean;
+    placeholder?: string;
+    /** The icon before what's typed. */
+    prompt?: string;
+    /** Sent with what was typed, at Enter. */
+    onCommand?: (value: string) => unknown;
+    /** Shown while there are no lines. */
+    empty?: Children;
+}
+
 export const PaperFlex = make<PaperFlexProps>("PaperFlex", ["children"]);
 export const PaperPage = make<PaperPageProps>("PaperPage", ["children"]);
 export const PaperPanel = make<PaperPanelProps>("PaperPanel", ["menu", "children"]);
@@ -913,3 +930,4 @@ export const PaperContextMenuItem = make<PaperContextMenuItemProps>("PaperContex
 export const PaperContextMenuSub = make<PaperContextMenuSubProps>("PaperContextMenuSub", ["children"]);
 export const PaperContextMenuHeader = make<PaperContextMenuHeaderProps>("PaperContextMenuHeader", []);
 export const PaperStripes = make<PaperStripesProps>("PaperStripes", []);
+export const PaperConsole = make<PaperConsoleProps>("PaperConsole", ["empty"]);
