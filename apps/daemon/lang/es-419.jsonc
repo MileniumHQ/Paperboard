@@ -72,7 +72,13 @@
             "needsNewer": "Necesita Paperboard {needed} o posterior, y esta computadora tiene {running}. Se actualiza cuando Paperboard se actualice aquí.",
             "held": "Una ventana lo muestra. Se actualiza cuando se cierre.",
             "didNotStart": "La versión {version} no inició, así que no se usa.",
-            "linked": "Se ejecuta desde la carpeta donde alguien trabaja en él, así que no se puede quitar aquí."
+            "linked": "Se ejecuta desde la carpeta donde alguien trabaja en él, así que no se puede quitar aquí.",
+            "retired": {
+                "title": "{name} ya no está",
+                "agents": "Sus chats y archivos siguen en esta computadora.",
+                "blocks": "Tus flujos ya no se ejecutan. Sus archivos siguen en esta computadora. Los scripts en Configuración los reemplazan.",
+                "botCreator": "Tus bots ya no se ejecutan. Sus archivos y tokens siguen en esta computadora. Un script en Configuración puede ejecutar un bot en su lugar."
+            }
         },
         "own": {
             "notThere": "No hay nada en {path} en esta computadora. Tiene que ser la ruta completa de una carpeta o un archivo .zip.",

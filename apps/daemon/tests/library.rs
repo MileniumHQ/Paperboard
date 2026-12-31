@@ -225,6 +225,31 @@ async fn an_older_panel_is_replaced_and_one_that_was_removed_goes() {
     until(|| !daemon.dir.path().join("panels").join(format!(".old-{OTHER}")).exists()).await;
 }
 
+/// v0.5 had panels that this version doesn't.
+#[tokio::test]
+async fn a_retired_panel_is_said_to_be_gone_and_leaves_what_people_had() {
+    const BOTS: &str = "dev.paperboard.botcreator";
+    let registry = Registry::start();
+    let daemon = registry.daemon(|home| {
+        let folder = home.join("panels").join(BOTS);
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("manifest.json"), json!({ "id": BOTS, "name": "Bot Creator", "version": "0.5.0", "service": "./dist/service.js" }).to_string())
+            .unwrap();
+        fs::create_dir_all(home.join("files").join(BOTS)).unwrap();
+        fs::write(home.join("files").join(BOTS).join("bots.json"), "{}").unwrap();
+    });
+    let (mut app, line) = blocks(&daemon).await;
+    let read = || json!({ "is": "read", "block": "problems" });
+    let told = ask(&mut app, line, read()).await;
+    let problem = told[0].clone();
+    assert_eq!((&problem["panel"], &problem["title"]), (&json!(paper::SETTINGS), &json!("Bot Creator is gone")), "{told}");
+    assert!(lines(&daemon).iter().all(|own| !own.0.contains(BOTS)), "other computers aren't to get it");
+
+    assert_eq!(ask(&mut app, line, json!({ "is": "run", "block": "dismiss-problem", "inputs": { "problem": problem } })).await, Value::Null);
+    assert_eq!(ask(&mut app, line, read()).await, json!([]));
+    assert!(!daemon.dir.path().join("panels").join(BOTS).exists() && daemon.dir.path().join("files").join(BOTS).join("bots.json").is_file());
+}
+
 /// Nothing of one that's disabled runs, until it's enabled.
 #[tokio::test]
 async fn a_disabled_panel_does_not_run() {

@@ -60,6 +60,19 @@ pub fn problem(key: &'static str) -> Problem {
     Problem::new(&WORDS, key)
 }
 
+/// Panels of v0.5 that this version doesn't have, with the words for what became of what people had in them.
+/// TODO(remove after v0.7)
+const RETIRED: [(&str, &str); 3] = [
+    ("dev.paperboard.agents", "library.retired.agents"),
+    ("dev.paperboard.blocks", "library.retired.blocks"),
+    ("dev.paperboard.botcreator", "library.retired.botCreator"),
+];
+
+/// Whether there's no newer version of it, and never will be.
+pub fn is_retired(id: &str) -> bool {
+    RETIRED.iter().any(|own| own.0 == id)
+}
+
 /// What the panels here are told apart by.
 pub struct Here {
     pub panels: Vec<Panel>,
@@ -246,6 +259,13 @@ pub fn keep(home: &Path, here: &Here, peers: Peers, events: mpsc::UnboundedSende
         waiting: BTreeMap::new(),
         far: None,
     };
+    // Said until someone dismisses it, which takes away the panel and none of what they had in it
+    for (id, why) in RETIRED {
+        if let Some(name) = library.older.get(id) {
+            let title = (&problem("library.retired.title").with("name", name)).into();
+            library.tell(Event::PanelTrouble(id.into(), Some(Report { title, why: (&problem(why)).into() })));
+        }
+    }
     spawn_local(async move {
         let mut look = Instant::now() + FIRST_LOOK;
         loop {
@@ -331,7 +351,7 @@ impl Library {
     fn due(&mut self) -> Result<Option<Due>> {
         let has = |id: &String| self.installed.contains_key(id) || self.linked.contains(id) || self.uploaded.contains(id);
         // Those from before there was such a list, and versions that are news to it
-        for id in self.installed.keys().chain(self.older.keys()) {
+        for id in self.installed.keys().chain(self.older.keys()).filter(|id| !is_retired(id)) {
             self.peers.name_panel(id, false)?;
         }
         for (id, (version, _)) in &self.installed {
@@ -344,7 +364,7 @@ impl Library {
             if !is_there && (self.installed.contains_key(id) || self.older.contains_key(id)) {
                 return Ok(Some(Due::Remove(id.clone())));
             }
-            if *is_there && !has(id) {
+            if *is_there && !has(id) && !is_retired(id) {
                 return Ok(Some(Due::Get(id.clone())));
             }
         }

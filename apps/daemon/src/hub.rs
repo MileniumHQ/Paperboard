@@ -67,9 +67,6 @@ const PING: Duration = Duration::from_secs(15);
 /// The longest between two tries to bring back a line to another computer.
 const LINE: Duration = Duration::from_secs(30);
 
-/// What went wrong with having a panel here is one problem of it.
-const LIBRARY: &str = "library";
-
 type ConnId = u64;
 type AppId = u64;
 type FarId = u64;
@@ -483,7 +480,7 @@ impl Hub {
                 // quiet: whoever asked may have gone
                 let _ = told.send(self.take_out(&id, data).map_err(|error| packages::problem(&error)));
             }
-            Event::PanelTrouble(id, report) => self.own_blocks.report(&id, LIBRARY, report),
+            Event::PanelTrouble(id, report) => self.own_blocks.trouble(&id, self.place_of(&id).is_some(), report),
             Event::Alone(changes) => return changes == self.app_changes,
             Event::Forgotten(app, away) => {
                 if self.apps.get(&app).is_some_and(|app| app.conn.is_none() && app.away == away) {

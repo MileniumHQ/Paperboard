@@ -73,7 +73,14 @@
             "needsNewer": "It needs Paperboard {needed} or newer, and this computer has {running}. It updates once Paperboard here does.",
             "held": "A window shows it. It updates once that's closed.",
             "didNotStart": "Version {version} didn't start, so it isn't used.",
-            "linked": "It runs from the folder that someone works on, so it can't be removed here."
+            "linked": "It runs from the folder that someone works on, so it can't be removed here.",
+            // a panel of v0.5 that this version doesn't have
+            "retired": {
+                "title": "{name} is gone",
+                "agents": "Its chats and files are still on this computer.",
+                "blocks": "Your flows don't run anymore. Their files are still on this computer. Scripts in Settings take their place.",
+                "botCreator": "Your bots don't run anymore. Their files and tokens are still on this computer. A script in Settings can run a bot instead."
+            }
         },
         "own": {
             "notThere": "There's nothing at {path} on this computer. It has to be the full path of a folder or .zip file.",

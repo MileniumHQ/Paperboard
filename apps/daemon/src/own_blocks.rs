@@ -8,7 +8,7 @@ use std::{
 };
 
 use paper::{
-    ComputerInfo, PanelInfo, Report, Words,
+    ComputerInfo, PanelInfo, Report, SETTINGS, Words,
     blocks::{Blocks, Choice, Inputs, Offer, Reply, Said, command, event, field, flag, kind, number, own, text, value},
     is_own, is_under,
     lang::{Strings, in_words},
@@ -23,6 +23,9 @@ static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
 
 /// How many problems of one panel are kept.
 const MOST: usize = 20;
+
+/// What went wrong with having a panel here is one problem of it.
+const LIBRARY: &str = "library";
 
 #[derive(Default)]
 pub struct OwnBlocks {
@@ -62,8 +65,22 @@ impl OwnBlocks {
         }
     }
 
+    /// A panel can't be had here, or can again. One that isn't here has no tile, so that's a problem of Settings.
+    pub fn trouble(&mut self, panel: &str, is_here: bool, report: Option<Report>) {
+        let missing = format!("{LIBRARY}/{panel}");
+        match report {
+            Some(report) if is_here => self.report(panel, LIBRARY, Some(report)),
+            Some(report) => self.report(SETTINGS, &missing, Some(report)),
+            None => {
+                self.report(panel, LIBRARY, None);
+                self.report(SETTINGS, &missing, None);
+            }
+        }
+    }
+
     /// A panel is gone, and what was wrong in it.
     pub fn forget(&mut self, panel: &str) {
+        self.trouble(panel, false, None);
         if self.problems.remove(panel).is_some_and(|own| !own.is_empty()) {
             self.blocks.changed("problems");
         }
@@ -123,6 +140,9 @@ impl OwnBlocks {
             "dismiss-problem" => {
                 let problem = call.inputs.get("problem").cloned().unwrap_or_default();
                 let of = |key: &str| problem[key].as_str().unwrap_or_default();
+                if let Some(gone) = of("key").strip_prefix(LIBRARY).and_then(|own| own.strip_prefix('/')).filter(|own| library::is_retired(own)) {
+                    return Some((Wish::Remove { data: false }, gone.into(), call.reply));
+                }
                 self.report(of("panel"), of("key"), None);
                 Ok(Value::Null)
             }
