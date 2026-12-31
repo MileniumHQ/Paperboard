@@ -191,7 +191,7 @@ impl Shell {
         Some(ui::Ring::on(button, &focus, theme, window))
     }
 
-    /// The list that's open. PaperUI's `PaperPopover`.
+    /// The list that's open. PaperUI's `PaperPopover` with a `PaperList` that fills it.
     pub fn draw_problem_list(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Deferred> {
         let panel = self.problems.open.as_ref()?;
         let theme = Theme::now(cx);
@@ -227,8 +227,14 @@ impl Shell {
             div()
                 .flex()
                 .flex_none()
-                .items_start()
-                .gap(px(ui::UIGAP_HALF))
+                .items_center()
+                .gap(px(ui::UIGAP))
+                .py(px(ui::UIGAP_THREEFOURTHS))
+                .pl(px(ui::UIGAP))
+                .pr(px(ui::UIGAP_HALF))
+                .border_t_1()
+                .border_color(theme.border_subtle)
+                .bg(theme.surface_raised)
                 .child(div().flex_1().min_w_0().flex().flex_col().child(title).child(hint))
                 .child(close)
         });
@@ -265,17 +271,24 @@ impl Shell {
             .occlude()
             .flex()
             .flex_col()
-            .gap(px(ui::UIGAP_HALF))
-            .p(px(ui::UIGAP_THREEFOURTHS))
             .rounded(px(ui::BORDER_RADIUS))
             .border_1()
             .border_color(theme.border_strong)
-            .bg(theme.surface_raised)
+            .bg(theme.surface_inset)
             .child(canvas(measure, |_, _, _, _| {}).absolute().inset(px(-ui::BORDER_WIDTH)))
             .child(draw_tail(tail, above, theme))
-            .child(div().flex_none().px(px(ui::UIGAP_ONEFOURTH)).text_size(px(ui::TEXT_SIZE_3)).font_weight(FontWeight::SEMIBOLD).child(self.name_of(panel)))
+            .child(
+                div()
+                    .flex_none()
+                    .py(px(ui::UIGAP_THREEFOURTHS))
+                    .px(px(ui::UIGAP))
+                    .text_size(px(ui::TEXT_SIZE_1))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(theme.text_subtle)
+                    .child(self.name_of(panel)),
+            )
             .child(ui::scroll::rolls(
-                div().id("problem rows").flex().flex_col().gap(px(ui::UIGAP_HALF)).min_h_0().children(rows),
+                div().id("problem rows").flex().flex_col().min_h_0().rounded_b(px(ui::BORDER_RADIUS - ui::BORDER_WIDTH)).children(rows),
                 Axis::Vertical,
                 &self.problems.scroll,
                 "problems bar",
@@ -319,7 +332,7 @@ fn draw_tail(middle: Pixels, above: bool, theme: Theme) -> impl IntoElement {
         let mut edge = PathBuilder::stroke(px(ui::BORDER_WIDTH));
         side(&mut edge, ui::BORDER_WIDTH / 2., 0.);
         if let (Ok(fill), Ok(edge)) = (fill.build(), edge.build()) {
-            window.paint_path(fill, theme.surface_raised);
+            window.paint_path(fill, if above { theme.surface_raised } else { theme.surface_inset });
             window.paint_path(edge, theme.border);
         }
     };

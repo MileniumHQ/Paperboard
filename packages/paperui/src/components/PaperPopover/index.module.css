@@ -66,7 +66,6 @@
 .PaperPopover.flush {
     gap: 0;
     padding: 0;
-    overflow: hidden;
     background: var(--paper-surface-inset);
 }
 
@@ -75,7 +74,7 @@
 }
 
 .flush .title {
-    padding: var(--paper-uigap-threefourths);
+    padding: var(--paper-uigap-threefourths) var(--paper-uigap);
 }
 
 /* header: the title in a bar across the top, as a PaperModal's, over a padded body */
@@ -108,8 +107,19 @@
     padding: var(--paper-uigap-threefourths) var(--paper-uigap);
 }
 
+/* the list keeps to the box's corners by itself: a clipped box has no tail */
 .flush .body {
     gap: 0;
+    border-radius: calc(var(--paper-border-radius) - var(--paper-border-width));
+}
+
+.flush .title + .body {
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+}
+
+.flush.above .tail {
+    background: var(--paper-surface-raised);
 }
 
 .body {

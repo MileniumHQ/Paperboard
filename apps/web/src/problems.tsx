@@ -1,6 +1,6 @@
 // What went wrong in the panels of every computer, on their tiles. Each computer's comes over a line to
 // Paperboard's own blocks there, as a flow would use it.
-import { PaperBadge, PaperButton, PaperFlex, PaperPopover, PaperText, showError } from "@mileniumhq/paperui";
+import { PaperBadge, PaperButton, PaperList, PaperListItem, PaperPopover, showError } from "@mileniumhq/paperui";
 import { createEffect, createSignal, Index, on, Show } from "solid-js";
 import { createStore } from "solid-js/store";
 import type { Control } from "./link";
@@ -113,22 +113,25 @@ export function PanelProblems(props: { name: string; problems: Placed[]; several
             <PaperButton ref={button} size="tiny" variant="text" class="problems" title={label()} aria-label={label()} aria-expanded={open()} onClick={() => setOpen(!open())}>
                 <PaperBadge variant="danger">{count()}</PaperBadge>
             </PaperButton>
-            <PaperPopover open={open()} anchor={button} onClose={() => setOpen(false)} title={props.name}>
-                <Index each={props.problems}>
-                    {(problem) => (
-                        <PaperFlex direction="row" gap="half" align="flex-start">
-                            <PaperFlex direction="column" flex={1} minWidth={0}>
-                                <PaperText preset="label" breakWord>{problem().title}</PaperText>
-                                <PaperText preset="hint" breakWord>
-                                    {[props.several && problem().name, clockTime(problem().at), problem().message].filter(Boolean).join(" · ")}
-                                </PaperText>
-                            </PaperFlex>
-                            <PaperButton size="tiny" icon aria-label={say("app", "problems.dismiss", { title: problem().title })} onClick={() => props.onDismiss(problem())}>
-                                close
-                            </PaperButton>
-                        </PaperFlex>
-                    )}
-                </Index>
+            <PaperPopover flush open={open()} anchor={button} onClose={() => setOpen(false)} title={props.name}>
+                <PaperList borderless fullWidth selectable={false}>
+                    <Index each={props.problems}>
+                        {(problem) => (
+                            <PaperListItem
+                                value={`${problem().view}/${problem().key}`}
+                                description={[props.several && problem().name, clockTime(problem().at), problem().message].filter(Boolean).join(" · ")}
+                                wrapTitle
+                                actions={
+                                    <PaperButton size="tiny" icon aria-label={say("app", "problems.dismiss", { title: problem().title })} onClick={() => props.onDismiss(problem())}>
+                                        close
+                                    </PaperButton>
+                                }
+                            >
+                                {problem().title}
+                            </PaperListItem>
+                        )}
+                    </Index>
+                </PaperList>
             </PaperPopover>
         </Show>
     );
