@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="running_channel">Running in the background</string>
+    <string name="running_title">Paperboard is running</string>
+    <string name="running_text">Servers and terminals stay on</string>
+    <string name="quit">Quit</string>
+    <string name="failed">Paperboard couldn’t start.\n\n%1$s</string>
+    <string name="processes_title">Keep servers running</string>
+    <string name="processes_text">Android can close what Paperboard runs while you’re in other apps. To stop that, turn on Developer options, then turn on “Disable child process restrictions”. If your phone doesn’t have it, servers can still run, but Android may close them.</string>
+    <string name="open_settings">Open settings</string>
+    <string name="not_now">Not now</string>
+    <string name="cant_open">This phone has nothing to open that with</string>
+    <string name="files_title">Show your files in Drive</string>
+    <string name="files_text">Drive can show and manage the files on this phone. To allow that, turn on “Allow access to manage all files” for Paperboard.</string>
+</resources>

@@ -1,0 +1,30 @@
+plugins {
+    id "com.android.application"
+}
+
+// build.ts puts the programs, the page and Java here before this runs
+def made = rootProject.file("../../target/android")
+
+android {
+    namespace "dev.paperboard.android"
+    compileSdk 35
+    buildToolsVersion "35.0.0"
+
+    defaultConfig {
+        applicationId "dev.paperboard.android"
+        minSdk 30
+        targetSdk 35
+        versionCode 600
+        versionName "0.6.0-exp"
+    }
+
+    sourceSets.main {
+        jniLibs.srcDirs = [new File(made, "jniLibs")]
+        assets.srcDirs = [new File(made, "assets")]
+        res.srcDirs += new File(made, "res")
+    }
+
+    packaging.jniLibs.useLegacyPackaging = true
+    // They're zips already
+    androidResources.noCompress "zip"
+}

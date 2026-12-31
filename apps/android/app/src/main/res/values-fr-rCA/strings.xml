@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="running_channel">Exécution en arrière-plan</string>
+    <string name="running_title">Paperboard est en cours d’exécution</string>
+    <string name="running_text">Les serveurs et les terminaux restent actifs</string>
+    <string name="quit">Quitter</string>
+    <string name="failed">Paperboard n’a pas pu démarrer.\n\n%1$s</string>
+    <string name="processes_title">Garder les serveurs actifs</string>
+    <string name="processes_text">Android peut fermer ce que Paperboard exécute pendant que vous utilisez d’autres applications. Pour l’empêcher, activez les Options pour les développeurs, puis « Désactiver les restrictions des processus enfants ». Si votre téléphone n’a pas cette option, les serveurs fonctionnent quand même, mais Android pourrait les fermer.</string>
+    <string name="open_settings">Ouvrir les paramètres</string>
+    <string name="not_now">Pas maintenant</string>
+    <string name="cant_open">Ce téléphone n’a rien pour ouvrir ça</string>
+    <string name="files_title">Voir vos fichiers dans Drive</string>
+    <string name="files_text">Drive peut afficher et gérer les fichiers de ce téléphone. Pour l’autoriser, activez « Autoriser l’accès à la gestion de tous les fichiers » pour Paperboard.</string>
+</resources>
