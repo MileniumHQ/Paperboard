@@ -433,7 +433,7 @@ impl Library {
             children: nodes![PaperImage { src: own.src, dark: own.dark, alt: own.alt, plain: true, ..Default::default() }],
             ..Default::default()
         });
-        [Some(modal), larger, window.upload.draw(panel, window)].into_iter().flatten().map(Node::from).collect()
+        [Some(modal), larger, window.upload.draw(window)].into_iter().flatten().map(Node::from).collect()
     }
 
     fn picture(&self, address: &str) -> String {

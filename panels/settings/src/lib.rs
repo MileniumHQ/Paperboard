@@ -272,7 +272,7 @@ pub async fn main() -> ExitCode {
                 (window.lang, window.is_here) = (lang, panel.is_here(view));
                 // A page's name, and a computer's ID after `computers/`
                 let (page, computer) = at.split_once('/').unwrap_or((&at, ""));
-                window.over = panels::Dialog::at(&mut panel, &mut paperboard, &own, view, &window.lang, &at).map_or(Over::Settings, Over::Panel);
+                window.over = panels::Dialog::at(&mut panel, &mut paperboard, view, &window.lang, &at).map_or(Over::Settings, Over::Panel);
                 if page == "library" {
                     window.over = Over::Library;
                     window.library = library::Place::new(computer);

@@ -307,8 +307,7 @@
         "by": "says it's by {name}",
         "versions": "v{old} to v{new}",
         "noticeTitle": "Paperboard hasn't checked this panel",
-        "notice": "It can do anything your account can on this computer: read, change and delete your files, use your network, and run other programs. Every panel can, and we review the ones in the library for that reason. Nobody reviewed this one, so only use it if you trust whoever made it.",
-        "onlyHere": "It's added to this computer only.",
+        "notice": "It can do anything your account can on your computers: read, change and delete your files, use your network, and run other programs. Every panel can, and we review the ones in the library for that reason. Nobody reviewed this one, so only use it if you trust whoever made it.",
         "readFailed": "Couldn't read that panel",
         "addFailed": "Couldn't add the panel"
     },

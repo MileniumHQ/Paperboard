@@ -117,7 +117,7 @@ impl Dialog {
     }
 
     /// What asks before it's added.
-    pub fn draw(&self, panel: &Panel, window: &Window) -> Option<PaperModal> {
+    pub fn draw(&self, window: &Window) -> Option<PaperModal> {
         let State::Asks { found, picture, busy, .. } = &self.state else { return None };
         let text = |size, color, children| PaperText { size: Some(size), color: Some(color), break_word: true, children, ..Default::default() };
         let by = if found.publisher.is_empty() { window.say("library.noPublisher") } else { window.say_with("upload.by", &[("name", &found.publisher)]) };
@@ -146,10 +146,6 @@ impl Dialog {
             ],
             ..Default::default()
         };
-        let mut children = nodes![about, notice(window)];
-        if !panel.others().is_empty() {
-            children.push(PaperText { preset: PaperTextPreset::Hint, children: window.say("upload.onlyHere"), ..Default::default() }.into());
-        }
         let (title, done, doing) = match found.replaces {
             Some(_) => ("upload.replaceTitle", "upload.replace", "upload.replacing"),
             None => ("upload.addTitle", "upload.add", "upload.adding"),
@@ -167,7 +163,7 @@ impl Dialog {
             key: "upload".into(),
             title: window.say_with(title, &[("name", &found.name)]),
             on_close: close.clone(),
-            children: nodes![PaperFlex { gap: PaperSpacing::Sixfourths, children, ..Default::default() }],
+            children: nodes![PaperFlex { gap: PaperSpacing::Sixfourths, children: nodes![about, notice(window)], ..Default::default() }],
             footer: nodes![
                 button("cancel", PaperButtonVariant::Text, close, "cancel"),
                 button("add", PaperButtonVariant::Primary, act(Act::Add), if *busy { doing } else { done })
