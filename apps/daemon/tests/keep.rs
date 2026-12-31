@@ -1,8 +1,6 @@
 //! A program without a terminal, with its keeper, and this test as the panel. There's one test
 //! because the keeper's place is this process's environment.
-#[cfg(windows)]
-use std::fs;
-use std::{env, process::Command, time::Duration};
+use std::{env, fs, process::Command, time::Duration};
 
 use paper::{
     keep::{Ask, Found, Heard, Hearing, Kept, Tell},
@@ -108,6 +106,30 @@ async fn a_program_without_a_terminal_goes_on_without_its_panel() {
     }
     assert!(matches!(Kept::find("lost").await.unwrap(), Found::Lost(note) if note == "online"));
     assert!(matches!(Kept::find("lost").await.unwrap(), Found::Nothing));
+
+    // One whose folder is too deep for a socket, which then goes elsewhere, and stays there when its keeper is killed
+    let deep = dir.path().join("deep".repeat(30));
+    let short = tempfile::Builder::new().tempdir_in("/tmp").unwrap();
+    // SAFETY: every keeper above has ended, so nothing else in this process reads the environment now
+    unsafe {
+        env::set_var(place::KEEP_VAR, &deep);
+        env::set_var(if cfg!(target_os = "macos") { "TMPDIR" } else { "XDG_RUNTIME_DIR" }, short.path());
+    }
+    let script = sh("echo $PPID $$; while :; do sleep 0.1; done");
+    let (kept, mut hearing) = Kept::start("far", &script, None).unwrap();
+    let both = until(&mut hearing, "\n").await;
+    assert!(!deep.join("far/s").exists() && fs::read_dir(short.path()).unwrap().count() == 1);
+    drop((kept, hearing));
+    // The keeper and its program, so that nothing of either is left but its files
+    assert!(Command::new("kill").arg("-9").args(both.split_whitespace()).status().unwrap().success());
+    while !matches!(Kept::find("far").await.unwrap(), Found::Lost(_)) {
+        sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(fs::read_dir(short.path()).unwrap().count(), 1, "the socket is still there");
+    let (kept, mut hearing) = Kept::start("far", &script, None).unwrap();
+    until(&mut hearing, "\n").await;
+    kept.ask(&Ask::End { within: 1 });
+    end(hearing).await;
 }
 
 #[cfg(windows)]
