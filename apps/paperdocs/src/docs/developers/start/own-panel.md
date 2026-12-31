@@ -128,7 +128,7 @@ Everything is in a `PaperPage`, which scrolls and has the right width.
 | For | Use |
 | --- | --- |
 | Rows of things | `PaperList` with `standalone`, holding `PaperListItem`s. A row's name is its `children`, how it is now is its `description` with a dot by `status`, and its figure and buttons are in `actions`. |
-| A row that opens | `onClick` on the item, a `chevron_right` icon at the end of its `actions`, and `PaperPlaces` around the page, so that the bar shows the way back |
+| A row that opens | `onClick` on the item, a `chevron_right` icon at the end of its `actions`, and `PaperPlaces` around the page, so that the bar shows the way back. Give each page a `key` of its own, and Paperboard moves from one to the other |
 | Numbers people came for, that aren't on the page already | `PaperStatTile`s in a `PaperGrid` with `min: "card-min"` and `fit`. A `meter` shows how full something is. |
 | Things with pictures, or large ones to choose from | `PaperMediaCard`s in a `PaperGrid` |
 | Settings | `PaperSettingList` with `PaperSettingItem`s, each holding a `PaperToggle`, `PaperInput` or `PaperSelectMenu` |
