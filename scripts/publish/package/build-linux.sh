@@ -6,6 +6,6 @@ dnf install -y -q libxkbcommon-devel libxkbcommon-x11-devel wayland-devel fontco
 export CARGO_HOME=/target/cargo RUSTUP_HOME=/target/rustup CARGO_TARGET_DIR=/target
 export PATH="$CARGO_HOME/bin:$PATH"
 command -v cargo >/dev/null || curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --no-modify-path
-cd /src/native
+cd /src
 cargo build "$@"
 chown -R "$(stat -c %u:%g /src)" /target
