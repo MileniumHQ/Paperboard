@@ -1,13 +1,12 @@
 .PaperSectionHeader {
     display: flex;
+    /* where it's narrow, the actions go under the title rather than over it, and fill that line */
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: var(--paper-uigap-half);
     width: 100%;
     box-sizing: border-box;
-    /* the title sits in a little from the card edge below it; the actions
-       end flush with that edge, so a header button lines up with the card */
-    padding: 0 0 0 var(--paper-uigap);
     color: var(--paper-text-subtle);
 }
 
@@ -16,6 +15,10 @@
     align-items: center;
     gap: var(--paper-uigap-half);
     min-width: 0;
+    /* it sits in a little from the card edge below it */
+    padding-left: var(--paper-uigap);
+    /* it takes what's left beside the actions, so they only grow on a line of their own */
+    flex: 999 1 auto;
 }
 
 .icon {
@@ -25,7 +28,23 @@
 
 .actions {
     display: flex;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
     align-items: center;
+    /* flush with the card's edge, so a header button lines up with it */
+    justify-content: flex-end;
     gap: var(--paper-uigap-half);
-    flex-shrink: 0;
+    max-width: 100%;
+}
+
+/* side by side where there's room, and each across the whole line where there isn't */
+.actions > button {
+    flex: 1 1 auto;
+}
+
+/* on a phone, long labels get to stay side by side: what they give up in padding they mostly get back by growing */
+@media (max-width: 600px) {
+    .PaperSectionHeader .actions > button {
+        padding-inline: var(--paper-uigap-half);
+    }
 }
