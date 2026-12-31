@@ -6,7 +6,7 @@ use crate::{
     catalog::Catalog,
     setup::{called, software_of},
     window::{Act, Computer, Dialog, Window, find, icon, row},
-    words::{Choice, Server, Setup, Status, To},
+    words::{Choice, Server, Setup, Status, Step, To},
 };
 
 /// Whether both come down to the same version of the same software.
@@ -83,7 +83,7 @@ impl Window {
             Some(_) if is_here => "check",
             _ => "swap_vert",
         };
-        let ready = computer.away.is_none() && server.live.status == Status::Offline && !switching && server.backing.is_none();
+        let ready = computer.away.is_none() && !switching && server.backing.is_none();
         PaperButton {
             key: "change".into(),
             variant: if again { PaperButtonVariant::Primary } else { PaperButtonVariant::Success },
@@ -95,7 +95,7 @@ impl Window {
     }
 
     /// Whether to give it this.
-    pub fn change_dialog(&self, id: &str, server: &Server, choice: &Choice, catalog: &Catalog) -> Node {
+    pub fn change_dialog(&self, id: &str, computer: &Computer, server: &Server, choice: &Choice, back_up: bool, catalog: &Catalog) -> Node {
         if Self::has_releases(server) {
             return self.change_release_dialog(id, server, choice, catalog);
         }
@@ -114,10 +114,25 @@ impl Window {
             children.push(text(if again { "packs.keepsYours" } else { "versions.leavesPack" }));
         }
         children.extend(Self::game(server).and_then(|game| game.runs?.parting(&server.choice, choice)).map(text));
+        if server.live.status != Status::Offline {
+            children.push(text("versions.stopsFirst"));
+        }
         if !again {
             let is_older = Self::game(server).and_then(|game| game.runs).is_some_and(|runs| runs.is_older(version, had));
-            let (title, words) = if is_older { ("versions.olderTitle", "versions.olderBody") } else { ("versions.backUpTitle", "versions.backUpBody") };
+            let (title, words) = if is_older { ("versions.olderTitle", "versions.olderBody") } else { ("versions.riskTitle", "versions.riskBody") };
             children.push(self.warning(say(title), say(words)));
+            let (at, _) = Self::place_of(computer, server);
+            let place = computer.state.keeps.iter().find(|own| own.id == at).map(|own| own.name.as_str());
+            children.extend(place.map(|place| {
+                Node::from(PaperCheckbox {
+                    key: "back up".into(),
+                    checked: back_up,
+                    label: self.say("versions.backUpFirst"),
+                    description: WORDS.get(&self.lang, "versions.backUpTo", &[("location", &place)]),
+                    on_change: Action::new(Act::BackUpFirst),
+                    ..Default::default()
+                })
+            }));
         }
         let cancel = PaperButton { on_click: Action::new(Act::CloseDialog), children: nodes![self.say("common.cancel")], ..Default::default() };
         let sure = PaperButton {
@@ -132,8 +147,8 @@ impl Window {
     }
 
     /// How that goes. It has to fail or be called off to let one out of this.
-    pub fn switching_dialog(&self, id: &str, computer: &Computer, server: &Server, choice: &Choice, catalog: &Catalog) -> Node {
-        let mut children: Vec<Node> = self.steps(server, choice, false).into_iter().collect();
+    pub fn switching_dialog(&self, id: &str, computer: &Computer, server: &Server, choice: &Choice, before: &[Step], catalog: &Catalog) -> Node {
+        let mut children: Vec<Node> = self.steps(server, choice, false, before).into_iter().collect();
         let mut footer = Vec::new();
         if let Some(Setup::Going { .. }) = &server.setup {
             footer.extend(nodes![self.stop_getting(id, computer.away.is_some())]);
@@ -142,7 +157,7 @@ impl Window {
             children.extend(nodes![PaperError { title: self.change_failed(server, choice, catalog), error: why.clone(), ..Default::default() }]);
             footer.extend(nodes![PaperButton {
                 key: "dismiss".into(),
-                on_click: Action::new(Act::Do(id.into(), To::Stop)),
+                on_click: Action::new(Act::Do(id.into(), To::Stay)),
                 children: nodes![self.say("versions.dismiss")],
                 ..Default::default()
             }]);
@@ -202,8 +217,15 @@ impl Window {
     /// What someone says to that begins with this.
     pub fn switch(&mut self, computers: &[Computer], server: String, choice: Choice) -> Option<To> {
         let (computer, own) = find(computers, &server)?;
-        let had = (!is_same(&choice, &own.choice)).then(|| self.mods_there(computer, own));
-        self.dialog = Some(Dialog::Switching { server, choice: choice.clone(), had, begun: false });
-        Some(To::Change(choice))
+        // Those that are for other software won't load. Most of the others do, or can be updated
+        let had = if own.choice.software == choice.software { 0 } else { self.mods_there(computer, own) };
+        let had = (!is_same(&choice, &own.choice)).then_some(had);
+        let waits = Self::has_releases(own) || Self::steam_of(own).is_some();
+        let (at, place) = Self::place_of(computer, own);
+        let back_up = had.is_some() && !at.is_empty() && matches!(self.dialog, Some(Dialog::Change { back_up: true, .. }));
+        let stops = own.live.status != Status::Offline;
+        let before = [(Step::Stopping, stops), (Step::BackingUp, back_up)].into_iter().filter(|(_, own)| !waits && *own).map(|(own, _)| own).collect();
+        self.dialog = Some(Dialog::Switching { server, choice: choice.clone(), had, before, begun: false });
+        Some(if waits { To::Change(choice) } else { To::Switch { choice, back_up, place } })
     }
 }

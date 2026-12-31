@@ -259,6 +259,7 @@ impl Own {
         }
         let mut starts = Vec::new();
         for server in &mut self.servers {
+            server.move_on(panel);
             server.advance();
             next = next.into_iter().chain(server.restart_daily()).chain(server.stay_new(panel)).min();
             if !server.is_held() && !server.is_installing() {
@@ -582,6 +583,8 @@ impl Own {
                 return Ok(false);
             }
             To::LeaveLocked => server.lock = Lock::Free,
+            To::Switch { choice, back_up, place } => server.move_to(choice, back_up.then_some(place))?,
+            To::Stay => server.stay(),
             To::Stop => server.stop(false),
             To::Restart => server.stop(true),
             To::Survey => server.survey(),
@@ -754,7 +757,10 @@ impl Own {
                 let went = self.take_in(panel, &id, settings);
                 if let Some(server) = self.find(&id) {
                     match went {
-                        Ok(()) => server.packed(Ok(Value::Null)),
+                        Ok(()) => {
+                            server.packed(Ok(Value::Null));
+                            server.moved();
+                        }
                         Err(error) => server.fail(true, format!("{error:#}")),
                     }
                 }

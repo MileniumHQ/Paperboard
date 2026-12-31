@@ -181,6 +181,68 @@ async fn a_server_runs_goes_on_without_its_panel_and_keeps_its_port() {
 }
 
 #[tokio::test]
+async fn a_server_that_runs_is_backed_up_switches_and_is_on_again() {
+    let a = host("a");
+    let urls = json!({ID: {"papermc": paper().await}});
+    fs::write(a.computer.dir.path().join("local/endpoints.json"), urls.to_string()).unwrap();
+    let file = a.computer.dir.path().join("configs").join(format!("{ID}.json"));
+    let set = |version: &str| {
+        let mut all: Value = store::load(&file).unwrap().unwrap();
+        all["servers"][0]["settings"]["version"] = version.into();
+        store::save(&file, &all).unwrap();
+    };
+    set("1.21.3");
+    fs::write(a.server.join("eula.txt"), "eula=true\n").unwrap();
+    let starts = || fs::read_to_string(a.server.join("args")).unwrap_or_default().lines().count();
+    let jar = || fs::read_to_string(a.server.join("server.jar")).unwrap();
+
+    let mut window = a.computer.window().await;
+    window.open();
+    show_soon(&mut window, "Server a").await;
+    press_soon(&mut window, "Start").await;
+    window.until(|own| has(own, "0 / 20")).await;
+    choose(&window, "pages", "versions");
+    window.until(|own| version(own) == Some("1.21.3".into())).await;
+    // Those that no build is ready for come when asked for
+    assert!(!has(&window, "1.21.5"));
+    window.act("PaperCheckbox", |own| own["key"] == "early", "onChange", true.into());
+    window.until(|own| has(own, "1.21.5") && has(own, "\"beta\"") && has(own, "\"snapshot\"")).await;
+
+    // It's left alone when someone thinks better of it
+    choose(&window, "version", "1.21.4");
+    press_soon(&mut window, "Switch to Paper 1.21.4").await;
+    window.until(|own| has(own, "There is no undo") && has(own, "stops for this and starts again")).await;
+    press(&window, "Switch anyway");
+    window.until(|own| has(own, "Version switched")).await;
+    assert_eq!((jar().as_str(), fs::read_to_string(a.server.join("world.dat")).unwrap().as_str()), ("a server", "saved\n"));
+    // Its plugins are for this software too
+    assert!(!has(&window, "won't load here"));
+    press_ready(&mut window, "done").await;
+    soon(|| starts() == 2).await;
+    window.until(|own| has(own, "Installed: Paper 1.21.4")).await;
+    choose(&window, "pages", "overview");
+    window.until(|own| has(own, "0 / 20")).await;
+    choose(&window, "pages", "backups");
+    window.until(|own| own.all("PaperSettingItem").iter().any(|own| own["description"].as_str().is_some_and(|own| own.starts_with("Made by hand")))).await;
+
+    // One that can't be had leaves it off until someone has seen why, and on after that
+    choose(&window, "pages", "versions");
+    window.until(|own| version(own) == Some("1.21.4".into())).await;
+    choose(&window, "version", "1.21.3");
+    press_soon(&mut window, "Switch to Paper 1.21.3").await;
+    window.until(|own| has(own, "1.21.3 is older than 1.21.4")).await;
+    window.act("PaperCheckbox", |own| own["key"] == "back up", "onChange", false.into());
+    window.until(|own| own.all("PaperCheckbox").iter().any(|own| own["key"] == "back up" && own["checked"] == false)).await;
+    press(&window, "Switch anyway");
+    window.until(|own| has(own, "Couldn't switch versions")).await;
+    assert_eq!((starts(), jar().as_str()), (2, "a server"));
+    press(&window, "Dismiss");
+    soon(|| starts() == 3).await;
+    window.until(|own| own.all("PaperModal").is_empty()).await;
+    assert!(window.toasts.is_empty(), "{:?}", window.toasts);
+}
+
+#[tokio::test]
 async fn an_old_server_starts_with_a_log_that_looks_nothing_up() {
     let a = host("a");
     let home = a.computer.dir.path();

@@ -12,6 +12,7 @@ mod levels;
 mod logs;
 mod map;
 mod mods;
+mod moving;
 mod options;
 mod players;
 mod rules;
@@ -72,6 +73,7 @@ pub use logs::{FILE as LOG, text_of};
 use map::Charts;
 pub use map::FILE as MAP;
 use mods::Rack;
+use moving::Moving;
 pub use options::HELD;
 use options::Options;
 use players::{Known, is_named};
@@ -235,6 +237,8 @@ pub struct Server {
     servers: String,
     daily: Daily,
     updates: Updates,
+    /// What it has is being swapped, with all that takes.
+    moving: Option<Moving>,
     steam: Latest,
     /// It said that it crashed. Its exit code may still be a good one.
     crashed: bool,
@@ -317,6 +321,7 @@ impl Server {
             servers: servers.into(),
             daily: Daily::default(),
             updates: Updates::default(),
+            moving: None,
             steam: Latest::default(),
             crashed: false,
             over: None,
@@ -358,17 +363,25 @@ impl Server {
             is_set_up: self.saved.is_set_up(),
             choice: self.saved.choice(),
             wanted: self.wanted.clone(),
-            setup: self.setup.clone(),
+            setup: self.going(),
             live: self.live.clone(),
             facts: self.facts.clone(),
             trouble: self.trouble.clone(),
             saving: self.saving,
             schedule: self.saved.backup_schedule.clone(),
             automation: self.saved.automation(),
-            backing: self.backing(),
+            // That's part of what it's getting then
+            backing: self.backing().filter(|_| !self.backs_up_to_move()),
             arriving: self.arriving,
             // The start that failed is over first
             lock: if self.is_offline() { self.lock } else { Lock::Free },
+        }
+    }
+
+    fn going(&self) -> Option<Setup> {
+        match (&self.setup, &self.under) {
+            (Some(Setup::Going { step: step @ Step::BackingUp, .. }), Some(under)) => Some(Setup::Going { step: *step, share: under.percent(), of: None }),
+            (own, _) => own.clone(),
         }
     }
 
@@ -481,7 +494,18 @@ impl Server {
 
     /// Gets it other software, or the same anew.
     pub fn change(&mut self, panel: &Panel, choice: Choice) -> Result<()> {
-        self.may_change()?;
+        if !self.is_offline() {
+            bail!(self.word("versions.stopFirst", &[]));
+        }
+        self.may_have(&choice)?;
+        self.install(panel, choice, None)
+    }
+
+    /// Whether it can have this instead of what it has.
+    fn may_have(&self, choice: &Choice) -> Result<()> {
+        if !self.saved.is_set_up() {
+            bail!(self.word("launch.notSetUp", &[("name", &self.saved.name)]));
+        }
         let runs = self.runs().context("no such game")?;
         let had = self.saved.choice().software;
         if !runs.releases().is_empty() && had != choice.software {
@@ -489,7 +513,7 @@ impl Server {
             let name = |id: &str| runs.software().iter().find(|own| own.id == id).map_or(id.to_string(), |own| own.name.into());
             bail!(self.word("release.otherSoftware", &[("current", &name(&had)), ("wanted", &name(&choice.software))]));
         }
-        self.install(panel, choice, None)
+        Ok(())
     }
 
     fn may_change(&self) -> Result<()> {
@@ -589,7 +613,7 @@ impl Server {
     }
 
     pub fn fail(&mut self, installing: bool, why: String) {
-        (self.starts, self.updates) = (None, Updates::default());
+        (self.starts, self.wanted, self.updates) = (None, None, Updates::default());
         if self.packs.is_some() {
             self.setup = None;
             return self.packed(Err(why));
@@ -663,7 +687,7 @@ impl Server {
             self.setup = Some(Setup::Going { step: Step::BackedUp, share: None, of: None });
             return Ok(());
         }
-        self.setup = None;
+        (self.setup, self.moving) = (None, None);
         if self.updates_first(panel, agree) {
             return Ok(());
         }
@@ -1243,6 +1267,7 @@ impl Server {
 
     /// Stops it, and starts it again when `again`. Or it doesn't get ready anymore.
     pub fn stop(&mut self, again: bool) {
+        self.moving = None;
         self.packed(Ok(CALLED_OFF));
         (self.setup, self.wanted, self.starts, self.job) = (None, None, None, JoinSet::new());
         self.stay_stopped();

@@ -44,6 +44,12 @@ pub struct Routine {
     pub lang: String,
 }
 
+impl Under {
+    pub fn percent(&self) -> Option<u8> {
+        self.percent
+    }
+}
+
 enum Doing {
     Make {
         what: Copied,
@@ -217,7 +223,7 @@ impl Server {
 
     /// Goes on with what's under way, as far as the server is ready for it.
     pub fn advance(&mut self) {
-        let (status, busy) = (self.live.status, self.is_busy() && (self.starts.is_none() || self.wanted.is_some()));
+        let (status, busy) = (self.live.status, self.is_busy() && (self.starts.is_none() || self.wanted.is_some()) && !self.backs_up_to_move());
         let has_commands = self.runs().is_none_or(|runs| runs.has_commands());
         let pauses = self.runs().is_none_or(|runs| !runs.pause().is_empty());
         let Some(under) = &mut self.under else { return };
@@ -415,7 +421,7 @@ impl Server {
     }
 
     /// Nothing is under way anymore, and whoever wanted it hears how it went.
-    fn end_under(&mut self, went: Result<Value, String>) -> Option<Under> {
+    pub(super) fn end_under(&mut self, went: Result<Value, String>) -> Option<Under> {
         self.unpause();
         self.back_on();
         let mut under = self.under.take()?;
@@ -479,6 +485,7 @@ impl Server {
             Ok(made) => Happened::BackedUp(made.clone()),
             Err(no) => Happened::NotBackedUp(no.why.clone()),
         });
+        self.moves_after(went.as_ref().map(drop).map_err(|no| no.why.clone()));
         Next::BackedUp(Ended { routine: routine.is_some(), went: went.map(drop) })
     }
 

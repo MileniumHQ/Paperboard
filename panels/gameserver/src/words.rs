@@ -238,6 +238,10 @@ pub enum Setup {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "is", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Step {
+    /// It's on its way to be off.
+    Stopping,
+    /// Its files are being copied, as they were.
+    BackingUp,
     /// Which file it needs.
     Looking,
     /// The file that says all of what's in a modpack.
@@ -1194,6 +1198,13 @@ pub enum To {
     SetUp(Choice),
     /// Gives a stopped one other software, or the same anew.
     Change(Choice),
+    /// The same for one that may run, which stops for that and starts again.
+    Switch {
+        choice: Choice,
+        /// It's backed up before, to `place` if nobody chose where yet.
+        back_up: bool,
+        place: Place,
+    },
     /// Once it's there.
     Pack(NewPack),
     /// Ends whatever else runs its world, and starts it.
@@ -1208,6 +1219,8 @@ pub enum To {
     Agree,
     /// Or stops getting what it needs.
     Stop,
+    /// It keeps the software it has after all, and is on again if it was. Also once it couldn't get other software.
+    Stay,
     Restart,
     Save,
     /// Sees at once which parts of its world there are.

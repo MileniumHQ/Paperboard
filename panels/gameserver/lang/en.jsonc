@@ -127,6 +127,8 @@
         "unchecked": "{software} {version} has no published checksum, so it can't be checked and wasn't installed.",
         "installerFailed": "{software} {version}'s installer didn't finish.",
         "going": {
+            "stopping": "Stopping the server",
+            "backingUp": "Backing up",
             "looking": "Looking for {software} {version}",
             "software": "Downloading {software} {version}",
             "runtime": "Downloading {name}",
@@ -176,6 +178,10 @@
         "retry": "Retry setup",
         "next": "Next",
         "steps": {
+            "stopping": "Stopping the server",
+            "stopped": "Stopped the server",
+            "backingUp": "Backing up",
+            "backedUp": "Backed up",
             "downloadingJava": "Downloading Java",
             "downloadedJava": "Downloaded Java",
             "installingJava": "Installing Java",
@@ -722,10 +728,14 @@
         "installed": "Installed",
         "stopFirst": "Stop the server before switching versions.",
         "switchTo": "Switch to {software} {version}",
-        "backUpTitle": "Back up first",
-        "backUpBody": "Worlds and plugins may not survive every update. Success varies by version, and there is no undo. Back up your world first.",
+        "riskTitle": "There is no undo",
+        "riskBody": "Worlds and plugins may not survive every update. Success varies by version.",
+        "backUpFirst": "Back up first",
+        "backUpTo": "Saved to {location}.",
+        "stopsFirst": "The server stops for this and starts again once it's done.",
+        "willBeBack": "The server is stopping to change its version and will be back shortly.",
         "olderTitle": "{version} is older than {from}",
-        "olderBody": "Minecraft doesn't support opening a world in an older version. Parts of it can be lost, or it may not open at all. Back up first.",
+        "olderBody": "Minecraft doesn't support opening a world in an older version. Parts of it can be lost, or it may not open at all.",
         "reinstallBody": "This downloads {software} {version} again and replaces the server's program files. Worlds, plugins, mods and settings are kept.",
         "leavesPack": "{pack} and its mods are removed.",
         "newWorld": "Pumpkin and other server software can't share a world yet, so the server gets another one. \"{world}\" stays in Worlds.",
@@ -2412,11 +2422,12 @@
         "compatibilityBody": "Paperboard works best on the latest Minecraft version. Full feature support for older versions may vary.",
         "search": "Version",
         "releases": "Releases",
-        "snapshots": "Snapshots",
+        "snapshots": "Snapshots and betas",
         "loading": "Loading versions...",
         "noMatches": "No versions matching your filters.",
         "loadFailedTitle": "Couldn't load the versions",
-        "snapshot": "snapshot"
+        "snapshot": "snapshot",
+        "beta": "beta"
     },
     // what flows and agents can do here. Each block has a name, what it says with its {gaps}, and names for what goes in those
     "blocks": {
