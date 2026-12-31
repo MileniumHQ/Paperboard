@@ -34,7 +34,7 @@ When you report an issue from Settings, Paperboard sends what you typed to our i
 
 ## Panels
 
-Some panels contact other services, for example to download a game server or connect a Discord bot. Each panel's library page lists the services it contacts under "Services used", and what it uses them for. Those services' own privacy policies apply to what they receive.
+Some panels contact other services, for example to download a game server. Each panel's library page lists the services it contacts under "Services used", and what it uses them for. Those services' own privacy policies apply to what they receive.
 
 ## Contact
 

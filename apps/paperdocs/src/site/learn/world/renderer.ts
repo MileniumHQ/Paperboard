@@ -21,8 +21,6 @@ export interface View {
     distance: number;
     /** the point straight ahead of the eye, from the canvas's centre (y down) */
     origin: [number, number];
-    /** a move after the turn and tilt (y down) */
-    shift?: [number, number];
 }
 
 const ATTRIBUTES = [
@@ -123,7 +121,6 @@ export class WorldRenderer {
         gl.uniform1f(this.uniform("u_block"), view.block);
         gl.uniform1f(this.uniform("u_dist"), view.distance);
         gl.uniform2f(this.uniform("u_origin"), view.origin[0], view.origin[1]);
-        gl.uniform2f(this.uniform("u_shift"), ...(view.shift ?? [0, 0]));
         gl.uniform2f(this.uniform("u_half"), view.width / 2, view.height / 2);
         // nothing stands more than this far from the ground's centre
         const reach = view.block * Math.max(8, Math.hypot(this.world.ground?.width ?? 0, this.world.ground?.depth ?? 0));
