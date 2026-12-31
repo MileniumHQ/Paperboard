@@ -7,9 +7,12 @@ use std::{
     time::{Duration, Instant},
 };
 
-use gpui::{App, Div, ElementId, MouseButton, Stateful, Styled, Window, prelude::*, px};
+use gpui::{App, Div, ElementId, MouseButton, SharedString, Stateful, Styled, Window, prelude::*, px};
 
-use crate::{Theme, is_still, mix, tint, tokens::SHORT_TRANSITION};
+use crate::{
+    Theme, is_still, mix, tint,
+    tokens::{EASE_EMPHASIZED, EASE_STANDARD, MEDIUM_TRANSITION, SHORT_TRANSITION, UIGAP, UIGAP_HALF},
+};
 
 /// CSS's `cubic-bezier`.
 #[derive(Clone, Copy)]
@@ -74,6 +77,68 @@ pub fn toward(id: impl Into<ElementId>, first: f32, to: f32, time: Duration, eas
 /// Has something fade in as it rises from this far below, by how much of it has come.
 pub fn risen<E: Styled>(own: E, share: f32, from: f32) -> E {
     if share < 1. { own.top(px(from * (1. - share))).opacity(share) } else { own }
+}
+
+/// How much of a page has come that someone went into, a panel or a place in one, once it's `there`. `arrives` has it look so.
+pub fn comes(id: impl Into<ElementId>, there: bool, window: &mut Window, cx: &mut App) -> f32 {
+    toward(id, 0., f32::from(u8::from(there)), MEDIUM_TRANSITION, EASE_EMPHASIZED, window, cx)
+}
+
+pub fn arrives<E: Styled>(page: E, share: f32) -> E {
+    risen(page, share, UIGAP)
+}
+
+/// How much is still there of a page that someone left, which fades where it is.
+pub fn goes(id: impl Into<ElementId>, window: &mut Window, cx: &mut App) -> f32 {
+    toward(id, 1., 0., SHORT_TRANSITION, EASE_STANDARD, window, cx)
+}
+
+/// What a trail named when it was last drawn.
+#[derive(Default)]
+struct Trail {
+    titles: Option<Vec<SharedString>>,
+    left: Vec<SharedString>,
+    /// How often something was left.
+    turns: usize,
+}
+
+/// The steps of a trail, which come and go with the pages that they name.
+pub struct Steps {
+    /// How much of each has come.
+    pub come: Vec<f32>,
+    /// Those that were left and still fade, and how much of them is there.
+    pub left: Vec<SharedString>,
+    pub goes: f32,
+}
+
+impl Steps {
+    /// Of a trail that names these now. All of what it names at first is there at once.
+    pub fn of(id: &ElementId, titles: &[SharedString], window: &mut Window, cx: &mut App) -> Self {
+        let trail = window.use_keyed_state(id.clone(), cx, |_, _| Trail::default());
+        let (is_new, mut left, turns) = trail.update(cx, |own, _| {
+            let before = own.titles.replace(titles.to_vec());
+            match &before {
+                Some(before) if before.len() > titles.len() => (own.left, own.turns) = (before[titles.len()..].to_vec(), own.turns + 1),
+                Some(before) if before.len() < titles.len() => own.left.clear(),
+                _ => {}
+            }
+            (before.is_none(), own.left.clone(), own.turns)
+        });
+        let within = |name: String| ElementId::from((id.clone(), SharedString::from(name)));
+        let first = f32::from(u8::from(is_new));
+        let come = (0..titles.len()).map(|at| toward(within(format!("step {at}")), first, 1., MEDIUM_TRANSITION, EASE_EMPHASIZED, window, cx)).collect();
+        let goes = if left.is_empty() { 0. } else { goes(within(format!("left {turns}")), window, cx) };
+        if goes <= 0. {
+            left.clear();
+            trail.update(cx, |own, _| own.left.clear());
+        }
+        Self { come, left, goes }
+    }
+
+    /// One comes out of the step before it, and goes back there.
+    pub fn moved<E: Styled>(step: E, share: f32) -> E {
+        if share < 1. { step.left(px(UIGAP_HALF * (share - 1.))).opacity(share) } else { step }
+    }
 }
 
 /// What a press makes of something layered, whose front is lifted by a third of its depth under the pointer.

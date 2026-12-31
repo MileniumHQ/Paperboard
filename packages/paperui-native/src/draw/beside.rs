@@ -24,6 +24,42 @@ pub struct Place {
     pub back: Option<Back>,
 }
 
+/// The page that someone just came from. It goes on being drawn until the one they're on now has taken its place.
+pub(crate) struct Turn {
+    left: Vec<Node>,
+    /// They went into something, and not back out of it.
+    deeper: bool,
+    since: Instant,
+}
+
+impl Turn {
+    /// From what a view showed to what it shows next, when someone went into a place that can be left, or out of it. What
+    /// stays the same page only shows something else, as a list of files does in the next folder.
+    pub fn between(before: &Node, now: &Node) -> Option<Self> {
+        let (before, now) = (places_of(before)?, places_of(now)?);
+        let depth = |own: &PaperPlaces| own.places.iter().filter(|place| !place.on_back.is_none()).count();
+        let page = |own: &PaperPlaces| own.children.first().map(|node| (std::mem::discriminant(node), key_of(node).map(String::from)));
+        let (from, to) = (depth(before), depth(now));
+        let turns = from != to && page(before) != page(now);
+        turns.then(|| Self { left: before.children[..pages(&before.children)].to_vec(), deeper: to > from, since: Instant::now() })
+    }
+}
+
+fn places_of(root: &Node) -> Option<&PaperPlaces> {
+    let mut found = None;
+    root.each(&mut |node| {
+        if let Node::PaperPlaces(own) = node {
+            found = found.or(Some(own));
+        }
+    });
+    found
+}
+
+/// How many of these are the page itself. The menus and dialogs over it come after.
+fn pages(nodes: &[Node]) -> usize {
+    nodes.iter().position(|node| matches!(node, Node::PaperModal(_) | Node::PaperContextMenu(_))).unwrap_or(nodes.len())
+}
+
 /// How long a page takes to come over another, or to leave it.
 const SLIDES: Duration = Duration::from_millis(300);
 
@@ -324,7 +360,52 @@ impl Pen<'_, '_> {
         // Where it's as narrow as a phone, a place that's left for another is a page of its own
         let is_page = own.places.iter().any(|place| !place.on_back.is_none());
         let page = column().relative().child(measure).when(narrow && is_page, |own| own.child(ground(self.theme.surface)));
-        page.children(self.nodes(&own.children, at)).into_any_element()
+        let mut children = self.nodes(&own.children, at);
+        let Some(turn) = self.view.turn.take() else { return page.children(children).into_any_element() };
+        let overs = children.split_off(pages(&own.children));
+        page.child(self.turned(turn, column().children(children), narrow, at)).children(overs).into_any_element()
+    }
+
+    /// The page that someone went to, with the one they left: as a panel comes over the launcher, or as pages do on a phone.
+    fn turned(&mut self, turn: Turn, page: Div, narrow: bool, at: At) -> Div {
+        // Another one begins anew
+        let name = |own: &str| at.child((own, turn.since)).id();
+        let left = self.gone(&turn.left, at);
+        let (along, goes) = if narrow {
+            let along = toward(name("slides"), 0., 1., SLIDES, t::EASE_EMPHASIZED, self.window, self.cx);
+            (along, 1. - along)
+        } else {
+            let goes = goes(name("goes"), self.window, self.cx);
+            (if turn.deeper { comes(name("comes"), true, self.window, self.cx) } else { 1. - goes }, goes)
+        };
+        let both = match (narrow, turn.deeper) {
+            (true, true) => self.cover(left, page, along),
+            (true, false) if goes > 0. => self.cover(page, left, goes),
+            (true, false) => page,
+            (false, deeper) => {
+                let page = if deeper { arrives(page, along) } else { page.opacity(along) };
+                // Nothing of it can be pressed anymore
+                let left =
+                    (goes > 0.).then(|| div().absolute().inset_0().flex().flex_col().opacity(goes).child(left).child(div().absolute().inset_0().occlude()));
+                column().relative().children(left).child(page)
+            }
+        };
+        if along < 1. || goes > 0. {
+            self.view.turn = Some(turn);
+        }
+        both
+    }
+
+    /// Draws a page that nobody is on anymore. It says nothing, neither where someone is nor what's pressed.
+    fn gone(&mut self, nodes: &[Node], at: At) -> Div {
+        let act = std::mem::replace(&mut self.act, view::Act(Rc::new(|_, _| {})));
+        let before = (std::mem::take(&mut self.tabs), std::mem::take(&mut self.hints), self.stands.len(), self.over.take());
+        let page = column().children(self.nodes(nodes, at));
+        let page = self.whole(page);
+        self.act = act;
+        self.stands.truncate(before.2);
+        (self.tabs, self.hints, self.over) = (before.0, before.1, before.3);
+        page
     }
 
     pub(super) fn chip(&mut self, own: &PaperChip, at: At) -> AnyElement {
@@ -380,4 +461,30 @@ fn chosen(menu: &[Node]) -> String {
     items
         .find_map(|(list, node)| if let Node::PaperListItem(item) = node { (item.value == list.value).then(|| item.children.clone()) } else { None })
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    // Not all of GPUI, whose `test` would take the place of Rust's
+    use paper::{Action, Node, PaperFlex, PaperModal, PaperPage, PaperPlaces, nodes};
+
+    use super::Turn;
+
+    fn view(page: &str, folders: usize, dialog: bool) -> Node {
+        let places = (0..folders).map(|at| paper::Place { title: at.to_string(), on_back: Action::new(at) }).collect();
+        let mut children = nodes![PaperPage { key: page.into(), ..Default::default() }];
+        children.extend(dialog.then(|| PaperModal::default().into()));
+        PaperFlex { children: nodes![PaperPlaces { places, children, ..Default::default() }], ..Default::default() }.into()
+    }
+
+    #[test]
+    fn a_page_gives_way_only_to_another_one_at_another_depth() {
+        let turn = |from: &Node, to: &Node| Turn::between(from, to).map(|own| (own.deeper, own.left.len()));
+        assert_eq!(turn(&view("servers", 0, true), &view("server", 1, false)), Some((true, 1)), "its dialogs aren't part of it");
+        assert_eq!(turn(&view("server", 1, false), &view("servers", 0, false)), Some((false, 1)));
+        // The next folder in the same list, and another page in the same place
+        assert_eq!(turn(&view("files", 1, false), &view("files", 2, false)), None);
+        assert_eq!(turn(&view("setting up", 1, false), &view("server", 1, false)), None);
+        assert_eq!(turn(&PaperFlex::default().into(), &view("server", 1, false)), None);
+    }
 }

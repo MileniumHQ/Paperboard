@@ -16,9 +16,13 @@ use crate::{
     FONT, FocusNext, FocusPrevious, Picture, Theme, WORDS,
     canvas::{Canvas, Rise},
     console::Console,
-    draw::{Layer, beside::Place},
+    draw::{
+        Layer,
+        beside::{Place, Turn},
+    },
     files::{Fetches, FileBrowser, FileView, Handed},
     input::Input,
+    is_still,
     map::AreaMap,
     motion::Touch,
     terminal::Terminal,
@@ -105,6 +109,8 @@ pub struct PaperView {
     pub(crate) layered: bool,
     /// Those that were drawn last, some of which may be fading away by now.
     pub(crate) overs: Vec<Layer>,
+    /// The page that someone just came from.
+    pub(crate) turn: Option<Turn>,
     pub(crate) touch: Touch,
     /// How much of the window is above it, which its dialogs leave in reach.
     pub top: Pixels,
@@ -168,6 +174,7 @@ impl PaperView {
             stands: Vec::new(),
             layered: false,
             overs: Vec::new(),
+            turn: None,
             touch: Touch::default(),
             top: px(0.),
             over: false,
@@ -200,6 +207,9 @@ impl PaperView {
             }
             stays
         });
+        if let Some(turn) = self.root.as_ref().filter(|_| !is_still(cx)).and_then(|before| Turn::between(before, &root)) {
+            self.turn = Some(turn);
+        }
         self.root = Some(root);
         cx.notify();
     }

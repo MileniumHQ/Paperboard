@@ -14,6 +14,7 @@ pub(crate) mod styled;
 mod symbols;
 mod widgets;
 
+pub use bars::{left_steps, trail_mark};
 pub use choices::progress;
 pub use home::BAND;
 pub use loader::loader;
@@ -35,7 +36,7 @@ use serde_json::Value;
 use crate::{
     files::{FileBrowser, document},
     input::{Input, Typed},
-    motion::{EASE, Ease, risen, toward},
+    motion::{EASE, Ease, Steps, arrives, comes, goes, risen, toward},
     scroll::{Scrolled, bar, rolls},
     tokens::{self as t, Theme},
     *,
@@ -3150,7 +3151,7 @@ impl MenuAt {
     }
 }
 
-fn key_of(node: &Node) -> Option<&str> {
+pub(crate) fn key_of(node: &Node) -> Option<&str> {
     let key = match node {
         Node::PaperFlex(own) => &own.key,
         Node::PaperWizardStep(own) => &own.key,
@@ -3168,6 +3169,7 @@ fn key_of(node: &Node) -> Option<&str> {
         Node::PaperConsole(own) => &own.key,
         Node::PaperSelector(own) => &own.key,
         Node::PaperSelectMenu(own) => &own.key,
+        Node::PaperPage(own) => &own.key,
         Node::PaperPanel(own) => &own.key,
         Node::PaperSplit(own) => &own.key,
         Node::PaperSettingList(own) => &own.key,
