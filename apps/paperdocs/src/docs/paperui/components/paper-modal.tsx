@@ -98,7 +98,7 @@ export function Example() {
                         <td><PaperCode>onClose</PaperCode></td>
                         <td><PaperCode>() =&gt; void</PaperCode></td>
                         <td>No default</td>
-                        <td>Called when the modal asks to close: the close button, the backdrop, Escape, or the system Back action. Set <PaperCode>open</PaperCode> to <PaperCode>false</PaperCode> in it, or the modal stays open. Without it the modal shows no close button.</td>
+                        <td>Called when the modal asks to close: the close button, the backdrop, Escape, or <PaperLink href="/docs/paperui/utilities/#browser-back">Back</PaperLink>. Set <PaperCode>open</PaperCode> to <PaperCode>false</PaperCode> in it, or the modal stays open. Without it the modal shows no close button.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>title</PaperCode></td>

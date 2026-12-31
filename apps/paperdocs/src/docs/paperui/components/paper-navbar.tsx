@@ -127,7 +127,7 @@ export function SiteBar(props: { onSignUp: () => void }) {
             <PaperText preset="subheader" as="h2" id="behavior">Behavior</PaperText>
             <PaperTextList>
                 <li>The bar measures its own width, not the window's, so it collapses inside a narrow column or a phone-width preview too.</li>
-                <li>The menu opens below the bar and pushes what follows down. Escape, a press outside the bar, or following a link in the menu closes it. Widening the bar past <PaperCode>collapseBelow</PaperCode> closes it too.</li>
+                <li>The menu opens below the bar and pushes what follows down. Escape, Back, a press outside the bar, or following a link in the menu closes it. Widening the bar past <PaperCode>collapseBelow</PaperCode> closes it too.</li>
                 <li>The menu button is named Open menu or Close menu, and carries <PaperCode>aria-expanded</PaperCode>.</li>
                 <li>The bar has no background or border of its own: it takes its container's.</li>
             </PaperTextList>

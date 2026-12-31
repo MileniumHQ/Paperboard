@@ -397,6 +397,8 @@ export function WidgetGrid(props: { node: Node }) {
                     open={phone() && sheet() && editing()}
                     concealed={carrying.conceals()}
                     onClose={closeSheet}
+                    // Inside a source, the system's Back goes to all of them, as the gallery's own button does
+                    onBack={phone() && (gallery()?.onBack ?? null) !== null ? () => view.tell(gallery()!.onBack, null) : undefined}
                     placement="bottom"
                     size="full"
                     noHeader

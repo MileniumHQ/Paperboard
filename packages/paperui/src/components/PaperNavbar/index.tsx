@@ -4,6 +4,7 @@ import { PaperIcon } from "../PaperIcon";
 import { PAPER_PANEL_COMPACT_WIDTH } from "../../templates/PaperPanel";
 import { createElementNarrow } from "../../utils/elementNarrow";
 import { cx } from "../../utils/cx";
+import { createNavigationBack } from "../../utils/navigationBack";
 import { t } from "../../lang";
 import styles from "./index.module.css";
 
@@ -45,6 +46,7 @@ export function PaperNavbar(props: PaperNavbarProps) {
     const [open, setOpen] = createSignal(false);
 
     createEffect(on(narrow, (isNarrow) => !isNarrow && setOpen(false), { defer: true }));
+    createNavigationBack(open, () => setOpen(false), { popup: true });
     createEffect(
         on(open, (isOpen) => {
             if (!isOpen) return;

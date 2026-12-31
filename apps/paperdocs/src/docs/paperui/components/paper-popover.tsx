@@ -130,7 +130,7 @@ export function Example() {
                         <td><PaperCode>onClose</PaperCode></td>
                         <td><PaperCode>() =&gt; void</PaperCode></td>
                         <td>No default</td>
-                        <td>Called on Escape and on a press outside the popover and its anchor.</td>
+                        <td>Called on Escape, on a press outside the popover and its anchor, and on <PaperLink href="/docs/paperui/utilities/#browser-back">Back</PaperLink>, which gives <PaperCode>"escape"</PaperCode> as its reason.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>placement</PaperCode></td>
