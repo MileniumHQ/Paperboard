@@ -216,7 +216,7 @@ fn filled(share: f64) -> (Option<f32>, PaperRole) {
 }
 
 fn usage_of(shown: Shown, item: &Item, of: Of, title: String, icon: &str, source: &Source, usage: &Usage) -> Node {
-    let used = of.used(usage);
+    let Some(used) = of.used(usage) else { return cores_only(shown, item, title, icon, usage) };
     let (share, free) = (lang::percent(shown.lang, used), lang::percent(shown.lang, 1. - used));
     let name = shown.say(if of == Of::Cpu { "widgets.cpu.name" } else { "widgets.memory.name" });
     let what = shown.say_with("widgets.usageOn", &[("name", &name), ("computer", &shown.computer(&item.computer_id))]);
@@ -230,7 +230,7 @@ fn usage_of(shown: Shown, item: &Item, of: Of, title: String, icon: &str, source
         let stat = PaperWidgetStat { value: share, caption: shown.caption(detail, item), meter, meter_tone, label, ..Default::default() };
         return PaperWidget { title, icon: icon.into(), children: nodes![stat], ..Default::default() }.into();
     }
-    let values = source.usage.iter().map(|own| of.used(own) as f32).collect();
+    let values = source.usage.iter().filter_map(|own| of.used(own)).map(|used| used as f32).collect();
     let trend = PaperWidgetTrend {
         label: shown.say_with("widgets.usageTrend", &[("name", &name)]),
         lines: vec![WidgetLine { label: shown.say("widgets.now"), values, color: PaperColor::Primary, detail: share.clone() }],
@@ -238,9 +238,17 @@ fn usage_of(shown: Shown, item: &Item, of: Of, title: String, icon: &str, source
         fill: true,
     };
     let of_panels = source.panels.as_deref().unwrap_or_default();
-    let fits = ring::fits(shown.lang, usage, of_panels, of, |id| shown.panel_name(&item.computer_id, id));
+    let fits = ring::fits(shown.lang, usage, of_panels, of, used, |id| shown.panel_name(&item.computer_id, id));
     let ring = PaperWidgetRing { label, value: share, fits, trend: if item.size.h > 1 { vec![trend] } else { vec![] } };
     PaperWidget { title, icon: icon.into(), detail: nodes![detail], children: nodes![ring], ..Default::default() }.into()
+}
+
+/// A processor whose computer doesn't say how busy it is.
+fn cores_only(shown: Shown, item: &Item, title: String, icon: &str, usage: &Usage) -> Node {
+    let cores = shown.say_with("widgets.cores", &[("count", &usage.cores)]);
+    let label = shown.say_with("widgets.cpuUnsaidLabel", &[("computer", &shown.computer(&item.computer_id)), ("cores", &cores)]);
+    let stat = PaperWidgetStat { value: cores, caption: shown.caption(shown.say("widgets.cpuUnsaid"), item), label, ..Default::default() };
+    PaperWidget { title, icon: icon.into(), children: nodes![stat], ..Default::default() }.into()
 }
 
 /// The disk that Paperboard's folder is on.
@@ -266,8 +274,16 @@ fn disk(shown: Shown, item: &Item, title: String, usage: &Usage) -> Node {
 
 fn network(shown: Shown, item: &Item, title: String, source: &Source, usage: &Usage) -> Node {
     let rate = |bytes: u64| shown.say_with("widgets.rate", &[("size", &lang::size(shown.lang, bytes))]);
-    let (down, up) = (rate(usage.received), rate(usage.sent));
     let computer = shown.computer(&item.computer_id);
+    let (Some(received), Some(sent)) = (usage.received, usage.sent) else {
+        let message = PaperWidgetMessage {
+            title: shown.say("tile.unavailable"),
+            description: shown.say_with("widgets.networkUnsaid", &[("name", &computer)]),
+            ..Default::default()
+        };
+        return PaperWidget { title, icon: "swap_vert".into(), children: nodes![message], ..Default::default() }.into();
+    };
+    let (down, up) = (rate(received), rate(sent));
     let stat = |value: &str, key: &str| PaperWidgetStat { value: value.into(), caption: shown.say(key), ..Default::default() };
     let stats = PaperWidgetStats {
         label: shown.say_with("widgets.networkLabel", &[("computer", &computer), ("down", &down), ("up", &up)]),
@@ -275,9 +291,9 @@ fn network(shown: Shown, item: &Item, title: String, source: &Source, usage: &Us
     };
     let mut children = nodes![stats];
     if item.size.h > 1 {
-        let peak = source.usage.iter().map(|own| own.received.max(own.sent)).max().unwrap_or_default().max(1024) as f32;
-        let line = |key: &str, of: fn(&Usage) -> u64, color, detail| {
-            let values = source.usage.iter().map(|own| of(own) as f32 / peak).collect();
+        let peak = source.usage.iter().flat_map(|own| [own.received, own.sent]).flatten().max().unwrap_or_default().max(1024) as f32;
+        let line = |key: &str, of: fn(&Usage) -> Option<u64>, color, detail| {
+            let values = source.usage.iter().filter_map(of).map(|bytes| bytes as f32 / peak).collect();
             WidgetLine { label: shown.say(key), values, color, detail }
         };
         let lines = vec![line("widgets.down", |own| own.received, PaperColor::Primary, down), line("widgets.up", |own| own.sent, PaperColor::Success, up)];

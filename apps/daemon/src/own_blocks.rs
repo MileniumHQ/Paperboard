@@ -284,8 +284,8 @@ fn offer(lang: &str, computers: &[ComputerInfo], panels: &[(PanelInfo, bool)]) -
         number("memory-total"),
         number("disk-used").about("Where Paperboard keeps its data").maybe(),
         number("disk-total").maybe(),
-        number("received").about("Each second"),
-        number("sent").about("Each second"),
+        number("received").about("Each second").maybe(),
+        number("sent").about("Each second").maybe(),
         field("uptime", "duration"),
     ];
     let panel = [
@@ -309,7 +309,7 @@ fn offer(lang: &str, computers: &[ComputerInfo], panels: &[(PanelInfo, bool)]) -
         value("system-usage", "usage").about("How busy this computer is"),
         kind("panel-usage", "object").with([
             text("panel").about("Its ID. Empty for Paperboard itself"),
-            number("cpu").about("In percent"),
+            number("cpu").about("In percent").maybe(),
             number("memory").about("In bytes"),
         ]),
         value("usage-by-panel", "list<panel-usage>").about("How much of this computer each panel uses"),

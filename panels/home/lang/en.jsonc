@@ -74,6 +74,9 @@
             "one": "{count} core",
             "other": "{count} cores"
         },
+        "cpuUnsaid": "Usage unavailable",
+        "cpuUnsaidLabel": "{computer} has {cores}. It doesn’t say how busy they are.",
+        "networkUnsaid": "{name} doesn’t report its network traffic.",
         "usageOn": "{name} on {computer}",
         "usageLabel": "{what}, {used} in use, {free} free",
         "usageTrend": "{name} in use over the last two minutes",

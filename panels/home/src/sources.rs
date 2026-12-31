@@ -26,16 +26,16 @@ pub type Place = (String, String);
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct Usage {
-    /// Out of 100.
-    pub cpu: f64,
+    /// Out of 100. Like the two below, it's `None` on a computer that doesn't say.
+    pub cpu: Option<f64>,
     pub cores: u64,
     pub memory_used: u64,
     pub memory_total: u64,
     pub disk_used: Option<u64>,
     pub disk_total: Option<u64>,
     /// Bytes in a second.
-    pub received: u64,
-    pub sent: u64,
+    pub received: Option<u64>,
+    pub sent: Option<u64>,
     /// In milliseconds.
     pub uptime: u64,
 }
@@ -45,7 +45,7 @@ pub struct Usage {
 pub struct PanelUsage {
     /// Empty for Paperboard itself.
     pub panel: String,
-    pub cpu: f64,
+    pub cpu: Option<f64>,
     pub memory: u64,
 }
 

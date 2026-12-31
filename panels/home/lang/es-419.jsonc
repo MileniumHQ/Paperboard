@@ -75,6 +75,9 @@
             "other": "{count} núcleos",
             "many": "{count} de núcleos"
         },
+        "cpuUnsaid": "Uso no disponible",
+        "cpuUnsaidLabel": "{computer} tiene {cores}. No informa qué tan ocupados están.",
+        "networkUnsaid": "{name} no informa su tráfico de red.",
         "usageOn": "{name} en {computer}",
         "usageLabel": "{what}, {used} en uso, {free} libres",
         "usageTrend": "{name} en uso durante los últimos dos minutos",
