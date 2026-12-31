@@ -94,6 +94,7 @@
             "noProgram": "Its manifest.json says that its program is {program}, and that file isn't in it.",
             "notAFile": "{path} isn't a file or folder, such as a link to one. A panel has to have all of its files in it.",
             "ended": "It ended before it connected to Paperboard, so it isn't used.",
+            "otherSystem": "It's made for another kind of computer, so it doesn't run on this one.",
             "tooSlow": "It didn't connect to Paperboard in time, so it isn't used.",
             "said": "{why} It said:\n{said}"
         },

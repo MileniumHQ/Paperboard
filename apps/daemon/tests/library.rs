@@ -299,7 +299,7 @@ fn import(path: &str) -> Value {
     json!({ "is": "run", "block": "import-panel", "inputs": { "path": path } })
 }
 
-/// It's nowhere but here, only its maker changes it, and one that doesn't start takes nothing away.
+/// Only the next upload changes it, and one that doesn't start takes nothing away.
 #[tokio::test]
 async fn a_panel_of_ones_own_is_added_replaced_and_removed() {
     let registry = Registry::start();
@@ -322,7 +322,9 @@ async fn a_panel_of_ones_own_is_added_replaced_and_removed() {
     let added = async { tokio::join!(ask(&mut app, line, import(&first)), daemon.panel_named(MINE)) }.await;
     assert_eq!(added.0, MINE);
     assert_eq!(version().unwrap(), "1.0.0");
-    assert!(lines(&daemon).iter().all(|own| !own.0.contains(MINE)), "other computers aren't told of it");
+    let line_of = || lines(&daemon).into_iter().find(|own| own.0 == format!("upload/{MINE}")).unwrap();
+    let first_line = line_of();
+    assert_eq!((&first_line.1["version"], first_line.2), (&json!("1.0.0"), false));
     let all = ask(&mut app, line, json!({ "is": "read", "block": "panels" })).await;
     let uploaded = |id: &str| all.as_array().unwrap().iter().find(|own| own["id"] == id).unwrap()["uploaded"].clone();
     assert_eq!((uploaded(MINE), uploaded(ID)), (json!(true), json!(false)));
@@ -334,9 +336,11 @@ async fn a_panel_of_ones_own_is_added_replaced_and_removed() {
     let went = tokio::join!(ask(&mut app, line, import(&broken)), daemon.panel_named(MINE));
     assert!(went.0.as_str().unwrap().contains("ended before it connected") && went.0.as_str().unwrap().contains("no such module"), "{}", went.0);
     assert_eq!(version().unwrap(), "1.0.0");
+    assert_eq!(line_of(), first_line, "other computers aren't told of one that doesn't start");
     // The same version again counts as well
     let went = tokio::join!(ask(&mut app, line, import(&first)), daemon.panel_named(MINE));
     assert_eq!(went.0, MINE);
+    assert_ne!(line_of().1["build"], first_line.1["build"]);
 
     // It doesn't pass for another one
     let taken = ask(&mut app, line, import(&made(home, ID, "2.0.0", PANEL))).await;
@@ -346,7 +350,54 @@ async fn a_panel_of_ones_own_is_added_replaced_and_removed() {
 
     assert_eq!(ask(&mut app, line, run("remove-panel", MINE)).await, Value::Null);
     assert!(!at(MINE).exists() && home.join("files").join(MINE).is_dir());
-    assert!(lines(&daemon).iter().all(|own| !own.0.contains(MINE)));
+    assert!(line_of().2 && lines(&daemon).iter().all(|own| own.0 != format!("panel/{MINE}")));
+}
+
+/// Wherever it was uploaded, replaced or removed.
+#[tokio::test]
+async fn a_panel_of_ones_own_is_the_same_on_all_computers() {
+    let registry = Registry::start();
+    let (a, b) = (registry.daemon(|_| {}), registry.daemon(|_| {}));
+    let ((mut at_a, line_a), (mut at_b, line_b)) = (blocks(&a).await, blocks(&b).await);
+    common::pair(&mut at_b, &a, &mut at_a).await;
+    let at = |daemon: &Daemon| daemon.dir.path().join("own-panels").join(MINE);
+    let note = |daemon: &Daemon| fs::read_to_string(at(daemon).join("note")).unwrap_or_default();
+
+    let from = made(a.dir.path(), MINE, "1.0.0", PANEL);
+    fs::write(Path::new(&from).join("note"), "one").unwrap();
+    let first = tokio::join!(ask(&mut at_a, line_a, import(&from)), a.panel_named(MINE), b.panel_named(MINE));
+    assert_eq!((first.0, note(&b)), (json!(MINE), "one".into()));
+    until(|| lines(&a) == lines(&b)).await;
+    let all = ask(&mut at_b, line_b, json!({ "is": "read", "block": "panels" })).await;
+    assert_eq!(all.as_array().unwrap().iter().find(|own| own["id"] == MINE).unwrap()["uploaded"], true);
+
+    // From the other one, and with the same version
+    fs::write(Path::new(&from).join("note"), "two").unwrap();
+    let second = tokio::join!(ask(&mut at_b, line_b, import(&from)), b.panel_named(MINE), a.panel_named(MINE));
+    assert_eq!((second.0, note(&a)), (json!(MINE), "two".into()));
+
+    assert_eq!(ask(&mut at_b, line_b, run("remove-panel", MINE)).await, Value::Null);
+    until(|| !at(&a).exists() && !at(&b).exists()).await;
+}
+
+/// The registry never heard of it.
+#[tokio::test]
+async fn a_panel_that_someone_works_on_gets_to_the_others() {
+    let registry = Registry::start();
+    let a = registry.daemon(|home| {
+        let folder = home.join("linked").join(OTHER);
+        fs::create_dir_all(folder.parent().unwrap()).unwrap();
+        fs::rename(made(home, OTHER, "1.0.0", PANEL), &folder).unwrap();
+        #[cfg(unix)]
+        fs::set_permissions(folder.join(PROGRAM), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    });
+    let b = registry.daemon(|_| {});
+    let (mut at_a, mut at_b) = (a.connect().await, b.app().await.0);
+    at_a.say(&common::hello(""));
+    common::pair(&mut at_b, &a, &mut at_a).await;
+    let _panel = b.panel_named(OTHER).await;
+    until(|| version(&b, OTHER).as_deref() == Some("1.0.0") && lines(&a) == lines(&b)).await;
+    assert_eq!(version(&a, OTHER), None, "it stays where it's worked on");
 }
 
 /// Papercrane where it can be replaced, and what's beside it.

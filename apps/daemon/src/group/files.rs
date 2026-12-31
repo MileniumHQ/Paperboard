@@ -1,11 +1,11 @@
-//! Backups that computers keep for each other, as v0.5 has them do it. What's there is asked for like
-//! everything else between them, and the files themselves go over HTTP.
+//! What goes between computers as files, over HTTP: the backups that they keep for each other, as v0.5 has them do it,
+//! and the panels that they get from each other. Which backups there are is asked for like everything else.
 use std::{
     cell::RefCell,
     convert::Infallible,
     fs::File,
-    io::{self, Cursor, Write},
-    path::Path,
+    io::{self, Cursor, Seek, Write},
+    path::{Path, PathBuf},
     pin::Pin,
     sync::{
         Arc, Mutex, PoisonError,
@@ -16,6 +16,7 @@ use std::{
 
 use anyhow::ensure;
 use backups::{Arriving, Folder, News, Shelf, Slice, is_name, problem};
+use flate2::{Compression, write::GzEncoder};
 use futures_util::stream::try_unfold;
 use http_body_util::{BodyExt, Full, StreamBody, combinators::UnsyncBoxBody};
 use hyper::{
@@ -29,7 +30,7 @@ use hyper::{
 use hyper_util::rt::{TokioIo, TokioTimer};
 use online::Sending;
 use paper::{
-    Trouble,
+    Trouble, place,
     problem::{Problem, Result},
 };
 use serde::Deserialize;
@@ -45,7 +46,8 @@ use tokio::{
 
 use super::{
     door::Cert,
-    group::Computer,
+    group::{Computer, Runs},
+    look::Version,
     peers::{Count, Peers, QUIET, refused},
     tls::{ANSWER, Expected, Secure, call},
     v05::{Asking, trouble},
@@ -53,6 +55,10 @@ use super::{
 
 /// Where the files are, before their names.
 const AT: &str = "/dav/backups/panels/";
+/// Where panels are, before what `Asked` says.
+const PANELS: &str = "/dav/panels/";
+/// More than this isn't a panel.
+const LARGEST: u64 = 4 << 30;
 /// How much goes at once.
 const PIECE: usize = 256 << 10;
 /// How long nothing may go either way.
@@ -78,7 +84,37 @@ impl Way {
     }
 }
 
-/// The backups folder of another computer.
+/// A panel that's here, for any other computer that wants it.
+pub struct OnShelf {
+    pub runs: Runs,
+    pub folder: PathBuf,
+}
+
+/// The exact panel that's wanted from another computer.
+pub struct Asked {
+    pub id: String,
+    pub runs: Runs,
+    /// Only from a computer that runs the same programs as this one.
+    pub same_system: bool,
+}
+
+impl Asked {
+    fn path(&self) -> String {
+        let system = if self.same_system { place::system() } else { "any" };
+        format!("{PANELS}{}/{}/{}/{system}", self.id, self.runs.version, self.runs.build.as_deref().unwrap_or("none"))
+    }
+
+    fn read(path: &str) -> Option<Self> {
+        let mut parts = path.strip_prefix(PANELS)?.split('/');
+        let mut part = || parts.next();
+        let (id, version, build, system) = (part()?, part()?, part()?, part()?);
+        let runs = Runs { version: Version::read(version)?, build: (build != "none").then(|| build.into()) };
+        let is_known = part().is_none() && ["any", place::system()].contains(&system);
+        is_known.then(|| Self { id: id.into(), runs, same_system: system != "any" })
+    }
+}
+
+/// The files that another computer has: its backups folder, and its panels.
 pub struct Far {
     way: Way,
     name: String,
@@ -131,7 +167,7 @@ impl Far {
     }
 
     fn away(&self, why: impl std::fmt::Display) -> Problem {
-        eprintln!("papercrane: {} can't be reached for backups: {why}", self.name);
+        eprintln!("papercrane: {} can't be reached for a file: {why}", self.name);
         problem("away").of(&self.name)
     }
 
@@ -165,8 +201,22 @@ impl Far {
         Ok(Open { asks, line: Box::pin(line), is_over: false, host, used: Instant::now() })
     }
 
-    /// Asks for a file, or sends one. Returns the connection too, which the answer still comes over.
+    /// Asks for a file of a backup, or sends one. Returns the connection too, which the answer still comes over.
     async fn request(&self, name: &str, from: Option<&Slice>, went: &mut News<'_>) -> Result<(Open, Response<Incoming>)> {
+        let (open, answer) = self.ask_at(&format!("{AT}{name}"), from, went).await?;
+        if answer.status().is_success() { Ok((open, answer)) } else { Err(self.no(open, answer).await) }
+    }
+
+    /// Why it isn't given or taken.
+    async fn no(&self, mut open: Open, answer: Response<Incoming>) -> Problem {
+        let status = answer.status();
+        let text = open.until(answer.into_body().collect(), || Ok(()));
+        let text = timeout(ANSWER, text).await.ok().and_then(Result::ok).and_then(|text| text.ok());
+        let text = text.and_then(|text| String::from_utf8(text.to_bytes().into()).ok()).filter(|text| !text.trim().is_empty());
+        self.said(text.map_or(status.to_string(), |text| text.chars().take(500).collect()))
+    }
+
+    async fn ask_at(&self, path: &str, from: Option<&Slice>, went: &mut News<'_>) -> Result<(Open, Response<Incoming>)> {
         loop {
             let idle = self.open.lock().unwrap_or_else(PoisonError::into_inner).pop().filter(|open| open.used.elapsed() < IDLE);
             let is_used = idle.is_some();
@@ -178,7 +228,7 @@ impl Far {
             let body = Sending::new(from, sent.clone())?;
             let request = Request::builder()
                 .method(if from.is_some() { Method::PUT } else { Method::GET })
-                .uri(format!("{AT}{name}"))
+                .uri(path)
                 .header(HOST, &open.host)
                 .header(AUTHORIZATION, format!("Bearer {}", self.way.token))
                 .body(body)
@@ -195,19 +245,47 @@ impl Far {
                 went(now)
             });
             match answer.await? {
-                Ok(answer) if answer.status().is_success() => return Ok((open, answer)),
-                Ok(answer) => {
-                    let status = answer.status();
-                    let text = open.until(answer.into_body().collect(), || Ok(()));
-                    let text = timeout(ANSWER, text).await.ok().and_then(Result::ok).and_then(|text| text.ok());
-                    let text = text.and_then(|text| String::from_utf8(text.to_bytes().into()).ok()).filter(|text| !text.trim().is_empty());
-                    return Err(self.said(text.map_or(status.to_string(), |text| text.chars().take(500).collect())));
-                }
+                Ok(answer) => return Ok((open, answer)),
                 // The other side ended it meanwhile
                 Err(_) if is_used => {}
                 Err(error) => return Err(self.away(error)),
             }
         }
+    }
+
+    /// Writes what comes as an answer to a file.
+    async fn take(&self, mut open: Open, answer: Response<Incoming>, file: &mut File, most: u64, went: &mut News<'_>) -> Result<()> {
+        let mut body = answer.into_body();
+        let (mut done, mut since) = (0, Instant::now());
+        loop {
+            let waits = || if since.elapsed() > STALLED { Err(self.away("it stopped sending")) } else { went(done) };
+            let Some(frame) = open.until(body.frame(), waits).await? else { break };
+            let Ok(bytes) = frame.map_err(|error| self.away(error))?.into_data() else { continue };
+            (done, since) = (done + bytes.len() as u64, Instant::now());
+            if done > most {
+                return Err(problem("damaged"));
+            }
+            file.write_all(&bytes)?;
+            went(done)?;
+        }
+        self.done(open);
+        Ok(())
+    }
+
+    /// Gets the archive of a panel. False when that computer doesn't have this very one, or is of a version that keeps
+    /// its panels to itself.
+    pub fn panel(&self, asked: &Asked, into: &Path) -> Result<bool> {
+        self.runtime.block_on(async {
+            let (open, answer) = self.ask_at(&asked.path(), None, &mut |_| Ok(())).await?;
+            match answer.status() {
+                StatusCode::NOT_FOUND => Ok(false),
+                status if status.is_success() => {
+                    self.take(open, answer, &mut File::create(into)?, LARGEST, &mut |_| Ok(())).await?;
+                    Ok(true)
+                }
+                _ => Err(self.no(open, answer).await),
+            }
+        })
     }
 
     fn done(&self, mut open: Open) {
@@ -237,22 +315,8 @@ impl Shelf for Far {
     fn get(&self, name: &str, into: &Path, most: u64, went: &mut News<'_>) -> Result<()> {
         let mut file = File::create_new(into)?;
         self.runtime.block_on(async {
-            let (mut open, answer) = self.request(name, None, &mut |_| Ok(())).await?;
-            let mut body = answer.into_body();
-            let (mut done, mut since) = (0, Instant::now());
-            loop {
-                let waits = || if since.elapsed() > STALLED { Err(self.away("it stopped sending")) } else { went(done) };
-                let Some(frame) = open.until(body.frame(), waits).await? else { break };
-                let Ok(bytes) = frame.map_err(|error| self.away(error))?.into_data() else { continue };
-                (done, since) = (done + bytes.len() as u64, Instant::now());
-                if done > most {
-                    return Err(problem("damaged"));
-                }
-                file.write_all(&bytes)?;
-                went(done)?;
-            }
-            self.done(open);
-            Ok(())
+            let (open, answer) = self.request(name, None, &mut |_| Ok(())).await?;
+            self.take(open, answer, &mut file, most, went).await
         })
     }
 
@@ -306,8 +370,31 @@ fn failed(error: &io::Error) -> Answer {
     answer(status, error.to_string())
 }
 
+/// What's in this file, as an answer.
+async fn all_of(file: tokio::fs::File) -> io::Result<Answer> {
+    let size = file.metadata().await?.len();
+    let pieces = try_unfold((file, size), |(mut file, left)| async move {
+        let mut bytes = vec![0; left.min(PIECE as u64) as usize];
+        file.read_exact(&mut bytes).await?;
+        let left = left - bytes.len() as u64;
+        Ok::<_, io::Error>((!bytes.is_empty()).then(|| (Frame::data(bytes.into()), (file, left))))
+    });
+    let mut answer = Response::new(StreamBody::new(pieces).boxed_unsync());
+    answer.headers_mut().insert(CONTENT_LENGTH, size.into());
+    Ok(answer)
+}
+
+/// An archive of all that's in this folder, with what its links lead to. It's deleted once nobody reads it.
+fn pack(folder: &Path, beside: &Path) -> io::Result<File> {
+    let mut archive = tar::Builder::new(GzEncoder::new(tempfile::tempfile_in(beside)?, Compression::fast()));
+    archive.append_dir_all("", folder)?;
+    let mut file = archive.into_inner()?.finish()?;
+    file.rewind()?;
+    Ok(file)
+}
+
 impl Peers {
-    /// Hands out the files of backups that are kept here, and takes new ones.
+    /// Hands out panels and the files of backups that are kept here, and takes new ones of those.
     pub(super) async fn keep_files(&self, connection: impl AsyncRead + AsyncWrite + Unpin, stranger: Count) -> hyper::Result<()> {
         let stranger = RefCell::new(Some(stranger));
         let service = service_fn(|request: Request<Incoming>| {
@@ -329,23 +416,45 @@ impl Peers {
         server::Builder::new().timer(TokioTimer::new()).header_read_timeout(QUIET).serve_connection(TokioIo::new(connection), service).await
     }
 
+    async fn hand_panel(&self, asked: &Asked) -> io::Result<Answer> {
+        let folder = self.handed().get(&asked.id).filter(|own| own.runs == asked.runs).map(|own| own.folder.clone());
+        let (Some(folder), beside) = (folder, self.home().to_path_buf()) else { return Err(io::ErrorKind::NotFound.into()) };
+        let file = spawn_blocking(move || pack(&folder, &beside)).await??;
+        all_of(tokio::fs::File::from_std(file)).await
+    }
+
+    /// Gets a panel from any computer that has it, as an archive. False when none does that's reached.
+    pub async fn panel_of_others(&self, asked: Asked, into: PathBuf) -> Result<bool> {
+        let mut ways = self.ways();
+        let there = self.others().into_iter().filter(|other| other.online && other.trouble.is_none());
+        let there: Vec<(String, Way)> = there.filter_map(|other| Some((other.name, ways.remove(&other.id)?))).collect();
+        let runtime = Handle::current();
+        let work = move || -> Result<bool> {
+            let mut went = Ok(false);
+            for (name, way) in there {
+                match Far::new(way, name, runtime.clone()).panel(&asked, &into) {
+                    Ok(true) => return Ok(true),
+                    Ok(false) => {}
+                    Err(why) => went = Err(why),
+                }
+            }
+            went
+        };
+        spawn_blocking(work).await.map_err(Problem::system)?
+    }
+
     async fn keep_file(&self, request: Request<Incoming>) -> io::Result<Answer> {
+        if request.method() == Method::GET
+            && let Some(asked) = Asked::read(request.uri().path())
+        {
+            return self.hand_panel(&asked).await;
+        }
         let Some(name) = request.uri().path().strip_prefix(AT).filter(|name| is_name(name)).map(String::from) else {
             return Err(io::ErrorKind::NotFound.into());
         };
         let folder = self.kept();
         if request.method() == Method::GET {
-            let file = tokio::fs::File::open(folder.at(&name)).await?;
-            let size = file.metadata().await?.len();
-            let pieces = try_unfold((file, size), |(mut file, left)| async move {
-                let mut bytes = vec![0; left.min(PIECE as u64) as usize];
-                file.read_exact(&mut bytes).await?;
-                let left = left - bytes.len() as u64;
-                Ok::<_, io::Error>((!bytes.is_empty()).then(|| (Frame::data(bytes.into()), (file, left))))
-            });
-            let mut answer = Response::new(StreamBody::new(pieces).boxed_unsync());
-            answer.headers_mut().insert(CONTENT_LENGTH, size.into());
-            return Ok(answer);
+            return all_of(tokio::fs::File::open(folder.at(&name)).await?).await;
         }
         let (arriving, file) = spawn_blocking(move || Arriving::new(&folder, &name)).await??;
         let mut file = tokio::fs::File::from_std(file);
@@ -411,6 +520,12 @@ mod tests {
 
     /// The way from one computer to another that it's paired with, whose home is the second.
     async fn paired() -> (Way, TempDir, TempDir) {
+        let (way, own, home, _) = paired_with().await;
+        (way, own, home)
+    }
+
+    /// The same, with that other computer.
+    async fn paired_with() -> (Way, TempDir, TempDir, Peers) {
         let ((own, a), (home, b)) = (computer(), computer());
         b.show_code().unwrap();
         let paper::Control::Pairing { code: Some(code), .. } = b.pairing() else { panic!() };
@@ -419,7 +534,7 @@ mod tests {
         while a.ways().is_empty() {
             sleep(Duration::from_millis(10)).await;
         }
-        (a.ways().into_values().next().unwrap(), own, home)
+        (a.ways().into_values().next().unwrap(), own, home, b)
     }
 
     fn all_in(folder: &Path) -> Vec<String> {
@@ -488,6 +603,39 @@ mod tests {
             }
         };
         timeout(Duration::from_secs(20), LocalSet::new().run_until(work)).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_panel_goes_to_computers_of_the_group_and_only_the_one_that_is_asked_for() {
+        let work = async {
+            let (way, own, home, b) = paired_with().await;
+            let folder = home.path().join("panels/a.panel");
+            fs::create_dir_all(folder.join("more")).unwrap();
+            fs::write(folder.join("more/file"), "text").unwrap();
+            let runs = Runs { version: Version::read("1.2.0").unwrap(), build: Some("ab12".into()) };
+            b.hand_out([("a.panel".to_string(), OnShelf { runs: runs.clone(), folder })].into());
+            let nobody = Way { token: "pp_nobody".into(), ..way.clone() };
+            let into = own.path().join("archive");
+            let asked = move |id: &str, runs: &Runs, same_system| Asked { id: id.into(), runs: runs.clone(), same_system };
+            with(nobody, {
+                let (into, runs) = (into.clone(), runs.clone());
+                move |far| assert!(far.panel(&asked("a.panel", &runs, true), &into).unwrap_err().say("en").contains("Unauthorized"))
+            })
+            .await;
+            with(way, move |far| {
+                let others = [Runs { build: None, ..runs.clone() }, Runs { version: Version::read("1.2.1").unwrap(), ..runs.clone() }];
+                assert!(others.iter().all(|other| !far.panel(&asked("a.panel", other, true), &into).unwrap()));
+                assert!(!far.panel(&asked("b.panel", &runs, true), &into).unwrap());
+                for same_system in [true, false] {
+                    assert!(far.panel(&asked("a.panel", &runs, same_system), &into).unwrap());
+                    let to = tempfile::tempdir_in(own.path()).unwrap();
+                    crate::packages::open(&into, to.path()).unwrap();
+                    assert_eq!(fs::read_to_string(to.path().join("more/file")).unwrap(), "text");
+                }
+            })
+            .await;
+        };
+        LocalSet::new().run_until(work).await;
     }
 
     #[tokio::test]

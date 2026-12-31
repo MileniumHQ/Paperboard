@@ -92,6 +92,7 @@
             "noProgram": "Son manifest.json indique que son programme est {program}, et ce fichier n’y est pas.",
             "notAFile": "{path} n’est ni un fichier ni un dossier, mais par exemple un lien. Un panneau doit contenir tous ses fichiers.",
             "ended": "Il s’est terminé avant de se connecter à Paperboard, donc il n’est pas utilisé.",
+            "otherSystem": "Il est fait pour un autre type d’ordinateur, alors il ne fonctionne pas sur celui-ci.",
             "tooSlow": "Il ne s’est pas connecté à Paperboard à temps, donc il n’est pas utilisé.",
             "said": "{why} Il a dit :\n{said}"
         },

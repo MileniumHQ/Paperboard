@@ -20,7 +20,8 @@ mod v05;
 
 pub use admission::{is_panel_id, print_of};
 pub use door::{hex, random, same};
-pub use files::{Far, Way};
+pub use files::{Asked, Far, OnShelf, Way};
+pub use group::{Runs, Upload};
 pub use list::{Line, Lines};
 pub use look::{Version, look_at};
 pub use peers::{Chosen, Peers};

@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use crate::cloud::lines::Change;
 
 use super::{
-    admission::{CLOUD, COMPUTER, HOME, Handed, LOCATION, PANEL, RUNS, VOUCH, Vouch, cert_of, is_panel_id, print_of},
+    admission::{CLOUD, COMPUTER, HOME, Handed, LOCATION, PANEL, RUNS, UPLOAD, VOUCH, Vouch, cert_of, is_panel_id, print_of},
     door::{Cert, Identity, Tokens, same},
     list::{Draft, Line, Lines, List},
     look::Version,
@@ -43,6 +43,35 @@ pub struct Place {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub address: Option<String>,
     pub port: u16,
+}
+
+/// What runs of a panel, on this computer or as the newest anywhere.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Runs {
+    pub version: Version,
+    /// Tells apart those that say the same version, for one that isn't the store's.
+    pub build: Option<String>,
+}
+
+impl Runs {
+    fn read(line: &Line) -> Option<Self> {
+        Some(Self { version: Version::read(line.value["version"].as_str()?)?, build: line.value["build"].as_str().map(Into::into) })
+    }
+
+    /// Whether this is to take the place of the other.
+    pub fn beats(&self, other: &Self) -> bool {
+        self.version > other.version || self.version == other.version && self.build.is_some() && self.build != other.build
+    }
+}
+
+/// A panel that someone uploaded, as all of them are to have it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Upload {
+    pub version: String,
+    /// Another one each time.
+    pub build: String,
+    /// The kind of computer it was uploaded on.
+    pub system: String,
 }
 
 /// What only this computer has to know, in `local/peers.json`.
@@ -457,15 +486,54 @@ impl Group {
         })
     }
 
-    /// This version of a panel runs here, which is news when none runs a newer one.
-    pub fn raise(&mut self, id: &str, version: Version) -> Result<bool> {
+    /// This one of a panel runs here, which is news when none runs a newer one. With `is_new_build` it's also news when
+    /// they run another build of the same version.
+    pub fn raise(&mut self, id: &str, runs: &Runs, is_new_build: bool) -> Result<bool> {
         let key = format!("{RUNS}{id}");
         self.edit(|list| {
-            if list.present(&key).and_then(version_in).is_none_or(|known| known < version) {
-                list.start(&key, json!({ "version": version.to_string() }), 0);
+            if list.present(&key).and_then(Runs::read).is_none_or(|known| runs.version > known.version || is_new_build && runs.beats(&known)) {
+                let mut value = json!({ "version": runs.version.to_string() });
+                if let Some(build) = &runs.build {
+                    value["build"] = build.as_str().into();
+                }
+                list.start(&key, value, 0);
             }
             Ok(())
         })
+    }
+
+    /// Has all of them have what someone uploaded. When it isn't `new`, only if they never heard of one.
+    pub fn put_upload(&mut self, id: &str, upload: &Upload, new: bool) -> Result<bool> {
+        ensure!(is_panel_id(id), "{id:?} isn't a panel's ID");
+        let (key, value) = (format!("{UPLOAD}{id}"), serde_json::to_value(upload)?);
+        self.edit(|list| {
+            if new || list.get(&key).is_none() {
+                list.start(&key, value, 0);
+            }
+            Ok(())
+        })
+    }
+
+    pub fn end_upload(&mut self, id: &str) -> Result<bool> {
+        self.edit(|list| {
+            list.end(&format!("{UPLOAD}{id}"), None);
+            Ok(())
+        })
+    }
+
+    /// The newest of each panel that runs anywhere.
+    pub fn runs(&self) -> BTreeMap<String, Runs> {
+        self.lines().values().filter(|line| !line.gone).filter_map(|line| Some((line.key.strip_prefix(RUNS)?.into(), Runs::read(line)?))).collect()
+    }
+
+    /// Those that someone uploaded, with nothing for one that was removed.
+    pub fn uploads(&self) -> BTreeMap<String, Option<Upload>> {
+        let one = |line: &Line| {
+            let id = line.key.strip_prefix(UPLOAD)?;
+            let upload = if line.gone { None } else { Some(serde_json::from_value(line.value.clone()).ok()?) };
+            Some((id.into(), upload))
+        };
+        self.lines().values().filter_map(one).collect()
     }
 
     pub fn put_home(&mut self, layout: &str, value: Value) -> Result<bool> {
@@ -590,10 +658,6 @@ impl Group {
     }
 }
 
-pub fn version_in(line: &Line) -> Option<Version> {
-    Version::read(line.value["version"].as_str()?)
-}
-
 fn key_of(print: &str) -> String {
     format!("{COMPUTER}{print}")
 }
@@ -604,7 +668,7 @@ fn others<'a>(lines: &'a Lines, own: &str) -> impl Iterator<Item = &'a Line> {
 
 /// What two groups say together once they pair, whatever one of them removed before.
 fn joins(line: &Line) -> bool {
-    [COMPUTER, PANEL, LOCATION].iter().any(|kind| line.key.starts_with(kind))
+    [COMPUTER, PANEL, UPLOAD, LOCATION].iter().any(|kind| line.key.starts_with(kind))
 }
 
 /// What this computer says of itself.

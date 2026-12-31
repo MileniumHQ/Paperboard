@@ -1,6 +1,6 @@
 //! Keeps this computer and the others in step, adds and removes them, and lets them in.
 use std::{
-    cell::{Cell, RefCell},
+    cell::{Cell, Ref, RefCell},
     collections::{BTreeMap, HashMap},
     env,
     net::{IpAddr, SocketAddr, TcpListener as StdListener},
@@ -32,13 +32,12 @@ use tokio::{
 use tokio_rustls::TlsAcceptor;
 
 use super::{
-    admission::{HOME, Handed, LOCATION, PANEL, RUNS},
+    admission::{HOME, Handed, LOCATION, PANEL},
     door::{Cert, random},
-    files::{Way, wants_file},
-    group::{Computer, Group, Place, id_of, version_in},
+    files::{OnShelf, Way, wants_file},
+    group::{Computer, Group, Place, Runs, Upload, id_of},
     here::{address, here, name},
     list::Lines,
-    look::Version,
     nearby::{Announced, Looking, is_let},
     pairing::{Code, Guess, Paired, SHOWN, Typed},
     setup::{self, Answer, Answers, Impostor},
@@ -88,6 +87,8 @@ struct Inner {
     home: PathBuf,
     /// Where backups are kept, also those of other computers.
     backups: PathBuf,
+    /// The panels here that others can have, by ID.
+    handed: RefCell<BTreeMap<String, OnShelf>>,
     port: RefCell<Option<(u16, AbortHandle)>>,
     code: RefCell<Option<Code>>,
     /// While a code shows.
@@ -173,6 +174,7 @@ impl Peers {
             file: local.join("network.json"),
             home: home.into(),
             backups: home.join("backups"),
+            handed: RefCell::default(),
             port: RefCell::default(),
             code: RefCell::default(),
             announced: RefCell::default(),
@@ -278,6 +280,19 @@ impl Peers {
 
     pub(super) fn backups(&self) -> &Path {
         &self.0.backups
+    }
+
+    pub(super) fn home(&self) -> &Path {
+        &self.0.home
+    }
+
+    /// Others can have these panels from here.
+    pub fn hand_out(&self, panels: BTreeMap<String, OnShelf>) {
+        self.0.handed.replace(panels);
+    }
+
+    pub(super) fn handed(&self) -> Ref<'_, BTreeMap<String, OnShelf>> {
+        self.0.handed.borrow()
     }
 
     fn find(&self, which: impl Fn(&Computer) -> bool) -> Option<Computer> {
@@ -663,10 +678,22 @@ impl Peers {
         group.lines().values().filter_map(|line| Some((line.key.strip_prefix(PANEL)?.into(), !line.gone))).collect()
     }
 
-    /// The newest version of each that runs anywhere.
-    pub fn runs(&self) -> BTreeMap<String, Version> {
-        let group = self.0.group.borrow();
-        group.lines().values().filter(|line| !line.gone).filter_map(|line| Some((line.key.strip_prefix(RUNS)?.into(), version_in(line)?))).collect()
+    /// The newest of each that runs anywhere.
+    pub fn runs(&self) -> BTreeMap<String, Runs> {
+        self.0.group.borrow().runs()
+    }
+
+    /// Those that someone uploaded, with nothing for one that was removed.
+    pub fn uploads(&self) -> BTreeMap<String, Option<Upload>> {
+        self.0.group.borrow().uploads()
+    }
+
+    pub fn put_upload(&self, id: &str, upload: &Upload, new: bool) -> Result<()> {
+        self.edit(|group| group.put_upload(id, upload, new))
+    }
+
+    pub fn end_upload(&self, id: &str) -> Result<()> {
+        self.edit(|group| group.end_upload(id))
     }
 
     pub fn name_panel(&self, id: &str, again: bool) -> Result<()> {
@@ -677,8 +704,8 @@ impl Peers {
         self.edit(|group| group.end_panel(id))
     }
 
-    pub fn raise(&self, id: &str, version: Version) -> Result<()> {
-        self.edit(|group| group.raise(id, version))
+    pub fn raise(&self, id: &str, runs: &Runs, is_new_build: bool) -> Result<()> {
+        self.edit(|group| group.raise(id, runs, is_new_build))
     }
 
     fn edit(&self, change: impl FnOnce(&mut Group) -> Result<bool>) -> Result<()> {
