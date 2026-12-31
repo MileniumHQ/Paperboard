@@ -8,6 +8,8 @@ import { checkDownloads, checkLinuxDownload } from './check-download-browser.mjs
 import { checkBlog } from './check-blog-browser.mjs';
 import { checkTopbarWordmark } from './check-topbar-browser.mjs';
 
+const renders = JSON.parse(await readFile(new URL("../src/site/landing/renders.json", import.meta.url), "utf8"));
+
 // Perceived brightness of an "rgb(...)"/"color(srgb ...)" string, so a test can
 // assert one layer actually sits darker than the field it rests on.
 function luminance(color) {
@@ -70,14 +72,14 @@ try {
     });
     // each learn page's feature count, as src/site/learn/panels.ts lists them
     // (a story page has none, and no outro)
-    const FEATURES = { "game-server": 0, "bot-creator": 5, blocks: 4, drive: 5 };
+    const FEATURES = { "game-server": 0, drive: 5 };
     // the learn pages that tell a story (StoryPanel): they open on an intro
     const INTROS = ["game-server"];
     // and close on a finale
     const FINALES = ["game-server"];
     const logoColors = new Set();
     const buttonShadows = new Set();
-    for (const slug of ["blocks", "game-server", "bot-creator", "drive"]) {
+    for (const slug of ["game-server", "drive"]) {
         assert.equal((await page.goto(`${origin}/${slug}/`)).status(), 200);
         assert.equal(await page.locator("h1").count(), 1);
         assert.equal(await page.locator('link[rel="icon"]').getAttribute('href'), '/paperboard.png');
@@ -89,7 +91,7 @@ try {
         assert.ok(!(await page.locator("main").innerText()).includes("—"));
         if (!FINALES.includes(slug)) {
             assert.ok(await page.locator(".learn-outro h2").evaluate(element => element.classList.contains("marketing-heading")));
-            assert.equal(await page.locator(".learn-outro h2 .marketing-heading-label").innerText(), `Get ${{ "bot-creator": "Bot Creator", blocks: "Blocks", drive: "Drive" }[slug]}`);
+            assert.equal(await page.locator(".learn-outro h2 .marketing-heading-label").innerText(), "Get Drive");
         }
         assert.ok(await page.locator(".learn-feature-copy").evaluateAll(elements => elements.every(element => getComputedStyle(element).textAlign === "center")));
         assert.ok(await page.locator(".site-topbar__trigger, .site-topbar__link").evaluateAll(elements => elements.every(element => {
@@ -206,22 +208,6 @@ try {
             return { field, html: getComputedStyle(document.documentElement).backgroundColor };
         });
         assert.equal(canvas.html, canvas.field, `The document canvas on ${slug} must match its page field`);
-        // Blocks stands for every panel: its field blends their colours, one
-        // pool each, while its buttons keep the landing blue.
-        const field = await page.locator(".learn-page").evaluate((element) => {
-            const style = getComputedStyle(element);
-            return {
-                blended: element.hasAttribute("data-blend"),
-                pools: new Set(style.backgroundImage.match(/radial-gradient\([^()]*(?:\([^()]*\)[^()]*)*\)/g)?.map((pool) => pool.match(/(?:oklab|color)\([^)]*\)/)?.[0])).size,
-                accent: style.getPropertyValue("--paper-site-accent").trim(),
-                primary: style.getPropertyValue("--paper-primary").trim(),
-            };
-        });
-        assert.equal(field.blended, slug === "blocks", `Only Blocks blends several panel colours (${slug})`);
-        if (slug === "blocks") {
-            assert.equal(field.pools, 3, "The Blocks field must show a distinct pool for each of its three panel colours");
-            assert.equal(field.accent, field.primary, "Blocks keeps the landing blue for its buttons");
-        }
         assert.equal(await page.locator(".learn-feature").count(), FEATURES[slug]);
         // Reveals are scroll-driven CSS: the hero is shown on arrival, a
         // section below the fold waits for the reader to scroll to it.
@@ -304,12 +290,12 @@ try {
         ["A panel for every job.", "Connect your computers together", "All this and more."],
         "After the cover, the landing shows its panels, connects your computers, and closes on its icons",
     );
-    // The panels' cards: Game Server, Bot Creator and Blocks, each leading
-    // to its page.
+    // The panels' cards: Game Server and Drive, each leading to its
+    // page.
     assert.deepEqual(
         await page.locator(".panel-card a").evaluateAll(links => links.map(link => new URL(link.href).pathname)),
-        ["/game-server/", "/bot-creator/", "/blocks/"],
-        "The landing's panel cards lead to Game Server, Bot Creator and Blocks",
+        ["/game-server/", "/drive/"],
+        "The landing's panel cards lead to Game Server and Drive",
     );
     assert.ok(!(await page.locator("main").innerText()).toLowerCase().includes("all-in-one"), "The landing must not call Paperboard an all-in-one toolkit");
     // Scroll the whole page so every lazy image loads, then prove each one
@@ -372,7 +358,7 @@ try {
     // above it, a tap opens and closes it, a tap elsewhere or Escape closes
     // it, and every card but Terminal's leads on. The card stays on screen
     // at phone width.
-    const missions = { drive: true, terminal: false, "game-server": true, "bot-creator": true, blocks: true };
+    const missions = { drive: true, terminal: false, "game-server": true };
     const towerPage = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     try {
         await towerPage.goto(`${origin}/`);
@@ -393,10 +379,10 @@ try {
             await towerPage.mouse.move(4, 890);
             await card.waitFor({ state: "hidden" });
         }
-        await towerPage.locator('[aria-controls="mission-blocks"]').focus();
-        await towerPage.locator("#mission-blocks [data-city-card]").waitFor({ state: "visible" });
+        await towerPage.locator('[aria-controls="mission-drive"]').focus();
+        await towerPage.locator("#mission-drive [data-city-card]").waitFor({ state: "visible" });
         await towerPage.keyboard.press("Escape");
-        await towerPage.locator("#mission-blocks [data-city-card]").waitFor({ state: "hidden" });
+        await towerPage.locator("#mission-drive [data-city-card]").waitFor({ state: "hidden" });
     } finally { await towerPage.close(); }
     const touch = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
     try {
@@ -442,7 +428,7 @@ try {
                 icons: [...document.querySelectorAll(".play-icon")].map(element => ({ box: element.getBoundingClientRect().toJSON(), transform: element.style.transform })),
                 field: document.querySelector("[data-play-field]").getBoundingClientRect().toJSON(),
             }));
-            assert.equal(outro.icons.length, 8);
+            assert.equal(outro.icons.length, 6);
             if (still) assert.ok(outro.icons.every(icon => icon.transform === ""), `Phones show the icons as a still row at ${width} × ${height}`);
             assert.ok(outro.icons.every(icon => icon.box.width > 0 && outro.copy.every(copy => !overlaps(icon.box, copy))), `Outro icons show and clear the heading and download at ${width} × ${height}`);
             assert.ok(outro.icons.every(icon => icon.box.top >= outro.field.top - 1 && icon.box.bottom <= outro.field.bottom + 1), `Outro icons stay inside their section at ${width} × ${height}`);
@@ -452,7 +438,7 @@ try {
     try {
         await scriptless.goto(`${origin}/`);
         const row = await scriptless.locator(".play-icon").evaluateAll(elements => elements.map(element => element.getBoundingClientRect().toJSON()));
-        assert.ok(row.length === 8 && row.every(box => box.width === 56) && new Set(row.map(box => Math.round(box.top))).size === 2, "Without the script the outro icons stand in two still rows");
+        assert.ok(row.length === 6 && row.every(box => box.width === 56) && new Set(row.map(box => Math.round(box.top))).size === 2, "Without the script the outro icons stand in two still rows");
     } finally { await scriptless.close(); }
     console.log("verified the outro icons across six screen shapes and without the script");
 
@@ -466,7 +452,7 @@ try {
         await broken.goto(`${origin}/`);
         await broken.waitForFunction(() => document.querySelector(".city-map img")?.hasAttribute("data-failed"));
         const city = await broken.locator(".city-map").boundingBox();
-        assert.ok(Math.abs(city.width / city.height - 3591 / 2239) < 0.02, "A failed city keeps its box, so its towers' targets keep their places");
+        assert.ok(Math.abs(city.width / city.height - renders.city.width / renders.city.height) < 0.02, "A failed city keeps its box, so its towers' targets keep their places");
         assert.equal(await broken.locator(".city-map img").evaluate(image => getComputedStyle(image).opacity), "0", "A failed picture hides its broken mark");
     } finally { await broken.close(); }
     const slow = await browser.newPage({ viewport: { width: 1440, height: 900 } });
@@ -612,7 +598,7 @@ try {
     console.log("verified reduced motion keeps the outro icons still");
 
     await page.setViewportSize({ width: 390, height: 844 });
-    for (const slug of ["blocks", "game-server", "bot-creator", "drive"]) {
+    for (const slug of ["game-server", "drive"]) {
         await page.goto(`${origin}/${slug}/`);
         assert.equal(
             await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
@@ -879,7 +865,7 @@ try {
     }
     console.log("verified the Game Server closes wide under its sunset, with every game checked off");
     await page.setViewportSize({ width: 1440, height: 1080 });
-    await page.goto(`${origin}/blocks/`);
+    await page.goto(`${origin}/drive/`);
     const shot = page.locator(".learn-feature-shot").first();
     await shot.scrollIntoViewIfNeeded();
     const restingTilt = await shot.evaluate(element => new DOMMatrix(getComputedStyle(element).transform).m13);
@@ -892,7 +878,7 @@ try {
     await shotLink.click();
     const lightbox = page.getByRole("dialog", { name: shotAlt });
     await lightbox.waitFor();
-    assert.equal(page.url(), `${origin}/blocks/`, "Clicking a screenshot opens it in place instead of navigating");
+    assert.equal(page.url(), `${origin}/drive/`, "Clicking a screenshot opens it in place instead of navigating");
     await page.waitForFunction(() => document.querySelector(".learn-lightbox-image").complete);
     const opened = await page.locator(".learn-lightbox-image").evaluate(element => {
         const box = element.getBoundingClientRect();
@@ -993,7 +979,7 @@ try {
     }
     console.log("verified marketing pages download each font face once");
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.goto(`${origin}/blocks/`);
+    await page.goto(`${origin}/drive/`);
     assert.ok(
         await page.locator("[data-reveal]").evaluateAll(elements => elements.every(element => getComputedStyle(element).animationName === "none" && getComputedStyle(element).opacity === "1")),
         "Reduced motion shows every section without a reveal",
@@ -1010,13 +996,13 @@ try {
         "none",
     );
     const staticPage = await browser.newPage({ javaScriptEnabled: false });
-    await staticPage.goto(`${origin}/blocks/`);
+    await staticPage.goto(`${origin}/drive/`);
     assert.equal(
         await staticPage.locator(".learn-hero-shot .learn-shot-link").getAttribute("href"),
         await staticPage.locator(".learn-hero-shot img").getAttribute("src"),
         "Without JavaScript a screenshot still links to its full-size image",
     );
-    assert.equal(await staticPage.locator("h1").innerText(), "Connect your panels");
+    assert.equal(await staticPage.locator("h1").innerText(), "Your own cloud");
     assert.equal(
         (await staticPage.locator(".site-topbar__name").innerText()).trim(),
         "Paperboard",

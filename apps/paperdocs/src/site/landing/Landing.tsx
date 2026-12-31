@@ -246,8 +246,8 @@ export function MarketingChrome(props: ParentProps<{ text: string[] }>) {
 }
 
 const COVER_SUB =
-    "Run game servers, build Discord, Slack and Telegram bots, and manage your files across all your computers, from one app.";
-const COVER_ALT = "A model downtown at sunset, seen from a corner, with a river and a bridge along one side, where five coloured towers wear Paperboard panels' icons: Terminal, Drive, Game Server, Bot Creator and Blocks";
+    "Run game servers, manage your files and keep terminals going across all your computers, from one app.";
+const COVER_ALT = "A model downtown at sunset, seen from a corner, with a river and a bridge along one side, where coloured towers wear Paperboard panels' icons: Terminal, Drive and Game Server";
 const COVER_HINT = "Hover over a building to see its mission.";
 const COVER_HINT_TOUCH = "Tap a building to see its mission.";
 
@@ -257,8 +257,6 @@ const MISSIONS: { icon: string; name: string; text: string; href?: string }[] = 
     { icon: "drive", name: "Drive", text: "Manage backups and copy files across drives and computers.", href: "/drive" },
     { icon: "terminal", name: "Terminal", text: "Persistent processes accessible anywhere." },
     { icon: "game-server", name: "Game Server", text: "Host Minecraft, Terraria, TF2, and more without a console.", href: "/game-server" },
-    { icon: "bot-creator", name: "Bot Creator", text: "Create Discord, Slack, and Telegram bots without code.", href: "/bot-creator" },
-    { icon: "blocks", name: "Blocks", text: "Link your panels together with familiar automation tools.", href: "/blocks" },
 ];
 
 // Where each tower stands in the city's picture, as fractions of it
@@ -335,18 +333,11 @@ const GRID_PANELS = [
         alt: "Game Server's servers: Minecraft, Terraria and Factorio servers, four online and two offline",
     },
     {
-        slug: "bot-creator",
-        headline: "Bots for every chat",
-        text: "Make Discord, Slack and Telegram bots with commands, buttons and polls, without writing code.",
-        image: "/screens/landing-botcreator.png",
-        alt: "A Discord bot's slash commands in Bot Creator: welcome, rules, status, poll, roll, leaderboard and ping",
-    },
-    {
-        slug: "blocks",
-        headline: "Connect your panels",
-        text: "Snap blocks together to automate any panel, like greeting players or restarting a crashed server.",
-        image: "/screens/landing-blocks.png",
-        alt: "A Blocks project that welcomes players who join, restarts the server when it crashes, and restarts it every night at 4:00",
+        slug: "drive",
+        headline: "Every file in reach",
+        text: "See the files on all your computers in one place, copy them across, and keep backups you can go back to.",
+        image: "/screens/landing-drive.png",
+        alt: "Drive with a folder of pictures open, and the drives and folders of a desktop, a laptop and a server beside it",
     },
 ].map((card) => {
     const panel = LEARN_PANELS.find((candidate) => candidate.slug === card.slug);
@@ -358,8 +349,8 @@ const PANELS_SUB =
     "Paperboard's apps, called panels, turn things that usually take a server and a terminal into simple, clean interfaces that run entirely on your computer. No programming experience needed, and each one is set up faster than you can read this paragraph.";
 // every card's headline at one size: the size the longest one fits at
 const PANEL_HEADLINE_FIT = Math.max(...GRID_PANELS.map((card) => card.headline.length));
-// three across from 900px, one under another below it
-const PANEL_SHOT_SIZES = "(max-width: 900px) 92vw, 400px";
+// two across from 900px, one under another below it
+const PANEL_SHOT_SIZES = "(max-width: 900px) 92vw, 560px";
 
 /**
  * A panel's card: its real window on a paper card whose offset sheet is the
@@ -393,8 +384,6 @@ function PanelCard(props: { card: GridPanel }) {
 // around the closing download.
 const PLAY_ICONS = [
     "/pictures/game-server.png",
-    "/pictures/discord-bot.png",
-    "/pictures/blocks.png",
     "/pictures/drive.png",
     "/pictures/terminal.png",
     "/pictures/crane.png",

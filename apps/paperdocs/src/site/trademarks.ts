@@ -57,8 +57,6 @@ export function learnPageText(panel: LearnPanel): string[] {
             panel.name,
             panel.intro.subtitle,
             ...panel.chapters.steps.flatMap((chapter) => [chapter.title, chapter.body, chapter.image.alt]),
-            panel.integrations.title,
-            ...panel.integrations.items.flatMap((item) => [item.title, "image" in item ? item.image.alt : ""]),
             panel.finale.title,
             panel.finale.body,
             ...panel.finale.supported,

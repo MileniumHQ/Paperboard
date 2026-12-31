@@ -46,11 +46,9 @@ export const SHOTS = [
                 city: {
                     // (column, row) toward the camera's right is +column, nearer is +column and +row
                     towers: [
-                        { at: [0, 2, 1, 1], icon: "terminal", height: 9.4, face: "front" },
-                        { at: [1, 4, 1, 0], icon: "drive", height: 7.6, face: "side" },
+                        { at: [1, 4, 1, 0], icon: "terminal", height: 5.4, face: "side" },
+                        { at: [4, 1, 0, 1], icon: "drive", height: 7.6, face: "side" },
                         { at: [2, 2, 1, 1], icon: "game-server", height: 11.0, face: "front" },
-                        { at: [2, 0, 1, 1], icon: "bot-creator", height: 9.6, face: "side" },
-                        { at: [4, 1, 0, 1], icon: "blocks", height: 7.4, face: "front" },
                     ],
                 },
             },

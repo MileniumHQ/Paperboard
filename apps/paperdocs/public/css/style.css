@@ -943,9 +943,9 @@ body {
 
 .panel-grid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--paper-uigap-triple);
-    width: min(1280px, 100%);
+    width: min(1040px, 100%);
 }
 
 /* A panel's card (PanelCard in Landing.tsx): its window on a paper card

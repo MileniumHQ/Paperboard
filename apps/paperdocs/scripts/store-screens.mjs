@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 // src/site/learn/panels.ts; the landing's renders take theirs from
 // scripts/renders/shots.mjs.
 
-const PANELS = ["botcreator", "drive"];
+const PANELS = ["drive"];
 
 const site = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const panels = resolve(site, "..", "..", "panels");

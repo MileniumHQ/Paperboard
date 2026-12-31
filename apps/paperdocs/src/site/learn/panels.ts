@@ -1,6 +1,4 @@
-import type { Component } from "solid-js";
 import gameServerGlyph from "./glyphs/game-server.svg?raw";
-import { BotChat } from "./BotChat";
 import type { WorldName } from "./world/World";
 
 export interface PanelFeature {
@@ -18,8 +16,6 @@ export interface LearnChapter {
     /** 4:3, as every screenshot */
     image: { src: string; alt: string };
 }
-/** One way a panel works with the others: a picture of it (a screenshot, or a scene drawn on the page) over its title. */
-export type LearnIntegration = { title: string } & ({ image: { src: string; alt: string } } | { scene: Component });
 interface LearnPanelBase {
     slug: string;
     name: string;
@@ -28,8 +24,6 @@ interface LearnPanelBase {
     accent: string;
     description: string;
     summary: string;
-    /** colours the page's field blends, top to bottom, for a panel that stands for several others; any count. Without it the field is the accent alone. The accent still drives the buttons. */
-    blend?: string[];
 }
 /** A page that opens on its headline and hero screenshot, then shows its features and an outro with the download, a `note` and the other panels. */
 export interface FeaturesPanel extends LearnPanelBase {
@@ -43,15 +37,13 @@ export interface FeaturesPanel extends LearnPanelBase {
     features: PanelFeature[];
     note?: string;
 }
-/** A page that tells its panel as a story: its intro, the chapters beside one world, the integrations, then the finale. */
+/** A page that tells its panel as a story: its intro, the chapters beside one world, then the finale. */
 export interface StoryPanel extends LearnPanelBase {
     kind: "story";
     /** A page of its own opens with the panel's glyph, the symbol of its icon printed like the lettering, between the words of its name, over `subtitle`, instead of the headline and hero screenshot. `glyph` is from `bun run glyphs` (learn/glyphs/). */
     intro: { words: [string, string]; glyph: string; subtitle: string };
     /** What a story page scrolls through after its intro: one `world` (learn/world/) that holds still beside the `steps` and grows with them, a stage a step. Without WebGL each step shows its own still, `world-<name>-<step>` in public/renders. */
     chapters: { world: WorldName; steps: LearnChapter[] };
-    /** After the chapters: how the panel works with the rest of Paperboard. */
-    integrations: { title: string; lines?: string[]; items: LearnIntegration[] };
     /** The page's close: a world as wide as the page (still: `world-<name>` in public/renders) under a sky with the download, then what the panel works with, each checked off. */
     finale: { title: string; lines?: string[]; body: string; world: WorldName; supported: string[] };
 }
@@ -111,21 +103,6 @@ export const LEARN_PANELS: LearnPanel[] = [
                 },
             ],
         },
-        integrations: {
-            title: "Integrate with the rest of Paperboard",
-            lines: ["Integrate with", "the rest of Paperboard"],
-            items: [
-                { title: "Create a Discord bot", scene: BotChat },
-                {
-                    title: "View your backups in Drive",
-                    image: { src: "/screens/gameserver-drive-backups.png", alt: "A week of nightly Block Builders SMP backups under Game Server in Drive" },
-                },
-                {
-                    title: "Create flows in Blocks",
-                    image: { src: "/screens/gameserver-blocks-flow.png", alt: "Blocks that send Kat a Telegram message when Cam joins" },
-                },
-            ],
-        },
         finale: {
             title: "Make your server look like this one",
             lines: ["Make your server", "look like this one"],
@@ -133,101 +110,6 @@ export const LEARN_PANELS: LearnPanel[] = [
             world: "wide",
             supported: ["Minecraft", "Terraria", "Palworld", "Team Fortress\u00a02", "Counter-Strike\u00a02", "Garry's Mod", "Rust", "Valheim", "Factorio"],
         },
-    },
-    {
-        slug: "bot-creator",
-        kind: "features",
-        summary: "Discord, Telegram and Slack bots, without code",
-        name: "Bot Creator",
-        seoTitle: "Discord, Telegram and Slack bot builder | Paperboard",
-        icon: "/pictures/discord-bot.png",
-        accent: "var(--paper-panel-botcreator)",
-        headline: "Bots without code",
-        headlineLines: ["Bots without", "code"],
-        description: "Make Discord, Telegram and Slack bots with commands, buttons and polls, then decide what they do in Blocks.",
-        image: "/screens/botcreator-2.png",
-        alt: "A bot's health and the latest messages it heard",
-        features: [
-            {
-                title: "Every platform",
-                description: "Run bots on Discord, Telegram and Slack side by side. Each gets its own token and commands, and turns off with one switch.",
-                image: "/screens/botcreator-1.png",
-                alt: "Bots for Discord, Telegram and Slack, each with its own commands",
-            },
-            {
-                title: "Create commands",
-                description: "Build commands, buttons and menus on every platform. Use Blocks for the logic behind them.",
-                image: "/screens/botcreator-3.png",
-                alt: "Commands a Telegram bot lists in its menu",
-            },
-            {
-                title: "Browse your servers",
-                description: "On Discord, see each server's channels, roles and members, and send a message from the panel.",
-                image: "/screens/botcreator-4.png",
-                alt: "A Discord server's channels and roles, finding members and sending a message",
-            },
-            {
-                title: "Decide what it does",
-                description: "Answer a command with buttons, post a poll, or start a game server. Each bot has its own Blocks project.",
-                image: "/screens/botcreator-5.png",
-                alt: "A Slack command answered with buttons, built in Blocks",
-            },
-            {
-                title: "On your Home",
-                description: "Keep an eye on your bots and how often their commands run, right from Home.",
-                image: "/screens/botcreator-6.png",
-                alt: "Your bot's status and command activity on Home",
-            },
-        ],
-        note: "You'll need a bot token from Discord, Telegram or Slack. What a bot does is built in the Blocks panel.",
-    },
-    {
-        slug: "blocks",
-        kind: "features",
-        summary: "Automate every panel with blocks",
-        name: "Blocks",
-        seoTitle: "Visual block automation | Paperboard",
-        icon: "/pictures/blocks.png",
-        accent: "var(--paper-primary)",
-        headline: "Connect your panels",
-        description:
-            "Snap blocks together to automate every panel. Welcome a player who joins, restart a server every night, and remember counts between runs.",
-        image: "/screens/blocks-1.png",
-        alt: "Welcome players, and restart the server every night at 04:00",
-        blend: [
-            "var(--paper-panel-gameserver)",
-            "var(--paper-panel-botcreator)",
-            "var(--paper-panel-blocks)",
-        ],
-        features: [
-            {
-                title: "Use any panel's blocks",
-                description:
-                    "The Library holds the blocks every panel adds. Pick a server or a bot, search for a block, and drag it into a project.",
-                image: "/screens/blocks-2.png",
-                alt: "The Library, with blocks from every panel",
-            },
-            {
-                title: "Remember between runs",
-                description: "Data keeps counts and values through restarts, like how many times a page was visited.",
-                image: "/screens/blocks-3.png",
-                alt: "Data keeps counts and values between runs",
-            },
-            {
-                title: "Run it and watch",
-                description:
-                    "Press Run to try a flow, and read what each block did in the console.",
-                image: "/screens/blocks-4.png",
-                alt: "Run a flow and read its console",
-            },
-            {
-                title: "Runs on its own",
-                description:
-                    "Each project runs in the background with Blocks closed, when something happens or on a schedule, like every day at 04:00. Each one shows a preview of its flows.",
-                image: "/screens/blocks-5.png",
-                alt: "Projects, each with a preview of its flows",
-            },
-        ],
     },
     {
         slug: "drive",
@@ -280,9 +162,11 @@ export const LEARN_PANELS: LearnPanel[] = [
     },
 ];
 
-// Learn pages that moved, kept as redirects so old links still land.
+// Learn pages that are gone, kept as redirects so old links still land.
 export const MOVED_LEARN_PAGES: { path: string; target: string }[] = [
-    { path: "/ai/", target: "/blocks/" },
-    { path: "/agents/", target: "/blocks/" },
-    { path: "/actions/", target: "/blocks/" },
+    { path: "/ai/", target: "/" },
+    { path: "/agents/", target: "/" },
+    { path: "/actions/", target: "/" },
+    { path: "/blocks/", target: "/" },
+    { path: "/bot-creator/", target: "/" },
 ];
