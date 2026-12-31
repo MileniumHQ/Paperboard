@@ -21,10 +21,10 @@ pub enum Of {
 }
 
 impl Of {
-    /// How much of it is in use, from 0 to 1.
-    pub fn used(self, usage: &Usage) -> f64 {
-        let share = if self == Self::Cpu { usage.cpu / 100. } else { usage.memory_used as f64 / usage.memory_total.max(1) as f64 };
-        share.clamp(0., 1.)
+    /// How much of it is in use, from 0 to 1, when the computer says.
+    pub fn used(self, usage: &Usage) -> Option<f64> {
+        let share = if self == Self::Cpu { usage.cpu? / 100. } else { usage.memory_used as f64 / usage.memory_total.max(1) as f64 };
+        Some(share.clamp(0., 1.))
     }
 
     fn say(self, lang: &str, share: f64, usage: &Usage) -> String {
@@ -44,7 +44,8 @@ struct Part {
 
 /// Everything that's in use.
 fn parts(lang: &str, usage: &Usage, panels: &[PanelUsage], of: Of, name: impl Fn(&str) -> String) -> Vec<Part> {
-    let shares = |own: &PanelUsage| [own.cpu / 100., own.memory as f64 / usage.memory_total.max(1) as f64];
+    // Where the processor isn't said, only the memory's ring is drawn, which names by both
+    let shares = |own: &PanelUsage| [own.cpu.unwrap_or_default() / 100., own.memory as f64 / usage.memory_total.max(1) as f64];
     let say = |key: &str| WORDS.get(lang, &format!("widgets.usage.{key}"), &[]);
     let (own, mut others): (Vec<_>, Vec<_>) = panels.iter().partition(|panel| panel.panel.is_empty());
     others.sort_by(|a, b| a.panel.cmp(&b.panel));
@@ -60,7 +61,7 @@ fn parts(lang: &str, usage: &Usage, panels: &[PanelUsage], of: Of, name: impl Fn
     }
     parts.extend(own.iter().map(|own| Part { label: "Paperboard".into(), shares: shares(own), color: PaperColor::Primary, is_rest: false }));
     let known = sum(String::new(), &parts, OTHERS).shares;
-    let rest = [Of::Cpu, Of::Memory].map(|of| (of.used(usage) - known[of as usize]).max(0.));
+    let rest = [Of::Cpu, Of::Memory].map(|of| (of.used(usage).unwrap_or_default() - known[of as usize]).max(0.));
     parts.push(Part { label: say("otherApps"), shares: rest, color: OTHERS, is_rest: true });
     parts
 }
@@ -71,10 +72,9 @@ fn sum(label: String, parts: &[Part], color: PaperColor) -> Part {
 }
 
 /// A `PaperWidgetRing`'s, for each number of rows. The rings of the processor and of the memory name the same parts, those
-/// that use the most of both together.
-pub fn fits(lang: &str, usage: &Usage, panels: &[PanelUsage], of: Of, name: impl Fn(&str) -> String) -> Vec<Vec<WidgetPart>> {
+/// that use the most of both together. `used` is how much of it is in use.
+pub fn fits(lang: &str, usage: &Usage, panels: &[PanelUsage], of: Of, used: f64, name: impl Fn(&str) -> String) -> Vec<Vec<WidgetPart>> {
     let of_it = |part: &Part| part.shares[of as usize];
-    let used = of.used(usage);
     let mut parts = parts(lang, usage, panels, of, name);
     parts.retain(|part| of_it(part) > 0.);
     parts.sort_by(|a, b| b.shares.iter().sum::<f64>().total_cmp(&a.shares.iter().sum()));
@@ -105,11 +105,11 @@ mod tests {
     use super::*;
 
     fn usage() -> Usage {
-        Usage { cpu: 50., memory_used: 6 << 30, memory_total: 10 << 30, ..Default::default() }
+        Usage { cpu: Some(50.), memory_used: 6 << 30, memory_total: 10 << 30, ..Default::default() }
     }
 
     fn of(panel: &str, cpu: f64, gigabytes: u64) -> PanelUsage {
-        PanelUsage { panel: panel.into(), cpu, memory: gigabytes << 30 }
+        PanelUsage { panel: panel.into(), cpu: Some(cpu), memory: gigabytes << 30 }
     }
 
     fn named(parts: &[WidgetPart]) -> Vec<(&str, i32, &str)> {
@@ -119,7 +119,7 @@ mod tests {
     #[test]
     fn as_many_are_named_as_there_is_room_for() {
         let panels = [of("", 5., 1), of("drive", 10., 1), of("gameserver", 1., 3)];
-        let fits = |of| fits("en", &usage(), &panels, of, str::to_uppercase);
+        let fits = |of: Of| fits("en", &usage(), &panels, of, of.used(&usage()).unwrap(), str::to_uppercase);
         let memory = fits(Of::Memory);
         assert_eq!(named(&memory[0]), [("Others", 60, "6 GB"), ("Free", 40, "4 GB")]);
         assert_eq!(named(&memory[1]), [("Others", 60, "6 GB"), ("Free", 40, "4 GB")]);
@@ -131,7 +131,7 @@ mod tests {
     #[test]
     fn what_programs_count_twice_still_fits_the_ring() {
         let panels = [of("", 0., 1), of("drive", 0., 9)];
-        let memory = fits("en", &usage(), &panels, Of::Memory, str::to_uppercase);
+        let memory = fits("en", &usage(), &panels, Of::Memory, 0.6, str::to_uppercase);
         assert_eq!(named(&memory[2]), [("DRIVE", 54, "9 GB"), ("Paperboard", 6, "1 GB"), ("Free", 40, "4 GB")]);
     }
 }

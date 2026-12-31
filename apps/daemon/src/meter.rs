@@ -9,7 +9,7 @@ use std::{
 };
 
 use serde_json::{Value, json};
-use sysinfo::{Disks, Networks, Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+use sysinfo::{Networks, Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
 /// How long the computer is looked at when it wasn't lately.
 const LOOK: Duration = Duration::from_millis(250);
@@ -59,6 +59,22 @@ fn percent(share: f32) -> f32 {
     (share * 10.).round() / 10.
 }
 
+/// Whether the system says how busy its processor is. Android keeps that from apps, and then nothing is
+/// said of it rather than that nothing is in use.
+fn says_busy(system: &System) -> bool {
+    !system.cpus().is_empty()
+}
+
+/// How many cores there are, also where the system doesn't say how busy they are.
+fn cores(system: &System) -> usize {
+    #[cfg(unix)]
+    if !says_busy(system) {
+        // SAFETY: it only reads a value of the system's. It's -1 when there's none
+        return unsafe { libc::sysconf(libc::_SC_NPROCESSORS_CONF) }.max(0) as usize;
+    }
+    system.cpus().len()
+}
+
 impl Meter {
     async fn count(&self, what: impl FnOnce(&mut Counted) -> Value + Send + 'static) -> Result<Value, String> {
         let own = self.0.clone();
@@ -80,17 +96,20 @@ impl Meter {
             // What only goes through this computer would count as traffic once more
             let real = || look.networks.iter().filter(|(name, _)| !is_inner(name)).map(|(_, network)| network);
             let each_second = |bytes: u64| (bytes as f64 / time.as_secs_f64()) as u64;
-            let disks = Disks::new_with_refreshed_list();
-            let disk = disks.iter().filter(|disk| home.starts_with(disk.mount_point())).max_by_key(|disk| disk.mount_point().as_os_str().len());
+            // Asked of the folder itself: its path can lead through links, which a list of what's mounted says nothing of.
+            // quiet: Home says that it couldn't be read
+            let disk = fs4::total_space(&home).ok().zip(fs4::available_space(&home).ok());
+            // One that's kept from its programs lists none, not even the one to itself
+            let says_traffic = look.networks.iter().next().is_some();
             json!({
-                "cpu": percent(system.global_cpu_usage()),
-                "cores": system.cpus().len(),
+                "cpu": says_busy(system).then(|| percent(system.global_cpu_usage())),
+                "cores": cores(system),
                 "memory-used": system.total_memory() - system.available_memory(),
                 "memory-total": system.total_memory(),
-                "disk-used": disk.map(|disk| disk.total_space() - disk.available_space()),
-                "disk-total": disk.map(|disk| disk.total_space()),
-                "received": each_second(real().map(sysinfo::NetworkData::received).sum()),
-                "sent": each_second(real().map(sysinfo::NetworkData::transmitted).sum()),
+                "disk-used": disk.map(|(total, free)| total.saturating_sub(free)),
+                "disk-total": disk.map(|(total, _)| total),
+                "received": says_traffic.then(|| each_second(real().map(sysinfo::NetworkData::received).sum())),
+                "sent": says_traffic.then(|| each_second(real().map(sysinfo::NetworkData::transmitted).sum())),
                 "uptime": System::uptime() * 1000,
             })
         };
@@ -112,7 +131,8 @@ impl Meter {
         };
         let count = move |look: &mut Look, _: Duration| {
             refresh(look);
-            let cores = look.system.cpus().len().max(1) as f32;
+            let busy = says_busy(&look.system);
+            let cores = cores(&look.system).max(1) as f32;
             let mut used: HashMap<String, (f32, u64)> = HashMap::new();
             let mut owners: HashMap<Pid, Option<String>> = HashMap::new();
             for (pid, process) in look.system.processes() {
@@ -124,7 +144,7 @@ impl Meter {
             }
             let mut all: Vec<_> = used.into_iter().collect();
             all.sort_by(|a, b| a.0.cmp(&b.0));
-            all.into_iter().map(|(panel, (cpu, memory))| json!({ "panel": panel, "cpu": percent(cpu), "memory": memory })).collect()
+            all.into_iter().map(|(panel, (cpu, memory))| json!({ "panel": panel, "cpu": busy.then(|| percent(cpu)), "memory": memory })).collect()
         };
         self.count(move |own| own.panels.take(begin, count)).await
     }

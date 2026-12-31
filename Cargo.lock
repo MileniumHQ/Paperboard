@@ -1536,6 +1536,7 @@ dependencies = [
  "fetch",
  "flate2",
  "folders",
+ "fs4",
  "futures-util",
  "gethostname",
  "getrandom 0.4.4",
