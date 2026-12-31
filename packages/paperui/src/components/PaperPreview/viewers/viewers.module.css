@@ -87,7 +87,6 @@
     background: var(--paper-surface-raised);
     border: var(--paper-border-width) solid var(--paper-border);
     border-radius: var(--paper-border-radius);
-    box-shadow: var(--paper-element-shadow);
 }
 
 .document {
@@ -129,7 +128,6 @@
     display: flex;
     flex-direction: column;
     min-height: 0;
-    box-shadow: var(--paper-element-shadow);
 }
 
 /* a copyable block centres a short line beside its button; a file starts at its top */
@@ -158,7 +156,6 @@
     overflow: auto;
     overscroll-behavior: contain;
     border-radius: var(--paper-border-radius);
-    box-shadow: var(--paper-element-shadow);
 }
 
 /* the header row stays while the rows scroll under it */
@@ -254,5 +251,4 @@
     min-height: 0;
     border-radius: var(--paper-border-radius);
     background: var(--paper-surface-raised);
-    box-shadow: var(--paper-element-shadow);
 }

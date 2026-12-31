@@ -1,4 +1,7 @@
 .PaperList {
+    /* from the list's edge to what's in a row */
+    --list-side: var(--paper-uigap);
+    --list-icon: var(--paper-icon-size-medium);
     gap: 0;
     padding: 0;
     width: var(--paper-size-sidebar);
@@ -70,17 +73,10 @@
     flex-shrink: 0;
 }
 
-/* A scrollable list must scroll, not crush its rows. Items are
-   overflow:hidden, which zeroes their auto min-size, so without this an
-   over-tall list shrinks every row instead of overflowing. */
-.PaperList.scrollable > .PaperListItem {
-    flex-shrink: 0;
-}
-
-/* a group label between items, aligned with their text */
+/* a group label between items, aligned with their icons */
 .PaperListLabel {
-    padding: var(--paper-uigap-threefourths);
-    padding-left: calc(var(--paper-uigap-threefourths) + var(--list-indent-level, 0) * var(--paper-uigap));
+    padding: var(--paper-uigap-half) var(--list-side);
+    padding-left: calc(var(--list-side) + var(--list-indent-level, 0) * var(--paper-uigap));
 }
 
 .PaperList.reorderable .PaperListItem {
@@ -91,11 +87,14 @@
 .PaperListItem {
     position: relative;
     background: var(--paper-surface-raised);
-    padding: var(--paper-uigap-threefourths);
-    outline: var(--paper-border-width) solid var(--paper-border);
+    padding: var(--paper-uigap-threefourths) var(--list-side);
+    /* a row of words alone is as tall as one with a small button */
+    box-sizing: border-box;
+    min-height: calc(var(--paper-control-size-small) + var(--paper-uigap));
+    outline: var(--paper-border-width) solid var(--paper-border-subtle);
     border-radius: 0;
     border: 0;
-    gap: var(--paper-uigap-half);
+    gap: var(--paper-uigap);
     display: flex;
     align-items: center;
     cursor: pointer;
@@ -110,36 +109,26 @@
     cursor: not-allowed;
 }
 
-.PaperListItem::before {
+/* a tab strip's chosen tab has a line under it */
+.PaperList.horizontal .PaperListItem::before {
     content: "";
     position: absolute;
     background: var(--paper-primary);
     z-index: 5;
     pointer-events: none;
-    transition: width var(--paper-short-transition), height var(--paper-short-transition);
-    left: 0;
-    top: 0;
-    bottom: 0;
-    width: 0;
-}
-
-.PaperList.horizontal .PaperListItem::before {
+    transition: height var(--paper-short-transition);
     left: 0;
     right: 0;
-    top: auto;
     bottom: 0;
-    width: 100%;
     height: 0;
 }
 
-.PaperListItem.selected::before {
-    width: var(--paper-thickest-border-width);
-}
 .PaperList.horizontal .PaperListItem.selected::before {
     height: var(--paper-thickest-border-width);
 }
 
 .PaperList.horizontal .PaperListItem {
+    gap: var(--paper-uigap-half);
     padding-right: var(--paper-uigap-double);
 }
 
@@ -149,11 +138,17 @@
 .PaperListItem:has(.closeButton) {
     padding-right: var(--paper-uigap-half) !important;
     padding-top: var(--paper-uigap-half);
+    padding-bottom: var(--paper-uigap-half);
 }
 
+/* as wide as the icon whatever stands in for it (a loader), so the words of
+   every row start on one line */
 .listIcon {
-    font-size: var(--paper-icon-size-large);
-    color: var(--paper-primary-ink);
+    font-size: var(--list-icon);
+    min-width: var(--list-icon);
+    flex-shrink: 0;
+    color: var(--paper-text-subtle);
+    transition: color var(--paper-short-transition);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -204,6 +199,7 @@
     display: flex;
     align-items: center;
     flex-shrink: 0;
+    gap: var(--paper-uigap-half);
     margin-left: auto;
 }
 
@@ -231,8 +227,14 @@
     }
 }
 
-.PaperListItem.selected {
-    background: var(--paper-surface-raised);
+/* the chosen row is filled, as a menu's entry is */
+.PaperList:not(.horizontal, .static) .PaperListItem.selected {
+    background: color-mix(in srgb, var(--paper-primary) 10%, var(--paper-surface-raised));
+    color: var(--paper-primary-ink);
+}
+
+.PaperListItem.selected .listIcon {
+    color: var(--paper-primary-ink);
 }
 
 .reorderable .PaperListItem {
@@ -261,10 +263,18 @@
         color var(--paper-short-transition) ease;
 }
 
-/* compact: a dense sidebar, such as a vertical tab strip. Smaller rows,
-   smaller text and icon. */
+/* compact: a dense sidebar, such as a vertical tab strip. Smaller rows and
+   a smaller icon. */
+.PaperList.compact {
+    --list-side: var(--paper-uigap-threefourths);
+    --list-icon: var(--paper-icon-size-small);
+}
+
 .PaperList.compact .PaperListItem {
-    padding: var(--paper-uigap-half) var(--paper-uigap-threefourths);
+    min-height: 0;
+    gap: var(--paper-uigap-half);
+    padding-top: var(--paper-uigap-half);
+    padding-bottom: var(--paper-uigap-half);
 }
 
 .PaperList.compact .PaperListItem:has([class*="PaperButton"]) {
@@ -276,14 +286,10 @@
     padding-right: var(--paper-uigap);
 }
 
-.PaperList.compact .listIcon {
-    font-size: var(--paper-icon-size-small);
-}
-
 /* an item in a section steps in; after every padding rule above, so each
    keeps it */
 .PaperList .PaperListItem.PaperListItem {
-    padding-left: calc(var(--paper-uigap-threefourths) + var(--list-indent-level, 0) * var(--paper-uigap));
+    padding-left: calc(var(--list-side) + var(--list-indent-level, 0) * var(--paper-uigap));
 }
 
 /* a link item looks like any other item */
@@ -329,8 +335,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: var(--paper-uigap-half) var(--paper-uigap-threefourths);
-    padding-left: calc(var(--paper-uigap-threefourths) + var(--list-indent-level, 0) * var(--paper-uigap));
+    padding: var(--paper-uigap-half) var(--list-side);
+    padding-left: calc(var(--list-side) + var(--list-indent-level, 0) * var(--paper-uigap));
     cursor: pointer;
     color: var(--paper-text-subtle);
     user-select: none;
@@ -383,6 +389,7 @@
 /* menu: rounded entries with no lines between them on the plain surface,
    the chosen one filled with a tint of primary. For navigation. */
 .PaperList.menu {
+    --list-side: var(--paper-uigap-threefourths);
     box-sizing: border-box;
     padding: var(--paper-uigap-half);
     gap: var(--paper-uigap-onefourth);
@@ -412,6 +419,8 @@
 }
 
 .PaperList.menu .PaperListItem {
+    min-height: 0;
+    gap: var(--paper-uigap-half);
     padding-top: var(--paper-uigap-half);
     padding-bottom: var(--paper-uigap-half);
     padding-right: var(--paper-uigap-half);
@@ -421,7 +430,7 @@
     color: var(--paper-text-subtle);
 }
 
-.PaperList.menu .PaperListItem::before {
+.PaperList.menu.horizontal .PaperListItem::before {
     display: none;
 }
 
@@ -431,9 +440,7 @@
 }
 
 .PaperList.menu .listIcon {
-    font-size: var(--paper-icon-size-medium);
     color: var(--paper-text-faint);
-    transition: color var(--paper-short-transition);
 }
 
 .PaperList.menu .itemText {
@@ -463,7 +470,7 @@
     }
 }
 
-.PaperList.menu .PaperListItem.selected {
+.PaperList.menu:not(.static) .PaperListItem.selected {
     background: color-mix(in srgb, var(--paper-primary) 10%, transparent);
     color: var(--paper-primary-ink);
 }
@@ -478,7 +485,13 @@
     padding: var(--paper-uigap-half);
     gap: var(--paper-uigap-half);
     border-bottom: var(--paper-border-width) solid var(--paper-border);
+    overflow-x: auto;
     scrollbar-width: none;
+}
+
+/* a tab keeps its name: the strip scrolls instead */
+.PaperList.menu.horizontal > * {
+    flex-shrink: 0;
 }
 
 /* a tab has no trailing controls or indent, so its text sits evenly in its
@@ -501,6 +514,7 @@
    items are full-width rows you tap to open. */
 .PaperList.phoneNav {
     width: 100%;
+    max-width: none;
     border-right: 0;
 }
 

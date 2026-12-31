@@ -2,7 +2,7 @@
     display: inline-flex;
     align-items: center;
     gap: var(--paper-uigap-half);
-    height: var(--paper-control-size-small);
+    height: var(--paper-control-size-tiny);
     padding: 0 var(--paper-uigap-threefourths);
     border-radius: var(--paper-border-radius-pill);
     border: var(--paper-border-width) solid var(--paper-border);
@@ -10,7 +10,7 @@
     color: var(--paper-text-subtle);
     font: inherit;
     font-size: var(--paper-text-size-2);
-    font-weight: var(--paper-weight-semibold);
+    font-weight: var(--paper-weight-medium);
     cursor: pointer;
     white-space: nowrap;
     transition:
@@ -46,6 +46,6 @@
 }
 
 .count {
-    font-weight: var(--paper-weight-bold);
+    font-weight: var(--paper-weight-semibold);
     opacity: 0.75;
 }

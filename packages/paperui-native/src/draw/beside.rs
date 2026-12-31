@@ -257,7 +257,12 @@ impl Pen<'_, '_> {
         if share >= 1. {
             return column().relative().child(page.invisible()).child(over);
         }
-        let over = column().relative().left(relative(1. - share)).occlude().shadow(vec![heavy_shadow()]).child(over);
+        let over = column()
+            .relative()
+            .left(relative(1. - share))
+            .occlude()
+            .child(div().absolute().top_0().bottom_0().left(px(-t::BORDER_WIDTH)).w(px(t::BORDER_WIDTH)).bg(self.theme.border))
+            .child(over);
         column().relative().overflow_hidden().child(page).child(over)
     }
 
@@ -303,7 +308,9 @@ impl Pen<'_, '_> {
         let inside = div().flex().flex_col().flex_none().p(px(t::UIGAP)).children(children);
         let away = relative(1. - slid.share);
         let page = div().id(at.id()).absolute().top_0().bottom_0().left(away).w_full().occlude().flex().flex_col().child(ground(self.theme.surface));
-        let page = page.when(slid.share < 1., |own| own.shadow(vec![heavy_shadow()]));
+        let page = page.when(slid.share < 1., |own| {
+            own.child(div().absolute().top_0().bottom_0().left(px(-t::BORDER_WIDTH)).w(px(t::BORDER_WIDTH)).bg(self.theme.border))
+        });
         self.rolls(page.child(inside), Axis::Vertical, &scroll, at).into_any_element()
     }
 
@@ -337,7 +344,7 @@ impl Pen<'_, '_> {
             .flex_none()
             .items_center()
             .gap(px(t::UIGAP_HALF))
-            .h(px(t::CONTROL_SIZE_SMALL))
+            .h(px(t::CONTROL_SIZE_TINY))
             .px(px(t::UIGAP_THREEFOURTHS))
             .rounded_full()
             .border_1()
@@ -345,7 +352,7 @@ impl Pen<'_, '_> {
             .bg(background)
             .text_color(ink)
             .text_size(px(t::TEXT_SIZE_2))
-            .font_weight(FontWeight(t::WEIGHT_SEMIBOLD))
+            .font_weight(FontWeight::MEDIUM)
             .whitespace_nowrap()
             .cursor_pointer()
             .map(|own| stop.on(own))
@@ -357,7 +364,7 @@ impl Pen<'_, '_> {
                 div().w(wide).h(tall).rounded(px(t::THICK_BORDER_WIDTH)).bg(ink).opacity(t::OPACITY_DISABLED)
             }))
             .child(SharedString::from(&own.children))
-            .children(own.count.map(|count| div().font_weight(FontWeight::BOLD).opacity(0.75).child(count.to_string())))
+            .children(own.count.map(|count| div().font_weight(FontWeight::SEMIBOLD).opacity(0.75).child(count.to_string())))
             .into_any_element()
     }
 }

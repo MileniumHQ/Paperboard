@@ -70,6 +70,7 @@
 
 .header {
     display: flex;
+    font-size: var(--paper-text-size-2);
     justify-content: space-between;
     align-items: baseline;
     gap: var(--paper-uigap);
@@ -81,7 +82,7 @@
 
 .value {
     color: var(--paper-text);
-    font-weight: var(--paper-weight-bold);
+    font-weight: var(--paper-weight-semibold);
     font-variant-numeric: tabular-nums;
 }
 

@@ -69,7 +69,7 @@ impl Pen<'_, '_> {
         let highlights = (!bold.is_empty()).then(|| (bold, FontWeight::BOLD.into()));
         let about = (!words.is_empty())
             .then(|| StyledText::new(words).with_highlights(highlights))
-            .map(|words| div().text_size(px(t::TEXT_SIZE_2)).text_color(self.theme.text_subtle).child(words));
+            .map(|words| div().text_size(px(t::TEXT_SIZE_1)).font_weight(FontWeight::MEDIUM).text_color(self.theme.text_subtle).child(words));
         let control = div().flex().items_center().justify_end().max_w_full().children(controls);
         let row = div().id(at.id()).flex();
         let row = match narrow {
@@ -79,12 +79,13 @@ impl Pen<'_, '_> {
                 row.flex_col().gap(px(t::UIGAP_HALF)).p(px(t::UIGAP)).child(first).children(about).children(under)
             }
             false => {
-                let words = div().flex().flex_col().flex_1().flex_basis(px(t::SIZE_FIELD)).min_w_0().gap(px(t::UIGAP_ONEFOURTH));
+                let words = div().flex().flex_col().flex_1().flex_basis(px(t::SIZE_FIELD)).min_w_0();
                 row.flex_wrap()
                     .items_center()
                     .justify_between()
                     .gap(px(t::UIGAP))
-                    .p(px(t::INSET))
+                    .px(px(t::INSET))
+                    .py(px(t::UIGAP))
                     .child(words.child(title).children(about))
                     .child(control.flex_none())
             }
@@ -165,7 +166,7 @@ impl Pen<'_, '_> {
             .child(bar)
             .children(ticks)
             .children(used.then(|| div().absolute().inset(px(-4.)).border_2().border_color(theme.primary).rounded(px(TRACK / 2. + 4.))));
-        let said = (!words.is_empty()).then(|| div().flex().justify_end().font_weight(FontWeight::BOLD).child(words.clone()));
+        let said = (!words.is_empty()).then(|| div().flex().justify_end().font_weight(FontWeight::SEMIBOLD).child(words.clone()));
         let slider = div()
             .id(at.id())
             .role(Role::Slider)

@@ -84,9 +84,8 @@
     padding: var(--paper-uigap-half);
     font-family: var(--paper-font-family);
     background: var(--paper-surface-raised);
-    border: var(--paper-border-width) solid var(--paper-border);
+    border: var(--paper-border-width) solid var(--paper-border-strong);
     border-radius: var(--paper-border-radius);
-    box-shadow: var(--paper-heavy-element-shadow);
     user-select: none;
 }
 

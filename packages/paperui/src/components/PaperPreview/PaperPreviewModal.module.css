@@ -72,7 +72,6 @@
     padding: var(--paper-uigap-half) var(--paper-uigap);
     border-radius: var(--paper-border-radius);
     background: var(--paper-surface-raised);
-    box-shadow: var(--paper-element-shadow);
     opacity: 0;
     translate: var(--paper-uigap) 0;
     transition:
@@ -167,7 +166,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--paper-on-color);
-    font-size: var(--paper-text-size-3);
+    font-size: var(--paper-text-size-2);
     font-weight: var(--paper-weight-semibold);
 }
 
@@ -201,5 +200,4 @@
     overflow: hidden;
     border-radius: var(--paper-border-radius);
     background: var(--paper-surface-inset);
-    box-shadow: var(--paper-element-shadow);
 }

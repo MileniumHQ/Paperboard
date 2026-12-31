@@ -62,6 +62,21 @@ async fn two_that_start_together_find_each_other_at_once() {
 }
 
 #[tokio::test]
+async fn one_that_was_away_is_there_as_soon_as_it_calls() {
+    let (a, mut b) = (Daemon::start(&[]), Daemon::start(&[]));
+    let mut at_a = a.app().await.0;
+    pair(&mut at_a, &b, &mut b.app().await.0).await;
+    others(&mut at_a, |others| others.len() == 1 && others[0].online).await;
+    b.process.kill().unwrap();
+    b.process.wait().unwrap();
+    // Which has the other called
+    at_a.say(&Control::RenameComputer { id: String::new(), name: "Attic".into() });
+    others(&mut at_a, |others| !others[0].online).await;
+    b.process = run(b.dir.path(), &[]);
+    others(&mut at_a, |others| others[0].online).await;
+}
+
+#[tokio::test]
 async fn a_panel_talks_with_itself_on_another_computer() {
     let (mut a, b) = (Daemon::start(&[]), Daemon::start(&[]));
     let ((mut at_a, _), (mut at_b, views)) = (a.app().await, b.app().await);

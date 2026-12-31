@@ -2,11 +2,11 @@
     display: inline-flex;
     align-items: center;
     gap: var(--paper-uigap-onefourth);
-    font-size: var(--paper-badge-font-scale);
-    line-height: 1.2;
-    padding: var(--paper-uigap-onefourth) var(--paper-uigap-half);
+    font-size: var(--paper-text-size-1);
+    line-height: var(--paper-leading-snug);
+    padding: var(--paper-uigap-sixth) var(--paper-uigap-half);
     border-radius: var(--paper-border-radius-half);
-    font-weight: var(--paper-weight-bold);
+    font-weight: var(--paper-weight-semibold);
     text-transform: var(--paper-badge-case);
     width: fit-content;
     white-space: nowrap;
@@ -15,16 +15,13 @@
 }
 
 .variantMonochrome {
-    background: var(--paper-surface-sunken);
+    background: color-mix(in srgb, var(--paper-contrast) 7%, transparent);
     color: var(--paper-text-subtle);
-    border: var(--paper-border-width) solid var(--paper-border);
 }
 
 .variantRole {
     background: color-mix(in srgb, var(--role-base) 12%, transparent);
     /* the role colour pulled toward the theme's text tone: darker on
-       light, lighter on dark, so small caps stay readable on the tint */
+       light, lighter on dark, so small words stay readable on the tint */
     color: color-mix(in srgb, var(--role-base) 70%, var(--paper-contrast));
-    border: var(--paper-border-width) solid
-        color-mix(in srgb, var(--role-base) 30%, transparent);
 }

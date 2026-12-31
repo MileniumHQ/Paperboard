@@ -167,9 +167,9 @@ export function reorder(list: HTMLElement, sort: () => void) {
 
             <PaperText preset="subheader" as="h2" id="paper-effect">The paper effect</PaperText>
             <PaperText preset="body" as="p">
-                The tactile press, a colored shadow offset behind a control that travels as it is pressed, is a component, not a token.
+                The tactile press, a colored edge behind a control that travels as it is pressed, is a component, not a token.
                 Wrap a control in <PaperLink href="/docs/paperui/papereffect/">PaperEffect</PaperLink> and set its <PaperCode>variant</PaperCode> to a <PaperLink href="/docs/paperui/colors/">color role</PaperLink>.
-                The shadow's offset is one quarter of a gap (<PaperCode>--paper-uigap-onefourth</PaperCode>).
+                The edge's depth is one quarter of a gap (<PaperCode>--paper-uigap-onefourth</PaperCode>).
                 On a touch screen a press that ends on the control also plays a short haptic, described in <PaperLink href="/docs/paperui/utilities/#haptics">Utilities</PaperLink>.
             </PaperText>
 

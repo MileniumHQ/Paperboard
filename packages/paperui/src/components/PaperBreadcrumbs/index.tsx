@@ -46,7 +46,7 @@ export function PaperBreadcrumbs(props: PaperBreadcrumbsProps) {
             {place(
                 () => -1,
                 () => <span id={props.titleId} class={styles.titleBox}>
-                    <PaperText class={styles.title} aria-current={current(-1)} size={props.size === "large" ? 3 : 2} weight={700}>
+                    <PaperText class={styles.title} aria-current={current(-1)} size={props.size === "large" ? 3 : 2} weight={600}>
                         {title()}
                     </PaperText>
                 </span>,

@@ -152,7 +152,7 @@ export function PaperSettingItem(props: ParentProps<PaperSettingItemProps>) {
                     {local.title}
                 </PaperText>
                 <Show when={description()}>
-                    <PaperText preset="hint" class={styles.description}>
+                    <PaperText size={1} weight={500} color="text-subtle" class={styles.description}>
                         {description()}
                     </PaperText>
                 </Show>

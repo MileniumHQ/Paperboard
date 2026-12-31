@@ -1512,6 +1512,7 @@ impl Hub {
             Control::Welcome { views, .. } => {
                 let Some(far) = self.fars.get_mut(&id) else { return };
                 (far.conn, far.calling, far.next, far.tries) = (Some(conn), false, views, 0);
+                self.peers.is_there(&far.print);
                 self.open_there(id);
             }
             Control::ViewLost { view, why } => {

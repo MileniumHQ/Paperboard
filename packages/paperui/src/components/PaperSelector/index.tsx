@@ -118,11 +118,11 @@ export function PaperSelectorItem(props: ParentProps<PaperSelectorItemProps>) {
             </Show>
 
             <div class={styles.itemText}>
-                <PaperText class={styles.itemTitle} size={3} weight={500}>
+                <PaperText class={styles.itemTitle} size={2} weight={600}>
                     {local.children}
                 </PaperText>
                 <Show when={description()}>
-                    <PaperText class={styles.itemDescription} size={1} weight={600}>
+                    <PaperText class={styles.itemDescription} size={1} weight={500}>
                         {description()}
                     </PaperText>
                 </Show>

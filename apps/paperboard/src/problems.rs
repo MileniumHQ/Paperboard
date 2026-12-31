@@ -222,8 +222,8 @@ impl Shell {
                     let inputs = Map::from_iter([("problem".to_string(), problem.clone())]);
                     shell.ask_line(view, BlockWant::Run { block: "command.dismiss-problem".into(), inputs });
                 }));
-            let title = div().text_size(px(ui::TEXT_SIZE_4)).font_weight(FontWeight::SEMIBOLD).child(own.title.clone());
-            let hint = div().text_size(px(ui::TEXT_SIZE_2)).text_color(theme.text_subtle).child(hint);
+            let title = div().font_weight(FontWeight::SEMIBOLD).child(own.title.clone());
+            let hint = div().text_size(px(ui::TEXT_SIZE_1)).font_weight(FontWeight::MEDIUM).text_color(theme.text_subtle).child(hint);
             div()
                 .flex()
                 .flex_none()
@@ -269,12 +269,11 @@ impl Shell {
             .p(px(ui::UIGAP_THREEFOURTHS))
             .rounded(px(ui::BORDER_RADIUS))
             .border_1()
-            .border_color(theme.border)
+            .border_color(theme.border_strong)
             .bg(theme.surface_raised)
-            .shadow(vec![BoxShadow { color: rgba(0x00000033).into(), offset: point(px(0.), px(2.)), blur_radius: px(6.), spread_radius: px(1.), inset: false }])
             .child(canvas(measure, |_, _, _, _| {}).absolute().inset(px(-ui::BORDER_WIDTH)))
             .child(draw_tail(tail, above, theme))
-            .child(div().flex_none().px(px(ui::UIGAP_ONEFOURTH)).text_size(px(ui::TEXT_SIZE_4)).font_weight(FontWeight::SEMIBOLD).child(self.name_of(panel)))
+            .child(div().flex_none().px(px(ui::UIGAP_ONEFOURTH)).text_size(px(ui::TEXT_SIZE_3)).font_weight(FontWeight::SEMIBOLD).child(self.name_of(panel)))
             .child(ui::scroll::rolls(
                 div().id("problem rows").flex().flex_col().gap(px(ui::UIGAP_HALF)).min_h_0().children(rows),
                 Axis::Vertical,

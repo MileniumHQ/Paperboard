@@ -26,17 +26,18 @@
 }
 
 .PaperTable th {
-    padding: var(--paper-uigap-half) var(--paper-uigap-threefourths);
-    font-weight: var(--paper-weight-bold);
-    color: var(--paper-text-muted);
+    padding: var(--paper-uigap-half) var(--paper-uigap);
+    font-size: var(--paper-text-size-1);
+    font-weight: var(--paper-weight-semibold);
+    color: var(--paper-text-subtle);
     background: var(--paper-surface);
-    border-bottom: var(--paper-border-width) solid var(--paper-border);
+    border-bottom: var(--paper-border-width) solid var(--paper-border-subtle);
     white-space: nowrap;
 }
 
 .PaperTable td {
-    padding: var(--paper-uigap-half) var(--paper-uigap-threefourths);
-    border-bottom: var(--paper-border-width) solid var(--paper-border);
+    padding: var(--paper-uigap-half) var(--paper-uigap);
+    border-bottom: var(--paper-border-width) solid var(--paper-border-subtle);
     vertical-align: middle;
 }
 
@@ -81,11 +82,8 @@
     background: none;
 }
 
-/* comfortable: a page that is mostly the table. Body-size text, so a
-   PaperText in a cell matches the plain cells around it, in taller rows. */
-.PaperTable.comfortable {
-    font-size: var(--paper-text-size-3);
-}
+/* comfortable: a page that is mostly the table. The same text in
+   taller rows. */
 
 .PaperTable.comfortable :is(th, td) {
     padding: var(--paper-uigap-threefourths) var(--paper-uigap);

@@ -91,7 +91,7 @@ function Toast(props: { toast: ToastEntry }) {
             <div class={styles.text}>
                 <PaperText preset="label" breakWord>{props.toast.title}</PaperText>
                 <Show when={props.toast.message}>
-                    {(message) => <PaperText preset="hint" breakWord>{message()}</PaperText>}
+                    {(message) => <PaperText size={1} weight={500} color="text-subtle" breakWord>{message()}</PaperText>}
                 </Show>
                 <Show when={props.toast.details}>
                     {(details) => (

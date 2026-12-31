@@ -261,7 +261,7 @@ impl Window {
         let busy = computer.away.is_some() || server.backing.is_some();
         let stopped = server.live.status == Status::Offline;
         let say = |words: &str| self.say(words);
-        let text = |words: String| PaperText { size: Some(3), children: words, ..Default::default() };
+        let text = |words: String| PaperText { children: words, ..Default::default() };
         let how: Node = match world.active {
             true => PaperBadge { variant: PaperBadgeVariant::Success, children: say("worlds.activeWorld"), ..Default::default() }.into(),
             false => PaperText { color: Some(PaperColor::TextSubtle), ..text(say("worlds.inactive")) }.into(),
@@ -436,7 +436,7 @@ impl Window {
         let first = Self::worlds_of(own)?.1.notes()[0].map(|note| self.say(note));
         let first = first.or((!about.is_empty()).then(|| about.into()));
         let note = first.into_iter().chain([self.say("worlds.uploadNote")]).collect::<Vec<_>>().join(" ");
-        let note = PaperText { size: Some(3), children: note, ..Default::default() };
+        let note = PaperText { children: note, ..Default::default() };
         let label = self.own_words(own, "fileName").unwrap_or_else(|| self.say("worlds.name"));
         let children = nodes![note, self.name_field(label, name, wrong.as_ref(), Act::AddWorld)];
         let children = nodes![PaperFlex { gap: PaperSpacing::Half, children, ..Default::default() }];

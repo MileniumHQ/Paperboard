@@ -19,7 +19,7 @@
     font-family: var(--paper-font-family-rounded);
 }
 .PaperText.heading {
-    color: var(--paper-text-subtle);
+    color: var(--paper-text-muted);
 }
 .PaperText.section {
     text-transform: var(--paper-overline-case);

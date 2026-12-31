@@ -30,7 +30,7 @@
     border: var(--paper-border-width) solid var(--paper-border);
     background: var(--paper-surface-raised);
     color: var(--paper-text);
-    font-size: var(--paper-text-size-3);
+    font-size: var(--paper-text-size-2);
     cursor: pointer;
     outline: none;
     text-align: left;
@@ -63,7 +63,7 @@
     display: inline-flex;
     align-items: center;
     flex-shrink: 0;
-    font-size: var(--paper-icon-size-medium);
+    font-size: var(--paper-icon-size-small);
 }
 
 /* `button .PaperIcon` pulls icons outward with negative margins, but the label
@@ -153,7 +153,7 @@
     padding: 0 var(--paper-uigap-onefourth);
     font-family: var(--paper-font-family-rounded);
     font-size: var(--paper-text-size-1);
-    font-weight: var(--paper-weight-bold);
+    font-weight: var(--paper-weight-semibold);
     line-height: var(--paper-select-menu-label-line);
     white-space: nowrap;
     overflow: hidden;
@@ -170,7 +170,7 @@
     padding: 0 var(--paper-uigap-onefourth);
     font-family: var(--paper-font-family-rounded);
     font-size: var(--paper-text-size-1);
-    font-weight: var(--paper-weight-bold);
+    font-weight: var(--paper-weight-semibold);
     line-height: var(--paper-select-menu-label-line);
     color: var(--paper-text-faint);
     white-space: nowrap;

@@ -50,7 +50,8 @@ export type PaperListProps = (
         horizontal?: boolean;
         /**
          * separated (default): square rows split by lines on an inset well,
-         * the chosen one marked by an accent bar. For lists of things:
+         * the chosen one filled with a tint of primary, or underlined in a
+         * tab strip. For lists of things:
          * servers, files, players. menu: rounded entries with no lines, the
          * chosen one filled with a tint of primary. For navigation: a
          * panel's sidebar, a site's sections, a tab strip.
@@ -93,7 +94,7 @@ export type PaperListProps = (
          */
         selectable?: boolean;
         /**
-         * Smaller rows with smaller text, for a dense sidebar (a vertical
+         * Smaller rows with a smaller icon, for a dense sidebar (a vertical
          * tab strip). Default false.
          */
         compact?: boolean;
@@ -109,7 +110,6 @@ export type PaperListProps = (
 interface PaperListContextType {
     isSelectable: () => boolean;
     isButtons: () => boolean;
-    isCompact: () => boolean;
     isMenu: () => boolean;
     isPanelNav: () => boolean;
     isReorderable: () => boolean;
@@ -223,7 +223,6 @@ export function PaperList(props: ParentProps<PaperListProps>) {
         // at phone width the panel's navigation is a list of buttons: what an
         // entry opens covers the list, so none stays highlighted
         isButtons: () => (local.buttons ?? false) || isPhoneNav(),
-        isCompact,
         isMenu,
         isPanelNav,
         isReorderable,
@@ -333,8 +332,9 @@ export function PaperListLabel(props: ParentProps<PaperListLabelProps>) {
         <PaperText
             as="div"
             color="text-subtle"
+            size={1}
+            weight={600}
             {...rest}
-            preset="section"
             class={cx(styles.PaperListLabel, local.class)}
             style={levelStyle(level, local.style)}
         >
@@ -417,7 +417,7 @@ export function PaperListSection(props: ParentProps<PaperListSectionProps>) {
                         )}
                     </Show>
                     {typeof title() === "string" ? (
-                        <PaperText size={2} weight={700}>
+                        <PaperText size={2} weight={600}>
                             {title()}
                         </PaperText>
                     ) : (
@@ -567,8 +567,6 @@ export function PaperListItem(props: ParentProps<PaperListItemProps>) {
     const isButtons = () => listCtx?.isButtons() ?? false;
     const isPanelNav = () => listCtx?.isPanelNav() ?? false;
     const isDragging = () => listCtx?.isItemDragging(local.value) ?? false;
-    // a menu's titles are a size smaller than a list's rows
-    const titleSize = () => (listCtx?.isMenu() || listCtx?.isCompact() ? 2 : 3);
     let titleRef: HTMLSpanElement | undefined;
 
     // the phone layout's page bar names the open entry with its title and icon
@@ -689,7 +687,7 @@ export function PaperListItem(props: ParentProps<PaperListItemProps>) {
             <ItemIcon icon={icon()} loaderStatus={local.loaderStatus} percent={local.percent} />
 
             <div class={styles.itemText}>
-                <PaperText class={styles.listTitle} size={titleSize()} weight={500}>
+                <PaperText class={styles.listTitle} size={2} weight={listCtx?.isMenu() ? 500 : 600}>
                     <span ref={titleRef}>{local.children}</span>
                     <Show when={isCloseable()}>
                         <PaperButton size="tiny"
@@ -709,7 +707,7 @@ export function PaperListItem(props: ParentProps<PaperListItemProps>) {
                     <PaperText
                         class={styles.listDescription}
                         size={1}
-                        weight={600}
+                        weight={500}
                     >
                         {description()}
                     </PaperText>
@@ -819,8 +817,8 @@ export function PaperListAction(props: ParentProps<PaperListActionProps>) {
             <div class={styles.itemText}>
                 <PaperText
                     class={styles.listTitle}
-                    size={listCtx?.isMenu() || listCtx?.isCompact() ? 2 : 3}
-                    weight={500}
+                    size={2}
+                    weight={listCtx?.isMenu() ? 500 : 600}
                 >
                     <span>{local.children}</span>
                 </PaperText>

@@ -21,6 +21,7 @@
     background: transparent;
     color: var(--paper-text-subtle);
     font: inherit;
+    font-size: var(--paper-text-size-2);
     text-align: center;
     cursor: pointer;
     overflow: hidden;
@@ -94,7 +95,6 @@
     padding: var(--paper-uigap-onefourth);
     border-radius: var(--paper-border-radius-pill);
     background: var(--paper-surface);
-    box-shadow: var(--paper-element-shadow);
 }
 
 .busy {

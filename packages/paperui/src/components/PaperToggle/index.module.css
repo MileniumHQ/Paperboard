@@ -26,8 +26,8 @@
 
 .track {
     position: relative;
-    height: var(--paper-control-size-tiny);
-    width: calc(var(--paper-control-size-tiny) * 2);
+    height: var(--paper-control-size-inline);
+    width: calc(var(--paper-control-size-inline) * 2);
     border-radius: var(--paper-toggle-radius);
     /* the off track is a shade of whatever it sits on, so it reads as a
        well in both themes instead of matching the surface */
@@ -93,13 +93,13 @@
 
 .iconCheck,
 .iconClose {
-    font-size: var(--paper-icon-size-small);
+    font-size: var(--paper-text-size-2);
     font-weight: var(--paper-weight-extrabold);
     transition: color var(--paper-short-transition);
 }
 
 .iconCheck {
-    color: var(--paper-success-ink);
+    color: var(--paper-primary);
 }
 
 .iconClose {

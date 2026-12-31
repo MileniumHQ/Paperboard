@@ -141,8 +141,8 @@
 .editing .editOverlay .removeBadge {
     position: absolute;
     background: var(--paper-surface-raised);
+    border: var(--paper-border-width) solid var(--paper-border-strong);
     color: var(--paper-text);
-    box-shadow: var(--paper-element-shadow);
 }
 
 @media (hover: hover) {
@@ -194,7 +194,6 @@
     border-radius: var(--paper-border-radius);
     background: var(--paper-surface-raised);
     border: var(--paper-border-width) solid var(--paper-primary);
-    box-shadow: var(--paper-heavy-element-shadow);
     pointer-events: none;
     transform-origin: 0 0;
     /* what it carries is clipped to its rounded corners, like a placed tile */
@@ -244,9 +243,9 @@
     bottom: var(--paper-uigap);
     z-index: calc(var(--paper-z-raised) + 2);
     width: min(var(--paper-size-menu-max), calc(100% - var(--paper-uigap-double)));
+    border: var(--paper-border-width) solid var(--paper-border-strong);
     border-radius: var(--paper-border-radius);
     background: var(--paper-surface-raised);
-    box-shadow: var(--paper-element-shadow);
 }
 
 /* the widget gallery floats over the canvas's right edge while Home is
@@ -263,9 +262,8 @@
     box-sizing: border-box;
     /* one sheet of paper over Home, its header and list on the same surface */
     background: var(--paper-surface-raised);
-    border: var(--paper-border-width) solid var(--paper-border);
+    border: var(--paper-border-width) solid var(--paper-border-strong);
     border-radius: var(--paper-border-radius);
-    box-shadow: var(--paper-element-shadow);
     overflow: hidden;
 }
 

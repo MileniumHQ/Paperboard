@@ -27,7 +27,7 @@ impl Window {
         if let Some(title) = server.trouble.clone() {
             children.extend(nodes![PaperError { title, ..Default::default() }]);
         }
-        let title = |words: &str| PaperText { size: Some(3), weight: Some(700), children: self.say(words), ..Default::default() };
+        let title = |words: &str| PaperText { weight: Some(600), children: self.say(words), ..Default::default() };
         let all = Self::game(server).and_then(|game| game.runs).map(|runs| runs.software()).unwrap_or_default();
         let software = PaperSelector {
             key: "software".into(),

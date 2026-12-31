@@ -43,7 +43,7 @@ const SHAPES = {
     success: { vibrate: [12, 70, 20], events: [tap(0, 0.55, 0.6), tap(90, 0.9, 0.7)] },
     warning: { vibrate: [25, 90, 25], events: [tap(0, 0.85, 0.5), tap(120, 0.85, 0.5)] },
     error: { vibrate: [35, 60, 35, 60, 35], events: [tap(0, 0.9, 0.8), tap(90, 0.9, 0.8), tap(180, 0.9, 0.8)] },
-    /** paper pressed into its shadow, then springing back */
+    /** paper pressed onto its edge, then springing back */
     paper: { vibrate: [12, 45, 5], events: [tap(0, 0.6, 0.45), tap(60, 0.25, 0.7)] },
     /** a danger-colored paper: a heavier press with an echo */
     thud: { vibrate: [24, 35, 10], events: [tap(0, 0.95, 0.3), tap(55, 0.35, 0.4)] },

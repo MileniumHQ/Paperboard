@@ -14,7 +14,7 @@ export default function PaperBadgeDoc() {
         <PaperFlex direction="column" gap="double" fullWidth>
             <PaperText preset="header" as="h1">PaperBadge</PaperText>
             <PaperText preset="body" as="p">
-                PaperBadge is a small uppercase label that tags an item with a status or a type, such as Online, Banned, or OP.
+                PaperBadge is a small label that tags an item with a status or a type, such as Online, Banned, or OP.
                 Use it for read-only status next to a name or title.
                 Use <PaperLink href="/docs/paperui/paperchip/">PaperChip</PaperLink> when the pill must be pressable.
             </PaperText>
@@ -80,7 +80,7 @@ export function Example() {
                         <td><PaperCode>children</PaperCode></td>
                         <td><PaperCode>JSX.Element</PaperCode></td>
                         <td>No default</td>
-                        <td>The label. The stylesheet uppercases it.</td>
+                        <td>The label, shown as written.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>class</PaperCode>, <PaperCode>classList</PaperCode></td>

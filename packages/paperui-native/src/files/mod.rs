@@ -14,7 +14,7 @@ pub(crate) use preview::document;
 
 use std::{path::PathBuf, rc::Rc, time::Duration};
 
-use gpui::{prelude::FluentBuilder, *};
+use gpui::*;
 use paper::{FileKind, FileRef};
 
 use crate::{
@@ -81,13 +81,12 @@ impl Render for Carried {
             .py(px(t::UIGAP_HALF))
             .rounded(px(t::BORDER_RADIUS))
             .font_family(FONT)
-            .text_size(px(t::TEXT_SIZE_3))
+            .text_size(px(t::TEXT_SIZE_2))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(theme.text)
             .bg(theme.surface_raised)
             .border_1()
-            .border_color(theme.border)
-            .when(!theme.dark, |own| own.shadow_md())
+            .border_color(theme.border_strong)
             .whitespace_nowrap()
             .child(self.words.clone());
         // Beside the pointer, wherever on the file that is

@@ -118,7 +118,7 @@ export function PaperModal(props: ParentProps<PaperModalProps>) {
                     >
                         <PaperPageBar
                             dense
-                            class={styles.header}
+                            class={cx(styles.header, local.onBack ? "" : styles.titled)}
                             title={title()}
                             titleId={titleId}
                             crumbs={local.crumbs}

@@ -17,9 +17,8 @@
     flex-direction: column;
     gap: var(--paper-uigap-onefourth);
     background: var(--paper-surface);
-    border: var(--paper-border-width) solid var(--paper-border);
+    border: var(--paper-border-width) solid var(--paper-border-strong);
     border-radius: var(--paper-border-radius);
-    box-shadow: var(--paper-heavy-element-shadow);
 }
 
 .item {

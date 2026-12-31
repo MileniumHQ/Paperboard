@@ -76,7 +76,7 @@ export function Example() {
                     <tr>
                         <td><PaperCode>size</PaperCode></td>
                         <td><PaperCode>number</PaperCode></td>
-                        <td>The preset's size, or 4 with no preset</td>
+                        <td>The preset's size, or 2 with no preset</td>
                         <td>A step of the text scale, 0 to 17: 1 is 12 pixels, 2 is 14, 3 is 16, 4 is 18, and 10 is 34. It overrides the preset's size.</td>
                     </tr>
                     <tr>
@@ -168,32 +168,32 @@ export function Example() {
                     </tr>
                     <tr>
                         <td><PaperCode>title</PaperCode></td>
-                        <td>6 (22 px), 700</td>
+                        <td>5 (20 px), 700</td>
                         <td>The title at the top of a page or a wizard step.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>subtitle</PaperCode></td>
-                        <td>3 (16 px), 500</td>
+                        <td>2 (14 px), 500</td>
                         <td>A line under a title.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>heading</PaperCode></td>
-                        <td>2 (14 px), 700, subdued color</td>
+                        <td>2 (14 px), 600, subdued color</td>
                         <td>The heading over a group of cards or rows.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>section</PaperCode></td>
-                        <td>1 (12 px), 700, subdued, uppercase, letter-spaced</td>
+                        <td>1 (12 px), 600, subdued</td>
                         <td>An overline above a menu or list group.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>label</PaperCode></td>
-                        <td>4 (18 px), 600</td>
+                        <td>2 (14 px), 600</td>
                         <td>The name of one card, row, or empty state.</td>
                     </tr>
                     <tr>
                         <td><PaperCode>text</PaperCode></td>
-                        <td>3 (16 px), 400</td>
+                        <td>2 (14 px), 400</td>
                         <td>A sentence of app copy.</td>
                     </tr>
                     <tr>

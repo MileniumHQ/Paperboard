@@ -149,7 +149,7 @@ impl Shape {
 
 /// A name's own height, with so many lines of it.
 pub fn name_height(lines: f32) -> f32 {
-    (lines * t::TEXT_SIZE_3 * t::LEADING_SNUG).ceil() + t::UIGAP_SIXTH * 2.
+    (lines * t::TEXT_SIZE_2 * t::LEADING_SNUG).ceil() + t::UIGAP_SIXTH * 2.
 }
 
 #[cfg(test)]

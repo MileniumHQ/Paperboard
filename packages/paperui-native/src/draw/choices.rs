@@ -6,11 +6,9 @@ use super::{
 
 /// The tallest a menu's list gets.
 const TALLEST: f32 = t::SIZE_PANEL_HEIGHT_SMALL * 0.75;
-const ROW: f32 = t::CONTROL_SIZE_MEDIUM;
+const ROW: f32 = t::CONTROL_SIZE_TINY;
 /// With a line under what it's called.
 const TALL_ROW: f32 = ROW + t::UIGAP;
-/// Between two of them.
-const GAP: f32 = t::UIGAP_ONEFOURTH;
 /// How narrow a menu gets, and how many of its longest words are measured for how wide it is.
 const NARROWEST: f32 = 160.;
 const LONGEST: usize = 12;
@@ -200,34 +198,34 @@ impl Pen<'_, '_> {
         let share = toward(at.child("chosen").id(), to, to, t::SHORT_TRANSITION, t::EASE_STANDARD, self.window, self.cx);
         let touched = self.view.touch.share(&at.id(), self.window);
         let edge = mix(theme.primary_deep, share, theme.border_strong);
+        let border = mix(theme.primary, share, theme.border);
+        let ink = mix(theme.primary_ink, share, theme.text_subtle);
         let plain = matches!(item.icon.as_slice(), [Node::PaperIcon(_)]);
         let icons: Vec<AnyElement> = item
             .icon
             .iter()
             .map(|node| match node {
-                Node::PaperIcon(own) => self.icon(own, t::ICON_SIZE_HUGE, at.child("icon")),
+                Node::PaperIcon(own) => self.icon(own, t::ICON_SIZE_MEDIUM, at.child("icon")),
                 node => self.node(node, at.child("icon")),
             })
             .collect();
-        let title = div().text_size(px(t::TEXT_SIZE_3)).font_weight(FontWeight::MEDIUM).when(across, |own| own.whitespace_nowrap());
-        let words = div().text_size(px(t::TEXT_SIZE_1)).font_weight(FontWeight::SEMIBOLD).text_color(theme.text_subtle);
+        let title = div().text_size(px(t::TEXT_SIZE_2)).font_weight(FontWeight::SEMIBOLD).when(across, |own| own.whitespace_nowrap());
+        let words = div().text_size(px(t::TEXT_SIZE_1)).font_weight(FontWeight::MEDIUM).text_color(theme.text_subtle);
         let (act, on, value) = (self.act.clone(), list.on_value_change.clone(), item.value.clone());
         let face = div()
             .flex()
             .flex_1()
             .items_center()
-            .gap(px(t::UIGAP_THREEFOURTHS))
+            .gap(px(t::UIGAP))
             .p(px(t::UIGAP))
             .rounded(px(t::BORDER_RADIUS))
             .border_1()
-            .border_color(edge)
-            .bg(theme.surface_raised)
+            .border_color(border)
+            .bg(mix(theme.primary, 0.08 * share, theme.surface_raised))
             // The border is twice as wide, without moving what's in it
-            .when(chosen, |own| own.shadow(vec![shadow(0., 0., t::BORDER_WIDTH * share, edge)]))
+            .when(chosen, |own| own.shadow(vec![shadow(0., 0., t::BORDER_WIDTH * share, border)]))
             // A symbol doesn't make it any higher
-            .when(!icons.is_empty(), |own| {
-                own.child(div().flex_none().flex().items_center().text_color(theme.primary_ink).when(plain, |own| own.h_0()).children(icons))
-            })
+            .when(!icons.is_empty(), |own| own.child(div().flex_none().flex().items_center().text_color(ink).when(plain, |own| own.h_0()).children(icons)))
             .child(
                 div()
                     .flex()
@@ -283,8 +281,8 @@ impl Pen<'_, '_> {
         let (open, focus) = (state.read(self.cx).open && !own.disabled, state.read(self.cx).button.clone());
         let follow = self.follow(&focus);
         let front = chosen.and_then(|item| match item.front.first() {
-            Some(Node::PaperIcon(own)) => Some(self.icon(own, t::ICON_SIZE_MEDIUM, at.child("front"))),
-            _ => (!item.icon.is_empty()).then(|| icon(item.icon.clone(), t::ICON_SIZE_MEDIUM).into_any_element()),
+            Some(Node::PaperIcon(own)) => Some(self.icon(own, t::ICON_SIZE_SMALL, at.child("front"))),
+            _ => (!item.icon.is_empty()).then(|| icon(item.icon.clone(), t::ICON_SIZE_SMALL).into_any_element()),
         });
         let place = canvas(
             {
@@ -333,7 +331,7 @@ impl Pen<'_, '_> {
                 }
                 button.border_color(transparent_black()).children(name(&own.label, Edge::Used(used), t::CONTROL_RADIUS, theme.surface_raised, theme))
             })
-            .text_size(px(t::TEXT_SIZE_3))
+            .text_size(px(t::TEXT_SIZE_2))
             .font_weight(FontWeight::MEDIUM)
             .track_focus(&focus.clone().tab_stop(self.tabs && !own.disabled))
             .child(div().flex_1().min_w_0().flex().items_center().gap(px(t::UIGAP_HALF)).children(front).child(shown.min_w_0().truncate()))
@@ -385,55 +383,56 @@ impl Pen<'_, '_> {
             words.child(self.view.say("select.noMatches"))
         });
         let wide = self.widest(&items.iter().map(|(words, ..)| words[0].clone()).collect::<Vec<_>>());
-        let height = (items.len() as f32 * (row + GAP)).min(TALLEST);
-        let subtle = theme.text_subtle;
+        let height = (items.len() as f32 * row).min(TALLEST);
         let (gutter, bar) = bar(Scrolled::Part(scroll.0.borrow().base_handle.clone()), Axis::Vertical, at.child("bar").id(), self.window, self.cx);
-        let rows =
-            {
-                let state = state.clone();
-                uniform_list(at.child("rows").id(), items.len(), move |range, window, cx| {
-                    let option =
-                        |place: usize| {
-                            let ([words, symbol, about], picture, disabled, chosen) = items[place].clone();
-                            let (state, hovered) = (state.clone(), state.clone());
-                            let lit = f32::from(u8::from(place == picked && !disabled));
-                            let lit = toward(("lit", place), lit, lit, t::TINY_TRANSITION, EASE, window, cx);
-                            let own =
-                                div()
-                                    .id(place)
-                                    .role(Role::ListBoxOption)
-                                    .aria_label(words.clone())
-                                    .aria_selected(chosen)
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(t::UIGAP_THREEFOURTHS))
-                                    .w_full()
-                                    .h(px(row))
-                                    .px(px(t::UIGAP_THREEFOURTHS))
-                                    .rounded(px(t::BORDER_RADIUS_HALF))
-                                    .map(|own| match disabled {
-                                        true => own.opacity(0.45).cursor_not_allowed(),
-                                        false => own.cursor_pointer().bg(tint(theme.contrast, 0.06 * lit)).on_hover(move |is_over, _, cx| {
-                                            if *is_over {
-                                                hovered.update(cx, |state, cx| {
-                                                    state.picked = place;
-                                                    cx.notify();
-                                                });
-                                            }
-                                        }),
-                                    })
-                                    .children(picture.map(|own| div().flex_none().size(px(t::ICON_SIZE_MEDIUM)).child(own.cover(Corners::default()))))
-                                    .when(!symbol.is_empty(), |own| own.child(icon(symbol, t::ICON_SIZE_MEDIUM).text_color(theme.primary_ink)))
-                                    .child(div().flex_1().min_w_0().child(div().truncate().child(words)).when(!about.is_empty(), |own| {
-                                        own.child(div().truncate().text_size(px(t::TEXT_SIZE_1)).text_color(subtle).child(about))
-                                    }))
-                                    .when(chosen, |own| own.child(icon("check", t::ICON_SIZE_SMALL).text_color(theme.primary)))
-                                    .on_click(move |_, window, cx| state.update(cx, |state, cx| state.choose(place, window, cx)));
-                            div().w_full().h(px(row + GAP)).child(own)
-                        };
-                    range.map(option).collect::<Vec<_>>()
-                })
-            };
+        let rows = {
+            let state = state.clone();
+            uniform_list(at.child("rows").id(), items.len(), move |range, window, cx| {
+                let option = |place: usize| {
+                    let ([words, symbol, about], picture, disabled, chosen) = items[place].clone();
+                    let (state, hovered) = (state.clone(), state.clone());
+                    let lit = f32::from(u8::from(place == picked && !disabled));
+                    let lit = toward(("lit", place), lit, lit, t::TINY_TRANSITION, EASE, window, cx);
+                    let (ink, quiet) = (mix(theme.primary_ink, lit, theme.text), mix(theme.primary_ink, lit, theme.text_subtle));
+                    let own = div()
+                        .id(place)
+                        .role(Role::ListBoxOption)
+                        .aria_label(words.clone())
+                        .aria_selected(chosen)
+                        .flex()
+                        .items_center()
+                        .gap(px(t::UIGAP_THREEFOURTHS))
+                        .w_full()
+                        .h(px(row))
+                        .px(px(t::UIGAP_THREEFOURTHS))
+                        .rounded(px(t::BORDER_RADIUS_HALF))
+                        .text_size(px(t::TEXT_SIZE_2))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(ink)
+                        .map(|own| match disabled {
+                            true => own.opacity(0.45).cursor_not_allowed(),
+                            false => own.cursor_pointer().bg(tint(theme.primary, 0.12 * lit)).on_hover(move |is_over, _, cx| {
+                                if *is_over {
+                                    hovered.update(cx, |state, cx| {
+                                        state.picked = place;
+                                        cx.notify();
+                                    });
+                                }
+                            }),
+                        })
+                        .children(picture.map(|own| div().flex_none().size(px(t::ICON_SIZE_SMALL)).child(own.cover(Corners::default()))))
+                        .when(!symbol.is_empty(), |own| own.child(icon(symbol, t::ICON_SIZE_SMALL).text_color(quiet)))
+                        .child(div().flex_1().min_w_0().child(div().truncate().child(words)).when(!about.is_empty(), |own| {
+                            let line = div().truncate().text_size(px(t::TEXT_SIZE_1)).font_weight(FontWeight::NORMAL).text_color(theme.text_subtle);
+                            own.child(line.child(about))
+                        }))
+                        .when(chosen, |own| own.child(icon("check", t::ICON_SIZE_TINY).text_color(theme.primary_ink)))
+                        .on_click(move |_, window, cx| state.update(cx, |state, cx| state.choose(place, window, cx)));
+                    div().w_full().h(px(row)).child(own)
+                };
+                range.map(option).collect::<Vec<_>>()
+            })
+        };
         let keys = state.clone();
         let menu = div()
             .id(at.child("menu").id())
@@ -449,13 +448,11 @@ impl Pen<'_, '_> {
             .p(px(t::UIGAP_HALF))
             .rounded(px(t::BORDER_RADIUS))
             .border_1()
-            .border_color(theme.border)
+            .border_color(theme.border_strong)
             .bg(theme.surface_raised)
-            .shadow(vec![heavy_shadow()])
             .children(field)
             .children(none)
-            // The last one has a gap after it too
-            .child(div().relative().w_full().h(px(height)).mb(px(-GAP)).child(rows.track_scroll(&scroll).size_full().pr(gutter)).child(bar));
+            .child(div().relative().w_full().h(px(height)).child(rows.track_scroll(&scroll).size_full().pr(gutter)).child(bar));
         // Above it, when there's more room
         let menu = anchored().attach(bounds, Anchor::BottomLeft).offset(point(px(0.), px(t::UIGAP_ONEFOURTH))).child(menu);
         let size = crate::inside(self.window).size;
@@ -479,9 +476,9 @@ impl Pen<'_, '_> {
         let run = TextStyle { font_family: FONT.into(), ..Default::default() }.to_run(0);
         let wide = |words: &SharedString| {
             let run = TextRun { len: words.len(), ..run.clone() };
-            self.window.text_system().shape_line(words.clone(), px(t::TEXT_SIZE_3), &[run], None).width()
+            self.window.text_system().shape_line(words.clone(), px(t::TEXT_SIZE_2), &[run], None).width()
         };
-        let around = t::UIGAP_HALF * 2. + t::UIGAP_THREEFOURTHS * 4. + t::ICON_SIZE_MEDIUM + t::ICON_SIZE_SMALL + t::UIGAP;
+        let around = t::UIGAP_HALF * 2. + t::UIGAP_THREEFOURTHS * 4. + t::ICON_SIZE_SMALL + t::ICON_SIZE_TINY + t::UIGAP;
         longest.into_iter().take(LONGEST).map(wide).fold(px(0.), Pixels::max) + px(around)
     }
 

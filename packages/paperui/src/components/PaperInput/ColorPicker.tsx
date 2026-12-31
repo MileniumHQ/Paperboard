@@ -172,7 +172,6 @@ export function ColorPicker(props: PickerProps) {
                 "--radius": getVarCss("control-radius"),
                 "--focus": getVarCss("focus-ring"),
                 "--handle": getVarCss("swatch-size-large"),
-                "--shadow": getVarCss("heavy-element-shadow"),
                 "--outline": getVarCss("on-color"),
             }}>
                 <Track {...track} label={t("colorInput.spectrum")} max={100}

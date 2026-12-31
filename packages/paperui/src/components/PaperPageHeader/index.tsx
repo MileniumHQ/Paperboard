@@ -124,7 +124,7 @@ export function PaperPageHeader(props: ParentProps<PaperPageHeaderProps>) {
                                 </PaperText>
                             </Show>
                             <Show when={subtitle()}>
-                                <PaperText size={3} color="text-subtle">
+                                <PaperText size={2} color="text-subtle">
                                     {subtitle()}
                                 </PaperText>
                             </Show>

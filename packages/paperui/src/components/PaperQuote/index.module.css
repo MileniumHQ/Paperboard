@@ -2,29 +2,17 @@
     display: flex;
     align-items: flex-start;
     gap: var(--paper-uigap);
-    padding: var(--paper-uigap-sixfourths);
+    padding: var(--paper-uigap);
+    border: var(--paper-border-width) solid var(--quote-border-color);
     border-radius: var(--paper-border-radius);
     background: var(--quote-bg-color);
     color: var(--paper-text);
-    position: relative;
     overflow: hidden;
     box-sizing: border-box;
     /* an overflow-clipped flex item has min-size 0: without this a short
        column crushes the quote into its own text */
     min-height: max-content;
 }
-.PaperQuote::after {
-    content: "";
-    top: 0;
-    left: 0;
-    width: var(--paper-thickest-border-width);
-    height: 100%;
-    background: var(--quote-accent-color);
-    position: absolute;
-    top: 0;
-    left: 0;
-}
-
 /* a lone message sits level with the icon instead of along its top */
 .untitled {
     align-items: center;
@@ -35,12 +23,14 @@
 }
 
 .variantMonochrome {
-    --quote-accent-color: var(--paper-border-emphasis);
+    --quote-accent-color: var(--paper-text-subtle);
+    --quote-border-color: var(--paper-border);
     --quote-bg-color: var(--paper-surface);
 }
 
 .variantRole {
     --quote-accent-color: var(--role-base);
+    --quote-border-color: color-mix(in srgb, var(--role-base) 30%, transparent);
     --quote-bg-color: color-mix(
         in srgb,
         var(--role-base) 8%,
@@ -49,19 +39,19 @@
 }
 
 .quoteIcon {
-    font-size: var(--paper-icon-size-large);
+    font-size: var(--paper-icon-size-medium);
     color: var(--quote-accent-color);
     display: flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    margin-top: var(--paper-border-width);
+    margin-top: calc(var(--paper-border-width) * -1);
 }
 
 .quoteContent {
     display: flex;
     flex-direction: column;
-    gap: var(--paper-uigap-onefourth);
+    gap: var(--paper-uigap-sixth);
     flex: 1;
     min-width: 0;
     overflow-wrap: anywhere;

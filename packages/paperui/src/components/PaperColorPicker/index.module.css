@@ -38,7 +38,7 @@
     box-sizing: border-box;
     border: var(--paper-thick-border-width) solid var(--paper-on-color);
     border-radius: var(--paper-border-radius-pill);
-    box-shadow: 0 0 0 var(--paper-border-width) var(--paper-scrim), var(--paper-element-shadow);
+    box-shadow: 0 0 0 var(--paper-border-width) var(--paper-scrim);
     transform: translate(-50%, -50%);
     pointer-events: none;
 }

@@ -100,7 +100,7 @@ impl Window {
         let about = self.about(server, player);
         let badges = about.iter().flat_map(|own| &own.badges).map(|own| Node::from(PaperBadge { children: own.clone(), ..Default::default() }));
         let names = nodes![
-            PaperText { size: Some(7), weight: Some(700), children: who.name.clone(), ..Default::default() },
+            PaperText { size: Some(5), weight: Some(700), children: who.name.clone(), ..Default::default() },
             PaperFlex { wrap: true, ..row(PaperSpacing::Onefourth, [status.into()].into_iter().chain(badges).collect()) }
         ];
         let names = PaperFlex { gap: PaperSpacing::Onefourth, share: Some(1), children: names, ..Default::default() };
