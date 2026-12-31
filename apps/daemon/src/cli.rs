@@ -22,7 +22,7 @@ Exit codes:
   2  the command line was wrong
   3  status: Paperboard isn't running";
 
-/// Paperboard without its window. It runs panels, game servers and everything else Paperboard does on
+/// Paperboard without its window. It runs panels, what they start and everything else Paperboard does on
 /// this computer, and lets Paperboard on another computer use it once they're paired.
 #[derive(Parser)]
 #[command(name = "papercrane", disable_version_flag = true, after_help = EXAMPLES, args_conflicts_with_subcommands = true, disable_help_subcommand = true)]
@@ -88,7 +88,7 @@ pub enum Command {
     },
     /// Prints an address that opens Paperboard in a browser on this computer
     Web,
-    /// Ends Paperboard on this computer, with every game server, bot and terminal
+    /// Ends Paperboard on this computer, with everything that its panels started
     Closeall,
     /// Moves Paperboard's folder to where someone chose in Settings
     #[command(hide = true)]
@@ -125,7 +125,7 @@ pub enum Command {
     Cloud(CloudCommand),
     /// Runs Paperboard in the background from now on, starting with the computer
     InstallService(Install),
-    /// Stops and removes that service. Your files stay, and game servers go on running
+    /// Stops and removes that service. Your files stay, and what panels started goes on running
     UninstallService(Service),
 }
 

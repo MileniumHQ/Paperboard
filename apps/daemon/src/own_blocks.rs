@@ -295,7 +295,7 @@ fn offer(lang: &str, computers: &[ComputerInfo], panels: &[(PanelInfo, bool)]) -
         flag("enabled"),
         flag("running"),
         flag("uploaded").about("From a file or folder, not the store"),
-        number("programs").about("How many game servers, bots or terminals it keeps going. They stop when it's disabled"),
+        number("programs").about("How many programs it keeps going. They stop when it's disabled"),
     ];
     let found = [text("id"), text("name"), text("description"), text("publisher"), text("version"), text("replaces").maybe(), text("icon").maybe()];
     let update = [own("panel"), text("name"), text("from"), text("to")];
