@@ -16,5 +16,5 @@
         "strict": true,
         "skipLibCheck": true
     },
-    "include": ["**/*.ts", "../apps/daemon/tests/update.test.ts"]
+    "include": ["**/*.ts", "../apps/daemon/tests/update.test.ts", "../apps/android/build.ts"]
 }

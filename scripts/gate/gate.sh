@@ -12,6 +12,10 @@
 #                    clippy and tests of that program alone
 #     web            the page that draws the panels in a browser: typecheck,
 #                    build, tests
+#     android        the Android app: clippy of what's built for Android,
+#                    Android's lint, and the APK. It needs the Android SDK and
+#                    NDK (see apps/android/build.ts), so the full gate skips it
+#                    and CI runs it on its own
 #     packages       shared library builds + packed external consumer check
 #     paperapi       SDK: build, typecheck, tests
 #     paperui        design system: build, tests, styling
@@ -64,7 +68,7 @@ run_in() {
 # user-facing: they exist so a filtered run can pull in the shared library
 # artifact a consumer needs without running that library's whole suite.
 PROGRAMS="paperboard daemon drive gameserver home settings terminal"
-KNOWN_TARGETS="global packages paperapi paperui release npx paperapi-build paperui-build web-build web rust $PROGRAMS paperdocs origami library arilink panelapis issues scripts platform"
+KNOWN_TARGETS="global packages paperapi paperui release npx paperapi-build paperui-build web-build web android rust $PROGRAMS paperdocs origami library arilink panelapis issues scripts platform"
 
 # Prerequisites per target, expanded transitively. What bundles the SDK or the
 # design system needs their dist, and the daemon carries the page.
@@ -173,6 +177,13 @@ gstep scripts "root scripts code check" run_in "$ROOT" bun scripts/gate/check-so
 # ── the page, which the daemon carries, so it's built before that ───────────
 gstep web-build "web build (with typecheck)" run_in "$ROOT/apps/web" bun run build
 gstep web "web tests" run_in "$ROOT/apps/web" bun run test
+
+# ── the Android app ─────────────────────────────────────────────────────────
+# Only when named: most computers have no Android SDK
+if [ "${#SELECTED[@]}" -gt 0 ]; then
+    gstep android "android code check" run_in "$ROOT" bun scripts/gate/check-solid.ts apps/android
+    gstep android "android build, lint and clippy" run_in "$ROOT" bun apps/android/build.ts --check
+fi
 
 # ── the Rust app, daemon, panels and what they share ────────────────────────
 gstep rust "rust format" run_in "$ROOT" cargo fmt --all --check

@@ -26,7 +26,8 @@ jobs:
   #   Gate: terminal paperui
   #
   # The programs in Rust, and `platform`, run on every release target, since
-  # most of what they do is the system's. With no such line (or
+  # most of what they do is the system's. `android` has a job of its own, which
+  # sets up its SDK. With no such line (or
   # `Gate: all`), and on a push to main, a merge queue's group or a manual run,
   # everything runs.
   scope:
@@ -35,6 +36,7 @@ jobs:
     outputs:
       jobs: ${{ steps.scope.outputs.jobs }}
       programs: ${{ steps.scope.outputs.programs }}
+      android: ${{ steps.scope.outputs.android }}
     steps:
       - name: Scope
         id: scope
@@ -52,18 +54,22 @@ jobs:
               {"name": "services", "targets": "paperdocs origami library arilink panelapis issues global"}
             ]'
             programs="rust platform"
+            android=true
           elif ! printf '%s' "$named" | grep -qE '^[a-z-]+( [a-z-]+)*$'; then
             echo "The description's Gate line must be gate targets separated by spaces, got: $named" >&2
             exit 1
           else
             of_programs='rust|platform|paperboard|daemon|drive|gameserver|home|settings|terminal'
             programs="$(printf '%s\n' $named | grep -xE "$of_programs" | paste -sd ' ' -)"
-            others="$(printf '%s\n' $named | grep -vxE "$of_programs" | paste -sd ' ' -)"
+            others="$(printf '%s\n' $named | grep -vxE "$of_programs|android" | paste -sd ' ' -)"
+            android=false
+            ! printf '%s\n' $named | grep -qx android || android=true
             jobs='[]'
             [ -z "$others" ] || jobs="[{\"name\": \"gate\", \"targets\": \"$others\"}]"
           fi
           echo "jobs=$(echo $jobs)" >> "$GITHUB_OUTPUT"
           echo "programs=$programs" >> "$GITHUB_OUTPUT"
+          echo "android=$android" >> "$GITHUB_OUTPUT"
           echo "Gate targets: ${named:-all}" >> "$GITHUB_STEP_SUMMARY"
 
   # The targets, on Linux x64. Everything is split into parallel jobs, each a
@@ -179,6 +185,37 @@ jobs:
           TARGETS: ${{ needs.scope.outputs.programs }}
         run: bun run gate $TARGETS
 
+  # The Android app: built, and what only it compiles linted
+  android:
+    needs: scope
+    if: needs.scope.outputs.android == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: Swatinem/rust-cache@v2
+      # Gradle, and the Java that goes into the app
+      - name: Cache what the build downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/paperboard-android
+          key: android-${{ hashFiles('apps/android/build.ts') }}
+          restore-keys: android-
+      # the runner has an SDK, though not this NDK
+      - name: Android SDK and tools
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358" > /dev/null
+          rustup target add aarch64-linux-android
+      - run: bun install --frozen-lockfile
+      - run: bun run gate android
+
   # One stable check to require in branch protection and the merge queue,
   # whatever the matrix is: a job the pull request didn't name is skipped, and
   # that passes
@@ -187,7 +224,7 @@ jobs:
     # runs when a job failed, but not in a run a newer one cancelled: that run
     # proved nothing, and a failure here would start the reviewer on it
     if: ${{ !cancelled() }}
-    needs: [scope, gate, programs]
+    needs: [scope, gate, programs, android]
     runs-on: ubuntu-24.04
     steps:
       - name: Every gate job passed
@@ -195,9 +232,10 @@ jobs:
           SCOPE: ${{ needs.scope.result }}
           GATE: ${{ needs.gate.result }}
           PROGRAMS: ${{ needs.programs.result }}
+          ANDROID: ${{ needs.android.result }}
         run: |
           ok() { [ "$1" = success ] || [ "$1" = skipped ]; }
-          if [ "$SCOPE" != success ] || ! ok "$GATE" || ! ok "$PROGRAMS"; then
-            echo "scope: $SCOPE, gate: $GATE, programs: $PROGRAMS" >&2
+          if [ "$SCOPE" != success ] || ! ok "$GATE" || ! ok "$PROGRAMS" || ! ok "$ANDROID"; then
+            echo "scope: $SCOPE, gate: $GATE, programs: $PROGRAMS, android: $ANDROID" >&2
             exit 1
           fi

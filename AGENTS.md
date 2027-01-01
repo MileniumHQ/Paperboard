@@ -61,7 +61,7 @@ Some rules about Git:
 
 Paperboard has gates relevant to each individual part of the codebase. `bun run gate [target]`
 
-- Apps: `paperboard` (desktop app), `daemon` (server daemon), `web` (the page in a browser), `paperdocs` (docs site)
+- Apps: `paperboard` (desktop app), `daemon` (server daemon), `web` (the page in a browser), `android` (Android app; needs its SDK, so only when named), `paperdocs` (docs site)
 - Services: `origami` (registry), `library` (panel store), `arilink` (pbd.lc short links), `panelapis` (panel APIs), `issues` (issue reports)
 - Packages: `paperapi`, `paperui`, `npx` (the npx launcher), `release`, `packages` (the packed libraries as a consumer gets them)
 - Panels: `drive`, `gameserver`, `home`, `settings`, `terminal`
