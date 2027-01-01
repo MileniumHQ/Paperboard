@@ -73,9 +73,22 @@ int main(int argc, char **argv) {
     // Told to the loader alone, so that Android's programs that Java starts don't get Linux's libraries
     char *const before[] = {loader, "--library-path", libraries, "--preload", preload, "--argv0", (char *)program, real};
     size_t count = sizeof before / sizeof *before;
-    char **words = calloc(count + (size_t)argc, sizeof *words);
+    // With room for the two that only Java takes
+    char **words = calloc(count + 2 + (size_t)argc, sizeof *words);
     if (!words) fail("no memory", program);
     memcpy(words, before, sizeof before);
+    // There's no /tmp, and Java can't ask Android where the app's files are. It's told as it's started, since it
+    // prints what's in JAVA_TOOL_OPTIONS every time. What it was started with comes after these, and wins
+    char temporary[PATH_MAX], files[PATH_MAX];
+    if (name && !strcmp(name, "/java")) {
+        const char *tmp = getenv("TMPDIR");
+        const char *folder = getenv("GLIBC_USER_HOME");
+        if (!tmp || !folder) fail("Paperboard didn't say where Java's files go", "TMPDIR and GLIBC_USER_HOME");
+        say(temporary, "-Djava.io.tmpdir=%s", tmp);
+        say(files, "-Duser.home=%s", folder);
+        words[count++] = temporary;
+        words[count++] = files;
+    }
     memcpy(words + count, argv + 1, (size_t)(argc - 1) * sizeof *words);
     execv(loader, words);
     perror(loader);

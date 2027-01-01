@@ -88,11 +88,10 @@ final class Daemon {
         env.put("TMPDIR", context.getCacheDir().getPath());
         env.put("XDG_RUNTIME_DIR", context.getCacheDir().getPath());
         env.put("SHELL", "/system/bin/sh");
-        // Java is Linux's, which knows nothing of how Android says these. Java looks for /tmp, which there isn't, and
-        // Java 8 knows only this way of being told
+        // Java is Linux's, which knows nothing of how Android says these. Its launcher passes on where its files go
         env.put("GLIBC_LIBRARIES", Setup.glibc(context).getPath());
         env.put("TZ", TimeZone.getDefault().getID());
-        env.put("JAVA_TOOL_OPTIONS", "-Djava.io.tmpdir=" + context.getCacheDir().getPath() + " -Duser.home=" + context.getFilesDir().getPath());
+        env.put("GLIBC_USER_HOME", context.getFilesDir().getPath());
         command.directory(context.getFilesDir());
         return command;
     }
