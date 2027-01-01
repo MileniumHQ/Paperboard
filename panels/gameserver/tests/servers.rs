@@ -181,6 +181,38 @@ async fn a_server_runs_goes_on_without_its_panel_and_keeps_its_port() {
 }
 
 #[tokio::test]
+async fn an_old_server_starts_with_a_log_that_looks_nothing_up() {
+    let a = host("a");
+    let home = a.computer.dir.path();
+    let java = home.join("packages/java-8/bin/java");
+    fs::create_dir_all(java.parent().unwrap()).unwrap();
+    fs::copy(home.join("packages/java-21/bin/java"), &java).unwrap();
+    let file = home.join("configs").join(format!("{ID}.json"));
+    let mut all: Value = store::load(&file).unwrap().unwrap();
+    let settings = &mut all["servers"][0]["settings"];
+    (settings["software"], settings["version"]) = ("paper".into(), "1.16.4".into());
+    store::save(&file, &all).unwrap();
+    fs::write(a.server.join("eula.txt"), "eula=true\n").unwrap();
+
+    let mut window = a.computer.window().await;
+    window.open();
+    window.until(|own| has(own, "Server a")).await;
+    show(&window, "Server a");
+    press_soon(&mut window, "Start").await;
+    window.until(|own| has(own, "\"online\"")).await;
+    let args = fs::read_to_string(a.server.join("args")).unwrap();
+    assert!(args.contains("-Dlog4j.configurationFile=paperboard-logging.xml -jar server.jar"), "{args}");
+    assert!(fs::read_to_string(a.server.join("paperboard-logging.xml")).unwrap().contains("%msg{nolookups}"));
+
+    // Paper leaves the game's colors in there then
+    window.until(|own| has(own, "0 / 20")).await;
+    let stream = console(&mut window).await;
+    type_in(&window, "§eAsh§e joined the game");
+    window.until(|own| has(own, "1 / 20")).await;
+    prints(&mut window, stream, "Ash joined the game").await;
+}
+
+#[tokio::test]
 async fn a_server_that_v0_5_left_running_goes_on_and_one_that_ended_meanwhile_starts_again() {
     let mut a = host("a");
     let home = a.computer.dir.path().to_path_buf();

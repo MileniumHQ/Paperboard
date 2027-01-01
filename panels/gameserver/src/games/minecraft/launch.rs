@@ -1,5 +1,5 @@
 //! How a server is started: the Java its version needs, tuned the way Minecraft's servers are.
-use std::{fs, process::Command};
+use std::{fs, path::Path, process::Command};
 
 use anyhow::{Context, Result, bail};
 use paper::{ConsoleLineType, lang::decimal, panel::Panel};
@@ -23,6 +23,11 @@ pub const MEMORY: f64 = 4.;
 const JAVA_OWN: f64 = 0.75;
 /// What the system needs beside the server.
 const SYSTEM_OWN: f64 = 0.5;
+
+/// How a server before 1.17 writes its log, by the name it has in the server's folder.
+const LOGGING: (&str, &str) = ("paperboard-logging.xml", include_str!("logging.xml"));
+/// Paper's versions before 1.17 whose last build is safe by itself. The others never got that.
+const SAFE_PAPER: [[u32; 3]; 5] = [[1, 12, 2], [1, 13, 2], [1, 14, 4], [1, 15, 2], [1, 16, 5]];
 
 /// What the last install left to start.
 #[derive(Debug, Deserialize, PartialEq)]
@@ -178,6 +183,25 @@ fn flags(heap: f64, java: u32, huge_pages: bool) -> Vec<String> {
     flags
 }
 
+/// Before 1.18.1, whatever a player wrote in the chat could make the server's log get a program from anywhere and run
+/// it (Log4Shell). This is what Mojang has servers start with against that:
+/// <https://www.minecraft.net/en-us/article/important-message--security-vulnerability-java-edition>.
+fn guard(folder: &Path, software: &str, version: [u32; 3]) -> Result<Option<String>> {
+    if version >= [1, 18, 1] {
+        return Ok(None);
+    }
+    if version >= [1, 17, 0] {
+        return Ok(Some("-Dlog4j2.formatMsgNoLookups=true".into()));
+    }
+    // It has colors in its console that way. A modpack can want any build of the others, also an unsafe one
+    if software == "paper" && SAFE_PAPER.contains(&version) {
+        return Ok(None);
+    }
+    let (name, text) = LOGGING;
+    fs::write(folder.join(name), text).with_context(|| name.to_string())?;
+    Ok(Some(format!("-Dlog4j.configurationFile={name}")))
+}
+
 pub fn launch(&Its { saved, folder, lang, .. }: &Its, facts: &Facts, moved: Option<u16>) -> Result<Launch> {
     let say = |key: &str, values: &[(&str, &dyn std::fmt::Display)]| WORDS.get(lang, key, values);
     let version = numbers(&facts.version).with_context(|| say("launch.noVersion", &[("version", &format!("{:?}", facts.version))]))?;
@@ -216,6 +240,7 @@ pub fn launch(&Its { saved, folder, lang, .. }: &Its, facts: &Facts, moved: Opti
     command.current_dir(folder).env("JAVA_HOME", home).args(flags(facts.memory, java, huge_pages));
     // Nothing here is a terminal to it, but the console shows its colors
     command.args(["-Dterminal.ansi=true", "-Dnet.kyori.ansi.colorLevel=truecolor"]);
+    command.args(guard(folder, saved.text("software"), version)?);
     match &entry {
         Entry::Argfile { .. } => command.arg(format!("@{}", entry.file())),
         _ => command.args(["-jar", entry.file()]),
@@ -250,6 +275,24 @@ mod tests {
         for bad in ["../a.jar", "/a.jar", "a//b.jar", "C:\\a.jar", ""] {
             assert_eq!(with(json!({"type": "jar", "jar": bad})), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn no_message_makes_an_old_server_get_a_program() {
+        let folder = tempfile::tempdir().unwrap();
+        let guard = |software, version| guard(folder.path(), software, numbers(version).unwrap()).unwrap();
+        let flag = Some("-Dlog4j2.formatMsgNoLookups=true".to_string());
+        assert_eq!(["1.17", "1.18-rc1", "1.18"].map(|version| guard("vanilla", version)), [flag.clone(), flag.clone(), flag.clone()]);
+        assert_eq!((guard("paper", "1.17.1"), guard("paper", "1.16.5"), guard("vanilla", "1.18.1")), (flag, None, None));
+        let file = folder.path().join(LOGGING.0);
+        assert!(!file.exists());
+        for (software, version) in [("vanilla", "1.12.2"), ("vanilla", "1.16.5"), ("paper", "1.16.4"), ("fabric", "1.16.5"), ("forge", "1.12.2")] {
+            assert_eq!(guard(software, version), Some(format!("-Dlog4j.configurationFile={}", LOGGING.0)));
+            // Also when someone changed it
+            assert_eq!(fs::read_to_string(&file).unwrap(), LOGGING.1);
+            fs::write(&file, "<Configuration/>").unwrap();
+        }
+        assert!(!LOGGING.1.replace("%msg{nolookups}", "").contains("%m"));
     }
 
     #[test]
