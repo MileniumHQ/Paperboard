@@ -1,12 +1,17 @@
 //! Java on Android. Paperboard's registry has Java as it's built for Linux, which Android runs with Linux's C
 //! library and its loader, both of which the app brings. Nothing that's unpacked can be run by itself there, so
 //! the app's launcher stands where Java has its programs, and has that loader run them (`apps/android/launcher`).
-use std::{env, fs, path::Path};
+#[cfg(unix)]
+use std::fs;
+use std::{env, path::Path};
 
-use anyhow::{Context, Result};
+#[cfg(unix)]
+use anyhow::Context;
+use anyhow::Result;
 use paper::place;
 
 /// In the folder of packages: a link to the libraries that came with the app, which each of its updates moves.
+#[cfg(unix)]
 const NATIVE: &str = ".native";
 
 fn is_java(name: &str) -> bool {
