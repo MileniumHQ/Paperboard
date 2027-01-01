@@ -1062,9 +1062,9 @@ pub trait Runs: Sync {
     }
     /// What the program that it runs in is called.
     fn program(&self) -> &'static str;
-    /// Without what a line has before what it says.
-    fn plain<'a>(&self, line: &'a str) -> &'a str {
-        line
+    /// What a line says and how it looks, without what it has before that.
+    fn plain(&self, line: &str) -> Styled {
+        Styled::read(line)
     }
     /// What it's busy with, for one of many lines that say how far that is. It's shown once.
     fn progress<'a>(&self, _line: &'a str) -> Option<&'a str> {
