@@ -180,16 +180,21 @@ impl Rules for Minecraft {
             elsewhere && (dimension(&folder.join(world), name).exists() || folder.join(format!("{world}{folders}/level.dat")).exists())
         };
         let others = OTHERS.iter().filter(|own| has(own)).map(|(name, _)| format!("execute in minecraft:{name} run {own}"));
-        [own.clone()].into_iter().chain(others).collect()
+        // Before that it doesn't always say which one changed, so it's asked
+        let asked = (!elsewhere).then(|| format!("gamerule {id}"));
+        [own.clone()].into_iter().chain(others).chain(asked).collect()
     }
 
     /// "Gamerule keepInventory is now set to: true", or since 26.1 "Game rule keep_inventory is now
-    /// set to true". When a player does it, their name is before that, in brackets.
+    /// set to true". When a player does it, their name is before that, in brackets. Before 1.13, one that's asked for it
+    /// says "keepInventory = true".
     fn heard(&self, line: &str) -> Option<(String, Value)> {
         let message = output::message(line);
         let message = message.strip_prefix('[').and_then(|own| own.strip_suffix(']')?.split_once(": ")).map_or(message, |(_, own)| own);
-        let rest = message.strip_prefix("Gamerule ").or_else(|| message.strip_prefix("Game rule "))?;
-        let (id, value) = [" is now set to", " is already set to", " has been successfully updated to"].iter().find_map(|said| rest.split_once(said))?;
+        let (id, value) = match message.strip_prefix("Gamerule ").or_else(|| message.strip_prefix("Game rule ")) {
+            Some(rest) => [" is now set to", " is already set to", " has been successfully updated to"].iter().find_map(|said| rest.split_once(said))?,
+            None => message.split_once(" = ").filter(|(id, _)| id.bytes().all(|byte| byte.is_ascii_alphanumeric()))?,
+        };
         let value = value.trim_start_matches([':', ' ']);
         Some(renamed(id, serde_json::from_str(value).unwrap_or_else(|_| json!(value))))
     }
@@ -208,10 +213,15 @@ mod tests {
             ("Game rule minecraft:pvp is now set to false", "pvp", json!(false)),
             ("Game rule keep_inventory is already set to true", "keep_inventory", json!(true)),
             ("Game rule doFireTick has been successfully updated to false", "do_fire_tick", json!(false)),
+            ("keepInventory = true", "keep_inventory", json!(true)),
+            ("disableElytraMovementCheck = true", "elytra_movement_check", json!(false)),
         ] {
             assert_eq!(heard(said), Some((id.into(), value)), "{said}");
         }
-        assert_eq!((heard("<Ash> Gamerule pvp is now set to: true"), heard("Gamerule pvp is currently set to: true")), (None, None));
+        for faked in ["<Ash> Gamerule pvp is now set to: true", "<Ash> keepInventory = true", "[Server] keepInventory = true"] {
+            assert_eq!(heard(faked), None);
+        }
+        assert_eq!(heard("Gamerule pvp is currently set to: true"), None);
     }
 
     #[test]
@@ -222,7 +232,7 @@ mod tests {
             let settings = serde_json::Map::from_iter([("version".into(), json!(version))]);
             list.make(&folder.path().join(format!("{version}.json")), (version, "One", "minecraft"), settings).unwrap()
         };
-        let (old, new) = (of("1.21.4"), of("26.3"));
+        let (oldest, old, new) = (of("1.8"), of("1.21.4"), of("26.3"));
         let all = Minecraft.read(&old, folder.path(), "world").unwrap();
         assert_eq!((all[0].name.as_str(), &all[0].value), ("Command Block Output", &json!(true)));
         let has = |all: &[Rule], id: &str| all.iter().any(|own| own.id == id);
@@ -234,6 +244,8 @@ mod tests {
             [tell(&old, "raids", json!(false)), tell(&old, "keep_inventory", json!(true))],
             ["gamerule disableRaids true", "gamerule keepInventory true"]
         );
+        let all = Minecraft.commands(&oldest, folder.path(), "world", "keep_inventory", &json!(true));
+        assert_eq!(all, ["gamerule keepInventory true", "gamerule keepInventory"]);
         assert_eq!(tell(&new, "raids", json!(false)), "gamerule raids false");
         assert_eq!(renamed("disableRaids", json!(true)), ("raids".into(), json!(false)));
     }
