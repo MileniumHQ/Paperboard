@@ -23,7 +23,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use tokio::task::spawn_blocking;
 
-use crate::keep;
+use crate::{glibc, keep};
 
 static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
 
@@ -244,7 +244,8 @@ impl Offer {
     pub async fn find(registry: &str, key: &str, name: &str) -> Result<Self> {
         let Release { name: own, version, mut platforms } = fetch::json(&format!("{registry}/package/{name}.json")).await?;
         ensure!(own == name, "the registry answered with {own} instead");
-        let build = platforms.remove(place::system()).ok_or_else(|| Problem::new(&WORDS, "noBuild").with("name", name).with("system", place::system()))?;
+        let system = glibc::system(name);
+        let build = platforms.remove(system).ok_or_else(|| Problem::new(&WORDS, "noBuild").with("name", name).with("system", system))?;
         let known = build.recipe.as_ref().is_none_or(|own| UNPACKS.contains(&own.unpack.as_str()));
         ensure!(known, "this version of Paperboard can't unpack {name}");
         let offer = Self { name: own, version, build };
@@ -259,7 +260,7 @@ impl Offer {
     /// Only what Paperboard signed for this system is ever run.
     fn verify(&self, key: &str) -> Result<()> {
         let sum = self.build.sha256.to_lowercase();
-        let mut parts = vec!["paperboard-release-v1", "package", &self.name, &self.version, place::system(), &sum];
+        let mut parts = vec!["paperboard-release-v1", "package", &self.name, &self.version, glibc::system(&self.name), &sum];
         let recipe = self.build.recipe.as_ref().map(|own| own.check().and_then(|()| own.sum())).transpose()?;
         parts.extend(recipe.as_deref());
         ensure!(is_signed(&parts, &self.build.signature, key), Problem::new(&WORDS, "unsigned").with("name", &self.name));
@@ -267,7 +268,14 @@ impl Offer {
     }
 
     /// Gets it into this folder, which is made anew, and returns the one in it that it's in.
-    pub async fn bring(&self, own: &Path, mut news: impl FnMut(PackageState)) -> Result<PathBuf> {
+    pub async fn bring(&self, own: &Path, news: impl FnMut(PackageState)) -> Result<PathBuf> {
+        let folder = self.unpacked(own, news).await?;
+        // The folder that it's brought into is in the one that it goes to
+        glibc::prepare(&self.name, &folder, own.parent().context("no folder")?)?;
+        Ok(folder)
+    }
+
+    async fn unpacked(&self, own: &Path, mut news: impl FnMut(PackageState)) -> Result<PathBuf> {
         if own.exists() {
             fs::remove_dir_all(own)?;
         }

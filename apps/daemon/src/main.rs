@@ -5,6 +5,7 @@ mod cli;
 mod cloud;
 mod doing;
 mod endpoints;
+mod glibc;
 mod group;
 mod hub;
 mod identity;
@@ -149,6 +150,7 @@ async fn serve(home: PathBuf, how: &cli::Serve, is_usual: bool) -> Result<ExitCo
         _ => {}
     }
     packages::clear(&home.join("packages")).context("can't clear away unfinished packages")?;
+    glibc::point(&home.join("packages")).context("can't point at the app's libraries")?;
     if let Err(error) = packages::settle(&home.join("packages"), &home.join("keep")).await {
         eprintln!("papercrane: packages can't be updated: {error:#}");
     }

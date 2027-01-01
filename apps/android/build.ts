@@ -1,33 +1,57 @@
 #!/usr/bin/env bun
-// Builds the Android app: `bun apps/android/build.ts [arm64-v8a|x86_64]`. It needs Linux with ANDROID_HOME (platform
-// 35, build tools and the NDK below), a JDK, zip, dpkg-deb, patchelf and tar with xz, and the Rust target of what it
-// builds for.
+// Builds the Android app: `bun apps/android/build.ts [arm64-v8a|x86_64]`, and with `--check`, which the gate asks for,
+// lints it too: its Rust as built for Android, and the app with Android's own linter. It needs Linux with ANDROID_HOME (platform
+// 35, build tools and the NDK below), a JDK, zip and dpkg-deb, and the Rust target of what it builds for.
 import { $ } from "bun";
 import { createHash } from "node:crypto";
 import { cp, mkdir, readdir, readFile, rm, stat } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 
 const NDK = "28.2.13676358";
 const API = 29;
-/** What runs which Minecraft: before 1.17 takes 8, then 17, from 1.20.5 on 21, and from 26.1 on 25. */
-const JAVA = [8, 17, 21, 25];
-/** Termux has no Java 8. This is the one that the makers of the Amethyst launcher build for Android. */
-const JAVA_8 = {
-    from: "https://github.com/AngelAuraMC/angelauramc-openjdk-build/releases/download/download_jre8",
-    aarch64: { file: "jre8-android-arm64.tar.xz", sha256: "9a59124d9791957d55c68be664ab76831f336cf2e1e1cd4414220c6fdbf0e06d" },
-    x86_64: { file: "jre8-android-x86_64.tar.xz", sha256: "b1fbcef4965c17925894febe8216d089c6dd47b37950b5f945a89616443c1d0e" },
+/**
+ * Linux's C library, which the Java that Paperboard's registry has is built for, as Termux builds it for Android.
+ * The app brings it, and no Java: that's downloaded as on a desktop (`apps/daemon/src/glibc.rs`). With it come
+ * what a Linux computer has anyway and servers ask for: C++, zlib, and OpenSSL, which Geyser's newest way of
+ * connecting needs.
+ */
+const GLIBC = {
+    from: "https://packages.termux.dev/apt/termux-glibc/pool/stable",
+    aarch64: {
+        loader: "ld-linux-aarch64.so.1",
+        packages: [
+            ["g/glibc/glibc_2.44_aarch64.deb", "5392d254e84c436e96783bcb6ffffe429d6b24c7ad00490f23f06f66c4769fb6"],
+            ["g/gcc-libs-glibc/gcc-libs-glibc_14.2.1-1_aarch64.deb", "919c2e80a629d674dd450b0a0edd11378284f1ed9d2a8fd3c9c91d7ac72f041f"],
+            ["z/zlib-glibc/zlib-glibc_1.3.2_aarch64.deb", "825d36673420387a31683deb93529bd8cb8fbd6328f061a9a26f779e016aef17"],
+            ["o/openssl-glibc/openssl-glibc_3.6.3_aarch64.deb", "f8f1820101aa8e8ff8283ef85edb74290ec3f8b9c9cbbbb0c428de1e5eb379ed"],
+        ],
+    },
+    x86_64: {
+        loader: "ld-linux-x86-64.so.2",
+        packages: [
+            ["g/glibc/glibc_2.44_x86_64.deb", "d5b59a9b4612ee7d3dcf905dcda752abcee1777d475b5cfbc40e04dbe461344e"],
+            ["g/gcc-libs-glibc/gcc-libs-glibc_14.2.1-1_x86_64.deb", "2b4a8d1e377b6b619a8c20f5ed0742291f06675ec16c7891a029d10b74008908"],
+            ["z/zlib-glibc/zlib-glibc_1.3.2_x86_64.deb", "82a33677b8e1b54500d3a6727c58d5e0140c6be54d3f2bc62fa4ba80ed7d50c1"],
+            ["o/openssl-glibc/openssl-glibc_3.6.3_x86_64.deb", "283cd90dfa314e5438398f4f2058d0f999ecd61fd71be91884c6351b242ad46b"],
+        ],
+    },
 };
-/** What Java needs that Android doesn't have, from the same place. */
-const BESIDE_JAVA = ["libandroid-shmem", "libandroid-spawn", "libc++", "libiconv", "libjpeg-turbo", "zlib", "littlecms"];
-/** What every Android has for programs to use. */
-const SYSTEM = ["libc.so", "libm.so", "libdl.so", "liblog.so"];
-const TERMUX = "https://packages.termux.dev/apt/termux-main";
+/**
+ * The names that programs ask for libraries by, `<name>.so.<number>`: the others are the same ones again, or say
+ * to a compiler where those are. Without what only a program being debugged, or one in Fortran, has.
+ */
+const ASKED_FOR = /^(?!lib(asan|hwasan|lsan|tsan|ubsan|gfortran|quadmath|itm)\.).+\.so\.\d+$/;
+/** Where Termux built it to look, and what it looks at here instead, which the app writes. */
+const LOOKS_AT = ["resolv.conf", "hosts"].map((name) => [`/data/data/com.termux/files/usr/glibc/etc/${name}`, `/data/data/dev.paperboard.android/files/${name}`]);
 const GRADLE = { version: "8.11.1", sha256: "f397b287023acdba1e9f6fc5ea72d22dd63669d59ed4a289a29b1a76eee151c6" };
 const PROGRAMS = { daemon: "papercrane", gameserver: "gameserver", terminal: "terminal", drive: "drive" };
 
-const abi = process.argv[2] ?? "arm64-v8a";
+const words = process.argv.slice(2);
+const check = words.includes("--check");
+const [abi = "arm64-v8a", ...more] = words.filter((word) => word !== "--check");
+if (more.length) throw new Error(`one kind of phone at a time, not also ${more.join(" ")}`);
 const arch = ({ "arm64-v8a": "aarch64", x86_64: "x86_64" } as Record<string, string>)[abi];
 if (!arch) throw new Error(`there's no build for ${abi}: arm64-v8a or x86_64`);
 const sdk = process.env.ANDROID_HOME;
@@ -39,16 +63,17 @@ const [assets, libraries, work] = [join(made, "assets"), join(made, "jniLibs", a
 const cache = join(homedir(), ".cache/paperboard-android");
 // Only this build's, so that an APK never has another's programs
 for (const folder of [join(made, "jniLibs"), assets, work]) await rm(folder, { recursive: true, force: true });
-for (const folder of [join(assets, "packages"), libraries, work, cache]) await mkdir(folder, { recursive: true });
+for (const folder of [assets, libraries, work, cache]) await mkdir(folder, { recursive: true });
 
 await programs();
 await launcher();
 await page();
 await panels();
-for (const version of JAVA) await java(version);
+await glibc();
 const gradle = await getGradle();
 // From clean: an APK that Gradle changes in place keeps the room of what it replaced
-await $`${gradle} --no-daemon --console=plain :app:clean :app:assembleDebug`.cwd(import.meta.dir);
+const tasks = [":app:clean", ...(check ? [":app:lintDebug"] : []), ":app:assembleDebug"];
+await $`${gradle} --no-daemon --console=plain ${tasks}`.cwd(import.meta.dir);
 const apk = join(made, `paperboard-${abi}.apk`);
 await cp(join(import.meta.dir, "app/build/outputs/apk/debug/app-debug.apk"), apk);
 console.log(`Built ${apk} (${Math.round((await stat(apk)).size / 1e6)} MB)`);
@@ -70,7 +95,9 @@ async function programs() {
         CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16",
     };
     const packages = Object.keys(PROGRAMS).flatMap((name) => ["-p", name]);
-    await $`cargo build --release --target ${target} ${packages}`.cwd(root).env(env);
+    // What's only compiled for Android, the other gates never see
+    if (check) await $`cargo clippy --locked --release --target ${target} ${packages} -- -D warnings`.cwd(root).env(env);
+    await $`cargo build --locked --release --target ${target} ${packages}`.cwd(root).env(env);
     const out = join(process.env.CARGO_TARGET_DIR ?? join(root, "target"), target, "release");
     for (const program of Object.values(PROGRAMS)) await cp(join(out, program), join(libraries, `lib${program}.so`));
 }
@@ -79,10 +106,13 @@ function tools() {
     return join(sdk!, "ndk", NDK, "toolchains/llvm/prebuilt/linux-x86_64/bin");
 }
 
-/** What `bin/java` is in every Java that's unpacked. */
+/** What stands where a downloaded Java has its programs, and what's loaded into it (`apps/android/launcher`). */
 async function launcher() {
     const clang = join(tools(), `${arch}-linux-android${API}-clang`);
-    await $`${clang} -O2 -Wall -Wextra -Werror -s -o ${join(libraries, "libjavashim.so")} ${join(import.meta.dir, "launcher/java.c")}`;
+    const source = (name: string) => join(import.meta.dir, "launcher", name);
+    await $`${clang} -O2 -Wall -Wextra -Werror -s -o ${join(libraries, "libjavashim.so")} ${source("java.c")}`;
+    // Loaded by Linux's loader, which knows nothing of how Android packs what it relocates
+    await $`${clang} -O2 -Wall -Wextra -Werror -s -shared -fPIC -nostdlib -fno-builtin -Wl,--pack-dyn-relocs=none -o ${join(libraries, "libwhereami.so")} ${source("whereami.c")}`;
 }
 
 async function page() {
@@ -103,73 +133,30 @@ async function panels() {
     await $`zip -qr ${join(assets, "panels.zip")} .`.cwd(folder);
 }
 
-/**
- * A Java for Android. It's put where Paperboard keeps the packages that panels share, so that Game Server has it
- * without asking the registry, which has none. Its programs go among the app's libraries, and the app links them
- * where Java has them.
- */
-async function java(version: number) {
-    const folder = join(work, `java-${version}`);
-    if (version === 8) await amethysts(folder);
-    else await termuxs(version, folder);
-
-    const programs = [["bin/java", `libjava${version}.so`], ["lib/jspawnhelper", `libjspawnhelper${version}.so`]]
-        // Java 8 starts other programs without the second
-        .filter(([at]) => existsSync(join(folder, at!)))
-        .map(([at, as]) => ({ at: join(folder, at!), as: join(libraries, as!) }));
-    for (const { at, as } of programs) await cp(at, as);
-    // A server needs no other of its programs
-    for (const extra of ["bin", "man", "lib/jspawnhelper", "lib/jexec"]) await rm(join(folder, extra), { recursive: true, force: true });
-    // Nor sound, and it draws no letters, which would take a library more
-    for (const file of await shared(folder)) if (["libjsound.so", "libfontmanager.so"].includes(basename(file))) await rm(file);
-    await complete(folder, programs.map(({ as }) => as));
-    await $`zip -qr ${join(assets, "packages", `java-${version}.zip`)} .`.cwd(folder);
-}
-
-/** As Termux builds it, made to find its libraries beside itself. */
-async function termuxs(version: number, folder: string) {
-    const index = await (await ask(`${TERMUX}/dists/stable/main/binary-${arch}/Packages`)).text();
-    const unpacked = async (name: string) => {
-        const own = index.split("\n\n").find((entry) => entry.startsWith(`Package: ${name}\n`));
-        const field = (key: string) => own?.match(new RegExp(`^${key}: (.+)$`, "m"))?.[1];
-        const [file, sha256] = [field("Filename"), field("SHA256")];
-        if (!file || !sha256) throw new Error(`Termux has no ${name} for ${arch}`);
-        const to = join(work, "debs", name);
-        await mkdir(to, { recursive: true });
-        await $`dpkg-deb -x ${await download(`${TERMUX}/${file}`, sha256)} ${to}`;
-        return join(to, "data/data/com.termux/files/usr");
-    };
-    await cp(join(await unpacked(`openjdk-${version}`), `lib/jvm/java-${version}-openjdk`), folder, { recursive: true, verbatimSymlinks: true });
-    // What only someone who writes Java needs
-    for (const extra of ["demo", "include", "jmods", "lib/ct.sym"]) await rm(join(folder, extra), { recursive: true, force: true });
-    for (const name of BESIDE_JAVA) await $`cp -L ${await unpacked(name)}/lib/*.so* ${join(folder, "lib")}`;
-    // Its certificates are a link into Termux
-    const certificates = join(folder, "lib/security/cacerts");
-    await rm(certificates);
-    await cp(join(await unpacked("ca-certificates-java"), "etc/tls/certs/java/cacerts"), certificates);
-    for (const file of await shared(folder)) await $`patchelf --set-rpath ${"$ORIGIN:$ORIGIN/.."} ${file}`;
-}
-
-async function amethysts(folder: string) {
-    const { file, sha256 } = JAVA_8[arch as "aarch64" | "x86_64"];
+/** The loader goes among the app's libraries, as it's run. The rest is only loaded, so it's unpacked into the app's data. */
+async function glibc() {
+    const { loader, packages } = GLIBC[arch as "aarch64" | "x86_64"];
+    const unpacked = join(work, "glibc-debs");
+    await mkdir(unpacked, { recursive: true });
+    for (const [file, sha256] of packages) await $`dpkg-deb -x ${await download(`${GLIBC.from}/${file}`, sha256!)} ${unpacked}`;
+    const from = join(unpacked, "data/data/com.termux/files/usr/glibc/lib");
+    const folder = join(work, "glibc");
     await mkdir(folder, { recursive: true });
-    await $`tar -xJf ${await download(`${JAVA_8.from}/${file}`, sha256)} -C ${folder}`;
-}
+    for (const name of await readdir(from)) if (ASKED_FOR.test(name)) await $`cp -L ${join(from, name)} ${folder}`;
+    // Without one, Java writes `?` for every letter that English doesn't have
+    await cp(join(from, "locale/C.utf8"), join(folder, "locale/C.utf8"), { recursive: true });
+    await cp(join(folder, loader), join(libraries, "libld.so"));
+    await rm(join(folder, loader));
 
-/** Every library in it. */
-async function shared(folder: string) {
-    const all = await readdir(join(folder, "lib"), { recursive: true });
-    return all.filter((file) => /\.so(\.|$)/.test(file)).map((file) => join(folder, "lib", file));
-}
-
-/** Fails for a Java that needs a library that neither it nor the phone has: it would only say so there. */
-async function complete(folder: string, programs: string[]) {
-    const own = await shared(folder);
-    const there = new Set([...own.map((file) => basename(file)), ...SYSTEM]);
-    for (const file of [...own, ...programs]) {
-        const missing = (await $`patchelf --print-needed ${file}`.text()).split("\n").filter((name) => name && !there.has(name));
-        if (missing.length) throw new Error(`${basename(file)} needs ${missing.join(", ")}, which isn't there`);
+    const library = join(folder, "libc.so.6");
+    const bytes = Buffer.from(await Bun.file(library).arrayBuffer());
+    for (const [theirs, ours] of LOOKS_AT) {
+        const found = bytes.indexOf(`${theirs}\0`);
+        if (found < 0 || ours!.length > theirs!.length) throw new Error(`${library} can't be told to look at ${ours}`);
+        for (let at = found; at >= 0; at = bytes.indexOf(`${theirs}\0`)) bytes.write(ours!.padEnd(theirs!.length, "\0"), at);
     }
+    await Bun.write(library, bytes);
+    await $`zip -qr ${join(assets, "glibc.zip")} .`.cwd(folder);
 }
 
 async function ask(url: string) {

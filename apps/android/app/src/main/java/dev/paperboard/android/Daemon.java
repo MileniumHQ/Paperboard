@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.List;
 import java.util.Map;
+import java.util.TimeZone;
 import java.util.concurrent.TimeUnit;
 
 /** Papercrane as this app runs it. It and the panels are programs in the app's own folder of libraries. */
@@ -37,7 +38,6 @@ final class Daemon {
     /** Starts it, and returns once it has said where its page is. */
     String start() throws IOException, ErrnoException, InterruptedException {
         linkPanels();
-        linkJava();
         if (!log().getParentFile().isDirectory() && !log().getParentFile().mkdirs()) throw new IOException("can't make " + log().getParent());
         ProcessBuilder serve = command("serve");
         serve.redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(log()));
@@ -88,8 +88,11 @@ final class Daemon {
         env.put("TMPDIR", context.getCacheDir().getPath());
         env.put("XDG_RUNTIME_DIR", context.getCacheDir().getPath());
         env.put("SHELL", "/system/bin/sh");
-        // Java looks for /tmp, which Android doesn't have. Java 8 knows only this way of being told
-        env.put("JAVA_TOOL_OPTIONS", "-Djava.io.tmpdir=" + context.getCacheDir().getPath());
+        // Java is Linux's, which knows nothing of how Android says these. Java looks for /tmp, which there isn't, and
+        // Java 8 knows only this way of being told
+        env.put("GLIBC_LIBRARIES", Setup.glibc(context).getPath());
+        env.put("TZ", TimeZone.getDefault().getID());
+        env.put("JAVA_TOOL_OPTIONS", "-Djava.io.tmpdir=" + context.getCacheDir().getPath() + " -Duser.home=" + context.getFilesDir().getPath());
         command.directory(context.getFilesDir());
         return command;
     }
@@ -113,28 +116,9 @@ final class Daemon {
         if (panels == null) throw new IOException("the panels aren't there");
         for (File panel : panels) {
             String name = panel.getName().substring(panel.getName().lastIndexOf('.') + 1);
-            link("lib" + name + ".so", new File(panel, name));
+            File at = new File(panel, name);
+            if (Files.isSymbolicLink(at.toPath())) Files.delete(at.toPath());
+            Os.symlink(context.getApplicationInfo().nativeLibraryDir + "/lib" + name + ".so", at.getPath());
         }
-    }
-
-    /** Java's programs are where it has them, as far as anyone who starts them can tell. */
-    private void linkJava() throws IOException, ErrnoException {
-        File[] all = new File(home, "packages").listFiles((folder, name) -> name.startsWith("java-"));
-        if (all == null) throw new IOException("Java isn't there");
-        for (File java : all) {
-            String version = java.getName().substring("java-".length());
-            File bin = new File(java, "bin");
-            if (!bin.isDirectory() && !bin.mkdirs()) throw new IOException("can't make " + bin);
-            link("libjavashim.so", new File(bin, "java"));
-            link("libjava" + version + ".so", new File(bin, "java.real"));
-            String helper = "libjspawnhelper" + version + ".so";
-            // Java 8 has none
-            if (new File(context.getApplicationInfo().nativeLibraryDir, helper).isFile()) link(helper, new File(java, "lib/jspawnhelper"));
-        }
-    }
-
-    private void link(String library, File at) throws IOException, ErrnoException {
-        if (Files.isSymbolicLink(at.toPath())) Files.delete(at.toPath());
-        Os.symlink(context.getApplicationInfo().nativeLibraryDir + "/" + library, at.getPath());
     }
 }

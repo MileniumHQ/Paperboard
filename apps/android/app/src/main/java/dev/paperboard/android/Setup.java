@@ -14,8 +14,8 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
 /**
- * Puts what the app came with where Papercrane looks for it: the page, the panels and Java. It's done
- * once for each version of the app.
+ * Puts what the app came with into its data: the page and the panels, where Papercrane looks for them, and
+ * Linux's C library, which Java runs with. It's done once for each version of the app.
  */
 final class Setup {
     private Setup() {}
@@ -28,17 +28,17 @@ final class Setup {
         return new File(context.getFilesDir(), "app/panels");
     }
 
+    static File glibc(Context context) {
+        return new File(context.getFilesDir(), "app/glibc");
+    }
+
     static void run(Context context) throws IOException, PackageManager.NameNotFoundException {
         String version = Long.toString(context.getPackageManager().getPackageInfo(context.getPackageName(), 0).lastUpdateTime);
         File done = new File(context.getFilesDir(), "app/version");
         if (done.isFile() && new String(Files.readAllBytes(done.toPath()), StandardCharsets.UTF_8).equals(version)) return;
-        // Papercrane's own packages are where Game Server looks for Java, so it never downloads it
-        File packages = new File(context.getFilesDir(), "paperboard/packages");
         unpack(context, "web.zip", web(context));
         unpack(context, "panels.zip", panels(context));
-        String[] all = context.getAssets().list("packages");
-        if (all == null) throw new IOException("the app has no packages");
-        for (String name : all) unpack(context, "packages/" + name, new File(packages, name.replaceFirst("\\.zip$", "")));
+        unpack(context, "glibc.zip", glibc(context));
         Files.write(done.toPath(), version.getBytes(StandardCharsets.UTF_8));
     }
 

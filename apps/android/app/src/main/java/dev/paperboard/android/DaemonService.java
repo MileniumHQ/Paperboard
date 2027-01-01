@@ -7,12 +7,14 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.net.ConnectivityManager;
 import android.net.wifi.WifiManager;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.util.Log;
+import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.Deque;
 
@@ -47,6 +49,7 @@ public final class DaemonService extends Service {
     private PowerManager.WakeLock awake;
     private WifiManager.WifiLock wifi;
     private WifiManager.MulticastLock multicast;
+    private Names names;
 
     static void start(Context context) {
         context.startForegroundService(new Intent(context, DaemonService.class));
@@ -70,6 +73,12 @@ public final class DaemonService extends Service {
         daemon = new Daemon(this);
         NotificationChannel channel = new NotificationChannel(CHANNEL, getString(R.string.running_channel), NotificationManager.IMPORTANCE_LOW);
         getSystemService(NotificationManager.class).createNotificationChannel(channel);
+        try {
+            names = new Names(this, this::fail);
+            getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(names);
+        } catch (IOException error) {
+            fail(error);
+        }
     }
 
     @Override
@@ -111,12 +120,16 @@ public final class DaemonService extends Service {
         } catch (InterruptedException interrupted) {
             // quiet: the service is being stopped
         } catch (Exception error) {
-            Log.e(TAG, "papercrane can't run", error);
-            MAIN.post(() -> {
-                failure = String.valueOf(error.getMessage());
-                if (watcher != null) watcher.failed(failure);
-            });
+            fail(error);
         }
+    }
+
+    private void fail(Exception error) {
+        Log.e(TAG, "papercrane can't run", error);
+        MAIN.post(() -> {
+            failure = String.valueOf(error.getMessage());
+            if (watcher != null) watcher.failed(failure);
+        });
     }
 
     private void stop() {
@@ -152,6 +165,7 @@ public final class DaemonService extends Service {
     public void onDestroy() {
         stopping = true;
         if (runner != null) runner.interrupt();
+        if (names != null) getSystemService(ConnectivityManager.class).unregisterNetworkCallback(names);
         if (awake != null) {
             awake.release();
             wifi.release();
