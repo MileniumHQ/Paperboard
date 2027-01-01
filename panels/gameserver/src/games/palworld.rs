@@ -213,7 +213,7 @@ impl Runs for Palworld {
         level(its.folder).ok().flatten().into_iter().collect()
     }
 
-    fn logs(&self) -> Option<(&'static str, &'static str)> {
+    fn logs(&self, _version: &str) -> Option<(&'static str, &'static str)> {
         Some(("logs", ""))
     }
 

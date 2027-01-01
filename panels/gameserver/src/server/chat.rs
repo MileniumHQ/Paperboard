@@ -41,7 +41,7 @@ impl Server {
     /// It doesn't run, so what it printed last is only in its log.
     pub(super) fn remember(&mut self) {
         let Some(runs) = self.runs() else { return };
-        let Some((folder, last)) = runs.logs() else { return };
+        let Some((folder, last)) = runs.logs(self.saved.text("version")) else { return };
         let folder = self.folder.join(folder);
         // Most games have another one for each run
         let last = if last.is_empty() { logs::newest(&folder) } else { Ok(Some(folder.join(last))) };

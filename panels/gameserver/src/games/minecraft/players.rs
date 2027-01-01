@@ -21,6 +21,8 @@ use serde_json::{Map, Value, json};
 
 use super::{
     at, bedrock,
+    launch::{numbers, version},
+    lists,
     options::SHUT_SINCE,
     output::{self, VITALS, message},
     pumpkin,
@@ -42,6 +44,11 @@ const NAMES: &str = "usercache.json";
 const MOST: usize = 2000;
 /// How many times a list is read that the server is just writing.
 const TRIES: usize = 4;
+/// The first version where someone is sent away with a reason, the first that kills someone else than whoever says so,
+/// and the first that says what's in a player's data.
+const TAKES_WHY: [u32; 3] = [1, 3, 0];
+const KILLS: [u32; 3] = [1, 8, 0];
+const TELLS_DATA: [u32; 3] = [1, 13, 0];
 
 type Entry = Map<String, Value>;
 
@@ -49,6 +56,9 @@ pub struct Minecraft;
 
 /// One of the server's lists. It has none before its first start.
 fn list(folder: &Path, file: &str) -> Result<Vec<Entry>> {
+    if let Some(old) = lists::old(folder, file) {
+        return Ok(super::read(&folder.join(old))?.map(|own| lists::read(&String::from_utf8_lossy(&own))).unwrap_or_default());
+    }
     let mut tries = 0;
     loop {
         tries += 1;
@@ -269,8 +279,8 @@ impl Players for Minecraft {
         let names = names(folder)?;
         let mut all: BTreeMap<String, Player> = BTreeMap::new();
         fn of<'a>(all: &'a mut BTreeMap<String, Player>, names: &HashMap<String, String>, id: String, name: &str) -> &'a mut Player {
-            let name = names.get(&id).cloned().unwrap_or_else(|| name.into());
-            all.entry(id.clone()).or_insert_with(|| Player { who: Who { id, name }, ..Default::default() })
+            let who = Who { name: names.get(&id).cloned().unwrap_or_else(|| name.into()), id };
+            all.entry(who.key()).or_insert_with(|| Player { who, ..Default::default() })
         }
         for (file, note) in [
             (WHITELIST, (|own, _| own.whitelisted = true) as fn(&mut Player, &Entry)),
@@ -278,8 +288,12 @@ impl Players for Minecraft {
             (BANNED, |own, entry| own.banned = Some(text(entry, "reason").into())),
         ] {
             for entry in list(folder, file)? {
-                if let Some(id) = id(&entry) {
-                    note(of(&mut all, &names, id, text(&entry, "name")), &entry);
+                // Before 1.7.6 there's only a name
+                let id = id(&entry).or_else(|| lists::old(folder, file).map(|_| String::new()));
+                if let (Some(id), name) = (id, text(&entry, "name"))
+                    && !(id.is_empty() && name.is_empty())
+                {
+                    note(of(&mut all, &names, id, name), &entry);
                 }
             }
         }
@@ -291,9 +305,8 @@ impl Players for Minecraft {
             // Their record isn't written before they leave
             match names.iter().find(|(_, own)| own.eq_ignore_ascii_case(name)) {
                 Some((id, _)) => _ = of(&mut all, &names, id.clone(), name),
-                None => {
-                    all.insert(name.to_lowercase(), Player { who: Who { id: String::new(), name: name.clone() }, ..Default::default() });
-                }
+                // Lists with only names have them in small letters
+                None => of(&mut all, &names, String::new(), name).who.name.clone_from(name),
             }
         }
         for own in all.values_mut() {
@@ -315,7 +328,9 @@ impl Players for Minecraft {
         Some(Box::pin(async move { Ok(profile(&id, &endpoints).await?.and_then(|own| Some(own["name"].as_str()?.into()))) }))
     }
 
-    fn command(&self, &Its { folder, lang, .. }: &Its, order: &Order, naming: Option<&Naming>) -> Result<Option<String>> {
+    fn command(&self, &Its { saved, folder, lang, .. }: &Its, order: &Order, naming: Option<&Naming>) -> Result<Option<String>> {
+        // At first all that came after it was the name
+        let takes_why = self.takes_why(&version(saved));
         let gamertag = |who: &Who| naming.and_then(|own| own.gamertag(&who.name));
         Ok(Some(match order {
             // The game's own command only finds accounts of Java
@@ -336,6 +351,8 @@ impl Players for Minecraft {
             Order::Whitelist(on) => format!("whitelist {}", if *on { "on" } else { "off" }),
             Order::Allow { who, on } => format!("whitelist {} {}", if *on { "add" } else { "remove" }, who.name),
             Order::Operator { who, on } => format!("{} {}", if *on { "op" } else { "deop" }, who.name),
+            Order::Kick { who, .. } if !takes_why => format!("kick {}", who.name),
+            Order::Ban { who, .. } if !takes_why => format!("ban {}", who.name),
             Order::Kick { who, why } => format!("kick {} {why}", who.name).trim_end().into(),
             Order::Ban { who, why } => format!("ban {} {why}", who.name).trim_end().into(),
             Order::Pardon(who) => format!("pardon {}", who.name),
@@ -350,17 +367,21 @@ impl Players for Minecraft {
             let rest = line.strip_prefix(before).and_then(|rest| Some((rest.get(..who.name.len())?, rest.get(who.name.len()..)?)));
             rest.is_some_and(|(name, rest)| who.is(name) && rest.starts_with(after))
         };
-        // The second of each is what 1.12 says
+        // The second of each is what 1.3 to 1.12 say, and the last what came before
         let done = match order {
-            Order::Whitelist(true) => line.starts_with("Whitelist is now turned on") || line.starts_with("Turned on the whitelist"),
-            Order::Whitelist(false) => line.starts_with("Whitelist is now turned off") || line.starts_with("Turned off the whitelist"),
-            Order::Allow { who, on: true } => is("Added ", who, " to the whitelist"),
-            Order::Allow { who, on: false } => is("Removed ", who, " from the whitelist"),
-            Order::Operator { who, on: true } => is("Made ", who, " a server operator") || is("Opped ", who, ""),
-            Order::Operator { who, on: false } => is("Made ", who, " no longer a server operator") || is("De-opped ", who, ""),
-            Order::Kick { who, .. } => is("Kicked ", who, ""),
-            Order::Ban { who, .. } => is("Banned ", who, "") || is("Banned player ", who, ""),
-            Order::Pardon(who) => is("Unbanned ", who, "") || is("Unbanned player ", who, ""),
+            Order::Whitelist(true) => {
+                line.starts_with("Whitelist is now turned on") || line.starts_with("Turned on the whitelist") || line.starts_with("Turned on white-listing")
+            }
+            Order::Whitelist(false) => {
+                line.starts_with("Whitelist is now turned off") || line.starts_with("Turned off the whitelist") || line.starts_with("Turned off white-listing")
+            }
+            Order::Allow { who, on: true } => is("Added ", who, " to the whitelist") || is("Added ", who, " to white-list"),
+            Order::Allow { who, on: false } => is("Removed ", who, " from the whitelist") || is("Removed ", who, " from white-list"),
+            Order::Operator { who, on: true } => is("Made ", who, " a server operator") || is("Opped ", who, "") || is("Opping ", who, ""),
+            Order::Operator { who, on: false } => is("Made ", who, " no longer a server operator") || is("De-opped ", who, "") || is("De-opping ", who, ""),
+            Order::Kick { who, .. } => is("Kicked ", who, "") || is("Kicking ", who, ""),
+            Order::Ban { who, .. } => is("Banned ", who, "") || is("Banned player ", who, "") || is("Banning ", who, ""),
+            Order::Pardon(who) => is("Unbanned ", who, "") || is("Unbanned player ", who, "") || is("Pardoning ", who, "") || is("Pardoned ", who, ""),
             Order::Kill(who) => is("Killed ", who, ""),
             Order::Forget(_) => false,
         };
@@ -379,6 +400,11 @@ impl Players for Minecraft {
             "No player was found",
             "No entity was found",
             "That player cannot be found",
+            "Can't find user ",
+            "The entity UUID provided is",
+            "You must specify which player",
+            "Unknown command",
+            "Unknown console command",
             "Could not ",
             // Floodgate's
             "The given username",
@@ -386,7 +412,9 @@ impl Players for Minecraft {
             "We were unable to find",
             "An unexpected error happened",
         ];
-        refused.iter().any(|own| line.starts_with(own)).then(|| Err(line.into()))
+        // "Ash not found."
+        let is_missing = matches!(order, Order::Kick { who, .. } if is("", who, " not found"));
+        (is_missing || refused.iter().any(|own| line.starts_with(own))).then(|| Err(line.into()))
     }
 
     fn is_so(&self, folder: &Path, order: &Order) -> Result<bool> {
@@ -407,6 +435,9 @@ impl Players for Minecraft {
             all.retain(|own| !is_of(own, who));
             if let Some(Value::Object(more)) = more {
                 all.push(Entry::from_iter([("uuid".into(), json!(who.id)), ("name".into(), json!(who.name))].into_iter().chain(more)));
+            }
+            if let Some(old) = lists::old(folder, file) {
+                return lists::save(folder, old, &all);
             }
             // Only this one is picky about what's in it
             if file == BANNED && pumpkin::is_here(folder) {
@@ -437,7 +468,18 @@ impl Players for Minecraft {
         }
     }
 
-    fn ask(&self, name: &str) -> Vec<String> {
+    fn takes_why(&self, version: &str) -> bool {
+        numbers(version).is_none_or(|own| own >= TAKES_WHY)
+    }
+
+    fn kills(&self, version: &str) -> bool {
+        numbers(version).is_none_or(|own| own >= KILLS)
+    }
+
+    fn ask(&self, version: &str, name: &str) -> Vec<String> {
+        if numbers(version).is_some_and(|own| own < TELLS_DATA) {
+            return Vec::new();
+        }
         VITALS.iter().map(|(_, path, scale)| format!("data get entity {name} {path} {scale}")).collect()
     }
 
@@ -448,18 +490,29 @@ impl Players for Minecraft {
 
 /// Moves what the world has of them into a trash folder of its own, where v0.5 has them too.
 fn forget(folder: &Path, who: &Who) -> Result<()> {
-    if !is_id(&who.id) {
+    let old = lists::old(folder, WHITELIST).is_some();
+    if !old && !is_id(&who.id) {
         bail!("no ID for {}", who.name);
     }
     let (world, id) = (world(folder)?, &who.id);
     let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
     let trash = folder.join(format!(".trash-{now}-{}", new_name()));
-    for file in ["players/data/ID.dat", "players/data/ID.dat_old", "playerdata/ID.dat", "playerdata/ID.dat_old"].into_iter().chain([
-        "players/advancements/ID.json",
-        "advancements/ID.json",
-        "players/stats/ID.json",
-        "stats/ID.json",
-    ]) {
+    // Before 1.7.6 it goes by the name, which only whoever joined it has right
+    let named = match fs::read_dir(folder.join(world.join("players"))) {
+        Ok(all) if old => all
+            .filter_map(|own| own.ok()?.file_name().into_string().ok())
+            .filter(|own| own.strip_suffix(".dat").is_some_and(|own| who.is(own)))
+            .map(|own| format!("players/{own}"))
+            .collect(),
+        Err(error) if old && error.kind() != ErrorKind::NotFound => return Err(error.into()),
+        _ => Vec::new(),
+    };
+    for file in named
+        .iter()
+        .map(String::as_str)
+        .chain(["players/data/ID.dat", "players/data/ID.dat_old", "playerdata/ID.dat", "playerdata/ID.dat_old"])
+        .chain(["players/advancements/ID.json", "advancements/ID.json", "players/stats/ID.json", "stats/ID.json"])
+    {
         let file = world.join(file.replace("ID", id));
         if !folder.join(&file).try_exists()? {
             continue;
@@ -468,4 +521,50 @@ fn forget(folder: &Path, who: &Who) -> Result<()> {
         fs::create_dir_all(to.parent().unwrap_or(&trash)).and_then(|()| fs::rename(folder.join(&file), &to)).with_context(|| file.display().to_string())?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn players_of_a_server_with_only_names_are_kept_by_those() {
+        let folder = tempfile::tempdir().unwrap();
+        let folder = folder.path();
+        lists::settle(folder, folder, "1.5.2").unwrap();
+        let who = |name: &str| Who { id: String::new(), name: name.into() };
+        let all = || Minecraft.read(folder, &["Ash".into()], None).unwrap();
+        for order in
+            [Order::Allow { who: who("Ash"), on: true }, Order::Operator { who: who("ash"), on: true }, Order::Ban { who: who("Bee"), why: "Rude".into() }]
+        {
+            assert!(!Minecraft.is_so(folder, &order).unwrap());
+            Minecraft.apply(folder, &order, "en").unwrap();
+            assert!(Minecraft.is_so(folder, &order).unwrap());
+        }
+        let own: Vec<_> = all().into_iter().map(|own| (own.who.name, own.whitelisted, own.operator, own.banned)).collect();
+        assert_eq!(own, [("Ash".into(), true, true, None), ("Bee".into(), false, false, Some("Rude".into()))]);
+        Minecraft.apply(folder, &Order::Pardon(who("bee")), "en").unwrap();
+        assert_eq!(all().len(), 1);
+        assert!(!folder.join("ops.json").exists());
+
+        // What it has of them is under the name they joined with
+        fs::create_dir_all(folder.join("world/players")).unwrap();
+        for file in ["Ash.dat", "Ashley.dat"] {
+            fs::write(folder.join("world/players").join(file), "").unwrap();
+        }
+        Minecraft.apply(folder, &Order::Forget(who("ash")), "en").unwrap();
+        assert_eq!(["Ash.dat", "Ashley.dat"].map(|file| folder.join("world/players").join(file).exists()), [false, true]);
+    }
+
+    #[test]
+    fn a_server_from_before_1_3_answers_in_its_own_words() {
+        let who = || Who { id: String::new(), name: "Ash".into() };
+        let said = |order: Order, words: &str| Minecraft.answer(&order, &format!("2012-04-04 12:00:00 [INFO] {words}"));
+        assert_eq!(said(Order::Allow { who: who(), on: true }, "CONSOLE: Added ash to white-list"), Some(Ok(())));
+        assert_eq!(said(Order::Operator { who: who(), on: false }, "CONSOLE: De-opping Ash"), Some(Ok(())));
+        assert_eq!(said(Order::Ban { who: who(), why: String::new() }, "CONSOLE: Banning Ash"), Some(Ok(())));
+        assert_eq!(said(Order::Ban { who: who(), why: String::new() }, "CONSOLE: Banning Bee"), None);
+        let no = "Can't find user Ash. No kick.";
+        assert_eq!(said(Order::Kick { who: who(), why: String::new() }, no), Some(Err(no.into())));
+    }
 }

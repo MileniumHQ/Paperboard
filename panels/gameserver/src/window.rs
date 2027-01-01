@@ -778,7 +778,7 @@ impl Window {
             Tab::Crossplay => Self::crossplay_of(server).is_some(),
             Tab::Map => Self::map_of(server).is_some() || Self::terrain_of(server).is_some(),
             Tab::Maps => Self::levels_of(server).is_some_and(|own| own.cycles().is_some()),
-            Tab::GameRules => Self::game(server).and_then(|game| game.runs?.rules()).is_some(),
+            Tab::GameRules => Self::game(server).and_then(|game| game.runs?.rules(&server.choice.version)).is_some(),
             Tab::Worlds => Self::game(server).and_then(|game| game.runs?.worlds()).is_some(),
             Tab::Chat => Self::has_commands(server),
             _ => true,
@@ -1017,7 +1017,7 @@ impl Window {
         let packs = Self::packs_of(server).map(|_| (Tab::Modpacks, modpacks::SYMBOL));
         let runs = Self::game(server).and_then(|game| game.runs);
         let worlds = runs.and_then(|runs| runs.worlds()).map(|_| (Tab::Worlds, "public"));
-        let rules = runs.and_then(|runs| runs.rules()).map(|_| (Tab::GameRules, "list_alt_check"));
+        let rules = runs.and_then(|runs| runs.rules(&server.choice.version)).map(|_| (Tab::GameRules, "list_alt_check"));
         let has_more = choosing::fields(server).iter().any(|field| field.page == games::options::Page::Advanced);
         let more = has_more.then_some((Tab::Advanced, "settings"));
         let ours = [(Tab::Options, "tune"), (Tab::Files, "folder"), (Tab::Logs, "description"), (Tab::Backups, "backup"), (Tab::Automation, "schedule")];
@@ -1579,7 +1579,9 @@ impl Window {
                 let (title, body) = self.plain_ban_dialog(find(computers, server)?.1, who);
                 (title, vec![body], "players.ban", PaperButtonVariant::Danger, Act::Send)
             }
-            Dialog::Send { who, ban, why, .. } => {
+            Dialog::Send { server, who, ban, why } => {
+                let (_, own) = find(computers, server)?;
+                let takes_why = Self::game(own).and_then(|game| game.runs).is_none_or(|runs| runs.players().takes_why(&own.choice.version));
                 let input = PaperInput {
                     key: "why".into(),
                     label: self.say("players.reason"),
@@ -1591,7 +1593,8 @@ impl Window {
                     ..Default::default()
                 };
                 let title = WORDS.get(&self.lang, if *ban { "players.banTitle" } else { "players.kickTitle" }, &[("name", &who.name)]);
-                (title, nodes![input], if *ban { "players.ban" } else { "players.kick" }, PaperButtonVariant::Danger, Act::Send)
+                let body = if takes_why { input.into() } else { text(self.say(if *ban { "players.banBody" } else { "players.kickBody" })) };
+                (title, vec![body], if *ban { "players.ban" } else { "players.kick" }, PaperButtonVariant::Danger, Act::Send)
             }
             Dialog::Forget { server, who } => {
                 let title = WORDS.get(&self.lang, "players.forgetTitle", &[("name", &who.name)]);

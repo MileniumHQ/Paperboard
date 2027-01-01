@@ -159,7 +159,7 @@ impl Library {
     }
 
     fn kind(&self, id: &str) -> Result<&'static AddonKind> {
-        addons::Minecraft.kinds(&self.choice.software).into_iter().find(|own| own.id == id).with_context(|| format!("it takes no {id}"))
+        addons::Minecraft.kinds(&self.choice.software, &self.choice.version).into_iter().find(|own| own.id == id).with_context(|| format!("it takes no {id}"))
     }
 
     fn fits(&self, kind: &AddonKind, own: &Version) -> bool {
@@ -263,7 +263,7 @@ fn sums<'a>(kind: &AddonKind, sums: impl Iterator<Item = &'a String>) -> Value {
 pub async fn known(choice: Choice, files: Vec<(&'static AddonKind, String)>, endpoints: Endpoints) -> Result<BTreeMap<String, Known>> {
     let library = Library::new(choice, &endpoints, "en")?;
     let (mut found, mut newer): (BTreeMap<String, Version>, BTreeMap<String, Version>) = Default::default();
-    for kind in addons::Minecraft.kinds(&library.choice.software) {
+    for kind in addons::Minecraft.kinds(&library.choice.software, &library.choice.version) {
         let of = || files.iter().filter(|(of, _)| *of == kind).map(|(_, sum)| sum);
         if of().next().is_none() {
             continue;
@@ -287,7 +287,7 @@ pub async fn known(choice: Choice, files: Vec<(&'static AddonKind, String)>, end
     // Whatever there is of those that nothing fits
     let fits = |own: &Version| own.game_versions.contains(&library.choice.version);
     let mut last: BTreeMap<String, Version> = BTreeMap::new();
-    for kind in addons::Minecraft.kinds(&library.choice.software) {
+    for kind in addons::Minecraft.kinds(&library.choice.software, &library.choice.version) {
         let lost = files.iter().filter(|(of, sum)| *of == kind && !newer.contains_key(sum) && found.get(sum).is_some_and(|own| !fits(own)));
         let mut asks = sums(kind, lost.map(|(_, sum)| sum));
         if asks["hashes"] != json!([]) {

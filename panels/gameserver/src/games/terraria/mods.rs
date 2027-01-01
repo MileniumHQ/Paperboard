@@ -249,7 +249,7 @@ fn project(own: &Item, lang: &str) -> Project {
 }
 
 impl Addons for Mods {
-    fn kinds(&self, software: &str) -> Vec<&'static AddonKind> {
+    fn kinds(&self, software: &str, _version: &str) -> Vec<&'static AddonKind> {
         if software == MODDED { vec![&MOD] } else { Vec::new() }
     }
 

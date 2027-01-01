@@ -400,10 +400,10 @@ impl OnServer {
 
     /// The files that a block's settings are in, and what's in those now.
     async fn configs(&self, block: &str) -> Went<Vec<(&'static File, ConfigFile)>> {
-        let (software, (_, runs), server) = (self.server()?.choice.software, self.game()?, self.id.clone());
+        let (choice, (_, runs), server) = (self.server()?.choice, self.game()?, self.id.clone());
         let (look, files) = match block {
-            "set-loader-setting" | "loader-settings" => (Look::Config { server }, runs.loader(&software)),
-            _ => (Look::Crossplay { server }, runs.crossplay(&software).map(|own| own.files())),
+            "set-loader-setting" | "loader-settings" => (Look::Config { server }, runs.loader(&choice.software)),
+            _ => (Look::Crossplay { server }, runs.crossplay(&choice.software, &choice.version).map(|own| own.files())),
         };
         let now = match self.see(look).await? {
             Seen::Config(all) => all,
@@ -633,7 +633,7 @@ impl OnServer {
     /// What its software takes, such as `plugin`, and then all else that counts as such.
     fn plugins(&self) -> Went<Vec<&'static str>> {
         let addons = self.game()?.1.addons().ok_or_else(|| removed(&self.lang))?;
-        let (mods, takes) = (addons.mods(), addons.kinds(&self.server()?.choice.software));
+        let (mods, takes) = (addons.mods(), addons.kinds(&self.server()?.choice.software, &self.server()?.choice.version));
         let own = takes.into_iter().filter(|own| self.counts() || mods.contains(own)).map(|own| own.id);
         let all: Vec<_> = own.chain(mods.iter().map(|own| own.id)).collect();
         if all.is_empty() { Err(Problem::gone().say(&self.lang)) } else { Ok(all) }

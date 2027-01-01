@@ -61,6 +61,11 @@ fn all(folder: &Path) -> Result<Vec<Log>> {
     Ok(all)
 }
 
+/// Where one is in the server's folder.
+pub fn place_of(folder: &str, name: &str) -> String {
+    if folder.is_empty() { name.into() } else { format!("{folder}/{name}") }
+}
+
 /// Where the newest one is.
 pub fn newest(folder: &Path) -> Result<Option<PathBuf>> {
     Ok(all(folder)?.first().map(|own| folder.join(&own.name)))
@@ -69,7 +74,7 @@ pub fn newest(folder: &Path) -> Result<Option<PathBuf>> {
 impl Server {
     /// Someone looks at which there are. Returns when to do so again.
     pub fn watch_logs(&mut self) -> Option<Duration> {
-        let (folder, _) = self.runs()?.logs()?;
+        let (folder, _) = self.runs()?.logs(self.saved.text("version"))?;
         if let Some(ago) = self.logs.read.map(|at| at.elapsed()).filter(|ago| *ago < AGAIN) {
             return Some(AGAIN - ago);
         }
@@ -91,8 +96,8 @@ impl Server {
     pub fn log(&self, wanted: &str) -> Result<Source, Problem> {
         let WantedLog { name, find } = serde_json::from_str(wanted).map_err(|_| Problem::gone())?;
         let runs = self.runs().ok_or_else(Problem::gone)?;
-        let (folder, now) = runs.logs().ok_or_else(Problem::gone)?;
-        let path = self.files()?.at(&format!("{folder}/{name}"))?;
+        let (folder, now) = runs.logs(self.saved.text("version")).ok_or_else(Problem::gone)?;
+        let path = self.files()?.at(&place_of(folder, &name))?;
         let follows = name == now;
         let reads = Reads { path, find: find.trim().to_lowercase(), runs, follows, at: None, born: None };
         Ok(Source::made(FileInfo { live: follows, ..Default::default() }, move |out| reads.run(out)))

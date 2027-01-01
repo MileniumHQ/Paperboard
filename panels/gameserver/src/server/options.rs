@@ -79,7 +79,7 @@ impl Server {
             self.hold(HELD, id, value.clone());
             self.look(panel);
         }
-        let commands = runs.commands(id, &self.as_told(runs)?);
+        let commands = runs.commands(self.saved.text("version"), id, &self.as_told(runs)?);
         if self.live.status == Status::Online {
             commands.iter().for_each(|command| self.say_to_it(command));
         } else if !commands.is_empty() {
@@ -125,7 +125,10 @@ impl Server {
         let Some(runs) = self.runs() else { return };
         let Some(Value::Object(untold)) = self.saved.settings.remove(UNTOLD) else { return };
         match self.as_told(runs) {
-            Ok(all) => untold.keys().flat_map(|id| runs.commands(id, &all)).for_each(|command| self.say_to_it(&command)),
+            Ok(all) => {
+                let commands: Vec<String> = untold.keys().flat_map(|id| runs.commands(self.saved.text("version"), id, &all)).collect();
+                commands.iter().for_each(|command| self.say_to_it(command));
+            }
             Err(error) => self.console.add(ConsoleLineType::Error, &format!("{error:#}")),
         }
     }

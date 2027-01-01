@@ -201,7 +201,7 @@ impl Runs for Terraria {
         vec![world.with_extension("twld"), world]
     }
 
-    fn logs(&self) -> Option<(&'static str, &'static str)> {
+    fn logs(&self, _version: &str) -> Option<(&'static str, &'static str)> {
         Some(("logs", ""))
     }
 
@@ -234,7 +234,7 @@ impl Runs for Terraria {
         false
     }
 
-    fn commands(&self, id: &str, all: &Map<String, Value>) -> Vec<String> {
+    fn commands(&self, _version: &str, id: &str, all: &Map<String, Value>) -> Vec<String> {
         let message = options::line(all.get(options::MESSAGE).unwrap_or_default());
         if id == options::MESSAGE && !message.is_empty() { vec![format!("motd {message}")] } else { Vec::new() }
     }

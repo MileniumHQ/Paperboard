@@ -241,7 +241,7 @@ mod tests {
         assert_eq!(names, ["My World", "lone_nether", "world"]);
         let own = Minecraft.about(folder.path(), "world").unwrap().unwrap();
         let doubts = |version: &str| Minecraft.doubt(&own, version, "en").is_some();
-        assert_eq!(["1.21.3", "1.21.4", "26.1", "24w10a"].map(doubts), [true, false, false, false]);
+        assert_eq!(["1.21.3", "1.21.4", "26.1", "24w10a"].map(doubts), [true, false, false, true]);
         assert_eq!((own.played, own.parts), (Some(1000), PARTS.map(String::from).into()));
         fs::create_dir_all(folder.path().join("My World/dimensions/minecraft/the_nether/region")).unwrap();
         let own = Minecraft.about(folder.path(), "My World").unwrap().unwrap();

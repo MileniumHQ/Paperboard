@@ -28,12 +28,12 @@ fn parts(own: &dyn Crossplay, addons: &dyn Addons, kind: &AddonKind, software: &
 
 impl Server {
     pub(super) fn crossplay(&self) -> Option<&'static dyn Crossplay> {
-        self.runs().filter(|_| self.saved.is_set_up())?.crossplay(self.saved.text("software"))
+        self.runs().filter(|_| self.saved.is_set_up())?.crossplay(self.saved.text("software"), self.saved.text("version"))
     }
 
     /// The add-ons that it's made of are of this kind.
     pub(super) fn kind_of_parts(&self, addons: &dyn Addons) -> Result<&'static AddonKind> {
-        addons.kinds(self.saved.text("software")).into_iter().next().context("it takes no add-ons")
+        addons.kinds(self.saved.text("software"), self.saved.text("version")).into_iter().next().context("it takes no add-ons")
     }
 
     fn parts(&self, own: &dyn Crossplay) -> Result<Parts> {

@@ -202,7 +202,7 @@ impl Runs for Rust {
         all
     }
 
-    fn logs(&self) -> Option<(&'static str, &'static str)> {
+    fn logs(&self, _version: &str) -> Option<(&'static str, &'static str)> {
         Some(("logs", ""))
     }
 
@@ -234,7 +234,7 @@ impl Runs for Rust {
         options::check(its, all)
     }
 
-    fn commands(&self, id: &str, all: &Map<String, Value>) -> Vec<String> {
+    fn commands(&self, _version: &str, id: &str, all: &Map<String, Value>) -> Vec<String> {
         options::command(id, all).into_iter().collect()
     }
 }

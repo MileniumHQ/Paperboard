@@ -154,7 +154,7 @@ impl Runs for Valheim {
     }
 
     /// It has none, but whoever puts some there can read them.
-    fn logs(&self) -> Option<(&'static str, &'static str)> {
+    fn logs(&self, _version: &str) -> Option<(&'static str, &'static str)> {
         Some(("logs", ""))
     }
 

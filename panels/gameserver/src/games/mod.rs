@@ -497,8 +497,16 @@ pub trait Players: Sync {
     /// Does it to the files of a server that doesn't run, or that doesn't have this player on.
     /// Everyone in `order` has an ID.
     fn apply(&self, folder: &Path, order: &Order, lang: &str) -> Result<()>;
-    /// The commands that ask how someone is.
-    fn ask(&self, _name: &str) -> Vec<String> {
+    /// Whether this version keeps why someone was sent away, and tells them.
+    fn takes_why(&self, _version: &str) -> bool {
+        true
+    }
+    /// Whether this version has a command that kills someone.
+    fn kills(&self, _version: &str) -> bool {
+        true
+    }
+    /// The commands that ask this version how someone is.
+    fn ask(&self, _version: &str, _name: &str) -> Vec<String> {
         Vec::new()
     }
     /// Those on a running server whom nobody plays.
@@ -761,7 +769,7 @@ pub trait Notes: Sync {
 /// What add-ons a server can have, and the library they come from.
 pub trait Addons: Sync {
     /// The first is what most are.
-    fn kinds(&self, software: &str) -> Vec<&'static AddonKind>;
+    fn kinds(&self, software: &str, version: &str) -> Vec<&'static AddonKind>;
     /// Those that only some software takes.
     fn mods(&self) -> Vec<&'static AddonKind>;
     /// The one that players of a server with these options get.
@@ -1111,6 +1119,10 @@ pub trait Runs: Sync {
     fn tell(&self, _words: &str) -> Result<String, &'static str> {
         Err("errors.noCommands")
     }
+    /// Whether this version says what it told everyone.
+    fn repeats(&self, _version: &str) -> bool {
+        true
+    }
     /// What to write to it when someone types this in its console. Fails the same way.
     fn typed(&self, typed: &str) -> Result<String, &'static str> {
         Ok(typed.strip_prefix('/').unwrap_or(typed).into())
@@ -1135,8 +1147,8 @@ pub trait Runs: Sync {
     fn rewrites(&self, _its: &Its) -> Vec<PathBuf> {
         Vec::new()
     }
-    /// The folder that it writes down its runs in, and the file of the one that's on, or was last.
-    fn logs(&self) -> Option<(&'static str, &'static str)>;
+    /// The folder that this version writes down its runs in, nothing for its own, and the file of the one that's on, or was last.
+    fn logs(&self, version: &str) -> Option<(&'static str, &'static str)>;
     /// The folder that it writes down its crashes in, and how the files of those end.
     fn crash_reports(&self) -> Option<(&'static str, &'static str)> {
         None
@@ -1148,7 +1160,7 @@ pub trait Runs: Sync {
         Vec::new()
     }
     fn players(&self) -> &'static dyn Players;
-    fn rules(&self) -> Option<&'static dyn Rules> {
+    fn rules(&self, _version: &str) -> Option<&'static dyn Rules> {
         None
     }
     fn worlds(&self) -> Option<&'static dyn Worlds> {
@@ -1170,7 +1182,7 @@ pub trait Runs: Sync {
     fn loader(&self, _software: &str) -> Option<&'static [config::File]> {
         None
     }
-    fn crossplay(&self, _software: &str) -> Option<&'static dyn Crossplay> {
+    fn crossplay(&self, _software: &str, _version: &str) -> Option<&'static dyn Crossplay> {
         None
     }
     /// `None` when no map can be made of a world of this version.
@@ -1201,9 +1213,9 @@ pub trait Runs: Sync {
         saved.settings.extend(changes.iter().filter_map(|(id, value)| Some((id.clone(), fields.iter().find(|own| own.id == id)?.kind.fit(value)?))));
         Ok(())
     }
-    /// What makes this one so at once in a running server, when there's such a thing. `all` is how
+    /// What makes this one so at once in a running server of this version, when there's such a thing. `all` is how
     /// everything is set.
-    fn commands(&self, _id: &str, _all: &Map<String, Value>) -> Vec<String> {
+    fn commands(&self, _version: &str, _id: &str, _all: &Map<String, Value>) -> Vec<String> {
         Vec::new()
     }
     /// It's set like this from now on, while it runs. For what it reads again before its next start.

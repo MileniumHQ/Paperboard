@@ -16,7 +16,7 @@ const SWITCH: &str = "crossplay";
 
 impl Window {
     pub fn crossplay_of(server: &Server) -> Option<&'static dyn Crossplay> {
-        Self::game(server)?.runs?.crossplay(&server.choice.software)
+        Self::game(server)?.runs?.crossplay(&server.choice.software, &server.choice.version)
     }
 
     pub fn looks_at_crossplay(server: &Server) -> Look {

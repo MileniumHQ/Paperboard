@@ -520,6 +520,8 @@
         "username": "Username",
         "aboutUsername": "Their Minecraft account's name. They don't need to have joined before.",
         "reason": "Reason (optional)",
+        "banBody": "They can't join until you pardon them.",
+        "kickBody": "They can join again right away.",
         "banTitle": "Ban {name}?",
         "kickTitle": "Kick {name}?",
         "badName": "Usernames are 1–16 letters, numbers or underscores.",

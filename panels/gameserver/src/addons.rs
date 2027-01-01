@@ -115,7 +115,7 @@ struct Page<'a> {
 impl Window {
     pub fn addons_of(server: &Server) -> Option<(&'static dyn Addons, Vec<&'static AddonKind>)> {
         let addons = Self::game(server)?.runs?.addons()?;
-        Some((addons, addons.kinds(&server.choice.software)))
+        Some((addons, addons.kinds(&server.choice.software, &server.choice.version)))
     }
 
     pub fn look_at_addons(&self, server: &Server) -> Look {

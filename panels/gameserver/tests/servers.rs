@@ -337,8 +337,8 @@ async fn a_switch_that_something_gets_in_the_way_of_leaves_the_server_as_it_was(
     assert_eq!(starts(), 4);
 }
 
-#[tokio::test]
-async fn an_old_server_starts_with_a_log_that_looks_nothing_up() {
+/// One that runs on Java 8.
+fn host_of(software: &str, version: &str) -> Host {
     let a = host("a");
     let home = a.computer.dir.path();
     let java = home.join("packages/java-8/bin/java");
@@ -347,9 +347,15 @@ async fn an_old_server_starts_with_a_log_that_looks_nothing_up() {
     let file = home.join("configs").join(format!("{ID}.json"));
     let mut all: Value = store::load(&file).unwrap().unwrap();
     let settings = &mut all["servers"][0]["settings"];
-    (settings["software"], settings["version"]) = ("paper".into(), "1.16.4".into());
+    (settings["software"], settings["version"]) = (software.into(), version.into());
     store::save(&file, &all).unwrap();
     fs::write(a.server.join("eula.txt"), "eula=true\n").unwrap();
+    a
+}
+
+#[tokio::test]
+async fn an_old_server_starts_with_a_log_that_looks_nothing_up() {
+    let a = host_of("paper", "1.16.4");
 
     let mut window = a.computer.window().await;
     window.open();
@@ -367,6 +373,32 @@ async fn an_old_server_starts_with_a_log_that_looks_nothing_up() {
     type_in(&window, "§eAsh§e joined the game");
     window.until(|own| has(own, "1 / 20")).await;
     prints(&mut window, stream, "Ash joined the game").await;
+}
+
+#[tokio::test]
+async fn the_oldest_server_has_its_own_lists_and_log_and_says_who_is_on_in_its_own_way() {
+    let a = host_of("vanilla", "1.2.5");
+    fs::write(a.server.join("ops.json"), json!([{"uuid": "a", "name": "Ash", "level": 4}]).to_string()).unwrap();
+    fs::write(a.server.join("server.log"), "2012-04-04 12:00:00 [INFO] One\n").unwrap();
+    let mut window = a.computer.window().await;
+    window.open();
+    show_soon(&mut window, "Server a").await;
+    press_soon(&mut window, "Start").await;
+    window.until(|own| has(own, "0 / 20")).await;
+    assert!(fs::read_to_string(a.server.join("ops.txt")).unwrap() == "Ash\n" && !a.server.join("ops.json").exists());
+    assert!(has(&window, "\"worlds\""));
+    assert!(!["gamerules", "datapack", "resourcepack", "crossplay", "map"].iter().any(|page| has(&window, &format!("\"{page}\""))));
+
+    console(&mut window).await;
+    type_in(&window, "Ash [/10.0.0.1:50000] logged in with entity id 1 at (0.5, 64.0, 0.5)");
+    window.until(|own| has(own, "1 / 20")).await;
+    type_in(&window, "Ash lost connection: disconnect.quitting");
+    window.until(|own| has(own, "0 / 20")).await;
+    choose(&window, "pages", "logs");
+    window.until(|own| has(own, "server.log")).await;
+    let log = console(&mut window).await;
+    prints(&mut window, log, "One").await;
+    assert!(window.toasts.is_empty(), "{:?}", window.toasts);
 }
 
 #[tokio::test]

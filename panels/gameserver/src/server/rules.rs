@@ -55,7 +55,7 @@ impl Book {
 
 impl Server {
     fn rules(&self) -> Option<&'static dyn Rules> {
-        self.runs()?.rules()
+        self.runs()?.rules(self.saved.text("version"))
     }
 
     /// Returns whether that's done by now. If it isn't, `answers` has this ticket once it is.
