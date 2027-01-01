@@ -240,7 +240,8 @@ pub fn launch(&Its { saved, folder, lang, .. }: &Its, facts: &Facts, moved: Opti
         let starting = say("launch.startingAlone", &[("software", &facts.software), ("version", &facts.version)]);
         return Ok(Launch { command, says: vec![(ConsoleLineType::Info, starting)] });
     }
-    worlds::settle(folder, &facts.world, saved.text("software") == "paper" && version < worlds::TOGETHER)?;
+    let software = &saved.choice().software;
+    worlds::settle(folder, &facts.world, software == "paper" && version < worlds::TOGETHER, lang)?;
     let java = java_for(version);
     let name = Runtime::Java(java);
     let Some(home) = Panel::package(&name.package()) else { bail!(Lacks::Runtime(name)) };
@@ -253,8 +254,8 @@ pub fn launch(&Its { saved, folder, lang, .. }: &Its, facts: &Facts, moved: Opti
     command.current_dir(folder).env("JAVA_HOME", home).args(flags(facts.memory, java, huge_pages));
     // Nothing here is a terminal to it, but the console shows its colors
     command.args(["-Dterminal.ansi=true", "-Dnet.kyori.ansi.colorLevel=truecolor"]);
-    command.args(guard(folder, saved.text("software"), version)?);
-    if saved.text("software") == "paper" && version == [1, 17, 0] {
+    command.args(guard(folder, software, version)?);
+    if software == "paper" && version == [1, 17, 0] {
         // It wants the 16 that's no longer kept up, and runs just as well on this one
         command.arg("-DPaper.IgnoreJavaVersion=true");
     }

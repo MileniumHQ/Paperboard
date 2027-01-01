@@ -415,7 +415,7 @@ impl Server {
     }
 
     /// It's getting what it needs.
-    fn is_busy(&self) -> bool {
+    pub fn is_busy(&self) -> bool {
         matches!(self.setup, Some(Setup::Going { .. }))
     }
 
@@ -498,6 +498,7 @@ impl Server {
             bail!(self.word("versions.stopFirst", &[]));
         }
         self.may_have(&choice)?;
+        self.forget_failed();
         self.install(panel, choice, None)
     }
 
@@ -536,6 +537,7 @@ impl Server {
             NewPack::File(given) => (none, Some(Upload { name: String::new(), given, here: panel.own().id.clone(), lang: self.lang.clone() })),
         };
         self.may_change()?;
+        self.forget_failed();
         self.install(panel, choice, given)?;
         self.packs = Some(ticket);
         Ok(())

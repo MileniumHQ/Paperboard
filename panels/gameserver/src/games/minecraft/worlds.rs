@@ -1,11 +1,11 @@
 //! The worlds in a server's folder. Each is a folder with a `level.dat` in it. Before 26.1, Paper kept the
 //! Nether and the End of one in two more beside it, named after it.
 use std::{
-    fs,
+    fs, io,
     path::{Path, PathBuf},
 };
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 
 use super::{
     launch::numbers,
@@ -26,7 +26,7 @@ const INSIDE: [[&str; 2]; 2] = [["DIM-1", "dimensions/minecraft/the_nether"], ["
 /// Since this version Paper has all of a world in one folder too.
 pub const TOGETHER: [u32; 3] = [26, 1, 0];
 /// Paper writes both within a moment of each other, so whichever is this much older, in milliseconds, wasn't in use.
-const SAME_RUN: i64 = 5 * 60 * 1000;
+const SAME_RUN: i64 = 60 * 1000;
 
 /// What it was last played in, among what only this game knows how to say.
 const VERSION: &str = "version";
@@ -47,29 +47,51 @@ fn played(world: &Path) -> Result<Option<i64>> {
     Ok(if let Some(Tag::Whole(at)) = level.as_ref().and_then(|own| own.get("Data")?.get("LastPlayed")) { Some(*at) } else { None })
 }
 
+/// Something that can't be looked at isn't taken for missing.
+fn is_dir(path: &Path) -> io::Result<bool> {
+    match path.metadata() {
+        Err(error) if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => Ok(false),
+        own => Ok(own?.is_dir()),
+    }
+}
+
 /// Has the Nether and the End of a world where the software that's about to run it looks for them, which is `beside`
 /// it only for Paper. Paper brings over those of a world that it never had by itself, but nobody else does.
-pub fn settle(folder: &Path, name: &str, beside: bool) -> Result<()> {
+pub fn settle(folder: &Path, name: &str, beside: bool, lang: &str) -> Result<()> {
     let world = folder.join(name);
     for (end, [part, since]) in BESIDE.iter().zip(INSIDE) {
         let other = folder.join(format!("{name}{end}"));
         let (from, to) = if beside { (&world, &other) } else { (&other, &world) };
-        let is_there = |own: &Path| own.join(part).join("region").is_dir();
-        if !is_there(from) || beside && !other.join(LEVEL).is_file() || world.join(since).is_dir() {
+        let is_there = |own: &Path| is_dir(&own.join(part).join("region"));
+        if !is_there(from)? || beside && !other.join(LEVEL).is_file() || is_dir(&world.join(since))? {
             continue;
         }
-        // Both have one when each was run by itself. The one that was played last is the world's
-        let is_others = played(&other)?.zip(played(&world)?).is_none_or(|(other, world)| other + SAME_RUN >= world);
-        if is_there(to) && is_others == beside {
-            continue;
+        // Both have one when each was run by itself. The one that was played last is the world's, and when nothing
+        // says which one that is, they stay as they are
+        if is_there(to)? {
+            let is_others = played(&other)?.zip(played(&world)?).map(|(other, world)| other + SAME_RUN >= world);
+            if is_others != Some(!beside) {
+                continue;
+            }
         }
-        let place = to.join(part);
+        let (from, place) = (from.join(part), to.join(part));
+        // What a link leads to can be another thing where it's moved to, or what it's to be swapped with
+        if let Some(link) = [&other, &from, &place].into_iter().find(|own| own.is_symlink()) {
+            bail!(WORDS.get(lang, "launch.linkedDimension", &[("folder", &link.strip_prefix(folder).unwrap_or(link).display())]));
+        }
+        fs::create_dir_all(to)?;
+        let mut aside = None;
         if place.exists() {
             let free = (1..).map(|own| to.join(format!("{part}.old{own}"))).find(|own| !own.exists()).context("no name is free")?;
             fs::rename(&place, &free).with_context(|| place.display().to_string())?;
+            aside = Some(free);
         }
-        fs::create_dir_all(to)?;
-        fs::rename(from.join(part), &place).with_context(|| place.display().to_string())?;
+        if let Err(error) = fs::rename(&from, &place) {
+            if let Some(free) = aside {
+                fs::rename(&free, &place).with_context(|| free.display().to_string())?;
+            }
+            return Err(error).with_context(|| from.display().to_string());
+        }
     }
     Ok(())
 }
@@ -241,31 +263,66 @@ mod tests {
         ["world", "world_nether"].iter().for_each(|name| make(root, name).unwrap());
         nether("world_nether", "Paper's");
         // It's where Paper has it already
-        settle(root, "world", true).unwrap();
+        settle(root, "world", true, "en").unwrap();
         assert_eq!(read("world_nether/DIM-1"), "Paper's");
-        settle(root, "world", false).unwrap();
+        settle(root, "world", false, "en").unwrap();
         assert_eq!((read("world/DIM-1").as_str(), read("world_nether/DIM-1").as_str()), ("Paper's", ""));
-        settle(root, "world", true).unwrap();
+        settle(root, "world", true, "en").unwrap();
         assert_eq!((read("world/DIM-1").as_str(), read("world_nether/DIM-1").as_str()), ("", "Paper's"));
 
         // Another began one of its own before this was looked after. Neither is lost
         nether("world", "Another's");
-        settle(root, "world", false).unwrap();
+        settle(root, "world", false, "en").unwrap();
         assert_eq!((read("world/DIM-1").as_str(), read("world/DIM-1.old1").as_str()), ("Paper's", "Another's"));
         // And that one was played last
         nether("world_nether", "old");
         make_at(root, "world", 1000 + SAME_RUN + 1).unwrap();
         make_at(root, "world_nether", 1000).unwrap();
-        settle(root, "world", false).unwrap();
+        settle(root, "world", false, "en").unwrap();
         assert_eq!((read("world/DIM-1").as_str(), read("world_nether/DIM-1").as_str()), ("Paper's", "old"));
-        settle(root, "world", true).unwrap();
+        settle(root, "world", true, "en").unwrap();
         assert_eq!((read("world_nether/DIM-1").as_str(), read("world_nether/DIM-1.old1").as_str()), ("Paper's", "old"));
 
         // Paper moves those by itself that it never had
         make(root, "new").unwrap();
         nether("new", "new");
-        settle(root, "new", true).unwrap();
+        settle(root, "new", true, "en").unwrap();
         assert_eq!(read("new/DIM-1"), "new");
+
+        // Nothing says which of these is the world's
+        fs::remove_file(root.join("world/level.dat")).unwrap();
+        nether("world", "unsure");
+        settle(root, "world", false, "en").unwrap();
+        assert_eq!((read("world/DIM-1").as_str(), read("world_nether/DIM-1").as_str()), ("unsure", "Paper's"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_nether_that_cannot_be_moved_stays_where_it_is() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        for name in ["world", "world_nether"] {
+            make(root, name).unwrap();
+            fs::create_dir_all(root.join(name).join("DIM-1/region")).unwrap();
+            fs::write(root.join(name).join("DIM-1/region/r.0.0.mca"), name).unwrap();
+        }
+        let is_as_it_was = || ["world", "world_nether"].iter().all(|name| fs::read_to_string(root.join(name).join("DIM-1/region/r.0.0.mca")).unwrap() == *name);
+        let may = |path: &str, mode| fs::set_permissions(root.join(path), fs::Permissions::from_mode(mode)).unwrap();
+        may("world_nether", 0o555);
+        assert!(settle(root, "world", false, "en").is_err());
+        may("world_nether", 0o755);
+        assert!(is_as_it_was());
+        // One that can't be looked at isn't missing
+        may("world_nether/DIM-1", 0o000);
+        assert!(settle(root, "world", false, "en").is_err());
+        may("world_nether/DIM-1", 0o755);
+        assert!(is_as_it_was());
+
+        fs::rename(root.join("world_nether"), root.join("elsewhere")).unwrap();
+        symlink("elsewhere", root.join("world_nether")).unwrap();
+        assert!(settle(root, "world", false, "en").unwrap_err().to_string().starts_with("\"world_nether\" is a link"));
+        assert!(is_as_it_was());
     }
 
     #[test]

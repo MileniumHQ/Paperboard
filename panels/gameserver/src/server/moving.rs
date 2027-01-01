@@ -88,18 +88,47 @@ impl Server {
         }
     }
 
+    /// One that failed isn't what comes next, so it doesn't decide whether it's on after that.
+    pub(super) fn forget_failed(&mut self) {
+        if !self.is_busy() {
+            self.moving = None;
+        }
+    }
+
+    /// Whether that's going on. Nothing else gets to its files meanwhile.
+    pub fn is_moving(&self) -> bool {
+        self.moving.is_some() && self.is_busy()
+    }
+
+    /// Whether it's only off for now. Paperboard sees to that even when it starts anew itself.
+    pub fn comes_back(&self) -> bool {
+        self.starts.is_some() || self.moving.as_ref().is_some_and(|own| own.starts) || self.under.as_ref().is_some_and(Under::starts)
+    }
+
+    /// It was off for now when this panel last ran.
+    pub fn come_back(&mut self) {
+        match self.live.status {
+            Status::Offline => self.starts = Some(false),
+            Status::Stopping => self.live.status = Status::Restarting,
+            _ => {}
+        }
+    }
+
     /// It keeps what it has, and is on again if it was.
     pub fn stay(&mut self) {
-        let moving = self.moving.take();
-        if moving.as_ref().is_some_and(|own| own.at == At::BackingUp) {
+        let Some(moving) = self.moving.take() else {
+            // Someone else may have been quicker, and it's on by now
+            if self.is_offline() {
+                self.stop(false);
+            }
+            return;
+        };
+        if moving.at == At::BackingUp {
             self.end_under(Ok(CALLED_OFF));
         }
         self.stop(false);
-        if moving.is_some_and(|own| own.starts) {
-            match self.live.status {
-                Status::Stopping => self.live.status = Status::Restarting,
-                _ => self.starts = Some(false),
-            }
+        if moving.starts {
+            self.come_back();
         }
     }
 }
