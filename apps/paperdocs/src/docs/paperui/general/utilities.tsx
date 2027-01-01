@@ -478,7 +478,21 @@ createPlace({
                 <li>A page's top bar and a strip along its left edge are drag handles for any pointer.</li>
                 <li>A page goes back when released past 35% of its width, or when released at 0.5 pixels per millisecond or faster.</li>
                 <li>A document with no open page to go back from reports the swipe as <PaperCode>paperui:swipe-back</PaperCode> on <PaperCode>window</PaperCode>. <PaperCode>@mileniumhq/paperapi</PaperCode> forwards it to the Paperboard window, which drives the page that holds the panel.</li>
-                <li>The system Back action of a host arrives as a cancelable <PaperCode>paperboard:back</PaperCode> event on <PaperCode>window</PaperCode>. The most recently opened page or modal closes first.</li>
+                <li>The system Back action of a host arrives as a cancelable <PaperCode>paperboard:back</PaperCode> event on <PaperCode>window</PaperCode>. The most recently opened page or popup closes first.</li>
+            </PaperTextList>
+
+            <PaperText preset="subheader" as="h2" id="browser-back">Back in a browser</PaperText>
+            <PaperText preset="body" as="p">
+                The browser's Back button, which on a phone is the system's, closes popups: modals, previews, popovers, context menus and their submenus, dropdowns, and the menu of a narrow PaperNavbar. There is nothing to set up.
+            </PaperText>
+            <PaperTextList>
+                <li>Each open popup has a history entry over the page, and one more while it shows an inner page (a PaperModal with <PaperCode>onBack</PaperCode>, or a place inside it). Back takes the top one, and what it was for closes.</li>
+                <li>Entries are added as popups open, since Chrome passes over ones that a page adds without a press.</li>
+                <li>Closing a popup with its close button, Escape or a press outside removes its entry shortly after, so that a popup opening in its place takes it over.</li>
+                <li>A popup that stays open (a modal whose <PaperCode>onClose</PaperCode> leaves it open) gets its entry back after a second. One that nothing can close isn't Back's: a popover without <PaperCode>onClose</PaperCode>, or a menu with <PaperCode>closeOnEsc</PaperCode> off.</li>
+                <li>An app that holds the page in a WebView should send <PaperCode>paperboard:back</PaperCode> instead of going by the page's history.</li>
+                <li>Navigating from inside a popup is safe. The entry left under the new page is passed over on the way back.</li>
+                <li>What the entry's state holds is copied from the page's, so a router's own values survive. Pages and places don't add entries, and a framed document adds none: the page that holds it sends <PaperCode>paperboard:back</PaperCode>.</li>
             </PaperTextList>
             <PaperTable>
                 <thead>

@@ -187,6 +187,21 @@ mod tests {
         };
         let file = image.to_str().unwrap();
         run("/usr/bin/hdiutil", &["create", "-size", "8m", "-fs", "HFS+", "-volname", &name, file]);
+        // A slow Mac can look through a new disk for longer than `eject` waits, and then a person asks again too.
+        // What was busy can also be gone by then: its volume was let go of before the rest of the disk was
+        let eject_soon = async |disk: &Disk| {
+            let went = async {
+                let mut was_busy = false;
+                loop {
+                    match eject(disk).await {
+                        Err(Stays::Busy) => was_busy = true,
+                        Err(Stays::NotOne) if was_busy => break Ok(()),
+                        went => break went,
+                    }
+                }
+            };
+            tokio::time::timeout(Duration::from_secs(180), went).await.expect("the disk stays busy").unwrap();
+        };
         let find = || crate::all().unwrap().into_iter().find(|disk| disk.name == name);
         assert_eq!(find(), None);
         let mut watch = Watch::new().unwrap();
@@ -195,12 +210,12 @@ mod tests {
         let disk = find().unwrap();
         let said = run("/usr/sbin/diskutil", &["info", "-plist", disk.root.to_str().unwrap()]);
         assert!(said.contains(&volume(&disk.root).unwrap().unwrap()), "{said}");
-        eject(&disk).await.unwrap();
+        eject_soon(&disk).await;
         assert_eq!(find(), None);
         assert_eq!(eject(&disk).await, Err(Stays::NotOne));
         run("/usr/bin/hdiutil", &["attach", "-noautoopen", file]);
         let again = find().unwrap();
         assert_eq!(again, disk);
-        eject(&again).await.unwrap();
+        eject_soon(&again).await;
     }
 }

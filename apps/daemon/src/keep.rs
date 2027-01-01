@@ -150,6 +150,15 @@ pub async fn run() -> Result<()> {
     };
     let mut begin = || {
         make(&own.folder).with_context(|| format!("can't make {}", own.folder.display()))?;
+        // A socket that isn't in the folder, as a deep one's can't be, stays there when a keeper is killed. The
+        // folder is this keeper's alone now, so what's left there is nobody's
+        match fs::remove_file(&socket) {
+            Err(error) if error.kind() != ErrorKind::NotFound => {
+                clear(&own.folder)?;
+                return Err(error).with_context(|| format!("can't replace {}", socket.display()));
+            }
+            _ => {}
+        }
         let begun = local::Listener::bind(&socket).with_context(|| format!("can't listen on {}", socket.display())).and_then(|listener| {
             let started = older.take().unwrap_or_else(|| start(&own.program, own.terminal));
             match started.and_then(|started| Program::with(started, events.clone())) {

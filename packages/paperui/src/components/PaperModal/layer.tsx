@@ -146,7 +146,7 @@ export function ModalLayer(props: ModalLayerProps) {
     createNavigationBack(() => !!local.open && !local.concealed, () => {
         if (local.onBack) local.onBack();
         else if (local.closeOnEsc ?? true) local.onClose?.();
-    });
+    }, { popup: true, inner: () => !!local.onBack });
 
     // A closing dialog lets go of the page (aria-modal follows open), and
     // leaves a frame later. WebKit keeps the page hidden from VoiceOver if

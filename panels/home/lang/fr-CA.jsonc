@@ -75,6 +75,9 @@
             "other": "{count} cœurs",
             "many": "{count} de cœurs"
         },
+        "cpuUnsaid": "Utilisation non disponible",
+        "cpuUnsaidLabel": "{computer} a {cores}. L’appareil n’indique pas à quel point ils sont occupés.",
+        "networkUnsaid": "{name} n’indique pas son trafic réseau.",
         "usageOn": "{name} sur {computer}",
         "usageLabel": "{what}, {used} utilisés, {free} libres",
         "usageTrend": "{name} utilisé au cours des deux dernières minutes",
