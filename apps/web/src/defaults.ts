@@ -492,6 +492,7 @@ export const DEFAULTS: Record<string, Record<string, unknown>> = {
         "onContextMenu": null,
         "onPut": null,
         "moves": [],
+        "fixed": false,
         "children": "",
         "actions": []
     },

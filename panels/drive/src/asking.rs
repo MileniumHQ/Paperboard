@@ -8,7 +8,7 @@ use paper::{
 use crate::{
     WORDS,
     host::parts,
-    window::{Act, Computer, Dialog, Window, find, home_of},
+    window::{Act, Computer, Dialog, Window, can_sync, find, home_of, icon_of},
     words::{COMPUTERS, HOST, Look, Seen},
 };
 
@@ -28,7 +28,7 @@ impl Window {
     pub fn dialog(&self, computers: &[Computer]) -> Option<Node> {
         let what = |count: usize, words: &str| WORDS.get(&self.lang, words, &[("count", &count)]);
         let asked = match self.dialogs.front()? {
-            Dialog::Link { at, chosen } => return Some(self.link_dialog(computers, at, chosen)),
+            Dialog::Link { at, chosen, sync, with } => return Some(self.link_dialog(computers, at, chosen, *sync, with.as_deref())),
             Dialog::Add(adding) => return Some(self.add_files_dialog(computers, adding)),
             Dialog::Guard { .. } => return self.guard_dialog(computers),
             Dialog::Where { at, .. } => return self.where_dialog(computers, at),
@@ -37,6 +37,7 @@ impl Window {
             }
             Dialog::ToAlbum { files, name } => return Some(self.add_dialog(files.len(), name)),
             Dialog::RenameAlbum { name, .. } => return Some(self.rename_dialog(name)),
+            Dialog::Icon(id) => return self.icon_dialog(computers, id),
             Dialog::Stop => {
                 let name = self.guarded_name(computers)?;
                 Question { title: self.say_of("guard.stopTitle", &short(&name)), words: self.say("guard.stopBody"), go: ("guard.stop", Act::Stop) }
@@ -123,23 +124,57 @@ impl Window {
         None
     }
 
+    fn icon_dialog(&self, computers: &[Computer], id: &str) -> Option<Node> {
+        let (computer, place) = find(computers, id)?;
+        let input = PaperInput {
+            key: "icon".into(),
+            r#type: InputType::Symbol,
+            full_width: true,
+            value: icon_of(computers, computer, &place),
+            on_change: Action::new(Act::Icon(id.into())),
+            ..Default::default()
+        };
+        let reset = place.icon.as_ref().map(|_| self.button("reset", PaperButtonVariant::Text, "places.folderIcon", Act::NoIcon(id.into())).into());
+        let done = self.button("done", PaperButtonVariant::Primary, "common.done", Act::CloseDialog).into();
+        Some(
+            PaperModal {
+                key: "icon".into(),
+                title: self.say_of("places.iconTitle", &short(&place.name)),
+                size: ModalSize::Small,
+                on_close: Action::new(Act::CloseDialog),
+                children: nodes![input],
+                footer: reset.into_iter().chain([done]).collect(),
+                ..Default::default()
+            }
+            .into(),
+        )
+    }
+
     // Linking a folder
 
     /// What to show first for that: the home folder of the only computer, or else the computers.
     pub fn ask_link(&mut self, computers: &[Computer]) {
         let at = if computers.len() > 1 { self.shown_on(computers).map(home_of).unwrap_or_default() } else { home_of(&computers[0]) };
-        self.dialogs.push_back(Dialog::Link { at, chosen: Vec::new() });
+        self.dialogs.push_back(Dialog::Link { at, chosen: Vec::new(), sync: false, with: None });
+    }
+
+    /// Asks which folder to sync a place with, on another computer.
+    pub fn ask_sync(&mut self, computers: &[Computer], place: String) {
+        let all: Vec<_> = can_sync(computers, &place).collect();
+        let at = if let [only] = all.as_slice() { home_of(only) } else { String::new() };
+        self.dialogs.push_back(Dialog::Link { at, chosen: Vec::new(), sync: false, with: Some(place) });
     }
 
     /// Hears whether the folders can be linked that would be now.
     pub fn looks_at_folders(&self) -> Vec<(String, Look)> {
-        let Some(Dialog::Link { at, chosen }) = self.dialogs.front() else { return Vec::new() };
+        let Some(Dialog::Link { at, chosen, with, .. }) = self.dialogs.front() else { return Vec::new() };
         let (computer, here) = place_of(at);
         if computer.is_empty() {
             return Vec::new();
         }
         let all = if chosen.is_empty() { vec![here.to_string()] } else { chosen.iter().map(|file| file.path.clone()).collect() };
-        all.into_iter().map(|folder| (computer.to_string(), Look::Linkable { folder, lang: self.lang.clone() })).collect()
+        let look = |folder| Look::Linkable { folder, sync: with.is_some(), lang: self.lang.clone() };
+        all.into_iter().map(|folder| (computer.to_string(), look(folder))).collect()
     }
 
     /// The folders on the way to one of a computer, or the computers above it.
@@ -151,10 +186,14 @@ impl Window {
         }
     }
 
-    fn link_dialog(&self, computers: &[Computer], at: &str, chosen: &[FileRef]) -> Node {
+    fn link_dialog(&self, computers: &[Computer], at: &str, chosen: &[FileRef], sync: bool, with: Option<&str>) -> Node {
         let several = computers.len() > 1;
         let (id, path) = place_of(at);
-        let here: Vec<_> = computers.iter().filter(|own| own.away.is_none()).collect();
+        let here: Vec<_> = match with {
+            Some(with) => can_sync(computers, with).collect(),
+            None => computers.iter().filter(|own| own.away.is_none()).collect(),
+        };
+        let first = with.and_then(|with| find(computers, with)).map(|(_, own)| short(&own.name));
         let computer = here.iter().find(|own| own.info.id == id);
         let list = |key: String, label: String, lists, empty| PaperFileView {
             key,
@@ -186,9 +225,15 @@ impl Window {
                     ..list(format!("folders {id}"), label, vec![key(id, HOST)], empty)
                 };
                 let home = PaperButton { size: ControlSize::Tiny, ..self.tool("home", "home", "link.home", Act::LinkGo(home_of(computer))) };
+                let new = first.as_ref().map(|name| PaperButton {
+                    size: ControlSize::Tiny,
+                    title: self.say_of("sync.newFolder", name),
+                    ..self.tool("new", "create_new_folder", "sync.newFolder", Act::LinkNew)
+                });
+                let tools = new.into_iter().chain([home]).map(Node::from).collect();
                 let title = if several { self.say("link.computers") } else { computer.info.name.clone() };
                 let crumbs = several.then(|| computer.info.name.clone()).into_iter().chain(folders).collect();
-                (PaperPageBar { title, crumbs, on_navigate: Action::new(Act::LinkStep), children: nodes![home] }, view)
+                (PaperPageBar { title, crumbs, on_navigate: Action::new(Act::LinkStep), children: tools }, view)
             }
             None => {
                 let all: Vec<_> = here.iter().map(|own| (&own.info.id, &own.info.name, &own.info.icon)).collect();
@@ -210,24 +255,36 @@ impl Window {
         };
         let answers: Vec<_> = looks.iter().map(|(_, look)| said(look)).collect();
         let refusal = answers.iter().flatten().find(|why| !why.is_empty()).cloned();
-        let can = !answers.is_empty() && answers.iter().all(|why| why.as_ref().is_some_and(String::is_empty));
+        let can = !answers.is_empty() && (with.is_none() || answers.len() == 1) && answers.iter().all(|why| why.as_ref().is_some_and(String::is_empty));
         let words = match looks.as_slice() {
-            _ if !can => self.say("link.link"),
+            _ if !can => self.say(if with.is_some() { "sync.sync" } else { "link.link" }),
             [(_, Look::Linkable { folder, .. })] => {
                 let name = Some(split(folder).1).filter(|name| !name.is_empty()).unwrap_or(computer.map_or("", |own| &own.info.name));
-                self.say_of("link.named", &short(name))
+                self.say_of(if with.is_some() { "sync.named" } else { "link.named" }, &short(name))
             }
             many => WORDS.get(&self.lang, "link.count", &[("count", &many.len())]),
         };
         let note = match refusal {
             _ if computer.is_none() => self.say("link.openComputer"),
             Some(why) => why,
+            None if with.is_some() && looks.len() > 1 => self.say("sync.onlyOne"),
+            None if with.is_some() => self.say("sync.note"),
+            None if sync && looks.len() == 1 => self.say("sync.next"),
             None => WORDS.get(&self.lang, "link.note", &[("count", &looks.len())]),
         };
         let note = PaperText { preset: PaperTextPreset::Body, color: Some(PaperColor::TextMuted), children: note, ..Default::default() };
+        let sync = PaperCheckbox {
+            key: "sync".into(),
+            checked: sync && looks.len() < 2,
+            disabled: looks.len() > 1,
+            label: self.say("sync.too"),
+            on_change: Action::new(Act::LinkSync),
+            ..Default::default()
+        };
+        let can_sync = several && with.is_none() && computers.iter().filter(|own| own.away.is_none()).count() > 1;
         PaperModal {
             key: "link".into(),
-            title: self.say("places.link"),
+            title: first.map_or_else(|| self.say("places.link"), |name| self.say_of("sync.title", &name)),
             size: ModalSize::Large,
             fill: true,
             on_close: Action::new(Act::CloseDialog),
@@ -237,9 +294,11 @@ impl Window {
                 PaperSeparator { flush: true, ..Default::default() },
                 PaperFlex {
                     key: "note".into(),
+                    direction: FlexDirection::Column,
+                    gap: PaperSpacing::Half,
                     padding: PaperSpacing::Half,
                     padding_x: Some(PaperSpacing::Threefourths),
-                    children: nodes![note],
+                    children: [Some(note.into()), can_sync.then(|| sync.into())].into_iter().flatten().collect(),
                     ..Default::default()
                 }
             ],

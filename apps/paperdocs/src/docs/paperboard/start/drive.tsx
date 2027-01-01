@@ -19,7 +19,7 @@ export default function DriveDoc() {
                 <li><b>Drive</b> comes first: a folder for your files on the computer. With several computers, each has its own, under the computer's name.</li>
                 <li><b>Recents</b>, <b>Starred</b>, <b>Photos</b> and <b>Trash</b> gather files from every computer.</li>
                 <li><b>Drives</b> lists the USB drives and SD cards plugged into your computers. Select <b>Eject</b> before you unplug one.</li>
-                <li><b>Folders</b> lists the folders you linked.</li>
+                <li><b>Folders</b> lists the folders you linked. Drag them into the order you want, and right-click one and select <b>Change Icon</b> to give it another icon. Every computer shows the same.</li>
                 <li><b>Backups</b> lists the folders you back up, and the backups your panels made.</li>
             </PaperTextList>
             <PaperText preset="body" as="p">
@@ -35,6 +35,27 @@ export default function DriveDoc() {
             <PaperText preset="body" as="p">
                 The folder's files show in Drive where they are. Nothing is copied or moved.
                 To take a folder out of Drive, right-click it in the sidebar and select <b>Unlink</b>. Its files stay on the computer.
+            </PaperText>
+
+            <PaperText preset="subheader" as="h2" id="sync-a-folder">Sync a folder</PaperText>
+            <PaperText preset="body" as="p">
+                A synced folder is the same on two or more of your computers, also while Paperboard is closed.
+            </PaperText>
+            <PaperTextList ordered>
+                <li>When you link a folder, turn on <b>Sync with a folder on another computer</b>. For one that's linked already, right-click it in the sidebar and select <b>Sync…</b></li>
+                <li>Open the other computer and the folder to sync with. The folder button makes a new one there with the same name.</li>
+                <li>Select <b>Sync</b>.</li>
+            </PaperTextList>
+            <PaperTextList>
+                <li>The files of both folders are put together. From then on, what you add, change, rename or delete in one happens in the other.</li>
+                <li>What's deleted by syncing goes to the <b>Trash</b> of the other folder. A file that's changed is replaced.</li>
+                <li>If a file is changed on two computers before they sync, the latest change keeps the name. The other one stays next to it, with its computer's name, such as <b>notes (Laptop).txt</b>.</li>
+                <li>A computer that's off catches up when it's back.</li>
+                <li>Links and unfinished downloads aren't synced.</li>
+                <li>Close a program before you open its files on another computer. A game world or a database that's open in two places ends up with two versions.</li>
+            </PaperTextList>
+            <PaperText preset="body" as="p">
+                To stop, right-click the folder and select <b>Stop Syncing</b>. Each computer keeps its files.
             </PaperText>
 
             <PaperText preset="subheader" as="h2" id="upload-and-download">Upload and download</PaperText>

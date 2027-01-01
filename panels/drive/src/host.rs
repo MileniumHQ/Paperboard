@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use folders::{join, real, shown};
+use folders::{check_name, join, real, shown};
 use paper::{FileKind, FileRow};
 
 use crate::problem::{Problem, Result, problem};
@@ -68,4 +68,15 @@ pub fn linkable(path: &str, home: &Path, own: &Path) -> Result<PathBuf> {
     }
     fs::read_dir(&real).map_err(|error| Problem::from(error).of(name))?;
     Ok(real)
+}
+
+/// Makes a folder in one that's anywhere, and returns its path.
+pub fn make(path: &str, name: &str, home: &Path, own: &Path) -> Result<String> {
+    check_name(name)?;
+    let full = linkable(path, home, own)?.join(name);
+    fs::create_dir(&full).map_err(|error| match error.kind() {
+        std::io::ErrorKind::AlreadyExists => folders::problem("taken").of(name),
+        _ => error.into(),
+    })?;
+    Ok(join(path, name))
 }

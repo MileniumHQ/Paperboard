@@ -1,9 +1,10 @@
 //! The menu at the side: the places of every computer, and what gathers files from all of them.
+use folders::sync::Status;
 use paper::{everywhere::key, lang::size, *};
 
 use crate::{
     WORDS,
-    window::{Act, BACKUPS, Computer, Menu, Window, find, icon_of, list_of, places_of},
+    window::{Act, BACKUPS, Computer, Menu, Window, can_sync, find, icon_of, list_of, places_of},
     words::{Effect, Kind, PHOTOS, Place, RECENT, STARRED, TRASH},
 };
 
@@ -28,6 +29,16 @@ impl Window {
         Some(WORDS.get(&self.lang, &format!("places.busy.{words}"), &[("count", &count)]))
     }
 
+    fn syncing(&self, place: &Place) -> Option<String> {
+        Some(match &place.sync.as_ref()?.status {
+            Status::Checking => self.say("sync.checking"),
+            Status::Waiting => self.say("sync.waiting"),
+            Status::Syncing(count) => WORDS.get(&self.lang, "sync.syncing", &[("count", count)]),
+            Status::Same => self.say("sync.same"),
+            Status::Paused => self.say("sync.paused"),
+        })
+    }
+
     fn place(&self, computers: &[Computer], computer: &Computer, place: &Place) -> Node {
         let several = computers.len() > 1;
         let id = key(&computer.info.id, &place.id);
@@ -37,7 +48,9 @@ impl Window {
         } else if !place.available {
             Some(self.say("places.missing"))
         } else {
-            self.doing(computer, place).or_else(|| Some(WORDS.get(&self.lang, "places.free", &[("size", &size(&self.lang, place.free?))])))
+            self.doing(computer, place)
+                .or_else(|| self.syncing(place))
+                .or_else(|| Some(WORDS.get(&self.lang, "places.free", &[("size", &size(&self.lang, place.free?))])))
         };
         let beside = places_of(computer).into_iter().filter(|own| own.id == place.id || own.volume.is_some() && own.volume == place.volume);
         PaperListItem {
@@ -46,6 +59,7 @@ impl Window {
             description: [on, how].into_iter().flatten().collect::<Vec<_>>().join(" · "),
             on_context_menu: if computer.away.is_some() { Action::default() } else { Action::new(Act::Menu(Menu::Place(id.clone()))) },
             on_put: if computer.away.is_none() && place.available { Action::new(Act::PutOn(id)) } else { Action::default() },
+            fixed: place.kind != Kind::Folder,
             moves: beside.map(|own| list_of(computer, &own)).collect(),
             children: self.title(computers, computer, place),
             ..Default::default()
@@ -58,8 +72,13 @@ impl Window {
             let places = computers.iter().flat_map(|computer| places_of(computer).into_iter().map(move |place| (computer, place)));
             places.filter(|(_, place)| place.kind == kind).map(|(computer, place)| self.place(computers, computer, &place)).collect::<Vec<_>>()
         };
-        let of_all =
-            |value: &str, icon: &str, words: &str| PaperListItem { value: value.into(), icon: icon.into(), children: self.say(words), ..Default::default() };
+        let of_all = |value: &str, icon: &str, words: &str| PaperListItem {
+            value: value.into(),
+            icon: icon.into(),
+            fixed: true,
+            children: self.say(words),
+            ..Default::default()
+        };
         let label = |words: &str| Node::from(PaperListLabel { children: self.say(words) });
         let mut children = of(Kind::Own);
         children.extend(nodes![
@@ -78,7 +97,13 @@ impl Window {
             children.extend(disks);
         }
         children.push(label("places.folders"));
-        children.extend(of(Kind::Folder));
+        let mut folders = of(Kind::Folder);
+        let place = |node: &Node| match node {
+            Node::PaperListItem(item) => self.order.iter().position(|own| *own == item.value).unwrap_or(usize::MAX),
+            _ => usize::MAX,
+        };
+        folders.sort_by_key(place);
+        children.extend(folders);
         children.push(
             PaperListAction {
                 key: "link".into(),
@@ -101,6 +126,7 @@ impl Window {
             value: self.liking.place.clone(),
             scrollable: true,
             on_value_change: Action::new(Act::Show),
+            on_reorder: Action::new(Act::Reorder),
             children,
             ..Default::default()
         }
@@ -117,7 +143,18 @@ impl Window {
         match place.kind {
             Kind::Own => {}
             Kind::Disk => items.push(self.item("eject", "places.eject", "", Act::Eject(id.into())).into()),
-            Kind::Folder => items.push(self.item("link_off", "places.unlink", "", Act::AskUnlink(id.into())).into()),
+            Kind::Folder => {
+                if place.available && can_sync(computers, id).next().is_some() {
+                    items.push(self.item("sync", if place.sync.is_some() { "sync.more" } else { "sync.ask" }, "", Act::AskSync(id.into())).into());
+                }
+                if place.sync.is_some() {
+                    items.push(self.item("sync_disabled", "sync.stop", "", Act::StopSync(id.into())).into());
+                }
+                items.extend(nodes![
+                    self.item("palette", "places.changeIcon", "", Act::AskIcon(id.into())),
+                    self.item("link_off", "places.unlink", "", Act::AskUnlink(id.into()))
+                ]);
+            }
         }
         items
     }

@@ -32,11 +32,11 @@ use std::{
     time::SystemTime,
 };
 
-use folders::{Brought, Taken, outermost, short, split};
+use folders::{Brought, Taken, outermost, short, split, sync::Group};
 use paper::{
     Action, BackupAt, FileKind, FileNamed, FileRef, FileSort, FileSortKey, FilesOffered, FilesPut, Toast, ToastVariant, ViewMessage,
     blocks::Blocks,
-    everywhere::{Asked, Asker, Everywhere, News, key, place_of},
+    everywhere::{Asked, Asker, Everywhere, News, keep_places, key, place_of},
     lang::Strings,
     panel::{Event, Panel},
     store, strings,
@@ -52,11 +52,14 @@ use crate::{
     own::{Own, Ticket},
     photos::{AlbumInfo, Which, setting},
     recognize::{Person, Step},
-    window::{Act, Back, Clip, Computer, Dialog, Finding, Liking, Past, Then, Window, home_of, place_in, settled},
+    window::{Act, Back, Clip, Computer, Dialog, Finding, Liking, Past, Then, Window, find, home_of, place_in, places_synced_by, settled, synced_by},
     words::{Change, FILE, Guarding, Left, State, TRASH, To, WAS, WAS_ZIP, What, ZIP, in_past},
 };
 
 static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
+
+/// What the Drives of all computers share: the order of the linked folders.
+const ORDER: &str = "placeOrder/order";
 
 struct Drive {
     panel: Panel,
@@ -186,6 +189,11 @@ impl Drive {
                     self.answer(call);
                 }
             }
+            News::Event(Event::NotShared { why, .. }) => {
+                for (view, window) in &self.windows {
+                    Everywhere::<State, Change, Then>::say_failed(&self.panel, *view, window.say("failed.reorder"), why.clone());
+                }
+            }
             News::Event(Event::Said { view, message }) if self.tiles.contains_key(&view) => {
                 if let ViewMessage::Act { on, value } = *message {
                     match on.read() {
@@ -234,6 +242,9 @@ impl Drive {
         for (look, seen) in self.own.seen() {
             self.all.seen_is(&self.panel, look, seen);
         }
+        let computers = self.all.computers();
+        let others = computers[1..].iter().map(|own| own.info.id.clone()).collect();
+        self.own.group_is(Group { name: computers[0].info.name.clone(), others });
         self.panel.keep_running(self.own.has_work());
         let computers = self.all.computers();
         for computer in computers.iter().filter(|own| own.away.is_none()) {
@@ -250,7 +261,9 @@ impl Drive {
                 self.panel.say(*view, &ViewMessage::Toast(toast));
             }
         }
+        let order = self.order();
         for (view, window) in &mut self.windows {
+            window.order.clone_from(&order);
             let root = window.draw(self.all.computers());
             self.panel.show(*view, root);
         }
@@ -260,6 +273,12 @@ impl Drive {
         // What's searched for is read as it's drawn, and what was said of people is known then
         self.look();
         self.catch_up();
+    }
+
+    /// Of the linked folders of all computers.
+    fn order(&self) -> Vec<String> {
+        // quiet: an order that makes no sense is none
+        self.panel.shared().get(ORDER).and_then(|order| serde_json::from_value(order.clone()).ok()).unwrap_or_default()
     }
 
     /// Finds out what's shown in windows and widgets.
@@ -660,6 +679,23 @@ impl Drive {
                 let (title, (computer, id)) = (window.say_of("failed.unlink", &name), place_of(&place));
                 self.change(view, computer, title, To::Unlink { place: id.into() }, Then::Unlinked { computer: computer.into(), name });
             }
+            Act::AskIcon(place) => window.dialogs.push_back(Dialog::Icon(place)),
+            Act::Icon(_) | Act::NoIcon(_) => {
+                let (place, icon) = match act {
+                    Act::Icon(place) => (place, Some(read(value))),
+                    Act::NoIcon(place) => (place, None),
+                    _ => return,
+                };
+                let title = window.say_of("failed.icon", &Window::place_name(self.all.computers(), &place));
+                let (computer, id) = place_of(&place);
+                self.change(view, computer, title, To::SetIcon { place: id.into(), icon }, Then::Nothing);
+            }
+            Act::Reorder => {
+                // A computer that hasn't been heard keeps its folders' places
+                let unheard = |key: &str| self.all.computers().iter().any(|own| own.state.places.is_empty() && own.info.id == place_of(key).0);
+                let order = keep_places(read(value), &self.order(), unheard);
+                self.panel.share(ORDER, json!(order));
+            }
             Act::Eject(place) => {
                 let name = Window::place_name(self.all.computers(), &place);
                 let (title, (computer, id)) = (window.say_of("failed.eject", &name), place_of(&place));
@@ -667,7 +703,7 @@ impl Drive {
             }
             Act::LinkGo(_) | Act::LinkStep | Act::LinkOpen | Act::LinkChoose => {
                 let computers = self.all.computers();
-                let Some(Dialog::Link { at, chosen }) = window.dialogs.front_mut() else { return };
+                let Some(Dialog::Link { at, chosen, .. }) = window.dialogs.front_mut() else { return };
                 *at = match act {
                     Act::LinkChoose => {
                         *chosen = read(value);
@@ -685,13 +721,42 @@ impl Drive {
                 chosen.clear();
             }
             Act::Link => {
-                let Some(Dialog::Link { at, chosen }) = window.dialogs.front() else { return };
+                let Some(Dialog::Link { at, chosen, sync, with }) = window.dialogs.front() else { return };
                 let (computer, here) = place_of(at);
                 let folders = if chosen.is_empty() { vec![here.to_string()] } else { paths(chosen) };
-                let computer = computer.to_string();
+                let (computer, sync) = (computer.to_string(), *sync && folders.len() == 1);
+                if let Some(place) = with.clone() {
+                    let Some(folder) = folders.into_iter().next() else { return };
+                    return self.sync(view, place, computer, folder);
+                }
                 for folder in folders {
                     let title = self.named(view, "failed.link", split(&folder).1);
-                    self.change(view, &computer, title, To::Link { folder }, Then::Linked { computer: computer.clone() });
+                    self.change(view, &computer, title, To::Link { folder, sync: None }, Then::Linked { computer: computer.clone(), sync });
+                }
+            }
+            Act::LinkSync => {
+                if let Some(Dialog::Link { sync, .. }) = window.dialogs.front_mut() {
+                    *sync = read(value);
+                }
+            }
+            Act::LinkNew => {
+                let Some(Dialog::Link { at, with: Some(place), .. }) = window.dialogs.front() else { return };
+                let (computer, folder) = place_of(at);
+                let (name, title) = (find(self.all.computers(), place).map(|(_, own)| own.name).unwrap_or_default(), window.say("failed.make"));
+                let (computer, folder) = (computer.to_string(), folder.to_string());
+                self.change(view, &computer, title, To::MakeOn { folder, name }, Then::MadeOn { computer: computer.clone() });
+            }
+            Act::AskSync(place) => window.ask_sync(self.all.computers(), place),
+            Act::StopSync(place) => {
+                let computers = self.all.computers();
+                let Some(sync) = find(computers, &place).and_then(|(_, own)| own.sync) else { return };
+                let title = window.say_of("failed.stopSync", &Window::place_name(computers, &place));
+                // One alone has nothing to sync with
+                let is_last = synced_by(computers, &sync.id).count() <= 2;
+                let places = if is_last { places_synced_by(computers, &sync.id) } else { vec![place] };
+                for place in places {
+                    let (computer, id) = place_of(&place);
+                    self.change(view, computer, title.clone(), To::Sync { place: id.into(), sync: None }, Then::Nothing);
                 }
             }
             Act::AskAdd(computer) => window.dialogs.push_back(Dialog::Add(Adding::new(read(value), &computer))),
@@ -983,6 +1048,23 @@ impl Drive {
         }
     }
 
+    /// Syncs a place with this folder of another computer, first on the place's own.
+    fn sync(&mut self, view: u64, place: String, computer: String, folder: String) {
+        let Some((_, own)) = find(self.all.computers(), &place) else { return };
+        let title = self.named(view, "failed.sync", &own.name);
+        if let Some(sync) = own.sync {
+            let then = Then::Synced { place, computer: computer.clone() };
+            return self.change(view, &computer, title, To::Link { folder, sync: Some(sync.id) }, then);
+        }
+        let sync = match folders::random(16) {
+            Ok(sync) => sync,
+            Err(why) => return self.all.toast(&self.panel, view, "failed.syncing", why.say(&self.all.lang)),
+        };
+        let (on, id) = (place_of(&place).0.to_string(), place_of(&place).1.to_string());
+        let to = To::Sync { place: id, sync: Some(sync.clone()) };
+        self.change(view, &on, title, to, Then::SyncWith { place, sync, computer, folder });
+    }
+
     fn carry_out(&mut self, asker: Asker<Then>, change: Change) {
         let ticket = self.ticket(For::Page(asker));
         self.own.apply(change, &self.all.computers()[0].info.id, ticket);
@@ -1104,9 +1186,31 @@ impl Drive {
                     Everywhere::<State, Change, Then>::say_failed(&self.panel, view, title, why);
                 }
             }
-            Then::Linked { computer } => {
+            Then::Linked { computer, sync } => {
                 window.dialogs.retain(|own| !matches!(own, Dialog::Link { .. }));
-                window.go(key(&computer, &read::<String>(said)), String::new(), Vec::new());
+                let place = key(&computer, &read::<String>(said));
+                window.go(place.clone(), String::new(), Vec::new());
+                if sync {
+                    window.ask_sync(self.all.computers(), place);
+                }
+            }
+            Then::MadeOn { computer } => {
+                if let Some(Dialog::Link { at, chosen, .. }) = window.dialogs.front_mut() {
+                    (*at, *chosen) = (key(&computer, &read::<String>(said)), Vec::new());
+                }
+            }
+            Then::SyncWith { place, sync, computer, folder } => {
+                let title = window.say_of("failed.sync", &Window::place_name(self.all.computers(), &place));
+                let then = Then::Synced { place, computer: computer.clone() };
+                self.change(view, &computer, title, To::Link { folder, sync: Some(sync) }, then);
+            }
+            Then::Synced { place, computer } => {
+                window.dialogs.retain(|own| !matches!(own, Dialog::Link { .. }));
+                let computers = self.all.computers();
+                let name = Window::place_name(computers, &place);
+                let other = computers.iter().find(|own| own.info.id == computer).map(|own| own.info.name.clone()).unwrap_or_default();
+                let title = WORDS.get(&window.lang, "sync.begun", &[("name", &name), ("computer", &other)]);
+                say_done(&self.panel, view, "sync", title, String::new());
             }
             Then::Unlinked { computer, name } => {
                 let computers = self.all.computers();

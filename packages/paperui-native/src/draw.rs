@@ -2382,8 +2382,11 @@ impl Pen<'_, '_> {
         let (menu, across) = (list.variant == ListVariant::Menu, list.direction == Direction::Horizontal);
         // What it opens covers it, so it has all the room
         let alone = self.pages.is_some();
-        let values: Vec<&str> =
-            list.children.iter().filter_map(|node| if let Node::PaperListItem(item) = node { Some(item.value.as_str()) } else { None }).collect();
+        let values: Vec<&str> = list
+            .children
+            .iter()
+            .filter_map(|node| if let Node::PaperListItem(item) = node { (!item.fixed).then_some(item.value.as_str()) } else { None })
+            .collect();
         let scroll = list.scrollable.then(|| self.scroll(at));
         let of = |own: &PaperListItem| (own.value.clone(), at.child(&own.value));
         let items = list.children.iter().filter_map(|node| if let Node::PaperListItem(own) = node { Some(own) } else { None });
@@ -2628,7 +2631,7 @@ impl Pen<'_, '_> {
         if !chooses {
             return line.into_any_element();
         }
-        let order = self.order.clone().filter(|_| !acts);
+        let order = self.order.clone().filter(|_| !acts && !item.fixed);
         let moves = order.clone();
         let (stop, opens) = (self.stop(at).bare(), self.pages.clone().filter(|_| !acts));
         let line = line
@@ -2640,7 +2643,7 @@ impl Pen<'_, '_> {
             .map(|own| self.touched(own, at))
             .on_click(move |_, _, cx| {
                 // The one that ends moving it
-                if moves.as_ref().is_some_and(|moves| moves.read(cx).ends) {
+                if moves.as_ref().is_some_and(|moves| moves.read(cx).is_drag()) {
                     return;
                 }
                 if let Some(opens) = &opens {

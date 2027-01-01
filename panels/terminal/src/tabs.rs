@@ -110,20 +110,6 @@ impl Tabs {
     }
 }
 
-/// `keys` with those of the shared order that are `kept` put back, each after the one it follows there.
-pub fn keep_places(mut keys: Vec<String>, order: &[String], kept: impl Fn(&str) -> bool) -> Vec<String> {
-    let mut after = 0;
-    for key in order {
-        if let Some(place) = keys.iter().position(|own| own == key) {
-            after = place + 1;
-        } else if kept(key) {
-            keys.insert(after, key.clone());
-            after += 1;
-        }
-    }
-    keys
-}
-
 #[cfg(test)]
 mod tests {
     use std::fs;
@@ -148,12 +134,5 @@ mod tests {
         assert_eq!(Tabs::load(&file).unwrap(), tabs);
         fs::write(&file, "{").unwrap();
         assert!(Tabs::load(&file).is_err());
-    }
-
-    #[test]
-    fn tabs_that_are_not_known_keep_their_places() {
-        let keys = |text: &str| text.split(' ').map(String::from).collect::<Vec<_>>();
-        let kept = |key: &str| key.starts_with('x');
-        assert_eq!(keep_places(keys("b a"), &keys("x1 a x2 gone b x3"), kept), keys("x1 b x3 a x2"));
     }
 }

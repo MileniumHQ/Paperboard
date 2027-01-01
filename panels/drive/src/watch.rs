@@ -12,7 +12,7 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-use folders::{is_hidden, join, split};
+use folders::{is_unfinished, join, split};
 use notify::{
     Config, EventKind, RecommendedWatcher, RecursiveMode, Watcher,
     event::{AccessKind, AccessMode},
@@ -28,9 +28,6 @@ struct Times {
 }
 
 const TIMES: Times = Times { quiet: Duration::from_secs(1), longest: Duration::from_secs(10), again: Duration::from_secs(30) };
-
-/// Names of files that aren't whole yet, and of what programs put beside a file that's open.
-const UNFINISHED: ([&str; 9], [&str; 3]) = ([".part", ".partial", ".crdownload", ".download", ".tmp", ".temp", ".swp", ".swx", "~"], ["~$", ".~lock.", ".#"]);
 
 /// Those that went are told first, so that a file is gone before another is there by its name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -115,11 +112,6 @@ struct Watching<T> {
     /// The last try didn't work.
     fails: bool,
     tell: T,
-}
-
-fn is_unfinished(name: &str) -> bool {
-    let lower = name.to_lowercase();
-    is_hidden(name) || UNFINISHED.0.iter().any(|end| lower.ends_with(end)) || UNFINISHED.1.iter().any(|start| lower.starts_with(start))
 }
 
 fn gone(error: &io::Error) -> bool {

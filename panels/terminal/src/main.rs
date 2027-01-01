@@ -20,7 +20,7 @@ use anyhow::Result;
 use paper::{
     LoaderStatus, ViewMessage, as_is,
     blocks::Blocks,
-    everywhere::{Asked, Asker, Away, Everywhere, News, key, place_of},
+    everywhere::{Asked, Asker, Away, Everywhere, News, keep_places, key, place_of},
     lang::Strings,
     panel::{Event, Panel},
     problem::Problem,
@@ -368,7 +368,7 @@ impl Terminal {
                 let keys: Vec<String> = moved.into_iter().filter(|key| self.find(key).is_some_and(|(_, tab)| tab.id() == place_of(key).1)).collect();
                 // A computer that hasn't been heard keeps its tabs' places
                 let unheard = |key: &str| self.all.computers().iter().any(|other| other.away == Some(Away::Connecting) && other.info.id == place_of(key).0);
-                self.panel.share(ORDER, json!(tabs::keep_places(keys, &known, unheard)));
+                self.panel.share(ORDER, json!(keep_places(keys, &known, unheard)));
             }
             Act::New(computer, shell) => {
                 let window = &self.windows[&view];

@@ -2,6 +2,7 @@
     "common": {
         "cancel": "Cancelar",
         "delete": "Eliminar",
+        "done": "Listo",
         "undo": "Deshacer",
         "tryAgain": "Intentar de nuevo",
         "computerFailed": "{computer}: {error}"
@@ -16,6 +17,9 @@
         "pulled": "Se desconectó “{name}”",
         "pulledFrom": "Se desconectó “{name}” de {computer}",
         "pulledNote": "Expulsa un disco antes de desconectarlo para no perder nada.",
+        "changeIcon": "Cambiar icono",
+        "iconTitle": "Icono de “{name}”",
+        "folderIcon": "Usar el icono de carpeta",
         "unlink": "Desenlazar",
         "unlinked": "Se desenlazó “{name}”",
         "stillOn": "Sus archivos siguen en {computer}.",
@@ -59,6 +63,28 @@
             }
         }
     },
+    "sync": {
+        "too": "Sincronizar con una carpeta de otra computadora",
+        "title": "Sincronizar “{name}” con…",
+        "note": "Los archivos de las dos carpetas se juntan, y desde entonces las dos se mantienen iguales.",
+        "onlyOne": "Elige solo una carpeta.",
+        "named": "Sincronizar con “{name}”",
+        "next": "A continuación, eliges la carpeta de la otra computadora.",
+        "newFolder": "Nueva carpeta “{name}” aquí",
+        "sync": "Sincronizar",
+        "ask": "Sincronizar…",
+        "more": "Sincronizar con otra computadora…",
+        "stop": "Dejar de sincronizar",
+        "begun": "“{name}” se sincroniza con {computer}",
+        "checking": "Buscando cambios",
+        "waiting": "Esperando a la otra computadora",
+        "syncing": {
+            "one": "Sincronizando {count} archivo",
+            "other": "Sincronizando {count} archivos"
+        },
+        "same": "Sincronizada",
+        "paused": "Sincronización en pausa"
+    },
     "link": {
         "link": "Enlazar",
         "named": "Enlazar “{name}”",
@@ -69,7 +95,7 @@
         "computers": "Computadoras",
         "home": "Carpeta personal",
         "empty": "No hay carpetas aquí dentro",
-        "emptyNote": "Aun así puedes enlazar esta.",
+        "emptyNote": "Aún puedes elegir esta.",
         "note": {
             "one": "Sus archivos aparecen en Drive donde están. No se copia ni se mueve nada.",
             "other": "Sus archivos aparecen en Drive donde están. No se copia ni se mueve nada.",
@@ -403,6 +429,9 @@
         }
     },
     "failed": {
+        "sync": "No se pudo sincronizar “{name}”",
+        "syncing": "No se pudo sincronizar la carpeta",
+        "stopSync": "No se pudo dejar de sincronizar “{name}”",
         "guard": "No se pudo hacer la copia de seguridad de “{name}”",
         "restore": "No se pudo restaurar {what}",
         "remove": "No se pudo quitar “{name}”",
@@ -418,6 +447,8 @@
         "stop": "No se pudo detener {what}",
         "link": "No se pudo enlazar “{name}”",
         "unlink": "No se pudo desenlazar “{name}”",
+        "icon": "No se pudo cambiar el icono de “{name}”",
+        "reorder": "No se pudo guardar el orden de las carpetas",
         "eject": "No se pudo expulsar “{name}”",
         "guardStop": "No se pudo dejar de hacer copias de seguridad de “{name}”",
         "guardChange": "No se pudo guardar cómo se hacen sus copias de seguridad",
@@ -430,6 +461,11 @@
         "deleteAlbum": "No se pudo eliminar “{name}”"
     },
     "errors": {
+        "isSynced": "“{name}” ya se sincroniza en esta computadora.",
+        "syncedAround": "“{name}” no se puede sincronizar: una de las dos, esta o “{other}”, está dentro de la otra, que ya se sincroniza.",
+        "syncPaused": "La sincronización de “{name}” está en pausa",
+        "notAllSynced": "No todo lo que hay en “{name}” se puede sincronizar",
+        "andMore": "{first} No es lo único: hay {count} más.",
         "noFace": "Ahí no se encontró a nadie en “{name}”.",
         "recognitionLeftover": "Drive no puede eliminar lo que creó para encontrar personas y cosas en las fotos",
         "pickOnDisk": "Elige una carpeta de uno de sus discos.",

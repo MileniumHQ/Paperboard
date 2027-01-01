@@ -122,7 +122,13 @@ pub enum Act {
     CloseMenu,
     AskUnlink(String),
     Unlink(String),
+    /// Asks for the icon of this place. The one that's chosen is the value of the second, and the third takes it away.
+    AskIcon(String),
+    Icon(String),
+    NoIcon(String),
     Eject(String),
+    /// Every linked folder is the value, in the order they're to be in.
+    Reorder,
     /// Asks for a folder to link.
     AskLink,
     /// Shows this folder there. The computers are the top.
@@ -132,7 +138,14 @@ pub enum Act {
     /// The same with what's shown there as the value.
     LinkOpen,
     LinkChoose,
+    /// Whether it's to be synced with a folder of another computer, which is asked for next, is the value.
+    LinkSync,
+    /// Makes a folder there that's called like the one it's to be synced with.
+    LinkNew,
     Link,
+    /// Asks for a folder of another computer to sync this place with.
+    AskSync(String),
+    StopSync(String),
     /// Asks where the `FilesOffered` that are the value go, first in the own drive of this computer.
     AskAdd(String),
     /// To what the folder is in, by how far that is from the top. That's the value when it isn't said.
@@ -210,6 +223,9 @@ pub enum Dialog {
     Link {
         at: String,
         chosen: Vec<FileRef>,
+        sync: bool,
+        /// The place that it's to be synced with.
+        with: Option<String>,
     },
     /// Where files go that Drive was opened with.
     Add(Adding),
@@ -244,6 +260,8 @@ pub enum Dialog {
     /// Whether the folder that's asked about behind this isn't backed up anymore.
     Stop,
     Unlink(String),
+    /// The icon of this place.
+    Icon(String),
     /// All backups of one that's stopped.
     Forget {
         computer: String,
@@ -315,6 +333,24 @@ pub enum Then {
     },
     /// A folder was linked on this computer. The answer is its place.
     Linked {
+        computer: String,
+        /// It's asked next which folder to sync it with.
+        sync: bool,
+    },
+    /// A folder was made on this computer for linking it. The answer is its path.
+    MadeOn {
+        computer: String,
+    },
+    /// This place is synced by this ID now, so this folder of a computer is next.
+    SyncWith {
+        place: String,
+        sync: String,
+        computer: String,
+        folder: String,
+    },
+    /// Both are.
+    Synced {
+        place: String,
         computer: String,
     },
     /// The place with this name isn't linked anymore.
@@ -425,6 +461,8 @@ pub struct Window {
     pub done: Vec<(usize, Back)>,
     pub did: usize,
     pub menu: Option<Menu>,
+    /// Of the linked folders. Those that aren't in it come last.
+    pub order: Vec<String>,
     /// The first is shown, and the others wait for it.
     pub dialogs: VecDeque<Dialog>,
 }
@@ -477,6 +515,30 @@ pub fn find<'a>(computers: &'a [Computer], place: &str) -> Option<(&'a Computer,
     Some((computer, places_of(computer).into_iter().find(|own| own.id == id)?))
 }
 
+/// The computers that have a folder synced by this ID.
+pub fn synced_by<'a>(computers: &'a [Computer], sync: &str) -> impl Iterator<Item = &'a Computer> {
+    computers.iter().filter(move |own| own.state.places.iter().any(|place| place.sync.as_ref().is_some_and(|own| own.id == sync)))
+}
+
+/// Those folders, on the computers that are there.
+pub fn places_synced_by(computers: &[Computer], sync: &str) -> Vec<String> {
+    let of = |computer: &Computer| {
+        let place = computer.state.places.iter().find(|place| place.sync.as_ref().is_some_and(|own| own.id == sync))?;
+        Some(key(&computer.info.id, &place.id))
+    };
+    computers.iter().filter(|own| own.away.is_none()).filter_map(of).collect()
+}
+
+/// The computers that are there and can have a folder that's synced with this place.
+pub fn can_sync<'a>(computers: &'a [Computer], place: &str) -> impl Iterator<Item = &'a Computer> + use<'a> {
+    let sync = find(computers, place).and_then(|(_, own)| own.sync);
+    let own = place_of(place).0.to_string();
+    computers.iter().filter(move |other| {
+        let has_it = sync.as_ref().is_some_and(|sync| synced_by(std::slice::from_ref(*other), &sync.id).next().is_some());
+        other.away.is_none() && other.info.id != own && !has_it
+    })
+}
+
 /// What a place is called: Drive's own folder has its computer's name when there are several.
 pub fn title_of(lang: &str, computers: &[Computer], computer: &Computer, place: &Place) -> String {
     match place.kind {
@@ -491,7 +553,7 @@ pub fn icon_of(computers: &[Computer], computer: &Computer, place: &Place) -> St
         Kind::Own if computers.len() > 1 => computer.info.icon.clone(),
         Kind::Own => "home_storage".into(),
         Kind::Disk => "hard_drive".into(),
-        Kind::Folder => "folder".into(),
+        Kind::Folder => place.icon.clone().unwrap_or_else(|| "folder".into()),
     }
 }
 

@@ -340,7 +340,7 @@ impl Drive {
             "stop-backing-up" => To::Change { id: guarded()?, what: Guarding::Stop }.into(),
             "back-up-now" => Way::BackUp(guarded()?),
             "link-folder" if !Path::new(&folder).is_absolute() => return Err(folders::problem("notFolder").of(folder)),
-            "link-folder" => To::Link { folder }.into(),
+            "link-folder" => To::Link { folder, sync: None }.into(),
             "unlink-folder" | "eject-disk" => {
                 let kind = if id == "eject-disk" { Kind::Disk } else { Kind::Folder };
                 let path = inputs.text("place");

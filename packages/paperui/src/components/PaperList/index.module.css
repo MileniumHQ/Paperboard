@@ -80,8 +80,13 @@
 }
 
 .PaperList.reorderable .PaperListItem {
-    touch-action: none;
     user-select: none;
+    -webkit-user-select: none;
+}
+
+/* a finger scrolls a vertical list, and drags an item it has held */
+.PaperList.reorderable.horizontal .PaperListItem {
+    touch-action: none;
 }
 
 .PaperListItem {
@@ -239,8 +244,6 @@
 
 .reorderable .PaperListItem {
     cursor: pointer;
-    user-select: none;
-    touch-action: none;
 }
 
 .PaperListItem.dragging {

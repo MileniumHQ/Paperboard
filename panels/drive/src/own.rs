@@ -7,7 +7,11 @@ use std::{
 };
 
 use disks::{Disk, Stays};
-use folders::{AGAIN, Bring, Brought, Folder, Follow, From, Going, listing, outermost, random, shown, split, sweep_all, zip};
+use folders::{
+    AGAIN, Bring, Brought, Folder, Follow, From, Going, listing, outermost, random, shown, split, sweep_all,
+    sync::{Group, Running as Syncing, Status, Synced, Troubles},
+    zip,
+};
 use paper::{
     BackupPlace, FileBadge, FileInfo, FileKind, FileRow, PaperRole,
     everywhere::key,
@@ -40,7 +44,7 @@ use crate::{
     watch::{Became, Told, Watch},
     words::{
         self, BACKED, COMPUTERS, COVER, Change, DRAWN, Effect, FACE, FACTS, FILE, FOLDERS, Few, GUARDED, Guarded, HOST, Job, Kind, LIST, Left, Look, OLD, OWN,
-        OnDisk, PHOTOS, Place, Pulled, RECENT, SEARCH, SMALL, SQUARE, STARRED, Seen, State, TREE, To, WAS, WAS_ZIP, What, ZIP,
+        OnDisk, PHOTOS, Place, Pulled, RECENT, SEARCH, SMALL, SQUARE, STARRED, SYNC, Seen, State, Sync, TREE, To, WAS, WAS_ZIP, What, ZIP,
     },
 };
 
@@ -65,7 +69,7 @@ pub enum News {
     Did(Ticket, Result<Value, Why>),
     Job(u64, JobNews),
     /// A folder that was asked for can be linked, and is there.
-    Link(Ticket, String, Result<PathBuf, Why>),
+    Link(Ticket, String, Option<String>, Result<PathBuf, Why>),
     /// This place was ejected, or why it stays.
     Ejected(Ticket, String, Result<(), Why>),
     Looked(HashMap<String, Looked>, Vec<Disk>),
@@ -80,6 +84,8 @@ pub enum News {
     Next(Ticket, Box<Change>),
     /// What became of files in this place.
     Files(String, Told),
+    /// How syncing this place goes, and what can't be synced.
+    Synced(String, Status, Troubles),
     Tick,
 }
 
@@ -105,6 +111,7 @@ struct Spot {
     id: String,
     kind: Kind,
     name: String,
+    icon: Option<String>,
     root: PathBuf,
 }
 
@@ -113,6 +120,12 @@ struct Spot {
 struct Linked {
     id: String,
     path: PathBuf,
+    /// v0.5 doesn't have it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    icon: Option<String>,
+    /// By which ID it's synced.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sync: Option<String>,
     #[serde(flatten)]
     rest: Map<String, Value>,
 }
@@ -166,6 +179,11 @@ pub struct Own {
     pub guard: Guard,
     pub past: Past,
     watches: HashMap<String, Watch>,
+    /// By place. One whose list can't be read isn't synced.
+    synced: HashMap<String, (Option<Syncing>, Status)>,
+    /// What's known of each synced folder is in here.
+    lists: PathBuf,
+    group: Group,
     pub happened: Vec<Happened>,
     /// Zips that were made for blocks.
     pub given: PathBuf,
@@ -296,6 +314,19 @@ fn is_new(path: &Path, disks: &[Disk], linked: &[Linked]) -> Result<()> {
     Ok(())
 }
 
+/// Fails when the folder at `path` can't be synced by this ID too: a file is only in one.
+fn may_sync(path: &Path, sync: Option<&str>, linked: &[Linked]) -> Result<()> {
+    for own in linked.iter().filter(|own| own.sync.is_some()) {
+        if own.path == path || sync.is_some() && own.sync.as_deref() == sync {
+            return Err(problem("isSynced").of(name_of(&own.path)));
+        }
+        if own.path.starts_with(path) || path.starts_with(&own.path) {
+            return Err(problem("syncedAround").with("name", name_of(path)).with("other", name_of(&own.path)));
+        }
+    }
+    Ok(())
+}
+
 fn name_of(root: &Path) -> String {
     root.file_name().map_or_else(|| shown(root), |name| name.to_string_lossy().into_owned())
 }
@@ -360,6 +391,9 @@ impl Own {
             guard: Guard::new(Saved::new(data.join("protected.json")), panel, guard_news),
             past: Past::new(data.join("was"), panel.backups())?,
             watches: HashMap::new(),
+            synced: HashMap::new(),
+            lists: data.join("synced"),
+            group: Group::default(),
             happened: Vec::new(),
             given: data.join("given"),
             keeps: Vec::new(),
@@ -383,9 +417,15 @@ impl Own {
     }
 
     fn spots(&self) -> Vec<Spot> {
-        let own = Spot { id: OWN.into(), kind: Kind::Own, name: name_of(&self.root), root: self.root.clone() };
-        let disks = self.disks.iter().map(|disk| Spot { id: place_of(disk), kind: Kind::Disk, name: disk.name.clone(), root: disk.root.clone() });
-        let linked = self.linked.iter().map(|own| Spot { id: own.id.clone(), kind: Kind::Folder, name: name_of(&own.path), root: own.path.clone() });
+        let own = Spot { id: OWN.into(), kind: Kind::Own, name: name_of(&self.root), icon: None, root: self.root.clone() };
+        let disks = self.disks.iter().map(|disk| Spot { id: place_of(disk), kind: Kind::Disk, name: disk.name.clone(), icon: None, root: disk.root.clone() });
+        let linked = self.linked.iter().map(|own| Spot {
+            id: own.id.clone(),
+            kind: Kind::Folder,
+            name: name_of(&own.path),
+            icon: own.icon.clone(),
+            root: own.path.clone(),
+        });
         [own].into_iter().chain(disks).chain(linked).collect()
     }
 
@@ -477,12 +517,15 @@ impl Own {
         for look in looks {
             match look {
                 Look::Linkable { .. } if self.linkable.contains_key(&look) => {}
-                Look::Linkable { ref folder, ref lang } => {
+                Look::Linkable { ref folder, sync, ref lang } => {
                     let (folder, lang, home, root, news) = (folder.clone(), lang.clone(), self.home.clone(), self.root.clone(), self.news.clone());
                     let (disks, linked) = (self.disks.clone(), self.linked.clone());
                     self.linkable.insert(look.clone(), None);
                     spawn_blocking(move || {
-                        let went = host::linkable(&folder, &home, &root).and_then(|path| is_new(&path, &disks, &linked));
+                        let went = host::linkable(&folder, &home, &root).and_then(|path| match sync {
+                            true => may_sync(&path, None, &linked).and_then(|()| is_new(&path, &disks, &[])),
+                            false => is_new(&path, &disks, &linked),
+                        });
                         // quiet: the panel is ending
                         let _ = news.send(News::Linkable(look, went.err().map(|why| why.say(&lang)).unwrap_or_default()));
                     });
@@ -595,11 +638,12 @@ impl Own {
     }
 
     pub fn state(&self) -> State {
-        let places = self.spots().into_iter().map(|Spot { id, kind, name, root }| {
+        let places = self.spots().into_iter().map(|Spot { id, kind, name, icon, root }| {
             let found = self.found.get(&id);
             Place {
                 kind,
                 name,
+                icon,
                 location: shown(&root),
                 // Until it's known, nobody is told that it's gone
                 available: found.is_none_or(|found| found.folder.is_some()),
@@ -607,6 +651,10 @@ impl Own {
                 free: found.and_then(|found| found.free),
                 total: found.and_then(|found| found.total),
                 volume: found.and_then(|found| found.volume),
+                sync: self.linked.iter().find(|own| own.id == id).and_then(|own| own.sync.clone()).map(|sync| {
+                    let status = self.synced.get(&id).map(|(_, status)| status.clone()).unwrap_or_default();
+                    Sync { id: sync, status }
+                }),
                 id,
             }
         });
@@ -632,7 +680,59 @@ impl Own {
 
     /// Something goes on that has to end, though nobody looks.
     pub fn has_work(&self) -> bool {
-        self.guard.has_work() || self.recognition.has_work()
+        self.guard.has_work() || self.recognition.has_work() || self.linked.iter().any(|own| own.sync.is_some())
+    }
+
+    /// The computers there are.
+    pub fn group_is(&mut self, group: Group) {
+        if self.group != group {
+            self.synced.values().filter_map(|(own, _)| own.as_ref()).for_each(|own| own.group_is(group.clone()));
+            self.group = group;
+        }
+        for own in &self.linked {
+            let Some(sync) = own.sync.as_ref().filter(|_| !self.synced.contains_key(&own.id)) else { continue };
+            let (id, news) = (own.id.clone(), self.news.clone());
+            let tell = move |status, troubles| {
+                // quiet: the panel is ending
+                let _ = news.send(News::Synced(id.clone(), status, troubles));
+            };
+            let running = match Synced::open(sync, &own.path, &self.home, &self.lists.join(sync), &self.group.name, false) {
+                Ok(synced) => Some(Syncing::start(synced, self.group.clone(), self.fetcher.clone(), tell)),
+                Err(why) => {
+                    tell(Status::Paused, [(String::new(), why)].into());
+                    None
+                }
+            };
+            self.synced.insert(own.id.clone(), (running, Status::default()));
+        }
+    }
+
+    /// Syncs a linked folder by this ID.
+    fn sync(&mut self, place: &str, sync: String) -> Result<()> {
+        let mut linked = self.linked.clone();
+        let own = linked.iter_mut().find(|own| own.id == place).ok_or(problem("placeGone"))?;
+        if own.sync.as_ref() == Some(&sync) {
+            return Ok(());
+        }
+        may_sync(&own.path, Some(&sync), &self.linked)?;
+        // It names a file
+        folders::check_name(&sync)?;
+        drop(Synced::open(&sync, &own.path, &self.home, &self.lists.join(&sync), &self.group.name, true)?);
+        own.sync = Some(sync);
+        self.keep(linked)
+    }
+
+    fn stop_sync(&mut self, place: &str) -> Result<()> {
+        let mut linked = self.linked.clone();
+        let own = linked.iter_mut().find(|own| own.id == place).ok_or(problem("placeGone"))?;
+        let (path, sync) = (own.path.clone(), own.sync.take());
+        self.keep(linked)?;
+        self.synced.remove(place);
+        self.reports.fixed(&format!("sync/{place}"));
+        if let Some(sync) = sync {
+            Synced::forget(&path, &self.lists.join(sync));
+        }
+        Ok(())
     }
 
     pub fn place(&self, id: &str) -> Result<Arc<Folder>> {
@@ -663,6 +763,10 @@ impl Own {
         let (computers, anywhere, search, photos, cover, face) = (after(COMPUTERS), after(HOST), after(SEARCH), after(PHOTOS), after(COVER), after(FACE));
         // Those of them that have the words after it
         let kept = after(RECENT).map(|words| (words, self.recent.clone())).or_else(|| Some((after(STARRED)?, self.noted.stars.clone())));
+        let synced = (what == SYNC).then(|| {
+            let of = self.linked.iter().find(|own| own.sync.as_ref() == Some(&place))?;
+            Some(self.synced.get(&of.id)?.0.as_ref()?.source(&path, from, upto, lang.clone()))
+        });
         let (id, place) = (place.clone(), self.place(&place));
         let say = |words: &str| WORDS.get(&lang, words, &[]);
         let badges = [say("guard.badge"), say("guard.lastFailedTitle")];
@@ -680,6 +784,9 @@ impl Own {
         });
         async move {
             let say = |why: Problem| why.say(&lang);
+            if let Some(synced) = synced {
+                return synced.ok_or_else(|| say(Problem::gone()))?.await;
+            }
             if let Some(all) = computers {
                 return Ok(listing(None, changed, lang.clone(), Arc::new(move || host::computers(&all))));
             }
@@ -1034,18 +1141,39 @@ impl Own {
                 self.did(ticket, Ok(Value::Null));
                 Ok(())
             }
-            To::Link { folder } => {
+            To::Link { folder, sync } => {
                 self.may_link()?;
                 let (home, root, news) = (self.home.clone(), self.root.clone(), self.news.clone());
                 spawn_blocking(move || {
                     let went = host::linkable(&folder, &home, &root).map_err(|why| why.say(&asked));
                     // quiet: the panel is ending
-                    let _ = news.send(News::Link(ticket, asked, went));
+                    let _ = news.send(News::Link(ticket, asked, sync, went));
+                });
+                Ok(())
+            }
+            To::Sync { place, sync } => {
+                self.may_link()?;
+                match sync {
+                    Some(sync) => self.sync(&place, sync)?,
+                    None => self.stop_sync(&place)?,
+                }
+                self.did(ticket, Ok(Value::Null));
+                Ok(())
+            }
+            To::MakeOn { folder, name } => {
+                let (home, root, news) = (self.home.clone(), self.root.clone(), self.news.clone());
+                spawn_blocking(move || {
+                    let went = host::make(&folder, &name, &home, &root).map(Value::from).map_err(|why| why.say(&asked));
+                    // quiet: the panel is ending
+                    let _ = news.send(News::Did(ticket, went));
                 });
                 Ok(())
             }
             To::Unlink { place } => {
                 self.may_link()?;
+                if self.linked.iter().any(|own| own.id == place && own.sync.is_some()) {
+                    self.stop_sync(&place)?;
+                }
                 let rest: Vec<_> = self.linked.iter().filter(|own| own.id != place).cloned().collect();
                 self.keep(rest)?;
                 self.stop(|own| own.place == place);
@@ -1053,6 +1181,14 @@ impl Own {
                 self.guard.stop_place(&place)?;
                 let photos = self.photos.clone();
                 spawn_blocking(move || photos.forget(&place));
+                self.did(ticket, Ok(Value::Null));
+                Ok(())
+            }
+            To::SetIcon { place, icon } => {
+                self.may_link()?;
+                let mut linked = self.linked.clone();
+                linked.iter_mut().find(|own| own.id == place).ok_or(problem("placeGone"))?.icon = icon;
+                self.keep(linked)?;
                 self.did(ticket, Ok(Value::Null));
                 Ok(())
             }
@@ -1188,11 +1324,24 @@ impl Own {
         Ok(())
     }
 
-    fn link(&mut self, path: PathBuf) -> Result<Value> {
-        is_new(&path, &self.disks, &self.linked)?;
-        let own = Linked { id: format!("folder-{}", random(6)?), path, rest: Map::new() };
-        let id = own.id.clone();
-        self.keep(self.linked.iter().cloned().chain([own]).collect())?;
+    fn link(&mut self, path: PathBuf, sync: Option<String>) -> Result<Value> {
+        let known = self.linked.iter().find(|own| own.path == path && sync.is_some()).map(|own| own.id.clone());
+        let id = match known {
+            Some(id) => id,
+            None => {
+                is_new(&path, &self.disks, &self.linked)?;
+                if sync.is_some() {
+                    may_sync(&path, sync.as_deref(), &self.linked)?;
+                }
+                let own = Linked { id: format!("folder-{}", random(6)?), path, icon: None, sync: None, rest: Map::new() };
+                let id = own.id.clone();
+                self.keep(self.linked.iter().cloned().chain([own]).collect())?;
+                id
+            }
+        };
+        if let Some(sync) = sync {
+            self.sync(&id, sync)?;
+        }
         Ok(id.into())
     }
 
@@ -1239,7 +1388,7 @@ impl Own {
                 return Some((ticket, Ok(json!(brought))));
             }
             News::Job(_, JobNews::Going) | News::Recognizing => {}
-            News::Link(ticket, lang, went) => return Some((ticket, went.and_then(|path| self.link(path).map_err(|why| why.say(&lang))))),
+            News::Link(ticket, lang, sync, went) => return Some((ticket, went.and_then(|path| self.link(path, sync).map_err(|why| why.say(&lang))))),
             News::Ejected(ticket, id, went) => {
                 if went.is_err() {
                     self.leaving.remove(&id);
@@ -1300,6 +1449,23 @@ impl Own {
                         self.happened.extend(all.into_iter().map(|(became, path)| file_event(kind, &root, became, &path)));
                     }
                     Err(why) => self.reports.wrong(&key, &problem("cantWatch").of(name), &Problem::system(why)),
+                }
+            }
+            News::Synced(place, status, troubles) => {
+                let own = self.linked.iter().find(|own| own.id == place && own.sync.is_some())?;
+                let (key, name, is_paused) = (format!("sync/{place}"), name_of(&own.path), status == Status::Paused);
+                match troubles.first_key_value() {
+                    None => self.reports.fixed(&key),
+                    Some((_, first)) => {
+                        let why = match troubles.len() - 1 {
+                            0 => first.clone(),
+                            more => problem("andMore").because("first", first.clone()).with("count", more),
+                        };
+                        self.reports.wrong(&key, &problem(if is_paused { "syncPaused" } else { "notAllSynced" }).of(name), &why);
+                    }
+                }
+                if let Some(own) = self.synced.get_mut(&place) {
+                    own.1 = status;
                 }
             }
             News::Tick => self.look(),

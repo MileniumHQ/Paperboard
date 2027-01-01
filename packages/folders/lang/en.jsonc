@@ -46,6 +46,11 @@
         "noLinks": "“{name}” is a link, which this computer can't keep. Copy it instead.",
         "changed": "It changed while it was being copied.",
         "stopped": "It was stopped.",
+        "notSynced": "This folder isn't the one that was synced. Its disk may not be here. To sync this one instead, stop syncing it and begin again.",
+        "linkHere": "“{name}” is a link here, so it can't be synced.",
+        "otherCapitals": "There's already a “{name}” here with other capitals, and this disk can't keep both.",
+        "notNameHere": "“{name}” can't be a name on this computer.",
+        "unreadableSynced": "“{name}” can't be synced: it has a name that can't be read.",
         // {name} is a file's, {why} one of these sentences
         "ofFile": "{name}: {why}"
     }

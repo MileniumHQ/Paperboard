@@ -23,7 +23,8 @@ pub fn save_dense(path: &Path, value: &impl Serialize) -> io::Result<()> {
     write(path, |file| serde_json::to_writer(file, value))
 }
 
-fn write(path: &Path, value: impl FnOnce(&mut io::BufWriter<&fs::File>) -> serde_json::Result<()>) -> io::Result<()> {
+/// The same for what isn't one value.
+pub fn write(path: &Path, value: impl FnOnce(&mut io::BufWriter<&fs::File>) -> serde_json::Result<()>) -> io::Result<()> {
     let folder = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
     fs::create_dir_all(folder)?;
     let new = path.with_extension("new");

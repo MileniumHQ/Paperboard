@@ -1,7 +1,7 @@
 //! What the Drives of all computers know of each other's, and ask of each other.
 use std::collections::BTreeMap;
 
-use folders::Taken;
+use folders::{Taken, sync::Status};
 use paper::{BackupAt, BackupPlace, FilesOffered, backups::Versions, everywhere};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -47,6 +47,8 @@ pub const FACE: &str = "face";
 pub const FACTS: &str = "facts";
 /// A photo as a JPEG, for windows that can't draw it as it is.
 pub const DRAWN: &str = "drawn";
+/// All that's known of a synced folder, which goes by its sync's ID, or a file in it: its path goes after that.
+pub const SYNC: &str = "sync";
 /// The folders in one that's anywhere on the computer, which goes right after it.
 pub const HOST: &str = "host";
 /// What a folder held in one of its backups, a file of that, and some of it as one. The backup comes before the
@@ -170,8 +172,8 @@ pub enum Look {
     Best { which: String, lang: String },
     /// What a widget shows of `RECENT` or `STARRED`.
     Few { of: String, lang: String },
-    /// Whether this folder of the computer can be linked.
-    Linkable { folder: String, lang: String },
+    /// Whether this folder of the computer can be linked, or synced with another: then it can be linked already.
+    Linkable { folder: String, sync: bool, lang: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -221,6 +223,9 @@ pub struct Place {
     pub id: String,
     pub kind: Kind,
     pub name: String,
+    /// Chosen for a linked folder: a Material Symbol, or an emoji or a monogram as `PaperIcon` has them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
     /// Where it is on its computer.
     pub location: String,
     /// Its disk is there now.
@@ -233,6 +238,16 @@ pub struct Place {
     pub total: Option<u64>,
     /// Which disk it's on. Files are moved between places on the same one, and copied to another.
     pub volume: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sync: Option<Sync>,
+}
+
+/// A linked folder that's the same on several computers.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Sync {
+    /// All of those folders have the same one.
+    pub id: String,
+    pub status: Status,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -363,13 +378,31 @@ pub enum To {
     End {
         job: u64,
     },
-    /// Shows a folder of the computer as a place. Answers with its ID.
+    /// Shows a folder of the computer as a place. Answers with its ID. With that of a `sync`, it's also synced from
+    /// then on, and can be linked already.
     Link {
         folder: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sync: Option<String>,
+    },
+    /// Syncs a linked folder by this ID, or not anymore. Its files stay.
+    Sync {
+        place: String,
+        sync: Option<String>,
+    },
+    /// Makes a folder in one of the computer. Answers with its path.
+    MakeOn {
+        folder: String,
+        name: String,
     },
     /// Its files stay where they are.
     Unlink {
         place: String,
+    },
+    /// Gives a linked folder this icon, or that of a folder.
+    SetIcon {
+        place: String,
+        icon: Option<String>,
     },
     /// So that it can be pulled out.
     Eject {

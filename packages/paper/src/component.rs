@@ -813,7 +813,7 @@ props! {
         flex: bool,
         /// Sent with the chosen item's `value`.
         on_value_change: Action,
-        /// Items can be dragged. Sent with every `value`, in the new order.
+        /// Items that aren't `fixed` can be dragged. Sent with the `value` of each, in the new order.
         on_reorder: Action,
         children: Vec<Node>,
     }
@@ -845,6 +845,8 @@ props! {
         on_put: Action,
         /// Files of these lists move there, unless the keys ask for a copy. Others are copied.
         moves: Vec<String>,
+        /// Can't be dragged in a list whose items can, and isn't in its order.
+        fixed: bool,
         /// Its name.
         children: String,
         /// Controls at the end of the row.

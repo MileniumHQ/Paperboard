@@ -1361,6 +1361,7 @@ const PARTS: Record<string, Part> = {
                     </Show>
                 }
                 disabled={props.node.disabled}
+                fixed={props.node.fixed}
                 closeable={props.node.onClosed !== null}
                 class={target.isOver("", props.node.value) ? "dropHere" : undefined}
                 {...target.handlers("", props.node.value)}

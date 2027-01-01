@@ -179,9 +179,33 @@ async fn a_folder_is_linked_where_it_is_and_unlinked_with_its_files_left_alone()
     }
 
     let place = list(&window).replace("/list/", "/");
-    window.act("PaperListItem", |item| item["value"] == json!(place), "onContextMenu", Value::Null);
-    shows(&mut window, r#""children":"Unlink""#).await;
-    window.act("PaperContextMenuItem", |item| item["children"] == json!("Unlink"), "onClick", Value::Null);
+    let own = |item: &Value| item["value"] == json!(place);
+    let menu = async |window: &mut Window, words: &str| {
+        window.act("PaperListItem", own, "onContextMenu", Value::Null);
+        shows(window, &format!(r#""children":"{words}""#)).await;
+        window.act("PaperContextMenuItem", |item| item["children"] == json!(words), "onClick", Value::Null);
+    };
+    menu(&mut window, "Change Icon").await;
+    window.until(|own| !own.all("PaperInput").is_empty()).await;
+    window.act("PaperInput", |_| true, "onChange", json!("emoji:🎸"));
+    window.until(|window| window.all("PaperListItem").iter().any(|item| own(item) && item["icon"] == json!("emoji:🎸"))).await;
+    window.act("PaperModal", |_| true, "onClose", Value::Null);
+
+    // A second one goes last, until it's dragged over the first
+    let other = work.with_file_name("Other");
+    fs::create_dir(&other).unwrap();
+    ask(&mut window).await;
+    window.act("PaperFileView", is_picker, "onChoose", chosen(plain(&other)));
+    window.until(|own| own.all("PaperButton").iter().any(|own| own.to_string().contains("Link “Other”") && own["disabled"] == json!(false))).await;
+    link(&window);
+    let order =
+        |own: &Window| own.all("PaperListItem").iter().filter(|item| item["fixed"] != json!(true)).map(|item| item["value"].clone()).collect::<Vec<_>>();
+    window.until(|own| order(own).len() == 2).await;
+    let (first, second) = (order(&window)[0].clone(), order(&window)[1].clone());
+    assert_eq!(first, json!(place));
+    window.act("PaperList", |list| list["key"] == json!("places"), "onReorder", json!([second, first]));
+    window.until(|own| order(own) == [second.clone(), first.clone()]).await;
+    menu(&mut window, "Unlink").await;
     window.until(|own| !own.shown.to_string().contains(&place)).await;
     assert_eq!(content(work.join("plan.txt")), b"plan");
 }

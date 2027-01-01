@@ -2,6 +2,7 @@
     "common": {
         "cancel": "Annuler",
         "delete": "Supprimer",
+        "done": "Terminé",
         "undo": "Annuler",
         "tryAgain": "Réessayer",
         "computerFailed": "{computer} : {error}"
@@ -16,6 +17,9 @@
         "pulled": "« {name} » a été débranché",
         "pulledFrom": "« {name} » a été débranché de {computer}",
         "pulledNote": "Éjectez un disque avant de le débrancher pour ne rien perdre.",
+        "changeIcon": "Changer l’icône",
+        "iconTitle": "Icône de « {name} »",
+        "folderIcon": "Utiliser l’icône de dossier",
         "unlink": "Délier",
         "unlinked": "« {name} » a été délié",
         "stillOn": "Ses fichiers sont toujours sur {computer}.",
@@ -59,6 +63,28 @@
             }
         }
     },
+    "sync": {
+        "too": "Synchroniser avec un dossier d’un autre ordinateur",
+        "title": "Synchroniser « {name} » avec…",
+        "note": "Les fichiers des deux dossiers sont réunis, et les deux restent identiques par la suite.",
+        "onlyOne": "Choisissez un seul dossier.",
+        "named": "Synchroniser avec « {name} »",
+        "next": "Ensuite, vous choisissez le dossier de l’autre ordinateur.",
+        "newFolder": "Nouveau dossier « {name} » ici",
+        "sync": "Synchroniser",
+        "ask": "Synchroniser…",
+        "more": "Synchroniser avec un autre ordinateur…",
+        "stop": "Arrêter la synchronisation",
+        "begun": "« {name} » se synchronise avec {computer}",
+        "checking": "Recherche de changements",
+        "waiting": "En attente de l’autre ordinateur",
+        "syncing": {
+            "one": "Synchronisation de {count} fichier",
+            "other": "Synchronisation de {count} fichiers"
+        },
+        "same": "Synchronisé",
+        "paused": "Synchronisation en pause"
+    },
     "link": {
         "link": "Lier",
         "named": "Lier « {name} »",
@@ -69,7 +95,7 @@
         "computers": "Ordinateurs",
         "home": "Dossier personnel",
         "empty": "Aucun dossier ici",
-        "emptyNote": "Vous pouvez quand même lier celui-ci.",
+        "emptyNote": "Vous pouvez quand même choisir celui-ci.",
         "note": {
             "one": "Ses fichiers s’affichent dans Drive là où ils sont. Rien n’est copié ni déplacé.",
             "other": "Leurs fichiers s’affichent dans Drive là où ils sont. Rien n’est copié ni déplacé.",
@@ -403,6 +429,9 @@
         }
     },
     "failed": {
+        "sync": "Impossible de synchroniser « {name} »",
+        "syncing": "Impossible de synchroniser le dossier",
+        "stopSync": "Impossible d’arrêter la synchronisation de « {name} »",
         "guard": "Impossible de sauvegarder « {name} »",
         "restore": "Impossible de restaurer {what}",
         "remove": "Impossible de retirer « {name} »",
@@ -418,6 +447,8 @@
         "stop": "Impossible d’arrêter {what}",
         "link": "Impossible de lier « {name} »",
         "unlink": "Impossible de délier « {name} »",
+        "icon": "Impossible de changer l’icône de « {name} »",
+        "reorder": "Impossible d’enregistrer l’ordre des dossiers",
         "eject": "Impossible d’éjecter « {name} »",
         "guardStop": "Impossible d’arrêter la sauvegarde de « {name} »",
         "guardChange": "Impossible d’enregistrer la façon dont il est sauvegardé",
@@ -430,6 +461,11 @@
         "deleteAlbum": "Impossible de supprimer « {name} »"
     },
     "errors": {
+        "isSynced": "« {name} » est déjà synchronisé sur cet ordinateur.",
+        "syncedAround": "« {name} » ne peut pas être synchronisé : l’un des deux, lui ou « {other} », est dans l’autre, qui est déjà synchronisé.",
+        "syncPaused": "La synchronisation de « {name} » est en pause",
+        "notAllSynced": "Tout ce qui est dans « {name} » ne peut pas être synchronisé",
+        "andMore": "{first} Ce n’est pas le seul : il y en a {count} de plus.",
         "noFace": "Personne n’a été trouvé à cet endroit dans « {name} ».",
         "recognitionLeftover": "Drive ne peut pas supprimer ce qu’il a créé pour trouver des personnes et des choses dans les photos",
         "pickOnDisk": "Choisissez un dossier sur l’un de ses disques.",
