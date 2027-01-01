@@ -56,9 +56,9 @@ pub enum Kind {
     Installer { arguments: String, jars: Vec<String> },
 }
 
-/// Those that are ready and safe to have in an address, the newest first.
+/// Those that are known and safe to have in an address, the newest first.
 fn tidy(all: impl IntoIterator<Item = Version>) -> Vec<Version> {
-    let plain = |id: &str| id.bytes().all(|byte| byte.is_ascii_alphanumeric() || b".-".contains(&byte));
+    let plain = |id: &str| id.bytes().all(|byte| byte.is_ascii_alphanumeric() || b".-_ ".contains(&byte));
     let mut own: Vec<_> = all.into_iter().filter(|own| plain(&own.id) && numbers(&own.id).is_some_and(|own| own >= OLDEST)).collect();
     own.sort_by_cached_key(|own| Reverse(place(&own.id)));
     own.dedup_by(|a, b| a.id == b.id);
@@ -77,7 +77,8 @@ pub async fn versions(software: &str, endpoints: &Endpoints) -> Result<Vec<Versi
                 versions: BTreeMap<String, Vec<String>>,
             }
             let found: Project = fetch::json(&format!("{}/projects/paper", at(endpoints, "papermc")?)).await?;
-            let mut all = tidy(found.versions.into_values().flatten().map(|id| Version { early: id.contains('-'), id }));
+            let found = found.versions.into_values().flatten().filter(|id| !PAPER_LOST.contains(&id.as_str()));
+            let mut all = tidy(found.map(|id| Version { early: id.contains('-'), id }));
             // The newest ones are listed long before any build of them is ready
             for own in all.iter_mut().filter(|own| !own.early) {
                 own.early = !paper(&own.id, endpoints).await?.iter().any(Paper::is_ready);
@@ -96,7 +97,9 @@ pub async fn versions(software: &str, endpoints: &Endpoints) -> Result<Vec<Versi
                 stable: bool,
             }
             let found: Vec<Own> = fetch::json(&format!("{}/versions/game", at(endpoints, "fabric")?)).await?;
-            found.into_iter().map(|own| Version { id: own.version, early: !own.stable }).collect()
+            // Its server gets what it needs from an address with the version in it as it is
+            let found = found.into_iter().filter(|own| !own.version.contains(' '));
+            found.map(|own| Version { id: own.version, early: !own.stable }).collect()
         }
         "neoforge" => {
             let builds = neoforge(endpoints).await?;
@@ -178,7 +181,7 @@ pub async fn build(software: &'static Software, version: &str, wanted: Option<&s
             let own = format!("{version}-{id}");
             let url = format!("{}/net/minecraftforge/forge/{own}/forge-{own}-installer.jar", at(endpoints, "forge-maven")?);
             // Before 1.17 it left a jar
-            let jars = vec![format!("forge-{own}.jar"), format!("forge-{own}-universal.jar")];
+            let jars = vec![format!("forge-{own}.jar"), format!("forge-{own}-universal.jar"), format!("minecraftforge-universal-{own}.jar")];
             let kind = Kind::Installer { arguments: format!("libraries/net/minecraftforge/forge/{own}"), jars };
             Build { check: beside(&url).await?.with_context(unchecked)?, id: Some(id), url, kind }
         }
@@ -265,10 +268,20 @@ fn forge_files(endpoints: &Endpoints) -> Result<String> {
     Ok(format!("{}/net/minecraftforge/forge", at(endpoints, "forge-files")?))
 }
 
-/// Its builds that start, the first and the one after the last of them, where others of a version don't: they want
-/// something of Java that's gone since 8u321 and 17.0.2. 1.16.4 has none that starts.
-const FORGE_STARTS: [(&str, [u32; 3], [u32; 3]); 4] =
-    [("1.16.3", [34, 0, 0], [34, 1, 27]), ("1.16.4", [36, 0, 0], [36, 0, 0]), ("1.16.5", [36, 2, 26], [37, 0, 0]), ("1.17.1", [37, 0, 75], [38, 0, 0])];
+/// These get Mojang's server from where it no longer is.
+const PAPER_LOST: [&str; 2] = ["1.12", "1.12.1"];
+/// Before this, Forge has none that can be installed.
+const FORGE_FIRST: [u32; 3] = [1, 6, 1];
+/// Those of its builds that start, the first and the one after the last of them, where others of a version don't: they want
+/// something of Java that's gone since 8u321 and 17.0.2, or never were for Java 8. Some versions have none.
+const FORGE_STARTS: [(&str, [u32; 3], [u32; 3]); 6] = [
+    ("1.6.3", [0; 3], [0; 3]),
+    ("1.7.2", [0; 3], [0; 3]),
+    ("1.16.3", [34, 0, 0], [34, 1, 27]),
+    ("1.16.4", [0; 3], [0; 3]),
+    ("1.16.5", [36, 2, 26], [37, 0, 0]),
+    ("1.17.1", [37, 0, 75], [38, 0, 0]),
+];
 
 fn forge_starts(version: &str, id: &str) -> bool {
     let own = numbers(id);
@@ -278,6 +291,7 @@ fn forge_starts(version: &str, id: &str) -> bool {
 /// Its builds for each version of Minecraft that start, the oldest first, as `1.21.1-52.1.0`.
 async fn forge(endpoints: &Endpoints) -> Result<BTreeMap<String, Vec<String>>> {
     let mut all: BTreeMap<String, Vec<String>> = fetch::json(&format!("{}/maven-metadata.json", forge_files(endpoints)?)).await?;
+    all.retain(|version, _| numbers(version).is_some_and(|own| own >= FORGE_FIRST));
     for (version, builds) in &mut all {
         builds.retain(|own| own.strip_prefix(version.as_str()).and_then(|own| own.strip_prefix('-')).is_some_and(|id| forge_starts(version, id)));
     }
@@ -298,10 +312,26 @@ mod tests {
 
     #[test]
     fn versions_are_those_that_can_be_installed_the_newest_first() {
-        let all = ["1.21.9-pre4", "1.8.8", "24w14a", "1.21.9", "1.21.10", "26.1", "1.21.9-rc1", "1.21.9-pre12", "1.12.2", "1.16_combat-3", "../1.21", "1.21.9"];
+        let all = [
+            "1.21.9-pre4",
+            "1.8.8",
+            "24w14a",
+            "1.21.9",
+            "1.21.10",
+            "26.1",
+            "1.21.9-rc1",
+            "1.21.9-pre12",
+            "1.12.2",
+            "1.16_combat-3",
+            "1.2.4",
+            "1.2.5",
+            "b1.8",
+            "../1.21",
+            "1.21.9",
+        ];
         let own = tidy(all.map(|id| Version { id: id.into(), early: false }));
         let own: Vec<&str> = own.iter().map(|own| own.id.as_str()).collect();
-        assert_eq!(own, ["26.1", "1.21.10", "1.21.9", "1.21.9-rc1", "1.21.9-pre12", "1.21.9-pre4", "1.12.2"]);
+        assert_eq!(own, ["26.1", "1.21.10", "1.21.9", "1.21.9-rc1", "1.21.9-pre12", "1.21.9-pre4", "24w14a", "1.12.2", "1.8.8", "1.2.5"]);
     }
 
     #[test]
@@ -333,7 +363,7 @@ mod tests {
     #[test]
     fn forge_builds_that_cannot_start_are_left_out() {
         let starts = [("1.16.2", "33.0.61"), ("1.16.3", "34.1.0"), ("1.16.5", "36.2.26"), ("1.17.1", "37.0.75"), ("1.7.10", "10.13.4.1614-1.7.10")];
-        let fail = [("1.16.3", "34.1.42"), ("1.16.4", "35.1.4"), ("1.16.5", "36.2.20"), ("1.17.1", "37.0.70")];
-        assert_eq!((starts.map(|(version, id)| forge_starts(version, id)), fail.map(|(version, id)| forge_starts(version, id))), ([true; 5], [false; 4]));
+        let fail = [("1.7.2", "10.12.2.1161-mc172"), ("1.16.3", "34.1.42"), ("1.16.4", "35.1.4"), ("1.16.5", "36.2.20"), ("1.17.1", "37.0.70")];
+        assert_eq!((starts.map(|(version, id)| forge_starts(version, id)), fail.map(|(version, id)| forge_starts(version, id))), ([true; 5], [false; 5]));
     }
 }

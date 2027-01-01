@@ -120,6 +120,8 @@ const FILE: &str = "data/minecraft/game_rules.dat";
 const OTHERS: [(&str, &str); 2] = [("the_nether", "_nether"), ("the_end", "_the_end")];
 /// The first that can do a command somewhere else.
 const EXECUTE_IN: [u32; 3] = [1, 13, 0];
+/// The first that has any.
+pub const SINCE: [u32; 3] = [1, 4, 2];
 
 pub struct Minecraft;
 

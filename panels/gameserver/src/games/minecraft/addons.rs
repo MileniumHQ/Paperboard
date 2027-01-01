@@ -10,7 +10,7 @@ use anyhow::{Context, Result, ensure};
 use serde_json::{Map, Value};
 use zip::ZipArchive;
 
-use super::{modrinth, options};
+use super::{launch::numbers, modrinth, options};
 use crate::{
     games::{AddonKind, Addons, Download, Endpoints, Label, Link, Pending},
     words::{Choice, Known, Offers, Plan, Project, Terms, Wanted},
@@ -22,6 +22,8 @@ static DATAPACK: AddonKind =
     AddonKind { id: "datapack", symbol: "dataset", ending: "zip", folders: true, of_world: true, reload: Some("reload"), linked: false };
 static RESOURCEPACK: AddonKind = AddonKind { id: "resourcepack", symbol: "texture", ending: "zip", folders: false, of_world: true, reload: None, linked: true };
 
+/// The first version that has any.
+const DATAPACKS: [u32; 3] = [1, 13, 0];
 /// The largest resource pack that the game takes.
 const LARGEST_PACK: u64 = 250 << 20;
 
@@ -73,12 +75,14 @@ fn label(name: &str, text: &str) -> Label {
 }
 
 impl Addons for Minecraft {
-    fn kinds(&self, software: &str) -> Vec<&'static AddonKind> {
-        match software {
-            "paper" => vec![&PLUGIN, &DATAPACK, &RESOURCEPACK],
-            "fabric" | "forge" | "neoforge" => vec![&MOD, &DATAPACK, &RESOURCEPACK],
-            _ => vec![&DATAPACK, &RESOURCEPACK],
-        }
+    fn kinds(&self, software: &str, version: &str) -> Vec<&'static AddonKind> {
+        let own = match software {
+            "paper" => Some(&PLUGIN),
+            "fabric" | "forge" | "neoforge" => Some(&MOD),
+            _ => None,
+        };
+        let since = |kind, first| numbers(version).is_none_or(|own| own >= first).then_some(kind);
+        own.into_iter().chain(since(&DATAPACK, DATAPACKS)).chain(since(&RESOURCEPACK, options::LINKS)).collect()
     }
 
     fn mods(&self) -> Vec<&'static AddonKind> {

@@ -518,6 +518,8 @@
         "username": "Nom d’utilisateur",
         "aboutUsername": "Le nom de son compte Minecraft. La personne n’a pas besoin de s’être déjà jointe.",
         "reason": "Motif (facultatif)",
+        "banBody": "Il ne pourra pas se joindre tant que vous ne l’aurez pas pardonné.",
+        "kickBody": "Il pourra se joindre de nouveau tout de suite.",
         "banTitle": "Bannir {name}?",
         "kickTitle": "Expulser {name}?",
         "badName": "Les noms d’utilisateur comptent de 1 à 16 lettres, chiffres ou tirets bas.",

@@ -187,7 +187,7 @@ impl Runs for Factorio {
         "/players online"
     }
 
-    fn logs(&self) -> Option<(&'static str, &'static str)> {
+    fn logs(&self, _version: &str) -> Option<(&'static str, &'static str)> {
         Some((DATA, "factorio-current.log"))
     }
 

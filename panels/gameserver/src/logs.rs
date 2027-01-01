@@ -57,7 +57,7 @@ impl Window {
     }
 
     fn choose_log(&self, all: &[Log], log: Option<&Log>, server: &Server) -> Node {
-        let last = Self::game(server).and_then(|game| game.runs).and_then(|runs| runs.logs()).map_or("", |(_, last)| last);
+        let last = Self::game(server).and_then(|game| game.runs).and_then(|runs| runs.logs(&server.choice.version)).map_or("", |(_, last)| last);
         let item = |own: &Log| PaperSelectMenuItem { value: own.name.clone(), children: self.log_name(own, last), ..Default::default() }.into();
         let which = PaperSelectMenu {
             key: "which".into(),

@@ -30,7 +30,7 @@ use crate::{
     },
     list::new_name,
     offer::{instead, offer, shape, status},
-    server::{CALLED_OFF, Happened, Over, explain, text_in, text_of},
+    server::{CALLED_OFF, Happened, Over, explain, place_of, text_in, text_of},
     window::Window,
     words::{BackingStep, Change, Choice as Software, Filing, Look, NewIcon, Seen, Server, Setup, State, Status, To},
 };
@@ -592,8 +592,8 @@ impl OnServer {
                 all.iter().map(|own| json!({ "name": own.name, "size": own.size, "modified": own.modified })).collect()
             }
             "log" => {
-                let (folder, _) = self.game()?.1.logs().ok_or_else(|| Problem::gone().say(&self.lang))?;
-                let path = format!("{folder}/{}", own.text("file"));
+                let (folder, _) = self.game()?.1.logs(&self.server()?.choice.version).ok_or_else(|| Problem::gone().say(&self.lang))?;
+                let path = place_of(folder, own.text("file"));
                 self.with_files(move |place| Ok(text_of(&place.at(&path)?)?)).await?.into()
             }
             "console-output" => self.place.console.last_words(own.number("lines").unwrap_or_default() as usize).into(),

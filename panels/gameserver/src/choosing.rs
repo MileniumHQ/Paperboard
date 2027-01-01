@@ -224,7 +224,8 @@ impl Window {
         let at_once = |field: &&Field| {
             let usual = field.kind.usual();
             runs.is_some_and(|runs| {
-                runs.order(field.id, &usual).is_some() || !runs.commands(field.id, &Map::from_iter([(field.id.into(), usual.clone())])).is_empty()
+                runs.order(field.id, &usual).is_some()
+                    || !runs.commands(&server.choice.version, field.id, &Map::from_iter([(field.id.into(), usual.clone())])).is_empty()
             })
         };
         let mut names: Vec<String> = fields.iter().filter(at_once).map(|field| self.name_of(server, field)).collect();

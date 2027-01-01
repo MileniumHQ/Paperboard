@@ -395,7 +395,7 @@ impl Runs for Source {
         files::changing(self, its.folder)
     }
 
-    fn logs(&self) -> Option<(&'static str, &'static str)> {
+    fn logs(&self, _version: &str) -> Option<(&'static str, &'static str)> {
         Some((files::LOGS, ""))
     }
 
@@ -427,7 +427,7 @@ impl Runs for Source {
         options::check(self, its, all)
     }
 
-    fn commands(&self, id: &str, all: &Map<String, Value>) -> Vec<String> {
+    fn commands(&self, _version: &str, id: &str, all: &Map<String, Value>) -> Vec<String> {
         options::commands(self, id, all)
     }
 

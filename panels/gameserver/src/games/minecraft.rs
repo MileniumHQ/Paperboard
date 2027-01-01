@@ -4,6 +4,7 @@ mod bedrock;
 mod crossplay;
 mod install;
 mod launch;
+mod lists;
 mod loader;
 mod map;
 mod message;
@@ -29,7 +30,7 @@ use serde_json::{Map, Value, json};
 
 use self::{properties::Properties, settings::Settings};
 use super::{
-    Addons, Agreement, Crossplay, Endpoints, Its, Job, Launch, Listing, Maps, Packs, Pending, Players, Rules, Runs, Said, Software, Tile, Version, Worlds,
+    Addons, Agreement, Crossplay, Endpoints, Its, Job, Launch, Listing, Maps, Packs, Pending, Players, Rules, Run, Runs, Said, Software, Tile, Version, Worlds,
     colors, config::File, options::Field,
 };
 use crate::{
@@ -104,6 +105,8 @@ impl Runs for Minecraft {
         let world = held("level-name").map(|name| name.trim().to_string()).filter(|name| !name.is_empty());
         let message = held(options::MESSAGE);
         let is_pumpkin = saved.text("software") == pumpkin::ID;
+        let numbers = launch::numbers(&launch::version(saved));
+        let most = || own.get("max-players").and_then(|most| most.trim().parse().ok()).unwrap_or(20);
         let facts = Facts {
             software: launch::software(saved, lang)?.into(),
             version: launch::version(saved),
@@ -115,7 +118,8 @@ impl Runs for Minecraft {
             icon: String::new(),
             // It has nothing of Mojang's
             agreed: is_pumpkin || Properties::load(&folder.join("eula.txt"))?.get("eula").is_some_and(|answer| answer.eq_ignore_ascii_case("true")),
-            shut: players::shut(folder, launch::numbers(&launch::version(saved)))?,
+            shut: players::shut(folder, numbers)?,
+            most: numbers.filter(|own| *own < launch::SAYS_MOST).map(|_| most()),
             ..Default::default()
         };
         Ok((facts, read(&folder.join(ICON))?))
@@ -188,6 +192,11 @@ impl Runs for Minecraft {
         output::read(line)
     }
 
+    fn hear(&self, line: &str, run: &mut Run) -> Said {
+        let is_old = launch::numbers(&launch::version(run.its.saved)).is_some_and(|own| own < output::SAYS_JOINED);
+        if is_old { output::read_old(line, run.live) } else { output::read(line) }
+    }
+
     fn kind(&self, line: &str) -> ConsoleLineType {
         output::kind(line)
     }
@@ -204,8 +213,9 @@ impl Runs for Minecraft {
         "list"
     }
 
-    fn logs(&self) -> Option<(&'static str, &'static str)> {
-        Some(("logs", "latest.log"))
+    fn logs(&self, version: &str) -> Option<(&'static str, &'static str)> {
+        // At first there was one that it always goes on with
+        Some(if launch::numbers(version).is_some_and(|own| own < [1, 7, 0]) { ("", "server.log") } else { ("logs", "latest.log") })
     }
 
     fn crash_reports(&self) -> Option<(&'static str, &'static str)> {
@@ -214,6 +224,11 @@ impl Runs for Minecraft {
 
     fn tell(&self, words: &str) -> Result<String, &'static str> {
         Ok(format!("say {words}"))
+    }
+
+    fn repeats(&self, version: &str) -> bool {
+        // These keep that to themselves
+        launch::numbers(version).is_none_or(|own| !([1, 3, 0]..[1, 4, 6]).contains(&own))
     }
 
     fn pause(&self) -> &'static [&'static str] {
@@ -232,8 +247,8 @@ impl Runs for Minecraft {
         &players::Minecraft
     }
 
-    fn rules(&self) -> Option<&'static dyn Rules> {
-        Some(&rules::Minecraft)
+    fn rules(&self, version: &str) -> Option<&'static dyn Rules> {
+        launch::numbers(version).is_none_or(|own| own >= rules::SINCE).then_some(&rules::Minecraft)
     }
 
     fn worlds(&self) -> Option<&'static dyn Worlds> {
@@ -252,8 +267,8 @@ impl Runs for Minecraft {
         loader::files(software)
     }
 
-    fn crossplay(&self, software: &str) -> Option<&'static dyn Crossplay> {
-        crossplay::on(software)
+    fn crossplay(&self, software: &str, version: &str) -> Option<&'static dyn Crossplay> {
+        crossplay::on(software, launch::numbers(version).map_or(u32::MAX, launch::java_for))
     }
 
     fn map(&self, version: &str) -> Option<&'static dyn Maps> {
@@ -272,8 +287,8 @@ impl Runs for Minecraft {
         options::write(saved, folder, changes)
     }
 
-    fn commands(&self, id: &str, all: &Map<String, Value>) -> Vec<String> {
-        options::commands(id, all)
+    fn commands(&self, version: &str, id: &str, all: &Map<String, Value>) -> Vec<String> {
+        options::commands(version, id, all)
     }
 
     fn order(&self, id: &str, value: &Value) -> Option<Order> {

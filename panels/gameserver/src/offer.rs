@@ -20,16 +20,16 @@ const EVERY: &[&str] = &[];
 fn sets(server: &Server) -> Vec<&'static str> {
     let Some(game) = games::find(&server.game) else { return Vec::new() };
     let runs: Option<&dyn Runs> = game.runs;
-    let software = &server.choice.software;
+    let (software, version) = (&server.choice.software, &server.choice.version);
     let takes = runs.filter(|_| server.is_set_up).and_then(|own| own.addons()).is_some_and(|own| {
         let mods = own.mods();
-        own.kinds(software).iter().any(|kind| mods.contains(kind))
+        own.kinds(software, version).iter().any(|kind| mods.contains(kind))
     });
-    let mods = runs.and_then(|own| own.addons()).is_some_and(|own| own.notes().is_some() && !own.kinds(software).is_empty()) && server.is_set_up;
+    let mods = runs.and_then(|own| own.addons()).is_some_and(|own| own.notes().is_some() && !own.kinds(software, version).is_empty()) && server.is_set_up;
     let packs = runs.filter(|_| server.is_set_up).and_then(|own| own.packs()).is_some_and(|own| own.fits(software));
     let set_up = runs.filter(|_| server.is_set_up);
     let loader = set_up.and_then(|own| own.loader(software)).is_some_and(|own| !own.is_empty());
-    let crossplay = set_up.is_some_and(|own| own.crossplay(software).is_some());
+    let crossplay = set_up.is_some_and(|own| own.crossplay(software, version).is_some());
     let updates = runs.is_some_and(|own| own.updates());
     let kicks = runs.is_some_and(|own| own.players().kicks());
     let saves = runs.and_then(|own| own.worlds()).is_some_and(|own| own.ending().is_some());

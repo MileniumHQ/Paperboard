@@ -365,8 +365,10 @@ impl Window {
             }
             None => button("block", "players.ban", danger, !able, ask(true)),
         };
-        let buttons =
-            vec![button("logout", "players.kick", plain, !on, ask(false)), ban, button("bolt", "players.kill", plain, !on, does(Order::Kill(who.clone())))];
+        let mut buttons = vec![button("logout", "players.kick", plain, !on, ask(false)), ban];
+        if Self::game(server).and_then(|game| game.runs).is_some_and(|runs| runs.players().kills(&server.choice.version)) {
+            buttons.push(button("bolt", "players.kill", plain, !on, does(Order::Kill(who.clone()))));
+        }
 
         let heading = |words: &str, color| {
             Node::from(PaperText { size: Some(2), weight: Some(700), color: Some(color), children: self.say(words), ..Default::default() })

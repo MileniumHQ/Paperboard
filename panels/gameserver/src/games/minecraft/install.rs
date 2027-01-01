@@ -1,5 +1,5 @@
 //! Gets a server's software.
-use std::{path::Path, process::Stdio, time::Duration};
+use std::{fs, io::ErrorKind, path::Path, process::Stdio, time::Duration};
 
 use anyhow::{Context, Result, bail};
 use serde_json::{Map, Value, json};
@@ -7,7 +7,7 @@ use tokio::{process::Command, task::spawn_blocking, time::timeout};
 
 use super::{
     launch::{fitting_memory, java_for, numbers},
-    options,
+    lists, options,
     packs::{self, Pack},
     pumpkin,
     software::{self, Kind},
@@ -74,7 +74,7 @@ pub async fn install(job: Job) -> Result<Map<String, Value>> {
         Kind::Jar => json!({"type": "jar", "jar": "server.jar"}),
         Kind::Program => {
             #[cfg(unix)]
-            std::fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
+            fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
             json!({"type": "program", "program": pumpkin::PROGRAM})
         }
         Kind::Installer { arguments, jars } => {
@@ -90,7 +90,7 @@ pub async fn install(job: Job) -> Result<Map<String, Value>> {
         settings.insert("ramGB".into(), fitting_memory(PACK_MEMORY).into());
     }
     let project = pack.as_ref().map(|own| own.record["projectId"].as_str().unwrap_or_default());
-    let olds = packs::olds(&job.was, &job.folder, project, brought(&job.was.settings)?)?;
+    let mut olds = packs::olds(&job.was, &job.folder, project, brought(&job.was.settings)?)?;
     settings.extend(packs::record(&job.was, pack.as_ref().map(|own| own.record.clone())));
     let install = json!({"software": id, "version": version, "build": build.id, "launch": launch, "files": &names, "staging": null});
     settings.insert("install".into(), install);
@@ -98,6 +98,7 @@ pub async fn install(job: Job) -> Result<Map<String, Value>> {
         // What both have
         pumpkin::carry(&job.folder, &files, here, &options::fields(pumpkin::ID, version))?;
     }
+    olds.gone.extend(lists::settle(&job.folder, &files, version)?);
     if let Some(pack) = pack {
         pack.lay(&job, &files).await?;
     }
@@ -108,14 +109,17 @@ pub async fn install(job: Job) -> Result<Map<String, Value>> {
 async fn run(java: &Path, installer: &Path, files: &Path, failed: &str) -> Result<()> {
     let mut command = Command::new(java.join("bin").join(if cfg!(windows) { "java.exe" } else { "java" }));
     command.env("JAVA_HOME", java).arg("-jar").arg(installer).arg("--installServer").arg(files);
-    // It writes its log where it runs
-    command.current_dir(installer.parent().context("no folder")?).stdin(Stdio::null()).kill_on_drop(true);
+    // Before 1.12.2 it puts everything where it runs
+    command.current_dir(files).stdin(Stdio::null()).kill_on_drop(true);
     let ended = timeout(INSTALLER, command.output()).await.context(failed.to_string())??;
     if !ended.status.success() {
         let said = [String::from_utf8_lossy(&ended.stdout), String::from_utf8_lossy(&ended.stderr)].concat();
         let lines: Vec<&str> = said.lines().filter(|line| !line.trim().is_empty()).collect();
         bail!("{failed}\n{}", lines[lines.len().saturating_sub(5)..].join("\n"));
     }
+    // Its log is there too, and nobody needs that
+    let log = files.join(format!("{}.log", installer.file_name().unwrap_or_default().display()));
+    fs::remove_file(log).or_else(|error| if error.kind() == ErrorKind::NotFound { Ok(()) } else { Err(error) })?;
     Ok(())
 }
 

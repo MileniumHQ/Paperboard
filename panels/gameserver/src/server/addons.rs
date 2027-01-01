@@ -315,7 +315,7 @@ fn read(addons: &dyn Addons, packs: Option<&dyn Packs>, saved: &Saved, folder: &
     let (mut all, software) = (Vec::new(), saved.text("software"));
     let brought = packs.map(|own| own.brought(saved, folder)).transpose()?.unwrap_or_default();
     let mut notes = addons.notes().map(|own| own.read(folder)).transpose()?;
-    for kind in addons.kinds(software).into_iter().filter(|kind| !kind.linked) {
+    for kind in addons.kinds(software, saved.text("version")).into_iter().filter(|kind| !kind.linked) {
         let place = addons.folder(kind, world);
         let own = folder.join(&place);
         let entries = match fs::read_dir(&own) {
@@ -394,7 +394,7 @@ impl Server {
     }
 
     fn kind(&self, addons: &dyn Addons, id: &str) -> Result<&'static AddonKind> {
-        addons.kinds(self.saved.text("software")).into_iter().find(|own| own.id == id).with_context(|| format!("it takes no {id}"))
+        addons.kinds(self.saved.text("software"), self.saved.text("version")).into_iter().find(|own| own.id == id).with_context(|| format!("it takes no {id}"))
     }
 
     /// What's known of one: what's written down, or what the library said.
@@ -632,7 +632,7 @@ impl Server {
                 Ok(false)
             }
             Errand::Add { kind, given } => {
-                let (kind, kinds) = (self.kind(addons, &kind)?, addons.kinds(self.saved.text("software")));
+                let (kind, kinds) = (self.kind(addons, &kind)?, addons.kinds(self.saved.text("software"), self.saved.text("version")));
                 let all = given.files();
                 ensure!(all.len() <= MOST, "too many files");
                 // A folder is one of them, with all that's in it
@@ -795,7 +795,7 @@ impl Server {
 
     /// What its players get from a link.
     fn linked(&self, addons: &dyn Addons) -> Result<Option<Here>> {
-        let Some(kind) = addons.kinds(self.saved.text("software")).into_iter().find(|kind| kind.linked) else { return Ok(None) };
+        let Some(kind) = addons.kinds(self.saved.text("software"), self.saved.text("version")).into_iter().find(|kind| kind.linked) else { return Ok(None) };
         let options = self.options(self.runs().context("no such game")?)?;
         let here = |Link { url, sum }| Here { kind, file: url, size: 0, changed: None, sum, label: Ok(Label::default()), packed: false, note: None };
         Ok(addons.link(&options).map(here))

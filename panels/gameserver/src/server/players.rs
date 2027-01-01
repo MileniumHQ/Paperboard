@@ -402,7 +402,7 @@ impl Server {
                 continue;
             }
             next = next.min(VITALS);
-            asks.extend(players.ask(&name));
+            asks.extend(players.ask(self.saved.text("version"), &name));
             known.vitals.entry(name).or_insert_with(|| (Instant::now(), Vitals::default())).0 = Instant::now();
         }
         asks.iter().for_each(|ask| self.write(ask));

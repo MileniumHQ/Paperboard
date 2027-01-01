@@ -518,6 +518,8 @@
         "username": "Nombre de usuario",
         "aboutUsername": "El nombre de su cuenta de Minecraft. No necesita haber entrado antes.",
         "reason": "Motivo (opcional)",
+        "banBody": "No podrá entrar hasta que lo perdones.",
+        "kickBody": "Podrá volver a entrar enseguida.",
         "banTitle": "¿Vetar a {name}?",
         "kickTitle": "¿Expulsar a {name}?",
         "badName": "Los nombres de usuario tienen de 1 a 16 letras, números o guiones bajos.",

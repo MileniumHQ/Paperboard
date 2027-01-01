@@ -69,7 +69,7 @@ pub use files::text_in;
 use ground::Drawn;
 use levels::Stage;
 use logs::Logs;
-pub use logs::{FILE as LOG, text_of};
+pub use logs::{FILE as LOG, place_of, text_of};
 use map::Charts;
 pub use map::FILE as MAP;
 use mods::Rack;
@@ -1370,8 +1370,12 @@ impl Server {
         if self.live.status != Status::Online {
             bail!(self.word("errors.commandOffline", &[]));
         }
-        let line = runs.tell(&words.trim().replace(['\n', '\r'], " ")).map_err(|why| Error::msg(self.word(why, &[])))?;
+        let words = words.trim().replace(['\n', '\r'], " ");
+        let line = runs.tell(&words).map_err(|why| Error::msg(self.word(why, &[])))?;
         self.say_to_it(&line);
+        if !runs.repeats(self.saved.text("version")) {
+            self.known.news |= self.chat.hear(&Said::Server(words));
+        }
         Ok(())
     }
 

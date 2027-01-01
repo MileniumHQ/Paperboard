@@ -35,6 +35,8 @@ const FLOODGATE: &str = "bWrNNfkb";
 
 pub struct Crossplay {
     software: &'static str,
+    /// The oldest that runs Geyser. Elsewhere than on Paper there's an older one for an older game.
+    java: u32,
     /// Geyser's own name there, and Floodgate's.
     parts: [&'static str; 2],
     files: [File; 2],
@@ -43,14 +45,15 @@ pub struct Crossplay {
 }
 
 static ALL: [Crossplay; 3] = [
-    of("paper", "Geyser-Spigot", &["plugins/Geyser-Spigot/config.yml"], &["plugins/floodgate/config.yml"]),
-    of("fabric", "geyser-fabric", &["config/Geyser-Fabric/config.yml"], &["config/floodgate/config.yml"]),
-    of("neoforge", "geyser_neoforge", &["config/Geyser-NeoForge/config.yml"], &["config/floodgate/config.yml"]),
+    of("paper", 21, "Geyser-Spigot", &["plugins/Geyser-Spigot/config.yml"], &["plugins/floodgate/config.yml"]),
+    of("fabric", 17, "geyser-fabric", &["config/Geyser-Fabric/config.yml"], &["config/floodgate/config.yml"]),
+    of("neoforge", 17, "geyser_neoforge", &["config/Geyser-NeoForge/config.yml"], &["config/floodgate/config.yml"]),
 ];
 
-const fn of(software: &'static str, geyser: &'static str, place: &'static [&'static str], other: &'static [&'static str]) -> Crossplay {
+const fn of(software: &'static str, java: u32, geyser: &'static str, place: &'static [&'static str], other: &'static [&'static str]) -> Crossplay {
     Crossplay {
         software,
+        java,
         parts: [geyser, "floodgate"],
         files: [file("Geyser", "geyser", place, OF_GEYSER), file("Floodgate", "floodgate", other, OF_FLOODGATE)],
         hidden: file("Geyser", "geyser", place, HIDDEN),
@@ -99,8 +102,9 @@ const OF_FLOODGATE: &[Setting] = &[
     setting("floodgate.require-link", "floodgate.requireLink", &["player-link", "require-link"], switch(false), ""),
 ];
 
-pub fn on(software: &str) -> Option<&'static dyn games::Crossplay> {
-    Some(ALL.iter().find(|own| own.software == software)?)
+/// For a server that runs on this Java.
+pub fn on(software: &str, java: u32) -> Option<&'static dyn games::Crossplay> {
+    Some(ALL.iter().find(|own| own.software == software && own.java <= java)?)
 }
 
 /// How players of Bedrock connect.
@@ -157,7 +161,7 @@ impl games::Crossplay for Crossplay {
     fn get(&self, choice: Choice, lacks: Vec<&'static str>, has: HashSet<String>, endpoints: Endpoints, lang: String) -> Pending<Vec<Download>> {
         let [geyser, floodgate] = self.parts.map(|own| lacks.contains(&own));
         Box::pin(async move {
-            let kind = addons::Minecraft.kinds(&choice.software)[0];
+            let kind = addons::Minecraft.kinds(&choice.software, &choice.version)[0];
             // Modrinth has it for all but Paper
             let elsewhere = floodgate && choice.software == "paper";
             let wanted = [(geyser, GEYSER), (floodgate && !elsewhere, FLOODGATE)].into_iter().filter(|(lacks, _)| *lacks);
@@ -237,7 +241,13 @@ mod tests {
     use super::*;
 
     fn paper() -> &'static dyn games::Crossplay {
-        on("paper").unwrap()
+        on("paper", 21).unwrap()
+    }
+
+    #[test]
+    fn a_server_whose_java_is_too_old_for_it_has_none() {
+        let has = |(software, java)| on(software, java).is_some();
+        assert_eq!([("paper", 21), ("paper", 17), ("fabric", 17), ("fabric", 8), ("vanilla", 25)].map(has), [true, false, true, false, false]);
     }
 
     #[test]
