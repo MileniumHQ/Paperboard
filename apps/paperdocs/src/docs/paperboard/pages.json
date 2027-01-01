@@ -35,6 +35,10 @@
                 "cloud": {
                     "name": "Paperboard Cloud",
                     "index": 7
+                },
+                "android": {
+                    "name": "Paperboard on Android",
+                    "index": 8
                 }
             }
         },
