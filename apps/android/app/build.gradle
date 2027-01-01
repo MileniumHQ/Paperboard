@@ -21,7 +21,6 @@ android {
     sourceSets.main {
         jniLibs.srcDirs = [new File(made, "jniLibs")]
         assets.srcDirs = [new File(made, "assets")]
-        res.srcDirs += new File(made, "res")
     }
 
     packaging.jniLibs.useLegacyPackaging = true

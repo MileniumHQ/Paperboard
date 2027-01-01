@@ -15,7 +15,7 @@
     <application
         android:allowBackup="false"
         android:extractNativeLibs="true"
-        android:icon="@drawable/icon"
+        android:icon="@mipmap/icon"
         android:label="Paperboard"
         android:networkSecurityConfig="@xml/network"
         android:theme="@style/Paperboard">

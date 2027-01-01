@@ -38,15 +38,14 @@ const made = join(root, "target/android");
 const [assets, libraries, work] = [join(made, "assets"), join(made, "jniLibs", abi), join(made, "work")];
 const cache = join(homedir(), ".cache/paperboard-android");
 // Only this build's, so that an APK never has another's programs
-for (const folder of [join(made, "jniLibs"), assets, join(made, "res"), work]) await rm(folder, { recursive: true, force: true });
-for (const folder of [join(assets, "packages"), libraries, join(made, "res/drawable"), work, cache]) await mkdir(folder, { recursive: true });
+for (const folder of [join(made, "jniLibs"), assets, work]) await rm(folder, { recursive: true, force: true });
+for (const folder of [join(assets, "packages"), libraries, work, cache]) await mkdir(folder, { recursive: true });
 
 await programs();
 await launcher();
 await page();
 await panels();
 for (const version of JAVA) await java(version);
-await cp(join(root, "apps/paperboard/assets/icon.png"), join(made, "res/drawable/icon.png"));
 const gradle = await getGradle();
 // From clean: an APK that Gradle changes in place keeps the room of what it replaced
 await $`${gradle} --no-daemon --console=plain :app:clean :app:assembleDebug`.cwd(import.meta.dir);

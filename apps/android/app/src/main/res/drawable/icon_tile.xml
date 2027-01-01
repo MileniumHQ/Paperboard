@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The logo's two squares (apps/paperboard/assets/logo.svg), 56dp wide so that no launcher's shape cuts them -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1687.5"
+    android:viewportHeight="1687.5">
+    <group android:translateX="406.25" android:translateY="406.25">
+        <path
+            android:fillColor="#0F63C8"
+            android:pathData="M75,225C75,142.157 142.157,75 225,75H725C807.843,75 875,142.157 875,225V650C875,774.264 774.264,875 650,875H225C142.157,875 75,807.843 75,725Z" />
+        <path
+            android:fillColor="#5CA8FF"
+            android:pathData="M150,0H650C732.843,0 800,67.157 800,150V650C800,732.843 732.843,800 650,800H150C67.157,800 0,732.843 0,650V150C0,67.157 67.157,0 150,0Z" />
+    </group>
+</vector>
