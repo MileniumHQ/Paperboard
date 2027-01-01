@@ -94,11 +94,11 @@ impl Draft {
     /// Of one that isn't set up, or to choose something else for one that is.
     pub fn of(game: &Game, server: &Server) -> Self {
         let is_only = game.runs.is_some_and(|runs| runs.has_one_choice());
-        let first = game.runs.map(|runs| runs.software()).and_then(|all| all.iter().find(|own| own.recommended).or(all.first())).map(|own| own.id);
+        let recommended = game.runs.map(|runs| runs.software()).and_then(|all| all.iter().find(|own| own.recommended).or(all.first())).map(|own| own.id);
         let Choice { software, version, .. } = server.choice.clone();
         Self {
             game: game.id.into(),
-            software: if software.is_empty() { first.unwrap_or_default().into() } else { software },
+            software: if software.is_empty() { recommended.unwrap_or_default().into() } else { software },
             version,
             at: if !server.is_set_up && (server.setup.is_some() || is_only) { At::Install } else { At::default() },
             ..Default::default()
@@ -424,12 +424,16 @@ impl Window {
         ];
         let kinds = PaperFlex { direction: FlexDirection::Row, wrap: true, gap: PaperSpacing::Full, children: kinds, ..Default::default() };
         let typed = self.draft.typed.trim().to_lowercase();
-        let fits = |own: &&Version| (if own.early { self.draft.early } else { self.draft.releases }) && own.id.to_lowercase().contains(&typed);
+        let chosen = self.draft.version(all).map(|own| own.id.as_str()).unwrap_or_default();
+        let is_kind = |own: &Version| if own.early { self.draft.early } else { self.draft.releases };
+        let fits = |own: &&Version| (is_kind(own) || own.id == chosen) && own.id.to_lowercase().contains(&typed);
         let rows: Vec<Node> = all
             .iter()
             .filter(fits)
             .map(|own| {
-                let about = if own.early { self.say("versionPicker.snapshot") } else { String::new() };
+                // Its makers' own names for those have more in them than numbers
+                let is_beta = own.id.bytes().all(|byte| byte.is_ascii_digit() || byte == b'.');
+                let about = if own.early { self.say(if is_beta { "versionPicker.beta" } else { "versionPicker.snapshot" }) } else { String::new() };
                 PaperListItem { value: own.id.clone(), description: about, children: own.id.clone(), ..Default::default() }.into()
             })
             .collect();
@@ -451,7 +455,7 @@ impl Window {
             _ if rows.is_empty() => says("versionPicker.noMatches"),
             _ => PaperList {
                 key: "version".into(),
-                value: self.draft.version(all).map(|own| own.id.clone()).unwrap_or_default(),
+                value: chosen.into(),
                 full_width: true,
                 borderless: true,
                 flex: true,
@@ -515,12 +519,12 @@ impl Window {
         if let Some(app) = Self::steam_of(server).filter(|_| !server.is_set_up && server.setup.is_none()) {
             return self.steam_step(id, computer, server, app);
         }
-        children.extend(self.steps(server, &server.choice, server.is_set_up));
+        children.extend(self.steps(server, &server.choice, server.is_set_up, &[]));
         nodes![PaperFlex { gap: PaperSpacing::Full, align: Align::Center, children, ..Default::default() }]
     }
 
-    /// What it needs to have this, and how far that is.
-    pub fn steps(&self, server: &Server, choice: &Choice, done: bool) -> Option<Node> {
+    /// What it needs to have this, and how far that is. `before` is what it does first.
+    pub fn steps(&self, server: &Server, choice: &Choice, done: bool, before: &[Step]) -> Option<Node> {
         let software = software_of(server, &choice.software)?;
         let release = Self::game(server)?.runs?.releases().iter().find(|own| own.software() == choice.software);
         // The server's computer may need something that this one doesn't
@@ -541,11 +545,12 @@ impl Window {
             Some(Setup::Going { step, share, of }) => Far::Going(*step, *share, *of),
             Some(Setup::Failed { step, .. }) => Far::Failed(*step),
             // It begins any moment
-            None => Far::Going(Step::Looking, None, None),
+            None => Far::Going(before.first().copied().unwrap_or(Step::Looking), None, None),
         };
         // Its pack says what else it needs, and has its mods come last
         let (first, installer) = (usize::from(choice.pack.is_some()), usize::from(software.steps == Steps::Installer));
-        let place = |step: Step| match step {
+        let after = |step: Step| match step {
+            Step::Stopping | Step::BackingUp => 0,
             Step::Checking => 1,
             Step::Installing if steam.is_some() => 2,
             _ if steam.is_some() => 0,
@@ -560,6 +565,7 @@ impl Window {
             Step::Installing => first + 3,
             Step::Addons | Step::BackedUp => first + 3 + installer,
         };
+        let place = |step: Step| before.iter().position(|own| *own == step).unwrap_or(before.len() + after(step));
         let mut rows = vec![("setup.steps.downloadingJava", "setup.steps.downloadedJava"), ("setup.steps.installingJava", "setup.steps.installedJava")];
         rows.push(("setup.steps.downloading", "setup.steps.downloaded"));
         if software.steps == Steps::Program {
@@ -585,10 +591,16 @@ impl Window {
             rows.push(("release.settingUp", "release.setUp"));
             name = app.name.into();
         }
-        let rows = rows.into_iter().enumerate().map(|(row, (going, over))| {
+        let before = before.iter().map(|own| match own {
+            Step::Stopping => ("setup.steps.stopping", "setup.steps.stopped"),
+            _ => ("setup.steps.backingUp", "setup.steps.backedUp"),
+        });
+        let rows = before.chain(rows).enumerate().map(|(row, (going, over))| {
             let (at, status, share, of) = match far {
                 Far::Done => (usize::MAX, LoaderStatus::Success, None, None),
-                Far::Going(step @ (Step::Installing | Step::Runtime { here: true, .. }), ..) => (place(step), LoaderStatus::Indeterminate, None, None),
+                Far::Going(step @ (Step::Stopping | Step::Installing | Step::Runtime { here: true, .. }), ..) => {
+                    (place(step), LoaderStatus::Indeterminate, None, None)
+                }
                 Far::Going(Step::Looking, ..) if steam.is_some() => (0, LoaderStatus::Indeterminate, None, None),
                 Far::Going(step, share, of) => (place(step), LoaderStatus::Loading, share, of),
                 Far::Failed(step) => (place(step), LoaderStatus::Error, None, None),
@@ -618,7 +630,7 @@ impl Window {
         let mut choice = server.wanted.as_ref().unwrap_or(&server.choice).clone();
         choice.pack = choice.pack.filter(|_| of_pack);
         let (software, version) = called(server, &choice);
-        if let Some(app) = Self::steam_of(server).filter(|_| step != Step::BackedUp) {
+        if let Some(app) = Self::steam_of(server).filter(|_| !matches!(step, Step::Stopping | Step::BackingUp | Step::BackedUp)) {
             let words = match step {
                 Step::Looking => "steam.checkingSteam",
                 Step::Checking => "steam.checkingFiles",
@@ -629,6 +641,8 @@ impl Window {
             return WORDS.get(&self.lang, words, &[("name", &app.name)]);
         }
         let words = match step {
+            Step::Stopping => "setup.going.stopping",
+            Step::BackingUp => "setup.going.backingUp",
             Step::Looking => "setup.going.looking",
             Step::Pack | Step::Software | Step::Checking => "setup.going.software",
             Step::Addons => "setup.going.addons",
@@ -645,7 +659,7 @@ impl Window {
             key: "cancel".into(),
             variant: PaperButtonVariant::Text,
             disabled: away,
-            on_click: Action::new(Act::Do(id.into(), To::Stop)),
+            on_click: Action::new(Act::Do(id.into(), To::Stay)),
             children: nodes![self.say("common.cancel")],
             ..Default::default()
         }
@@ -684,7 +698,7 @@ impl Window {
                 _ => {}
             }
         }
-        let Some(Dialog::Switching { server: id, choice, had, begun }) = &mut self.dialog else { return };
+        let Some(Dialog::Switching { server: id, choice, had, begun, .. }) = &mut self.dialog else { return };
         let Some((_, server)) = crate::window::find(computers, id) else { return };
         let is_only = Self::has_releases(server) || Self::steam_of(server).is_some() || had.is_none();
         match &server.setup {

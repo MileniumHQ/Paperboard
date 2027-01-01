@@ -348,7 +348,8 @@ impl GameServer {
             Act::Game(game) => (window.draft, window.dialog) = (Draft::new(self.all.computers(), game), Some(Dialog::NewServer)),
             Act::Name => window.draft.name = text(),
             Act::Computer => (window.draft.computer, window.draft.of) = (text(), String::new()),
-            Act::Software => (window.draft.software, window.draft.version) = (text(), String::new()),
+            // It stays at the version that's chosen, for software that has it too
+            Act::Software => window.draft.software = text(),
             Act::Version => window.draft.version = text(),
             Act::Early => window.draft.early = value == true,
             Act::SeekVersion => window.draft.typed = text(),
@@ -593,7 +594,12 @@ impl GameServer {
             }
             Act::Change => {
                 if let (Page::Server(server), Some(choice)) = (&window.page, window.chosen(self.all.computers(), &self.catalog)) {
-                    window.dialog = Some(Dialog::Change { server: server.clone(), choice });
+                    window.dialog = Some(Dialog::Change { server: server.clone(), choice, back_up: true });
+                }
+            }
+            Act::BackUpFirst => {
+                if let Some(Dialog::Change { back_up, .. }) = &mut window.dialog {
+                    *back_up = value == true;
                 }
             }
             Act::Menu(menu) => window.menu = Some(menu),
@@ -666,7 +672,7 @@ impl GameServer {
                     To::Remove => "errors.remove",
                     To::Create { .. } => "errors.create",
                     To::SetUp(_) => "errors.setUp",
-                    To::Change(_) | To::Pack(_) => "errors.change",
+                    To::Change(_) | To::Switch { .. } | To::Pack(_) => "errors.change",
                     To::Order(ref order) => order_failed(order),
                     To::Set { .. } => "errors.option",
                     To::World(ref deed) => worlds::failed(deed),
@@ -681,7 +687,7 @@ impl GameServer {
                     To::BackUp { .. } | To::StopBackup => "errors.backUp",
                     To::RestartAfterCrash(_) | To::DailyRestart(_) | To::UpdateItself(_) => "errors.automation",
                     To::KeepAt(_) | To::Routine { .. } => "errors.schedule",
-                    To::Start { .. } | To::Agree | To::Stop | To::Restart => "errors.start",
+                    To::Start { .. } | To::Agree | To::Stop | To::Stay | To::Restart => "errors.start",
                 };
                 let then = match (&to, &window.dialog) {
                     (To::Restore(_), Some(Dialog::Backup { made, .. })) => Then::Say(Notice::Restored(*made)),

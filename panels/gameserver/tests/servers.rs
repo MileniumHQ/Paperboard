@@ -6,6 +6,7 @@ use std::{
     fs,
     io::Write,
     net::{TcpListener, UdpSocket},
+    os::unix::fs::symlink,
     path::Path,
     process::Command,
 };
@@ -178,6 +179,162 @@ async fn a_server_runs_goes_on_without_its_panel_and_keeps_its_port() {
     prints(&mut window, stream, "The server crashed (exit code 3)").await;
     prints(&mut window, stream, "Restarting in 5 seconds").await;
     assert!(window.toasts.is_empty(), "{:?}", window.toasts);
+}
+
+#[tokio::test]
+async fn a_server_that_runs_is_backed_up_switches_and_is_on_again() {
+    let a = host("a");
+    let urls = json!({ID: {"papermc": paper().await}});
+    fs::write(a.computer.dir.path().join("local/endpoints.json"), urls.to_string()).unwrap();
+    let file = a.computer.dir.path().join("configs").join(format!("{ID}.json"));
+    let set = |version: &str| {
+        let mut all: Value = store::load(&file).unwrap().unwrap();
+        all["servers"][0]["settings"]["version"] = version.into();
+        store::save(&file, &all).unwrap();
+    };
+    set("1.21.3");
+    fs::write(a.server.join("eula.txt"), "eula=true\n").unwrap();
+    let starts = || fs::read_to_string(a.server.join("args")).unwrap_or_default().lines().count();
+    let jar = || fs::read_to_string(a.server.join("server.jar")).unwrap();
+
+    let mut window = a.computer.window().await;
+    window.open();
+    show_soon(&mut window, "Server a").await;
+    press_soon(&mut window, "Start").await;
+    window.until(|own| has(own, "0 / 20")).await;
+    choose(&window, "pages", "versions");
+    window.until(|own| version(own) == Some("1.21.3".into())).await;
+    // Those that no build is ready for come when asked for
+    assert!(!has(&window, "1.21.5"));
+    window.act("PaperCheckbox", |own| own["key"] == "early", "onChange", true.into());
+    window.until(|own| has(own, "1.21.5") && has(own, "\"beta\"") && has(own, "\"snapshot\"")).await;
+
+    // It's left alone when someone thinks better of it
+    choose(&window, "version", "1.21.4");
+    press_soon(&mut window, "Switch to Paper 1.21.4").await;
+    window.until(|own| has(own, "There is no undo") && has(own, "stops for this and starts again")).await;
+    press(&window, "Switch anyway");
+    window.until(|own| has(own, "Version switched")).await;
+    assert_eq!((jar().as_str(), fs::read_to_string(a.server.join("world.dat")).unwrap().as_str()), ("a server", "saved\n"));
+    // Its plugins are for this software too
+    assert!(!has(&window, "won't load here"));
+    press_ready(&mut window, "done").await;
+    soon(|| starts() == 2).await;
+    window.until(|own| has(own, "Installed: Paper 1.21.4")).await;
+    choose(&window, "pages", "overview");
+    window.until(|own| has(own, "0 / 20")).await;
+    choose(&window, "pages", "backups");
+    window.until(|own| own.all("PaperSettingItem").iter().any(|own| own["description"].as_str().is_some_and(|own| own.starts_with("Made by hand")))).await;
+
+    // One that can't be had leaves it off until someone has seen why, and on after that
+    choose(&window, "pages", "versions");
+    window.until(|own| version(own) == Some("1.21.4".into())).await;
+    choose(&window, "version", "1.21.3");
+    press_soon(&mut window, "Switch to Paper 1.21.3").await;
+    window.until(|own| has(own, "1.21.3 is older than 1.21.4")).await;
+    window.act("PaperCheckbox", |own| own["key"] == "back up", "onChange", false.into());
+    window.until(|own| own.all("PaperCheckbox").iter().any(|own| own["key"] == "back up" && own["checked"] == false)).await;
+    press(&window, "Switch anyway");
+    window.until(|own| has(own, "Couldn't switch versions")).await;
+    assert_eq!((starts(), jar().as_str()), (2, "a server"));
+    press(&window, "Dismiss");
+    soon(|| starts() == 3).await;
+    window.until(|own| own.all("PaperModal").is_empty()).await;
+    assert!(window.toasts.is_empty(), "{:?}", window.toasts);
+}
+
+#[tokio::test]
+async fn a_switch_that_something_gets_in_the_way_of_leaves_the_server_as_it_was() {
+    let mut a = host("a");
+    let home = a.computer.dir.path().to_path_buf();
+    let urls = json!({ID: {"papermc": paper().await}});
+    fs::write(home.join("local/endpoints.json"), urls.to_string()).unwrap();
+    fs::write(a.server.join("eula.txt"), "eula=true\n").unwrap();
+    // It takes its time to stop
+    let java = home.join("packages/java-21/bin/java");
+    fs::write(&java, JAVA.replace("stop) say", "stop) while [ -e slow ]; do sleep 0.05; done; say")).unwrap();
+    let server = a.server.clone();
+    let starts = || fs::read_to_string(server.join("args")).unwrap_or_default().lines().count();
+    let switch = async |window: &mut Window, to: &str| {
+        choose(window, "pages", "versions");
+        window.until(|own| version(own) == Some("1.21.4".into())).await;
+        choose(window, "version", to);
+        press_soon(window, &format!("Switch to Paper {to}")).await;
+        press_ready(window, "sure").await;
+    };
+
+    let mut window = a.computer.window().await;
+    window.open();
+    show_soon(&mut window, "Server a").await;
+    press_soon(&mut window, "Start").await;
+    window.until(|own| has(own, "0 / 20")).await;
+
+    // Paperboard starts anew while it stops
+    fs::write(server.join("slow"), "").unwrap();
+    switch(&mut window, "1.21.3").await;
+    window.until(|own| has(own, "Stopping")).await;
+    a.computer.stop();
+    a.computer.again();
+    let mut window = a.computer.window().await;
+    window.open();
+    show_soon(&mut window, "Server a").await;
+    fs::remove_file(server.join("slow")).unwrap();
+    soon(|| starts() == 2).await;
+    window.until(|own| has(own, "0 / 20")).await;
+
+    // Not all of it can be backed up
+    symlink("world.dat", server.join("link")).unwrap();
+    switch(&mut window, "1.21.3").await;
+    window.until(|own| has(own, "there's no backup") && has(own, "one/link")).await;
+    fs::remove_file(server.join("link")).unwrap();
+    let dismiss = window.all("PaperButton").into_iter().find(|own| own["key"] == "dismiss").unwrap()["onClick"].clone();
+    press(&window, "Dismiss");
+    soon(|| starts() == 3).await;
+    window.until(|own| own.all("PaperModal").is_empty()).await;
+    choose(&window, "pages", "overview");
+    window.until(|own| has(own, "0 / 20")).await;
+    // Someone else says so later
+    window.say(&ViewMessage::Act { on: Action::new(&dismiss), value: Value::Null });
+    let own = console(&mut window).await;
+    type_in(&window, "still here");
+    prints(&mut window, own, "INFO]: still here").await;
+
+    // What's due by itself waits, so the one from before this is there to stay
+    fs::write(server.join("slow"), "").unwrap();
+    switch(&mut window, "1.21.3").await;
+    window.until(|own| has(own, "Stopping")).await;
+    window.run("set-routine-backups", json!({"server": "one", "hours": 6, "keep": 1})).await.unwrap();
+    fs::remove_file(server.join("slow")).unwrap();
+    window.until(|own| has(own, "Couldn't switch versions")).await;
+    // There's none of the time when it couldn't all be backed up
+    let all = window.read("backups", json!({"server": "one"})).await.unwrap();
+    assert_eq!(all.as_array().unwrap().iter().filter(|own| own["name"].is_null()).count(), 1, "{all}");
+    // Another version that's chosen for it now that it's off is nothing to start it for
+    let install = json!({"server": "one", "software": "paper", "version": "1.21.4"});
+    // The one that was due is made first
+    for tries in 0.. {
+        let Err(why) = window.run("install-software", install.clone()).await else { break };
+        assert!(tries < 500 && why.contains("Something else is being done"), "{why}");
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert_eq!(starts(), 3);
+
+    // One that someone had stopped already stays off
+    window.run("stop-routine-backups", json!({"server": "one"})).await.unwrap();
+    choose(&window, "pages", "overview");
+    press_soon(&mut window, "Start").await;
+    window.until(|own| has(own, "0 / 20")).await;
+    fs::write(server.join("slow"), "").unwrap();
+    press(&window, "Stop");
+    window.until(|own| own.all("PaperButton").iter().any(|own| own["busy"] == true)).await;
+    switch(&mut window, "1.21.3").await;
+    fs::remove_file(server.join("slow")).unwrap();
+    window.until(|own| has(own, "Couldn't switch versions")).await;
+    press(&window, "Dismiss");
+    window.until(|own| own.all("PaperModal").is_empty()).await;
+    choose(&window, "pages", "overview");
+    window.until(|own| has(own, "\"Start\"")).await;
+    assert_eq!(starts(), 4);
 }
 
 #[tokio::test]
@@ -1828,6 +1985,8 @@ async fn a_server_goes_to_pumpkin_and_back_with_a_world_for_each() {
     press(&window, "Start");
     window.until(|own| own.toasts.iter().any(|toast| toast.contains("would damage it"))).await;
     fs::write(a.server.join("pumpkin.toml"), settings.replace("Hi from a", "Hi again")).unwrap();
+    press(&window, "Start");
+    window.until(|own| has(own, "1 / 7")).await;
 
     choose(&window, "pages", "versions");
     window.until(|own| software(own).is_some()).await;
@@ -1837,4 +1996,12 @@ async fn a_server_goes_to_pumpkin_and_back_with_a_world_for_each() {
     let own = read("server.properties");
     assert!(own.contains("motd=Hi again") && own.contains("level-name=world") && own.contains(&format!("server-port={}", a.port)), "{own}");
     assert!(a.server.join("pumpkin/level.dat").exists() && read("world/level.dat").contains("GameRules"));
+    // This one has terms that nobody accepted yet
+    let problems = window.problems().await.to_string();
+    assert!(problems.contains("Server a") && problems.contains("Mojang"), "{problems}");
+    choose(&window, "pages", "overview");
+    press_soon(&mut window, "Start").await;
+    press_soon(&mut window, "Accept & Start").await;
+    window.until(|own| has(own, "0 / 20")).await;
+    assert_eq!(window.problems().await, json!([]));
 }

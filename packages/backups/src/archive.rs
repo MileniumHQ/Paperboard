@@ -85,6 +85,10 @@ pub fn look(root: &Path, paths: &[String], exclude: &[String], skip: &[String]) 
             }
             continue;
         }
+        if about.is_symlink() {
+            found.left_out.push(path);
+            continue;
+        }
         if !about.is_dir() {
             continue;
         }

@@ -44,6 +44,7 @@ impl Trial {
             paths: vec![String::new()],
             exclude: vec!["cache/big".into()],
             skip: vec!["session.lock".into()],
+            whole: false,
             data: json!({ "port": 1 }),
             computer: Maker { id: "c-1".into(), name: "One".into() },
         }

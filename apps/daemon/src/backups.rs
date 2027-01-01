@@ -542,7 +542,7 @@ impl Job {
     }
 
     fn make(&self, want: BackupWant) -> Result<BackupNews> {
-        let BackupWant::Make { target, name, label, root, paths, mut exclude, mut skip, data } = want else { return Err(problem("cannotBe")) };
+        let BackupWant::Make { target, name, label, root, paths, mut exclude, mut skip, whole, data } = want else { return Err(problem("cannotBe")) };
         let chosen = self.shop.choices.now()?.of(&self.by.panel);
         let chosen = target.as_deref().and_then(|target| chosen.get(target)).or_else(|| chosen.get(""));
         let place = match chosen {
@@ -564,7 +564,7 @@ impl Job {
         let (panel, version) = (self.by.panel.clone(), Some(self.by.version.clone()));
         let busy = self.shop.busy(&place.shown.id, folder_of(&panel, target.as_deref()));
         let _busy = locked(&busy);
-        let wanted = Wanted { panel, version, target, name, label, root, elsewhere, paths, exclude, skip, data, computer };
+        let wanted = Wanted { panel, version, target, name, label, root, elsewhere, paths, exclude, skip, whole, data, computer };
         let (record, mut left_out) = backups.make(&wanted, &mut |step, done, of| self.step(step, done, of))?;
         left_out.truncate(LEFT_OUT);
         Ok(BackupNews::Done { backup: Some(Box::new((&record).into())), left_out, files: Vec::new(), data: Value::Null })

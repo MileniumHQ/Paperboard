@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use super::{
     at,
-    launch::{OLDEST, numbers},
+    launch::{OLDEST, numbers, place},
     pumpkin,
 };
 use crate::{
@@ -60,17 +60,7 @@ pub enum Kind {
 fn tidy(all: impl IntoIterator<Item = Version>) -> Vec<Version> {
     let plain = |id: &str| id.bytes().all(|byte| byte.is_ascii_alphanumeric() || b".-".contains(&byte));
     let mut own: Vec<_> = all.into_iter().filter(|own| plain(&own.id) && numbers(&own.id).is_some_and(|own| own >= OLDEST)).collect();
-    own.sort_by_cached_key(|own| {
-        // 1.21.9 comes after 1.21.9-rc1, that after -pre4, and that after -pre3
-        let stage = match own.id.split_once('-') {
-            None => 3,
-            Some((_, rest)) if rest.starts_with("rc") => 2,
-            Some((_, rest)) if rest.starts_with("pre") => 1,
-            Some(_) => 0,
-        };
-        let count: u32 = own.id.rsplit(|c: char| !c.is_ascii_digit()).next().and_then(|count| count.parse().ok()).unwrap_or_default();
-        Reverse((numbers(&own.id), stage, count))
-    });
+    own.sort_by_cached_key(|own| Reverse(place(&own.id)));
     own.dedup_by(|a, b| a.id == b.id);
     own
 }
@@ -87,7 +77,15 @@ pub async fn versions(software: &str, endpoints: &Endpoints) -> Result<Vec<Versi
                 versions: BTreeMap<String, Vec<String>>,
             }
             let found: Project = fetch::json(&format!("{}/projects/paper", at(endpoints, "papermc")?)).await?;
-            found.versions.into_values().flatten().map(|id| Version { early: id.contains('-'), id }).collect()
+            let mut all = tidy(found.versions.into_values().flatten().map(|id| Version { early: id.contains('-'), id }));
+            // The newest ones are listed long before any build of them is ready
+            for own in all.iter_mut().filter(|own| !own.early) {
+                own.early = !paper(&own.id, endpoints).await?.iter().any(Paper::is_ready);
+                if !own.early {
+                    break;
+                }
+            }
+            all
         }
         // One that isn't for every computer is refused where it's installed
         pumpkin::ID => pumpkin::releases(endpoints).await?.into_iter().map(|own| Version { early: own.build.contains('-'), id: own.game }).collect(),
@@ -129,17 +127,10 @@ pub async fn build(software: &'static Software, version: &str, wanted: Option<&s
             Build { id: None, url: text(&own["url"]).with_context(none)?, check: Check::Sha1(text(&own["sha1"]).with_context(unchecked)?), kind: Kind::Jar }
         }
         "paper" => {
-            #[derive(Deserialize)]
-            struct Builds {
-                builds: Vec<u32>,
-            }
-            let own = format!("{}/projects/paper/versions/{version}", at(endpoints, "papermc")?);
-            let found: Builds = fetch::json(&own).await?;
-            let id = found.builds.iter().max().with_context(none)?;
-            let found: Value = fetch::json(&format!("{own}/builds/{id}")).await?;
-            let own = &found["downloads"]["server:default"];
-            let check = Check::Sha256(text(&own["checksums"]["sha256"]).with_context(unchecked)?);
-            Build { id: Some(id.to_string()), url: text(&own["url"]).with_context(none)?, check, kind: Kind::Jar }
+            let own = paper(version, endpoints).await?.into_iter().max_by_key(|own| (own.is_ready(), own.id)).with_context(none)?;
+            let file = &own.downloads["server:default"];
+            let check = Check::Sha256(text(&file["checksums"]["sha256"]).with_context(unchecked)?);
+            Build { id: Some(own.id.to_string()), url: text(&file["url"]).with_context(none)?, check, kind: Kind::Jar }
         }
         pumpkin::ID => {
             let mut all = pumpkin::releases(endpoints).await?;
@@ -178,7 +169,8 @@ pub async fn build(software: &'static Software, version: &str, wanted: Option<&s
             }
             let builds = forge(endpoints).await?.remove(version).with_context(none)?;
             let found: Promotions = fetch::json(&format!("{}/promotions_slim.json", forge_files(endpoints)?)).await?;
-            let id = match wanted {
+            // A modpack can want one that doesn't start. Its mods run on the others of that version too
+            let id = match wanted.filter(|id| forge_starts(version, id)) {
                 Some(id) => builds.contains(&format!("{version}-{id}")).then(|| id.to_string()),
                 None => pick_forge(version, &builds, &found.promos),
             };
@@ -209,6 +201,25 @@ struct Listed {
 
 fn manifest(endpoints: &Endpoints) -> Result<String> {
     Ok(format!("{}/mc/game/version_manifest_v2.json", at(endpoints, "minecraft-versions")?))
+}
+
+/// One of Paper's builds.
+#[derive(Deserialize)]
+struct Paper {
+    id: u32,
+    channel: String,
+    downloads: Value,
+}
+
+impl Paper {
+    /// Others are `ALPHA` and `BETA`, which can still break a world.
+    fn is_ready(&self) -> bool {
+        ["STABLE", "RECOMMENDED"].contains(&self.channel.as_str())
+    }
+}
+
+async fn paper(version: &str, endpoints: &Endpoints) -> Result<Vec<Paper>> {
+    Ok(fetch::json(&format!("{}/projects/paper/versions/{version}/builds", at(endpoints, "papermc")?)).await?)
 }
 
 /// The checksum beside a file, in one of its own.
@@ -254,9 +265,23 @@ fn forge_files(endpoints: &Endpoints) -> Result<String> {
     Ok(format!("{}/net/minecraftforge/forge", at(endpoints, "forge-files")?))
 }
 
-/// Its builds for each version of Minecraft, the oldest first, as `1.21.1-52.1.0`.
+/// Its builds that start, the first and the one after the last of them, where others of a version don't: they want
+/// something of Java that's gone since 8u321 and 17.0.2. 1.16.4 has none that starts.
+const FORGE_STARTS: [(&str, [u32; 3], [u32; 3]); 4] =
+    [("1.16.3", [34, 0, 0], [34, 1, 27]), ("1.16.4", [36, 0, 0], [36, 0, 0]), ("1.16.5", [36, 2, 26], [37, 0, 0]), ("1.17.1", [37, 0, 75], [38, 0, 0])];
+
+fn forge_starts(version: &str, id: &str) -> bool {
+    let own = numbers(id);
+    FORGE_STARTS.iter().filter(|(game, ..)| *game == version).all(|(_, first, end)| own.is_some_and(|own| (*first..*end).contains(&own)))
+}
+
+/// Its builds for each version of Minecraft that start, the oldest first, as `1.21.1-52.1.0`.
 async fn forge(endpoints: &Endpoints) -> Result<BTreeMap<String, Vec<String>>> {
-    Ok(fetch::json(&format!("{}/maven-metadata.json", forge_files(endpoints)?)).await?)
+    let mut all: BTreeMap<String, Vec<String>> = fetch::json(&format!("{}/maven-metadata.json", forge_files(endpoints)?)).await?;
+    for (version, builds) in &mut all {
+        builds.retain(|own| own.strip_prefix(version.as_str()).and_then(|own| own.strip_prefix('-')).is_some_and(|id| forge_starts(version, id)));
+    }
+    Ok(all)
 }
 
 /// The one its makers recommend, or else the latest.
@@ -280,6 +305,13 @@ mod tests {
     }
 
     #[test]
+    fn a_version_comes_after_those_that_led_to_it() {
+        let is_older = |version, than| place(version) < place(than);
+        assert!(is_older("1.21.9-rc1", "1.21.9") && is_older("1.21.9-pre4", "1.21.9-rc1") && is_older("1.21.8", "1.21.9-pre4"));
+        assert!(!is_older("1.21.10", "1.21.9") && !is_older("1.21.4", "1.21.4"));
+    }
+
+    #[test]
     fn neoforge_and_forge_builds_are_for_the_right_version() {
         let game = |id| read_neoforge(id).map(|own| (own.game, own.ready));
         let is = |game: &str, ready| Some((game.to_string(), ready));
@@ -296,5 +328,12 @@ mod tests {
         // One that isn't there can't be got
         assert_eq!(pick(&[("1.21.1-recommended", "53.0.0")]).as_deref(), Some("52.1.2"));
         assert_eq!(pick_forge("1.21.1", &[], &promotions(&[])), None);
+    }
+
+    #[test]
+    fn forge_builds_that_cannot_start_are_left_out() {
+        let starts = [("1.16.2", "33.0.61"), ("1.16.3", "34.1.0"), ("1.16.5", "36.2.26"), ("1.17.1", "37.0.75"), ("1.7.10", "10.13.4.1614-1.7.10")];
+        let fail = [("1.16.3", "34.1.42"), ("1.16.4", "35.1.4"), ("1.16.5", "36.2.20"), ("1.17.1", "37.0.70")];
+        assert_eq!((starts.map(|(version, id)| forge_starts(version, id)), fail.map(|(version, id)| forge_starts(version, id))), ([true; 5], [false; 4]));
     }
 }
