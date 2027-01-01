@@ -484,6 +484,7 @@ async fn back_up(backups: &Backups, own: &Guarded, here: Here, by_hand: bool, at
         paths: vec![String::new()],
         exclude: Vec::new(),
         skip: vec![TRASH.into()],
+        whole: false,
         data: Value::Null,
     };
     let (_, left_out) = backups.make(want, &own.lang, news).await.map_err(|NoBackup { why, .. }| why)?;

@@ -279,7 +279,7 @@ impl Own {
             if self.list.servers.iter().any(|own| own.id == id && own.comes_back != comes_back)
                 && let Err(error) = self.schedule(&id, |own| own.comes_back = comes_back)
             {
-                eprintln!("whether {id} comes back isn't written down: {error:#}");
+                self.report(panel, &id, &error);
             }
         }
         next
@@ -290,10 +290,14 @@ impl Own {
             server.setup = None;
         }
         if let Err(error) = self.start(panel, id, agree) {
-            // Nobody may be looking at its console
-            let name = self.find(id).map(|own| own.saved.name.clone()).unwrap_or_default();
-            panel.reports().wrong(&format!("runs/{id}"), as_is(&name), as_is(&format!("{error:#}")));
+            self.report(panel, id, &error);
         }
+    }
+
+    /// Nobody may be looking at the server when this goes wrong.
+    fn report(&mut self, panel: &mut Panel, id: &str, error: &Error) {
+        let name = self.find(id).map(|own| own.saved.name.clone()).unwrap_or_default();
+        panel.reports().wrong(&format!("runs/{id}"), as_is(&name), as_is(&format!("{error:#}")));
     }
 
     fn look_again(&mut self) {
@@ -781,8 +785,7 @@ impl Own {
             }
             Next::Start => {
                 if let Err(error) = self.start(panel, &id, false) {
-                    // Its console has it too
-                    eprintln!("{id} didn't start again: {error:#}");
+                    self.report(panel, &id, &error);
                 }
             }
         }

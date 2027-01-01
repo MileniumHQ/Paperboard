@@ -10,6 +10,7 @@
         "notGiven": "Esta computadora aún no puede usar “{name}”. Enciende la computadora en la que se agregó.",
         "tooManyPlaces": "Paperboard no guarda más de {most} lugares para copias de seguridad.",
         "noPlace": "Primero elige dónde se guardan las copias de seguridad.",
+        "notWhole": "No se pudo hacer una copia de seguridad de esto, así que no hay ninguna: {files}",
         "placesUnreadable": "No se puede leer dónde se guardan las copias de seguridad: {error}"
     }
 }

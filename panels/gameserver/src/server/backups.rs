@@ -18,9 +18,6 @@ const TRIES: u32 = 3;
 /// What tells those that were due from those that someone made, which stay. v0.5's own.
 pub const ROUTINE: &str = "Routine backup";
 
-/// How many files are named that couldn't be backed up.
-const NAMED: usize = 3;
-
 /// The backup that's made, or put back.
 pub struct Under {
     /// What's heard of an earlier one doesn't count.
@@ -211,6 +208,8 @@ impl Server {
         if self.under.is_some() || self.is_busy() {
             bail!(self.word("backups.busy", &[]));
         }
+        // Software that it couldn't get is of no matter now
+        (self.moving, self.setup) = (None, None);
         self.begin_under(BackingStep::Loading, Doing::Restore { brought: None }, ticket);
         let into = Restoring::of(&self.saved.id).begin();
         let (backups, saved, lang) = (self.backups.clone(), self.saved.clone(), self.lang.clone());
@@ -286,8 +285,8 @@ impl Server {
                 });
             }
             (BackingStep::Stopping, _) if status != Status::Offline && status != Status::Stopping => {
-                under.starts = true;
                 self.stop(false);
+                self.under.iter_mut().for_each(|own| own.starts = true);
             }
             _ => {}
         }
@@ -336,22 +335,18 @@ impl Server {
             paths: vec![self.saved.directory.clone()],
             exclude,
             skip: self.runs().iter().flat_map(|runs| runs.not_backed_up()).map(ToString::to_string).collect(),
+            // What comes next can change all of it
+            whole: self.backs_up_to_move(),
             data: json!({ "game": self.saved.game, "settings": self.saved.settings }),
         };
         let lang = routine.as_ref().map(|own| own.lang.clone()).filter(|lang| !lang.is_empty()).unwrap_or_else(|| self.lang.clone());
         let backups = self.backups.clone();
-        // What comes next can change all of it
-        let is_whole = self.backs_up_to_move();
         self.work(|tell| async move {
             let went = async {
                 if let Some(place) = place {
                     backups.keep_at(Some(id.clone()), place, &lang).await?;
                 }
-                let (made, left_out) = backups.make(want, &lang, |news| tell_of(&tell, news)).await?;
-                if is_whole && !left_out.is_empty() {
-                    let files = left_out.iter().take(NAMED).map(String::as_str).collect::<Vec<_>>().join(", ");
-                    return Err(NoBackup { why: WORDS.get(&lang, "backups.notWhole", &[("files", &files)]), away: false });
-                }
+                let (made, _) = backups.make(want, &lang, |news| tell_of(&tell, news)).await?;
                 if let Some(Routine { keep, at, .. }) = routine {
                     let why = |no: NoBackup| WORDS.get(&lang, "backups.notPruned", &[("error", &no.why)]);
                     backups.prune(&id, &at, ROUTINE, keep, &lang).await.map_err(|no| NoBackup { why: why(no), away: false })?;
@@ -403,7 +398,7 @@ impl Server {
 
     /// Someone stopped it for good.
     pub(super) fn stay_stopped(&mut self) {
-        self.under.iter_mut().filter(|own| matches!(own.what, Doing::Make { .. })).for_each(|own| own.starts = false);
+        self.under.iter_mut().for_each(|own| own.starts = false);
     }
 
     pub fn stop_backup(&mut self) -> Result<()> {

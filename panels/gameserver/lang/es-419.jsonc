@@ -241,7 +241,6 @@
         "removeBody": "Se elimina de {location}.",
         "busy": "Se está haciendo otra cosa con este servidor. Inténtalo de nuevo cuando termine.",
         "unwritten": "El servidor no terminó de guardar su mundo a tiempo.",
-        "notWhole": "No se cambió nada, porque no se pudo hacer una copia de seguridad de esto: {files}",
         "notPruned": "Se hizo la copia de seguridad, pero no se pudieron eliminar las más antiguas: {error}",
         "noServer": "Esta no es una copia de seguridad de un servidor.",
         "otherGame": "Esta es una copia de seguridad del servidor de otro juego.",

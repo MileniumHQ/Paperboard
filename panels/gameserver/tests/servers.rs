@@ -285,7 +285,7 @@ async fn a_switch_that_something_gets_in_the_way_of_leaves_the_server_as_it_was(
     // Not all of it can be backed up
     symlink("world.dat", server.join("link")).unwrap();
     switch(&mut window, "1.21.3").await;
-    window.until(|own| has(own, "couldn't be backed up") && has(own, "one/link")).await;
+    window.until(|own| has(own, "there's no backup") && has(own, "one/link")).await;
     fs::remove_file(server.join("link")).unwrap();
     let dismiss = window.all("PaperButton").into_iter().find(|own| own["key"] == "dismiss").unwrap()["onClick"].clone();
     press(&window, "Dismiss");
@@ -306,12 +306,35 @@ async fn a_switch_that_something_gets_in_the_way_of_leaves_the_server_as_it_was(
     window.run("set-routine-backups", json!({"server": "one", "hours": 6, "keep": 1})).await.unwrap();
     fs::remove_file(server.join("slow")).unwrap();
     window.until(|own| has(own, "Couldn't switch versions")).await;
-    // The other one is without what couldn't be backed up
+    // There's none of the time when it couldn't all be backed up
     let all = window.read("backups", json!({"server": "one"})).await.unwrap();
-    assert_eq!(all.as_array().unwrap().iter().filter(|own| own["name"].is_null()).count(), 2, "{all}");
+    assert_eq!(all.as_array().unwrap().iter().filter(|own| own["name"].is_null()).count(), 1, "{all}");
     // Another version that's chosen for it now that it's off is nothing to start it for
-    window.run("install-software", json!({"server": "one", "software": "paper", "version": "1.21.4"})).await.unwrap();
+    let install = json!({"server": "one", "software": "paper", "version": "1.21.4"});
+    // The one that was due is made first
+    for tries in 0.. {
+        let Err(why) = window.run("install-software", install.clone()).await else { break };
+        assert!(tries < 500 && why.contains("Something else is being done"), "{why}");
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
     assert_eq!(starts(), 3);
+
+    // One that someone had stopped already stays off
+    window.run("stop-routine-backups", json!({"server": "one"})).await.unwrap();
+    choose(&window, "pages", "overview");
+    press_soon(&mut window, "Start").await;
+    window.until(|own| has(own, "0 / 20")).await;
+    fs::write(server.join("slow"), "").unwrap();
+    press(&window, "Stop");
+    window.until(|own| own.all("PaperButton").iter().any(|own| own["busy"] == true)).await;
+    switch(&mut window, "1.21.3").await;
+    fs::remove_file(server.join("slow")).unwrap();
+    window.until(|own| has(own, "Couldn't switch versions")).await;
+    press(&window, "Dismiss");
+    window.until(|own| own.all("PaperModal").is_empty()).await;
+    choose(&window, "pages", "overview");
+    window.until(|own| has(own, "\"Start\"")).await;
+    assert_eq!(starts(), 4);
 }
 
 /// One that runs on Java 8.

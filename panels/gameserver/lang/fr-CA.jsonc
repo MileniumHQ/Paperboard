@@ -241,7 +241,6 @@
         "removeBody": "Elle est supprimée de {location}.",
         "busy": "Une autre opération est en cours sur ce serveur. Réessayez quand elle sera terminée.",
         "unwritten": "Le serveur n’a pas fini d’enregistrer son monde à temps.",
-        "notWhole": "Rien n’a été changé, car ces éléments n’ont pas pu être sauvegardés : {files}",
         "notPruned": "La sauvegarde a été faite, mais les plus anciennes n’ont pas pu être supprimées : {error}",
         "noServer": "Ce n’est pas la sauvegarde d’un serveur.",
         "otherGame": "C’est la sauvegarde du serveur d’un autre jeu.",
