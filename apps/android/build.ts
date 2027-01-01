@@ -8,6 +8,7 @@ import { cp, mkdir, readdir, readFile, rm, stat } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { licenses, type Brought } from "./licenses";
 
 const NDK = "28.2.13676358";
 const API = 29;
@@ -45,6 +46,8 @@ const GLIBC = {
 const ASKED_FOR = /^(?!lib(asan|hwasan|lsan|tsan|ubsan|gfortran|quadmath|itm)\.).+\.so\.\d+$/;
 /** Where Termux built it to look, and what it looks at here instead, which the app writes. */
 const LOOKS_AT = ["resolv.conf", "hosts"].map((name) => [`/data/data/com.termux/files/usr/glibc/etc/${name}`, `/data/data/dev.paperboard.android/files/${name}`]);
+/** The day that what's changed in the library was last different, which its license asks to be told with it. */
+const LOOKS_AT_SINCE = "2026-12-31";
 const GRADLE = { version: "8.11.1", sha256: "f397b287023acdba1e9f6fc5ea72d22dd63669d59ed4a289a29b1a76eee151c6" };
 const PROGRAMS = { daemon: "papercrane", gameserver: "gameserver", terminal: "terminal", drive: "drive" };
 
@@ -136,15 +139,30 @@ async function panels() {
 /** The loader goes among the app's libraries, as it's run. The rest is only loaded, so it's unpacked into the app's data. */
 async function glibc() {
     const { loader, packages } = GLIBC[arch as "aarch64" | "x86_64"];
-    const unpacked = join(work, "glibc-debs");
-    await mkdir(unpacked, { recursive: true });
-    for (const [file, sha256] of packages) await $`dpkg-deb -x ${await download(`${GLIBC.from}/${file}`, sha256!)} ${unpacked}`;
-    const from = join(unpacked, "data/data/com.termux/files/usr/glibc/lib");
     const folder = join(work, "glibc");
     await mkdir(folder, { recursive: true });
-    for (const name of await readdir(from)) if (ASKED_FOR.test(name)) await $`cp -L ${join(from, name)} ${folder}`;
-    // Without one, Java writes `?` for every letter that English doesn't have
-    await cp(join(from, "locale/C.utf8"), join(folder, "locale/C.utf8"), { recursive: true });
+    const brought: Brought[] = [];
+    for (const [file, sha256] of packages) {
+        const deb = await download(`${GLIBC.from}/${file}`, sha256!);
+        const said = async (field: string) => (await $`dpkg-deb -f ${deb} ${field}`.text()).trim();
+        const part: Brought = { name: await said("Package"), version: await said("Version"), files: [] };
+        const unpacked = join(work, "glibc-debs", part.name);
+        await mkdir(unpacked, { recursive: true });
+        await $`dpkg-deb -x ${deb} ${unpacked}`;
+        const from = join(unpacked, "data/data/com.termux/files/usr/glibc/lib");
+        for (const name of (await readdir(from)).sort()) {
+            if (!ASKED_FOR.test(name)) continue;
+            await $`cp -L ${join(from, name)} ${folder}`;
+            part.files.push(name === loader ? `${name} (libld.so)` : name);
+        }
+        if (part.name === "glibc") {
+            // Without one, Java writes `?` for every letter that English doesn't have
+            await cp(join(from, "locale/C.utf8"), join(folder, "locale/C.utf8"), { recursive: true });
+            part.files.push("locale/C.utf8");
+            part.changed = { file: "libc.so.6", on: LOOKS_AT_SINCE, paths: LOOKS_AT };
+        }
+        brought.push(part);
+    }
     await cp(join(folder, loader), join(libraries, "libld.so"));
     await rm(join(folder, loader));
 
@@ -157,6 +175,7 @@ async function glibc() {
     }
     await Bun.write(library, bytes);
     await $`zip -qr ${join(assets, "glibc.zip")} .`.cwd(folder);
+    await licenses(brought, join(assets, "licenses"), download);
 }
 
 async function ask(url: string) {

@@ -2,14 +2,12 @@ package dev.paperboard.android;
 
 import android.Manifest;
 import android.annotation.SuppressLint;
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
-import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -18,7 +16,6 @@ import android.os.PowerManager;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
-import android.view.WindowInsets;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -31,12 +28,11 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 /** The window: the same page that a browser gets from Papercrane, in a view of the system's. */
-public final class MainActivity extends Activity implements DaemonService.Watcher {
+public final class MainActivity extends Screen implements DaemonService.Watcher {
     private static final int NOTIFICATIONS = 1;
     private static final int FILES = 2;
     private static final int ALL_FILES = 3;
 
-    private FrameLayout root;
     private WebView web;
     private String shown;
     private ValueCallback<Uri[]> choosing;
@@ -44,14 +40,6 @@ public final class MainActivity extends Activity implements DaemonService.Watche
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
-        root = new FrameLayout(this);
-        // The window reaches under the system's bars and the keyboard, and the page mustn't
-        root.setOnApplyWindowInsetsListener((view, insets) -> {
-            Insets taken = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
-            view.setPadding(taken.left, taken.top, taken.right, taken.bottom);
-            return WindowInsets.CONSUMED;
-        });
-        setContentView(root);
         wait(new ProgressBar(this));
         // Android 13 shows no notification, and so no way to quit, until it's allowed
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -161,14 +149,6 @@ public final class MainActivity extends Activity implements DaemonService.Watche
                 .setPositiveButton(R.string.open_settings, (dialog, which) -> open(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)))
                 .setNegativeButton(R.string.not_now, null)
                 .show();
-        }
-    }
-
-    private void open(Intent intent) {
-        try {
-            startActivity(intent);
-        } catch (ActivityNotFoundException missing) {
-            Toast.makeText(this, R.string.cant_open, Toast.LENGTH_LONG).show();
         }
     }
 

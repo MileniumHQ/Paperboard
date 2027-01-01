@@ -29,7 +29,16 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
+        <!-- A shortcut ends what else is in its task, so it has one of its own and the page stays loaded -->
+        <activity
+            android:name=".LicensesActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|density"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="@string/licenses"
+            android:taskAffinity="dev.paperboard.android.licenses" />
         <service android:name=".DaemonService" android:exported="false" android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"

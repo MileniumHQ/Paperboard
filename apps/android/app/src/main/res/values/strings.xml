@@ -12,4 +12,6 @@
     <string name="cant_open">This phone has nothing to open that with</string>
     <string name="files_title">Show your files in Drive</string>
     <string name="files_text">Drive can show and manage the files on this phone. To allow that, turn on “Allow access to manage all files” for Paperboard.</string>
+    <string name="licenses">Licenses</string>
+    <string name="licenses_page">en.html</string>
 </resources>

@@ -12,4 +12,6 @@
     <string name="cant_open">Ce téléphone n’a rien pour ouvrir ça</string>
     <string name="files_title">Voir vos fichiers dans Drive</string>
     <string name="files_text">Drive peut afficher et gérer les fichiers de ce téléphone. Pour l’autoriser, activez « Autoriser l’accès à la gestion de tous les fichiers » pour Paperboard.</string>
+    <string name="licenses">Licences</string>
+    <string name="licenses_page">fr-CA.html</string>
 </resources>

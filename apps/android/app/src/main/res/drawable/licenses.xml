@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The page of the notification's icon, on the circle that launchers draw shortcuts in -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
+    <path android:fillColor="#EEF0F3" android:pathData="M24,2a22,22 0,1 1,0 44a22,22 0,1 1,0 -44z" />
+    <path android:fillColor="#141517" android:pathData="M18,14h8l5,5v13a2,2 0,0 1,-2 2H18a2,2 0,0 1,-2 -2V16a2,2 0,0 1,2 -2zM25,15.5V20h4.5z" />
+</vector>
