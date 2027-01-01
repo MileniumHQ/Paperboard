@@ -322,6 +322,12 @@ export function Example() {
                         <td>The title wraps onto more lines instead of ending in an ellipsis, for a title that has to be read whole, such as a question or a path.</td>
                     </tr>
                     <tr>
+                        <td><PaperCode>fixed</PaperCode></td>
+                        <td><PaperCode>boolean</PaperCode></td>
+                        <td>No default (off)</td>
+                        <td>Keeps the item where it is in a reorderable list. See Reordering.</td>
+                    </tr>
+                    <tr>
                         <td><PaperCode>disabled</PaperCode></td>
                         <td><PaperCode>boolean</PaperCode></td>
                         <td>No default (off)</td>
@@ -493,7 +499,8 @@ onClosed(value: string | number): void;`}
 
             <PaperText preset="subheader" as="h3" id="reordering">Reordering</PaperText>
             <PaperTextList>
-                <li>With <PaperCode>reorderable</PaperCode>, press an item with the primary button or a finger and drag it along the list's axis. A drag starts after 6 pixels of movement; shorter movement is a click.</li>
+                <li>With <PaperCode>reorderable</PaperCode>, press an item with the primary button and drag it along the list's axis. A drag starts after 6 pixels of movement; shorter movement is a click. With a finger, hold an item of a vertical list for half a second before you drag it, because a shorter press scrolls.</li>
+                <li>An item with <PaperCode>fixed</PaperCode> stays where it is and is not in the order. Keep the others together, because the drag passes only them.</li>
                 <li>Items shift out of the way while you drag. On drop, <PaperCode>onReorder</PaperCode> gets the full new order. The list does not reorder its own children: reorder your data, and the items follow.</li>
                 <li>The order is read from the DOM, so the values passed to <PaperCode>onReorder</PaperCode> are strings, even if the items' values are numbers. Convert them back when you look items up.</li>
                 <li>Only items that are direct children take part. A drop that lands where the drag began does not call <PaperCode>onReorder</PaperCode>. The click that ends a drag is swallowed, so it does not select the item.</li>

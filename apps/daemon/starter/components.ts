@@ -720,7 +720,7 @@ export interface PaperListProps {
     flex?: boolean;
     /** Sent with the chosen item's `value`. */
     onValueChange?: (value: string) => unknown;
-    /** Items can be dragged. Sent with every `value`, in the new order. */
+    /** Items that aren't `fixed` can be dragged. Sent with the `value` of each, in the new order. */
     onReorder?: (value: string[]) => unknown;
     children?: Children;
 }
@@ -753,6 +753,8 @@ export interface PaperListItemProps {
     onPut?: (value: any) => unknown;
     /** Files of these lists move there, unless the keys ask for a copy. Others are copied. */
     moves?: string[];
+    /** Can't be dragged in a list whose items can, and isn't in its order. */
+    fixed?: boolean;
     /** Its name. */
     children?: string;
     /** Controls at the end of the row. */

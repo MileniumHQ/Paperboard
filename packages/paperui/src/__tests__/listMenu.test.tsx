@@ -107,4 +107,30 @@ describe("PaperList items", () => {
         expect(header.getAttribute("aria-expanded")).toBe("false");
         expect(screen.queryByText("Music")).toBeNull();
     });
+
+    test("a fixed item isn't dragged, and isn't in the order", () => {
+        const onReorder = vi.fn();
+        render(() => (
+            <PaperList variant="menu" name="menu" value="all" reorderable onReorder={onReorder}>
+                <PaperListItem value="all" fixed>
+                    All
+                </PaperListItem>
+                <PaperListItem value="a">Photos</PaperListItem>
+                <PaperListItem value="b">Music</PaperListItem>
+            </PaperList>
+        ));
+        const rows = ["All", "Photos", "Music"].map((name) => screen.getByText(name).closest("[data-value]")!);
+        rows.forEach((row, place) => {
+            row.getBoundingClientRect = () => new DOMRect(0, place * 40, 100, 40);
+        });
+        const drag = (row: Element, by: number) => {
+            fireEvent.pointerDown(row, { button: 0, pointerId: 1, clientY: 0 });
+            fireEvent.pointerMove(window, { pointerId: 1, clientY: by });
+            fireEvent.pointerUp(window, { pointerId: 1, clientY: by });
+        };
+        drag(rows[0], 80);
+        expect(onReorder).not.toHaveBeenCalled();
+        drag(rows[1], 45);
+        expect(onReorder).toHaveBeenCalledWith(["b", "a"]);
+    });
 });

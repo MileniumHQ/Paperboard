@@ -24,7 +24,7 @@ pub(crate) struct Order {
     /// Whether they lie side by side.
     across: bool,
     /// The press that's on, or has just ended, was a drag and no click.
-    pub ends: bool,
+    ends: bool,
 }
 
 struct Held {
@@ -131,6 +131,12 @@ impl Order {
         let moved = order.remove(held.from);
         order.insert(held.to, moved);
         Some(order)
+    }
+
+    /// The press that's on, or has just ended, moves one. The one that's dragged is drawn last, so it hears that the
+    /// press ended before its list does.
+    pub fn is_drag(&self) -> bool {
+        self.ends || self.held.as_ref().is_some_and(|own| own.moves)
     }
 
     /// It's where it was again.
@@ -260,7 +266,8 @@ mod tests {
         }
         order.hold(0, px(10.), Axis::Vertical);
         assert!(!order.drag(px(14.)), "a click may slip a little");
-        assert!(order.drag(px(75.)));
+        assert!(!order.is_drag());
+        assert!(order.drag(px(75.)) && order.is_drag());
         assert_eq!([0, 1, 2].map(|place| order.shift(place).0), [px(65.), px(-40.), px(-40.)]);
         assert_eq!(order.let_go(), Some(["b", "c", "a"].map(String::from).to_vec()));
         // It stays there until the panel says so too

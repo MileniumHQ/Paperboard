@@ -29,6 +29,7 @@ import type { LoaderStatus, PaperBackgroundSurface } from "../../types";
 import { resolveBackground } from "../../utils/theme";
 import { callEventHandler } from "../../utils/events";
 import { createReorder } from "../shared/reorder";
+import { HOLD_MS } from "../../utils/touchHold";
 import { mergeStyle } from "../../utils/style";
 import { cx } from "../../utils/cx";
 import { t } from "../../lang";
@@ -195,14 +196,14 @@ export function PaperList(props: ParentProps<PaperListProps>) {
 
     const reorder = createReorder({
         container: () => containerRef,
-        itemSelector: ":scope > [data-value]",
+        itemSelector: ":scope > [data-value]:not([data-fixed])",
         valueAttribute: "data-value",
         horizontal: isHorizontal,
         onReorder: () => local.onReorder,
     });
 
     const handlePointerDown = (value: string | number, e: PointerEvent) => {
-        if (isReorderable()) reorder.start(value, e);
+        if (isReorderable()) reorder.start(value, e, e.pointerType === "touch" && !isHorizontal() ? { holdMs: HOLD_MS } : {});
     };
 
     // the click that ends a drag lands on an item; it must not select it or
@@ -213,9 +214,18 @@ export function PaperList(props: ParentProps<PaperListProps>) {
             e.stopPropagation();
         }
     };
+    // a finger scrolls a vertical list until it has held an item; only a
+    // non-passive listener there when the touch starts can stop the scroll
+    const holdScroll = (e: TouchEvent) => {
+        if (reorder.blocksScroll() && e.cancelable) e.preventDefault();
+    };
     onMount(() => {
         containerRef!.addEventListener("click", swallowDragClick, true);
-        onCleanup(() => containerRef!.removeEventListener("click", swallowDragClick, true));
+        containerRef!.addEventListener("touchmove", holdScroll, { passive: false });
+        onCleanup(() => {
+            containerRef!.removeEventListener("click", swallowDragClick, true);
+            containerRef!.removeEventListener("touchmove", holdScroll);
+        });
     });
 
     const contextValue: PaperListContextType = {
@@ -491,6 +501,8 @@ export interface PaperListItemProps extends Omit<
     onDragOver?: (event: DragEvent) => void;
     onDragLeave?: (event: DragEvent) => void;
     onDrop?: (event: DragEvent) => void;
+    /** stays where it is in a reorderable list, and isn't in its order */
+    fixed?: boolean;
     closeable?: boolean;
     onBeforeClose?: (
         event: PaperListItemCloseEvent,
@@ -543,6 +555,7 @@ export function PaperListItem(props: ParentProps<PaperListItemProps>) {
         "onDragOver",
         "onDragLeave",
         "onDrop",
+        "fixed",
         "closeable",
         "onBeforeClose",
         "onClose",
@@ -625,7 +638,7 @@ export function PaperListItem(props: ParentProps<PaperListItemProps>) {
     let radio: HTMLInputElement | undefined;
 
     const handlePointerDown = (e: PointerEvent) => {
-        if (listCtx?.isReorderable()) {
+        if (listCtx?.isReorderable() && !local.fixed) {
             listCtx.handlePointerDown(local.value, e);
         }
     };
@@ -734,6 +747,7 @@ export function PaperListItem(props: ParentProps<PaperListItemProps>) {
             fallback={
                 <a
                     data-value={String(local.value)}
+                    data-fixed={local.fixed ? "" : undefined}
                     {...(rest as JSX.AnchorHTMLAttributes<HTMLAnchorElement>)}
                     href={local.disabled ? undefined : local.href}
                     aria-disabled={local.disabled ? "true" : undefined}
@@ -761,6 +775,7 @@ export function PaperListItem(props: ParentProps<PaperListItemProps>) {
             <Dynamic
                 component={selectable() ? "label" : "div"}
                 data-value={String(local.value)}
+                data-fixed={local.fixed ? "" : undefined}
                 {...rest}
                 class={className()}
                 classList={local.classList}
