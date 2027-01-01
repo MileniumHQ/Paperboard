@@ -169,7 +169,8 @@ pub async fn build(software: &'static Software, version: &str, wanted: Option<&s
             }
             let builds = forge(endpoints).await?.remove(version).with_context(none)?;
             let found: Promotions = fetch::json(&format!("{}/promotions_slim.json", forge_files(endpoints)?)).await?;
-            let id = match wanted {
+            // A modpack can want one that doesn't start. Its mods run on the others of that version too
+            let id = match wanted.filter(|id| forge_starts(version, id)) {
                 Some(id) => builds.contains(&format!("{version}-{id}")).then(|| id.to_string()),
                 None => pick_forge(version, &builds, &found.promos),
             };
@@ -264,9 +265,23 @@ fn forge_files(endpoints: &Endpoints) -> Result<String> {
     Ok(format!("{}/net/minecraftforge/forge", at(endpoints, "forge-files")?))
 }
 
-/// Its builds for each version of Minecraft, the oldest first, as `1.21.1-52.1.0`.
+/// Its builds that start, the first and the one after the last of them, where others of a version don't: they want
+/// something of Java that's gone since 8u321 and 17.0.2. 1.16.4 has none that starts.
+const FORGE_STARTS: [(&str, [u32; 3], [u32; 3]); 4] =
+    [("1.16.3", [34, 0, 0], [34, 1, 27]), ("1.16.4", [36, 0, 0], [36, 0, 0]), ("1.16.5", [36, 2, 26], [37, 0, 0]), ("1.17.1", [37, 0, 75], [38, 0, 0])];
+
+fn forge_starts(version: &str, id: &str) -> bool {
+    let own = numbers(id);
+    FORGE_STARTS.iter().filter(|(game, ..)| *game == version).all(|(_, first, end)| own.is_some_and(|own| (*first..*end).contains(&own)))
+}
+
+/// Its builds for each version of Minecraft that start, the oldest first, as `1.21.1-52.1.0`.
 async fn forge(endpoints: &Endpoints) -> Result<BTreeMap<String, Vec<String>>> {
-    Ok(fetch::json(&format!("{}/maven-metadata.json", forge_files(endpoints)?)).await?)
+    let mut all: BTreeMap<String, Vec<String>> = fetch::json(&format!("{}/maven-metadata.json", forge_files(endpoints)?)).await?;
+    for (version, builds) in &mut all {
+        builds.retain(|own| own.strip_prefix(version.as_str()).and_then(|own| own.strip_prefix('-')).is_some_and(|id| forge_starts(version, id)));
+    }
+    Ok(all)
 }
 
 /// The one its makers recommend, or else the latest.
@@ -313,5 +328,12 @@ mod tests {
         // One that isn't there can't be got
         assert_eq!(pick(&[("1.21.1-recommended", "53.0.0")]).as_deref(), Some("52.1.2"));
         assert_eq!(pick_forge("1.21.1", &[], &promotions(&[])), None);
+    }
+
+    #[test]
+    fn forge_builds_that_cannot_start_are_left_out() {
+        let starts = [("1.16.2", "33.0.61"), ("1.16.3", "34.1.0"), ("1.16.5", "36.2.26"), ("1.17.1", "37.0.75"), ("1.7.10", "10.13.4.1614-1.7.10")];
+        let fail = [("1.16.3", "34.1.42"), ("1.16.4", "35.1.4"), ("1.16.5", "36.2.20"), ("1.17.1", "37.0.70")];
+        assert_eq!((starts.map(|(version, id)| forge_starts(version, id)), fail.map(|(version, id)| forge_starts(version, id))), ([true; 5], [false; 4]));
     }
 }
