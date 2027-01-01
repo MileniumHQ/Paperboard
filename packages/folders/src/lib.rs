@@ -3,6 +3,7 @@
 mod bring;
 mod folder;
 mod listing;
+pub mod sync;
 mod window;
 mod zip;
 

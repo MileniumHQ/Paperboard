@@ -44,6 +44,11 @@
         "noLinks": "« {name} » est un lien, que cet ordinateur ne peut pas conserver. Copiez-le plutôt.",
         "changed": "Il a changé pendant sa copie.",
         "stopped": "Il a été arrêté.",
+        "notSynced": "Ce dossier n’est pas celui qui était synchronisé. Son disque est peut-être absent. Pour synchroniser celui-ci à la place, arrêtez la synchronisation et recommencez.",
+        "linkHere": "« {name} » est un lien ici, donc il ne peut pas être synchronisé.",
+        "otherCapitals": "Il y a déjà un « {name} » ici avec d’autres majuscules, et ce disque ne peut pas garder les deux.",
+        "notNameHere": "« {name} » ne peut pas être un nom sur cet ordinateur.",
+        "unreadableSynced": "« {name} » ne peut pas être synchronisé : son nom est illisible.",
         "ofFile": "{name} : {why}"
     }
 }

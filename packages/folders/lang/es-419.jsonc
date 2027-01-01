@@ -44,6 +44,11 @@
         "noLinks": "“{name}” es un enlace, y esta computadora no puede guardarlo. Cópialo en su lugar.",
         "changed": "Cambió mientras se copiaba.",
         "stopped": "Se detuvo.",
+        "notSynced": "Esta carpeta no es la que se sincronizó. Puede que su disco no esté aquí. Para sincronizar esta en su lugar, deja de sincronizarla y empieza de nuevo.",
+        "linkHere": "“{name}” es un enlace aquí, así que no se puede sincronizar.",
+        "otherCapitals": "Ya hay un “{name}” aquí con otras mayúsculas, y este disco no puede guardar los dos.",
+        "notNameHere": "“{name}” no puede ser un nombre en esta computadora.",
+        "unreadableSynced": "“{name}” no se puede sincronizar: tiene un nombre que no se puede leer.",
         "ofFile": "{name}: {why}"
     }
 }

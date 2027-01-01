@@ -19,6 +19,9 @@ use serde::{Deserialize, Serialize};
 use crate::{Problem, Result, problem};
 
 pub const TRASH: &str = ".paperboard-trash";
+/// In a folder that's the same on several computers: its ID. A disk's empty mount point has none, so what's on the disk
+/// isn't taken for deleted.
+pub(crate) const MARK: &str = ".paperboard-sync";
 /// Around the 24 hex digits that name a hidden folder.
 const PART: (&str, &str) = (".paperboard-upload-", ".part");
 /// In such a folder: what was replaced, until what replaces it is there.
@@ -38,7 +41,7 @@ const ITEM: &str = "item";
 /// folders that are in use now are in it: two places can show the same folder.
 static NAMING: LazyLock<Mutex<HashSet<PathBuf>>> = LazyLock::new(Mutex::default);
 
-fn naming() -> MutexGuard<'static, HashSet<PathBuf>> {
+pub(crate) fn naming() -> MutexGuard<'static, HashSet<PathBuf>> {
     NAMING.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -89,13 +92,21 @@ fn is_part(name: &str) -> bool {
 }
 
 pub fn is_hidden(name: &str) -> bool {
-    name == TRASH || is_part(name)
+    name == TRASH || name == MARK || is_part(name)
+}
+
+/// Names of files that aren't whole yet, and of what programs put beside a file that's open.
+const UNFINISHED: ([&str; 9], [&str; 3]) = ([".part", ".partial", ".crdownload", ".download", ".tmp", ".temp", ".swp", ".swx", "~"], ["~$", ".~lock.", ".#"]);
+
+pub fn is_unfinished(name: &str) -> bool {
+    let lower = name.to_lowercase();
+    is_hidden(name) || UNFINISHED.0.iter().any(|end| lower.ends_with(end)) || UNFINISHED.1.iter().any(|start| lower.starts_with(start))
 }
 
 pub fn check_name(name: &str) -> Result<()> {
     Err(problem(match name {
         _ if name.trim().is_empty() => "emptyName",
-        "." | ".." | TRASH => return Err(problem("ownName").of(name)),
+        "." | ".." | TRASH | MARK => return Err(problem("ownName").of(name)),
         _ if name.contains(['/', '\\']) || cfg!(windows) && name.contains(':') => "slashes",
         _ if name.chars().any(|own| own.is_ascii_control()) => "invisible",
         _ if name.len() > NAME => "longName",
@@ -124,11 +135,11 @@ pub fn numbered(name: &str, number: u32) -> String {
 }
 
 /// A link that leads nowhere is there too.
-fn is_taken(path: &Path) -> bool {
+pub(crate) fn is_taken(path: &Path) -> bool {
     path.symlink_metadata().is_ok()
 }
 
-fn free_name(folder: &Path, wanted: &str) -> Result<String> {
+pub(crate) fn free_name(folder: &Path, wanted: &str) -> Result<String> {
     let name = (1..).map(|number| numbered(wanted, number)).find(|name| !is_taken(&folder.join(name))).unwrap_or_default();
     if name.len() > NAME { Err(problem("longName")) } else { Ok(name) }
 }
@@ -292,7 +303,7 @@ impl Folder {
         if path.is_empty() { Err(problem("whole")) } else { self.at(path) }
     }
 
-    fn is_paperboard(&self, path: &Path) -> bool {
+    pub(crate) fn is_paperboard(&self, path: &Path) -> bool {
         self.paperboard.as_ref().is_some_and(|own| path.canonicalize().is_ok_and(|real| real == *own))
     }
 
