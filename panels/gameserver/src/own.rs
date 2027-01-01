@@ -140,8 +140,8 @@ impl Own {
             {
                 server.fail(true, format!("{error:#}"));
             }
-            if ran.contains(&server.saved.id) {
-                server.starts = Some(false);
+            if saved.comes_back || ran.contains(&server.saved.id) {
+                server.come_back();
             }
             server.look(panel);
             self.servers.push(server);
@@ -204,7 +204,11 @@ impl Own {
 
     /// Whether there's anything to do without a window: a server that crashes is started again, too.
     pub fn has_work(&self) -> bool {
-        self.unreadable.is_some() || self.servers.iter().any(|own| !own.is_offline() || own.backing().is_some() || own.saved.backup_schedule.is_some())
+        self.unreadable.is_some()
+            || self
+                .servers
+                .iter()
+                .any(|own| !own.is_offline() || own.backing().is_some() || own.is_busy() || own.comes_back() || own.saved.backup_schedule.is_some())
     }
 
     pub fn holds(&self) -> Vec<HeldPort> {
@@ -238,7 +242,9 @@ impl Own {
         let is_free = self.servers.iter().all(|own| own.backing().is_none());
         let mut due = Vec::new();
         for (index, server) in self.servers.iter().enumerate() {
-            let Some(own) = server.saved.backup_schedule.as_ref().filter(|_| server.saved.is_set_up() && !server.arriving) else { continue };
+            let Some(own) = server.saved.backup_schedule.as_ref().filter(|_| server.saved.is_set_up() && !server.arriving && !server.is_moving()) else {
+                continue;
+            };
             let Some(place) = kept_at(panel, &server.saved.id) else { continue };
             // One whose place isn't here waits for that
             if own.waiting.is_some() && !self.places.iter().any(|own| own.id == *place && own.here) {
@@ -269,16 +275,24 @@ impl Own {
         for (id, agree) in starts {
             self.start_after(panel, &id, agree);
         }
+        for (id, comes_back) in self.servers.iter().map(|own| (own.saved.id.clone(), own.comes_back())).collect::<Vec<_>>() {
+            if self.list.servers.iter().any(|own| own.id == id && own.comes_back != comes_back)
+                && let Err(error) = self.schedule(&id, |own| own.comes_back = comes_back)
+            {
+                eprintln!("whether {id} comes back isn't written down: {error:#}");
+            }
+        }
         next
     }
 
-    /// Why that didn't work is in its console.
     fn start_after(&mut self, panel: &mut Panel, id: &str, agree: bool) {
         if let Some(server) = self.find(id) {
             server.setup = None;
         }
         if let Err(error) = self.start(panel, id, agree) {
-            eprintln!("{id} didn't start: {error:#}");
+            // Nobody may be looking at its console
+            let name = self.find(id).map(|own| own.saved.name.clone()).unwrap_or_default();
+            panel.reports().wrong(&format!("runs/{id}"), as_is(&name), as_is(&format!("{error:#}")));
         }
     }
 

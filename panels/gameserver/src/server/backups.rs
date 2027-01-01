@@ -18,6 +18,9 @@ const TRIES: u32 = 3;
 /// What tells those that were due from those that someone made, which stay. v0.5's own.
 pub const ROUTINE: &str = "Routine backup";
 
+/// How many files are named that couldn't be backed up.
+const NAMED: usize = 3;
+
 /// The backup that's made, or put back.
 pub struct Under {
     /// What's heard of an earlier one doesn't count.
@@ -47,6 +50,10 @@ pub struct Routine {
 impl Under {
     pub fn percent(&self) -> Option<u8> {
         self.percent
+    }
+
+    pub fn starts(&self) -> bool {
+        self.starts
     }
 }
 
@@ -333,12 +340,18 @@ impl Server {
         };
         let lang = routine.as_ref().map(|own| own.lang.clone()).filter(|lang| !lang.is_empty()).unwrap_or_else(|| self.lang.clone());
         let backups = self.backups.clone();
+        // What comes next can change all of it
+        let is_whole = self.backs_up_to_move();
         self.work(|tell| async move {
             let went = async {
                 if let Some(place) = place {
                     backups.keep_at(Some(id.clone()), place, &lang).await?;
                 }
-                let (made, _) = backups.make(want, &lang, |news| tell_of(&tell, news)).await?;
+                let (made, left_out) = backups.make(want, &lang, |news| tell_of(&tell, news)).await?;
+                if is_whole && !left_out.is_empty() {
+                    let files = left_out.iter().take(NAMED).map(String::as_str).collect::<Vec<_>>().join(", ");
+                    return Err(NoBackup { why: WORDS.get(&lang, "backups.notWhole", &[("files", &files)]), away: false });
+                }
                 if let Some(Routine { keep, at, .. }) = routine {
                     let why = |no: NoBackup| WORDS.get(&lang, "backups.notPruned", &[("error", &no.why)]);
                     backups.prune(&id, &at, ROUTINE, keep, &lang).await.map_err(|no| NoBackup { why: why(no), away: false })?;
@@ -385,11 +398,7 @@ impl Server {
         if !std::mem::take(&mut under.starts) {
             return;
         }
-        match self.live.status {
-            Status::Offline => self.starts = Some(false),
-            Status::Stopping => self.live.status = Status::Restarting,
-            _ => {}
-        }
+        self.come_back();
     }
 
     /// Someone stopped it for good.

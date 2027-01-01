@@ -37,6 +37,9 @@ pub struct Saved {
     /// Places that backups of it were kept at. v0.5 didn't write them down.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub backed_up_to: Vec<String>,
+    /// It's only off for now, until what's done to it is over.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub comes_back: bool,
     #[serde(flatten)]
     pub rest: Map<String, Value>,
 }
@@ -162,6 +165,7 @@ impl List {
             settings,
             backup_schedule: None,
             backed_up_to: Vec::new(),
+            comes_back: false,
             rest: Map::from_iter([("createdAt".into(), now.into())]),
         })
     }
