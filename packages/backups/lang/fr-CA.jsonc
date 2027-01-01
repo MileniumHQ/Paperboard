@@ -10,6 +10,7 @@
         "notGiven": "Cet ordinateur ne peut pas encore utiliser « {name} ». Allumez l’ordinateur sur lequel il a été ajouté.",
         "tooManyPlaces": "Paperboard ne garde pas plus de {most} emplacements de sauvegarde.",
         "noPlace": "Choisissez d’abord où vont les sauvegardes.",
+        "notWhole": "Ceci n’a pas pu être sauvegardé, donc il n’y a pas de sauvegarde : {files}",
         "placesUnreadable": "Impossible de lire où vont les sauvegardes : {error}"
     }
 }

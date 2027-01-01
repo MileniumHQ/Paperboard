@@ -231,6 +231,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_minecraft_server_that_does_not_say_what_it_runs_on_runs_on_paper() {
+        let settings = Map::from_iter([("configured".into(), true.into())]);
+        let saved = json!({"id": "one", "name": "One", "game": "minecraft", "directory": "", "settings": settings});
+        assert_eq!(serde_json::from_value::<Saved>(saved).unwrap().choice().software, "paper");
+    }
+
+    #[test]
     fn servers_from_v0_5_keep_what_is_not_known_and_a_damaged_list_is_refused() {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("servers.json");

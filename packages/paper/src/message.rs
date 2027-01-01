@@ -622,6 +622,9 @@ pub enum BackupWant {
         /// Names to leave out wherever they are.
         #[serde(default)]
         skip: Vec<String>,
+        /// There's none at all when something can't be in it, such as what a link leads to. Otherwise that's told.
+        #[serde(default)]
+        whole: bool,
         /// The panel gets this back with the files.
         #[serde(default)]
         data: Value,

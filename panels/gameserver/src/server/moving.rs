@@ -26,11 +26,12 @@ impl Server {
         if self.is_busy() || self.under.is_some() {
             bail!(self.word("backups.busy", &[]));
         }
-        let starts = !self.is_offline();
+        // One that someone stops already stays off
+        let starts = !matches!(self.live.status, Status::Offline | Status::Stopping);
         if let Some(Ok(line)) = self.runs().filter(|_| self.live.status == Status::Online).map(|runs| runs.tell(&self.word("versions.willBeBack", &[]))) {
             self.say_to_it(&line);
         }
-        if starts {
+        if !self.is_offline() {
             self.stop(false);
         }
         self.setup = Some(Setup::Going { step: Step::Stopping, share: None, of: None });
@@ -85,13 +86,6 @@ impl Server {
     pub fn moved(&mut self) {
         if self.moving.take().is_some_and(|own| own.starts) {
             self.starts = Some(false);
-        }
-    }
-
-    /// One that failed isn't what comes next, so it doesn't decide whether it's on after that.
-    pub(super) fn forget_failed(&mut self) {
-        if !self.is_busy() {
-            self.moving = None;
         }
     }
 

@@ -69,6 +69,7 @@ fn make(target: Option<&str>, root: Option<&Path>, exclude: &[&str]) -> BackupWa
         paths: vec![String::new()],
         exclude: exclude.iter().map(|path| path.to_string()).collect(),
         skip: Vec::new(),
+        whole: false,
         data: json!({ "mine": 1 }),
     }
 }

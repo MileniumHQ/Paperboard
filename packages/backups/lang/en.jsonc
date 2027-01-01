@@ -14,6 +14,7 @@
         "notGiven": "This computer can't use “{name}” yet. Turn on the computer it was added on.",
         "tooManyPlaces": "Paperboard keeps no more than {most} places for backups.",
         "noPlace": "Choose where backups go first.",
+        "notWhole": "This couldn't be backed up, so there's no backup: {files}",
         "placesUnreadable": "Where backups go can't be read: {error}"
     }
 }

@@ -76,7 +76,8 @@ pub fn settle(folder: &Path, name: &str, beside: bool, lang: &str) -> Result<()>
         }
         let (from, place) = (from.join(part), to.join(part));
         // What a link leads to can be another thing where it's moved to, or what it's to be swapped with
-        if let Some(link) = [&other, &from, &place].into_iter().find(|own| own.is_symlink()) {
+        let inside = fs::read_dir(&from)?.map(|own| Ok(own?.path())).collect::<io::Result<Vec<_>>>()?;
+        if let Some(link) = [&other, &from, &place].into_iter().chain(&inside).find(|own| own.is_symlink()) {
             bail!(WORDS.get(lang, "launch.linkedDimension", &[("folder", &link.strip_prefix(folder).unwrap_or(link).display())]));
         }
         fs::create_dir_all(to)?;
@@ -319,6 +320,10 @@ mod tests {
         may("world_nether/DIM-1", 0o755);
         assert!(is_as_it_was());
 
+        fs::rename(root.join("world_nether/DIM-1/region"), root.join("world_nether/region")).unwrap();
+        symlink("../region", root.join("world_nether/DIM-1/region")).unwrap();
+        assert!(settle(root, "world", false, "en").is_err());
+        assert!(is_as_it_was());
         fs::rename(root.join("world_nether"), root.join("elsewhere")).unwrap();
         symlink("elsewhere", root.join("world_nether")).unwrap();
         assert!(settle(root, "world", false, "en").unwrap_err().to_string().starts_with("\"world_nether\" is a link"));

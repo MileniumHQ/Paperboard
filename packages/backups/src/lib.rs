@@ -35,6 +35,9 @@ pub use shelf::{Arriving, Folder, Shelf, Slice};
 
 static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
 
+/// How many files are named that can't be in a backup.
+const NAMED: usize = 3;
+
 /// One of what goes wrong with backups, in people's words.
 pub fn problem(key: &'static str) -> Problem {
     Problem::new(&WORDS, key)
@@ -74,6 +77,8 @@ pub struct Wanted {
     pub exclude: Vec<String>,
     /// Names to leave out wherever they are.
     pub skip: Vec<String>,
+    /// It's all of that, or there's no backup.
+    pub whole: bool,
     pub data: Value,
     pub computer: Maker,
 }
@@ -352,6 +357,9 @@ impl Backups {
         files.extend(packed);
         files.sort_by(|a, b| a.seen.path.cmp(&b.seen.path));
         found.left_out.extend(left_out);
+        if wanted.whole && !found.left_out.is_empty() {
+            return Err(problem("notWhole").with("files", found.left_out.iter().take(NAMED).map(String::as_str).collect::<Vec<_>>().join(", ")));
+        }
         let list = List::new(scanned_at, wanted.data.clone(), archives, found.folders, files);
         let record = Record {
             format: 3,

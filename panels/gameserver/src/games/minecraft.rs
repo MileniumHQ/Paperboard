@@ -64,6 +64,10 @@ impl Runs for Minecraft {
         &software::ALL
     }
 
+    fn unsaid(&self) -> &'static str {
+        "paper"
+    }
+
     fn versions(&self, software: &str, endpoints: &Endpoints) -> Pending<Vec<Version>> {
         let (software, endpoints) = (software.to_string(), endpoints.clone());
         Box::pin(async move { software::versions(&software, &endpoints).await })
