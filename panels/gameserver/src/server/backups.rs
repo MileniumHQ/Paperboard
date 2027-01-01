@@ -44,6 +44,16 @@ pub struct Routine {
     pub lang: String,
 }
 
+impl Under {
+    pub fn percent(&self) -> Option<u8> {
+        self.percent
+    }
+
+    pub fn starts(&self) -> bool {
+        self.starts
+    }
+}
+
 enum Doing {
     Make {
         what: Copied,
@@ -198,6 +208,8 @@ impl Server {
         if self.under.is_some() || self.is_busy() {
             bail!(self.word("backups.busy", &[]));
         }
+        // Software that it couldn't get is of no matter now
+        (self.moving, self.setup) = (None, None);
         self.begin_under(BackingStep::Loading, Doing::Restore { brought: None }, ticket);
         let into = Restoring::of(&self.saved.id).begin();
         let (backups, saved, lang) = (self.backups.clone(), self.saved.clone(), self.lang.clone());
@@ -217,7 +229,7 @@ impl Server {
 
     /// Goes on with what's under way, as far as the server is ready for it.
     pub fn advance(&mut self) {
-        let (status, busy) = (self.live.status, self.is_busy() && (self.starts.is_none() || self.wanted.is_some()));
+        let (status, busy) = (self.live.status, self.is_busy() && (self.starts.is_none() || self.wanted.is_some()) && !self.backs_up_to_move());
         let has_commands = self.runs().is_none_or(|runs| runs.has_commands());
         let pauses = self.runs().is_none_or(|runs| !runs.pause().is_empty());
         let Some(under) = &mut self.under else { return };
@@ -273,8 +285,8 @@ impl Server {
                 });
             }
             (BackingStep::Stopping, _) if status != Status::Offline && status != Status::Stopping => {
-                under.starts = true;
                 self.stop(false);
+                self.under.iter_mut().for_each(|own| own.starts = true);
             }
             _ => {}
         }
@@ -323,6 +335,8 @@ impl Server {
             paths: vec![self.saved.directory.clone()],
             exclude,
             skip: self.runs().iter().flat_map(|runs| runs.not_backed_up()).map(ToString::to_string).collect(),
+            // What comes next can change all of it
+            whole: self.backs_up_to_move(),
             data: json!({ "game": self.saved.game, "settings": self.saved.settings }),
         };
         let lang = routine.as_ref().map(|own| own.lang.clone()).filter(|lang| !lang.is_empty()).unwrap_or_else(|| self.lang.clone());
@@ -379,16 +393,12 @@ impl Server {
         if !std::mem::take(&mut under.starts) {
             return;
         }
-        match self.live.status {
-            Status::Offline => self.starts = Some(false),
-            Status::Stopping => self.live.status = Status::Restarting,
-            _ => {}
-        }
+        self.come_back();
     }
 
     /// Someone stopped it for good.
     pub(super) fn stay_stopped(&mut self) {
-        self.under.iter_mut().filter(|own| matches!(own.what, Doing::Make { .. })).for_each(|own| own.starts = false);
+        self.under.iter_mut().for_each(|own| own.starts = false);
     }
 
     pub fn stop_backup(&mut self) -> Result<()> {
@@ -415,7 +425,7 @@ impl Server {
     }
 
     /// Nothing is under way anymore, and whoever wanted it hears how it went.
-    fn end_under(&mut self, went: Result<Value, String>) -> Option<Under> {
+    pub(super) fn end_under(&mut self, went: Result<Value, String>) -> Option<Under> {
         self.unpause();
         self.back_on();
         let mut under = self.under.take()?;
@@ -479,6 +489,7 @@ impl Server {
             Ok(made) => Happened::BackedUp(made.clone()),
             Err(no) => Happened::NotBackedUp(no.why.clone()),
         });
+        self.moves_after(went.as_ref().map(drop).map_err(|no| no.why.clone()));
         Next::BackedUp(Ended { routine: routine.is_some(), went: went.map(drop) })
     }
 

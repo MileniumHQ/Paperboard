@@ -37,6 +37,9 @@ pub struct Saved {
     /// Places that backups of it were kept at. v0.5 didn't write them down.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub backed_up_to: Vec<String>,
+    /// It's only off for now, until what's done to it is over.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub comes_back: bool,
     #[serde(flatten)]
     pub rest: Map<String, Value>,
 }
@@ -162,6 +165,7 @@ impl List {
             settings,
             backup_schedule: None,
             backed_up_to: Vec::new(),
+            comes_back: false,
             rest: Map::from_iter([("createdAt".into(), now.into())]),
         })
     }
@@ -225,6 +229,13 @@ pub fn new_name() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_minecraft_server_that_does_not_say_what_it_runs_on_runs_on_paper() {
+        let settings = Map::from_iter([("configured".into(), true.into())]);
+        let saved = json!({"id": "one", "name": "One", "game": "minecraft", "directory": "", "settings": settings});
+        assert_eq!(serde_json::from_value::<Saved>(saved).unwrap().choice().software, "paper");
+    }
 
     #[test]
     fn servers_from_v0_5_keep_what_is_not_known_and_a_damaged_list_is_refused() {

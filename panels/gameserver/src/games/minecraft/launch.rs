@@ -6,7 +6,7 @@ use paper::{ConsoleLineType, lang::decimal, panel::Panel};
 use serde::Deserialize;
 use sysinfo::{MemoryRefreshKind, RefreshKind, System};
 
-use super::{pumpkin, settings::Settings, software};
+use super::{pumpkin, settings::Settings, software, worlds};
 use crate::{
     WORDS,
     games::{Its, Lacks, Launch},
@@ -100,6 +100,18 @@ pub fn numbers(version: &str) -> Option<[u32; 3]> {
     let mut next = || parts.next().map_or(Some(0), |part| part.parse().ok());
     let numbers = [next()?, next()?, next()?];
     (numbers[0] > 0).then_some(numbers)
+}
+
+/// Where a version is among the others: 1.21.9 comes after 1.21.9-rc1, that after -pre4, and that after -pre3.
+pub fn place(version: &str) -> Option<([u32; 3], u8, u32)> {
+    let stage = match version.split_once('-') {
+        None => 3,
+        Some((_, rest)) if rest.starts_with("rc") => 2,
+        Some((_, rest)) if rest.starts_with("pre") => 1,
+        Some(_) => 0,
+    };
+    let count = version.rsplit(|c: char| !c.is_ascii_digit()).next().and_then(|count| count.parse().ok()).filter(|_| stage < 3);
+    Some((numbers(version)?, stage, count.unwrap_or_default()))
 }
 
 /// The Java that runs a version.
@@ -228,6 +240,8 @@ pub fn launch(&Its { saved, folder, lang, .. }: &Its, facts: &Facts, moved: Opti
         let starting = say("launch.startingAlone", &[("software", &facts.software), ("version", &facts.version)]);
         return Ok(Launch { command, says: vec![(ConsoleLineType::Info, starting)] });
     }
+    let software = &saved.choice().software;
+    worlds::settle(folder, &facts.world, software == "paper" && version < worlds::TOGETHER, lang)?;
     let java = java_for(version);
     let name = Runtime::Java(java);
     let Some(home) = Panel::package(&name.package()) else { bail!(Lacks::Runtime(name)) };
@@ -240,7 +254,11 @@ pub fn launch(&Its { saved, folder, lang, .. }: &Its, facts: &Facts, moved: Opti
     command.current_dir(folder).env("JAVA_HOME", home).args(flags(facts.memory, java, huge_pages));
     // Nothing here is a terminal to it, but the console shows its colors
     command.args(["-Dterminal.ansi=true", "-Dnet.kyori.ansi.colorLevel=truecolor"]);
-    command.args(guard(folder, saved.text("software"), version)?);
+    command.args(guard(folder, software, version)?);
+    if software == "paper" && version == [1, 17, 0] {
+        // It wants the 16 that's no longer kept up, and runs just as well on this one
+        command.arg("-DPaper.IgnoreJavaVersion=true");
+    }
     match &entry {
         Entry::Argfile { .. } => command.arg(format!("@{}", entry.file())),
         _ => command.args(["-jar", entry.file()]),

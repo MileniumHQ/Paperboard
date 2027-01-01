@@ -140,8 +140,8 @@ impl Own {
             {
                 server.fail(true, format!("{error:#}"));
             }
-            if ran.contains(&server.saved.id) {
-                server.starts = Some(false);
+            if saved.comes_back || ran.contains(&server.saved.id) {
+                server.come_back();
             }
             server.look(panel);
             self.servers.push(server);
@@ -204,7 +204,11 @@ impl Own {
 
     /// Whether there's anything to do without a window: a server that crashes is started again, too.
     pub fn has_work(&self) -> bool {
-        self.unreadable.is_some() || self.servers.iter().any(|own| !own.is_offline() || own.backing().is_some() || own.saved.backup_schedule.is_some())
+        self.unreadable.is_some()
+            || self
+                .servers
+                .iter()
+                .any(|own| !own.is_offline() || own.backing().is_some() || own.is_busy() || own.comes_back() || own.saved.backup_schedule.is_some())
     }
 
     pub fn holds(&self) -> Vec<HeldPort> {
@@ -238,7 +242,9 @@ impl Own {
         let is_free = self.servers.iter().all(|own| own.backing().is_none());
         let mut due = Vec::new();
         for (index, server) in self.servers.iter().enumerate() {
-            let Some(own) = server.saved.backup_schedule.as_ref().filter(|_| server.saved.is_set_up() && !server.arriving) else { continue };
+            let Some(own) = server.saved.backup_schedule.as_ref().filter(|_| server.saved.is_set_up() && !server.arriving && !server.is_moving()) else {
+                continue;
+            };
             let Some(place) = kept_at(panel, &server.saved.id) else { continue };
             // One whose place isn't here waits for that
             if own.waiting.is_some() && !self.places.iter().any(|own| own.id == *place && own.here) {
@@ -259,6 +265,7 @@ impl Own {
         }
         let mut starts = Vec::new();
         for server in &mut self.servers {
+            server.move_on(panel);
             server.advance();
             next = next.into_iter().chain(server.restart_daily()).chain(server.stay_new(panel)).min();
             if !server.is_held() && !server.is_installing() {
@@ -268,17 +275,29 @@ impl Own {
         for (id, agree) in starts {
             self.start_after(panel, &id, agree);
         }
+        for (id, comes_back) in self.servers.iter().map(|own| (own.saved.id.clone(), own.comes_back())).collect::<Vec<_>>() {
+            if self.list.servers.iter().any(|own| own.id == id && own.comes_back != comes_back)
+                && let Err(error) = self.schedule(&id, |own| own.comes_back = comes_back)
+            {
+                self.report(panel, &id, &error);
+            }
+        }
         next
     }
 
-    /// Why that didn't work is in its console.
     fn start_after(&mut self, panel: &mut Panel, id: &str, agree: bool) {
         if let Some(server) = self.find(id) {
             server.setup = None;
         }
         if let Err(error) = self.start(panel, id, agree) {
-            eprintln!("{id} didn't start: {error:#}");
+            self.report(panel, id, &error);
         }
+    }
+
+    /// Nobody may be looking at the server when this goes wrong.
+    fn report(&mut self, panel: &mut Panel, id: &str, error: &Error) {
+        let name = self.find(id).map(|own| own.saved.name.clone()).unwrap_or_default();
+        panel.reports().wrong(&format!("runs/{id}"), as_is(&name), as_is(&format!("{error:#}")));
     }
 
     fn look_again(&mut self) {
@@ -582,6 +601,8 @@ impl Own {
                 return Ok(false);
             }
             To::LeaveLocked => server.lock = Lock::Free,
+            To::Switch { choice, back_up, place } => server.move_to(choice, back_up.then_some(place))?,
+            To::Stay => server.stay(),
             To::Stop => server.stop(false),
             To::Restart => server.stop(true),
             To::Survey => server.survey(),
@@ -754,15 +775,17 @@ impl Own {
                 let went = self.take_in(panel, &id, settings);
                 if let Some(server) = self.find(&id) {
                     match went {
-                        Ok(()) => server.packed(Ok(Value::Null)),
+                        Ok(()) => {
+                            server.packed(Ok(Value::Null));
+                            server.moved();
+                        }
                         Err(error) => server.fail(true, format!("{error:#}")),
                     }
                 }
             }
             Next::Start => {
                 if let Err(error) = self.start(panel, &id, false) {
-                    // Its console has it too
-                    eprintln!("{id} didn't start again: {error:#}");
+                    self.report(panel, &id, &error);
                 }
             }
         }

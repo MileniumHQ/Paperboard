@@ -28,7 +28,7 @@ use crate::{
     roster::{Filter, Roster},
     rotation::{Adding, LevelsAct},
     setup::{At, Draft},
-    words::{Choice, Deed, Filing, Lock, Look, Naming, NewIcon, Order, Pictured, Seen, Server, Setup, Shut, State, Status, To, Updated, WantedLog, Who},
+    words::{Choice, Deed, Filing, Lock, Look, Naming, NewIcon, Order, Pictured, Seen, Server, Setup, Shut, State, Status, Step, To, Updated, WantedLog, Who},
     worlds,
 };
 
@@ -157,6 +157,7 @@ pub enum Act {
     Send,
     /// Asks whether to give the server that's shown the software that's chosen.
     Change,
+    BackUpFirst,
     Switch(String, Choice),
     UninstallAll(String),
     Menu(Menu),
@@ -255,6 +256,8 @@ pub enum Dialog {
     Change {
         server: String,
         choice: Choice,
+        /// It's backed up before, where that can be asked for.
+        back_up: bool,
     },
     /// It's getting this. `begun` says that was seen, and `had` how many plugins and mods it had before, unless it only
     /// gets the same again.
@@ -262,6 +265,8 @@ pub enum Dialog {
         server: String,
         choice: Choice,
         had: Option<usize>,
+        /// What it does before it gets that.
+        before: Vec<Step>,
         begun: bool,
     },
     Switched {
@@ -791,7 +796,8 @@ impl Window {
             let is = |server: &str, status: Status| find(computers, server).is_some_and(|(_, server)| server.live.status == status);
             match dialog {
                 Dialog::NewGame | Dialog::NewServer | Dialog::FromBackup => false,
-                Dialog::Agree(server) | Dialog::Change { server, .. } | Dialog::Wipe { server, .. } => !is(server, Status::Offline),
+                Dialog::Agree(server) | Dialog::Wipe { server, .. } => !is(server, Status::Offline),
+                Dialog::Change { server, .. } => find(computers, server).is_none_or(|(_, own)| Self::has_releases(own) && own.live.status != Status::Offline),
                 Dialog::World { server, name } => Self::world_of(computers, server, name).is_none(),
                 Dialog::DeleteWorld { server, name } => Self::world_of(computers, server, name).is_none() || !is(server, Status::Offline),
                 Dialog::SwitchWorld { server, name } => Self::world_of(computers, server, name).is_none() || !is(server, Status::Online),
@@ -1456,10 +1462,13 @@ impl Window {
             Dialog::NewGame | Dialog::NewServer => return None,
             Dialog::FromBackup => return Some(self.backup_dialog(computers)),
             Dialog::Download(server) => return find(computers, server).and_then(|(computer, own)| self.download_dialog(server, computer, own)),
-            Dialog::Change { server, choice } => return Some(self.change_dialog(server, find(computers, server)?.1, choice, catalog)),
-            Dialog::Switching { server, choice, .. } => {
+            Dialog::Change { server, choice, back_up } => {
                 let (computer, own) = find(computers, server)?;
-                return Some(self.switching_dialog(server, computer, own, choice, catalog));
+                return Some(self.change_dialog(server, computer, own, choice, *back_up, catalog));
+            }
+            Dialog::Switching { server, choice, before, .. } => {
+                let (computer, own) = find(computers, server)?;
+                return Some(self.switching_dialog(server, computer, own, choice, before, catalog));
             }
             Dialog::Switched { server, choice, had } => return Some(self.switched_dialog(server, find(computers, server)?.1, choice, *had)),
             Dialog::World { server, name } => return self.world_dialog(computers, server, name),
