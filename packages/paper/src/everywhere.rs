@@ -54,6 +54,20 @@ pub fn place_of(key: &str) -> (&str, &str) {
     key.split_once('/').unwrap_or(("", key))
 }
 
+/// `keys` with those of the order everyone shares that are `kept` put back, each after the one it follows there.
+pub fn keep_places(mut keys: Vec<String>, order: &[String], kept: impl Fn(&str) -> bool) -> Vec<String> {
+    let mut after = 0;
+    for key in order {
+        if let Some(place) = keys.iter().position(|own| own == key) {
+            after = place + 1;
+        } else if kept(key) {
+            keys.insert(after, key.clone());
+            after += 1;
+        }
+    }
+    keys
+}
+
 /// What a window wants done.
 pub struct Asked<A> {
     pub view: u64,
@@ -879,6 +893,13 @@ fn stream_of(message: &ViewMessage) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_is_not_known_keeps_its_place_in_an_order() {
+        let keys = |text: &str| text.split(' ').map(String::from).collect::<Vec<_>>();
+        let kept = |key: &str| key.starts_with('x');
+        assert_eq!(keep_places(keys("b a"), &keys("x1 a x2 gone b x3"), kept), keys("x1 b x3 a x2"));
+    }
 
     #[test]
     fn a_windows_words_travel_as_they_are() {

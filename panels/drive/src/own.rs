@@ -105,6 +105,7 @@ struct Spot {
     id: String,
     kind: Kind,
     name: String,
+    icon: Option<String>,
     root: PathBuf,
 }
 
@@ -113,6 +114,9 @@ struct Spot {
 struct Linked {
     id: String,
     path: PathBuf,
+    /// v0.5 doesn't have it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    icon: Option<String>,
     #[serde(flatten)]
     rest: Map<String, Value>,
 }
@@ -383,9 +387,15 @@ impl Own {
     }
 
     fn spots(&self) -> Vec<Spot> {
-        let own = Spot { id: OWN.into(), kind: Kind::Own, name: name_of(&self.root), root: self.root.clone() };
-        let disks = self.disks.iter().map(|disk| Spot { id: place_of(disk), kind: Kind::Disk, name: disk.name.clone(), root: disk.root.clone() });
-        let linked = self.linked.iter().map(|own| Spot { id: own.id.clone(), kind: Kind::Folder, name: name_of(&own.path), root: own.path.clone() });
+        let own = Spot { id: OWN.into(), kind: Kind::Own, name: name_of(&self.root), icon: None, root: self.root.clone() };
+        let disks = self.disks.iter().map(|disk| Spot { id: place_of(disk), kind: Kind::Disk, name: disk.name.clone(), icon: None, root: disk.root.clone() });
+        let linked = self.linked.iter().map(|own| Spot {
+            id: own.id.clone(),
+            kind: Kind::Folder,
+            name: name_of(&own.path),
+            icon: own.icon.clone(),
+            root: own.path.clone(),
+        });
         [own].into_iter().chain(disks).chain(linked).collect()
     }
 
@@ -595,11 +605,12 @@ impl Own {
     }
 
     pub fn state(&self) -> State {
-        let places = self.spots().into_iter().map(|Spot { id, kind, name, root }| {
+        let places = self.spots().into_iter().map(|Spot { id, kind, name, icon, root }| {
             let found = self.found.get(&id);
             Place {
                 kind,
                 name,
+                icon,
                 location: shown(&root),
                 // Until it's known, nobody is told that it's gone
                 available: found.is_none_or(|found| found.folder.is_some()),
@@ -1056,6 +1067,14 @@ impl Own {
                 self.did(ticket, Ok(Value::Null));
                 Ok(())
             }
+            To::SetIcon { place, icon } => {
+                self.may_link()?;
+                let mut linked = self.linked.clone();
+                linked.iter_mut().find(|own| own.id == place).ok_or(problem("placeGone"))?.icon = icon;
+                self.keep(linked)?;
+                self.did(ticket, Ok(Value::Null));
+                Ok(())
+            }
             To::Eject { place } => {
                 let disk = self.disks.iter().find(|disk| place_of(disk) == place).cloned().ok_or(problem("placeGone"))?;
                 let on_it: Vec<_> = self.spots().into_iter().filter(|own| own.root.starts_with(&disk.root)).map(|own| own.id).collect();
@@ -1190,7 +1209,7 @@ impl Own {
 
     fn link(&mut self, path: PathBuf) -> Result<Value> {
         is_new(&path, &self.disks, &self.linked)?;
-        let own = Linked { id: format!("folder-{}", random(6)?), path, rest: Map::new() };
+        let own = Linked { id: format!("folder-{}", random(6)?), path, icon: None, rest: Map::new() };
         let id = own.id.clone();
         self.keep(self.linked.iter().cloned().chain([own]).collect())?;
         Ok(id.into())

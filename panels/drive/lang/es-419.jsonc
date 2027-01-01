@@ -2,6 +2,7 @@
     "common": {
         "cancel": "Cancelar",
         "delete": "Eliminar",
+        "done": "Listo",
         "undo": "Deshacer",
         "tryAgain": "Intentar de nuevo",
         "computerFailed": "{computer}: {error}"
@@ -16,6 +17,9 @@
         "pulled": "Se desconectó “{name}”",
         "pulledFrom": "Se desconectó “{name}” de {computer}",
         "pulledNote": "Expulsa un disco antes de desconectarlo para no perder nada.",
+        "changeIcon": "Cambiar icono",
+        "iconTitle": "Icono de “{name}”",
+        "folderIcon": "Usar el icono de carpeta",
         "unlink": "Desenlazar",
         "unlinked": "Se desenlazó “{name}”",
         "stillOn": "Sus archivos siguen en {computer}.",
@@ -418,6 +422,8 @@
         "stop": "No se pudo detener {what}",
         "link": "No se pudo enlazar “{name}”",
         "unlink": "No se pudo desenlazar “{name}”",
+        "icon": "No se pudo cambiar el icono de “{name}”",
+        "reorder": "No se pudo guardar el orden de las carpetas",
         "eject": "No se pudo expulsar “{name}”",
         "guardStop": "No se pudo dejar de hacer copias de seguridad de “{name}”",
         "guardChange": "No se pudo guardar cómo se hacen sus copias de seguridad",

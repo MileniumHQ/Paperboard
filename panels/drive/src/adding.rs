@@ -118,8 +118,8 @@ impl Window {
                 let all: Vec<_> = places
                     .filter(|(computer, place)| takes(computer, place))
                     .map(|(computer, place)| {
-                        // A linked folder is a folder, and the others have a symbol of their own
-                        let icon = if place.kind == Kind::Folder { String::new() } else { icon_of(computers, computer, &place) };
+                        // A linked folder looks like one unless it was given an icon, and the others have a symbol of their own
+                        let icon = if place.kind == Kind::Folder && place.icon.is_none() { String::new() } else { icon_of(computers, computer, &place) };
                         (key(&computer.info.id, &place.id), title_of(&self.lang, computers, computer, &place), icon)
                     })
                     .collect();

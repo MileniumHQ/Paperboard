@@ -8,7 +8,7 @@ use paper::{
 use crate::{
     WORDS,
     host::parts,
-    window::{Act, Computer, Dialog, Window, find, home_of},
+    window::{Act, Computer, Dialog, Window, find, home_of, icon_of},
     words::{COMPUTERS, HOST, Look, Seen},
 };
 
@@ -37,6 +37,7 @@ impl Window {
             }
             Dialog::ToAlbum { files, name } => return Some(self.add_dialog(files.len(), name)),
             Dialog::RenameAlbum { name, .. } => return Some(self.rename_dialog(name)),
+            Dialog::Icon(id) => return self.icon_dialog(computers, id),
             Dialog::Stop => {
                 let name = self.guarded_name(computers)?;
                 Question { title: self.say_of("guard.stopTitle", &short(&name)), words: self.say("guard.stopBody"), go: ("guard.stop", Act::Stop) }
@@ -121,6 +122,32 @@ impl Window {
         }
         self.dialogs.push_back(Dialog::Unlink(id));
         None
+    }
+
+    fn icon_dialog(&self, computers: &[Computer], id: &str) -> Option<Node> {
+        let (computer, place) = find(computers, id)?;
+        let input = PaperInput {
+            key: "icon".into(),
+            r#type: InputType::Symbol,
+            full_width: true,
+            value: icon_of(computers, computer, &place),
+            on_change: Action::new(Act::Icon(id.into())),
+            ..Default::default()
+        };
+        let reset = place.icon.as_ref().map(|_| self.button("reset", PaperButtonVariant::Text, "places.folderIcon", Act::NoIcon(id.into())).into());
+        let done = self.button("done", PaperButtonVariant::Primary, "common.done", Act::CloseDialog).into();
+        Some(
+            PaperModal {
+                key: "icon".into(),
+                title: self.say_of("places.iconTitle", &short(&place.name)),
+                size: ModalSize::Small,
+                on_close: Action::new(Act::CloseDialog),
+                children: nodes![input],
+                footer: reset.into_iter().chain([done]).collect(),
+                ..Default::default()
+            }
+            .into(),
+        )
     }
 
     // Linking a folder

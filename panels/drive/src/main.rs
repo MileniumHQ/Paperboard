@@ -36,7 +36,7 @@ use folders::{Brought, Taken, outermost, short, split};
 use paper::{
     Action, BackupAt, FileKind, FileNamed, FileRef, FileSort, FileSortKey, FilesOffered, FilesPut, Toast, ToastVariant, ViewMessage,
     blocks::Blocks,
-    everywhere::{Asked, Asker, Everywhere, News, key, place_of},
+    everywhere::{Asked, Asker, Everywhere, News, keep_places, key, place_of},
     lang::Strings,
     panel::{Event, Panel},
     store, strings,
@@ -57,6 +57,9 @@ use crate::{
 };
 
 static WORDS: LazyLock<Strings> = LazyLock::new(|| strings!("../lang"));
+
+/// What the Drives of all computers share: the order of the linked folders.
+const ORDER: &str = "placeOrder/order";
 
 struct Drive {
     panel: Panel,
@@ -186,6 +189,11 @@ impl Drive {
                     self.answer(call);
                 }
             }
+            News::Event(Event::NotShared { why, .. }) => {
+                for (view, window) in &self.windows {
+                    Everywhere::<State, Change, Then>::say_failed(&self.panel, *view, window.say("failed.reorder"), why.clone());
+                }
+            }
             News::Event(Event::Said { view, message }) if self.tiles.contains_key(&view) => {
                 if let ViewMessage::Act { on, value } = *message {
                     match on.read() {
@@ -250,7 +258,9 @@ impl Drive {
                 self.panel.say(*view, &ViewMessage::Toast(toast));
             }
         }
+        let order = self.order();
         for (view, window) in &mut self.windows {
+            window.order.clone_from(&order);
             let root = window.draw(self.all.computers());
             self.panel.show(*view, root);
         }
@@ -260,6 +270,12 @@ impl Drive {
         // What's searched for is read as it's drawn, and what was said of people is known then
         self.look();
         self.catch_up();
+    }
+
+    /// Of the linked folders of all computers.
+    fn order(&self) -> Vec<String> {
+        // quiet: an order that makes no sense is none
+        self.panel.shared().get(ORDER).and_then(|order| serde_json::from_value(order.clone()).ok()).unwrap_or_default()
     }
 
     /// Finds out what's shown in windows and widgets.
@@ -659,6 +675,23 @@ impl Drive {
                 let name = Window::place_name(self.all.computers(), &place);
                 let (title, (computer, id)) = (window.say_of("failed.unlink", &name), place_of(&place));
                 self.change(view, computer, title, To::Unlink { place: id.into() }, Then::Unlinked { computer: computer.into(), name });
+            }
+            Act::AskIcon(place) => window.dialogs.push_back(Dialog::Icon(place)),
+            Act::Icon(_) | Act::NoIcon(_) => {
+                let (place, icon) = match act {
+                    Act::Icon(place) => (place, Some(read(value))),
+                    Act::NoIcon(place) => (place, None),
+                    _ => return,
+                };
+                let title = window.say_of("failed.icon", &Window::place_name(self.all.computers(), &place));
+                let (computer, id) = place_of(&place);
+                self.change(view, computer, title, To::SetIcon { place: id.into(), icon }, Then::Nothing);
+            }
+            Act::Reorder => {
+                // A computer that hasn't been heard keeps its folders' places
+                let unheard = |key: &str| self.all.computers().iter().any(|own| own.state.places.is_empty() && own.info.id == place_of(key).0);
+                let order = keep_places(read(value), &self.order(), unheard);
+                self.panel.share(ORDER, json!(order));
             }
             Act::Eject(place) => {
                 let name = Window::place_name(self.all.computers(), &place);

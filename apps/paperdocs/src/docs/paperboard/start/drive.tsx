@@ -19,7 +19,7 @@ export default function DriveDoc() {
                 <li><b>Drive</b> comes first: a folder for your files on the computer. With several computers, each has its own, under the computer's name.</li>
                 <li><b>Recents</b>, <b>Starred</b>, <b>Photos</b> and <b>Trash</b> gather files from every computer.</li>
                 <li><b>Drives</b> lists the USB drives and SD cards plugged into your computers. Select <b>Eject</b> before you unplug one.</li>
-                <li><b>Folders</b> lists the folders you linked.</li>
+                <li><b>Folders</b> lists the folders you linked. Drag them into the order you want, and right-click one and select <b>Change Icon</b> to give it another icon. Every computer shows the same.</li>
                 <li><b>Backups</b> lists the folders you back up, and the backups your panels made.</li>
             </PaperTextList>
             <PaperText preset="body" as="p">

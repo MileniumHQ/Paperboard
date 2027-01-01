@@ -122,7 +122,13 @@ pub enum Act {
     CloseMenu,
     AskUnlink(String),
     Unlink(String),
+    /// Asks for the icon of this place. The one that's chosen is the value of the second, and the third takes it away.
+    AskIcon(String),
+    Icon(String),
+    NoIcon(String),
     Eject(String),
+    /// Every linked folder is the value, in the order they're to be in.
+    Reorder,
     /// Asks for a folder to link.
     AskLink,
     /// Shows this folder there. The computers are the top.
@@ -244,6 +250,8 @@ pub enum Dialog {
     /// Whether the folder that's asked about behind this isn't backed up anymore.
     Stop,
     Unlink(String),
+    /// The icon of this place.
+    Icon(String),
     /// All backups of one that's stopped.
     Forget {
         computer: String,
@@ -425,6 +433,8 @@ pub struct Window {
     pub done: Vec<(usize, Back)>,
     pub did: usize,
     pub menu: Option<Menu>,
+    /// Of the linked folders. Those that aren't in it come last.
+    pub order: Vec<String>,
     /// The first is shown, and the others wait for it.
     pub dialogs: VecDeque<Dialog>,
 }
@@ -491,7 +501,7 @@ pub fn icon_of(computers: &[Computer], computer: &Computer, place: &Place) -> St
         Kind::Own if computers.len() > 1 => computer.info.icon.clone(),
         Kind::Own => "home_storage".into(),
         Kind::Disk => "hard_drive".into(),
-        Kind::Folder => "folder".into(),
+        Kind::Folder => place.icon.clone().unwrap_or_else(|| "folder".into()),
     }
 }
 

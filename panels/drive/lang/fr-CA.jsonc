@@ -2,6 +2,7 @@
     "common": {
         "cancel": "Annuler",
         "delete": "Supprimer",
+        "done": "Terminé",
         "undo": "Annuler",
         "tryAgain": "Réessayer",
         "computerFailed": "{computer} : {error}"
@@ -16,6 +17,9 @@
         "pulled": "« {name} » a été débranché",
         "pulledFrom": "« {name} » a été débranché de {computer}",
         "pulledNote": "Éjectez un disque avant de le débrancher pour ne rien perdre.",
+        "changeIcon": "Changer l’icône",
+        "iconTitle": "Icône de « {name} »",
+        "folderIcon": "Utiliser l’icône de dossier",
         "unlink": "Délier",
         "unlinked": "« {name} » a été délié",
         "stillOn": "Ses fichiers sont toujours sur {computer}.",
@@ -418,6 +422,8 @@
         "stop": "Impossible d’arrêter {what}",
         "link": "Impossible de lier « {name} »",
         "unlink": "Impossible de délier « {name} »",
+        "icon": "Impossible de changer l’icône de « {name} »",
+        "reorder": "Impossible d’enregistrer l’ordre des dossiers",
         "eject": "Impossible d’éjecter « {name} »",
         "guardStop": "Impossible d’arrêter la sauvegarde de « {name} »",
         "guardChange": "Impossible d’enregistrer la façon dont il est sauvegardé",

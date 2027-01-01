@@ -46,6 +46,7 @@ impl Window {
             description: [on, how].into_iter().flatten().collect::<Vec<_>>().join(" · "),
             on_context_menu: if computer.away.is_some() { Action::default() } else { Action::new(Act::Menu(Menu::Place(id.clone()))) },
             on_put: if computer.away.is_none() && place.available { Action::new(Act::PutOn(id)) } else { Action::default() },
+            fixed: place.kind != Kind::Folder,
             moves: beside.map(|own| list_of(computer, &own)).collect(),
             children: self.title(computers, computer, place),
             ..Default::default()
@@ -58,8 +59,13 @@ impl Window {
             let places = computers.iter().flat_map(|computer| places_of(computer).into_iter().map(move |place| (computer, place)));
             places.filter(|(_, place)| place.kind == kind).map(|(computer, place)| self.place(computers, computer, &place)).collect::<Vec<_>>()
         };
-        let of_all =
-            |value: &str, icon: &str, words: &str| PaperListItem { value: value.into(), icon: icon.into(), children: self.say(words), ..Default::default() };
+        let of_all = |value: &str, icon: &str, words: &str| PaperListItem {
+            value: value.into(),
+            icon: icon.into(),
+            fixed: true,
+            children: self.say(words),
+            ..Default::default()
+        };
         let label = |words: &str| Node::from(PaperListLabel { children: self.say(words) });
         let mut children = of(Kind::Own);
         children.extend(nodes![
@@ -78,7 +84,13 @@ impl Window {
             children.extend(disks);
         }
         children.push(label("places.folders"));
-        children.extend(of(Kind::Folder));
+        let mut folders = of(Kind::Folder);
+        let place = |node: &Node| match node {
+            Node::PaperListItem(item) => self.order.iter().position(|own| *own == item.value).unwrap_or(usize::MAX),
+            _ => usize::MAX,
+        };
+        folders.sort_by_key(place);
+        children.extend(folders);
         children.push(
             PaperListAction {
                 key: "link".into(),
@@ -101,6 +113,7 @@ impl Window {
             value: self.liking.place.clone(),
             scrollable: true,
             on_value_change: Action::new(Act::Show),
+            on_reorder: Action::new(Act::Reorder),
             children,
             ..Default::default()
         }
@@ -117,7 +130,10 @@ impl Window {
         match place.kind {
             Kind::Own => {}
             Kind::Disk => items.push(self.item("eject", "places.eject", "", Act::Eject(id.into())).into()),
-            Kind::Folder => items.push(self.item("link_off", "places.unlink", "", Act::AskUnlink(id.into())).into()),
+            Kind::Folder => items.extend(nodes![
+                self.item("palette", "places.changeIcon", "", Act::AskIcon(id.into())),
+                self.item("link_off", "places.unlink", "", Act::AskUnlink(id.into()))
+            ]),
         }
         items
     }

@@ -2,6 +2,7 @@
     "common": {
         "cancel": "Cancel",
         "delete": "Delete",
+        "done": "Done",
         "undo": "Undo",
         "tryAgain": "Try again",
         "computerFailed": "{computer}: {error}"
@@ -17,6 +18,9 @@
         "pulled": "“{name}” was unplugged",
         "pulledFrom": "“{name}” was unplugged from {computer}",
         "pulledNote": "Eject a disk before you pull it out, so nothing is lost.",
+        "changeIcon": "Change Icon",
+        "iconTitle": "Icon of “{name}”",
+        "folderIcon": "Use Folder Icon",
         "unlink": "Unlink",
         "unlinked": "Unlinked “{name}”",
         "stillOn": "Its files are still on {computer}.",
@@ -424,6 +428,8 @@
         "stop": "Couldn't stop {what}",
         "link": "Couldn't link “{name}”",
         "unlink": "Couldn't unlink “{name}”",
+        "icon": "Couldn't change the icon of “{name}”",
+        "reorder": "Couldn't save the order of the folders",
         "eject": "Couldn't eject “{name}”",
         "guardStop": "Couldn't stop backing up “{name}”",
         "guardChange": "Couldn't save how it's backed up",

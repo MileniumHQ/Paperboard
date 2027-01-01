@@ -221,6 +221,9 @@ pub struct Place {
     pub id: String,
     pub kind: Kind,
     pub name: String,
+    /// Chosen for a linked folder: a Material Symbol, or an emoji or a monogram as `PaperIcon` has them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
     /// Where it is on its computer.
     pub location: String,
     /// Its disk is there now.
@@ -370,6 +373,11 @@ pub enum To {
     /// Its files stay where they are.
     Unlink {
         place: String,
+    },
+    /// Gives a linked folder this icon, or that of a folder.
+    SetIcon {
+        place: String,
+        icon: Option<String>,
     },
     /// So that it can be pulled out.
     Eject {
