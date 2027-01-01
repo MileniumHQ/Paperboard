@@ -141,8 +141,8 @@ impl Runs for Terraria {
         "terraria"
     }
 
-    fn plain<'a>(&self, line: &'a str) -> &'a str {
-        output::plain(line)
+    fn plain(&self, line: &str) -> Styled {
+        Styled::read(output::plain(line))
     }
 
     fn progress<'a>(&self, line: &'a str) -> Option<&'a str> {

@@ -179,6 +179,11 @@ impl Runs for Minecraft {
         "java"
     }
 
+    /// Paper writes the game's codes for colors when its log is ours.
+    fn plain(&self, line: &str) -> Styled {
+        if line.contains('§') { Styled::read(&message::read(line).to_string()) } else { Styled::read(line) }
+    }
+
     fn read(&self, line: &str) -> Said {
         output::read(line)
     }

@@ -39,7 +39,6 @@ use paper::{
     images::Images,
     keep::{Ask, Found, Heard, Hearing, Kept, Tell},
     panel::Panel,
-    styled::Styled,
 };
 use serde_json::{Map, Value};
 use tokio::{
@@ -1035,7 +1034,7 @@ impl Server {
     fn line(&mut self, line: &str, past: bool) {
         let Some(runs) = self.runs() else { return };
         let line = self.redacted(line.trim_end_matches(['\r', '\n']));
-        let own = Styled::read(runs.plain(&line));
+        let own = runs.plain(&line);
         let line = &own.text;
         if line.trim().is_empty() {
             return;
