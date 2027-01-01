@@ -37,6 +37,27 @@ export default function DriveDoc() {
                 To take a folder out of Drive, right-click it in the sidebar and select <b>Unlink</b>. Its files stay on the computer.
             </PaperText>
 
+            <PaperText preset="subheader" as="h2" id="sync-a-folder">Sync a folder</PaperText>
+            <PaperText preset="body" as="p">
+                A synced folder is the same on two or more of your computers, also while Paperboard is closed.
+            </PaperText>
+            <PaperTextList ordered>
+                <li>When you link a folder, turn on <b>Sync with a folder on another computer</b>. For one that's linked already, right-click it in the sidebar and select <b>Sync…</b></li>
+                <li>Open the other computer and the folder to sync with. The folder button makes a new one there with the same name.</li>
+                <li>Select <b>Sync</b>.</li>
+            </PaperTextList>
+            <PaperTextList>
+                <li>The files of both folders are put together. From then on, what you add, change, rename or delete in one happens in the other.</li>
+                <li>What's deleted by syncing goes to the <b>Trash</b> of the other folder. A file that's changed is replaced.</li>
+                <li>If a file is changed on two computers before they sync, the latest change keeps the name. The other one stays next to it, with its computer's name, such as <b>notes (Laptop).txt</b>.</li>
+                <li>A computer that's off catches up when it's back.</li>
+                <li>Links and unfinished downloads aren't synced.</li>
+                <li>Close a program before you open its files on another computer. A game world or a database that's open in two places ends up with two versions.</li>
+            </PaperTextList>
+            <PaperText preset="body" as="p">
+                To stop, right-click the folder and select <b>Stop Syncing</b>. Each computer keeps its files.
+            </PaperText>
+
             <PaperText preset="subheader" as="h2" id="upload-and-download">Upload and download</PaperText>
             <PaperTextList>
                 <li>Drag files onto Drive, or select <b>Upload</b>, to add them to the folder you're in. A file whose name is taken there gets a number after its name, such as <b>photo 2.jpg</b>.</li>
