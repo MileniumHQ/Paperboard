@@ -305,8 +305,7 @@
         "by": "dit être de {name}",
         "versions": "v{old} à v{new}",
         "noticeTitle": "Paperboard n’a pas vérifié ce panneau",
-        "notice": "Il peut faire tout ce que peut votre compte sur cet ordinateur : lire, modifier et supprimer vos fichiers, utiliser votre réseau et exécuter d’autres programmes. Tous les panneaux le peuvent, et c’est pourquoi nous vérifions ceux de la bibliothèque. Personne n’a vérifié celui-ci, alors utilisez-le seulement si vous faites confiance à la personne qui l’a fait.",
-        "onlyHere": "Il est ajouté à cet ordinateur seulement.",
+        "notice": "Il peut faire tout ce que peut votre compte sur vos ordinateurs : lire, modifier et supprimer vos fichiers, utiliser votre réseau et exécuter d’autres programmes. Tous les panneaux le peuvent, et c’est pourquoi nous vérifions ceux de la bibliothèque. Personne n’a vérifié celui-ci, alors utilisez-le seulement si vous faites confiance à la personne qui l’a fait.",
         "readFailed": "Impossible de lire ce panneau",
         "addFailed": "Impossible d’ajouter le panneau"
     },

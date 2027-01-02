@@ -63,7 +63,7 @@ pub struct Panel {
     pub icon: Vec<u8>,
     /// The online services it uses.
     pub endpoints: Vec<Endpoint>,
-    folder: PathBuf,
+    pub folder: PathBuf,
     /// None for one of Paperboard's own.
     pub program: Option<PathBuf>,
 }

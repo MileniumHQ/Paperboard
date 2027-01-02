@@ -21,6 +21,8 @@ pub const COMPUTER: &str = "computer/";
 pub const PANEL: &str = "panel/";
 /// Which version of a panel runs somewhere. v0.5 hands these on without knowing them.
 pub const RUNS: &str = "runs/";
+/// A panel that someone uploaded: the same one is on every computer.
+pub const UPLOAD: &str = "upload/";
 pub const LOCATION: &str = "location/";
 pub const HOME: &str = "home/";
 pub const CLOUD: &str = "cloud/";
@@ -170,8 +172,13 @@ fn makes_sense(line: &Line) -> bool {
         // `true` is from v0.4, which names no version
         return is_panel_id(id) && (*value == true || text(&value["version"], 32));
     }
+    // It's part of a path when it's asked for
+    let build = |value: &Value| text(value, 64) && value.as_str().is_some_and(|own| own.bytes().all(|byte| byte.is_ascii_hexdigit()));
     if let Some(id) = line.key.strip_prefix(RUNS) {
-        return is_panel_id(id) && text(&value["version"], 32);
+        return is_panel_id(id) && text(&value["version"], 32) && maybe("build", &build);
+    }
+    if let Some(id) = line.key.strip_prefix(UPLOAD) {
+        return is_panel_id(id) && text(&value["version"], 32) && build(&value["build"]) && text(&value["system"], 32);
     }
     if let Some(id) = line.key.strip_prefix(LOCATION) {
         return value["id"] == id && !id.is_empty();

@@ -367,7 +367,7 @@ impl Library {
         }
     }
 
-    pub fn draw(&self, panel: &Panel, window: &Window, own: &Own) -> Vec<Node> {
+    pub fn draw(&self, window: &Window, own: &Own) -> Vec<Node> {
         let place = &window.library;
         let entries = self.entries(own, &window.lang);
         let entry = entries.iter().find(|own| Some(own.id) == place.panel.as_deref());
@@ -433,7 +433,7 @@ impl Library {
             children: nodes![PaperImage { src: own.src, dark: own.dark, alt: own.alt, plain: true, ..Default::default() }],
             ..Default::default()
         });
-        [Some(modal), larger, window.upload.draw(panel, window)].into_iter().flatten().map(Node::from).collect()
+        [Some(modal), larger, window.upload.draw(window)].into_iter().flatten().map(Node::from).collect()
     }
 
     fn picture(&self, address: &str) -> String {

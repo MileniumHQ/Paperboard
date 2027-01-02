@@ -1,6 +1,6 @@
 //! Panels that people make themselves, or get from someone else than Paperboard: read from a folder or an archive on
-//! this computer. They're kept apart from the registry's, on this computer alone, and nothing but the person who
-//! added one changes it.
+//! this computer. They're kept apart from the registry's, and nothing but the next upload changes one. The other
+//! computers get it from this one (`library`).
 use std::{
     collections::BTreeMap,
     fs,
@@ -81,7 +81,7 @@ fn copy_folder(from: &Path, to: &Path) -> Result<()> {
 }
 
 /// Whether Paperboard can run what's in this folder, as far as can be said without doing so.
-fn check(folder: &Path) -> Result<Panel> {
+pub fn check(folder: &Path) -> Result<Panel> {
     let wrong = |error: String| problem("own.badManifest").with("error", error);
     let said: Value = serde_json::from_slice(&fs::read(folder.join("manifest.json"))?).map_err(|error| wrong(error.to_string()))?;
     let id = said["id"].as_str().ok_or_else(|| wrong("it has no id".into()))?;

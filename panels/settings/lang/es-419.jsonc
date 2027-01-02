@@ -305,8 +305,7 @@
         "by": "dice ser de {name}",
         "versions": "v{old} a v{new}",
         "noticeTitle": "Paperboard no revisó este panel",
-        "notice": "Puede hacer todo lo que puede tu cuenta en esta computadora: leer, cambiar y eliminar tus archivos, usar tu red y ejecutar otros programas. Todos los paneles pueden, y por eso revisamos los de la biblioteca. Nadie revisó este, así que úsalo solo si confías en quien lo hizo.",
-        "onlyHere": "Se agrega solo a esta computadora.",
+        "notice": "Puede hacer todo lo que puede tu cuenta en tus computadoras: leer, cambiar y eliminar tus archivos, usar tu red y ejecutar otros programas. Todos los paneles pueden, y por eso revisamos los de la biblioteca. Nadie revisó este, así que úsalo solo si confías en quien lo hizo.",
         "readFailed": "No se pudo leer ese panel",
         "addFailed": "No se pudo agregar el panel"
     },

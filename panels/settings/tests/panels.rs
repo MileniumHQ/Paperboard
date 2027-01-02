@@ -129,7 +129,7 @@ async fn a_panel_from_a_file_is_only_added_once_someone_agrees() {
     let mut picked = window.offer(&[("mine.zip", &good)], &[]);
     window.act("PaperButton", |own| own["key"] == "upload", "onClick", json!(picked));
     window.until(|own| shows(own, "Add Mine?")).await;
-    assert!(shows(&window, "says it's by Ada") && shows(&window, "It can do anything your account can on this computer"));
+    assert!(shows(&window, "says it's by Ada") && shows(&window, "It can do anything your account can on your computers"));
     let log = a.dir.path().join("logs/com.example.mine.log");
     press(&window, "Cancel");
     window.until(|own| !shows(own, "Add Mine?")).await;

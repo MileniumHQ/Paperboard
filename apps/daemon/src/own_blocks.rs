@@ -333,7 +333,7 @@ fn offer(lang: &str, computers: &[ComputerInfo], panels: &[(PanelInfo, bool)]) -
         value("panel-at", "found-panel").about("The panel in a folder or .zip on this computer, which may not be added yet").with([text("path")]),
         // It has a program of anyone's run, with all that this account may do
         command("import-panel")
-            .about("Adds the panel in a folder or .zip on this computer, by its full path, or replaces the one added before. It can do all that the user's account can")
+            .about("Adds the panel in a folder or .zip on this computer, by its full path, to every paired computer, or replaces the one added before. It can do all that the user's account can")
             .with([text("path")])
             .gives("panel")
             .dangerous(),

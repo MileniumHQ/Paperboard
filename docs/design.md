@@ -511,13 +511,18 @@ hears why, and nothing is written over it.
   in it and also has a package for this computer.
 - **Which panels there are is one list for all computers**: a line `panel/<id>` in what they share. Each computer gets what's
   missing and removes what isn't wanted anymore, now or once it's on again. Which are disabled is each computer's own.
+- **Computers get panels from each other**: `runs/<id>` says the newest that runs anywhere, and a computer that's behind asks the
+  others of the same system for it (`GET /dav/panels/<id>/<version>/<build>/<system>`, only for computers of the group). The
+  registry fills in what none of them has.
 - **What the panels keep stays** when one is removed, unless someone says otherwise, and only on the computers that are reached.
 - **Updates come by themselves**: a look 20 seconds after the start and every 6 hours. One waits while a window shows the panel,
   and what its keepers hold goes on. A new version is started once, as a trial. If it doesn't come up, the one before is put back.
-- **One that's linked** (from `PAPERBOARD_PANELS`, or a link in the folder of panels) is someone's work: never updated or removed.
+- **One that's linked** (from `PAPERBOARD_PANELS`, or a link in the folder of panels) is someone's work: never updated or removed
+  there. The others get what's in it when it's new: at the start, and with every look for updates.
 - **One that someone made** (`apps/daemon/src/own_panels.rs`) comes from a folder or .zip on the computer. It's in a folder of its own,
-  `own-panels`, which is what tells it from the registry's: it isn't in the shared list, so it's on that computer only, and only its
-  next file replaces it. Its ID can't be one of Paperboard's or of a panel that's here, or it would get at what that one keeps.
+  `own-panels`, which is what tells it from the registry's. A line `upload/<id>` in the shared list names the very build that all
+  computers have, and they get it from whichever has it. Only its next file replaces it, also with the same version. One for another
+  system is tried, and said not to run if it doesn't start. Its ID can't be one of Paperboard's or of a panel that's here, or it would get at what that one keeps.
   Nobody reviewed it and nothing holds it back, so Settings says what it can do before it's added, and on its page from then on.
 - **v0.5's panels** in the folder count as wanted, so their versions for this Paperboard come in their place.
 - **All of this is asked with Paperboard's own blocks**, by Settings, by an AI and by scripts: one way in, on any computer.

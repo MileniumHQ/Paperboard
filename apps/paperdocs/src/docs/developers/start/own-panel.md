@@ -1,6 +1,6 @@
 # Make your own panel
 
-A panel of your own is a folder with a program and a manifest that Paperboard adds from your computer. Nobody has to publish or review it. A coding agent can make one with Paperboard's MCP, and this page is what that agent reads.
+A panel of your own is a folder with a program and a manifest that Paperboard adds from your computer to all of your computers. Nobody has to publish or review it. A coding agent can make one with Paperboard's MCP, and this page is what that agent reads.
 
 ## How a panel works
 
@@ -22,7 +22,7 @@ bun run build
 5. Call `use_panel` to do what a person would: add something, open it, delete it, type nonsense. It tells you what the page shows then. There is no need for a stand-in of Paperboard. What you do is real, so remove what you added to try it.
 6. Repeat until the panel does its whole job.
 
-The build needs [Bun](https://bun.sh). What it makes runs without Bun, on this kind of computer only.
+The build needs [Bun](https://bun.sh). What it makes runs without Bun, on this kind of computer only: other computers of that kind get it by themselves.
 
 Without an agent, pack `build` as a .zip and choose **Upload Panel** in the Panel Library.
 

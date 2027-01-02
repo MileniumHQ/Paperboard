@@ -241,7 +241,7 @@ pub fn tools() -> Value {
         },
         {
             "name": "import_panel",
-            "description": "Add a built panel on this computer, or replace the one added before, and see what its page shows. \
+            "description": "Add a built panel to every paired computer, or replace the one added before, and see what its page shows. \
                 It can do all that the user's account can, so only import what the user asked for and whose code you know.",
             "annotations": { "readOnlyHint": false, "destructiveHint": true },
             "inputSchema": { "type": "object", "required": ["path"], "properties": {
